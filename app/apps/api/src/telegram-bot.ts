@@ -42,7 +42,7 @@ export function verifyInviteCode(code: string): { tenantId: string; coachId: str
   return { tenantId, coachId };
 }
 
-async function tgCall(method: string, body: Record<string, unknown>) {
+export async function tgCall(method: string, body: Record<string, unknown>) {
   if (!BOT_TOKEN) return { ok: false, skipped: true };
   const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
     method: 'POST',

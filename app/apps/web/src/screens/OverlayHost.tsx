@@ -11,6 +11,9 @@ import { TechniqueSheet } from './sheets/TechniqueSheet.js';
 import { AttachVideoSheet } from './sheets/AttachVideoSheet.js';
 import { CommentsSheet } from './sheets/CommentsSheet.js';
 import { PastWorkoutSheet } from './sheets/PastWorkoutSheet.js';
+import { PackagePanel } from './panels/PackagePanel.js';
+import { AnalyticsPanel } from './panels/AnalyticsPanel.js';
+import { ReportSheet } from './sheets/ReportSheet.js';
 
 /** Renders the single active panel/sheet driven by the overlay store. */
 export function OverlayHost() {
@@ -29,6 +32,9 @@ export function OverlayHost() {
       {open === 'attach' && <AttachVideoSheet />}
       {open === 'comments' && <CommentsSheet />}
       {open === 'past' && <PastWorkoutSheet />}
+      {open === 'package' && <PackagePanel />}
+      {open === 'analytics' && <AnalyticsPanel />}
+      {open === 'report' && <ReportSheet />}
     </>
   );
 }

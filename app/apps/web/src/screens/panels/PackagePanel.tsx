@@ -1,0 +1,146 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../../api/index.js';
+import { useApp } from '../../store/app.js';
+import { useOverlay } from '../../store/ui.js';
+import { Panel, Card, Button, Pill, SectionTitle } from '../../components/ui.js';
+
+/** Продажа пакета тренировок «N занятий за X ₽» + история пакетов клиента. */
+const PRESETS = [
+  { sessions: 5, price: 14000 },
+  { sessions: 10, price: 25000 },
+  { sessions: 20, price: 44000 },
+];
+
+export function PackagePanel() {
+  const { ctx, close } = useOverlay();
+  const clientId = ctx.clientId as string;
+  const toast = useApp((s) => s.toast);
+  const qc = useQueryClient();
+
+  const [sessions, setSessions] = useState(10);
+  const [price, setPrice] = useState(25000);
+  const [saving, setSaving] = useState(false);
+
+  const { data: history = [] } = useQuery({
+    queryKey: ['packages', clientId],
+    queryFn: () => api.getPackages(clientId),
+  });
+  const active = history.find((p) => p.status === 'active');
+
+  async function sell() {
+    setSaving(true);
+    try {
+      await api.addPackage(clientId, { totalSessions: sessions, priceRub: price });
+      await qc.invalidateQueries({ queryKey: ['packages', clientId] });
+      toast(`Пакет ${sessions} занятий продан ✓`);
+    } catch {
+      toast('Не удалось сохранить пакет');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Panel open onClose={close} title="Пакет тренировок" subtitle="занятия и продления">
+      {active && (
+        <Card style={{ marginBottom: 12, border: '1px solid var(--volt)', background: 'var(--volt-soft)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>Текущий пакет</div>
+              <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                куплен {active.purchasedAt} · {active.priceRub.toLocaleString('ru-RU')} ₽
+              </div>
+            </div>
+            <div className="display" style={{ fontSize: 26, fontWeight: 800 }}>
+              {active.totalSessions - active.usedSessions}
+              <span style={{ fontSize: 13, color: 'var(--text-mute)', fontWeight: 600 }}> из {active.totalSessions}</span>
+            </div>
+          </div>
+          <ProgressBar used={active.usedSessions} total={active.totalSessions} />
+        </Card>
+      )}
+
+      <SectionTitle>Продать новый пакет</SectionTitle>
+      <Card>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          {PRESETS.map((p) => (
+            <button
+              key={p.sessions}
+              onClick={() => { setSessions(p.sessions); setPrice(p.price); }}
+              style={{
+                flex: 1, padding: '10px 6px', borderRadius: 12,
+                border: sessions === p.sessions ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+                background: sessions === p.sessions ? 'var(--volt-soft)' : 'var(--surface-2)',
+              }}
+            >
+              <div className="display" style={{ fontWeight: 800, fontSize: 18 }}>{p.sessions}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{(p.price / 1000).toFixed(0)}к ₽</div>
+            </button>
+          ))}
+        </div>
+        <label style={{ fontSize: 12, color: 'var(--text-dim)' }}>Цена пакета, ₽</label>
+        <input
+          type="number"
+          value={price}
+          onChange={(e) => setPrice(Math.max(0, Number(e.target.value)))}
+          style={{
+            width: '100%', minHeight: 44, margin: '6px 0 12px', padding: '0 12px',
+            borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface)',
+            color: 'var(--text)', fontSize: 15,
+          }}
+          className="mono"
+        />
+        <Button full onClick={sell} disabled={saving || sessions < 1}>
+          {saving ? '…' : `Продать ${sessions} занятий за ${price.toLocaleString('ru-RU')} ₽`}
+        </Button>
+        {active && (
+          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
+            Текущий пакет будет закрыт (остаток не переносится).
+          </div>
+        )}
+      </Card>
+
+      <SectionTitle>История</SectionTitle>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {history.map((p) => (
+          <Card key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700, fontSize: 13 }}>
+                {p.totalSessions} занятий · {p.priceRub.toLocaleString('ru-RU')} ₽
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{p.purchasedAt}</div>
+            </div>
+            <Pill
+              color={p.status === 'active' ? 'var(--ready)' : p.status === 'exhausted' ? 'var(--fatigued)' : 'var(--text-mute)'}
+              bg="var(--surface-2)"
+            >
+              {p.status === 'active' ? `осталось ${p.totalSessions - p.usedSessions}` : p.status === 'exhausted' ? 'исчерпан' : 'закрыт'}
+            </Pill>
+          </Card>
+        ))}
+        {history.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Пакетов ещё не было.</div>}
+      </div>
+    </Panel>
+  );
+}
+
+function ProgressBar({ used, total }: { used: number; total: number }) {
+  const left = total - used;
+  const pct = Math.min(100, Math.round((used / total) * 100));
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div style={{ height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
+        <div style={{
+          width: `${pct}%`, height: '100%', borderRadius: 3,
+          background: left <= 2 ? 'var(--fatigued)' : 'var(--volt)',
+        }} />
+      </div>
+      {left <= 2 && (
+        <div style={{ fontSize: 11, color: 'var(--fatigued)', marginTop: 6, fontWeight: 700 }}>
+          ⚠ Пакет заканчивается — время предложить продление
+        </div>
+      )}
+    </div>
+  );
+}

@@ -37,6 +37,8 @@ async function main() {
         isBodyweight: ex.equipment.includes('bodyweight'),
       },
       create: {
+        // stable id from shared data — BASE_WEIGHTS/aliases lookups must work in live mode too
+        id: ex.id,
         slug: ex.slug, nameRu: ex.nameRu, nameEn: ex.nameEn, movementType: ex.movementType,
         equipment: ex.equipment, isBodyweight: ex.equipment.includes('bodyweight'),
       },
@@ -108,9 +110,10 @@ async function main() {
     update: {},
     create: { id: 't_demo', name: 'Илья · Персональный тренинг', type: 'solo_coach' },
   });
+  // upsert by telegramUserId: the dev auth fallback may have already auto-created this user
   const user = await prisma.user.upsert({
-    where: { id: 'u_demo' },
-    update: {},
+    where: { telegramUserId: '100200300' },
+    update: { displayName: 'Илья Тренер' },
     create: { id: 'u_demo', displayName: 'Илья Тренер', telegramUserId: '100200300' },
   });
   await prisma.tenantMembership.upsert({

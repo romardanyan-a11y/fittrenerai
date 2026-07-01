@@ -5,17 +5,45 @@ import { getInitData } from '../platform/telegram.js';
 const BASE = (import.meta.env.VITE_API_URL as string) || 'http://localhost:8787';
 let token = '';
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers: {
-      'content-type': 'application/json',
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(init?.headers ?? {}),
-    },
+async function reAuth(): Promise<void> {
+  const res = await fetch(`${BASE}/auth/telegram`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ initData: getInitData() }),
   });
-  const body = (await res.json()) as ApiEnvelope<T>;
-  if (body.error) throw new Error(body.error.code);
+  const body = (await res.json()) as ApiEnvelope<{ sessionToken: string }>;
+  if (body.data?.sessionToken) token = body.data.sessionToken;
+}
+
+async function req<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...init,
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch {
+    throw new Error('NETWORK_ERROR'); // сервер недоступен / нет сети
+  }
+  let body: ApiEnvelope<T>;
+  try {
+    body = (await res.json()) as ApiEnvelope<T>;
+  } catch {
+    throw new Error(res.status === 429 ? 'RATE_LIMITED' : 'BAD_RESPONSE');
+  }
+  if (body.error) {
+    // session expired → transparently re-authenticate once and retry
+    if (body.error.code === 'AUTH_REQUIRED' && !retried && !path.startsWith('/auth/')) {
+      token = '';
+      await reAuth();
+      if (token) return req<T>(path, init, true);
+    }
+    throw new Error(body.error.code);
+  }
   return body.data as T;
 }
 
@@ -50,7 +78,8 @@ export const liveApi: Api = {
   getExerciseHistory: (exerciseId, clientId) =>
     req(`/exercises/${exerciseId}/history?clientId=${clientId}`),
 
-  startWorkout: (clientId) => req(`/clients/${clientId}/workouts`, { method: 'POST', body: JSON.stringify({ start: true }) }),
+  startWorkout: (clientId, templateId) =>
+    req(`/clients/${clientId}/workouts`, { method: 'POST', body: JSON.stringify({ start: true, templateId }) }),
   getWorkout: (id) => req(`/workouts/${id}`),
   addExerciseToWorkout: (workoutId, exerciseId) =>
     req(`/workouts/${workoutId}/exercises`, { method: 'POST', body: JSON.stringify({ exerciseId }) }),
@@ -71,4 +100,14 @@ export const liveApi: Api = {
   createCheckout: (planCode) => req('/billing/create-checkout', { method: 'POST', body: JSON.stringify({ planCode }) }),
 
   getInvite: () => req('/telegram/invite'),
+
+  getPackages: (clientId) => req(`/clients/${clientId}/packages`),
+  addPackage: (clientId, input) => req(`/clients/${clientId}/packages`, { method: 'POST', body: JSON.stringify(input) }),
+
+  getTemplates: () => req('/templates'),
+  saveTemplate: (title, exercises) => req('/templates', { method: 'POST', body: JSON.stringify({ title, exercises }) }),
+  deleteTemplate: async (id) => { await req(`/templates/${id}`, { method: 'DELETE' }); },
+
+  getCoachAnalytics: () => req('/analytics/coach'),
+  nudgeClient: (clientId, text) => req(`/clients/${clientId}/nudge`, { method: 'POST', body: JSON.stringify({ text }) }),
 };

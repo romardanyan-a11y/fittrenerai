@@ -1,0 +1,482 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { prisma } from '@fit/db';
+import { e1rm, caloriesBurned, STYLE_SCHEME } from '@fit/domain';
+import { BASE_WEIGHTS, DEMO_NUTRITION } from '@fit/shared/data';
+import {
+  CreatePackageSchema, TemplateExerciseSchema,
+  type WorkoutReport, type TemplateExercise,
+} from '@fit/shared';
+import { ok, fail, ctx } from './http.js';
+import { tgCall } from './telegram-bot.js';
+
+/**
+ * Growth features (LAUNCH_PLAN §4): training packages, program templates,
+ * post-workout Telegram reports + streak, coach analytics, at-risk nudge.
+ * Plus the workout CRUD routes the web live-mode contract expects.
+ */
+
+const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | null => {
+  const r = schema.safeParse(body ?? {});
+  return r.success ? r.data : null;
+};
+const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
+
+/* ------------------------------ workout DTO map ------------------------------ */
+type PrismaWorkout = Awaited<ReturnType<typeof loadWorkout>>;
+function loadWorkout(id: string, tenantId: string) {
+  return prisma.workout.findFirst({
+    where: { id, tenantId },
+    include: {
+      exercises: {
+        orderBy: { orderIndex: 'asc' },
+        include: {
+          exercise: { include: { muscles: { include: { muscleGroup: true } }, media: true } },
+          sets: { orderBy: { setIndex: 'asc' } },
+        },
+      },
+    },
+  });
+}
+
+function workoutDto(w: NonNullable<PrismaWorkout>) {
+  return {
+    id: w.id,
+    clientId: w.clientId,
+    title: w.title,
+    status: w.status,
+    startedAt: w.startedAt?.toISOString() ?? null,
+    completedAt: w.completedAt?.toISOString() ?? null,
+    exercises: w.exercises.map((we) => ({
+      id: we.id,
+      exerciseId: we.exerciseId,
+      name: we.exercise.nameRu,
+      muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
+      mediaId: we.exercise.media[0]?.externalUrl?.match(/\/(\d+)\.gif/)?.[1] ?? null,
+      orderIndex: we.orderIndex,
+      prev: null as { weight: number; reps: number } | null, // filled below where needed
+      sets: we.sets.map((s) => ({
+        id: s.id,
+        setIndex: s.setIndex,
+        weight: Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0),
+        reps: s.actualReps ?? s.plannedReps ?? 8,
+        rpe: s.rpe != null ? Number(s.rpe) : null,
+        done: s.completed,
+      })),
+    })),
+  };
+}
+
+/** Best done-set e1RM for an exercise in workouts completed BEFORE the given date. */
+async function prevBest(tenantId: string, clientId: string, exerciseId: string, before: Date) {
+  const rows = await prisma.workoutSet.findMany({
+    where: {
+      tenantId, completed: true,
+      workoutExercise: {
+        exerciseId,
+        workout: { clientId, status: 'completed', completedAt: { lt: before } },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 30,
+  });
+  let best: { weight: number; reps: number; e1rm: number } | null = null;
+  for (const s of rows) {
+    const w = Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0);
+    const r = s.actualReps ?? s.plannedReps ?? 0;
+    if (w > 0 && r > 0) {
+      const v = e1rm(w, r);
+      if (!best || v > best.e1rm) best = { weight: w, reps: r, e1rm: v };
+    }
+  }
+  return best;
+}
+
+/** Consecutive ISO-week streak (weeks with ≥1 completed workout, counting back from this week). */
+function weekStreak(dates: Date[]): number {
+  const weekKey = (d: Date) => {
+    const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); // ISO week anchor (Thursday)
+    const y = t.getUTCFullYear();
+    const week = Math.ceil(((t.getTime() - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
+    return y * 100 + week;
+  };
+  const weeks = new Set(dates.map(weekKey));
+  let streak = 0;
+  const cursor = new Date();
+  while (weeks.has(weekKey(cursor))) {
+    streak += 1;
+    cursor.setUTCDate(cursor.getUTCDate() - 7);
+  }
+  return streak;
+}
+
+async function clientTelegramId(clientId: string, tenantId: string): Promise<string | null> {
+  const c = await prisma.client.findFirst({ where: { id: clientId, tenantId }, include: { user: true } });
+  return c?.user?.telegramUserId ?? null;
+}
+
+/* ================================== routes ================================== */
+export function registerFeatures(app: FastifyInstance) {
+  /* ------------------------------ workouts (live contract) ------------------------------ */
+  app.get('/workouts/:id', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const w = await loadWorkout(id, c.tenantId);
+    if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    const dto = workoutDto(w);
+    // fill prev (delta badges) from the last completed session per exercise
+    await Promise.all(dto.exercises.map(async (ex) => {
+      const best = await prevBest(c.tenantId, w.clientId, ex.exerciseId, w.startedAt ?? new Date());
+      ex.prev = best ? { weight: best.weight, reps: best.reps } : null;
+    }));
+    return ok(dto);
+  });
+
+  app.post('/workouts/:id/exercises', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ exerciseId: z.string().min(1).max(64) }), req.body);
+    if (!body) return BAD();
+    const w = await loadWorkout(id, c.tenantId);
+    if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    const ex = await prisma.exercise.findUnique({ where: { id: body.exerciseId } });
+    if (!ex) return fail('EXERCISE_NOT_FOUND', 'not found');
+    const scheme = STYLE_SCHEME.hypertrophy;
+    const base = BASE_WEIGHTS[ex.id] ?? 20;
+    const we = await prisma.workoutExercise.create({
+      data: {
+        tenantId: c.tenantId, workoutId: id, exerciseId: ex.id,
+        orderIndex: w.exercises.length + 1, plannedSets: scheme.sets, plannedRepsMax: scheme.reps,
+      },
+    });
+    await prisma.workoutSet.createMany({
+      data: Array.from({ length: scheme.sets }, (_, i) => ({
+        tenantId: c.tenantId, workoutExerciseId: we.id, setIndex: i + 1,
+        plannedWeightKg: base, plannedReps: scheme.reps,
+      })),
+    });
+    const fresh = await loadWorkout(id, c.tenantId);
+    return ok(workoutDto(fresh!));
+  });
+
+  const SaveSetSchema = z.object({
+    setIndex: z.number().int().min(1),
+    weight: z.number().min(0).max(1000),
+    reps: z.number().int().min(0).max(200),
+    rpe: z.number().min(1).max(10).nullable().optional(),
+    done: z.boolean().default(false),
+  });
+  const SaveWorkoutSchema = z.object({
+    title: z.string().max(200).nullable().optional(),
+    exercises: z.array(z.object({
+      exerciseId: z.string().min(1).max(64),
+      orderIndex: z.number().int().min(1),
+      sets: z.array(SaveSetSchema).max(20),
+    })).max(30),
+  });
+
+  // Full-state save: replace exercise/set rows with the payload snapshot (web autosaves).
+  app.patch('/workouts/:id', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(SaveWorkoutSchema, req.body);
+    if (!body) return BAD();
+    const w = await prisma.workout.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    // validate FK targets up-front → clean 4xx instead of a transaction blow-up
+    const ids = [...new Set(body.exercises.map((e) => e.exerciseId))];
+    const found = await prisma.exercise.findMany({ where: { id: { in: ids } }, select: { id: true } });
+    if (found.length !== ids.length) return fail('EXERCISE_NOT_FOUND', 'unknown exerciseId in payload');
+    await prisma.$transaction(async (tx) => {
+      if (body.title !== undefined) await tx.workout.update({ where: { id }, data: { title: body.title } });
+      await tx.workoutExercise.deleteMany({ where: { workoutId: id } });
+      for (const ex of body.exercises) {
+        const we = await tx.workoutExercise.create({
+          data: { tenantId: c.tenantId, workoutId: id, exerciseId: ex.exerciseId, orderIndex: ex.orderIndex },
+        });
+        await tx.workoutSet.createMany({
+          data: ex.sets.map((s) => ({
+            tenantId: c.tenantId, workoutExerciseId: we.id, setIndex: s.setIndex,
+            plannedWeightKg: s.weight, plannedReps: s.reps,
+            actualWeightKg: s.weight, actualReps: s.reps,
+            rpe: s.rpe ?? null, completed: s.done,
+          })),
+        });
+      }
+    });
+    const fresh = await loadWorkout(id, c.tenantId);
+    return ok(workoutDto(fresh!));
+  });
+
+  // Recent completed workouts (client card history)
+  app.get('/clients/:id/workouts', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const list = await prisma.workout.findMany({
+      where: { tenantId: c.tenantId, clientId: id, status: 'completed' },
+      orderBy: { completedAt: 'desc' },
+      take: 10,
+      include: { exercises: { include: { sets: true } } },
+    });
+    const now = Date.now();
+    return ok(list.map((w) => {
+      const sets = w.exercises.flatMap((e) => e.sets).filter((s) => s.completed);
+      const tonnage = sets.reduce((t, s) => t + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
+      return {
+        id: w.id, title: w.title ?? 'Тренировка', setsCount: sets.length,
+        tonnage: Math.round(tonnage),
+        daysAgo: w.completedAt ? Math.floor((now - w.completedAt.getTime()) / 86400000) : 0,
+      };
+    }));
+  });
+
+  // Nutrition — demo data (вне MVP-скоупа, помечено в UI)
+  app.get('/clients/:id/nutrition', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    return ok((DEMO_NUTRITION as Record<string, unknown>)[id] ?? DEMO_NUTRITION.cl_anna);
+  });
+
+  // Progress — weight series from real measurements + e1RM records from real workouts
+  app.get('/clients/:id/progress', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const ms = await prisma.bodyMeasurement.findMany({
+      where: { tenantId: c.tenantId, clientId: id }, orderBy: { measuredAt: 'asc' }, take: 24,
+    });
+    const weightPoints = ms.filter((m) => m.weightKg != null).map((m) => ({
+      label: m.measuredAt.toISOString().slice(5, 10), value: Number(m.weightKg),
+    }));
+    const sets = await prisma.workoutSet.findMany({
+      where: { tenantId: c.tenantId, completed: true, workoutExercise: { workout: { clientId: id, status: 'completed' } } },
+      include: { workoutExercise: { include: { exercise: true, workout: true } } },
+      orderBy: { createdAt: 'desc' }, take: 300,
+    });
+    const bestByExercise = new Map<string, { name: string; e1rm: number; date: string }>();
+    for (const s of sets) {
+      const w = Number(s.actualWeightKg ?? 0); const r = s.actualReps ?? 0;
+      if (w <= 0 || r <= 0) continue;
+      const v = Math.round(e1rm(w, r));
+      const key = s.workoutExercise.exerciseId;
+      const cur = bestByExercise.get(key);
+      if (!cur || v > cur.e1rm) {
+        bestByExercise.set(key, {
+          name: s.workoutExercise.exercise.nameRu, e1rm: v,
+          date: (s.workoutExercise.workout.completedAt ?? s.createdAt).toISOString().slice(0, 10),
+        });
+      }
+    }
+    const records = [...bestByExercise.values()].sort((a, b) => b.e1rm - a.e1rm).slice(0, 5)
+      .map((x) => ({ label: x.name, value: `${x.e1rm} кг e1RM`, date: x.date }));
+    return ok([{ metric: 'Вес тела', points: weightPoints, records }]);
+  });
+
+  /* ------------------------------ training packages ------------------------------ */
+  app.get('/clients/:id/packages', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const list = await prisma.clientPackage.findMany({
+      where: { tenantId: c.tenantId, clientId: id }, orderBy: { purchasedAt: 'desc' }, take: 20,
+    });
+    return ok(list.map(packageDto));
+  });
+
+  app.post('/clients/:id/packages', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(CreatePackageSchema, req.body);
+    if (!body) return BAD();
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    // new sale archives the previous active package (remaining sessions do not stack — простота учёта)
+    await prisma.clientPackage.updateMany({
+      where: { tenantId: c.tenantId, clientId: id, status: 'active' },
+      data: { status: 'archived' },
+    });
+    const p = await prisma.clientPackage.create({
+      data: {
+        tenantId: c.tenantId, clientId: id,
+        totalSessions: body.totalSessions, priceRub: Math.round(body.priceRub), note: body.note ?? null,
+      },
+    });
+    return ok(packageDto(p));
+  });
+
+  /* ------------------------------ program templates ------------------------------ */
+  app.get('/templates', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const list = await prisma.workoutTemplate.findMany({ where: { tenantId: c.tenantId }, orderBy: { createdAt: 'desc' }, take: 50 });
+    return ok(list.map((t) => ({
+      id: t.id, title: t.title, exercises: t.exercises as TemplateExercise[], createdAt: t.createdAt.toISOString(),
+    })));
+  });
+
+  app.post('/templates', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const body = parse(z.object({
+      title: z.string().min(1).max(120),
+      exercises: z.array(TemplateExerciseSchema).min(1).max(30),
+    }), req.body);
+    if (!body) return BAD();
+    const t = await prisma.workoutTemplate.create({
+      data: { tenantId: c.tenantId, title: body.title, exercises: body.exercises },
+    });
+    return ok({ id: t.id, title: t.title, exercises: body.exercises, createdAt: t.createdAt.toISOString() });
+  });
+
+  app.delete('/templates/:id', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    await prisma.workoutTemplate.deleteMany({ where: { id, tenantId: c.tenantId } });
+    return ok({ ok: true });
+  });
+
+  /* ------------------------------ coach analytics ------------------------------ */
+  app.get('/analytics/coach', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const prevStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+
+    const [pkgsThisMonth, activePkgs, sessionsThis, sessionsPrev, clients] = await Promise.all([
+      prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, purchasedAt: { gte: monthStart } } }),
+      prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, status: 'active' }, include: { client: true } }),
+      prisma.workout.count({ where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: monthStart } } }),
+      prisma.workout.count({ where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: prevStart, lt: monthStart } } }),
+      prisma.client.findMany({
+        where: { tenantId: c.tenantId, status: 'active' },
+        include: { workouts: { where: { status: 'completed' }, orderBy: { completedAt: 'desc' }, take: 1 } },
+      }),
+    ]);
+
+    const expiring = activePkgs
+      .filter((p) => p.totalSessions - p.usedSessions <= 2)
+      .map((p) => ({
+        clientId: p.clientId, clientName: p.client.fullName,
+        left: p.totalSessions - p.usedSessions, total: p.totalSessions,
+      }));
+
+    const atRisk = clients.flatMap((cl) => {
+      const last = cl.workouts[0]?.completedAt ?? cl.createdAt;
+      const days = Math.floor((now.getTime() - last.getTime()) / 86400000);
+      return days >= 14 ? [{ clientId: cl.id, clientName: cl.fullName, daysSinceVisit: days }] : [];
+    }).sort((a, b) => b.daysSinceVisit - a.daysSinceVisit);
+
+    return ok({
+      periodLabel: now.toISOString().slice(0, 7),
+      revenueRub: pkgsThisMonth.reduce((t, p) => t + p.priceRub, 0),
+      activePackages: activePkgs.length,
+      sessionsThisMonth: sessionsThis,
+      sessionsPrevMonth: sessionsPrev,
+      expiringPackages: expiring,
+      atRiskClients: atRisk,
+    });
+  });
+
+  // Нудж клиенту в Telegram («давно не виделись» / кастомный текст)
+  app.post('/clients/:id/nudge', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ text: z.string().max(500).optional() }), req.body);
+    if (!body) return BAD();
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const tgId = await clientTelegramId(id, c.tenantId);
+    if (!tgId) return fail('NO_TELEGRAM', 'Клиент не подключил Telegram');
+    const text = body.text ?? `${client.fullName.split(' ')[0]}, давно не виделись в зале! Запишемся на тренировку? 💪`;
+    const result = await tgCall('sendMessage', { chat_id: tgId, text });
+    return ok({ sent: !('skipped' in (result as object)) });
+  });
+}
+
+function packageDto(p: {
+  id: string; clientId: string; totalSessions: number; usedSessions: number;
+  priceRub: number; status: string; purchasedAt: Date; note: string | null;
+}) {
+  return {
+    id: p.id, clientId: p.clientId, totalSessions: p.totalSessions, usedSessions: p.usedSessions,
+    priceRub: p.priceRub, status: p.status, purchasedAt: p.purchasedAt.toISOString().slice(0, 10),
+    note: p.note,
+  };
+}
+
+/* ---------------------- post-workout: report + package burn ---------------------- */
+/**
+ * Called from the /workouts/:id/complete route AFTER readiness recompute.
+ * Burns one session from the active package, builds the report and (best-effort)
+ * sends it to the client's Telegram. Never throws — a report must not fail the workout.
+ */
+export async function onWorkoutCompleted(tenantId: string, workoutId: string): Promise<WorkoutReport | null> {
+  try {
+    const w = await loadWorkout(workoutId, tenantId);
+    if (!w) return null;
+    const client = await prisma.client.findFirst({ where: { id: w.clientId, tenantId }, include: { user: true } });
+    if (!client) return null;
+
+    // 1) burn a package session
+    const pkg = await prisma.clientPackage.findFirst({ where: { tenantId, clientId: w.clientId, status: 'active' } });
+    if (pkg) {
+      const used = pkg.usedSessions + 1;
+      await prisma.clientPackage.update({
+        where: { id: pkg.id },
+        data: { usedSessions: used, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
+      });
+    }
+
+    // 2) build the report
+    const doneSets = w.exercises.flatMap((e) => e.sets).filter((s) => s.completed);
+    const totalSets = w.exercises.reduce((t, e) => t + e.sets.length, 0);
+    const tonnage = doneSets.reduce((t, s) => t + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
+    const durationMin = w.startedAt && w.completedAt
+      ? Math.max(1, Math.round((w.completedAt.getTime() - w.startedAt.getTime()) / 60000)) : null;
+    const calories = durationMin != null && client.currentWeightKg
+      ? caloriesBurned({ bodyKg: Number(client.currentWeightKg), elapsedSec: durationMin * 60, doneSets: doneSets.length })
+      : null;
+
+    const prs: WorkoutReport['prs'] = [];
+    for (const ex of w.exercises) {
+      const bestNow = ex.sets.filter((s) => s.completed)
+        .map((s) => e1rm(Number(s.actualWeightKg ?? 0), s.actualReps ?? 0))
+        .reduce((m, v) => Math.max(m, v), 0);
+      if (bestNow <= 0) continue;
+      const prev = await prevBest(tenantId, w.clientId, ex.exerciseId, w.completedAt ?? new Date());
+      if (!prev || bestNow > prev.e1rm) {
+        prs.push({ exercise: ex.exercise.nameRu, e1rm: Math.round(bestNow), prevE1rm: prev ? Math.round(prev.e1rm) : null });
+      }
+    }
+
+    const completed = await prisma.workout.findMany({
+      where: { tenantId, clientId: w.clientId, status: 'completed', completedAt: { not: null } },
+      select: { completedAt: true }, orderBy: { completedAt: 'desc' }, take: 100,
+    });
+    const streak = weekStreak(completed.map((x) => x.completedAt!));
+
+    const lines = [
+      `💪 Тренировка «${w.title ?? 'Без названия'}» завершена!`,
+      `Подходы: ${doneSets.length}/${totalSets} · Тоннаж: ${Math.round(tonnage)} кг${durationMin ? ` · ${durationMin} мин` : ''}${calories ? ` · ~${calories} ккал` : ''}`,
+      ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — e1RM ${p.e1rm} кг${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
+      streak > 1 ? `🔥 Серия: ${streak} нед. подряд` : '',
+      pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions - 1)} из ${pkg.totalSessions} занятий` : '',
+    ].filter(Boolean);
+    const text = lines.join('\n');
+
+    // 3) best-effort Telegram send
+    let sent = false;
+    const tgId = client.user?.telegramUserId;
+    if (tgId) {
+      const res = await tgCall('sendMessage', { chat_id: tgId, text });
+      sent = !('skipped' in (res as object));
+    }
+
+    return {
+      workoutId: w.id, clientName: client.fullName, title: w.title ?? 'Тренировка',
+      doneSets: doneSets.length, totalSets, tonnageKg: Math.round(tonnage),
+      calories, durationMinutes: durationMin, prs, streakWeeks: streak,
+      sentToTelegram: sent, text,
+    };
+  } catch (e) {
+    console.error('[report] onWorkoutCompleted failed:', e instanceof Error ? e.message : e);
+    return null;
+  }
+}

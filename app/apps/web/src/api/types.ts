@@ -2,6 +2,7 @@ import type {
   Client, CreateClient, ClientConstraint, MuscleReadiness, WorkoutSummary, Workout,
   BodyMeasurement, NutritionDay, ProgressSeries, Plan, Subscription, Exercise, Session,
   ParsedWorkout, GeneratedWorkout, GeneratedPlan, GenerateWorkoutRequest,
+  TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
 } from '@fit/shared';
 
 /** Single contract for the data layer. `mock` (in-browser) and `live` (Fastify) both implement it. */
@@ -25,11 +26,24 @@ export interface Api {
   }>;
 
   /* workouts */
-  startWorkout(clientId: string): Promise<Workout>;
+  startWorkout(clientId: string, templateId?: string): Promise<Workout>;
   getWorkout(id: string): Promise<Workout>;
   addExerciseToWorkout(workoutId: string, exerciseId: string): Promise<Workout>;
   saveWorkout(workout: Workout): Promise<Workout>;
-  completeWorkout(workoutId: string): Promise<{ ok: true }>;
+  completeWorkout(workoutId: string): Promise<{ ok: true; report?: WorkoutReport | null }>;
+
+  /* training packages («осталось N из M») */
+  getPackages(clientId: string): Promise<TrainingPackage[]>;
+  addPackage(clientId: string, input: CreatePackage): Promise<TrainingPackage>;
+
+  /* program templates */
+  getTemplates(): Promise<WorkoutTemplate[]>;
+  saveTemplate(title: string, exercises: TemplateExercise[]): Promise<WorkoutTemplate>;
+  deleteTemplate(id: string): Promise<void>;
+
+  /* coach analytics + client nudge */
+  getCoachAnalytics(): Promise<CoachAnalytics>;
+  nudgeClient(clientId: string, text?: string): Promise<{ sent: boolean }>;
 
   /* measurements / nutrition / progress */
   getMeasurements(clientId: string): Promise<BodyMeasurement[]>;

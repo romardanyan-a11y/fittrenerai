@@ -20,7 +20,7 @@ export function ClientsScreen() {
   const show = useOverlay((s) => s.show);
   const [search, setSearch] = useState('');
 
-  const { data: clients = [] } = useQuery({
+  const { data: clients = [], isLoading } = useQuery({
     queryKey: ['clients', search],
     queryFn: () => api.listClients(search),
   });
@@ -109,10 +109,34 @@ export function ClientsScreen() {
           >
             🏋 База
           </button>
+          <button
+            onClick={() => show('analytics')}
+            title="Мой бизнес"
+            style={{
+              height: 44,
+              padding: '0 12px',
+              borderRadius: 12,
+              border: '1px solid var(--line)',
+              background: 'var(--surface)',
+              fontWeight: 700,
+              fontSize: 16,
+            }}
+          >
+            📊
+          </button>
         </div>
 
         {/* client cards */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {isLoading && clients.length === 0 && [1, 2, 3].map((i) => (
+            <Card key={`skeleton-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 12, opacity: 0.5 }}>
+              <div style={{ width: 44, height: 44, borderRadius: 13, background: 'var(--surface-2)' }} />
+              <div style={{ flex: 1 }}>
+                <div style={{ height: 13, width: '55%', borderRadius: 6, background: 'var(--surface-2)', marginBottom: 7 }} />
+                <div style={{ height: 10, width: '35%', borderRadius: 5, background: 'var(--surface-2)' }} />
+              </div>
+            </Card>
+          ))}
           {clients.map((c) => {
             const st = readinessStatus(c.avgReadiness);
             return (

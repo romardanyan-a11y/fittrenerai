@@ -113,8 +113,39 @@ model Client {
   workouts     Workout[]
   readiness    ReadinessScore[]
   measurements BodyMeasurement[]
+  packages     ClientPackage[]
 
   @@index([tenantId, coachId])
+}
+
+// Пакет тренировок «N занятий за X ₽» — главный денежный объект тренера.
+// usedSessions инкрементируется при завершении тренировки; exhausted при used>=total.
+model ClientPackage {
+  id            String   @id @default(uuid())
+  tenantId      String
+  clientId      String
+  totalSessions Int
+  usedSessions  Int      @default(0)
+  priceRub      Int
+  status        String   @default("active") // active | exhausted | archived
+  note          String?
+  purchasedAt   DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, clientId, status])
+}
+
+// Сохранённый шаблон тренировки (программа) — упражнения+подходы как JSON-снимок.
+model WorkoutTemplate {
+  id        String   @id @default(uuid())
+  tenantId  String
+  title     String
+  exercises Json // TemplateExercise[] из @fit/shared
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
 }
 
 model ClientConstraint {

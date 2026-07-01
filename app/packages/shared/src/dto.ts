@@ -198,3 +198,77 @@ export const SubscriptionSchema = z.object({
   currentPeriodEnd: z.string(),
 });
 export type Subscription = z.infer<typeof SubscriptionSchema>;
+
+/* ------------------------- Training packages (client) ------------------------ */
+/** Пакет тренировок «N занятий за X ₽»: главный денежный объект тренера. */
+export const TrainingPackageSchema = z.object({
+  id: z.string(),
+  clientId: z.string(),
+  totalSessions: z.number().int().min(1),
+  usedSessions: z.number().int().min(0),
+  priceRub: z.number().min(0),
+  status: z.enum(['active', 'exhausted', 'archived']),
+  purchasedAt: z.string(),
+  note: z.string().nullable().optional(),
+});
+export type TrainingPackage = z.infer<typeof TrainingPackageSchema>;
+
+export const CreatePackageSchema = z.object({
+  totalSessions: z.number().int().min(1).max(200),
+  priceRub: z.number().min(0).max(1_000_000),
+  note: z.string().max(200).optional(),
+});
+export type CreatePackage = z.infer<typeof CreatePackageSchema>;
+
+/* ------------------------------ Program templates ---------------------------- */
+export const TemplateExerciseSchema = z.object({
+  exerciseId: z.string(),
+  name: z.string(),
+  sets: z.number().int().min(1),
+  reps: z.number().int().min(1),
+  weightKg: z.number().nullable(),
+});
+export const WorkoutTemplateSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  exercises: z.array(TemplateExerciseSchema),
+  createdAt: z.string(),
+});
+export type WorkoutTemplate = z.infer<typeof WorkoutTemplateSchema>;
+export type TemplateExercise = z.infer<typeof TemplateExerciseSchema>;
+
+/* ------------------------- Post-workout report (Telegram) -------------------- */
+/** Отчёт клиенту после тренировки: тоннаж, PR, дельты, стрик. */
+export const WorkoutReportSchema = z.object({
+  workoutId: z.string(),
+  clientName: z.string(),
+  title: z.string(),
+  doneSets: z.number(),
+  totalSets: z.number(),
+  tonnageKg: z.number(),
+  calories: z.number().nullable(),
+  durationMinutes: z.number().nullable(),
+  prs: z.array(z.object({ exercise: z.string(), e1rm: z.number(), prevE1rm: z.number().nullable() })),
+  streakWeeks: z.number(),
+  sentToTelegram: z.boolean(),
+  text: z.string(),
+});
+export type WorkoutReport = z.infer<typeof WorkoutReportSchema>;
+
+/* ------------------------------ Coach analytics ------------------------------ */
+export const CoachAnalyticsSchema = z.object({
+  periodLabel: z.string(),
+  revenueRub: z.number(),
+  activePackages: z.number(),
+  sessionsThisMonth: z.number(),
+  sessionsPrevMonth: z.number(),
+  /** клиенты с заканчивающимся пакетом (осталось ≤2) — тёплый повод продлить */
+  expiringPackages: z.array(z.object({
+    clientId: z.string(), clientName: z.string(), left: z.number(), total: z.number(),
+  })),
+  /** клиенты без тренировок ≥14 дней — риск ухода */
+  atRiskClients: z.array(z.object({
+    clientId: z.string(), clientName: z.string(), daysSinceVisit: z.number(),
+  })),
+});
+export type CoachAnalytics = z.infer<typeof CoachAnalyticsSchema>;

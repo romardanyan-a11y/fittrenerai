@@ -16,6 +16,7 @@ import { ok, fail, ctx } from './http.js';
 import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram } from './telegram-bot.js';
+import { registerFeatures, onWorkoutCompleted } from './features.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
@@ -297,11 +298,60 @@ app.get('/exercises/:id/history', async (req) => {
 app.post('/clients/:id/workouts', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
+  const body = parseBody(z.object({ templateId: z.string().max(64).optional() }).passthrough(), req.body);
+  const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+  if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
   const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
+  if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
+
+  // optionally instantiate from a saved program template
+  const tpl = body?.templateId
+    ? await prisma.workoutTemplate.findFirst({ where: { id: body.templateId, tenantId: c.tenantId } })
+    : null;
   const w = await prisma.workout.create({
-    data: { tenantId: c.tenantId, clientId: id, coachId: coach!.id, title: 'Новая тренировка', status: 'in_progress', startedAt: new Date(), source: 'manual' },
+    data: {
+      tenantId: c.tenantId, clientId: id, coachId: coach.id,
+      title: tpl?.title ?? 'Новая тренировка', status: 'in_progress', startedAt: new Date(),
+      source: tpl ? 'template' : 'manual',
+    },
   });
-  return ok({ id: w.id, clientId: id, title: w.title, status: w.status, startedAt: w.startedAt?.toISOString() ?? null, completedAt: null, exercises: [] });
+  if (tpl) {
+    const exercises = tpl.exercises as { exerciseId: string; sets: number; reps: number; weightKg: number | null }[];
+    let order = 1;
+    for (const te of exercises) {
+      const ex = await prisma.exercise.findUnique({ where: { id: te.exerciseId } });
+      if (!ex) continue;
+      const we = await prisma.workoutExercise.create({
+        data: { tenantId: c.tenantId, workoutId: w.id, exerciseId: ex.id, orderIndex: order++ },
+      });
+      await prisma.workoutSet.createMany({
+        data: Array.from({ length: te.sets }, (_, i) => ({
+          tenantId: c.tenantId, workoutExerciseId: we.id, setIndex: i + 1,
+          plannedWeightKg: te.weightKg, plannedReps: te.reps,
+        })),
+      });
+    }
+  }
+  const full = await prisma.workout.findFirst({
+    where: { id: w.id, tenantId: c.tenantId },
+    include: { exercises: { orderBy: { orderIndex: 'asc' }, include: { exercise: { include: { muscles: { include: { muscleGroup: true } }, media: true } }, sets: { orderBy: { setIndex: 'asc' } } } } },
+  });
+  return ok({
+    id: w.id, clientId: id, title: w.title, status: w.status,
+    startedAt: w.startedAt?.toISOString() ?? null, completedAt: null,
+    exercises: (full?.exercises ?? []).map((we) => ({
+      id: we.id, exerciseId: we.exerciseId, name: we.exercise.nameRu,
+      muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
+      mediaId: we.exercise.media[0]?.externalUrl?.match(/\/(\d+)\.gif/)?.[1] ?? null,
+      orderIndex: we.orderIndex, prev: null,
+      sets: we.sets.map((s) => ({
+        id: s.id, setIndex: s.setIndex,
+        weight: Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0),
+        reps: s.actualReps ?? s.plannedReps ?? 8,
+        rpe: s.rpe != null ? Number(s.rpe) : null, done: s.completed,
+      })),
+    })),
+  });
 });
 
 app.post('/workouts/:id/complete', async (req) => {
@@ -326,7 +376,10 @@ app.post('/workouts/:id/complete', async (req) => {
       await prisma.readinessScore.create({ data: { tenantId: c.tenantId, clientId: w.clientId, muscleGroupId: g.id, score, status: fatigueStatusBand(score) } });
     }
   }
-  return ok({ ok: true });
+
+  // burn a package session + build/send the client report (best-effort, never fails the workout)
+  const report = await onWorkoutCompleted(c.tenantId, id);
+  return ok({ ok: true, report });
 });
 
 /* =============================== AI =============================== */
@@ -383,9 +436,10 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
   return ok(result);
 });
 
-/* =============================== BILLING + TELEGRAM (modules) =============================== */
+/* =============================== BILLING + TELEGRAM + FEATURES (modules) =============================== */
 registerBilling(app);
 registerTelegram(app);
+registerFeatures(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));
 

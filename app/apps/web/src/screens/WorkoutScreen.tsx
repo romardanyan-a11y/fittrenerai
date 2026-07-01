@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { computeDelta, caloriesBurned, formatClock, rpeColor } from '@fit/domain';
 import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
@@ -26,8 +26,11 @@ function muscleName(slug: MuscleSlug | string): string {
 export function WorkoutScreen() {
   const { id = '' } = useParams();
   const nav = useNavigate();
+  const [params] = useSearchParams();
+  const templateId = params.get('tpl') ?? undefined;
   const show = useOverlay((s) => s.show);
   const toast = useApp((s) => s.toast);
+  const [completing, setCompleting] = useState(false);
 
   const workout = useWorkout((s) => s.workout);
   const elapsedSec = useWorkout((s) => s.elapsedSec);
@@ -44,17 +47,17 @@ export function WorkoutScreen() {
 
   const { data: client } = useQuery({ queryKey: ['client', id], queryFn: () => api.getClient(id) });
 
-  // On mount: start a workout if none is active.
+  // On mount: start a workout if none is active (optionally from a saved template).
   useEffect(() => {
     if (useWorkout.getState().workout) return;
     let cancelled = false;
-    void api.startWorkout(id).then((w) => {
+    void api.startWorkout(id, templateId).then((w) => {
       if (!cancelled) useWorkout.getState().setWorkout(w);
-    });
+    }).catch(() => toast('Не удалось начать тренировку — проверьте соединение'));
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, templateId, toast]);
 
   // Single 1s tick driving both the session stopwatch and the rest timer.
   useEffect(() => {
@@ -230,17 +233,64 @@ export function WorkoutScreen() {
         >
           💬
         </button>
-        <Button
-          full
-          style={{ minHeight: 52, fontSize: 16 }}
+        <button
+          title="Сохранить как шаблон"
           onClick={async () => {
-            await api.completeWorkout(workout.id);
-            useWorkout.getState().clear();
-            toast('Тренировка сохранена 💪');
-            nav(`/clients/${id}`);
+            const w = useWorkout.getState().workout;
+            if (!w || w.exercises.length === 0) { toast('Добавьте упражнения, чтобы сохранить шаблон'); return; }
+            const title = window.prompt('Название шаблона:', w.title ?? 'Моя программа');
+            if (!title) return;
+            try {
+              await api.saveTemplate(title, w.exercises.map((ex) => ({
+                exerciseId: ex.exerciseId,
+                name: ex.name,
+                sets: ex.sets.length,
+                reps: ex.sets[0]?.reps ?? 8,
+                weightKg: ex.sets[0]?.weight ?? null,
+              })));
+              toast(`Шаблон «${title}» сохранён ✓`);
+            } catch {
+              toast('Не удалось сохранить шаблон');
+            }
+          }}
+          style={{
+            width: 52,
+            minHeight: 52,
+            borderRadius: 12,
+            border: '1px solid var(--line)',
+            background: 'var(--surface)',
+            fontSize: 20,
+            flexShrink: 0,
           }}
         >
-          Завершить тренировку
+          📋
+        </button>
+        <Button
+          full
+          disabled={completing}
+          style={{ minHeight: 52, fontSize: 16 }}
+          onClick={async () => {
+            setCompleting(true);
+            try {
+              // persist current set state first — the workout store is local-only
+              const current = useWorkout.getState().workout;
+              if (current) await api.saveWorkout(current);
+              const res = await api.completeWorkout(workout.id);
+              useWorkout.getState().clear();
+              nav(`/clients/${id}`);
+              if (res.report) {
+                show('report', { report: res.report });
+              } else {
+                toast('Тренировка сохранена 💪');
+              }
+            } catch {
+              toast('Не удалось завершить — проверьте соединение');
+            } finally {
+              setCompleting(false);
+            }
+          }}
+        >
+          {completing ? 'Сохраняем…' : 'Завершить тренировку'}
         </Button>
       </div>
     </>
@@ -398,10 +448,26 @@ function ExerciseCard({
 }
 
 /* ------------------------------- Text parser pill ------------------------------- */
+/* Web Speech API (голосовой ввод «жим шестьдесят на восемь») — есть в Chrome/Safari/TG WebView */
+type SpeechRecognitionLike = {
+  lang: string; interimResults: boolean; maxAlternatives: number;
+  onresult: ((e: { results: { 0: { transcript: string } }[] }) => void) | null;
+  onend: (() => void) | null; onerror: (() => void) | null;
+  start: () => void; stop: () => void;
+};
+function getSpeechRecognition(): (new () => SpeechRecognitionLike) | null {
+  const w = window as unknown as Record<string, unknown>;
+  return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as (new () => SpeechRecognitionLike) | null;
+}
+
 function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: ParsedWorkout) => void }) {
   const [text, setText] = useState('');
   const [parsed, setParsed] = useState<ParsedWorkout | null>(null);
   const [loading, setLoading] = useState(false);
+  const [listening, setListening] = useState(false);
+  const recRef = useRef<SpeechRecognitionLike | null>(null);
+  const toast = useApp((s) => s.toast);
+  const SR = getSpeechRecognition();
 
   async function parse() {
     if (!text.trim()) return;
@@ -409,9 +475,34 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
     try {
       const result = await api.parseWorkoutText(clientId, text);
       setParsed(result);
+    } catch {
+      toast('Не удалось разобрать — проверьте соединение');
     } finally {
       setLoading(false);
     }
+  }
+
+  function toggleVoice() {
+    if (!SR) return;
+    if (listening) {
+      recRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const rec = new SR();
+    rec.lang = 'ru-RU';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      const said = Array.from({ length: (e.results as unknown as { length: number }).length }, (_, i) => e.results[i]!)
+        .map((r) => r[0].transcript).join(' ').trim();
+      if (said) setText((t) => (t ? `${t}, ${said}` : said));
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => { setListening(false); toast('Микрофон недоступен'); };
+    recRef.current = rec;
+    setListening(true);
+    rec.start();
   }
 
   return (
@@ -432,6 +523,23 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
             fontSize: 14,
           }}
         />
+        {SR && (
+          <button
+            onClick={toggleVoice}
+            title="Надиктовать подходы"
+            style={{
+              width: 44,
+              minHeight: 44,
+              borderRadius: 12,
+              border: listening ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+              background: listening ? 'var(--volt-soft)' : 'var(--surface)',
+              fontSize: 18,
+              flexShrink: 0,
+            }}
+          >
+            {listening ? '⏺' : '🎙'}
+          </button>
+        )}
         <Button onClick={parse} disabled={loading || !text.trim()} style={{ flexShrink: 0 }}>
           {loading ? '…' : 'Разложить'}
         </Button>

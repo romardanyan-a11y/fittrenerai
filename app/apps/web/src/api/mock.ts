@@ -7,9 +7,10 @@ import {
 import type {
   Client, ClientConstraint, Workout, WorkoutExercise, BodyMeasurement, Exercise,
   MuscleReadiness, GenerateWorkoutRequest, GeneratedWorkout, GeneratedPlan, ParsedWorkout, Session,
+  TrainingPackage, WorkoutTemplate, WorkoutReport,
 } from '@fit/shared';
 import {
-  e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME,
+  e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
 } from '@fit/domain';
 
 const delay = (ms = 220) => new Promise((r) => setTimeout(r, ms));
@@ -26,6 +27,27 @@ for (const [cid, list] of Object.entries(DEMO_CONSTRAINTS)) {
 }
 const measurements: Record<string, BodyMeasurement[]> = JSON.parse(JSON.stringify(DEMO_MEASUREMENTS));
 const workouts: Record<string, Workout> = {};
+const workoutStartedAt: Record<string, number> = {};
+
+/* ---- training packages (demo: у Анны заканчивается — тёплый повод продлить) ---- */
+const packages: TrainingPackage[] = [
+  { id: 'pkg_anna', clientId: 'cl_anna', totalSessions: 10, usedSessions: 8, priceRub: 25000, status: 'active', purchasedAt: '2026-06-05', note: null },
+  { id: 'pkg_mikhail', clientId: 'cl_mikhail', totalSessions: 10, usedSessions: 3, priceRub: 25000, status: 'active', purchasedAt: '2026-06-20', note: null },
+];
+
+/* ---- program templates (demo seed) ---- */
+const templates: WorkoutTemplate[] = [
+  {
+    id: 'tpl_upper',
+    title: 'Верх тела — база',
+    createdAt: '2026-06-15T10:00:00.000Z',
+    exercises: [
+      { exerciseId: 'ex_bench_press', name: 'Жим лёжа', sets: 4, reps: 8, weightKg: 60 },
+      { exerciseId: 'ex_lat_pulldown', name: 'Тяга верхнего блока', sets: 4, reps: 10, weightKg: 55 },
+      { exerciseId: 'ex_ohp', name: 'Жим штанги стоя', sets: 3, reps: 8, weightKg: 35 },
+    ],
+  },
+];
 
 function exerciseById(id: string): Exercise | undefined {
   return EXERCISES.find((e) => e.id === id);
@@ -296,22 +318,33 @@ export const mockApi: Api = {
     };
   },
 
-  async startWorkout(clientId) {
+  async startWorkout(clientId, templateId) {
     await delay(160);
-    // seed an empty in-progress workout (coach adds exercises or accepts AI)
+    const tpl = templateId ? templates.find((t) => t.id === templateId) : null;
     const w: Workout = {
       id: uid('wk'),
       clientId,
-      title: 'Новая тренировка',
+      title: tpl?.title ?? 'Новая тренировка',
       status: 'in_progress',
       startedAt: new Date().toISOString(),
       completedAt: null,
-      exercises: [
-        makeWorkoutExercise(exerciseById('ex_bench_press')!, 1),
-        makeWorkoutExercise(exerciseById('ex_lat_pulldown')!, 2),
-      ],
+      exercises: tpl
+        ? tpl.exercises.flatMap((te, i) => {
+            const ex = exerciseById(te.exerciseId);
+            if (!ex) return [];
+            const we = makeWorkoutExercise(ex, i + 1);
+            we.sets = Array.from({ length: te.sets }, (_, si) => ({
+              id: uid('set'), setIndex: si + 1, weight: te.weightKg ?? 0, reps: te.reps, rpe: null, done: false,
+            }));
+            return [we];
+          })
+        : [
+            makeWorkoutExercise(exerciseById('ex_bench_press')!, 1),
+            makeWorkoutExercise(exerciseById('ex_lat_pulldown')!, 2),
+          ],
     };
     workouts[w.id] = w;
+    workoutStartedAt[w.id] = Date.now();
     return w;
   },
   async getWorkout(id) {
@@ -336,11 +369,59 @@ export const mockApi: Api = {
   async completeWorkout(workoutId) {
     await delay(200);
     const w = workouts[workoutId];
-    if (w) {
-      w.status = 'completed';
-      w.completedAt = new Date().toISOString();
+    if (!w) return { ok: true as const, report: null };
+    w.status = 'completed';
+    w.completedAt = new Date().toISOString();
+
+    const client = clients.find((c) => c.id === w.clientId);
+
+    // burn a package session
+    const pkg = packages.find((p) => p.clientId === w.clientId && p.status === 'active');
+    if (pkg) {
+      pkg.usedSessions += 1;
+      if (pkg.usedSessions >= pkg.totalSessions) pkg.status = 'exhausted';
     }
-    return { ok: true as const };
+
+    // build the client report (same shape the live API returns)
+    const doneSets = w.exercises.flatMap((e) => e.sets).filter((s) => s.done);
+    const totalSets = w.exercises.reduce((t, e) => t + e.sets.length, 0);
+    const tonnage = doneSets.reduce((t, s) => t + s.weight * s.reps, 0);
+    const durationMin = Math.max(1, Math.round((Date.now() - (workoutStartedAt[w.id] ?? Date.now())) / 60000));
+    const calories = client?.currentWeightKg
+      ? caloriesBurned({ bodyKg: client.currentWeightKg, elapsedSec: durationMin * 60, doneSets: doneSets.length })
+      : null;
+    const prs: WorkoutReport['prs'] = w.exercises.flatMap((ex) => {
+      const bestNow = ex.sets.filter((s) => s.done && s.weight > 0 && s.reps > 0)
+        .map((s) => e1rm(s.weight, s.reps)).reduce((m, v) => Math.max(m, v), 0);
+      if (bestNow <= 0) return [];
+      const prevE1rm = ex.prev ? e1rm(ex.prev.weight, ex.prev.reps) : null;
+      return prevE1rm == null || bestNow > prevE1rm
+        ? [{ exercise: ex.name, e1rm: Math.round(bestNow), prevE1rm: prevE1rm != null ? Math.round(prevE1rm) : null }]
+        : [];
+    });
+
+    const report: WorkoutReport = {
+      workoutId: w.id,
+      clientName: client?.fullName ?? 'Клиент',
+      title: w.title ?? 'Тренировка',
+      doneSets: doneSets.length,
+      totalSets,
+      tonnageKg: Math.round(tonnage),
+      calories,
+      durationMinutes: durationMin,
+      prs,
+      streakWeeks: 3, // demo streak
+      sentToTelegram: false, // mock: нет реального бота
+      text: '',
+    };
+    report.text = [
+      `💪 Тренировка «${report.title}» завершена!`,
+      `Подходы: ${report.doneSets}/${report.totalSets} · Тоннаж: ${report.tonnageKg} кг · ${durationMin} мин${calories ? ` · ~${calories} ккал` : ''}`,
+      ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — e1RM ${p.e1rm} кг${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
+      `🔥 Серия: ${report.streakWeeks} нед. подряд`,
+      pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions)} из ${pkg.totalSessions} занятий` : '',
+    ].filter(Boolean).join('\n');
+    return { ok: true as const, report };
   },
 
   async getMeasurements(clientId) {
@@ -405,6 +486,70 @@ export const mockApi: Api = {
       deeplink: `https://t.me/FitTrenerAIbot?start=${code}`,
       miniAppLink: `https://t.me/FitTrenerAIbot/app?startapp=${code}`,
     };
+  },
+
+  /* ---- training packages ---- */
+  async getPackages(clientId) {
+    await delay(80);
+    return packages.filter((p) => p.clientId === clientId);
+  },
+  async addPackage(clientId, input) {
+    await delay(150);
+    for (const p of packages) if (p.clientId === clientId && p.status === 'active') p.status = 'archived';
+    const pkg: TrainingPackage = {
+      id: uid('pkg'), clientId, totalSessions: input.totalSessions, usedSessions: 0,
+      priceRub: input.priceRub, status: 'active',
+      purchasedAt: new Date().toISOString().slice(0, 10), note: input.note ?? null,
+    };
+    packages.unshift(pkg);
+    return pkg;
+  },
+
+  /* ---- program templates ---- */
+  async getTemplates() {
+    await delay(80);
+    return templates;
+  },
+  async saveTemplate(title, exercises) {
+    await delay(120);
+    const t: WorkoutTemplate = { id: uid('tpl'), title, exercises, createdAt: new Date().toISOString() };
+    templates.unshift(t);
+    return t;
+  },
+  async deleteTemplate(id) {
+    await delay(80);
+    const i = templates.findIndex((t) => t.id === id);
+    if (i >= 0) templates.splice(i, 1);
+  },
+
+  /* ---- coach analytics ---- */
+  async getCoachAnalytics() {
+    await delay(200);
+    const active = packages.filter((p) => p.status === 'active');
+    return {
+      periodLabel: new Date().toISOString().slice(0, 7),
+      revenueRub: packages
+        .filter((p) => p.purchasedAt >= new Date().toISOString().slice(0, 8))
+        .reduce((t, p) => t + p.priceRub, 0) || 25000, // demo floor
+      activePackages: active.length,
+      sessionsThisMonth: 14,
+      sessionsPrevMonth: 11,
+      expiringPackages: active
+        .filter((p) => p.totalSessions - p.usedSessions <= 2)
+        .map((p) => ({
+          clientId: p.clientId,
+          clientName: clients.find((c) => c.id === p.clientId)?.fullName ?? '—',
+          left: p.totalSessions - p.usedSessions,
+          total: p.totalSessions,
+        })),
+      atRiskClients: clients
+        .filter((c) => c.id === 'cl_dmitry') // demo: Дмитрий давно не был
+        .map((c) => ({ clientId: c.id, clientName: c.fullName, daysSinceVisit: 16 })),
+    };
+  },
+  async nudgeClient(_clientId, _text) {
+    await delay(250);
+    return { sent: true }; // mock: имитируем отправку в Telegram
   },
 };
 

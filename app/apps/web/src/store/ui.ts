@@ -2,7 +2,8 @@ import { create } from 'zustand';
 
 export type Overlay =
   | 'progress' | 'measure' | 'nutrition' | 'edit' | 'invite' | 'billing' | 'db'
-  | 'tech' | 'attach' | 'comments' | 'past' | 'ai';
+  | 'tech' | 'attach' | 'comments' | 'past' | 'ai'
+  | 'package' | 'analytics' | 'report';
 
 interface OverlayState {
   open: Overlay | null;

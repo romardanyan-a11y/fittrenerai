@@ -25,6 +25,10 @@ export function ClientProfileScreen() {
   const { data: readiness = [] } = useQuery({ queryKey: ['readiness', id], queryFn: () => api.getReadiness(id) });
   const { data: constraints = [] } = useQuery({ queryKey: ['constraints', id], queryFn: () => api.getConstraints(id) });
   const { data: recent = [] } = useQuery({ queryKey: ['recent', id], queryFn: () => api.getRecentWorkouts(id) });
+  const { data: packages = [] } = useQuery({ queryKey: ['packages', id], queryFn: () => api.getPackages(id) });
+  const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
+  const activePkg = packages.find((p) => p.status === 'active');
+  const pkgLeft = activePkg ? activePkg.totalSessions - activePkg.usedSessions : null;
 
   if (!client) return <div className="screen" />;
 
@@ -57,6 +61,28 @@ export function ClientProfileScreen() {
             ✎
           </button>
         </div>
+
+        {/* training package «осталось N из M» */}
+        <Card
+          onClick={() => show('package', { clientId: id })}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12,
+            border: pkgLeft != null && pkgLeft <= 2 ? '1px solid var(--fatigued)' : '1px solid var(--line)',
+          }}
+        >
+          <span style={{ fontSize: 22 }}>🎟</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700, fontSize: 13 }}>
+              {activePkg ? `Пакет: осталось ${pkgLeft} из ${activePkg.totalSessions}` : 'Пакет не продан'}
+            </div>
+            <div style={{ fontSize: 11, color: pkgLeft != null && pkgLeft <= 2 ? 'var(--fatigued)' : 'var(--text-mute)' }}>
+              {activePkg
+                ? pkgLeft != null && pkgLeft <= 2 ? 'заканчивается — предложите продление' : `куплен ${activePkg.purchasedAt}`
+                : 'продайте первый пакет занятий'}
+            </div>
+          </div>
+          <span style={{ color: 'var(--text-mute)', fontWeight: 700 }}>›</span>
+        </Card>
 
         {/* recovery card */}
         <Card>
@@ -151,8 +177,24 @@ export function ClientProfileScreen() {
         </div>
       </div>
 
-      {/* start CTA */}
-      <div style={{ position: 'sticky', bottom: 0, padding: 14, background: 'linear-gradient(to top, var(--bg) 70%, transparent)' }}>
+      {/* start CTA (+ optional template start) */}
+      <div style={{ position: 'sticky', bottom: 0, padding: 14, background: 'linear-gradient(to top, var(--bg) 70%, transparent)', display: 'flex', gap: 8 }}>
+        {templates.length > 0 && (
+          <select
+            aria-label="Начать из шаблона"
+            defaultValue=""
+            onChange={(e) => { if (e.target.value) nav(`/clients/${id}/workout?tpl=${e.target.value}`); }}
+            style={{
+              width: 56, minHeight: 52, borderRadius: 12, border: '1px solid var(--line)',
+              background: 'var(--surface)', color: 'var(--text)', fontSize: 18, textAlign: 'center', flexShrink: 0,
+            }}
+          >
+            <option value="" disabled>📋</option>
+            {templates.map((t) => (
+              <option key={t.id} value={t.id}>{t.title}</option>
+            ))}
+          </select>
+        )}
         <Button full style={{ minHeight: 52, fontSize: 16 }} onClick={() => nav(`/clients/${id}/workout`)}>
           ▶ Начать тренировку
         </Button>
