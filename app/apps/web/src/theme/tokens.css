@@ -1,0 +1,49 @@
+/* Design tokens — exact hex from README §Design Tokens. Dark is default. */
+
+:root,
+:root[data-theme='dark'] {
+  --bg: #0c0d10;
+  --surface: #15171d;
+  --surface-2: #1b1e26;
+  --raised: #23262f;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-2: rgba(255, 255, 255, 0.05);
+  --text: #f3f5f8;
+  --text-dim: #aab0bd;
+  --text-mute: #6d7382;
+  --volt: #c8f135;
+  --volt-ink: #11140a;
+  --volt-soft: rgba(200, 241, 53, 0.14);
+  --ready: #39e08a;
+  --partial: #ffc24b;
+  --fatigued: #ff5e54;
+  --idle: #414754;
+  --shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.03);
+
+  /* fonts */
+  --font-display: 'Unbounded', system-ui, sans-serif;
+  --font-ui: 'Manrope', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+:root[data-theme='light'] {
+  --bg: #ece9e1;
+  --surface: #ffffff;
+  --surface-2: #f6f4ee;
+  --raised: #ffffff;
+  --line: rgba(15, 18, 26, 0.1);
+  --line-2: rgba(15, 18, 26, 0.06);
+  --text: #15181f;
+  --text-dim: #535a68;
+  --text-mute: #8c92a0;
+  --volt: #bbe40f;
+  --volt-ink: #15180a;
+  --volt-soft: rgba(150, 200, 0, 0.16);
+  --ready: #16b866;
+  --partial: #e08a00;
+  --fatigued: #e23b32;
+  --idle: #e1ddd2;
+  --shadow: 0 16px 40px rgba(40, 40, 70, 0.16);
+  --card-shadow: 0 1px 2px rgba(20, 24, 40, 0.05);
+}

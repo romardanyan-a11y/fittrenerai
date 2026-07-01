@@ -1,0 +1,171 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../../api/index.js';
+import { MUSCLE_GROUPS } from '@fit/shared/data';
+import type { Exercise, Equipment, MuscleSlug } from '@fit/shared';
+import { useApp } from '../../store/app.js';
+import { useOverlay } from '../../store/ui.js';
+import { Panel, Card, Chip, Pill } from '../../components/ui.js';
+import { TechniqueThumb } from '../../components/TechniqueThumb.js';
+
+type Mode = 'view' | 'add';
+
+const CATEGORIES: { key: string; label: string }[] = [
+  { key: '', label: 'Все' },
+  { key: 'Грудь', label: 'Грудь' },
+  { key: 'Спина', label: 'Спина' },
+  { key: 'Ноги', label: 'Ноги' },
+  { key: 'Плечи', label: 'Плечи' },
+  { key: 'Руки', label: 'Руки' },
+  { key: 'Кор', label: 'Кор' },
+];
+
+const EQUIPMENT_RU: Record<Equipment, string> = {
+  barbell: 'штанга',
+  dumbbells: 'гантели',
+  kettlebell: 'гиря',
+  machine: 'тренажёр',
+  cable: 'блок',
+  smith_machine: 'Смит',
+  bench: 'скамья',
+  pull_up_bar: 'турник',
+  bodyweight: 'свой вес',
+  resistance_band: 'резина',
+  trx: 'TRX',
+  medicine_ball: 'мяч',
+  cardio_machine: 'кардио',
+};
+
+function muscleRu(slug: MuscleSlug | undefined): string {
+  if (!slug) return '—';
+  return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
+}
+
+function equipmentRu(eq: readonly Equipment[]): string {
+  if (eq.length === 0) return 'свой вес';
+  return EQUIPMENT_RU[eq[0]!];
+}
+
+export function ExerciseDbPanel() {
+  const { ctx, close } = useOverlay();
+  const show = useOverlay((s) => s.show);
+  const toast = useApp((s) => s.toast);
+
+  const mode = (ctx.mode as Mode | undefined) ?? 'view';
+  const workoutId = ctx.workoutId as string | undefined;
+
+  const [q, setQ] = useState('');
+  const [category, setCategory] = useState('');
+  const [added, setAdded] = useState<Record<string, boolean>>({});
+
+  const { data: exercises = [] } = useQuery({
+    queryKey: ['exercises', q, category],
+    queryFn: () => api.searchExercises(q || undefined, category || undefined),
+  });
+
+  const title = mode === 'add' ? 'Добавить упражнение' : 'База упражнений';
+  const subtitle = mode === 'add' ? 'тап — добавить в тренировку' : 'тап — техника выполнения';
+
+  async function onTap(ex: Exercise) {
+    if (mode === 'add') {
+      if (!workoutId) return;
+      await api.addExerciseToWorkout(workoutId, ex.id);
+      setAdded((p) => ({ ...p, [ex.id]: true }));
+      toast('Добавлено ✓');
+    } else {
+      show('tech', { exercise: ex });
+    }
+  }
+
+  return (
+    <Panel open onClose={close} title={title} subtitle={subtitle}>
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="🔍 Поиск упражнения"
+        style={{
+          width: '100%',
+          padding: '11px 14px',
+          borderRadius: 12,
+          border: '1px solid var(--line)',
+          background: 'var(--surface)',
+          color: 'var(--text)',
+          fontSize: 14,
+          marginBottom: 10,
+        }}
+      />
+
+      <div style={{ display: 'flex', gap: 7, overflowX: 'auto', paddingBottom: 4, marginBottom: 12 }}>
+        {CATEGORIES.map((c) => (
+          <Chip key={c.label} label={c.label} active={category === c.key} onClick={() => setCategory(c.key)} />
+        ))}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        {exercises.map((ex) => {
+          const hasMedia = Boolean(ex.mediaId);
+          const isAdded = Boolean(added[ex.id]);
+          return (
+            <Card key={ex.id} onClick={() => onTap(ex)} style={{ padding: 10 }}>
+              <div style={{ position: 'relative', marginBottom: 8 }}>
+                <TechniqueThumb
+                  mediaId={ex.mediaId ?? null}
+                  size={140}
+                  radius={12}
+                  badge={
+                    <span
+                      style={{
+                        position: 'absolute',
+                        left: 6,
+                        bottom: 6,
+                        padding: '3px 7px',
+                        borderRadius: 7,
+                        fontSize: 10,
+                        fontWeight: 800,
+                        background: hasMedia ? 'var(--volt)' : 'var(--surface-2)',
+                        color: hasMedia ? 'var(--volt-ink)' : 'var(--text-mute)',
+                        border: hasMedia ? 'none' : '1px solid var(--line)',
+                      }}
+                    >
+                      {hasMedia ? '▶ ТЕХНИКА' : 'нет видео'}
+                    </span>
+                  }
+                />
+                {mode === 'add' && isAdded && (
+                  <span
+                    style={{
+                      position: 'absolute',
+                      right: 6,
+                      top: 6,
+                      width: 26,
+                      height: 26,
+                      borderRadius: 8,
+                      display: 'grid',
+                      placeItems: 'center',
+                      fontSize: 16,
+                      fontWeight: 800,
+                      background: 'var(--volt)',
+                      color: 'var(--volt-ink)',
+                    }}
+                  >
+                    ＋
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.25 }}>{ex.nameRu}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 3 }}>
+                {muscleRu(ex.primaryMuscles[0])} · {equipmentRu(ex.equipment)}
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      {exercises.length === 0 && (
+        <div style={{ textAlign: 'center', padding: '40px 0' }}>
+          <Pill>Ничего не найдено</Pill>
+        </div>
+      )}
+    </Panel>
+  );
+}

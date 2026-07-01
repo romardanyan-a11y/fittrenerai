@@ -1,0 +1,231 @@
+import crypto from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import { prisma } from '@fit/db';
+import { ok, fail, ctx } from './http.js';
+import { planForTenant } from './entitlements.js';
+
+/**
+ * Provider-agnostic billing (ADR-002, 03_BILLING_STRATEGY).
+ * Domain logic never hardcodes a provider; adapters implement BillingProvider.
+ * YooKassa is primary (RU/CIS); ManualProvider is the fallback/admin path.
+ */
+
+export interface CheckoutInput {
+  tenantId: string;
+  planCode: string;
+  amountRub: number;
+  returnUrl: string;
+  description: string;
+}
+export interface CheckoutResult {
+  checkoutUrl: string;
+  providerPaymentId: string;
+}
+export interface BillingEvent {
+  type: 'payment.succeeded' | 'payment.canceled' | 'unknown';
+  providerPaymentId: string;
+  tenantId?: string;
+  planCode?: string;
+  amountMinor?: number;
+}
+
+export interface BillingProvider {
+  readonly name: string;
+  createCheckout(input: CheckoutInput): Promise<CheckoutResult>;
+  parseWebhook(body: unknown): BillingEvent;
+}
+
+/* ------------------------------ YooKassa ------------------------------ */
+class YooKassaProvider implements BillingProvider {
+  readonly name = 'yookassa';
+  constructor(private shopId: string, private secretKey: string) {}
+
+  async createCheckout(input: CheckoutInput): Promise<CheckoutResult> {
+    const auth = Buffer.from(`${this.shopId}:${this.secretKey}`).toString('base64');
+    const res = await fetch('https://api.yookassa.ru/v3/payments', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Idempotence-Key': crypto.randomUUID(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: { value: input.amountRub.toFixed(2), currency: 'RUB' },
+        capture: true,
+        confirmation: { type: 'redirect', return_url: input.returnUrl },
+        description: input.description,
+        save_payment_method: true, // enables recurring via saved method
+        metadata: { tenantId: input.tenantId, planCode: input.planCode },
+      }),
+    });
+    if (!res.ok) throw new Error(`YOOKASSA_${res.status}`);
+    const data = (await res.json()) as { id: string; confirmation?: { confirmation_url?: string } };
+    return { checkoutUrl: data.confirmation?.confirmation_url ?? '', providerPaymentId: data.id };
+  }
+
+  parseWebhook(body: unknown): BillingEvent {
+    const b = body as { event?: string; object?: { id?: string; amount?: { value?: string }; metadata?: Record<string, string> } };
+    const obj = b.object ?? {};
+    const type = b.event === 'payment.succeeded' ? 'payment.succeeded'
+      : b.event === 'payment.canceled' ? 'payment.canceled' : 'unknown';
+    return {
+      type,
+      providerPaymentId: obj.id ?? '',
+      tenantId: obj.metadata?.tenantId,
+      planCode: obj.metadata?.planCode,
+      amountMinor: obj.amount?.value ? Math.round(Number(obj.amount.value) * 100) : undefined,
+    };
+  }
+}
+
+/* ------------------------------ Manual / stub ------------------------------ */
+class ManualProvider implements BillingProvider {
+  readonly name = 'manual';
+  async createCheckout(input: CheckoutInput): Promise<CheckoutResult> {
+    // No credentials configured → return an in-app stub confirmation page.
+    const id = `manual_${crypto.randomBytes(8).toString('hex')}`;
+    const url = `${input.returnUrl}?stub_payment=${id}&plan=${input.planCode}`;
+    return { checkoutUrl: url, providerPaymentId: id };
+  }
+  parseWebhook(body: unknown): BillingEvent {
+    const b = body as { providerPaymentId?: string; tenantId?: string; planCode?: string };
+    return { type: 'payment.succeeded', providerPaymentId: b.providerPaymentId ?? `manual_${Date.now()}`, tenantId: b.tenantId, planCode: b.planCode };
+  }
+}
+
+export function makeProvider(): BillingProvider {
+  const shopId = process.env.YOOKASSA_SHOP_ID;
+  const secret = process.env.YOOKASSA_SECRET_KEY;
+  return shopId && secret ? new YooKassaProvider(shopId, secret) : new ManualProvider();
+}
+
+const provider = makeProvider();
+export const billingLive = provider.name === 'yookassa';
+
+/* ------------------------------ activation ------------------------------ */
+async function activateSubscription(tenantId: string, planCode: string) {
+  const now = new Date();
+  const end = new Date(now);
+  end.setMonth(end.getMonth() + 1);
+  const existing = await prisma.subscription.findFirst({ where: { tenantId, status: 'active' } });
+  if (existing) {
+    await prisma.subscription.update({
+      where: { id: existing.id },
+      data: { planCode, status: 'active', currentPeriodStart: now, currentPeriodEnd: end, provider: provider.name },
+    });
+  } else {
+    await prisma.subscription.create({
+      data: { tenantId, planCode, status: 'active', provider: provider.name, currentPeriodStart: now, currentPeriodEnd: end },
+    });
+  }
+}
+
+/* ------------------------------ routes ------------------------------ */
+export function registerBilling(app: FastifyInstance) {
+  app.get('/billing/plans', async () => {
+    const plans = await prisma.plan.findMany({ include: { entitlements: true }, orderBy: { priceMonthlyRub: 'asc' } });
+    return ok(
+      plans.map((p) => ({
+        code: p.code,
+        name: p.name,
+        priceMonthlyRub: p.priceMonthlyRub,
+        maxClients: Number(p.entitlements.find((e) => e.key === 'max_clients')?.value ?? 0),
+        features: [],
+      })),
+    );
+  });
+
+  app.get('/billing/subscription', async (req) => {
+    const c = ctx(req);
+    if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { code, plan } = await planForTenant(c.tenantId);
+    const sub = await prisma.subscription.findFirst({ where: { tenantId: c.tenantId, status: 'active' } });
+    const count = await prisma.client.count({ where: { tenantId: c.tenantId, status: 'active' } });
+    return ok({
+      planCode: code,
+      status: sub?.status ?? 'active',
+      currentClients: count,
+      maxClients: Number(plan?.entitlements.find((e) => e.key === 'max_clients')?.value ?? 2),
+      currentPeriodEnd: sub?.currentPeriodEnd?.toISOString().slice(0, 10) ?? '—',
+    });
+  });
+
+  app.post('/billing/create-checkout', async (req) => {
+    const c = ctx(req);
+    if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { planCode } = (req.body ?? {}) as { planCode?: string };
+    const plan = await prisma.plan.findUnique({ where: { code: planCode ?? '' } });
+    if (!plan) return fail('PLAN_NOT_FOUND', 'unknown plan');
+
+    const returnUrl = (process.env.APP_URL ?? 'http://localhost:5173') + '/clients';
+    try {
+      const result = await provider.createCheckout({
+        tenantId: c.tenantId,
+        planCode: plan.code,
+        amountRub: plan.priceMonthlyRub,
+        returnUrl,
+        description: `FitTrenerAI — тариф ${plan.name}`,
+      });
+      // record a pending payment (idempotency anchor for webhook)
+      await prisma.payment.create({
+        data: {
+          tenantId: c.tenantId, provider: provider.name, providerPaymentId: result.providerPaymentId,
+          amountMinor: plan.priceMonthlyRub * 100, currency: 'RUB', status: 'pending',
+          description: `Тариф ${plan.name}`,
+        },
+      });
+      return ok({ checkoutUrl: result.checkoutUrl, paymentId: result.providerPaymentId, provider: provider.name });
+    } catch (e) {
+      app.log.error(e);
+      return fail('CHECKOUT_FAILED', 'Не удалось создать платёж');
+    }
+  });
+
+  app.post('/billing/cancel', async (req) => {
+    const c = ctx(req);
+    if (!c) return fail('AUTH_REQUIRED', 'login');
+    await prisma.subscription.updateMany({
+      where: { tenantId: c.tenantId, status: 'active' },
+      data: { cancelAtPeriodEnd: true },
+    });
+    return ok({ ok: true });
+  });
+
+  // YooKassa webhook — idempotent (03_BILLING_STRATEGY)
+  app.post('/billing/webhooks/yookassa', async (req) => {
+    const event = provider.parseWebhook(req.body);
+    app.log.info({ event }, 'billing webhook');
+    if (!event.providerPaymentId) return ok({ received: true });
+
+    const payment = await prisma.payment.findFirst({
+      where: { providerPaymentId: event.providerPaymentId },
+    });
+    // idempotency: already terminal → no-op
+    if (payment && payment.status === 'succeeded') return ok({ received: true, duplicate: true });
+
+    if (event.type === 'payment.succeeded') {
+      if (payment) {
+        await prisma.payment.update({ where: { id: payment.id }, data: { status: 'succeeded', paidAt: new Date() } });
+      }
+      const tenantId = event.tenantId ?? payment?.tenantId;
+      const planCode = event.planCode;
+      if (tenantId && planCode) await activateSubscription(tenantId, planCode);
+    } else if (event.type === 'payment.canceled' && payment) {
+      await prisma.payment.update({ where: { id: payment.id }, data: { status: 'failed' } });
+    }
+    return ok({ received: true });
+  });
+
+  // Manual confirm (used by the ManualProvider stub flow / admin override)
+  app.post('/billing/confirm-stub', async (req) => {
+    const c = ctx(req);
+    if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { paymentId, planCode } = (req.body ?? {}) as { paymentId?: string; planCode?: string };
+    const event = provider.parseWebhook({ providerPaymentId: paymentId, tenantId: c.tenantId, planCode });
+    const payment = await prisma.payment.findFirst({ where: { providerPaymentId: event.providerPaymentId } });
+    if (payment?.status === 'succeeded') return ok({ ok: true, duplicate: true });
+    if (payment) await prisma.payment.update({ where: { id: payment.id }, data: { status: 'succeeded', paidAt: new Date() } });
+    if (planCode) await activateSubscription(c.tenantId, planCode);
+    return ok({ ok: true });
+  });
+}

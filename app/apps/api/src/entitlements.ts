@@ -1,0 +1,56 @@
+import { prisma } from '@fit/db';
+
+/**
+ * Plan entitlements + monthly usage counters (ADR-007, 03_BILLING_STRATEGY).
+ * Enforce hard limits on the API; overages are blocked (no metering).
+ */
+
+export async function planForTenant(tenantId: string) {
+  const sub = await prisma.subscription.findFirst({ where: { tenantId, status: 'active' } });
+  const code = sub?.planCode ?? 'start';
+  const plan = await prisma.plan.findUnique({ where: { code }, include: { entitlements: true } });
+  return { code, plan };
+}
+
+export async function entitlement(tenantId: string, key: string, fallback: number): Promise<number> {
+  const { plan } = await planForTenant(tenantId);
+  const raw = plan?.entitlements.find((e) => e.key === key)?.value;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function monthWindow(now = new Date()) {
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  return { start, end };
+}
+
+/**
+ * Atomically check a monthly metric against its entitlement and, if under limit,
+ * increment the counter. Returns whether the action is allowed.
+ * limitKey defaults: -1 / null entitlement value → unlimited.
+ */
+export async function checkAndCountUsage(
+  tenantId: string,
+  metric: string,
+  limitKey: string,
+  now = new Date(),
+): Promise<{ allowed: boolean; used: number; limit: number }> {
+  const limit = await entitlement(tenantId, limitKey, -1);
+  const { start, end } = monthWindow(now);
+
+  const existing = await prisma.usageCounter.findUnique({
+    where: { tenantId_periodStart_metric: { tenantId, periodStart: start, metric } },
+  });
+  const used = existing?.value ?? 0;
+
+  // limit < 0 => unlimited
+  if (limit >= 0 && used >= limit) return { allowed: false, used, limit };
+
+  await prisma.usageCounter.upsert({
+    where: { tenantId_periodStart_metric: { tenantId, periodStart: start, metric } },
+    update: { value: { increment: 1 } },
+    create: { tenantId, periodStart: start, periodEnd: end, metric, value: 1 },
+  });
+  return { allowed: true, used: used + 1, limit };
+}

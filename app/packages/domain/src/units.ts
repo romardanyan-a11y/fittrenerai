@@ -1,0 +1,44 @@
+import { clamp } from './readiness.js';
+
+/** Round a weight to the nearest 2.5 kg plate increment. */
+export function roundToPlate(weight: number, step = 2.5): number {
+  if (weight <= 0) return 0;
+  return Math.round(weight / step) * step;
+}
+
+/** Stepper: weight ±2.5 kg, never below 0 (README §Interactions). */
+export function stepWeight(weight: number, dir: 1 | -1, step = 2.5): number {
+  return Math.max(0, +(weight + dir * step).toFixed(2));
+}
+
+/** Stepper: reps ±1, never below 0. */
+export function stepReps(reps: number, dir: 1 | -1): number {
+  return Math.max(0, reps + dir);
+}
+
+/** RPE cycles through [null,6,7,8,9,10] on tap (README §Interactions). */
+export const RPE_CYCLE: Array<number | null> = [null, 6, 7, 8, 9, 10];
+
+export function cycleRpe(current: number | null): number | null {
+  const idx = RPE_CYCLE.findIndex((v) => v === current);
+  const next = RPE_CYCLE[(idx + 1) % RPE_CYCLE.length];
+  return next ?? null;
+}
+
+/** RPE colour: >=9 coral, >=8 amber, else green (README §Interactions). */
+export function rpeColor(rpe: number | null): string {
+  if (rpe == null) return 'var(--text-mute)';
+  if (rpe >= 9) return 'var(--fatigued)';
+  if (rpe >= 8) return 'var(--partial)';
+  return 'var(--ready)';
+}
+
+/** Format seconds as M:SS (session stopwatch / rest timer). */
+export function formatClock(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${r.toString().padStart(2, '0')}`;
+}
+
+export { clamp };

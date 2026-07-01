@@ -1,0 +1,27 @@
+import { useApp } from '../store/app.js';
+
+export function Toasts() {
+  const toasts = useApp((s) => s.toasts);
+  return (
+    <div className="toast-wrap">
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          style={{
+            background: 'var(--raised)',
+            color: 'var(--text)',
+            border: '1px solid var(--line)',
+            boxShadow: 'var(--shadow)',
+            padding: '10px 16px',
+            borderRadius: 12,
+            fontSize: 13,
+            fontWeight: 600,
+            animation: 'pop-in .2s ease',
+          }}
+        >
+          {t.text}
+        </div>
+      ))}
+    </div>
+  );
+}

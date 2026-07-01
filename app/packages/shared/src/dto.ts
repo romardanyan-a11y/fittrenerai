@@ -1,0 +1,200 @@
+import { z } from 'zod';
+import {
+  ROLES, SEX, EXPERIENCE_LEVELS, ENVIRONMENTS, CONSTRAINT_TYPES, INVOLVEMENT,
+  EQUIPMENT, MOVEMENT_TYPES, WORKOUT_STATUS, PLAN_CODES, MUSCLE_SLUGS, READINESS_STATUS,
+} from './enums.js';
+
+/* ------------------------------- API envelope ------------------------------- */
+export interface ApiError {
+  code: string;
+  message: string;
+}
+export interface ApiEnvelope<T> {
+  data: T | null;
+  error: ApiError | null;
+}
+
+/* --------------------------------- Auth ------------------------------------- */
+export const SessionSchema = z.object({
+  user: z.object({
+    id: z.string(),
+    displayName: z.string(),
+    telegramUserId: z.string().nullable().optional(),
+  }),
+  tenant: z.object({ id: z.string(), name: z.string(), type: z.string() }),
+  role: z.enum(ROLES),
+  sessionToken: z.string(),
+});
+export type Session = z.infer<typeof SessionSchema>;
+
+/* --------------------------------- Muscles ---------------------------------- */
+export const MuscleGroupSchema = z.object({
+  slug: z.enum(MUSCLE_SLUGS),
+  nameRu: z.string(),
+  nameEn: z.string(),
+  parentSlug: z.enum(MUSCLE_SLUGS).nullable(),
+});
+export type MuscleGroup = z.infer<typeof MuscleGroupSchema>;
+
+/** Per-muscle readiness used by anatomy map + grid view. */
+export const MuscleReadinessSchema = z.object({
+  muscle: z.enum(MUSCLE_SLUGS),
+  score: z.number().min(0).max(100).nullable(),
+  status: z.enum(READINESS_STATUS).nullable(),
+  explanation: z.string().optional(),
+});
+export type MuscleReadiness = z.infer<typeof MuscleReadinessSchema>;
+
+/* --------------------------------- Clients ---------------------------------- */
+export const ClientSchema = z.object({
+  id: z.string(),
+  fullName: z.string(),
+  sex: z.enum(SEX).nullable(),
+  birthDate: z.string().nullable().optional(),
+  heightCm: z.number().nullable().optional(),
+  currentWeightKg: z.number().nullable().optional(),
+  experienceLevel: z.enum(EXPERIENCE_LEVELS).nullable(),
+  primaryGoal: z.string().nullable(),
+  environment: z.enum(ENVIRONMENTS).nullable(),
+  notes: z.string().nullable().optional(),
+  status: z.string().default('active'),
+  /** average readiness 0..100 for list view */
+  avgReadiness: z.number().nullable().optional(),
+  lastVisit: z.string().nullable().optional(),
+  todayWorkouts: z.number().optional(),
+});
+export type Client = z.infer<typeof ClientSchema>;
+
+export const ClientConstraintSchema = z.object({
+  id: z.string(),
+  type: z.enum(CONSTRAINT_TYPES),
+  bodyPart: z.string().nullable().optional(),
+  description: z.string(),
+  severity: z.string().nullable().optional(),
+  active: z.boolean().default(true),
+});
+export type ClientConstraint = z.infer<typeof ClientConstraintSchema>;
+
+export const CreateClientSchema = z.object({
+  fullName: z.string().min(1),
+  sex: z.enum(SEX).optional(),
+  experienceLevel: z.enum(EXPERIENCE_LEVELS).optional(),
+  primaryGoal: z.string().optional(),
+  currentWeightKg: z.number().optional(),
+  environment: z.enum(ENVIRONMENTS).optional(),
+  notes: z.string().optional(),
+});
+export type CreateClient = z.infer<typeof CreateClientSchema>;
+
+/* -------------------------------- Exercises --------------------------------- */
+export const ExerciseSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  nameRu: z.string(),
+  nameEn: z.string(),
+  movementType: z.enum(MOVEMENT_TYPES).nullable(),
+  equipment: z.array(z.enum(EQUIPMENT)),
+  primaryMuscles: z.array(z.enum(MUSCLE_SLUGS)),
+  secondaryMuscles: z.array(z.enum(MUSCLE_SLUGS)).default([]),
+  /** body part bucket for the filter chips (Грудь/Спина/...) */
+  category: z.string(),
+  /** technique media id reference (GIF) or null */
+  mediaId: z.string().nullable().optional(),
+});
+export type Exercise = z.infer<typeof ExerciseSchema>;
+
+/* -------------------------------- Workouts ---------------------------------- */
+export const WorkoutSetSchema = z.object({
+  id: z.string().optional(),
+  setIndex: z.number(),
+  weight: z.number(),
+  reps: z.number(),
+  rpe: z.number().nullable(),
+  done: z.boolean().default(false),
+  hasMedia: z.boolean().optional(),
+});
+export type WorkoutSet = z.infer<typeof WorkoutSetSchema>;
+
+export const WorkoutExerciseSchema = z.object({
+  id: z.string(),
+  exerciseId: z.string(),
+  name: z.string(),
+  muscles: z.array(z.enum(MUSCLE_SLUGS)),
+  mediaId: z.string().nullable().optional(),
+  orderIndex: z.number(),
+  /** previous-session best for delta badge */
+  prev: z.object({ weight: z.number(), reps: z.number() }).nullable().optional(),
+  sets: z.array(WorkoutSetSchema),
+});
+export type WorkoutExercise = z.infer<typeof WorkoutExerciseSchema>;
+
+export const WorkoutSchema = z.object({
+  id: z.string(),
+  clientId: z.string(),
+  title: z.string().nullable(),
+  status: z.enum(WORKOUT_STATUS),
+  startedAt: z.string().nullable(),
+  completedAt: z.string().nullable(),
+  exercises: z.array(WorkoutExerciseSchema),
+});
+export type Workout = z.infer<typeof WorkoutSchema>;
+
+export const WorkoutSummarySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  icon: z.string().optional(),
+  setsCount: z.number(),
+  tonnage: z.number(),
+  daysAgo: z.number(),
+});
+export type WorkoutSummary = z.infer<typeof WorkoutSummarySchema>;
+
+/* ------------------------------ Measurements -------------------------------- */
+export const BodyMeasurementSchema = z.object({
+  id: z.string(),
+  measuredAt: z.string(),
+  weightKg: z.number().nullable(),
+  chestCm: z.number().nullable().optional(),
+  waistCm: z.number().nullable().optional(),
+  armCm: z.number().nullable().optional(),
+  thighCm: z.number().nullable().optional(),
+});
+export type BodyMeasurement = z.infer<typeof BodyMeasurementSchema>;
+
+/* --------------------------------- Nutrition (demo) ------------------------- */
+export const NutritionDaySchema = z.object({
+  targetKcal: z.number(),
+  consumedKcal: z.number(),
+  protein: z.object({ current: z.number(), target: z.number() }),
+  fat: z.object({ current: z.number(), target: z.number() }),
+  carbs: z.object({ current: z.number(), target: z.number() }),
+  meals: z.array(z.object({ id: z.string(), name: z.string(), kcal: z.number(), time: z.string() })),
+});
+export type NutritionDay = z.infer<typeof NutritionDaySchema>;
+
+/* --------------------------------- Progress --------------------------------- */
+export const ProgressSeriesSchema = z.object({
+  metric: z.string(),
+  points: z.array(z.object({ label: z.string(), value: z.number() })),
+  records: z.array(z.object({ label: z.string(), value: z.string(), date: z.string() })),
+});
+export type ProgressSeries = z.infer<typeof ProgressSeriesSchema>;
+
+/* --------------------------------- Billing ---------------------------------- */
+export const PlanSchema = z.object({
+  code: z.enum(PLAN_CODES),
+  name: z.string(),
+  priceMonthlyRub: z.number(),
+  maxClients: z.number(),
+  features: z.array(z.string()),
+});
+export type Plan = z.infer<typeof PlanSchema>;
+
+export const SubscriptionSchema = z.object({
+  planCode: z.enum(PLAN_CODES),
+  status: z.string(),
+  currentClients: z.number(),
+  maxClients: z.number(),
+  currentPeriodEnd: z.string(),
+});
+export type Subscription = z.infer<typeof SubscriptionSchema>;

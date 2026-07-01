@@ -1,0 +1,228 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useParams, useNavigate } from 'react-router-dom';
+import { api } from '../api/index.js';
+import {
+  readinessColor, readinessStatus, readinessLabel, averageReadiness,
+} from '@fit/domain';
+import { MUSCLE_GROUPS } from '@fit/shared/data';
+import type { MuscleReadiness } from '@fit/shared';
+import { useApp } from '../store/app.js';
+import { useOverlay } from '../store/ui.js';
+import { Header } from '../components/Header.js';
+import { Card, Button, Pill, Segmented, SectionTitle } from '../components/ui.js';
+import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
+import { TechniqueThumb } from '../components/TechniqueThumb.js';
+
+export function ClientProfileScreen() {
+  const { id = '' } = useParams();
+  const nav = useNavigate();
+  const theme = useApp((s) => s.theme);
+  const show = useOverlay((s) => s.show);
+  const [recoveryView, setRecoveryView] = useState<'anatomy' | 'grid'>('anatomy');
+
+  const { data: client } = useQuery({ queryKey: ['client', id], queryFn: () => api.getClient(id) });
+  const { data: readiness = [] } = useQuery({ queryKey: ['readiness', id], queryFn: () => api.getReadiness(id) });
+  const { data: constraints = [] } = useQuery({ queryKey: ['constraints', id], queryFn: () => api.getConstraints(id) });
+  const { data: recent = [] } = useQuery({ queryKey: ['recent', id], queryFn: () => api.getRecentWorkouts(id) });
+
+  if (!client) return <div className="screen" />;
+
+  const avg = averageReadiness(readiness.map((r) => r.score));
+  const status = readinessStatus(avg);
+  const fatigued = [...readiness].filter((r) => r.score != null).sort((a, b) => (a.score! - b.score!))[0];
+
+  const aiHint = fatigued?.score != null && fatigued.score < 50
+    ? `${muscleName(fatigued.muscle)} ещё утомлена (${fatigued.score}). Предлагаю акцент на восстановившиеся группы и лёгкий объём на утомлённые.`
+    : 'Большинство групп восстановлено — можно планировать полноценную тренировку.';
+
+  return (
+    <>
+      <Header back />
+      <div className="screen">
+        {/* hero */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+          <div style={{ flex: 1 }}>
+            <h1 className="display" style={{ fontSize: 21, fontWeight: 700, margin: 0 }}>{client.fullName}</h1>
+            <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+              <Pill bg="var(--volt-soft)" color="var(--volt)">{client.primaryGoal ?? 'Цель не задана'}</Pill>
+              <Pill>{levelRu(client.experienceLevel)}</Pill>
+              {client.sex && <Pill>{client.sex === 'female' ? 'Жен' : 'Муж'}</Pill>}
+            </div>
+          </div>
+          <button
+            onClick={() => show('edit', { clientId: id })}
+            style={{ width: 40, height: 40, borderRadius: 11, border: '1px solid var(--line)', background: 'var(--surface)', fontSize: 17 }}
+          >
+            ✎
+          </button>
+        </div>
+
+        {/* recovery card */}
+        <Card>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 12 }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>Восстановление</div>
+              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>модель усталости</div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div className="display" style={{ fontSize: 30, fontWeight: 800, color: readinessColor(avg, theme), lineHeight: 1 }}>
+                {avg ?? '—'}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                {status ? readinessLabel(avg) : 'нет данных'}
+              </div>
+            </div>
+          </div>
+
+          <Segmented
+            value={recoveryView}
+            onChange={setRecoveryView}
+            options={[
+              { value: 'anatomy', label: 'Анатомия' },
+              { value: 'grid', label: 'Сетка зон' },
+            ]}
+          />
+
+          <div style={{ marginTop: 14 }}>
+            {recoveryView === 'anatomy' ? (
+              <MuscleMap readiness={readiness} sex={client.sex} theme={theme} />
+            ) : (
+              <ReadinessGrid readiness={readiness} theme={theme} />
+            )}
+          </div>
+          <ReadinessLegend />
+        </Card>
+
+        {/* AI hint */}
+        <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)', marginTop: 12 }}>
+          <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>{aiHint}</div>
+          <Button full onClick={() => show('ai', { clientId: id })}>✨ Сгенерировать тренировку</Button>
+        </Card>
+
+        {/* constraints */}
+        {constraints.length > 0 && (
+          <Card accent="var(--fatigued)" style={{ marginTop: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>⚠ Ограничения / травмы</div>
+            {constraints.map((c) => (
+              <div key={c.id} style={{ fontSize: 13, color: 'var(--text-dim)' }}>• {c.description}</div>
+            ))}
+          </Card>
+        )}
+
+        {/* quick actions */}
+        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <QuickAction icon="📈" label="Прогресс" onClick={() => show('progress', { clientId: id })} />
+          <QuickAction icon="📏" label="Замеры" onClick={() => show('measure', { clientId: id })} />
+          <QuickAction icon="🍎" label="Питание" onClick={() => show('nutrition', { clientId: id })} />
+        </div>
+
+        {/* environment */}
+        <SectionTitle>📍 Где тренируется</SectionTitle>
+        <Segmented
+          value={client.environment ?? 'gym'}
+          onChange={(v) => api.updateClient(id, { environment: v as never })}
+          options={[
+            { value: 'home', label: 'Дом' },
+            { value: 'studio', label: 'Студия' },
+            { value: 'gym', label: 'Зал' },
+          ]}
+        />
+        <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
+          Используется AI для подбора доступного оборудования.
+        </div>
+
+        {/* recent workouts */}
+        <SectionTitle>Последние тренировки</SectionTitle>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {recent.map((w) => (
+            <Card key={w.id} onClick={() => show('past', { workout: w })} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+              <TechniqueThumb mediaId={null} icon={w.icon ?? '🏋'} size={42} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>{w.title}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+                  {w.setsCount} подходов · {w.tonnage} т
+                </div>
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{w.daysAgo} дн</div>
+            </Card>
+          ))}
+          {recent.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Пока нет тренировок.</div>}
+        </div>
+      </div>
+
+      {/* start CTA */}
+      <div style={{ position: 'sticky', bottom: 0, padding: 14, background: 'linear-gradient(to top, var(--bg) 70%, transparent)' }}>
+        <Button full style={{ minHeight: 52, fontSize: 16 }} onClick={() => nav(`/clients/${id}/workout`)}>
+          ▶ Начать тренировку
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; theme: 'dark' | 'light' }) {
+  // top muscle groups (exclude sub-groups for a clean grid)
+  const top = MUSCLE_GROUPS.filter((m) => m.parentSlug == null);
+  const bySlug = new Map(readiness.map((r) => [r.muscle, r]));
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+      {top.map((m) => {
+        const r = bySlug.get(m.slug);
+        const score = r?.score ?? null;
+        return (
+          <div
+            key={m.slug}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '8px 10px',
+              borderRadius: 10,
+              background: 'var(--surface-2)',
+              border: '1px solid var(--line)',
+            }}
+          >
+            <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: readinessColor(score, theme) }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.nameRu}</div>
+              <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>{score == null ? '—' : readinessLabel(score)}</div>
+            </div>
+            <span className="mono" style={{ fontWeight: 700, fontSize: 14, color: readinessColor(score, theme) }}>
+              {score ?? '—'}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function QuickAction({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      style={{
+        flex: 1,
+        padding: '12px 6px',
+        borderRadius: 13,
+        background: 'var(--surface)',
+        border: '1px solid var(--line)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 4,
+      }}
+    >
+      <span style={{ fontSize: 20 }}>{icon}</span>
+      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>{label}</span>
+    </button>
+  );
+}
+
+function muscleName(slug: string): string {
+  return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
+}
+function levelRu(l: string | null): string {
+  return l === 'beginner' ? 'Новичок' : l === 'advanced' ? 'Продвинутый' : l === 'intermediate' ? 'Средний' : '—';
+}

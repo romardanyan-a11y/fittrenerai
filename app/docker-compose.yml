@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fit
+      POSTGRES_PASSWORD: fit
+      POSTGRES_DB: fittrenerai
+    ports:
+      - "5544:5432"
+    volumes:
+      - fit_pg:/var/lib/postgresql/data
+
+volumes:
+  fit_pg:

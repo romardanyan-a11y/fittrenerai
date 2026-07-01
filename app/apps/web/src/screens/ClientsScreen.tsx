@@ -1,0 +1,165 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../api/index.js';
+import { readinessColor, readinessStatus } from '@fit/domain';
+import { useApp } from '../store/app.js';
+import { useOverlay } from '../store/ui.js';
+import { Header } from '../components/Header.js';
+import { Avatar, Card } from '../components/ui.js';
+
+const STATUS_DOT: Record<string, string> = {
+  ready: 'var(--ready)',
+  partial: 'var(--partial)',
+  fatigued: 'var(--fatigued)',
+};
+
+export function ClientsScreen() {
+  const nav = useNavigate();
+  const theme = useApp((s) => s.theme);
+  const show = useOverlay((s) => s.show);
+  const [search, setSearch] = useState('');
+
+  const { data: clients = [] } = useQuery({
+    queryKey: ['clients', search],
+    queryFn: () => api.listClients(search),
+  });
+  const { data: sub } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
+
+  const activeCount = clients.length;
+  const todayWorkouts = clients.reduce((a, c) => a + (c.todayWorkouts ?? 0), 0);
+
+  return (
+    <>
+      <Header />
+      <div className="screen">
+        <h1 className="display" style={{ fontSize: 27, fontWeight: 800, margin: '6px 0 2px' }}>
+          Клиенты
+        </h1>
+        <p style={{ color: 'var(--text-mute)', fontSize: 13, margin: '0 0 14px' }}>
+          {activeCount} активных · сегодня {todayWorkouts} {todayWorkouts === 1 ? 'тренировка' : 'тренировки'}
+        </p>
+
+        {/* tariff banner */}
+        {sub && (
+          <Card
+            onClick={() => show('billing')}
+            style={{
+              background: 'var(--volt-soft)',
+              border: '1px solid var(--volt)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              marginBottom: 14,
+            }}
+          >
+            <span
+              className="display"
+              style={{
+                background: 'var(--volt)',
+                color: 'var(--volt-ink)',
+                fontWeight: 800,
+                fontSize: 12,
+                padding: '4px 8px',
+                borderRadius: 7,
+              }}
+            >
+              PRO
+            </span>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700, fontSize: 13 }}>
+                Тариф Pro · до {sub.maxClients} клиентов
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                {sub.currentClients} из {sub.maxClients} · продление {sub.currentPeriodEnd}
+              </div>
+            </div>
+            <span style={{ color: 'var(--volt-ink)', fontWeight: 700, fontSize: 13 }}>Управление ›</span>
+          </Card>
+        )}
+
+        {/* search + DB */}
+        <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Поиск клиента"
+            style={{
+              flex: 1,
+              height: 44,
+              borderRadius: 12,
+              border: '1px solid var(--line)',
+              background: 'var(--surface)',
+              padding: '0 14px',
+              fontSize: 14,
+              outline: 'none',
+            }}
+          />
+          <button
+            onClick={() => show('db', { mode: 'view' })}
+            style={{
+              height: 44,
+              padding: '0 14px',
+              borderRadius: 12,
+              border: '1px solid var(--line)',
+              background: 'var(--surface)',
+              fontWeight: 700,
+              fontSize: 14,
+            }}
+          >
+            🏋 База
+          </button>
+        </div>
+
+        {/* client cards */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {clients.map((c) => {
+            const st = readinessStatus(c.avgReadiness);
+            return (
+              <Card
+                key={c.id}
+                onClick={() => nav(`/clients/${c.id}`)}
+                style={{ display: 'flex', alignItems: 'center', gap: 12 }}
+              >
+                <Avatar name={c.fullName} dot={st ? STATUS_DOT[st] : 'var(--idle)'} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 15 }}>{c.fullName}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {c.primaryGoal ?? '—'} · {c.lastVisit ?? ''}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div
+                    className="display"
+                    style={{ fontSize: 22, fontWeight: 800, color: readinessColor(c.avgReadiness, theme), lineHeight: 1 }}
+                  >
+                    {c.avgReadiness ?? '—'}
+                  </div>
+                  <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>готов.</div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+
+        {/* add client */}
+        <button
+          onClick={() => show('invite')}
+          style={{
+            marginTop: 12,
+            width: '100%',
+            minHeight: 48,
+            borderRadius: 14,
+            border: '1.5px dashed var(--line)',
+            background: 'transparent',
+            color: 'var(--text-dim)',
+            fontWeight: 700,
+            fontSize: 14,
+          }}
+        >
+          ＋ Добавить клиента
+        </button>
+      </div>
+    </>
+  );
+}

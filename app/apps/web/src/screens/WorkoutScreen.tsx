@@ -1,0 +1,483 @@
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useParams, useNavigate } from 'react-router-dom';
+import { api } from '../api/index.js';
+import { computeDelta, caloriesBurned, formatClock, rpeColor } from '@fit/domain';
+import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
+import type { MuscleSlug } from '@fit/shared';
+import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
+import { useApp } from '../store/app.js';
+import { useOverlay } from '../store/ui.js';
+import { useWorkout } from '../store/workout.js';
+import { Header } from '../components/Header.js';
+import { Card, Button, Pill, Stepper, Ring, SectionTitle } from '../components/ui.js';
+import { TechniqueThumb } from '../components/TechniqueThumb.js';
+
+const DEFAULT_BODY_KG = 80;
+
+function randId(prefix: string): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function muscleName(slug: MuscleSlug | string): string {
+  return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
+}
+
+export function WorkoutScreen() {
+  const { id = '' } = useParams();
+  const nav = useNavigate();
+  const show = useOverlay((s) => s.show);
+  const toast = useApp((s) => s.toast);
+
+  const workout = useWorkout((s) => s.workout);
+  const elapsedSec = useWorkout((s) => s.elapsedSec);
+  const rest = useWorkout((s) => s.rest);
+  const setWorkout = useWorkout((s) => s.setWorkout);
+  const stepSetWeight = useWorkout((s) => s.stepSetWeight);
+  const stepSetReps = useWorkout((s) => s.stepSetReps);
+  const cycleSetRpe = useWorkout((s) => s.cycleSetRpe);
+  const toggleSetDone = useWorkout((s) => s.toggleSetDone);
+  const addSet = useWorkout((s) => s.addSet);
+  const addExercise = useWorkout((s) => s.addExercise);
+  const addRest = useWorkout((s) => s.addRest);
+  const skipRest = useWorkout((s) => s.skipRest);
+
+  const { data: client } = useQuery({ queryKey: ['client', id], queryFn: () => api.getClient(id) });
+
+  // On mount: start a workout if none is active.
+  useEffect(() => {
+    if (useWorkout.getState().workout) return;
+    let cancelled = false;
+    void api.startWorkout(id).then((w) => {
+      if (!cancelled) useWorkout.getState().setWorkout(w);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // Single 1s tick driving both the session stopwatch and the rest timer.
+  useEffect(() => {
+    const handle = setInterval(() => {
+      if (useWorkout.getState().workout) useWorkout.getState().tick();
+    }, 1000);
+    return () => clearInterval(handle);
+  }, []);
+
+  if (!workout) return <div className="screen" />;
+
+  const bodyKg = client?.currentWeightKg ?? DEFAULT_BODY_KG;
+  const allSets = workout.exercises.flatMap((e) => e.sets);
+  const doneSets = allSets.filter((s) => s.done).length;
+  const totalSets = allSets.length;
+  const kcal = caloriesBurned({ bodyKg, elapsedSec, doneSets });
+
+  function applyParsed(parsed: ParsedWorkout) {
+    const baseOrder = useWorkout.getState().workout?.exercises.length ?? 0;
+    let added = 0;
+    parsed.exercises.forEach((pe) => {
+      if (!pe.matchedExerciseId) return;
+      const lookup = EXERCISES.find((e) => e.id === pe.matchedExerciseId);
+      const sets: WorkoutSet[] = pe.sets.map((ps, i) => ({
+        id: randId('set'),
+        setIndex: i + 1,
+        weight: ps.weightKg ?? 0,
+        reps: ps.reps ?? 0,
+        rpe: ps.rpe ?? null,
+        done: false,
+      }));
+      const ex: WorkoutExercise = {
+        id: randId('wex'),
+        exerciseId: pe.matchedExerciseId,
+        name: lookup?.nameRu ?? pe.exerciseNameRaw,
+        muscles: [],
+        mediaId: lookup?.mediaId ?? null,
+        orderIndex: baseOrder + added,
+        prev: null,
+        sets,
+      };
+      addExercise(ex);
+      added += 1;
+    });
+    if (added > 0) toast(`Добавлено упражнений: ${added}`);
+  }
+
+  return (
+    <>
+      <Header back />
+      <div className="screen" style={{ paddingBottom: rest.active ? 140 : 96 }}>
+        {/* Session bar */}
+        <Card style={{ display: 'flex', padding: 12, marginBottom: 12 }}>
+          <Stat icon="⏱" label="время" value={formatClock(elapsedSec)} mono />
+          <Divider />
+          <Stat icon="✅" label="подходы" value={`${doneSets}/${totalSets}`} mono />
+          <Divider />
+          <Stat icon="🔥" label="ккал" value={String(kcal)} mono />
+        </Card>
+
+        {/* Exercise cards */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {workout.exercises.map((ex) => (
+            <ExerciseCard
+              key={ex.id}
+              ex={ex}
+              clientId={id}
+              onThumb={() => show('tech', { exercise: ex, clientId: id })}
+              onStepWeight={(setId, dir) => stepSetWeight(ex.id, setId, dir)}
+              onStepReps={(setId, dir) => stepSetReps(ex.id, setId, dir)}
+              onCycleRpe={(setId) => cycleSetRpe(ex.id, setId)}
+              onToggleDone={(setId) => toggleSetDone(ex.id, setId)}
+              onAddSet={() => addSet(ex.id)}
+              onAttach={() => {
+                const lastSet = ex.sets[ex.sets.length - 1];
+                show('attach', { setId: lastSet?.id, exId: ex.id });
+              }}
+              onTech={() => show('tech', { exercise: ex })}
+            />
+          ))}
+          {workout.exercises.length === 0 && (
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '8px 2px' }}>
+              Пока нет упражнений. Добавьте из базы или разложите текстом ниже.
+            </div>
+          )}
+        </div>
+
+        {/* Add from DB */}
+        <Button
+          variant="surface"
+          full
+          style={{ marginTop: 12 }}
+          onClick={() => show('db', { mode: 'add', workoutId: workout.id })}
+        >
+          ＋ Добавить упражнение из базы
+        </Button>
+
+        {/* Text parser */}
+        <SectionTitle>✨ Разложить текстом</SectionTitle>
+        <TextParser clientId={id} onApply={applyParsed} />
+      </div>
+
+      {/* Rest timer dock */}
+      {rest.active && (
+        <div
+          style={{
+            position: 'fixed',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            bottom: 76,
+            width: '100%',
+            maxWidth: 420,
+            padding: '0 14px',
+            zIndex: 40,
+          }}
+        >
+          <Card
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 14,
+              padding: 12,
+              background: 'var(--raised)',
+              border: '1px solid var(--volt)',
+            }}
+          >
+            <Ring value={rest.left} max={rest.total} size={56} stroke={6}>
+              <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
+                {formatClock(rest.left)}
+              </span>
+            </Ring>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700, fontSize: 13 }}>Отдых</div>
+              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>до следующего подхода</div>
+            </div>
+            <Button variant="surface" onClick={() => addRest(15)} style={{ minHeight: 38, padding: '0 12px' }}>
+              +15с
+            </Button>
+            <Button variant="ghost" onClick={skipRest} style={{ minHeight: 38, padding: '0 12px' }}>
+              Пропустить
+            </Button>
+          </Card>
+        </div>
+      )}
+
+      {/* Bottom bar */}
+      <div
+        style={{
+          position: 'fixed',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          bottom: 0,
+          width: '100%',
+          maxWidth: 420,
+          display: 'flex',
+          gap: 8,
+          padding: 14,
+          background: 'linear-gradient(to top, var(--bg) 70%, transparent)',
+          zIndex: 45,
+        }}
+      >
+        <button
+          onClick={() => show('comments', { clientId: id })}
+          style={{
+            width: 52,
+            minHeight: 52,
+            borderRadius: 12,
+            border: '1px solid var(--line)',
+            background: 'var(--surface)',
+            fontSize: 20,
+            flexShrink: 0,
+          }}
+        >
+          💬
+        </button>
+        <Button
+          full
+          style={{ minHeight: 52, fontSize: 16 }}
+          onClick={async () => {
+            await api.completeWorkout(workout.id);
+            useWorkout.getState().clear();
+            toast('Тренировка сохранена 💪');
+            nav(`/clients/${id}`);
+          }}
+        >
+          Завершить тренировку
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------- Session-bar stat ------------------------------- */
+function Stat({ icon, label, value, mono }: { icon: string; label: string; value: string; mono?: boolean }) {
+  return (
+    <div style={{ flex: 1, textAlign: 'center' }}>
+      <div className={mono ? 'mono' : 'display'} style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.1 }}>
+        {value}
+      </div>
+      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 3 }}>
+        {icon} {label}
+      </div>
+    </div>
+  );
+}
+function Divider() {
+  return <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--line)', margin: '2px 0' }} />;
+}
+
+/* ------------------------------- Exercise card ------------------------------- */
+function ExerciseCard({
+  ex,
+  onThumb,
+  onStepWeight,
+  onStepReps,
+  onCycleRpe,
+  onToggleDone,
+  onAddSet,
+  onAttach,
+  onTech,
+}: {
+  ex: WorkoutExercise;
+  clientId: string;
+  onThumb: () => void;
+  onStepWeight: (setId: string, dir: 1 | -1) => void;
+  onStepReps: (setId: string, dir: 1 | -1) => void;
+  onCycleRpe: (setId: string) => void;
+  onToggleDone: (setId: string) => void;
+  onAddSet: () => void;
+  onAttach: () => void;
+  onTech: () => void;
+}) {
+  const delta = computeDelta(ex.prev ?? null, ex.sets);
+  const deltaColor =
+    delta == null
+      ? 'var(--text-mute)'
+      : delta.direction === 'up'
+        ? 'var(--ready)'
+        : delta.direction === 'down'
+          ? 'var(--fatigued)'
+          : 'var(--text-dim)';
+
+  return (
+    <Card style={{ padding: 12 }}>
+      {/* header */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
+        <button onClick={onThumb} style={{ padding: 0, background: 'none', border: 'none' }}>
+          <TechniqueThumb mediaId={ex.mediaId} size={48} />
+        </button>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 700, fontSize: 14 }}>{ex.name}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 2 }}>
+            {ex.muscles.length > 0 ? ex.muscles.map(muscleName).join(' · ') : '—'}
+          </div>
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <Pill color={deltaColor} bg="var(--surface-2)">
+            {delta?.label ?? '='}
+          </Pill>
+          {ex.prev && (
+            <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 4 }}>
+              был {ex.prev.weight}×{ex.prev.reps}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* set rows */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {ex.sets.map((s, i) => {
+          const setId = s.id ?? '';
+          return (
+            <div
+              key={setId || i}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'auto 1fr 1fr auto auto',
+                alignItems: 'center',
+                gap: 8,
+                padding: '6px 8px',
+                borderRadius: 10,
+                background: 'var(--surface-2)',
+                border: '1px solid var(--line)',
+              }}
+            >
+              <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', width: 16 }}>
+                {s.setIndex || i + 1}
+              </span>
+              <Stepper value={s.weight} onStep={(dir) => onStepWeight(setId, dir)} format={(v) => `${v} кг`} width={48} />
+              <Stepper value={s.reps} onStep={(dir) => onStepReps(setId, dir)} width={28} />
+              <button
+                onClick={() => onCycleRpe(setId)}
+                style={{
+                  minWidth: 34,
+                  height: 30,
+                  borderRadius: 9,
+                  border: '1px solid var(--line)',
+                  background: 'var(--surface)',
+                  color: rpeColor(s.rpe),
+                  fontWeight: 700,
+                  fontSize: 13,
+                }}
+                className="mono"
+              >
+                {s.rpe ?? '—'}
+              </button>
+              <button
+                onClick={() => onToggleDone(setId)}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 9,
+                  border: s.done ? 'none' : '1px solid var(--line)',
+                  background: s.done ? 'var(--volt)' : 'var(--surface)',
+                  color: s.done ? 'var(--volt-ink)' : 'var(--text-mute)',
+                  fontSize: 16,
+                  fontWeight: 800,
+                }}
+              >
+                ✓
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* footer */}
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <Button variant="ghost" onClick={onAddSet} style={{ flex: 1, minHeight: 38, fontSize: 13 }}>
+          ＋ Подход
+        </Button>
+        <Button variant="ghost" onClick={onAttach} style={{ flex: 1, minHeight: 38, fontSize: 13 }}>
+          ⏺ Видео
+        </Button>
+        <Button variant="ghost" onClick={onTech} style={{ flex: 1, minHeight: 38, fontSize: 13 }}>
+          ▶ Техника
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+/* ------------------------------- Text parser pill ------------------------------- */
+function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: ParsedWorkout) => void }) {
+  const [text, setText] = useState('');
+  const [parsed, setParsed] = useState<ParsedWorkout | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function parse() {
+    if (!text.trim()) return;
+    setLoading(true);
+    try {
+      const result = await api.parseWorkoutText(clientId, text);
+      setParsed(result);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="жим 60 на 8 три подхода"
+          style={{
+            flex: 1,
+            minHeight: 44,
+            padding: '0 12px',
+            borderRadius: 12,
+            border: '1px solid var(--line)',
+            background: 'var(--surface)',
+            color: 'var(--text)',
+            fontSize: 14,
+          }}
+        />
+        <Button onClick={parse} disabled={loading || !text.trim()} style={{ flexShrink: 0 }}>
+          {loading ? '…' : 'Разложить'}
+        </Button>
+      </div>
+
+      {parsed && (
+        <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)', padding: 12 }}>
+          {parsed.exercises.map((pe, i) => {
+            const lookup = pe.matchedExerciseId ? EXERCISES.find((e) => e.id === pe.matchedExerciseId) : null;
+            return (
+              <div key={i} style={{ marginBottom: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontWeight: 700, fontSize: 13 }}>{lookup?.nameRu ?? pe.exerciseNameRaw}</span>
+                  <Pill color={pe.matchedExerciseId ? 'var(--ready)' : 'var(--fatigued)'} bg="var(--surface-2)">
+                    {pe.matchedExerciseId ? `${Math.round(pe.confidence * 100)}%` : 'не найдено'}
+                  </Pill>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                  {pe.sets.map((s) => `${s.weightKg ?? '—'}×${s.reps ?? '—'}`).join(', ')}
+                </div>
+              </div>
+            );
+          })}
+
+          {parsed.warnings.length > 0 && (
+            <div style={{ fontSize: 11, color: 'var(--fatigued)', marginTop: 4 }}>
+              {parsed.warnings.map((w, i) => (
+                <div key={i}>⚠ {w}</div>
+              ))}
+            </div>
+          )}
+
+          <Button
+            full
+            style={{ marginTop: 10 }}
+            disabled={!parsed.exercises.some((e) => e.matchedExerciseId)}
+            onClick={() => {
+              onApply(parsed);
+              setParsed(null);
+              setText('');
+            }}
+          >
+            Применить
+          </Button>
+        </Card>
+      )}
+    </div>
+  );
+}

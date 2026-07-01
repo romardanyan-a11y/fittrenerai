@@ -1,0 +1,34 @@
+import { useOverlay } from '../store/ui.js';
+import { ExerciseDbPanel } from './panels/ExerciseDbPanel.js';
+import { ProgressPanel } from './panels/ProgressPanel.js';
+import { MeasurePanel } from './panels/MeasurePanel.js';
+import { NutritionPanel } from './panels/NutritionPanel.js';
+import { EditProfilePanel } from './panels/EditProfilePanel.js';
+import { InvitePanel } from './panels/InvitePanel.js';
+import { BillingPanel } from './panels/BillingPanel.js';
+import { AiGeneratorSheet } from './sheets/AiGeneratorSheet.js';
+import { TechniqueSheet } from './sheets/TechniqueSheet.js';
+import { AttachVideoSheet } from './sheets/AttachVideoSheet.js';
+import { CommentsSheet } from './sheets/CommentsSheet.js';
+import { PastWorkoutSheet } from './sheets/PastWorkoutSheet.js';
+
+/** Renders the single active panel/sheet driven by the overlay store. */
+export function OverlayHost() {
+  const open = useOverlay((s) => s.open);
+  return (
+    <>
+      {open === 'db' && <ExerciseDbPanel />}
+      {open === 'progress' && <ProgressPanel />}
+      {open === 'measure' && <MeasurePanel />}
+      {open === 'nutrition' && <NutritionPanel />}
+      {open === 'edit' && <EditProfilePanel />}
+      {open === 'invite' && <InvitePanel />}
+      {open === 'billing' && <BillingPanel />}
+      {open === 'ai' && <AiGeneratorSheet />}
+      {open === 'tech' && <TechniqueSheet />}
+      {open === 'attach' && <AttachVideoSheet />}
+      {open === 'comments' && <CommentsSheet />}
+      {open === 'past' && <PastWorkoutSheet />}
+    </>
+  );
+}

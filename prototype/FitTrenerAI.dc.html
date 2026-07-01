@@ -1,0 +1,1704 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  button{font-family:inherit;color:inherit;background:none;border:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  input,textarea{font-family:inherit}
+  *{scrollbar-width:none;-ms-overflow-style:none}
+  ::-webkit-scrollbar{width:0;height:0;display:none}
+  [data-theme="dark"]{
+    --bg:#0c0d10;--surface:#15171d;--surface-2:#1b1e26;--raised:#23262f;
+    --line:rgba(255,255,255,.09);--line-2:rgba(255,255,255,.05);
+    --text:#f3f5f8;--text-dim:#aab0bd;--text-mute:#6d7382;
+    --volt:#c8f135;--volt-ink:#11140a;--volt-soft:rgba(200,241,53,.14);
+    --ready:#39e08a;--partial:#ffc24b;--fatigued:#ff5e54;--idle:#414754;
+    --shadow:0 18px 44px rgba(0,0,0,.55);--card-shadow:0 1px 0 rgba(255,255,255,.03);
+  }
+  [data-theme="light"]{
+    --bg:#ece9e1;--surface:#ffffff;--surface-2:#f6f4ee;--raised:#ffffff;
+    --line:rgba(15,18,26,.10);--line-2:rgba(15,18,26,.06);
+    --text:#15181f;--text-dim:#535a68;--text-mute:#8c92a0;
+    --volt:#bbe40f;--volt-ink:#15180a;--volt-soft:rgba(150,200,0,.16);
+    --ready:#16b866;--partial:#e08a00;--fatigued:#e23b32;--idle:#e1ddd2;
+    --shadow:0 16px 40px rgba(40,40,70,.16);--card-shadow:0 1px 2px rgba(20,24,40,.05);
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+  @keyframes scrim{from{opacity:0}to{opacity:1}}
+  @keyframes pop{0%{transform:scale(.7);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+  @keyframes pulseGlow{0%,100%{opacity:.55}50%{opacity:1}}
+  @keyframes screenIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+  @keyframes toastIn{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
+</style>
+</helmet>
+
+<div style="min-height:100vh;width:100%;background:radial-gradient(120% 90% at 50% -10%,#1a1c22 0%,#0a0a0c 60%,#070708 100%);display:flex;align-items:flex-start;justify-content:center;gap:26px;padding:34px 20px 60px;font-family:Manrope,system-ui,sans-serif;flex-wrap:wrap">
+
+  <!-- PROTOTYPE CONTROL RAIL -->
+  <div style="width:212px;flex:none;position:sticky;top:34px;display:flex;flex-direction:column;gap:18px;color:#e9ebf0">
+    <div>
+      <div style="font-family:Unbounded;font-weight:800;font-size:17px;letter-spacing:-.02em;line-height:1.05">FitTrener<span style="color:#c8f135">AI</span></div>
+      <div style="font:500 11px Manrope;color:#7e8492;margin-top:5px;letter-spacing:.02em">Telegram Mini App · прототип</div>
+    </div>
+    <div style="height:1px;background:rgba(255,255,255,.08)"></div>
+    <div>
+      <div style="font:700 10px Manrope;letter-spacing:.14em;text-transform:uppercase;color:#6b7180;margin-bottom:9px">Роль</div>
+      <div style="display:flex;gap:6px;background:#16171c;border:1px solid rgba(255,255,255,.07);border-radius:11px;padding:5px">
+        <button onClick="{{ setCoach }}" style="{{ roleCoach }}">Тренер</button>
+        <button onClick="{{ setClientRole }}" style="{{ roleClient }}">Клиент</button>
+      </div>
+    </div>
+    <div style="font:400 11px/1.6 Manrope;color:#5f6573">
+      Управление — внутри приложения: тема <b style="color:#9aa0ad">☀ / ☾</b> в шапке, вид карты тела (Анатомия / Сетка зон) — в карточке «Восстановление».
+      <br><br>Открой клиента → «Начать тренировку». Меняй вес/повторы кнопками, отмечай подход — пойдёт таймер отдыха. Дельта «прошлый раз» считается по оценке 1ПМ.
+    </div>
+  </div>
+
+  <!-- PHONE -->
+  <div data-theme="{{ theme }}" style="width:392px;flex:none">
+    <div data-screen-label="FitTrenerAI Mini App" style="position:relative;width:392px;height:812px;background:var(--bg,#0c0d10);border-radius:46px;border:1px solid rgba(255,255,255,.10);box-shadow:0 0 0 11px #1c1d22,0 0 0 12px #2c2d34,0 40px 90px rgba(0,0,0,.6);overflow:hidden;color:var(--text,#f3f5f8)">
+
+      <!-- status bar -->
+      <div style="position:absolute;top:0;left:0;right:0;height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 26px 0 30px;z-index:40;font:600 14px JetBrains Mono;color:var(--text)">
+        <span>9:41</span>
+        <span style="font:700 11px Manrope;letter-spacing:.04em;color:var(--text-mute)">FitTrenerAI</span>
+        <span style="display:flex;gap:5px;align-items:center;font-size:12px">▪▪▪ ▮</span>
+      </div>
+
+      <!-- telegram header -->
+      <div style="position:absolute;top:46px;left:0;right:0;height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;z-index:39;background:var(--bg);border-bottom:1px solid var(--line-2)">
+        <button onClick="{{ headerBack }}" style="display:flex;align-items:center;gap:5px;font:600 15px Manrope;color:var(--text-dim)">
+          <span style="font-size:19px;line-height:1">{{ header.leftIcon }}</span>{{ header.left }}
+        </button>
+        <div style="font:700 15px Manrope;letter-spacing:-.01em">{{ header.title }}</div>
+        <button onClick="{{ toggleTheme }}" style="width:30px;height:30px;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--text-dim)" style-active="transform:scale(.88)">{{ header.right }}</button>
+      </div>
+
+      <!-- SCREEN STACK -->
+      <div style="position:absolute;top:96px;left:0;right:0;bottom:0;overflow-y:auto;overflow-x:hidden">
+
+        <!-- ============ CLIENT APP (глазами клиента) ============ -->
+        <sc-if value="{{ isClientApp }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:14px 16px 40px">
+            <!-- greeting -->
+            <div style="display:flex;align-items:center;gap:13px;margin:2px 2px 18px">
+              <div style="width:48px;height:48px;flex:none;border-radius:15px;background:{{ clientHome.avatarBg }};display:flex;align-items:center;justify-content:center;font-family:Unbounded;font-weight:700;font-size:16px;color:#10120a">{{ clientHome.initials }}</div>
+              <div style="flex:1;min-width:0">
+                <div style="font:500 12.5px Manrope;color:var(--text-mute)">С возвращением,</div>
+                <div style="font-family:Unbounded;font-weight:700;font-size:20px;letter-spacing:-.02em;line-height:1.05">{{ clientHome.name }}</div>
+              </div>
+            </div>
+
+            <!-- readiness ring -->
+            <div style="display:flex;align-items:center;gap:16px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:14px;box-shadow:var(--card-shadow)">
+              <svg viewBox="0 0 80 80" style="width:80px;height:80px;flex:none">
+                <circle cx="40" cy="40" r="34" fill="none" stroke="var(--line)" stroke-width="7"/>
+                <circle cx="40" cy="40" r="34" fill="none" stroke="{{ clientHome.readinessColor }}" stroke-width="7" stroke-linecap="round" stroke-dasharray="{{ clientHome.ringCirc }}" stroke-dashoffset="{{ clientHome.ringDash }}" transform="rotate(-90 40 40)"/>
+                <text x="40" y="38" text-anchor="middle" fill="var(--text)" style="font:800 19px Unbounded">{{ clientHome.readiness }}</text>
+                <text x="40" y="52" text-anchor="middle" fill="var(--text-mute)" style="font:600 7px Manrope;letter-spacing:.1em">ГОТОВ.</text>
+              </svg>
+              <div style="flex:1;min-width:0">
+                <div style="font:700 15px Manrope;letter-spacing:-.01em">Ты {{ clientHome.readinessLabel }}</div>
+                <div style="font:500 12px/1.45 Manrope;color:var(--text-mute);margin-top:3px">Организм восстановлен на {{ clientHome.readiness }}%. Свежие группы готовы к нагрузке.</div>
+              </div>
+            </div>
+
+            <!-- recovered / tired -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
+              <div style="background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:13px 14px">
+                <div style="font:700 10px Manrope;letter-spacing:.06em;text-transform:uppercase;color:var(--ready);margin-bottom:9px">Готовы</div>
+                <sc-for list="{{ clientHome.top }}" as="m" hint-placeholder-count="3">
+                  <div style="display:flex;align-items:center;gap:7px;margin-bottom:7px">
+                    <span style="width:7px;height:7px;border-radius:50%;flex:none;background:{{ m.color }}"></span>
+                    <span style="font:600 12px Manrope;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.name }}</span>
+                    <span style="font-family:JetBrains Mono;font-weight:700;font-size:11px;color:var(--text-mute)">{{ m.score }}</span>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:13px 14px">
+                <div style="font:700 10px Manrope;letter-spacing:.06em;text-transform:uppercase;color:var(--fatigued);margin-bottom:9px">Ещё устали</div>
+                <sc-for list="{{ clientHome.low }}" as="m" hint-placeholder-count="3">
+                  <div style="display:flex;align-items:center;gap:7px;margin-bottom:7px">
+                    <span style="width:7px;height:7px;border-radius:50%;flex:none;background:{{ m.color }}"></span>
+                    <span style="font:600 12px Manrope;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.name }}</span>
+                    <span style="font-family:JetBrains Mono;font-weight:700;font-size:11px;color:var(--text-mute)">{{ m.score }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+
+            <!-- coach note -->
+            <sc-if value="{{ clientHome.hasNote }}" hint-placeholder-val="{{ false }}">
+              <button onClick="{{ openClientComments }}" style="width:100%;text-align:left;display:flex;gap:11px;background:var(--volt-soft);border:1px solid var(--volt);border-radius:16px;padding:13px 14px;margin-bottom:16px" style-active="transform:scale(.99)">
+                <div style="width:28px;height:28px;flex:none;border-radius:9px;background:var(--volt);color:var(--volt-ink);display:flex;align-items:center;justify-content:center;font-size:14px">💬</div>
+                <div style="flex:1;min-width:0">
+                  <div style="font:700 11px Manrope;color:var(--text-dim);margin-bottom:2px">Сообщение от тренера</div>
+                  <div style="font:500 12.5px/1.45 Manrope;color:var(--text)">{{ clientHome.coachNote }}</div>
+                </div>
+              </button>
+            </sc-if>
+
+            <!-- nutrition summary -->
+            <div style="display:flex;align-items:baseline;justify-content:space-between;margin:2px 2px 10px">
+              <div style="font:700 14px Manrope;letter-spacing:-.01em">Питание сегодня</div>
+              <div style="font:600 11px Manrope;color:var(--text-mute)">цель {{ nutrition.goal }} ккал</div>
+            </div>
+            <button onClick="{{ openNutrition }}" style="width:100%;text-align:left;display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:16px;box-shadow:var(--card-shadow)" style-active="transform:scale(.99)">
+              <svg viewBox="0 0 80 80" style="width:66px;height:66px;flex:none">
+                <circle cx="40" cy="40" r="34" fill="none" stroke="var(--line)" stroke-width="8"/>
+                <circle cx="40" cy="40" r="34" fill="none" stroke="var(--volt)" stroke-width="8" stroke-linecap="round" stroke-dasharray="{{ nutrition.ringCirc }}" stroke-dashoffset="{{ nutrition.ringDash }}" transform="rotate(-90 40 40)"/>
+                <text x="40" y="37" text-anchor="middle" fill="var(--text)" style="font:800 15px Unbounded">{{ nutrition.left }}</text>
+                <text x="40" y="51" text-anchor="middle" fill="var(--text-mute)" style="font:600 6.5px Manrope;letter-spacing:.06em">ОСТАЛОСЬ</text>
+              </svg>
+              <div style="flex:1;min-width:0">
+                <div style="font:700 14px Manrope">{{ nutrition.eaten }} / {{ nutrition.goal }} ккал</div>
+                <div style="display:flex;flex-direction:column;gap:5px;margin-top:8px">
+                  <sc-for list="{{ nutrition.macros }}" as="m" hint-placeholder-count="3">
+                    <div style="display:flex;align-items:center;gap:8px">
+                      <span style="font:600 10px Manrope;color:var(--text-mute);width:58px">{{ m.label }}</span>
+                      <div style="flex:1;height:5px;border-radius:3px;background:var(--surface-2);overflow:hidden"><div style="height:100%;width:{{ m.pct }}%;background:{{ m.color }};border-radius:3px"></div></div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+              <span style="color:var(--text-mute);font-size:16px">›</span>
+            </button>
+
+            <!-- today's plan -->
+            <div style="display:flex;align-items:baseline;justify-content:space-between;margin:2px 2px 10px">
+              <div style="font:700 14px Manrope;letter-spacing:-.01em">Тренировка на сегодня</div>
+              <div style="font:600 11px Manrope;color:var(--text-mute)">{{ clientHome.todaySets }} подходов</div>
+            </div>
+            <div style="background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:6px 4px 8px;margin-bottom:14px;box-shadow:var(--card-shadow)">
+              <sc-for list="{{ clientHome.today }}" as="ex" hint-placeholder-count="3">
+                <div style="display:flex;align-items:center;gap:10px;padding:10px 12px">
+                  <div style="font-family:JetBrains Mono;font-weight:700;font-size:13px;color:var(--volt-ink);background:var(--volt);border-radius:8px;padding:6px 9px;flex:none">{{ ex.scheme }}</div>
+                  <button onClick="{{ ex.open }}" style="flex:1;min-width:0;text-align:left" style-active="opacity:.6">
+                    <div style="font:700 13.5px Manrope;display:flex;align-items:center;gap:6px">{{ ex.name }}
+                      <sc-if value="{{ ex.hasAttach }}" hint-placeholder-val="{{ false }}"><span style="font:700 8.5px Manrope;color:var(--ready);background:rgba(57,224,138,.15);padding:2px 6px;border-radius:5px">✓ видео</span></sc-if>
+                    </div>
+                    <div style="font:500 11px Manrope;color:var(--text-mute);margin-top:2px">{{ ex.muscleLabel }} · {{ ex.weight }} · ▶ техника</div>
+                  </button>
+                  <button onClick="{{ ex.rec }}" style="width:38px;height:38px;flex:none;border-radius:11px;background:var(--surface-2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--fatigued)" style-active="transform:scale(.9)">⏺</button>
+                </div>
+              </sc-for>
+            </div>
+
+            <div style="font:500 11px/1.5 Manrope;color:var(--text-mute);text-align:center;padding:0 12px">Программу составил тренер. Тапни упражнение, чтобы посмотреть эталон техники.</div>
+          </div>
+        </sc-if>
+
+        <!-- ============ CLIENTS ============ -->
+        <sc-if value="{{ isClients }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:14px 16px 40px">
+            <div style="font-family:Unbounded;font-weight:800;font-size:27px;letter-spacing:-.03em;line-height:1.04;margin:4px 2px 3px">Клиенты</div>
+            <div style="font:500 13px Manrope;color:var(--text-mute);margin:0 2px 14px">{{ clientsCount }} активных · сегодня 2 тренировки</div>
+
+            <button onClick="{{ openBilling }}" style="width:100%;display:flex;align-items:center;gap:11px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-bottom:14px;text-align:left" style-active="transform:scale(.99)">
+              <div style="width:34px;height:34px;flex:none;border-radius:10px;background:var(--volt);color:var(--volt-ink);display:flex;align-items:center;justify-content:center;font:800 12px Unbounded">PRO</div>
+              <div style="flex:1;min-width:0"><div style="font:700 12.5px Manrope">Тариф Pro · до 20 клиентов</div><div style="font:500 10.5px Manrope;color:var(--text-mute);margin-top:1px">3 из 20 · продление 12 июля</div></div>
+              <span style="font:600 11px Manrope;color:var(--volt)">Управление ›</span>
+            </button>
+
+            <div style="display:flex;gap:9px;margin-bottom:16px">
+              <div style="flex:1;display:flex;align-items:center;gap:9px;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:11px 14px">
+                <span style="color:var(--text-mute);font-size:15px">⌕</span>
+                <input value="{{ search }}" onInput="{{ onSearch }}" placeholder="Поиск клиента" style="flex:1;background:none;border:none;outline:none;color:var(--text);font:500 14px Manrope" />
+              </div>
+              <button onClick="{{ openDbBrowse }}" style="flex:none;padding:0 15px;border-radius:13px;background:var(--volt-soft);border:1px solid var(--volt);color:var(--text);font:700 12.5px Manrope;display:flex;align-items:center;gap:6px" style-active="transform:scale(.96)"><span style="font-size:14px">🏋</span>База</button>
+            </div>
+
+            <sc-for list="{{ clients }}" as="cl" hint-placeholder-count="3">
+              <button onClick="{{ cl.open }}" style="width:100%;display:flex;align-items:center;gap:13px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:13px 14px;margin-bottom:10px;text-align:left;box-shadow:var(--card-shadow)" style-active="transform:scale(.985)">
+                <div style="position:relative;width:50px;height:50px;flex:none;border-radius:15px;background:{{ cl.avatarBg }};display:flex;align-items:center;justify-content:center;font-family:Unbounded;font-weight:700;font-size:16px;color:#10120a">
+                  {{ cl.initials }}
+                  <span style="position:absolute;right:-3px;bottom:-3px;width:16px;height:16px;border-radius:50%;border:2.5px solid var(--surface);background:{{ cl.dotColor }}"></span>
+                </div>
+                <div style="flex:1;min-width:0">
+                  <div style="font:700 15.5px Manrope;letter-spacing:-.01em;display:flex;align-items:center;gap:7px">{{ cl.name }}</div>
+                  <div style="font:500 12.5px Manrope;color:var(--text-mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ cl.sub }}</div>
+                </div>
+                <div style="text-align:right;flex:none">
+                  <div style="font-family:Unbounded;font-weight:700;font-size:17px;color:{{ cl.dotColor }};line-height:1">{{ cl.readinessAvg }}</div>
+                  <div style="font:600 9.5px Manrope;letter-spacing:.08em;text-transform:uppercase;color:var(--text-mute);margin-top:3px">готов.</div>
+                </div>
+              </button>
+            </sc-for>
+
+            <button onClick="{{ openInvite }}" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--volt-soft);border:1px dashed var(--volt);border-radius:16px;padding:15px;margin-top:6px;font:700 14px Manrope;color:var(--text)" style-active="transform:scale(.99)">
+              <span style="font-size:17px">＋</span>Добавить клиента
+            </button>
+          </div>
+        </sc-if>
+
+        <!-- ============ CLIENT PROFILE ============ -->
+        <sc-if value="{{ isClient }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:8px 16px 8px">
+            <!-- hero -->
+            <div style="display:flex;align-items:center;gap:14px;margin:6px 2px 18px">
+              <div style="width:58px;height:58px;flex:none;border-radius:17px;background:{{ client.avatarBg }};display:flex;align-items:center;justify-content:center;font-family:Unbounded;font-weight:700;font-size:19px;color:#10120a">{{ client.initials }}</div>
+              <div style="flex:1;min-width:0">
+                <div style="font-family:Unbounded;font-weight:700;font-size:21px;letter-spacing:-.02em;line-height:1.08">{{ client.name }}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">
+                  <span style="font:600 11px Manrope;background:var(--surface-2);color:var(--text-dim);padding:4px 9px;border-radius:7px">{{ client.goal }}</span>
+                  <span style="font:600 11px Manrope;background:var(--surface-2);color:var(--text-dim);padding:4px 9px;border-radius:7px">{{ client.level }}</span>
+                </div>
+              </div>
+              <button onClick="{{ openEdit }}" style="width:36px;height:36px;flex:none;border-radius:11px;background:var(--surface-2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--text-dim)" style-active="transform:scale(.92)">✎</button>
+            </div>
+
+            <!-- recovery card -->
+            <div style="background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px 16px 18px;box-shadow:var(--card-shadow);margin-bottom:14px">
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:4px">
+                <div>
+                  <div style="font:700 14px Manrope;letter-spacing:-.01em">Восстановление</div>
+                  <div style="font:500 11.5px Manrope;color:var(--text-mute);margin-top:2px">Обновлено только что · модель усталости</div>
+                </div>
+                <div style="text-align:right">
+                  <div style="font-family:Unbounded;font-weight:800;font-size:26px;line-height:.9;color:{{ client.readinessColor }}">{{ client.readinessAvg }}</div>
+                  <div style="font:600 10px Manrope;letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);margin-top:3px">{{ client.readinessLabel }}</div>
+                </div>
+              </div>
+
+              <div style="display:flex;gap:5px;background:var(--surface-2);border-radius:11px;padding:4px;margin:12px 0 2px">
+                <button onClick="{{ setAnatomy }}" style="{{ ui.bmAnat }}">Анатомия</button>
+                <button onClick="{{ setTiles }}" style="{{ ui.bmTiles }}">Сетка зон</button>
+              </div>
+
+              <!-- VARIANT: ANATOMY -->
+              <sc-if value="{{ isAnatomy }}" hint-placeholder-val="{{ true }}">
+                <sc-if value="{{ isMale }}" hint-placeholder-val="{{ true }}">
+                  <div style="display:flex;justify-content:center;gap:8px;margin:2px 0 4px;background:#f5f3ee;border:1px solid var(--line);border-radius:16px;padding:12px 10px">
+                    <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px">
+                      <img src="assets/muscle_male_front.png" alt="спереди" style="width:100%;max-width:160px;height:auto;object-fit:contain" />
+                      <span style="font:600 9px Manrope;color:var(--text-mute)">спереди</span>
+                    </div>
+                    <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px">
+                      <img src="assets/muscle_male_back.png" alt="сзади" style="width:100%;max-width:160px;height:auto;object-fit:contain" />
+                      <span style="font:600 9px Manrope;color:var(--text-mute)">сзади</span>
+                    </div>
+                  </div>
+                </sc-if>
+                <sc-if value="{{ isFemale }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:11px;padding:38px 22px;margin:2px 0;background:var(--surface-2);border:1px dashed var(--line);border-radius:16px;text-align:center">
+                    <span style="font-size:30px;opacity:.5">♀</span>
+                    <div style="font:600 12.5px/1.55 Manrope;color:var(--text-mute)">Женская модель скоро — пришли <b style="color:var(--text-dim)">female_front_highlight.png</b> и <b style="color:var(--text-dim)">female_back_highlight.png</b> из репозитория MuscleMap</div>
+                  </div>
+                </sc-if>
+                <div style="display:none">
+                  <div style="flex:1;display:flex;flex-direction:column;align-items:center">
+                    <svg viewBox="0 0 200 380" style="width:100%;max-width:158px;height:auto" data-om-raster>
+                      <g stroke="var(--surface)" stroke-width="0.6" stroke-linejoin="round">
+                        <ellipse cx="100" cy="26" rx="16" ry="19" fill="var(--idle)"/>
+                        <path d="M92 40 Q100 45 108 40 L110 58 Q100 63 90 58 Z" fill="var(--idle)"/>
+                        <path d="M67 64 Q100 55 133 64 Q139 105 132 148 Q127 173 116 187 L84 187 Q73 173 68 148 Q61 105 67 64 Z" fill="var(--idle)"/>
+                        <path d="M82 181 Q100 189 118 181 L114 215 Q100 225 86 215 Z" fill="var(--idle)"/>
+                        <path d="M66 66 Q50 76 47 108 L46 145 Q54 149 61 143 L71 92 Q71 74 66 66 Z" fill="var(--idle)"/>
+                        <path d="M134 66 Q150 76 153 108 L154 145 Q146 149 139 143 L129 92 Q129 74 134 66 Z" fill="var(--idle)"/>
+                        <path d="M48 143 Q43 169 47 198 Q55 202 61 196 Q63 170 59 145 Z" fill="var(--idle)"/>
+                        <path d="M152 143 Q157 169 153 198 Q145 202 139 196 Q137 170 141 145 Z" fill="var(--idle)"/>
+                        <ellipse cx="53" cy="207" rx="8" ry="10" fill="var(--idle)"/><ellipse cx="147" cy="207" rx="8" ry="10" fill="var(--idle)"/>
+                        <path d="M73 210 Q64 258 73 306 Q86 312 96 306 Q99 260 95 213 Z" fill="var(--idle)"/>
+                        <path d="M127 210 Q136 258 127 306 Q114 312 104 306 Q101 260 105 213 Z" fill="var(--idle)"/>
+                        <path d="M77 306 Q72 342 79 354 Q86 358 91 354 Q95 342 92 306 Z" fill="var(--idle)"/>
+                        <path d="M123 306 Q128 342 121 354 Q114 358 109 354 Q105 342 108 306 Z" fill="var(--idle)"/>
+                        <path d="M76 352 Q72 364 85 366 L93 361 L92 352 Z" fill="var(--idle)"/><path d="M124 352 Q128 364 115 366 L107 361 L108 352 Z" fill="var(--idle)"/>
+                        <!-- muscles -->
+                        <path d="M84 56 Q100 50 116 56 L122 70 Q100 65 78 70 Z" fill="{{ c.traps }}"/>
+                        <path d="M53 64 Q44 72 45 92 Q57 97 68 87 Q69 71 63 62 Z" fill="{{ c.front_delts }}"/><path d="M147 64 Q156 72 155 92 Q143 97 132 87 Q131 71 137 62 Z" fill="{{ c.front_delts }}"/>
+                        <path d="M99 67 Q78 66 70 82 Q69 99 84 106 Q95 107 99 98 Z" fill="{{ c.chest }}"/><path d="M101 67 Q122 66 130 82 Q131 99 116 106 Q105 107 101 98 Z" fill="{{ c.chest }}"/>
+                        <path d="M51 90 Q46 114 52 140 Q61 143 67 136 Q69 112 62 90 Z" fill="{{ c.biceps }}"/><path d="M149 90 Q154 114 148 140 Q139 143 133 136 Q131 112 138 90 Z" fill="{{ c.biceps }}"/>
+                        <path d="M48 142 Q44 170 49 197 Q57 200 63 194 Q65 168 59 144 Z" fill="{{ c.forearms }}"/><path d="M152 142 Q156 170 151 197 Q143 200 137 194 Q135 168 141 144 Z" fill="{{ c.forearms }}"/>
+                        <path d="M90 108 L99 108 L99 162 Q94 166 90 161 Q88 134 90 108 Z" fill="{{ c.abs }}"/>
+                        <path d="M101 108 L110 108 Q112 134 110 161 Q106 166 101 162 Z" fill="{{ c.abs }}"/>
+                        <path d="M88 107 Q76 110 73 132 Q73 152 87 164 L88 108 Z" fill="{{ c.obliques }}"/><path d="M112 107 Q124 110 127 132 Q127 152 113 164 L112 108 Z" fill="{{ c.obliques }}"/>
+                        <path d="M73 206 Q66 256 76 302 Q88 308 97 301 L98 210 Q86 203 73 206 Z" fill="{{ c.quads }}"/><path d="M127 206 Q134 256 124 302 Q112 308 103 301 L102 210 Q114 203 127 206 Z" fill="{{ c.quads }}"/>
+                        <path d="M99 212 L99 296 Q100 299 101 296 L101 212 Z" fill="{{ c.adductors }}"/>
+                        <path d="M77 306 Q71 334 79 352 Q87 356 93 351 Q95 330 91 306 Q84 302 77 306 Z" fill="{{ c.calves }}"/><path d="M123 306 Q129 334 121 352 Q113 356 107 351 Q105 330 109 306 Q116 302 123 306 Z" fill="{{ c.calves }}"/>
+                      </g>
+                      <text x="100" y="374" text-anchor="middle" fill="var(--text-mute)" style="font:600 9px Manrope">спереди</text>
+                    </svg>
+                  </div>
+                  <div style="flex:1;display:flex;flex-direction:column;align-items:center">
+                    <svg viewBox="0 0 200 380" style="width:100%;max-width:158px;height:auto" data-om-raster>
+                      <g stroke="var(--surface)" stroke-width="0.6" stroke-linejoin="round">
+                        <ellipse cx="100" cy="26" rx="16" ry="19" fill="var(--idle)"/>
+                        <path d="M92 40 Q100 45 108 40 L110 58 Q100 63 90 58 Z" fill="var(--idle)"/>
+                        <path d="M67 64 Q100 55 133 64 Q139 105 132 148 Q127 173 116 187 L84 187 Q73 173 68 148 Q61 105 67 64 Z" fill="var(--idle)"/>
+                        <path d="M82 181 Q100 189 118 181 L114 215 Q100 225 86 215 Z" fill="var(--idle)"/>
+                        <path d="M66 66 Q50 76 47 108 L46 145 Q54 149 61 143 L71 92 Q71 74 66 66 Z" fill="var(--idle)"/>
+                        <path d="M134 66 Q150 76 153 108 L154 145 Q146 149 139 143 L129 92 Q129 74 134 66 Z" fill="var(--idle)"/>
+                        <path d="M48 143 Q43 169 47 198 Q55 202 61 196 Q63 170 59 145 Z" fill="var(--idle)"/>
+                        <path d="M152 143 Q157 169 153 198 Q145 202 139 196 Q137 170 141 145 Z" fill="var(--idle)"/>
+                        <ellipse cx="53" cy="207" rx="8" ry="10" fill="var(--idle)"/><ellipse cx="147" cy="207" rx="8" ry="10" fill="var(--idle)"/>
+                        <path d="M73 210 Q64 258 73 306 Q86 312 96 306 Q99 260 95 213 Z" fill="var(--idle)"/>
+                        <path d="M127 210 Q136 258 127 306 Q114 312 104 306 Q101 260 105 213 Z" fill="var(--idle)"/>
+                        <path d="M77 306 Q72 342 79 354 Q86 358 91 354 Q95 342 92 306 Z" fill="var(--idle)"/>
+                        <path d="M123 306 Q128 342 121 354 Q114 358 109 354 Q105 342 108 306 Z" fill="var(--idle)"/>
+                        <path d="M76 352 Q72 364 85 366 L93 361 L92 352 Z" fill="var(--idle)"/><path d="M124 352 Q128 364 115 366 L107 361 L108 352 Z" fill="var(--idle)"/>
+                        <!-- muscles back -->
+                        <path d="M100 54 L120 62 Q128 84 118 106 L100 114 L82 106 Q72 84 80 62 Z" fill="{{ c.traps }}"/>
+                        <path d="M53 64 Q44 72 45 92 Q57 97 68 87 Q69 71 63 62 Z" fill="{{ c.rear_delts }}"/><path d="M147 64 Q156 72 155 92 Q143 97 132 87 Q131 71 137 62 Z" fill="{{ c.rear_delts }}"/>
+                        <path d="M99 102 Q80 102 75 120 Q74 144 90 162 L99 158 Z" fill="{{ c.lats }}"/><path d="M101 102 Q120 102 125 120 Q126 144 110 162 L101 158 Z" fill="{{ c.lats }}"/>
+                        <path d="M51 90 Q46 114 52 140 Q61 143 67 136 Q69 112 62 90 Z" fill="{{ c.triceps }}"/><path d="M149 90 Q154 114 148 140 Q139 143 133 136 Q131 112 138 90 Z" fill="{{ c.triceps }}"/>
+                        <path d="M48 142 Q44 170 49 197 Q57 200 63 194 Q65 168 59 144 Z" fill="{{ c.forearms }}"/><path d="M152 142 Q156 170 151 197 Q143 200 137 194 Q135 168 141 144 Z" fill="{{ c.forearms }}"/>
+                        <path d="M92 150 Q100 155 108 150 L106 184 Q100 189 94 184 Z" fill="{{ c.lower_back }}"/>
+                        <path d="M84 184 Q70 188 71 205 Q74 220 90 218 Q99 213 98 199 Q97 184 84 184 Z" fill="{{ c.glutes }}"/><path d="M116 184 Q130 188 129 205 Q126 220 110 218 Q101 213 102 199 Q103 184 116 184 Z" fill="{{ c.glutes }}"/>
+                        <path d="M74 220 Q66 258 76 302 Q88 308 97 301 L98 224 Q86 216 74 220 Z" fill="{{ c.hamstrings }}"/><path d="M126 220 Q134 258 124 302 Q112 308 103 301 L102 224 Q114 216 126 220 Z" fill="{{ c.hamstrings }}"/>
+                        <path d="M77 308 Q71 334 79 353 Q87 357 93 352 Q95 332 91 308 Q84 304 77 308 Z" fill="{{ c.calves }}"/><path d="M123 308 Q129 334 121 353 Q113 357 107 352 Q105 332 109 308 Q116 304 123 308 Z" fill="{{ c.calves }}"/>
+                      </g>
+                      <text x="100" y="374" text-anchor="middle" fill="var(--text-mute)" style="font:600 9px Manrope">сзади</text>
+                    </svg>
+                  </div>
+                </div>
+              </sc-if>
+
+              <!-- VARIANT: TILES -->
+              <sc-if value="{{ isTiles }}" hint-placeholder-val="{{ true }}">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 4px">
+                  <sc-for list="{{ muscles }}" as="m" hint-placeholder-count="8">
+                    <div style="display:flex;align-items:center;gap:10px;background:var(--surface-2);border-radius:12px;padding:9px 11px">
+                      <div style="width:4px;height:30px;border-radius:3px;flex:none;background:{{ m.color }}"></div>
+                      <div style="flex:1;min-width:0">
+                        <div style="font:600 12px Manrope;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ m.name }}</div>
+                        <div style="font:500 10px Manrope;color:var(--text-mute);margin-top:1px">{{ m.statusLabel }}</div>
+                      </div>
+                      <div style="font-family:Unbounded;font-weight:700;font-size:14px;color:{{ m.color }}">{{ m.score }}</div>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-if>
+
+              <!-- legend -->
+              <div style="display:flex;justify-content:center;gap:14px;margin-top:8px;padding-top:12px;border-top:1px solid var(--line-2)">
+                <span style="display:flex;align-items:center;gap:5px;font:600 10.5px Manrope;color:var(--text-dim)"><i style="width:9px;height:9px;border-radius:50%;background:var(--ready);display:inline-block"></i>Готова</span>
+                <span style="display:flex;align-items:center;gap:5px;font:600 10.5px Manrope;color:var(--text-dim)"><i style="width:9px;height:9px;border-radius:50%;background:var(--partial);display:inline-block"></i>Частично</span>
+                <span style="display:flex;align-items:center;gap:5px;font:600 10.5px Manrope;color:var(--text-dim)"><i style="width:9px;height:9px;border-radius:50%;background:var(--fatigued);display:inline-block"></i>Утомлена</span>
+              </div>
+            </div>
+
+            <!-- ai hint -->
+            <div style="background:var(--volt-soft);border:1px solid var(--volt);border-radius:16px;padding:13px 14px;margin-bottom:14px">
+              <div style="display:flex;gap:11px">
+                <div style="width:26px;height:26px;flex:none;border-radius:8px;background:var(--volt);color:var(--volt-ink);display:flex;align-items:center;justify-content:center;font:800 13px Unbounded">AI</div>
+                <div style="font:500 12.5px/1.5 Manrope;color:var(--text)">{{ client.aiHint }}</div>
+              </div>
+              <button onClick="{{ openAi }}" style="width:100%;margin-top:11px;background:var(--volt);color:var(--volt-ink);border-radius:11px;padding:11px;font:800 13px Manrope;display:flex;align-items:center;justify-content:center;gap:7px" style-active="transform:scale(.98)">✨ Сгенерировать тренировку</button>
+            </div>
+
+            <!-- constraints -->
+            <div style="display:flex;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--fatigued);border-radius:13px;padding:12px 14px;margin-bottom:18px">
+              <span style="font-size:15px">⚠</span>
+              <div style="font:500 12.5px/1.45 Manrope;color:var(--text-dim)">{{ client.constraint }}</div>
+            </div>
+
+            <!-- quick actions -->
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-bottom:14px">
+              <button onClick="{{ openProgress }}" style="display:flex;flex-direction:column;gap:5px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 11px;text-align:left" style-active="transform:scale(.97)">
+                <span style="font-size:17px">📈</span><div style="font:700 12px Manrope">Прогресс</div>
+              </button>
+              <button onClick="{{ openMeasure }}" style="display:flex;flex-direction:column;gap:5px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 11px;text-align:left" style-active="transform:scale(.97)">
+                <span style="font-size:17px">📏</span><div style="font:700 12px Manrope">Замеры</div>
+              </button>
+              <button onClick="{{ openNutrition }}" style="display:flex;flex-direction:column;gap:5px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 11px;text-align:left" style-active="transform:scale(.97)">
+                <span style="font-size:17px">🍎</span><div style="font:700 12px Manrope">Питание</div>
+              </button>
+            </div>
+
+            <!-- environment -->
+            <div style="display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:10px 12px;margin-bottom:14px">
+              <span style="font-size:15px">📍</span>
+              <span style="font:600 12px Manrope;color:var(--text-dim);flex:none">Где тренируется</span>
+              <div style="flex:1;display:flex;gap:4px;background:var(--surface-2);border-radius:9px;padding:3px">
+                <sc-for list="{{ envOpts }}" as="o" hint-placeholder-count="3">
+                  <button onClick="{{ o.on }}" style="flex:1;padding:7px 4px;border-radius:7px;font:700 11px Manrope;text-align:center;background:{{ o.bg }};color:{{ o.color }}" style-active="transform:scale(.96)">{{ o.label }}</button>
+                </sc-for>
+              </div>
+            </div>
+
+            <!-- recent workouts -->
+            <div style="font:700 13px Manrope;letter-spacing:.01em;margin:0 2px 10px">Последние тренировки</div>
+            <sc-for list="{{ client.recent }}" as="w" hint-placeholder-count="3">
+              <button onClick="{{ w.onOpen }}" style="width:100%;display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:9px;text-align:left" style-active="transform:scale(.99)">
+                <div style="width:38px;height:38px;flex:none;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:16px">{{ w.icon }}</div>
+                <div style="flex:1;min-width:0">
+                  <div style="font:700 13.5px Manrope">{{ w.title }}</div>
+                  <div style="font:500 11.5px Manrope;color:var(--text-mute);margin-top:2px">{{ w.meta }}</div>
+                </div>
+                <span style="font:600 11px Manrope;color:var(--text-mute)">{{ w.when }}</span>
+                <span style="color:var(--text-mute);font-size:16px">›</span>
+              </button>
+            </sc-for>
+          </div>
+
+          <!-- bottom CTA -->
+          <div style="padding:6px 16px 28px">
+            <button onClick="{{ startWorkout }}" style="width:100%;background:var(--volt);color:var(--volt-ink);border-radius:16px;padding:17px;font:800 15.5px Manrope;letter-spacing:.01em;display:flex;align-items:center;justify-content:center;gap:9px;box-shadow:0 10px 26px var(--volt-soft)" style-active="transform:scale(.985)">
+              <span style="font-size:17px">▶</span>Начать тренировку
+            </button>
+          </div>
+        </sc-if>
+
+        <!-- ============ WORKOUT ============ -->
+        <sc-if value="{{ isWorkout }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:10px 14px 150px">
+            <!-- session bar -->
+            <div style="background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:11px 14px 12px;margin-bottom:8px;box-shadow:var(--card-shadow)">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:11px">
+                <div style="font:600 11px Manrope;color:var(--text-mute);letter-spacing:.04em;text-transform:uppercase">Идёт тренировка</div>
+                <div style="font:700 13px Manrope">{{ workout.clientName }}</div>
+              </div>
+              <div style="display:flex;align-items:stretch;gap:8px">
+                <div style="flex:1;text-align:center;background:var(--surface-2);border-radius:11px;padding:8px 4px">
+                  <div style="font-family:JetBrains Mono;font-weight:700;font-size:19px;letter-spacing:-.02em;color:var(--text)">{{ workout.elapsed }}</div>
+                  <div style="font:600 9px Manrope;color:var(--text-mute);letter-spacing:.05em;text-transform:uppercase;margin-top:2px">время</div>
+                </div>
+                <div style="flex:1;text-align:center;background:var(--surface-2);border-radius:11px;padding:8px 4px">
+                  <div style="font-family:JetBrains Mono;font-weight:700;font-size:19px;letter-spacing:-.02em;color:var(--text)">{{ workout.doneSets }}/{{ workout.totalSets }}</div>
+                  <div style="font:600 9px Manrope;color:var(--text-mute);letter-spacing:.05em;text-transform:uppercase;margin-top:2px">подходы</div>
+                </div>
+                <div style="flex:1;text-align:center;background:var(--volt-soft);border:1px solid var(--volt);border-radius:11px;padding:8px 4px">
+                  <div style="font-family:JetBrains Mono;font-weight:700;font-size:19px;letter-spacing:-.02em;color:var(--text)">{{ workout.kcal }}</div>
+                  <div style="font:600 9px Manrope;color:var(--text-mute);letter-spacing:.05em;text-transform:uppercase;margin-top:2px">🔥 ккал</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- exercises -->
+            <sc-for list="{{ workout.exercises }}" as="ex" hint-placeholder-count="3">
+              <div style="background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 14px 8px;margin-bottom:12px;box-shadow:var(--card-shadow)">
+                <!-- ex head -->
+                <div style="display:flex;align-items:flex-start;gap:11px;margin-bottom:11px">
+                  <button onClick="{{ ex.openTechnique }}" style="position:relative;width:46px;height:46px;flex:none;border-radius:13px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden">
+                    {{ ex.thumbImg }}
+                    <sc-if value="{{ ex.hasVideo }}" hint-placeholder-val="{{ true }}">
+                      <span style="position:absolute;right:-2px;bottom:-2px;width:19px;height:19px;border-radius:50%;background:var(--volt);color:var(--volt-ink);display:flex;align-items:center;justify-content:center;font-size:9px;border:2px solid var(--surface)">▶</span>
+                    </sc-if>
+                  </button>
+                  <div style="flex:1;min-width:0">
+                    <div style="font:700 15px Manrope;letter-spacing:-.01em;display:flex;align-items:center;gap:6px">{{ ex.name }}
+                      <sc-if value="{{ ex.hasAttach }}" hint-placeholder-val="{{ false }}"><span style="font:700 8.5px Manrope;color:var(--ready);background:rgba(57,224,138,.15);padding:2px 6px;border-radius:5px">✓ видео</span></sc-if>
+                    </div>
+                    <div style="font:500 11.5px Manrope;color:var(--text-mute);margin-top:2px">{{ ex.muscleLabel }}</div>
+                  </div>
+                  <div style="text-align:right;flex:none">
+                    <div style="display:inline-flex;align-items:center;gap:4px;background:{{ ex.deltaBg }};color:{{ ex.deltaColor }};border-radius:8px;padding:4px 8px;font:800 12px Unbounded">{{ ex.deltaText }}</div>
+                    <div style="font:500 10px Manrope;color:var(--text-mute);margin-top:4px">{{ ex.prevLabel }}</div>
+                  </div>
+                </div>
+
+                <!-- set rows header -->
+                <div style="display:grid;grid-template-columns:26px 1fr 1fr 86px 30px;gap:8px;align-items:center;padding:0 2px 6px;font:700 9.5px Manrope;letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute)">
+                  <span>#</span><span style="text-align:center">Вес, кг</span><span style="text-align:center">Повт.</span><span style="text-align:center">RPE</span><span></span>
+                </div>
+
+                <sc-for list="{{ ex.sets }}" as="st" hint-placeholder-count="3">
+                  <div style="display:grid;grid-template-columns:26px 1fr 1fr 86px 30px;gap:8px;align-items:center;margin-bottom:8px;opacity:{{ st.rowOpacity }}">
+                    <div style="font-family:Unbounded;font-weight:700;font-size:13px;color:{{ st.indexColor }}">{{ st.idx }}</div>
+                    <!-- weight stepper -->
+                    <div style="display:flex;align-items:center;background:var(--surface-2);border-radius:10px;height:40px;overflow:hidden">
+                      <button onClick="{{ st.decW }}" style="width:26px;height:100%;color:var(--text-dim);font-size:17px;flex:none" style-active="background:var(--line)">−</button>
+                      <span style="flex:1;text-align:center;font-family:JetBrains Mono;font-weight:700;font-size:15px">{{ st.weight }}</span>
+                      <button onClick="{{ st.incW }}" style="width:26px;height:100%;color:var(--text-dim);font-size:16px;flex:none" style-active="background:var(--line)">＋</button>
+                    </div>
+                    <!-- reps stepper -->
+                    <div style="display:flex;align-items:center;background:var(--surface-2);border-radius:10px;height:40px;overflow:hidden">
+                      <button onClick="{{ st.decR }}" style="width:26px;height:100%;color:var(--text-dim);font-size:17px;flex:none" style-active="background:var(--line)">−</button>
+                      <span style="flex:1;text-align:center;font-family:JetBrains Mono;font-weight:700;font-size:15px">{{ st.reps }}</span>
+                      <button onClick="{{ st.incR }}" style="width:26px;height:100%;color:var(--text-dim);font-size:16px;flex:none" style-active="background:var(--line)">＋</button>
+                    </div>
+                    <!-- rpe -->
+                    <button onClick="{{ st.cycleRpe }}" style="height:40px;border-radius:10px;background:var(--surface-2);font-family:JetBrains Mono;font-weight:700;font-size:14px;color:{{ st.rpeColor }}" style-active="transform:scale(.96)">{{ st.rpeLabel }}</button>
+                    <!-- done -->
+                    <button onClick="{{ st.toggle }}" style="width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:{{ st.doneBg }};color:{{ st.doneColor }};border:1.5px solid {{ st.doneBorder }};font-size:14px" style-active="transform:scale(.9)">✓</button>
+                  </div>
+                </sc-for>
+
+                <!-- ex footer -->
+                <div style="display:flex;gap:8px;margin-top:6px;padding-top:8px;border-top:1px solid var(--line-2)">
+                  <button onClick="{{ ex.addSet }}" style="flex:1;height:36px;border-radius:10px;background:var(--surface-2);font:700 12.5px Manrope;color:var(--text-dim);display:flex;align-items:center;justify-content:center;gap:6px" style-active="transform:scale(.98)"><span style="font-size:14px">＋</span>Подход</button>
+                  <button onClick="{{ ex.openAttach }}" style="flex:1;height:36px;border-radius:10px;background:var(--surface-2);font:700 12.5px Manrope;color:var(--text-dim);display:flex;align-items:center;justify-content:center;gap:6px" style-active="transform:scale(.98)"><span style="font-size:13px">⏺</span>Видео</button>
+                  <button onClick="{{ ex.openTechnique }}" style="flex:1;height:36px;border-radius:10px;background:var(--surface-2);font:700 12.5px Manrope;color:var(--text-dim);display:flex;align-items:center;justify-content:center;gap:6px" style-active="transform:scale(.98)"><span style="font-size:13px">▶</span>Техника</button>
+                </div>
+              </div>
+            </sc-for>
+
+            <button onClick="{{ openDbAdd }}" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--surface);border:1px dashed var(--line);border-radius:16px;padding:15px;font:700 13.5px Manrope;color:var(--text-dim)" style-active="transform:scale(.99)">
+              <span style="font-size:16px">＋</span>Добавить упражнение из базы
+            </button>
+
+            <!-- text parser pill -->
+            <button onClick="{{ openParser }}" style="width:100%;text-align:left;display:flex;gap:10px;align-items:center;background:var(--volt-soft);border:1px solid var(--volt);border-radius:14px;padding:12px 14px;margin-top:12px" style-active="transform:scale(.99)">
+              <span style="font-size:16px">✎</span>
+              <div style="flex:1;font:500 12px/1.4 Manrope;color:var(--text)">Записать текстом: «жим 60 на 8 три подхода» — AI разложит на подходы</div>
+              <span style="color:var(--text-mute);font-size:16px">›</span>
+            </button>
+          </div>
+
+          <!-- rest timer dock -->
+          <sc-if value="{{ rest.active }}" hint-placeholder-val="{{ false }}">
+            <div style="position:absolute;left:14px;right:14px;bottom:96px;z-index:25;background:var(--raised);border:1px solid var(--line);border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:13px;box-shadow:var(--shadow)">
+              <svg viewBox="0 0 44 44" style="width:44px;height:44px;flex:none">
+                <circle cx="22" cy="22" r="19" fill="none" stroke="var(--line)" stroke-width="4"/>
+                <circle cx="22" cy="22" r="19" fill="none" stroke="var(--volt)" stroke-width="4" stroke-linecap="round" stroke-dasharray="119.4" stroke-dashoffset="{{ rest.dashoffset }}" transform="rotate(-90 22 22)"/>
+              </svg>
+              <div style="flex:1">
+                <div style="font:600 10.5px Manrope;color:var(--text-mute);letter-spacing:.05em;text-transform:uppercase">Отдых</div>
+                <div style="font-family:JetBrains Mono;font-weight:700;font-size:21px;line-height:1.1">{{ rest.label }}</div>
+              </div>
+              <button onClick="{{ addRest }}" style="height:34px;padding:0 12px;border-radius:10px;background:var(--surface-2);font:700 12px Manrope;color:var(--text-dim)" style-active="transform:scale(.95)">+15с</button>
+              <button onClick="{{ skipRest }}" style="height:34px;padding:0 14px;border-radius:10px;background:var(--volt);color:var(--volt-ink);font:700 12px Manrope" style-active="transform:scale(.95)">Пропустить</button>
+            </div>
+          </sc-if>
+
+          <!-- finish bar -->
+          <div style="position:absolute;left:0;right:0;bottom:0;padding:14px 16px 26px;background:var(--bg);box-shadow:0 -16px 22px 12px var(--bg);z-index:20;display:flex;gap:10px">
+            <button onClick="{{ openCommentsTop }}" style="width:54px;flex:none;background:var(--surface);border:1px solid var(--line);border-radius:15px;display:flex;align-items:center;justify-content:center;font-size:18px;position:relative" style-active="transform:scale(.96)">💬<sc-if value="{{ hasComments }}" hint-placeholder-val="{{ true }}"><span style="position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--volt)"></span></sc-if></button>
+            <button onClick="{{ finishWorkout }}" style="flex:1;background:var(--volt);color:var(--volt-ink);border-radius:15px;padding:16px;font:800 15px Manrope;display:flex;align-items:center;justify-content:center;gap:8px" style-active="transform:scale(.985)">Завершить тренировку</button>
+          </div>
+        </sc-if>
+
+      </div>
+
+      <!-- ============ SHEETS ============ -->
+      <sc-if value="{{ sheetOpen }}" hint-placeholder-val="{{ false }}">
+        <div onClick="{{ closeSheet }}" style="position:absolute;inset:0;z-index:60;background:rgba(0,0,0,.5)"></div>
+      </sc-if>
+
+      <!-- technique sheet -->
+      <sc-if value="{{ isTechSheet }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;left:0;right:0;bottom:0;z-index:61;background:var(--surface);border-radius:26px 26px 0 0;padding:8px 18px 28px;max-height:86%;overflow-y:auto;box-shadow:var(--shadow)">
+          <div style="width:38px;height:4px;border-radius:3px;background:var(--line);margin:6px auto 16px"></div>
+          <div style="font-family:Unbounded;font-weight:700;font-size:18px;letter-spacing:-.02em">{{ techSheet.name }}</div>
+          <div style="font:500 12px Manrope;color:var(--text-mute);margin:3px 0 14px">{{ techSheet.muscleLabel }}</div>
+          <sc-if value="{{ techSheet.hasMedia }}" hint-placeholder-val="{{ true }}">
+            <div style="position:relative;width:100%;height:264px;border-radius:16px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid var(--line)">
+              {{ techSheet.gifImg }}
+              <span style="position:absolute;bottom:10px;left:12px;font:700 10.5px Manrope;color:var(--volt-ink);background:var(--volt);padding:4px 9px;border-radius:7px">Идеальная техника · анимация</span>
+            </div>
+            <button onClick="{{ closeSheet }}" style="width:100%;margin-top:12px;background:var(--surface-2);border:1px solid var(--line);border-radius:13px;padding:13px;font:700 13px Manrope;color:var(--text);display:flex;align-items:center;justify-content:center;gap:8px">Открыть в Telegram-канале ↗</button>
+          </sc-if>
+          <sc-if value="{{ techSheet.noMedia }}" hint-placeholder-val="{{ false }}">
+            <div style="position:relative;width:100%;height:188px;border-radius:16px;background:linear-gradient(135deg,var(--surface-2),var(--bg));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;border:1px dashed var(--line)">
+              <span style="font-size:30px;opacity:.45">🎬</span>
+              <span style="font:600 12px Manrope;color:var(--text-mute)">Эталон техники ещё не привязан</span>
+            </div>
+            <button onClick="{{ closeSheet }}" style="width:100%;margin-top:12px;background:var(--volt);color:var(--volt-ink);border-radius:13px;padding:13px;font:700 13px Manrope;display:flex;align-items:center;justify-content:center;gap:8px">Привязать видео из Telegram</button>
+          </sc-if>
+          <sc-if value="{{ techSheet.hasHistory }}" hint-placeholder-val="{{ false }}">
+            <div style="font:700 12px Manrope;color:var(--text-dim);margin:18px 0 10px;letter-spacing:.02em">История клиента</div>
+            <sc-for list="{{ techSheet.history }}" as="h" hint-placeholder-count="3">
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line-2)">
+                <div><div style="font:700 13px Manrope">{{ h.best }}</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:2px">{{ h.when }}</div></div>
+                <div style="text-align:right"><div style="font-family:JetBrains Mono;font-weight:700;font-size:13px;color:var(--text-dim)">{{ h.e1rm }}</div><div style="font:500 10px Manrope;color:var(--text-mute);margin-top:1px">оценка 1ПМ</div></div>
+              </div>
+            </sc-for>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <!-- attach sheet -->
+      <sc-if value="{{ isAttachSheet }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;left:0;right:0;bottom:0;z-index:61;background:var(--surface);border-radius:26px 26px 0 0;padding:8px 18px 30px;box-shadow:var(--shadow)">
+          <div style="width:38px;height:4px;border-radius:3px;background:var(--line);margin:6px auto 16px"></div>
+          <div style="font-family:Unbounded;font-weight:700;font-size:17px;letter-spacing:-.02em">Видео к подходу</div>
+          <div style="font:500 12px Manrope;color:var(--text-mute);margin:3px 0 16px">{{ attachSheet.label }}</div>
+          <sc-for list="{{ attachOptions }}" as="o" hint-placeholder-count="4">
+            <button onClick="{{ o.on }}" style="width:100%;display:flex;align-items:center;gap:13px;background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin-bottom:9px;text-align:left" style-active="transform:scale(.99)">
+              <div style="width:38px;height:38px;flex:none;border-radius:11px;background:var(--volt-soft);display:flex;align-items:center;justify-content:center;font-size:16px">{{ o.icon }}</div>
+              <div style="flex:1"><div style="font:700 13.5px Manrope">{{ o.title }}</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:2px">{{ o.sub }}</div></div>
+              <span style="color:var(--text-mute);font-size:16px">›</span>
+            </button>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- comments sheet -->
+      <sc-if value="{{ isCommentsSheet }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;left:0;right:0;bottom:0;z-index:61;background:var(--surface);border-radius:26px 26px 0 0;padding:8px 16px 18px;height:74%;display:flex;flex-direction:column;box-shadow:var(--shadow)">
+          <div style="width:38px;height:4px;border-radius:3px;background:var(--line);margin:6px auto 12px"></div>
+          <div style="font-family:Unbounded;font-weight:700;font-size:17px;letter-spacing:-.02em;padding:0 2px">Комментарии</div>
+          <div style="font:500 12px Manrope;color:var(--text-mute);margin:3px 2px 12px">Заметки к тренировке · видны клиенту</div>
+          <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:2px">
+            <sc-for list="{{ comments }}" as="cm" hint-placeholder-count="2">
+              <div style="display:flex;flex-direction:column;align-items:{{ cm.align }}">
+                <div style="max-width:80%;background:{{ cm.bubbleBg }};color:{{ cm.bubbleColor }};border-radius:{{ cm.radius }};padding:10px 13px;font:500 13px/1.4 Manrope">{{ cm.text }}</div>
+                <div style="font:500 10px Manrope;color:var(--text-mute);margin:4px 4px 0">{{ cm.meta }}</div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:flex;gap:9px;align-items:center;padding-top:10px;border-top:1px solid var(--line-2)">
+            <input value="{{ commentDraft }}" onInput="{{ onCommentInput }}" onKeyDown="{{ onCommentKey }}" placeholder="Написать клиенту…" style="flex:1;background:var(--surface-2);border:1px solid var(--line);border-radius:13px;padding:12px 14px;outline:none;color:var(--text);font:500 13px Manrope" />
+            <button onClick="{{ addComment }}" style="width:44px;height:44px;flex:none;border-radius:13px;background:var(--volt);color:var(--volt-ink);display:flex;align-items:center;justify-content:center;font-size:17px" style-active="transform:scale(.92)">➤</button>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- exercise DB browser -->
+      <sc-if value="{{ dbOpen }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;z-index:55;background:var(--bg);display:flex;flex-direction:column">
+          <div style="flex:none;padding:50px 16px 12px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line-2)">
+            <button onClick="{{ closeDb }}" style="width:32px;height:32px;flex:none;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--text-dim)" style-active="transform:scale(.9)">✕</button>
+            <div style="flex:1">
+              <div style="font-family:Unbounded;font-weight:700;font-size:18px;letter-spacing:-.02em">{{ dbTitle }}</div>
+              <div style="font:500 11px Manrope;color:var(--text-mute);margin-top:1px">{{ dbSubtitle }}</div>
+            </div>
+          </div>
+          <div style="flex:none;padding:12px 16px 0">
+            <div style="display:flex;align-items:center;gap:9px;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:11px 14px">
+              <span style="color:var(--text-mute);font-size:15px">⌕</span>
+              <input value="{{ dbQuery }}" onInput="{{ onDbSearch }}" placeholder="Поиск упражнения" style="flex:1;background:none;border:none;outline:none;color:var(--text);font:500 14px Manrope" />
+            </div>
+          </div>
+          <div style="flex:none;display:flex;gap:7px;overflow-x:auto;padding:12px 16px 4px">
+            <sc-for list="{{ dbFilters }}" as="f" hint-placeholder-count="5">
+              <button onClick="{{ f.on }}" style="flex:none;padding:7px 13px;border-radius:9px;font:700 12px Manrope;background:{{ f.bg }};color:{{ f.color }};border:1px solid {{ f.border }}" style-active="transform:scale(.96)">{{ f.label }}</button>
+            </sc-for>
+          </div>
+          <div style="flex:1;overflow-y:auto;padding:12px 16px 28px;display:grid;grid-template-columns:1fr 1fr;gap:11px;grid-auto-rows:min-content;align-content:start">
+            <sc-for list="{{ dbList }}" as="ex" hint-placeholder-count="6">
+              <button onClick="{{ ex.open }}" style="text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:15px;overflow:hidden;display:flex;flex-direction:column" style-active="transform:scale(.98)">
+                <div style="position:relative;flex:none;width:100%;height:100px;background:linear-gradient(135deg,var(--surface-2),var(--bg));display:flex;align-items:center;justify-content:center;overflow:hidden">
+                  <span style="position:absolute;font-size:26px;opacity:.4">🏋</span>
+                  {{ ex.thumbImg }}
+                  <sc-if value="{{ ex.addMode }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;top:7px;left:7px;width:22px;height:22px;border-radius:50%;background:var(--volt);color:var(--volt-ink);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800">＋</span></sc-if>
+                  <sc-if value="{{ ex.hasVideo }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;top:7px;right:7px;background:var(--volt);color:var(--volt-ink);font:800 8.5px Manrope;letter-spacing:.04em;padding:3px 6px;border-radius:6px">▶ ТЕХНИКА</span></sc-if>
+                  <sc-if value="{{ ex.noVideo }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;top:7px;right:7px;background:rgba(0,0,0,.4);color:#fff;font:700 8.5px Manrope;padding:3px 6px;border-radius:6px">нет видео</span></sc-if>
+                </div>
+                <div style="padding:9px 10px 11px">
+                  <div style="font:700 12.5px Manrope;letter-spacing:-.01em;line-height:1.2">{{ ex.name }}</div>
+                  <div style="font:500 10.5px Manrope;color:var(--text-mute);margin-top:3px">{{ ex.target }} · {{ ex.equip }}</div>
+                </div>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- AI generator sheet -->
+      <sc-if value="{{ ai.open }}" hint-placeholder-val="{{ false }}">
+        <div onClick="{{ closeAi }}" style="position:absolute;inset:0;z-index:62;background:rgba(0,0,0,.5)"></div>
+        <div style="position:absolute;left:0;right:0;bottom:0;z-index:63;background:var(--surface);border-radius:26px 26px 0 0;padding:8px 18px 28px;max-height:88%;overflow-y:auto;box-shadow:var(--shadow)">
+          <div style="width:38px;height:4px;border-radius:3px;background:var(--line);margin:6px auto 14px"></div>
+          <div style="display:flex;align-items:center;gap:9px">
+            <div style="width:30px;height:30px;flex:none;border-radius:9px;background:var(--volt);color:var(--volt-ink);display:flex;align-items:center;justify-content:center;font:800 14px Unbounded">AI</div>
+            <div><div style="font-family:Unbounded;font-weight:700;font-size:17px;letter-spacing:-.02em">Генератор тренировки</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:1px">{{ client.name }} · {{ client.goal }}</div></div>
+          </div>
+
+          <sc-if value="{{ ai.idle }}" hint-placeholder-val="{{ true }}">
+            <div style="margin-top:18px">
+              <div style="display:flex;gap:5px;background:var(--surface-2);border-radius:11px;padding:4px;margin-bottom:16px">
+                <sc-for list="{{ ai.modeOpts }}" as="o" hint-placeholder-count="2">
+                  <button onClick="{{ o.on }}" style="flex:1;padding:9px;border-radius:8px;font:700 12.5px Manrope;text-align:center;background:{{ o.bg }};color:{{ o.color }}" style-active="transform:scale(.98)">{{ o.label }}</button>
+                </sc-for>
+              </div>
+              <sc-if value="{{ ai.single }}" hint-placeholder-val="{{ true }}">
+                <div style="font:700 11px Manrope;letter-spacing:.04em;text-transform:uppercase;color:var(--text-mute);margin-bottom:9px">Фокус <span style="text-transform:none;letter-spacing:0;color:var(--text-mute);font-weight:500">· можно несколько</span></div>
+                <div style="display:flex;flex-wrap:wrap;gap:7px">
+                  <sc-for list="{{ ai.focusOpts }}" as="o" hint-placeholder-count="6">
+                    <button onClick="{{ o.on }}" style="padding:8px 13px;border-radius:10px;font:700 12.5px Manrope;background:{{ o.bg }};color:{{ o.color }};border:1px solid var(--line)" style-active="transform:scale(.96)">{{ o.label }}</button>
+                  </sc-for>
+                </div>
+              </sc-if>
+              <sc-if value="{{ ai.planMode }}" hint-placeholder-val="{{ false }}">
+                <div style="font:700 11px Manrope;letter-spacing:.04em;text-transform:uppercase;color:var(--text-mute);margin-bottom:9px">Тренировок в неделю</div>
+                <div style="display:flex;align-items:center;gap:12px;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:7px 10px">
+                  <button onClick="{{ ai.decDays }}" style="width:36px;height:36px;flex:none;border-radius:9px;background:var(--surface);border:1px solid var(--line);color:var(--text);font-size:18px" style-active="transform:scale(.92)">−</button>
+                  <div style="flex:1;text-align:center;font:800 15px Manrope">{{ ai.daysLabel }}</div>
+                  <button onClick="{{ ai.incDays }}" style="width:36px;height:36px;flex:none;border-radius:9px;background:var(--surface);border:1px solid var(--line);color:var(--text);font-size:17px" style-active="transform:scale(.92)">＋</button>
+                </div>
+              </sc-if>
+              <div style="display:flex;align-items:baseline;justify-content:space-between;margin:18px 0 7px">
+                <div style="font:700 11px Manrope;letter-spacing:.04em;text-transform:uppercase;color:var(--text-mute)">Длительность</div>
+                <div style="font-family:Unbounded;font-weight:700;font-size:14px;color:var(--volt-ink);background:var(--volt);border-radius:7px;padding:2px 10px">{{ ai.minutes }} мин</div>
+              </div>
+              <input type="range" min="30" max="180" step="5" value="{{ ai.minutes }}" onInput="{{ ai.setMinutes }}" style="width:100%;accent-color:var(--volt);height:26px;cursor:pointer" />
+              <div style="display:flex;justify-content:space-between;font:500 10px Manrope;color:var(--text-mute);margin-top:-3px"><span>30 мин</span><span>3 часа</span></div>
+
+              <div style="font:700 11px Manrope;letter-spacing:.04em;text-transform:uppercase;color:var(--text-mute);margin:18px 0 9px">Стиль</div>
+              <div style="display:flex;gap:7px">
+                <sc-for list="{{ ai.styleOpts }}" as="o" hint-placeholder-count="3">
+                  <button onClick="{{ o.on }}" style="flex:1;padding:10px 4px;border-radius:10px;font:700 11.5px Manrope;background:{{ o.bg }};color:{{ o.color }};border:1px solid var(--line)" style-active="transform:scale(.97)">{{ o.label }}</button>
+                </sc-for>
+              </div>
+
+              <div style="display:flex;align-items:baseline;justify-content:space-between;margin:18px 0 7px">
+                <div style="font:700 11px Manrope;letter-spacing:.04em;text-transform:uppercase;color:var(--text-mute)">Интенсивность</div>
+                <div style="font-family:Unbounded;font-weight:700;font-size:13px;color:var(--volt-ink);background:var(--volt);border-radius:7px;padding:2px 10px">{{ ai.intensityLabel }}</div>
+              </div>
+              <input type="range" min="1" max="3" step="1" value="{{ ai.intensity }}" onInput="{{ ai.setIntensity }}" style="width:100%;accent-color:var(--volt);height:26px;cursor:pointer" />
+              <div style="display:flex;justify-content:space-between;font:500 10px Manrope;color:var(--text-mute);margin-top:-3px"><span>Лёгкая</span><span>Тяжёлая</span></div>
+
+              <div style="font:700 11px Manrope;letter-spacing:.04em;text-transform:uppercase;color:var(--text-mute);margin:18px 0 9px">Пожелания тренера <span style="text-transform:none;letter-spacing:0;font-weight:500">· свободно</span></div>
+              <textarea value="{{ ai.note }}" onInput="{{ ai.setNote }}" placeholder="Напр.: добавить упор на жим, без осевой нагрузки на спину, суперсеты на руки…" style="width:100%;min-height:70px;resize:none;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px 13px;outline:none;color:var(--text);font:500 12.5px/1.5 Manrope"></textarea>
+
+              <div style="display:flex;gap:9px;background:var(--surface-2);border-radius:12px;padding:11px 13px;margin-top:16px">
+                <span style="font-size:14px">🧠</span>
+                <div style="font:500 11.5px/1.45 Manrope;color:var(--text-dim)">Учту восстановление по мышцам, цель, историю и ограничение: <b style="color:var(--text)">{{ client.constraintShort }}</b></div>
+              </div>
+              <button onClick="{{ runAi }}" style="width:100%;margin-top:16px;background:var(--volt);color:var(--volt-ink);border-radius:14px;padding:15px;font:800 14.5px Manrope;display:flex;align-items:center;justify-content:center;gap:8px" style-active="transform:scale(.98)">✨ Сгенерировать</button>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ ai.thinking }}" hint-placeholder-val="{{ false }}">
+            <div style="padding:46px 0 40px;display:flex;flex-direction:column;align-items:center;gap:16px">
+              <div style="width:40px;height:40px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--volt);animation:spin .8s linear infinite"></div>
+              <div style="font:600 13px Manrope;color:var(--text-dim)">AI подбирает упражнения…</div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ ai.readySingle }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-top:16px">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:11px">
+                <div><div style="font:700 14.5px Manrope">{{ ai.plan.title }}</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:1px">{{ ai.plan.totalSets }} подходов · AI-предложение</div></div>
+                <button onClick="{{ runAi }}" style="font:700 12px Manrope;color:var(--text-dim);background:var(--surface-2);padding:7px 11px;border-radius:9px">↻ Ещё</button>
+              </div>
+              <div style="font:500 10.5px Manrope;color:var(--text-mute);margin-bottom:8px">Можно подправить: подходы кнопками, лишнее — убрать</div>
+              <sc-for list="{{ ai.plan.items }}" as="it" hint-placeholder-count="4">
+                <div style="display:flex;align-items:center;gap:9px;background:var(--surface-2);border-radius:13px;padding:10px 11px;margin-bottom:8px">
+                  <div style="flex:1;min-width:0"><div style="font:700 13px Manrope">{{ it.name }}</div><div style="font:500 10.5px Manrope;color:var(--text-mute);margin-top:1px">{{ it.muscleLabel }} · {{ it.weight }}</div>
+                    <sc-if value="{{ it.hasNote }}" hint-placeholder-val="{{ false }}"><div style="font:600 10px Manrope;color:var(--partial);margin-top:3px">⚠ {{ it.note }}</div></sc-if>
+                  </div>
+                  <div style="display:flex;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:9px;height:32px;flex:none">
+                    <button onClick="{{ it.onDec }}" style="width:24px;height:100%;color:var(--text-dim);font-size:15px" style-active="background:var(--line)">−</button>
+                    <span style="min-width:36px;text-align:center;font-family:JetBrains Mono;font-weight:700;font-size:12px;color:var(--text)">{{ it.scheme }}</span>
+                    <button onClick="{{ it.onInc }}" style="width:24px;height:100%;color:var(--text-dim);font-size:14px" style-active="background:var(--line)">＋</button>
+                  </div>
+                  <button onClick="{{ it.onRemove }}" style="width:28px;height:28px;flex:none;border-radius:8px;background:var(--surface);border:1px solid var(--line);color:var(--text-mute);font-size:12px" style-active="transform:scale(.9)">✕</button>
+                </div>
+              </sc-for>
+              <div style="display:flex;gap:9px;margin-top:14px">
+                <button onClick="{{ closeAi }}" style="flex:none;padding:0 18px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);font:700 13.5px Manrope;color:var(--text-dim)">Отмена</button>
+                <button onClick="{{ acceptAi }}" style="flex:1;background:var(--volt);color:var(--volt-ink);border-radius:14px;padding:15px;font:800 14px Manrope" style-active="transform:scale(.98)">✓ Принять и создать</button>
+              </div>
+              <div style="font:500 10.5px Manrope;color:var(--text-mute);text-align:center;margin-top:10px">AI предлагает — решение всегда за тренером</div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ ai.readyPlan }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-top:16px">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:11px">
+                <div><div style="font:700 14.5px Manrope">План на неделю</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:1px">{{ ai.planDays.count }} тренировки · {{ ai.planDays.totalSets }} подходов</div></div>
+                <button onClick="{{ runAi }}" style="font:700 12px Manrope;color:var(--text-dim);background:var(--surface-2);padding:7px 11px;border-radius:9px">↻ Ещё</button>
+              </div>
+              <sc-for list="{{ ai.planDays.days }}" as="d" hint-placeholder-count="3">
+                <div style="background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:12px 13px;margin-bottom:9px">
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+                    <div style="font-family:Unbounded;font-weight:700;font-size:10.5px;color:var(--volt-ink);background:var(--volt);border-radius:6px;padding:3px 8px">ДЕНЬ {{ d.n }}</div>
+                    <div style="font:700 13px Manrope">{{ d.title }}</div>
+                  </div>
+                  <sc-for list="{{ d.items }}" as="it" hint-placeholder-count="4">
+                    <div style="display:flex;align-items:center;gap:9px;padding:3px 0">
+                      <span style="font-family:JetBrains Mono;font-weight:700;font-size:11px;color:var(--text-mute);min-width:36px">{{ it.scheme }}</span>
+                      <span style="font:600 12px Manrope;flex:1;min-width:0">{{ it.name }}</span>
+                      <span style="font:600 10.5px Manrope;color:var(--text-mute)">{{ it.weight }}</span>
+                      <sc-if value="{{ it.hasNote }}" hint-placeholder-val="{{ false }}"><span style="color:var(--partial);font-size:11px">⚠</span></sc-if>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-for>
+              <div style="display:flex;gap:9px;margin-top:8px">
+                <button onClick="{{ closeAi }}" style="flex:none;padding:0 18px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);font:700 13.5px Manrope;color:var(--text-dim)">Отмена</button>
+                <button onClick="{{ acceptAi }}" style="flex:1;background:var(--volt);color:var(--volt-ink);border-radius:14px;padding:15px;font:800 14px Manrope" style-active="transform:scale(.98)">✓ Принять план</button>
+              </div>
+              <div style="font:500 10.5px Manrope;color:var(--text-mute);text-align:center;margin-top:10px">AI предлагает — решение всегда за тренером</div>
+            </div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <!-- text parser sheet -->
+      <sc-if value="{{ parser.open }}" hint-placeholder-val="{{ false }}">
+        <div onClick="{{ closeParser }}" style="position:absolute;inset:0;z-index:62;background:rgba(0,0,0,.5)"></div>
+        <div style="position:absolute;left:0;right:0;bottom:0;z-index:63;background:var(--surface);border-radius:26px 26px 0 0;padding:8px 18px 24px;max-height:88%;overflow-y:auto;box-shadow:var(--shadow)">
+          <div style="width:38px;height:4px;border-radius:3px;background:var(--line);margin:6px auto 14px"></div>
+          <div style="font-family:Unbounded;font-weight:700;font-size:17px;letter-spacing:-.02em">Запись текстом</div>
+          <div style="font:500 11.5px Manrope;color:var(--text-mute);margin:3px 0 13px">Пиши как удобно — AI разложит на подходы</div>
+          <textarea value="{{ parser.text }}" onInput="{{ onParserInput }}" placeholder="жим лёжа 60 на 8 три подхода&#10;тяга блока 55 на 10 четыре подхода" style="width:100%;height:84px;resize:none;background:var(--surface-2);border:1px solid var(--line);border-radius:13px;padding:13px;outline:none;color:var(--text);font:500 13.5px/1.5 Manrope"></textarea>
+          <sc-if value="{{ parser.hasParsed }}" hint-placeholder-val="{{ false }}">
+            <div style="font:700 11px Manrope;letter-spacing:.04em;text-transform:uppercase;color:var(--text-mute);margin:15px 0 9px">Распознано</div>
+            <div style="display:grid;grid-template-columns:1fr 56px 44px 52px;gap:7px;padding:0 4px 7px;font:700 9px Manrope;letter-spacing:.05em;text-transform:uppercase;color:var(--text-mute)">
+              <span>Упражнение</span><span style="text-align:center">Вес</span><span style="text-align:center">Повт</span><span style="text-align:center">Точн</span>
+            </div>
+            <sc-for list="{{ parser.rows }}" as="r" hint-placeholder-count="2">
+              <div style="display:grid;grid-template-columns:1fr 56px 44px 52px;gap:7px;align-items:center;background:var(--surface-2);border-radius:11px;padding:10px 11px;margin-bottom:7px">
+                <div style="min-width:0"><div style="font:700 12.5px Manrope;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.name }}</div><div style="font:500 9.5px Manrope;color:var(--text-mute)">{{ r.sets }} подх.</div></div>
+                <div style="text-align:center;font-family:JetBrains Mono;font-weight:700;font-size:12.5px">{{ r.weight }}</div>
+                <div style="text-align:center;font-family:JetBrains Mono;font-weight:700;font-size:12.5px">{{ r.reps }}</div>
+                <div style="text-align:center;font:800 11px Unbounded;color:{{ r.confColor }}">{{ r.confLabel }}</div>
+              </div>
+            </sc-for>
+            <button onClick="{{ acceptParser }}" style="width:100%;margin-top:10px;background:var(--volt);color:var(--volt-ink);border-radius:14px;padding:15px;font:800 14px Manrope" style-active="transform:scale(.98)">✓ Добавить в тренировку</button>
+            <div style="font:500 10.5px Manrope;color:var(--text-mute);text-align:center;margin-top:9px">Проверь распознанное перед добавлением</div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <!-- PROGRESS panel -->
+      <sc-if value="{{ isProgress }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;z-index:56;background:var(--bg);display:flex;flex-direction:column">
+          <div style="flex:none;padding:50px 16px 12px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line-2)">
+            <button onClick="{{ closePanel }}" style="width:32px;height:32px;flex:none;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--text-dim)" style-active="transform:scale(.9)">‹</button>
+            <div style="flex:1"><div style="font-family:Unbounded;font-weight:700;font-size:18px;letter-spacing:-.02em">Прогресс</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:1px">Алексей · 8 недель</div></div>
+          </div>
+          <div style="flex:1;overflow-y:auto;padding:14px 16px 30px">
+            <div style="display:flex;gap:7px;margin-bottom:16px">
+              <sc-for list="{{ progress.metrics }}" as="m" hint-placeholder-count="3">
+                <button onClick="{{ m.on }}" style="flex:1;padding:9px 6px;border-radius:10px;font:700 12px Manrope;background:{{ m.bg }};color:{{ m.color }};border:1px solid var(--line)" style-active="transform:scale(.97)">{{ m.label }}</button>
+              </sc-for>
+            </div>
+            <div style="background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:var(--card-shadow)">
+              <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px">
+                <div><div style="font:700 13px Manrope">{{ progress.label }}</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:2px">за 8 недель</div></div>
+                <div style="text-align:right"><div style="font-family:Unbounded;font-weight:800;font-size:20px;color:var(--volt)">{{ progress.delta }}</div><div style="font:500 10px Manrope;color:var(--text-mute)">рекорд {{ progress.pr }}</div></div>
+              </div>
+              {{ progress.chart }}
+            </div>
+            <div style="font:700 13px Manrope;margin:4px 2px 10px">Личные рекорды</div>
+            <sc-for list="{{ progress.records }}" as="r" hint-placeholder-count="3">
+              <div style="display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:12px 14px;margin-bottom:9px">
+                <span style="font-size:16px">🏆</span>
+                <div style="flex:1"><div style="font:700 13px Manrope">{{ r.name }}</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:2px">{{ r.when }}</div></div>
+                <div style="font-family:JetBrains Mono;font-weight:700;font-size:13px;color:var(--volt)">{{ r.v }}</div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- NUTRITION panel -->
+      <sc-if value="{{ isNutrition }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;z-index:56;background:var(--bg);display:flex;flex-direction:column">
+          <div style="flex:none;padding:50px 16px 12px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line-2)">
+            <button onClick="{{ closePanel }}" style="width:32px;height:32px;flex:none;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--text-dim)" style-active="transform:scale(.9)">‹</button>
+            <div style="flex:1"><div style="font-family:Unbounded;font-weight:700;font-size:18px;letter-spacing:-.02em">Питание</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:1px">Сегодня · дневник калорий</div></div>
+          </div>
+          <div style="flex:1;overflow-y:auto;padding:14px 16px 30px">
+            <div style="display:flex;align-items:center;gap:16px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:14px;box-shadow:var(--card-shadow)">
+              <svg viewBox="0 0 80 80" style="width:84px;height:84px;flex:none">
+                <circle cx="40" cy="40" r="34" fill="none" stroke="var(--line)" stroke-width="7"/>
+                <circle cx="40" cy="40" r="34" fill="none" stroke="var(--volt)" stroke-width="7" stroke-linecap="round" stroke-dasharray="{{ nutrition.ringCirc }}" stroke-dashoffset="{{ nutrition.ringDash }}" transform="rotate(-90 40 40)"/>
+                <text x="40" y="37" text-anchor="middle" fill="var(--text)" style="font:800 17px Unbounded">{{ nutrition.left }}</text>
+                <text x="40" y="51" text-anchor="middle" fill="var(--text-mute)" style="font:600 7px Manrope;letter-spacing:.08em">ОСТАЛОСЬ</text>
+              </svg>
+              <div style="flex:1">
+                <div style="font:700 14px Manrope">{{ nutrition.eaten }} / {{ nutrition.goal }} ккал</div>
+                <div style="font:500 11.5px Manrope;color:var(--text-mute);margin-top:3px">Цель на день · {{ nutrition.pct }}% выполнено</div>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:11px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:15px;margin-bottom:14px">
+              <sc-for list="{{ nutrition.macros }}" as="m" hint-placeholder-count="3">
+                <div>
+                  <div style="display:flex;justify-content:space-between;font:600 11.5px Manrope;margin-bottom:5px"><span>{{ m.label }}</span><span style="color:var(--text-mute)">{{ m.val }} / {{ m.goal }} г</span></div>
+                  <div style="height:7px;border-radius:4px;background:var(--surface-2);overflow:hidden"><div style="height:100%;width:{{ m.pct }}%;background:{{ m.color }};border-radius:4px"></div></div>
+                </div>
+              </sc-for>
+            </div>
+            <div style="display:flex;align-items:baseline;justify-content:space-between;margin:4px 2px 10px"><div style="font:700 13px Manrope">Приёмы пищи</div><div style="font:600 11px Manrope;color:var(--text-mute)">3 записи</div></div>
+            <sc-for list="{{ nutrition.meals }}" as="meal" hint-placeholder-count="3">
+              <div style="display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:12px 14px;margin-bottom:9px">
+                <span style="font-size:18px">{{ meal.icon }}</span>
+                <div style="flex:1"><div style="font:700 13px Manrope">{{ meal.name }}</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:2px">{{ meal.items }}</div></div>
+                <div style="font-family:JetBrains Mono;font-weight:700;font-size:13px;color:var(--text-dim)">{{ meal.kcal }}</div>
+              </div>
+            </sc-for>
+            <button onClick="{{ closePanel }}" style="width:100%;margin-top:6px;background:var(--volt-soft);border:1px dashed var(--volt);border-radius:14px;padding:14px;font:700 13px Manrope;color:var(--text);display:flex;align-items:center;justify-content:center;gap:8px"><span style="font-size:16px">＋</span>Добавить приём пищи</button>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- EDIT PROFILE panel -->
+      <sc-if value="{{ isEdit }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;z-index:56;background:var(--bg);display:flex;flex-direction:column">
+          <div style="flex:none;padding:50px 16px 12px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line-2)">
+            <button onClick="{{ closePanel }}" style="width:32px;height:32px;flex:none;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--text-dim)" style-active="transform:scale(.9)">✕</button>
+            <div style="flex:1"><div style="font-family:Unbounded;font-weight:700;font-size:18px;letter-spacing:-.02em">Профиль клиента</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:1px">Цель, уровень, ограничения</div></div>
+            <button onClick="{{ saveEdit }}" style="flex:none;padding:8px 14px;border-radius:10px;background:var(--volt);color:var(--volt-ink);font:700 12.5px Manrope" style-active="transform:scale(.95)">Готово</button>
+          </div>
+          <div style="flex:1;overflow-y:auto;padding:18px 16px 30px">
+            <div style="font:700 11px Manrope;letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);margin-bottom:8px">Пол <span style="text-transform:none;letter-spacing:0;font-weight:500">· определяет модель тела</span></div>
+            <div style="display:flex;gap:7px;margin-bottom:18px">
+              <sc-for list="{{ edit.genders }}" as="g" hint-placeholder-count="2">
+                <button onClick="{{ g.on }}" style="flex:1;padding:11px 6px;border-radius:11px;font:700 12.5px Manrope;background:{{ g.bg }};color:{{ g.color }};border:1px solid var(--line)" style-active="transform:scale(.97)">{{ g.label }}</button>
+              </sc-for>
+            </div>
+            <div style="font:700 11px Manrope;letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);margin-bottom:8px">Цель</div>
+            <input value="{{ edit.goal }}" onInput="{{ edit.onGoal }}" placeholder="Например: набор массы" style="width:100%;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:13px 14px;outline:none;color:var(--text);font:600 14px Manrope;margin-bottom:18px" />
+            <div style="font:700 11px Manrope;letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);margin-bottom:8px">Уровень</div>
+            <div style="display:flex;gap:7px;margin-bottom:18px">
+              <sc-for list="{{ edit.levels }}" as="l" hint-placeholder-count="3">
+                <button onClick="{{ l.on }}" style="flex:1;padding:11px 6px;border-radius:11px;font:700 11.5px Manrope;background:{{ l.bg }};color:{{ l.color }};border:1px solid var(--line)" style-active="transform:scale(.97)">{{ l.label }}</button>
+              </sc-for>
+            </div>
+            <div style="font:700 11px Manrope;letter-spacing:.06em;text-transform:uppercase;color:var(--text-mute);margin-bottom:8px">Ограничения и травмы</div>
+            <textarea value="{{ edit.constraint }}" onInput="{{ edit.onConstraint }}" placeholder="Например: боль в правом плече — беречь жимы над головой" style="width:100%;min-height:96px;resize:none;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:13px 14px;outline:none;color:var(--text);font:500 13.5px/1.5 Manrope;margin-bottom:8px"></textarea>
+            <div style="font:500 11px/1.5 Manrope;color:var(--text-mute);padding:0 2px">Эти данные AI учитывает при генерации тренировок и предупреждает об опасных упражнениях.</div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- MEASUREMENTS panel -->
+      <sc-if value="{{ isMeasure }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;z-index:56;background:var(--bg);display:flex;flex-direction:column">
+          <div style="flex:none;padding:50px 16px 12px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line-2)">
+            <button onClick="{{ closePanel }}" style="width:32px;height:32px;flex:none;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--text-dim)" style-active="transform:scale(.9)">‹</button>
+            <div style="flex:1"><div style="font-family:Unbounded;font-weight:700;font-size:18px;letter-spacing:-.02em">Замеры тела</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:1px">Вес и обхваты · история</div></div>
+          </div>
+          <div style="flex:1;overflow-y:auto;padding:16px 16px 30px">
+            <div style="background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:16px;box-shadow:var(--card-shadow)">
+              <div style="font:700 13px Manrope;margin-bottom:12px">Новый замер</div>
+              <sc-for list="{{ measure.rows }}" as="r" hint-placeholder-count="5">
+                <div style="display:flex;align-items:center;gap:12px;margin-bottom:9px">
+                  <span style="font:600 12.5px Manrope;flex:1">{{ r.label }}</span>
+                  <div style="display:flex;align-items:center;background:var(--surface-2);border-radius:10px;height:40px">
+                    <button onClick="{{ r.dec }}" style="width:34px;height:100%;color:var(--text-dim);font-size:18px" style-active="background:var(--line)">−</button>
+                    <span style="min-width:54px;text-align:center;font-family:JetBrains Mono;font-weight:700;font-size:15px">{{ r.val }}</span>
+                    <button onClick="{{ r.inc }}" style="width:34px;height:100%;color:var(--text-dim);font-size:16px" style-active="background:var(--line)">＋</button>
+                  </div>
+                  <span style="font:500 11px Manrope;color:var(--text-mute);width:22px">{{ r.unit }}</span>
+                </div>
+              </sc-for>
+              <button onClick="{{ saveMeasure }}" style="width:100%;margin-top:8px;background:var(--volt);color:var(--volt-ink);border-radius:12px;padding:13px;font:800 13.5px Manrope" style-active="transform:scale(.98)">Сохранить замер</button>
+            </div>
+            <div style="font:700 13px Manrope;margin:4px 2px 10px">История</div>
+            <sc-for list="{{ measure.history }}" as="m" hint-placeholder-count="3">
+              <div style="display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:9px">
+                <div style="flex:1;min-width:0">
+                  <div style="font:700 13.5px Manrope;display:flex;align-items:center;gap:8px">{{ m.weight }}<span style="font:700 10.5px Manrope;color:{{ m.deltaColor }}">{{ m.deltaText }}</span></div>
+                  <div style="font:500 10.5px Manrope;color:var(--text-mute);margin-top:2px">{{ m.detail }}</div>
+                </div>
+                <span style="font:600 11px Manrope;color:var(--text-mute)">{{ m.date }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- INVITE panel -->
+      <sc-if value="{{ isInvite }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;z-index:56;background:var(--bg);display:flex;flex-direction:column">
+          <div style="flex:none;padding:50px 16px 12px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line-2)">
+            <button onClick="{{ closePanel }}" style="width:32px;height:32px;flex:none;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--text-dim)" style-active="transform:scale(.9)">‹</button>
+            <div style="flex:1"><div style="font-family:Unbounded;font-weight:700;font-size:18px;letter-spacing:-.02em">Новый клиент</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:1px">Пригласить через Telegram</div></div>
+          </div>
+          <div style="flex:1;overflow-y:auto;padding:18px 16px 30px">
+            <div style="text-align:center;margin-bottom:20px">
+              <div style="width:72px;height:72px;margin:0 auto 14px;border-radius:22px;background:var(--volt);color:var(--volt-ink);display:flex;align-items:center;justify-content:center;font-size:32px">🔗</div>
+              <div style="font-family:Unbounded;font-weight:700;font-size:19px;letter-spacing:-.02em">Пригласи клиента в пару тапов</div>
+              <div style="font:500 12.5px/1.5 Manrope;color:var(--text-mute);margin-top:6px;padding:0 10px">Клиент откроет ссылку, привяжется к тебе и сразу увидит свою программу в Telegram.</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin-bottom:10px">
+              <span style="font:600 12.5px Manrope;color:var(--text-dim);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">t.me/FitTrenerAIbot?start=inv_4f2a</span>
+              <button onClick="{{ copyInvite }}" style="flex:none;padding:7px 12px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line);font:700 11.5px Manrope;color:var(--text)" style-active="transform:scale(.95)">Копировать</button>
+            </div>
+            <button onClick="{{ copyInvite }}" style="width:100%;background:var(--volt);color:var(--volt-ink);border-radius:14px;padding:15px;font:800 14px Manrope;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:22px" style-active="transform:scale(.98)"><span style="font-size:16px">✈</span>Отправить в Telegram</button>
+            <div style="font:700 12px Manrope;color:var(--text-dim);margin:0 2px 12px;letter-spacing:.02em">Как это работает</div>
+            <div style="display:flex;gap:12px;margin-bottom:14px">
+              <div style="width:26px;height:26px;flex:none;border-radius:50%;background:var(--volt-soft);border:1px solid var(--volt);display:flex;align-items:center;justify-content:center;font:800 12px Unbounded;color:var(--text)">1</div>
+              <div style="flex:1"><div style="font:700 13px Manrope">Клиент открывает ссылку</div><div style="font:500 11.5px/1.45 Manrope;color:var(--text-mute);margin-top:2px">Бот запускает Mini App и привязывает его к твоему аккаунту.</div></div>
+            </div>
+            <div style="display:flex;gap:12px;margin-bottom:14px">
+              <div style="width:26px;height:26px;flex:none;border-radius:50%;background:var(--volt-soft);border:1px solid var(--volt);display:flex;align-items:center;justify-content:center;font:800 12px Unbounded;color:var(--text)">2</div>
+              <div style="flex:1"><div style="font:700 13px Manrope">Заполняет цель и ограничения</div><div style="font:500 11.5px/1.45 Manrope;color:var(--text-mute);margin-top:2px">Цель, уровень, где тренируется, травмы — пара экранов онбординга.</div></div>
+            </div>
+            <div style="display:flex;gap:12px">
+              <div style="width:26px;height:26px;flex:none;border-radius:50%;background:var(--volt-soft);border:1px solid var(--volt);display:flex;align-items:center;justify-content:center;font:800 12px Unbounded;color:var(--text)">3</div>
+              <div style="flex:1"><div style="font:700 13px Manrope">Появляется у тебя в списке</div><div style="font:500 11.5px/1.45 Manrope;color:var(--text-mute);margin-top:2px">Ты сразу можешь вести его тренировки и видеть прогресс.</div></div>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- BILLING panel -->
+      <sc-if value="{{ isBilling }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;z-index:56;background:var(--bg);display:flex;flex-direction:column">
+          <div style="flex:none;padding:50px 16px 12px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line-2)">
+            <button onClick="{{ closePanel }}" style="width:32px;height:32px;flex:none;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--text-dim)" style-active="transform:scale(.9)">‹</button>
+            <div style="flex:1"><div style="font-family:Unbounded;font-weight:700;font-size:18px;letter-spacing:-.02em">Подписка</div><div style="font:500 11px Manrope;color:var(--text-mute);margin-top:1px">Оплата через YooKassa</div></div>
+          </div>
+          <div style="flex:1;overflow-y:auto;padding:16px 16px 30px">
+            <sc-for list="{{ plans }}" as="p" hint-placeholder-count="3">
+              <div style="background:var(--surface);border:1.5px solid {{ p.cardBorder }};border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:var(--card-shadow)">
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px">
+                  <div>
+                    <div style="display:flex;align-items:center;gap:8px"><span style="font-family:Unbounded;font-weight:700;font-size:17px;letter-spacing:-.02em">{{ p.name }}</span>
+                      <sc-if value="{{ p.current }}" hint-placeholder-val="{{ false }}"><span style="font:800 8.5px Manrope;letter-spacing:.05em;background:var(--volt);color:var(--volt-ink);padding:3px 7px;border-radius:6px">ТЕКУЩИЙ</span></sc-if>
+                    </div>
+                    <div style="font:500 11.5px Manrope;color:var(--text-mute);margin-top:3px">{{ p.sub }}</div>
+                  </div>
+                  <div style="text-align:right"><div style="font-family:Unbounded;font-weight:800;font-size:18px">{{ p.price }}</div><div style="font:500 10px Manrope;color:var(--text-mute)">{{ p.period }}</div></div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:13px">
+                  <sc-for list="{{ p.feats }}" as="f" hint-placeholder-count="3">
+                    <div style="display:flex;align-items:center;gap:8px;font:500 12px Manrope;color:var(--text-dim)"><span style="color:var(--ready);font-size:12px">✓</span>{{ f }}</div>
+                  </sc-for>
+                </div>
+                <button onClick="{{ p.on }}" style="width:100%;border-radius:12px;padding:12px;font:700 13px Manrope;background:{{ p.btnBg }};color:{{ p.btnColor }};border:1px solid var(--line)" style-active="transform:scale(.98)">{{ p.cta }}</button>
+              </div>
+            </sc-for>
+            <div style="font:500 10.5px/1.5 Manrope;color:var(--text-mute);text-align:center;padding:6px 14px 0">Оплата картой РФ через YooKassa. Подписка продлевается автоматически, отменить можно в любой момент.</div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- past workout sheet -->
+      <sc-if value="{{ isPastSheet }}" hint-placeholder-val="{{ false }}">
+        <div onClick="{{ closeSheet }}" style="position:absolute;inset:0;z-index:60;background:rgba(0,0,0,.5)"></div>
+        <div style="position:absolute;left:0;right:0;bottom:0;z-index:61;background:var(--surface);border-radius:26px 26px 0 0;padding:8px 18px 26px;max-height:84%;overflow-y:auto;box-shadow:var(--shadow)">
+          <div style="width:38px;height:4px;border-radius:3px;background:var(--line);margin:6px auto 14px"></div>
+          <div style="font-family:Unbounded;font-weight:700;font-size:18px;letter-spacing:-.02em">{{ pastSheet.title }}</div>
+          <div style="font:500 12px Manrope;color:var(--text-mute);margin:3px 0 14px">{{ pastSheet.when }} · {{ pastSheet.meta }}</div>
+          <sc-for list="{{ pastSheet.exercises }}" as="e" hint-placeholder-count="4">
+            <div style="display:flex;align-items:center;gap:11px;background:var(--surface-2);border-radius:12px;padding:11px 13px;margin-bottom:8px">
+              <div style="font-family:JetBrains Mono;font-weight:700;font-size:13px;color:var(--volt-ink);background:var(--volt);border-radius:8px;padding:5px 9px;flex:none">{{ e.s }}</div>
+              <div style="flex:1;min-width:0;font:700 13px Manrope">{{ e.name }}</div>
+              <div style="font:600 12px Manrope;color:var(--text-dim)">{{ e.w }}</div>
+            </div>
+          </sc-for>
+          <button onClick="{{ closeSheet }}" style="width:100%;margin-top:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:13px;padding:13px;font:700 13px Manrope;color:var(--text-dim)">Закрыть</button>
+        </div>
+      </sc-if>
+
+      <!-- toast -->
+      <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;bottom:120px;left:50%;z-index:70;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:13px;padding:12px 18px;font:700 13px Manrope;box-shadow:var(--shadow);white-space:nowrap">{{ toast }}</div>
+      </sc-if>
+
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:640,&quot;height&quot;:880}}">
+class Component extends DCLogic {
+  state = {
+    theme: 'dark',
+    role: 'coach',
+    screen: 'clients',
+    bodyVariant: 'anatomy',
+    selectedClientId: 'c1',
+    search: '',
+    sheet: null,          // 'tech' | 'attach' | 'comments'
+    sheetExId: null,
+    pastTitle: null, pastMeta: '', pastWhen: '',
+    env: 'gym',
+    attached: {},
+    panel: null, progressMetric: 'volume',
+    clientEdits: {}, edit: { goal: '', level: '', constraint: '', gender: 'male' },
+    measurements: [
+      { date: '28 июня', weight: 85.7, chest: 106, waist: 84, arm: 39.5, thigh: 60 },
+      { date: '14 июня', weight: 84.6, chest: 105, waist: 85, arm: 39.0, thigh: 59 },
+      { date: '31 мая', weight: 83.1, chest: 104, waist: 86, arm: 38.5, thigh: 58.5 },
+    ],
+    measureDraft: { weight: 86, chest: 106, waist: 84, arm: 40, thigh: 60 },
+    dbOpen: false, dbQuery: '', dbFilter: 'Все', dbMode: 'browse', techEx: null,
+    ai: { open: false, stage: 'idle', focus: [], minutes: 60, days: 3, mode: 'single', style: 'Гипертрофия', intensity: 2, note: '', plan: null },
+    parser: { open: false, text: '', parsed: null },
+    commentDraft: '',
+    elapsed: 1842,
+    toast: null,
+    rest: { active: false, left: 0, total: 120 },
+    comments: [
+      { id: 'm1', who: 'client', name: 'Алексей', text: 'Плечо сегодня не беспокоит, можно жать в полную', time: '10:24' },
+      { id: 'm2', who: 'coach', name: 'Вы', text: 'Отлично. Сними технику на последнем подходе жима', time: '10:25' },
+    ],
+    workout: {
+      clientName: 'Алексей Морозов',
+      exercises: [
+        { id: 'e1', name: 'Жим лёжа', muscles: ['chest','triceps','front_delts'], hasVideo: true, media: '0025-EIeI8Vf',
+          prev: { w: 60, r: 8, sets: 3 },
+          history: [ {when:'3 дня назад', best:'60 кг × 8', e1rm:'76 кг'}, {when:'10 дней назад', best:'57,5 кг × 8', e1rm:'73 кг'}, {when:'3 недели назад', best:'55 кг × 8', e1rm:'70 кг'} ],
+          sets: [ {id:'s1', weight:62.5, reps:8, rpe:8, done:true}, {id:'s2', weight:62.5, reps:8, rpe:null, done:false}, {id:'s3', weight:62.5, reps:8, rpe:null, done:false} ] },
+        { id: 'e2', name: 'Подъём гантелей на бицепс', muscles: ['biceps','forearms'], hasVideo: true, media: '0294-NbVPDMW',
+          prev: { w: 14, r: 10, sets: 3 },
+          history: [ {when:'4 дня назад', best:'14 кг × 10', e1rm:'19 кг'}, {when:'11 дней назад', best:'12,5 кг × 10', e1rm:'17 кг'} ],
+          sets: [ {id:'s4', weight:14, reps:10, rpe:null, done:false}, {id:'s5', weight:14, reps:10, rpe:null, done:false}, {id:'s6', weight:14, reps:10, rpe:null, done:false} ] },
+        { id: 'e3', name: 'Присед со штангой', muscles: ['quads','glutes','hamstrings','lower_back'], hasVideo: true, media: '0043-qXTaZnJ',
+          prev: { w: 80, r: 6, sets: 4 },
+          history: [ {when:'5 дней назад', best:'80 кг × 6', e1rm:'96 кг'}, {when:'12 дней назад', best:'77,5 кг × 6', e1rm:'93 кг'} ],
+          sets: [ {id:'s7', weight:80, reps:6, rpe:null, done:false}, {id:'s8', weight:80, reps:6, rpe:null, done:false} ] },
+      ],
+    },
+  };
+
+  MUSCLE_RU = { chest:'Грудь', front_delts:'Передняя дельта', side_delts:'Средняя дельта', rear_delts:'Задняя дельта', biceps:'Бицепс', triceps:'Трицепс', forearms:'Предплечья', abs:'Пресс', obliques:'Косые', lats:'Широчайшие', traps:'Трапеции', lower_back:'Поясница', glutes:'Ягодицы', quads:'Квадрицепс', hamstrings:'Бицепс бедра', calves:'Икры', adductors:'Приводящие' };
+
+  DB_EXERCISES = [
+    { id:'d1', name:'Жим лёжа', part:'Грудь', target:'Грудные', equip:'Штанга', media:'0025-EIeI8Vf' },
+    { id:'d2', name:'Жим на наклонной', part:'Грудь', target:'Верх груди', equip:'Штанга' },
+    { id:'d3', name:'Сведение в кроссовере', part:'Грудь', target:'Грудные', equip:'Блок' },
+    { id:'d4', name:'Подтягивания', part:'Спина', target:'Широчайшие', equip:'Свой вес', media:'0652-lBDjFxJ' },
+    { id:'d5', name:'Становая тяга', part:'Спина', target:'Ягодицы · спина', equip:'Штанга' },
+    { id:'d6', name:'Тяга верхнего блока', part:'Спина', target:'Широчайшие', equip:'Блок' },
+    { id:'d7', name:'Тяга штанги в наклоне', part:'Спина', target:'Спина', equip:'Штанга' },
+    { id:'d8', name:'Присед со штангой', part:'Ноги', target:'Квадрицепс', equip:'Штанга', media:'0043-qXTaZnJ' },
+    { id:'d9', name:'Жим ногами', part:'Ноги', target:'Квадрицепс', equip:'Тренажёр' },
+    { id:'d10', name:'Румынская тяга', part:'Ноги', target:'Бицепс бедра', equip:'Штанга' },
+    { id:'d11', name:'Махи гантелями в стороны', part:'Плечи', target:'Средняя дельта', equip:'Гантели', media:'0334-DsgkuIt' },
+    { id:'d12', name:'Жим гантелей сидя', part:'Плечи', target:'Плечи', equip:'Гантели' },
+    { id:'d13', name:'Подъём гантелей на бицепс', part:'Руки', target:'Бицепс', equip:'Гантели', media:'0294-NbVPDMW' },
+    { id:'d14', name:'Французский жим', part:'Руки', target:'Трицепс', equip:'Штанга' },
+    { id:'d15', name:'Планка', part:'Кор', target:'Пресс', equip:'Свой вес' },
+  ];
+
+  CLIENTS = {
+    c1: { id:'c1', name:'Алексей Морозов', gender:'male', goal:'Набор массы', level:'Средний уровень', initials:'АМ', avatarBg:'linear-gradient(135deg,#c8f135,#86c61a)', sub:'Набор массы · был вчера',
+      readiness:{ chest:42, front_delts:55, side_delts:78, rear_delts:80, biceps:82, triceps:48, forearms:88, abs:76, obliques:74, lats:64, traps:70, lower_back:58, glutes:46, quads:35, hamstrings:52, calves:90, adductors:80 },
+      constraint:'Боль в правом плече — беречь жимы над головой, разминка плечевого пояса',
+      recent:[ {icon:'💪', title:'Грудь + трицепс', meta:'12 подходов · 5,4 т', when:'3 дн'}, {icon:'🦵', title:'Ноги', meta:'14 подходов · 7,1 т', when:'5 дн'}, {icon:'🔙', title:'Спина + бицепс', meta:'13 подходов · 6,0 т', when:'нед'} ] },
+    c2: { id:'c2', name:'Дарья Котова', gender:'female', goal:'Снижение веса', level:'Начинающий', initials:'ДК', avatarBg:'linear-gradient(135deg,#7be0ff,#3aa0e0)', sub:'Снижение веса · 2 дня назад',
+      readiness:{ chest:80, front_delts:78, side_delts:82, rear_delts:84, biceps:76, triceps:74, forearms:88, abs:60, obliques:64, lats:72, traps:80, lower_back:70, glutes:55, quads:48, hamstrings:58, calves:86, adductors:74 },
+      constraint:'Колени — без глубоких приседов, акцент на технику',
+      recent:[ {icon:'🏃', title:'Кардио + кор', meta:'9 кругов', when:'2 дн'}, {icon:'🦵', title:'Низ тела', meta:'11 подходов', when:'4 дн'} ] },
+    c3: { id:'c3', name:'Игорь Лебедев', gender:'male', goal:'Сила', level:'Продвинутый', initials:'ИЛ', avatarBg:'linear-gradient(135deg,#ff9d6e,#f0623a)', sub:'Сила · был сегодня',
+      readiness:{ chest:30, front_delts:40, side_delts:60, rear_delts:62, biceps:70, triceps:36, forearms:80, abs:66, obliques:62, lats:44, traps:55, lower_back:34, glutes:38, quads:28, hamstrings:40, calves:78, adductors:64 },
+      constraint:'Поясница — контроль техники в становой, пояс на тяжёлых',
+      recent:[ {icon:'🏋', title:'Жим + становая', meta:'16 подходов · 9,2 т', when:'сег'}, {icon:'🦵', title:'Присед 5×5', meta:'силовой блок', when:'3 дн'} ] },
+  };
+
+  componentDidMount() {
+    this._t = setInterval(() => {
+      if (this.state.screen !== 'workout' && !this.state.rest.active) return;
+      this.setState(s => {
+        const next = {};
+        if (s.screen === 'workout') next.elapsed = s.elapsed + 1;
+        if (s.rest.active) {
+          const left = s.rest.left - 1;
+          next.rest = left <= 0 ? { ...s.rest, active: false, left: 0 } : { ...s.rest, left };
+        }
+        return next;
+      });
+    }, 1000);
+  }
+  componentWillUnmount() { clearInterval(this._t); }
+
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._toast);
+    this._toast = setTimeout(() => this.setState({ toast: null }), 1900);
+  }
+
+  // ---------- helpers ----------
+  e1rm(w, r) { return w * (1 + r / 30); }
+  workoutKcal(sec, doneSets) {
+    // оценка: MET≈5 для силовой, вес тела ~80кг → ~6.7 ккал/мин фонового темпа + всплеск на каждый закрытый подход
+    const bodyKg = 80, met = 5;
+    const base = (met * 3.5 * bodyKg / 200) * (sec / 60); // фоновый расход за время
+    const perSet = doneSets * 6;                          // всплеск активности на подход
+    return Math.round(base + perSet);
+  }
+  fmtClock(sec) { const m = Math.floor(sec/60), s = sec%60; return m + ':' + String(s).padStart(2,'0'); }
+  fmtKg(w) { return Number.isInteger(w) ? String(w) : w.toFixed(1).replace('.', ','); }
+  readyColor(score, dark) {
+    if (score == null) return dark ? '#2a2e38' : '#e1ddd2';
+    const t = Math.max(0, Math.min(100, score));
+    const hue = Math.round(t <= 40 ? (t / 40) * 25 : 25 + ((t - 40) / 60) * 105);
+    return dark ? `hsl(${hue} 72% 48%)` : `hsl(${hue} 66% 43%)`;
+  }
+  statusLabel(score) { return score >= 75 ? 'Восстановлена' : score >= 40 ? 'Частично' : 'Утомлена'; }
+  avg(obj, keys) { const v = keys.map(k => obj[k]).filter(x => x!=null); return v.length ? Math.round(v.reduce((a,b)=>a+b,0)/v.length) : null; }
+
+  // ---------- nav ----------
+  setScreen = (screen) => this.setState({ screen });
+  openClient = (id) => this.setState({ selectedClientId: id, screen: 'client' });
+  startWorkout = () => this.setState({ screen: 'workout', elapsed: 0 });
+  headerBack = () => {
+    const { screen } = this.state;
+    if (screen === 'client') this.setState({ screen: 'clients' });
+    else if (screen === 'workout') this.setState({ screen: 'client' });
+  };
+  onSearch = (e) => this.setState({ search: e.target.value });
+
+  // ---------- theme / variant ----------
+  setDark = () => this.setState({ theme: 'dark' });
+  setLight = () => this.setState({ theme: 'light' });
+  toggleTheme = () => this.setState(s => ({ theme: s.theme === 'dark' ? 'light' : 'dark' }));
+  setAnatomy = () => this.setState({ bodyVariant: 'anatomy' });
+  setTiles = () => this.setState({ bodyVariant: 'tiles' });
+  setSil = () => this.setState({ bodyVariant: 'silhouette' });
+
+  // ---------- workout set edits ----------
+  patchSet(exId, setId, fn) {
+    this.setState(s => ({ workout: { ...s.workout, exercises: s.workout.exercises.map(e =>
+      e.id !== exId ? e : { ...e, sets: e.sets.map(st => st.id !== setId ? st : fn(st)) }) } }));
+  }
+  incW = (exId, setId) => this.patchSet(exId, setId, st => ({ ...st, weight: Math.round((st.weight + 2.5) * 2) / 2 }));
+  decW = (exId, setId) => this.patchSet(exId, setId, st => ({ ...st, weight: Math.max(0, Math.round((st.weight - 2.5) * 2) / 2) }));
+  incR = (exId, setId) => this.patchSet(exId, setId, st => ({ ...st, reps: st.reps + 1 }));
+  decR = (exId, setId) => this.patchSet(exId, setId, st => ({ ...st, reps: Math.max(0, st.reps - 1) }));
+  cycleRpe = (exId, setId) => this.patchSet(exId, setId, st => { const order = [null,6,7,8,9,10]; const i = order.indexOf(st.rpe); return { ...st, rpe: order[(i+1) % order.length] }; });
+  toggleDone = (exId, setId) => {
+    let becameDone = false;
+    this.setState(s => {
+      const ex = s.workout.exercises.find(e => e.id === exId);
+      const st = ex.sets.find(x => x.id === setId);
+      becameDone = !st.done;
+      const workout = { ...s.workout, exercises: s.workout.exercises.map(e =>
+        e.id !== exId ? e : { ...e, sets: e.sets.map(x => x.id !== setId ? x : { ...x, done: !x.done, rpe: x.rpe == null && !x.done ? 8 : x.rpe }) }) };
+      const rest = becameDone ? { active: true, left: s.rest.total, total: s.rest.total } : s.rest;
+      return { workout, rest };
+    });
+  };
+  addSet = (exId) => this.setState(s => ({ workout: { ...s.workout, exercises: s.workout.exercises.map(e => {
+    if (e.id !== exId) return e; const last = e.sets[e.sets.length-1];
+    return { ...e, sets: [...e.sets, { id: 'n'+Date.now(), weight: last? last.weight: e.prev.w, reps: last? last.reps: e.prev.r, rpe: null, done: false }] }; }) } }));
+
+  // ---------- rest ----------
+  addRest = () => this.setState(s => ({ rest: { ...s.rest, left: s.rest.left + 15 } }));
+  skipRest = () => this.setState(s => ({ rest: { ...s.rest, active: false, left: 0 } }));
+
+  // ---------- sheets ----------
+  openTechnique = (exId) => { const ex = this.state.workout.exercises.find(e => e.id === exId); if (!ex) return; this.setState({ sheet: 'tech', techEx: { name: ex.name, muscleLabel: ex.muscles.map(m => this.MUSCLE_RU[m]).join(' · '), media: ex.media || null, history: ex.history || [] } }); };
+  PART_MUSCLES = { 'Грудь':['chest','triceps'], 'Спина':['lats','biceps'], 'Ноги':['quads','glutes'], 'Плечи':['side_delts','front_delts'], 'Руки':['biceps','triceps'], 'Кор':['abs','obliques'] };
+  openDb = (mode) => this.setState({ dbOpen: true, dbQuery: '', dbFilter: 'Все', dbMode: mode === 'add' ? 'add' : 'browse' });
+  openDbBrowse = () => this.openDb('browse');
+  openDbAdd = () => this.openDb('add');
+  addFromDb = (dbId) => {
+    const e = this.DB_EXERCISES.find(x => x.id === dbId); if (!e) return;
+    const muscles = this.PART_MUSCLES[e.part] || ['chest'];
+    const w = this.AI_W[e.name] || 0;
+    const ex = { id: 'db' + Date.now(), name: e.name, muscles, hasVideo: !!e.media, media: e.media || null,
+      prev: { w, r: 10, sets: 3 }, history: [],
+      sets: Array.from({ length: 3 }, (_, k) => ({ id: 'dbs' + Date.now() + k, weight: w, reps: 10, rpe: null, done: false })) };
+    this.setState(s => ({ dbOpen: false, screen: 'workout', role: 'coach', workout: { ...s.workout, exercises: [...s.workout.exercises, ex] } }));
+    this.flash(e.name + ' — добавлено в тренировку ✓');
+  };
+  closeDb = () => this.setState({ dbOpen: false });
+  onDbSearch = (e) => this.setState({ dbQuery: e.target.value });
+  setDbFilter = (f) => this.setState({ dbFilter: f });
+  openDbTech = (dbId) => { const e = this.DB_EXERCISES.find(x => x.id === dbId); if (!e) return; this.setState({ sheet: 'tech', techEx: { name: e.name, muscleLabel: e.target + ' · ' + e.equip, media: e.media || null, history: [] } }); };
+  openAttach = (exId) => this.setState({ sheet: 'attach', sheetExId: exId });
+  openComments = () => this.setState({ sheet: 'comments' });
+  openPast = (w) => this.setState({ sheet: 'past', pastTitle: w.title, pastMeta: w.meta, pastWhen: w.when });
+  setEnv = (env) => this.setState({ env });
+  setRole = (role) => this.setState({ role });
+  openPanel = (panel) => this.setState({ panel });
+  closePanel = () => this.setState({ panel: null });
+  setProgressMetric = (progressMetric) => this.setState({ progressMetric });
+  openEdit = () => { const cl = { ...this.CLIENTS[this.state.selectedClientId], ...(this.state.clientEdits[this.state.selectedClientId] || {}) }; this.setState({ panel: 'edit', edit: { goal: cl.goal, level: cl.level, constraint: cl.constraint, gender: cl.gender || 'male' } }); };
+  setEditField = (k, v) => this.setState(s => ({ edit: { ...s.edit, [k]: v } }));
+  setEditLevel = (level) => this.setState(s => ({ edit: { ...s.edit, level } }));
+  setEditGender = (gender) => this.setState(s => ({ edit: { ...s.edit, gender } }));
+  saveEdit = () => this.setState(s => ({ panel: null, clientEdits: { ...s.clientEdits, [s.selectedClientId]: { ...(s.clientEdits[s.selectedClientId] || {}), goal: s.edit.goal, level: s.edit.level, constraint: s.edit.constraint, gender: s.edit.gender } } }), () => this.flash('Профиль сохранён ✓'));
+  setMeasure = (k, d) => this.setState(s => ({ measureDraft: { ...s.measureDraft, [k]: Math.max(0, Math.round((s.measureDraft[k] + d) * 10) / 10) } }));
+  saveMeasure = () => this.setState(s => ({ panel: null, measurements: [{ date: 'сегодня', ...s.measureDraft }, ...s.measurements] }), () => this.flash('Замер добавлен ✓'));
+  copyInvite = () => this.flash('Ссылка скопирована ✓');
+  pickPlan = (name) => this.flash(name + ' — переход к оплате');
+  PROGRESS = {
+    volume: { label: 'Объём', unit: 'т', series: [4.2, 4.8, 4.6, 5.1, 5.4, 5.2, 5.9, 6.3], pr: '6,3 т', delta: '+18%' },
+    e1rm:   { label: 'Жим лёжа 1ПМ', unit: 'кг', series: [70, 71, 73, 73, 74, 76, 76, 78], pr: '78 кг', delta: '+11%' },
+    weight: { label: 'Вес тела', unit: 'кг', series: [82.5, 82.8, 83.4, 83.1, 83.9, 84.6, 85.0, 85.7], pr: '85,7 кг', delta: '+3,9%' },
+  };
+  roleSeg = (a) => ({ flex: 1, padding: '8px 10px', borderRadius: 8, font: '700 12px Manrope', textAlign: 'center', background: a ? '#c8f135' : 'transparent', color: a ? '#11140a' : '#9398a4', transition: 'all .15s', cursor: 'pointer' });
+  closeSheet = () => this.setState({ sheet: null });
+  onCommentInput = (e) => this.setState({ commentDraft: e.target.value });
+  addComment = () => { const t = this.state.commentDraft.trim(); if (!t) return;
+    this.setState(s => ({ comments: [...s.comments, { id:'c'+Date.now(), who:'coach', name:'Вы', text:t, time:'сейчас' }], commentDraft:'' })); };
+  onCommentKey = (e) => { if (e.key === 'Enter') this.addComment(); };
+  finishWorkout = () => this.flash('Тренировка сохранена 💪');
+
+  // ---------- AI generator ----------
+  AI_LIB = {
+    chest:[{n:'Жим лёжа',m:['chest','triceps','front_delts']},{n:'Жим гантелей на наклонной',m:['chest','front_delts']},{n:'Сведение в кроссовере',m:['chest']}],
+    back:[{n:'Подтягивания',m:['lats','biceps']},{n:'Тяга штанги в наклоне',m:['lats','rear_delts']},{n:'Тяга верхнего блока',m:['lats','biceps']}],
+    legs:[{n:'Присед со штангой',m:['quads','glutes']},{n:'Румынская тяга',m:['hamstrings','glutes']},{n:'Жим ногами',m:['quads']}],
+    shoulders:[{n:'Жим гантелей сидя',m:['front_delts','side_delts']},{n:'Махи гантелями в стороны',m:['side_delts']}],
+    arms:[{n:'Подъём на бицепс',m:['biceps']},{n:'Французский жим',m:['triceps']}],
+  };
+  RECENT_DETAIL = {
+    'Грудь + трицепс': [ {name:'Жим лёжа', s:'4×8', w:'62,5 кг'}, {name:'Жим гантелей на наклонной', s:'3×10', w:'24 кг'}, {name:'Сведение в кроссовере', s:'3×12', w:'20 кг'}, {name:'Французский жим', s:'3×12', w:'30 кг'} ],
+    'Ноги': [ {name:'Присед со штангой', s:'4×6', w:'80 кг'}, {name:'Жим ногами', s:'3×10', w:'140 кг'}, {name:'Румынская тяга', s:'3×10', w:'70 кг'}, {name:'Подъём на икры', s:'4×15', w:'40 кг'} ],
+    'Спина + бицепс': [ {name:'Подтягивания', s:'4×8', w:'свой вес'}, {name:'Тяга верхнего блока', s:'3×10', w:'55 кг'}, {name:'Тяга штанги в наклоне', s:'3×10', w:'60 кг'}, {name:'Подъём на бицепс', s:'4×10', w:'14 кг'} ],
+    'Кардио + кор': [ {name:'Беговая дорожка', s:'20 мин', w:'—'}, {name:'Планка', s:'3×60с', w:'свой вес'}, {name:'Скручивания', s:'3×20', w:'свой вес'} ],
+    'Низ тела': [ {name:'Присед в смите', s:'3×12', w:'40 кг'}, {name:'Выпады', s:'3×12', w:'16 кг'}, {name:'Сгибание ног', s:'3×12', w:'35 кг'} ],
+    'Жим + становая': [ {name:'Жим лёжа', s:'5×5', w:'90 кг'}, {name:'Становая тяга', s:'5×3', w:'140 кг'}, {name:'Жим стоя', s:'4×6', w:'50 кг'} ],
+    'Присед 5×5': [ {name:'Присед со штангой', s:'5×5', w:'120 кг'}, {name:'Фронтальный присед', s:'3×6', w:'70 кг'}, {name:'Гиперэкстензия', s:'3×12', w:'свой вес'} ],
+  };
+  AI_EQ = { 'Жим лёжа':'barbell', 'Жим гантелей на наклонной':'dumbbell', 'Сведение в кроссовере':'cable', 'Подтягивания':'bodyweight', 'Тяга штанги в наклоне':'barbell', 'Тяга верхнего блока':'cable', 'Присед со штангой':'barbell', 'Румынская тяга':'dumbbell', 'Жим ногами':'machine', 'Жим гантелей сидя':'dumbbell', 'Махи гантелями в стороны':'dumbbell', 'Подъём на бицепс':'dumbbell', 'Французский жим':'dumbbell' };
+  ENV_ALLOWED = { home:['dumbbell','bodyweight'], studio:['dumbbell','bodyweight','cable','machine'], gym:['barbell','dumbbell','bodyweight','cable','machine'] };
+  AI_W = { 'Жим лёжа':60, 'Жим гантелей на наклонной':24, 'Сведение в кроссовере':20, 'Подтягивания':0, 'Тяга штанги в наклоне':60, 'Тяга верхнего блока':55, 'Присед со штангой':80, 'Румынская тяга':70, 'Жим ногами':140, 'Жим гантелей сидя':22, 'Махи гантелями в стороны':12, 'Подъём на бицепс':14, 'Французский жим':30 };
+  openAi = () => this.setState(s => ({ ai: { ...s.ai, open: true, stage: 'idle', plan: null } }));
+  closeAi = () => this.setState(s => ({ ai: { ...s.ai, open: false } }));
+  GROUP_RU = { chest:'Грудь', back:'Спина', legs:'Ноги', shoulders:'Плечи', arms:'Руки' };
+  setAiFocus = (key) => this.setState(s => { if (key === 'auto') return { ai: { ...s.ai, focus: [] } }; const has = s.ai.focus.includes(key); return { ai: { ...s.ai, focus: has ? s.ai.focus.filter(x => x !== key) : [...s.ai.focus, key] } }; });
+  setAiMinutes = (e) => this.setState(s => ({ ai: { ...s.ai, minutes: +e.target.value } }));
+  setAiMode = (mode) => this.setState(s => ({ ai: { ...s.ai, mode } }));
+  setAiDays = (d) => this.setState(s => ({ ai: { ...s.ai, days: Math.max(1, Math.min(7, d)) } }));
+  setAiStyle = (style) => this.setState(s => ({ ai: { ...s.ai, style } }));
+  setAiIntensity = (e) => this.setState(s => ({ ai: { ...s.ai, intensity: +e.target.value } }));
+  setAiNote = (e) => this.setState(s => ({ ai: { ...s.ai, note: e.target.value } }));
+  aiEditSet = (i, d) => this.setState(s => { if (!s.ai.plan || s.ai.plan.mode !== 'single') return null; const items = s.ai.plan.items.map((it, j) => j === i ? { ...it, sets: Math.max(1, Math.min(8, it.sets + d)) } : it); return { ai: { ...s.ai, plan: { ...s.ai.plan, items, totalSets: items.reduce((a,b)=>a+b.sets,0) } } }; });
+  aiRemove = (i) => this.setState(s => { if (!s.ai.plan || s.ai.plan.mode !== 'single') return null; const items = s.ai.plan.items.filter((_, j) => j !== i); return { ai: { ...s.ai, plan: { ...s.ai.plan, items, totalSets: items.reduce((a,b)=>a+b.sets,0) } } }; });
+  _groupAvg() { const cl = this.CLIENTS[this.state.selectedClientId]; return { chest:this.avg(cl.readiness,['chest','front_delts','triceps']), back:this.avg(cl.readiness,['lats','rear_delts','biceps']), legs:this.avg(cl.readiness,['quads','hamstrings','glutes']), shoulders:this.avg(cl.readiness,['front_delts','side_delts']), arms:this.avg(cl.readiness,['biceps','triceps']) }; }
+  buildDay(groups, minutes) {
+    const gAvg = this._groupAvg();
+    const exCount = Math.max(3, Math.min(9, Math.round(minutes / 13)));
+    const allow = this.ENV_ALLOWED[this.state.env] || this.ENV_ALLOWED.gym;
+    const lists = groups.map(g => { const f = this.AI_LIB[g].filter(x => allow.includes(this.AI_EQ[x.n])); return (f.length ? f : this.AI_LIB[g]).map(x => ({ n: x.n, m: x.m, g })); });
+    const flat = []; const total = lists.reduce((n, l) => n + l.length, 0);
+    for (let i = 0; flat.length < total; i++) lists.forEach(l => { if (l[i]) flat.push(l[i]); });
+    const STYLE = { 'Сила': { sets: 5, reps: 5, wMul: 1.12 }, 'Гипертрофия': { sets: 4, reps: 10, wMul: 1 }, 'Выносливость': { sets: 3, reps: 15, wMul: 0.78 } };
+    const st = STYLE[this.state.ai.style] || STYLE['Гипертрофия'];
+    const intMul = [0.85, 1, 1.12][(this.state.ai.intensity || 2) - 1] || 1;
+    const items = flat.slice(0, exCount).map(pick => {
+      const low = gAvg[pick.g] != null && gAvg[pick.g] < 45;
+      const baseW = this.AI_W[pick.n];
+      const weight = baseW ? Math.round(baseW * st.wMul * intMul / 2.5) * 2.5 : null;
+      return { name: pick.n, m: pick.m, weight, sets: Math.max(2, low ? st.sets - 1 : st.sets), reps: pick.g === 'legs' ? Math.max(5, st.reps - 2) : st.reps, note: low ? 'умеренно — мышца ещё восстанавливается' : null };
+    });
+    return { title: groups.map(g => this.GROUP_RU[g]).join(' + '), groups, items, totalSets: items.reduce((a, b) => a + b.sets, 0) };
+  }
+  runAi = () => {
+    this.setState(s => ({ ai: { ...s.ai, stage: 'thinking' } }));
+    clearTimeout(this._ai);
+    this._ai = setTimeout(() => {
+      const a = this.state.ai; const gAvg = this._groupAvg(); const sel = a.focus;
+      if (a.mode === 'plan') {
+        const ROT = [['chest','shoulders'],['back','arms'],['legs'],['chest','back'],['shoulders','arms'],['legs','back'],['chest','arms']];
+        const dg = Array.from({ length: a.days }, (_, i) => ROT[i % ROT.length]);
+        const days = dg.map((g, i) => Object.assign({ n: i + 1 }, this.buildDay(g, a.minutes)));
+        this.setState(s => ({ ai: { ...s.ai, stage: 'ready', plan: { mode: 'plan', days, totalSets: days.reduce((x,d)=>x+d.totalSets,0) } } }));
+      } else {
+        const groups = sel.length ? sel.slice() : Object.keys(gAvg).sort((x,y)=>gAvg[y]-gAvg[x]).slice(0, a.minutes >= 60 ? 3 : 2);
+        const day = this.buildDay(groups, a.minutes);
+        this.setState(s => ({ ai: { ...s.ai, stage: 'ready', plan: { mode: 'single', title: sel.length ? day.title : 'Сплит по восстановлению', items: day.items, totalSets: day.totalSets } } }));
+      }
+    }, 1400);
+  };
+  acceptAi = () => {
+    const plan = this.state.ai.plan;
+    if (plan && plan.mode === 'plan') { this.setState(s => ({ ai: { ...s.ai, open: false } })); this.flash('План на неделю сохранён ✓'); return; }
+    if (!plan) return;
+    const exercises = plan.items.map((it, i) => {
+      const w = it.weight || 0;
+      return { id: 'ai' + Date.now() + i, name: it.name, muscles: it.m, hasVideo: false, media: null,
+        prev: { w, r: it.reps, sets: it.sets },
+        history: [],
+        sets: Array.from({ length: it.sets }, (_, k) => ({ id: 'ais' + Date.now() + i + '_' + k, weight: w, reps: it.reps, rpe: null, done: false })) };
+    });
+    this.setState(s => ({ ai: { ...s.ai, open: false }, screen: 'workout', elapsed: 0,
+      workout: { ...s.workout, exercises } }));
+    this.flash('Тренировка создана из AI-плана ✓');
+  };
+
+  // ---------- text parser ----------
+  openParser = () => this.setState(s => ({ parser: { open: true, text: '', parsed: null } }));
+  closeParser = () => this.setState(s => ({ parser: { ...s.parser, open: false } }));
+  onParserInput = (e) => { const text = e.target.value; this.setState({ parser: { ...this.state.parser, text, parsed: this.parseText(text) } }); };
+  parseText(text) {
+    if (!text.trim()) return null;
+    const lines = text.split(/[\n;]+/).map(l => l.trim()).filter(Boolean);
+    const numWords = { 'один':1,'одном':1,'два':2,'двух':2,'три':3,'трёх':3,'трех':3,'четыре':4,'четырёх':4,'пять':5,'пяти':5 };
+    return lines.map(line => {
+      const low = line.toLowerCase();
+      const weight = (low.match(/(\d+[.,]?\d*)\s*(?:кг|kg)?/) || [])[1];
+      const w = weight ? parseFloat(weight.replace(',', '.')) : null;
+      const repsM = low.match(/(?:на|x|х|по)\s*(\d+)/);
+      const reps = repsM ? parseInt(repsM[1]) : null;
+      let sets = null;
+      const setsDigit = low.match(/(\d+)\s*(?:подход|сет|подхода|подходов)/);
+      if (setsDigit) sets = parseInt(setsDigit[1]);
+      else { for (const k in numWords) if (low.includes(k + ' подход') || low.includes(k + ' сет')) sets = numWords[k]; }
+      const name = line.replace(/[\d.,]+\s*(кг|kg)?/gi, '').replace(/(?:на|по|x|х)\s*\d+/gi,'').replace(/(один|два|три|четыре|пять|трёх|трех|двух|четырёх|пяти)?\s*подход\w*/gi,'').replace(/сет\w*/gi,'').trim().replace(/^[\s,–-]+|[\s,–-]+$/g,'');
+      const fields = [w!=null, reps!=null, sets!=null].filter(Boolean).length;
+      const conf = Math.round((((name?1:0) + fields) / 4) * 100);
+      return { name: name || '—', weight: w, reps, sets: sets || 1, confidence: conf };
+    });
+  }
+  acceptParser = () => { this.setState(s => ({ parser: { ...s.parser, open: false } })); this.flash('Добавлено в тренировку ✓'); };
+  noop = () => this.flash('В следующем шаге прототипа');
+  pickAttach = (label) => {
+    const exId = this.state.sheetExId;
+    if (label === 'Эталон техники') { this.setState({ sheet: null }); this.flash('Эталон привязан ✓'); return; }
+    this.setState(s => ({ sheet: null, attached: { ...s.attached, [exId]: { kind: label, by: s.role } } }));
+    this.flash('Видео прикреплено ✓');
+  };
+
+  renderVals() {
+    const s = this.state;
+    const dark = s.theme === 'dark';
+    const seg = (active, vertical) => ({ flex: vertical ? 'none' : 1, width: vertical ? '100%' : 'auto', textAlign: vertical ? 'left' : 'center', padding: '8px 12px', borderRadius: 8, font: '600 12px Manrope', background: active ? '#c8f135' : 'transparent', color: active ? '#11140a' : '#9398a4', transition: 'all .15s', cursor: 'pointer' });
+    const segApp = (a) => ({ flex: 1, padding: '8px 10px', borderRadius: 8, font: '700 12px Manrope', textAlign: 'center', background: a ? 'var(--volt)' : 'transparent', color: a ? 'var(--volt-ink)' : 'var(--text-dim)', transition: 'all .15s', cursor: 'pointer' });
+
+    // clients list
+    const q = s.search.trim().toLowerCase();
+    const clients = Object.values(this.CLIENTS).filter(c => !q || c.name.toLowerCase().includes(q)).map(c => {
+      const avg = this.avg(c.readiness, Object.keys(c.readiness));
+      return { name: c.name, initials: c.initials, avatarBg: c.avatarBg, sub: c.sub, readinessAvg: avg, dotColor: this.readyColor(avg, dark), open: () => this.openClient(c.id) };
+    });
+
+    // selected client
+    const cl = { ...this.CLIENTS[s.selectedClientId], ...(s.clientEdits[s.selectedClientId] || {}) };
+    const clAvg = this.avg(cl.readiness, Object.keys(cl.readiness));
+    const colors = {}; Object.keys(this.MUSCLE_RU).forEach(k => { colors[k] = this.readyColor(cl.readiness[k], dark); });
+    const muscleOrder = ['chest','lats','front_delts','rear_delts','side_delts','traps','biceps','triceps','forearms','abs','obliques','lower_back','glutes','quads','hamstrings','calves'];
+    const muscles = muscleOrder.map(k => ({ name: this.MUSCLE_RU[k], score: cl.readiness[k] ?? '—', color: this.readyColor(cl.readiness[k], dark), statusLabel: this.statusLabel(cl.readiness[k]) }));
+    const z = {
+      frontUpper: this.readyColor(this.avg(cl.readiness, ['chest','front_delts','side_delts']), dark),
+      frontArms: this.readyColor(this.avg(cl.readiness, ['biceps','forearms']), dark),
+      frontCore: this.readyColor(this.avg(cl.readiness, ['abs','obliques']), dark),
+      frontLegs: this.readyColor(this.avg(cl.readiness, ['quads','adductors','calves']), dark),
+      backUpper: this.readyColor(this.avg(cl.readiness, ['traps','rear_delts','lats']), dark),
+      backArms: this.readyColor(this.avg(cl.readiness, ['triceps','forearms']), dark),
+      backLower: this.readyColor(this.avg(cl.readiness, ['lower_back','glutes']), dark),
+      backLegs: this.readyColor(this.avg(cl.readiness, ['hamstrings','calves']), dark),
+    };
+    const lowMuscle = Object.keys(cl.readiness).sort((a,b)=>cl.readiness[a]-cl.readiness[b])[0];
+    const aiHint = `${this.MUSCLE_RU[lowMuscle]} ещё утомлена (${cl.readiness[lowMuscle]}). Предлагаю акцент на восстановившиеся группы и умеренный объём на ноги.`;
+
+    // workout view-model
+    const w = s.workout;
+    let doneSets = 0, totalSets = 0;
+    const exercises = w.exercises.map(ex => {
+      totalSets += ex.sets.length;
+      const prevE = this.e1rm(ex.prev.w, ex.prev.r);
+      const doneE = ex.sets.filter(x => x.done).map(x => this.e1rm(x.weight, x.reps));
+      const bestNow = doneE.length ? Math.max(...doneE) : null;
+      let deltaText = '—', deltaColor = 'var(--text-mute)', deltaBg = 'var(--surface-2)';
+      if (bestNow != null) {
+        const pct = Math.round(((bestNow - prevE) / prevE) * 100);
+        if (pct > 0) { deltaText = '+' + pct + '%'; deltaColor = 'var(--ready)'; deltaBg = 'rgba(57,224,138,.14)'; }
+        else if (pct < 0) { deltaText = pct + '%'; deltaColor = 'var(--fatigued)'; deltaBg = 'rgba(255,94,84,.14)'; }
+        else { deltaText = '='; deltaColor = 'var(--text-dim)'; }
+      }
+      const sets = ex.sets.map((st, i) => {
+        doneSets += st.done ? 1 : 0;
+        const rpeColor = st.rpe == null ? 'var(--text-mute)' : st.rpe >= 9 ? 'var(--fatigued)' : st.rpe >= 8 ? 'var(--partial)' : 'var(--ready)';
+        return {
+          idx: i + 1, weight: this.fmtKg(st.weight), reps: st.reps,
+          rpeLabel: st.rpe == null ? 'RPE' : String(st.rpe), rpeColor,
+          rowOpacity: st.done ? 1 : 0.92,
+          indexColor: st.done ? 'var(--volt)' : 'var(--text-mute)',
+          doneBg: st.done ? 'var(--volt)' : 'transparent',
+          doneColor: st.done ? 'var(--volt-ink)' : 'var(--text-mute)',
+          doneBorder: st.done ? 'var(--volt)' : 'var(--line)',
+          incW: () => this.incW(ex.id, st.id), decW: () => this.decW(ex.id, st.id),
+          incR: () => this.incR(ex.id, st.id), decR: () => this.decR(ex.id, st.id),
+          cycleRpe: () => this.cycleRpe(ex.id, st.id), toggle: () => this.toggleDone(ex.id, st.id),
+        };
+      });
+      return {
+        name: ex.name, hasVideo: ex.hasVideo,
+        thumbImg: ex.media ? React.createElement('img', { src: 'https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@main/videos/' + ex.media + '.gif', alt: '', style: { width: '100%', height: '100%', objectFit: 'cover' }, onError: (e) => { e.target.style.display = 'none'; } }) : null,
+        muscleLabel: ex.muscles.map(m => this.MUSCLE_RU[m]).join(' · '),
+        prevLabel: ex.prev.w ? `был ${this.fmtKg(ex.prev.w)}×${ex.prev.r}` : (ex.history && ex.history.length ? `был ×${ex.prev.r}` : 'новое'),
+        deltaText, deltaColor, deltaBg, sets,
+        hasAttach: !!s.attached[ex.id],
+        addSet: () => this.addSet(ex.id), openTechnique: () => this.openTechnique(ex.id), openAttach: () => this.openAttach(ex.id),
+      };
+    });
+
+    // sheets
+    const sheetEx = w.exercises.find(e => e.id === s.sheetExId);
+    const gifUrl = (m) => 'https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@main/videos/' + m + '.gif';
+    const tx = s.techEx;
+    const techSheet = tx ? { name: tx.name, muscleLabel: tx.muscleLabel, history: tx.history || [], hasHistory: (tx.history || []).length > 0, hasMedia: !!tx.media, noMedia: !tx.media, gifImg: tx.media ? React.createElement('img', { src: gifUrl(tx.media), alt: '', style: { width: '100%', height: '100%', objectFit: 'contain' }, onError: (e) => { e.target.style.display = 'none'; } }) : null } : { history: [], hasHistory: false, hasMedia: false, noMedia: false };
+    const dbq = s.dbQuery.trim().toLowerCase();
+    const dbList = this.DB_EXERCISES.filter(e => (s.dbFilter === 'Все' || e.part === s.dbFilter) && (!dbq || e.name.toLowerCase().includes(dbq) || e.target.toLowerCase().includes(dbq))).map(e => ({
+      name: e.name, part: e.part, target: e.target, equip: e.equip, hasVideo: !!e.media, noVideo: !e.media,
+      thumbImg: e.media ? React.createElement('img', { src: gifUrl(e.media), alt: '', style: { width: '100%', height: '100%', objectFit: 'cover' }, onError: (ev) => { ev.target.style.display = 'none'; } }) : null,
+      addMode: s.dbMode === 'add',
+      open: () => s.dbMode === 'add' ? this.addFromDb(e.id) : this.openDbTech(e.id),
+    }));
+    const dbAddMode = s.dbMode === 'add';
+    const dbFilters = ['Все', 'Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Кор'].map(p => ({ label: p, active: s.dbFilter === p,
+      bg: s.dbFilter === p ? 'var(--volt)' : 'var(--surface)', color: s.dbFilter === p ? 'var(--volt-ink)' : 'var(--text-dim)', border: s.dbFilter === p ? 'var(--volt)' : 'var(--line)',
+      on: () => this.setDbFilter(p) }));
+    const attachSheet = { label: sheetEx ? sheetEx.name + ' · последний подход' : '' };
+    const attachOptions = [
+      { icon:'⏺', title:'Записать видео', sub:'Камера телефона', on:() => this.pickAttach('Запись видео') },
+      { icon:'◍', title:'Кружок из Telegram', sub:'Видео-сообщение боту', on:() => this.pickAttach('Кружок Telegram') },
+      { icon:'↑', title:'Загрузить из галереи', sub:'MP4, до 60 сек', on:() => this.pickAttach('Загрузка') },
+      { icon:'▶', title:'Привязать эталон техники', sub:'Из базы упражнений', on:() => this.pickAttach('Эталон техники') },
+    ];
+    const comments = s.comments.map(c => ({
+      align: c.who === 'coach' ? 'flex-end' : 'flex-start',
+      bubbleBg: c.who === 'coach' ? 'var(--volt)' : 'var(--surface-2)',
+      bubbleColor: c.who === 'coach' ? 'var(--volt-ink)' : 'var(--text)',
+      radius: c.who === 'coach' ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+      text: c.text, meta: c.name + ' · ' + c.time,
+    }));
+
+    const restPct = s.rest.total ? s.rest.left / s.rest.total : 0;
+    const circ = 2 * Math.PI * 19;
+
+    // ---- progress chart ----
+    const pm = this.PROGRESS[s.progressMetric];
+    const W = 300, H = 130, pad = 8;
+    const mn = Math.min(...pm.series), mx = Math.max(...pm.series), span = (mx - mn) || 1;
+    const pts = pm.series.map((v, i) => {
+      const x = pad + i * ((W - pad * 2) / (pm.series.length - 1));
+      const y = pad + (1 - (v - mn) / span) * (H - pad * 2);
+      return [x, y];
+    });
+    const volt = dark ? '#c8f135' : '#9bc400';
+    const line = pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    const area = `M${pts[0][0].toFixed(1)},${(H - pad).toFixed(1)} L` + line.replace(/ /g, ' L') + ` L${pts[pts.length-1][0].toFixed(1)},${(H - pad).toFixed(1)} Z`;
+    const chart = React.createElement('svg', { viewBox: `0 0 ${W} ${H}`, style: { width: '100%', height: 'auto', display: 'block' } }, [
+      React.createElement('defs', { key: 'd' }, React.createElement('linearGradient', { id: 'pg', x1: '0', y1: '0', x2: '0', y2: '1' }, [
+        React.createElement('stop', { key: 's0', offset: '0%', stopColor: volt, stopOpacity: 0.35 }),
+        React.createElement('stop', { key: 's1', offset: '100%', stopColor: volt, stopOpacity: 0 }),
+      ])),
+      React.createElement('path', { key: 'a', d: area, fill: 'url(#pg)' }),
+      React.createElement('polyline', { key: 'l', points: line, fill: 'none', stroke: volt, strokeWidth: 2.5, strokeLinejoin: 'round', strokeLinecap: 'round' }),
+      ...pts.map((p, i) => React.createElement('circle', { key: 'c' + i, cx: p[0], cy: p[1], r: i === pts.length - 1 ? 4 : 2.5, fill: i === pts.length - 1 ? volt : (dark ? '#15171d' : '#fff'), stroke: volt, strokeWidth: 2 })),
+    ]);
+    const progress = {
+      label: pm.label, unit: pm.unit, pr: pm.pr, delta: pm.delta, chart,
+      metrics: [['volume','Объём'],['e1rm','1ПМ жим'],['weight','Вес тела']].map(([k,l]) => ({ label: l, active: s.progressMetric === k, on: () => this.setProgressMetric(k),
+        bg: s.progressMetric === k ? 'var(--volt)' : 'var(--surface-2)', color: s.progressMetric === k ? 'var(--volt-ink)' : 'var(--text-dim)' })),
+      records: [ { name: 'Жим лёжа', v: '78 кг · 1ПМ', when: '3 дня назад' }, { name: 'Присед', v: '96 кг · 1ПМ', when: 'неделю назад' }, { name: 'Становая', v: '120 кг × 3', when: '2 недели назад' } ],
+    };
+
+    // ---- nutrition ----
+    const kcalGoal = 2600, kcalEaten = 1840;
+    const macros = [ { label: 'Белки', val: 124, goal: 170, color: '#39e08a' }, { label: 'Жиры', val: 58, goal: 80, color: '#ffc24b' }, { label: 'Углеводы', val: 196, goal: 280, color: '#7be0ff' } ];
+    const nutrition = {
+      goal: kcalGoal, eaten: kcalEaten, left: kcalGoal - kcalEaten,
+      ringDash: (2 * Math.PI * 34) * (1 - kcalEaten / kcalGoal), ringCirc: 2 * Math.PI * 34, pct: Math.round(kcalEaten / kcalGoal * 100),
+      macros: macros.map(m => ({ ...m, pct: Math.min(100, Math.round(m.val / m.goal * 100)) })),
+      meals: [
+        { icon: '🍳', name: 'Завтрак', kcal: 520, items: 'Овсянка, яйца, банан' },
+        { icon: '🥗', name: 'Обед', kcal: 760, items: 'Курица, рис, овощи' },
+        { icon: '🥤', name: 'Перекус', kcal: 560, items: 'Протеин, орехи' },
+      ],
+    };
+
+    // ---- client app home (Алексей, c1) ----
+    const me = this.CLIENTS.c1;
+    const meAvg = this.avg(me.readiness, Object.keys(me.readiness));
+    const meTop = Object.keys(me.readiness).sort((a,b)=>me.readiness[b]-me.readiness[a]).slice(0,3)
+      .map(k => ({ name: this.MUSCLE_RU[k], score: me.readiness[k], color: this.readyColor(me.readiness[k], dark) }));
+    const meLow = Object.keys(me.readiness).sort((a,b)=>me.readiness[a]-me.readiness[b]).slice(0,3)
+      .map(k => ({ name: this.MUSCLE_RU[k], score: me.readiness[k], color: this.readyColor(me.readiness[k], dark) }));
+    const todayItems = s.workout.exercises.map(ex => ({
+      name: ex.name, scheme: ex.sets.length + '×' + ex.sets[0].reps,
+      weight: ex.sets[0].weight ? this.fmtKg(ex.sets[0].weight) + ' кг' : 'свой вес',
+      muscleLabel: ex.muscles.map(m => this.MUSCLE_RU[m]).join(' · '),
+      hasAttach: !!s.attached[ex.id],
+      open: () => this.openTechnique(ex.id), rec: () => this.openAttach(ex.id),
+    }));
+    const lastCoachNote = [...s.comments].reverse().find(c => c.who === 'coach');
+    const clientHome = {
+      name: me.name.split(' ')[0], initials: me.initials, avatarBg: me.avatarBg,
+      readiness: meAvg, readinessColor: this.readyColor(meAvg, dark), readinessLabel: this.statusLabel(meAvg),
+      ringDash: (2 * Math.PI * 34) * (1 - meAvg / 100), ringCirc: 2 * Math.PI * 34,
+      top: meTop, low: meLow, today: todayItems, todaySets: s.workout.exercises.reduce((a,e)=>a+e.sets.length,0),
+      todayTitle: 'Грудь · спина · ноги', goal: me.goal,
+      coachNote: lastCoachNote ? lastCoachNote.text : null, hasNote: !!lastCoachNote,
+    };
+
+    return {
+      theme: s.theme,
+      clientHome, openClientComments: this.openComments,
+      progress, nutrition,
+      openProgress: () => this.openPanel('progress'), openNutrition: () => this.openPanel('nutrition'),
+      openInvite: () => this.openPanel('invite'), openBilling: () => this.openPanel('billing'), closePanel: this.closePanel,
+      openEdit: this.openEdit, openMeasure: () => this.openPanel('measure'),
+      isEdit: s.panel === 'edit', isMeasure: s.panel === 'measure',
+      edit: { goal: s.edit.goal, constraint: s.edit.constraint,
+        onGoal: (e) => this.setEditField('goal', e.target.value), onConstraint: (e) => this.setEditField('constraint', e.target.value),
+        genders: [['male','Мужчина'],['female','Женщина']].map(([k,l]) => ({ label: l, active: s.edit.gender === k, on: () => this.setEditGender(k),
+          bg: s.edit.gender === k ? 'var(--volt)' : 'var(--surface-2)', color: s.edit.gender === k ? 'var(--volt-ink)' : 'var(--text-dim)' })),
+        levels: ['Начинающий','Средний уровень','Продвинутый'].map(l => ({ label: l, active: s.edit.level === l, on: () => this.setEditLevel(l),
+          bg: s.edit.level === l ? 'var(--volt)' : 'var(--surface-2)', color: s.edit.level === l ? 'var(--volt-ink)' : 'var(--text-dim)' })) },
+      saveEdit: this.saveEdit, saveMeasure: this.saveMeasure,
+      measure: {
+        latest: s.measurements[0],
+        draft: s.measureDraft,
+        rows: [['weight','Вес','кг'],['chest','Грудь','см'],['waist','Талия','см'],['arm','Рука','см'],['thigh','Бедро','см']].map(([k,l,u]) => ({ key:k, label:l, unit:u, val:s.measureDraft[k], dec:()=>this.setMeasure(k,-0.5), inc:()=>this.setMeasure(k,0.5) })),
+        history: s.measurements.map((m, i) => ({ date: m.date, weight: this.fmtKg(m.weight)+' кг', detail: 'грудь '+m.chest+' · талия '+m.waist+' · рука '+this.fmtKg(m.arm), isLast: i === 0,
+          dWeight: i < s.measurements.length - 1 ? (m.weight - s.measurements[i+1].weight) : null })).map(m => ({ ...m,
+          deltaText: m.dWeight == null ? '' : (m.dWeight > 0 ? '+' : '') + this.fmtKg(m.dWeight) + ' кг',
+          deltaColor: m.dWeight == null ? 'var(--text-mute)' : m.dWeight > 0 ? 'var(--ready)' : 'var(--fatigued)' })),
+      },
+      plans: [
+        { name: 'Старт', price: '0 ₽', period: 'навсегда', sub: 'до 3 клиентов', current: false, cardBorder: 'var(--line)', btnBg: 'var(--surface-2)', btnColor: 'var(--text-dim)', feats: ['3 клиента', 'Логирование', 'База упражнений'], cta: 'Бесплатный тариф', on: () => this.pickPlan('Старт') },
+        { name: 'Pro', price: '1 490 ₽', period: 'в месяц', sub: 'до 20 клиентов', current: true, cardBorder: 'var(--volt)', btnBg: 'var(--surface-2)', btnColor: 'var(--text-mute)', feats: ['20 клиентов', 'AI-генератор', 'Карта восстановления', 'Видео техники'], cta: 'Активен', on: () => this.pickPlan('Pro') },
+        { name: 'Студия', price: '3 900 ₽', period: 'в месяц', sub: 'без лимита', current: false, cardBorder: 'var(--line)', btnBg: 'var(--volt)', btnColor: 'var(--volt-ink)', feats: ['∞ клиентов', 'Команда тренеров', 'Брендинг', 'Приоритет AI'], cta: 'Перейти на Студию', on: () => this.pickPlan('Студия') },
+      ],
+      isProgress: s.panel === 'progress', isNutrition: s.panel === 'nutrition', isInvite: s.panel === 'invite', isBilling: s.panel === 'billing',
+      isCoach: s.role === 'coach', isClientApp: s.role === 'client',
+      roleCoach: this.roleSeg(s.role === 'coach'), roleClient: this.roleSeg(s.role === 'client'),
+      setCoach: () => this.setRole('coach'), setClientRole: () => this.setRole('client'),
+      isClients: s.role === 'coach' && s.screen === 'clients', isClient: s.role === 'coach' && s.screen === 'client', isWorkout: s.role === 'coach' && s.screen === 'workout',
+      isAnatomy: s.bodyVariant === 'anatomy', isTiles: s.bodyVariant === 'tiles',
+      isMale: (cl.gender || 'male') !== 'female', isFemale: cl.gender === 'female', isSil: s.bodyVariant === 'silhouette',
+      header: {
+        leftIcon: (s.role === 'client' || s.screen === 'clients') ? '' : '‹',
+        left: s.role === 'client' ? '' : s.screen === 'clients' ? 'Закрыть' : 'Назад',
+        title: s.role === 'client' ? 'Моя программа' : s.screen === 'clients' ? 'FitTrenerAI' : s.screen === 'client' ? 'Профиль' : 'Тренировка',
+        right: s.theme === 'dark' ? '☀' : '☾',
+      },
+      headerBack: this.headerBack, openCommentsTop: this.openComments, toggleTheme: this.toggleTheme,
+      ui: {
+        themeDark: seg(s.theme==='dark'), themeLight: seg(s.theme==='light'),
+        vAnatomy: seg(s.bodyVariant==='anatomy', true), vTiles: seg(s.bodyVariant==='tiles', true),
+        bmAnat: segApp(s.bodyVariant === 'anatomy'), bmTiles: segApp(s.bodyVariant === 'tiles'),
+      },
+      setDark: this.setDark, setLight: this.setLight, setAnatomy: this.setAnatomy, setTiles: this.setTiles, setSil: this.setSil,
+      // clients
+      clients, clientsCount: Object.keys(this.CLIENTS).length, search: s.search, onSearch: this.onSearch, noop: this.noop,
+      // client profile
+      client: {
+        name: cl.name, initials: cl.initials, avatarBg: cl.avatarBg, goal: cl.goal, level: cl.level,
+        readinessAvg: clAvg, readinessColor: this.readyColor(clAvg, dark), readinessLabel: this.statusLabel(clAvg),
+        constraint: cl.constraint, constraintShort: cl.constraint.split(/[—,]/)[0].trim(), recent: cl.recent.map(w => ({ ...w, onOpen: () => this.openPast(w) })), aiHint,
+      },
+      c: colors, muscles, z,
+      env: s.env, envOpts: [['home','Дом'],['studio','Студия'],['gym','Зал']].map(([k,l]) => ({ label:l, active:s.env===k, on:()=>this.setEnv(k), bg:s.env===k?'var(--volt)':'transparent', color:s.env===k?'var(--volt-ink)':'var(--text-dim)' })),
+      startWorkout: this.startWorkout,
+      // workout
+      workout: { clientName: w.clientName, elapsed: this.fmtClock(s.elapsed), doneSets, totalSets, exercises, kcal: this.workoutKcal(s.elapsed, doneSets) },
+      rest: { active: s.rest.active, label: this.fmtClock(s.rest.left), dashoffset: circ * (1 - restPct) },
+      addRest: this.addRest, skipRest: this.skipRest, finishWorkout: this.finishWorkout,
+      hasComments: s.comments.length > 0,
+      // sheets
+      sheetOpen: s.sheet != null, isTechSheet: s.sheet === 'tech', isAttachSheet: s.sheet === 'attach', isCommentsSheet: s.sheet === 'comments', isPastSheet: s.sheet === 'past',
+      pastSheet: { title: s.pastTitle, meta: s.pastMeta, when: s.pastWhen, exercises: this.RECENT_DETAIL[s.pastTitle] || [] },
+      closeSheet: this.closeSheet, techSheet, attachSheet, attachOptions,
+      dbOpen: s.dbOpen, openDbBrowse: this.openDbBrowse, openDbAdd: this.openDbAdd, closeDb: this.closeDb, dbQuery: s.dbQuery, onDbSearch: this.onDbSearch, dbList, dbFilters, dbCount: this.DB_EXERCISES.length,
+      dbAddMode, dbTitle: dbAddMode ? 'Добавить в тренировку' : 'База упражнений', dbSubtitle: dbAddMode ? 'Тапни упражнение — добавится в сессию' : this.DB_EXERCISES.length + ' в подборке · GIF-техника',
+      openAi: this.openAi, openParser: this.openParser,
+      ai: {
+        open: s.ai.open, idle: s.ai.stage === 'idle', thinking: s.ai.stage === 'thinking',
+        readySingle: s.ai.stage === 'ready' && s.ai.plan && s.ai.plan.mode === 'single',
+        readyPlan: s.ai.stage === 'ready' && s.ai.plan && s.ai.plan.mode === 'plan',
+        minutes: s.ai.minutes, setMinutes: this.setAiMinutes,
+        single: s.ai.mode === 'single', planMode: s.ai.mode === 'plan',
+        modeOpts: [['single','Одна тренировка'],['plan','План на неделю']].map(([k,l]) => ({ label:l, active:s.ai.mode===k, bg:s.ai.mode===k?'var(--volt)':'transparent', color:s.ai.mode===k?'var(--volt-ink)':'var(--text-dim)', on:()=>this.setAiMode(k) })),
+        days: s.ai.days, daysLabel: s.ai.days + ' ' + (s.ai.days === 1 ? 'тренировка' : s.ai.days < 5 ? 'тренировки' : 'тренировок'), incDays: () => this.setAiDays(s.ai.days + 1), decDays: () => this.setAiDays(s.ai.days - 1),
+        styleOpts: ['Сила','Гипертрофия','Выносливость'].map(k => ({ label:k, active:s.ai.style===k, on:()=>this.setAiStyle(k), bg:s.ai.style===k?'var(--volt)':'var(--surface-2)', color:s.ai.style===k?'var(--volt-ink)':'var(--text-dim)' })),
+        intensity: s.ai.intensity, setIntensity: this.setAiIntensity, intensityLabel: ['Лёгкая','Средняя','Тяжёлая'][(s.ai.intensity||2)-1],
+        note: s.ai.note, setNote: this.setAiNote,
+        focusOpts: [['auto','Авто'],['chest','Грудь'],['back','Спина'],['legs','Ноги'],['shoulders','Плечи'],['arms','Руки']].map(([k,l]) => { const on = k==='auto' ? s.ai.focus.length===0 : s.ai.focus.includes(k); return { label:l, active:on, bg:on?'var(--volt)':'var(--surface-2)', color:on?'var(--volt-ink)':'var(--text-dim)', on:()=>this.setAiFocus(k) }; }),
+        plan: s.ai.plan && s.ai.plan.mode === 'single' ? { title: s.ai.plan.title, totalSets: s.ai.plan.totalSets, items: s.ai.plan.items.map((it,i) => ({ name:it.name, scheme:it.sets+'×'+it.reps, weight: !it.weight?'свой вес':this.fmtKg(it.weight)+' кг', muscleLabel:it.m.map(m=>this.MUSCLE_RU[m]).join(' · '), hasNote:!!it.note, note:it.note, onInc:()=>this.aiEditSet(i,1), onDec:()=>this.aiEditSet(i,-1), onRemove:()=>this.aiRemove(i) })) } : { items: [] },
+        planDays: s.ai.plan && s.ai.plan.mode === 'plan' ? { count: s.ai.plan.days.length, totalSets: s.ai.plan.totalSets, days: s.ai.plan.days.map(d => ({ n:d.n, title:d.title, totalSets:d.totalSets, items: d.items.map(it => ({ name:it.name, scheme:it.sets+'×'+it.reps, weight: !it.weight?'свой вес':this.fmtKg(it.weight)+' кг', hasNote:!!it.note })) })) } : { days: [] },
+      },
+      closeAi: this.closeAi, runAi: this.runAi, acceptAi: this.acceptAi,
+      parser: {
+        open: s.parser.open, text: s.parser.text, hasParsed: !!s.parser.parsed && s.parser.parsed.length > 0,
+        rows: (s.parser.parsed || []).map(r => ({ name:r.name, weight: r.weight!=null?this.fmtKg(r.weight)+' кг':'—', reps:r.reps!=null?r.reps:'—', sets:r.sets,
+          confColor: r.confidence>=75?'var(--ready)':r.confidence>=50?'var(--partial)':'var(--fatigued)', confLabel:r.confidence+'%' })),
+      },
+      closeParser: this.closeParser, onParserInput: this.onParserInput, acceptParser: this.acceptParser,
+      comments, commentDraft: s.commentDraft, onCommentInput: this.onCommentInput, addComment: this.addComment, onCommentKey: this.onCommentKey,
+      toast: s.toast,
+    };
+  }
+}
+</script>
+</body>
+</html>

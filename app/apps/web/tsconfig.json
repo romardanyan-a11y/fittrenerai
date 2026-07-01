@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "types": ["vite/client"],
+    "paths": {
+      "@fit/domain": ["../../packages/domain/src/index.ts"],
+      "@fit/shared": ["../../packages/shared/src/index.ts"],
+      "@fit/shared/data": ["../../packages/shared/src/data/index.ts"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

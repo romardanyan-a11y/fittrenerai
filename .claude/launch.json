@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "app/apps/web/node_modules/.bin/vite",
+      "runtimeArgs": ["app/apps/web", "--port", "5173", "--host"],
+      "port": 5173
+    }
+  ]
+}

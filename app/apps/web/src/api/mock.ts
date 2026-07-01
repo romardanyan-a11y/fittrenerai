@@ -1,0 +1,412 @@
+import type { Api } from './types.js';
+import {
+  EXERCISES, BASE_WEIGHTS, EXERCISE_ALIASES, PLANS, MUSCLE_GROUPS,
+  DEMO_CLIENTS, DEMO_CONSTRAINTS, DEMO_RECENT, DEMO_MEASUREMENTS, DEMO_NUTRITION,
+  DEMO_PROGRESS, buildReadiness, DEMO_READINESS,
+} from '@fit/shared/data';
+import type {
+  Client, ClientConstraint, Workout, WorkoutExercise, BodyMeasurement, Exercise,
+  MuscleReadiness, GenerateWorkoutRequest, GeneratedWorkout, GeneratedPlan, ParsedWorkout, Session,
+} from '@fit/shared';
+import {
+  e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME,
+} from '@fit/domain';
+
+const delay = (ms = 220) => new Promise((r) => setTimeout(r, ms));
+const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
+
+/* ---- mutable in-memory state (seeded from shared demo data) ---- */
+const clients: Client[] = DEMO_CLIENTS.map((c) => ({
+  ...c,
+  avgReadiness: averageReadiness(buildReadiness(c.id).map((r) => r.score)),
+}));
+const constraints: Record<string, ClientConstraint[]> = {};
+for (const [cid, list] of Object.entries(DEMO_CONSTRAINTS)) {
+  constraints[cid] = list.map((c) => ({ id: uid('con'), active: true, ...c } as ClientConstraint));
+}
+const measurements: Record<string, BodyMeasurement[]> = JSON.parse(JSON.stringify(DEMO_MEASUREMENTS));
+const workouts: Record<string, Workout> = {};
+
+function exerciseById(id: string): Exercise | undefined {
+  return EXERCISES.find((e) => e.id === id);
+}
+
+/** Build a WorkoutExercise with planned sets + a plausible "prev" for delta badges. */
+function makeWorkoutExercise(ex: Exercise, order: number, scheme = STYLE_SCHEME.hypertrophy): WorkoutExercise {
+  const base = BASE_WEIGHTS[ex.id] ?? 20;
+  const prevWeight = Math.max(0, base - 2.5);
+  return {
+    id: uid('we'),
+    exerciseId: ex.id,
+    name: ex.nameRu,
+    muscles: ex.primaryMuscles,
+    mediaId: ex.mediaId ?? null,
+    orderIndex: order,
+    prev: base > 0 ? { weight: prevWeight, reps: scheme.reps } : null,
+    sets: Array.from({ length: scheme.sets }, (_, i) => ({
+      id: uid('set'),
+      setIndex: i + 1,
+      weight: base,
+      reps: scheme.reps,
+      rpe: null,
+      done: false,
+    })),
+  };
+}
+
+/* ----------------------------- AI: text parser ----------------------------- */
+const NUM_WORDS: Record<string, number> = {
+  один: 1, одна: 1, два: 2, две: 2, три: 3, четыре: 4, пять: 5, шесть: 6, семь: 7, восемь: 8,
+};
+function toNum(token: string): number | null {
+  const n = Number(token.replace(',', '.'));
+  if (!Number.isNaN(n)) return n;
+  return NUM_WORDS[token] ?? null;
+}
+function matchExercise(raw: string): { id: string | null; confidence: number } {
+  const t = raw.trim().toLowerCase();
+  if (EXERCISE_ALIASES[t]) return { id: EXERCISE_ALIASES[t]!, confidence: 0.95 };
+  // longest alias contained in the phrase
+  let best: { id: string; len: number } | null = null;
+  for (const [alias, id] of Object.entries(EXERCISE_ALIASES)) {
+    if (t.includes(alias) && (!best || alias.length > best.len)) best = { id, len: alias.length };
+  }
+  if (best) return { id: best.id, confidence: t === '' ? 0.4 : 0.8 };
+  return { id: null, confidence: 0.2 };
+}
+
+function parseText(text: string): ParsedWorkout {
+  const warnings: string[] = [];
+  // split into exercise clauses on connectors / commas
+  const clauses = text
+    .toLowerCase()
+    .replace(/\bпотом\b|\bзатем\b|\bи\b/g, ',')
+    .split(/[;,\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const exercises = clauses.map((clause) => {
+    // weight × reps: "60 на 8" | "60x8" | "60х8"
+    const wr = clause.match(/(\d+[.,]?\d*)\s*(?:на|x|х|\*)\s*(\d+)/);
+    const setsM = clause.match(/(\d+|один|одна|два|две|три|четыре|пять|шесть|семь|восемь)\s*подход/);
+    const rpeM = clause.match(/rpe\s*(\d+)/);
+
+    const weight = wr ? toNum(wr[1]!) : null;
+    const reps = wr ? toNum(wr[2]!) : null;
+    const setCount = setsM ? toNum(setsM[1]!) ?? 1 : 1;
+    const rpe = rpeM ? toNum(rpeM[1]!) : null;
+
+    // exercise name = clause with numbers/keywords stripped
+    const nameRaw = clause
+      .replace(/(\d+[.,]?\d*)\s*(?:на|x|х|\*)\s*(\d+)/g, '')
+      .replace(/(\d+|один|одна|два|две|три|четыре|пять|шесть|восемь|семь)\s*подход\w*/g, '')
+      .replace(/rpe\s*\d+/g, '')
+      .replace(/\d+/g, '')
+      .trim();
+
+    const { id, confidence } = matchExercise(nameRaw || clause);
+    if (id == null) warnings.push(`Не распознано упражнение: «${nameRaw || clause}»`);
+    if (weight == null) warnings.push(`Не указан вес в «${clause}»`);
+
+    return {
+      exerciseNameRaw: nameRaw || clause,
+      matchedExerciseId: id,
+      confidence,
+      sets: Array.from({ length: setCount }, () => ({ weightKg: weight, reps, rpe })),
+    };
+  });
+
+  return { exercises, warnings };
+}
+
+/* --------------------------- AI: workout generator ------------------------- */
+const muscleNameRu = (slug: string) => MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
+const styleNameRu = (s: GenerateWorkoutRequest['style']) =>
+  s === 'strength' ? 'Сила' : s === 'endurance' ? 'Выносливость' : 'Гипертрофия';
+
+function generate(req: GenerateWorkoutRequest, readiness: MuscleReadiness[]): GeneratedWorkout {
+  const scheme = STYLE_SCHEME[req.style];
+  const styleRu = styleNameRu(req.style);
+  const readinessMap = new Map(readiness.map((r) => [r.muscle, r.score]));
+  const focus = req.focus.filter((f) => f && f !== 'Авто');
+
+  // candidate pool by focus (category), else all
+  const catMap: Record<string, string> = {
+    Грудь: 'Грудь', Спина: 'Спина', Ноги: 'Ноги', Плечи: 'Плечи', Руки: 'Руки', Кор: 'Кор',
+  };
+  let pool = EXERCISES;
+  if (focus.length) pool = EXERCISES.filter((e) => focus.some((f) => catMap[f] === e.category));
+  if (!pool.length) pool = EXERCISES;
+
+  const count = exerciseCount(req.durationMinutes);
+  // prefer exercises whose primary muscle is more recovered
+  const ranked = [...pool].sort((a, b) => {
+    const ra = readinessMap.get(a.primaryMuscles[0]!) ?? 50;
+    const rb = readinessMap.get(b.primaryMuscles[0]!) ?? 50;
+    return rb - ra;
+  });
+  const chosen = ranked.slice(0, count);
+  const warnings: string[] = [];
+
+  const exercises = chosen.map((ex, i) => {
+    const primary = ex.primaryMuscles[0]!;
+    const readinessScore = readinessMap.get(primary) ?? null;
+    const sets = setsForExercise(req.style, readinessScore);
+    const base = BASE_WEIGHTS[ex.id] ?? 20;
+    const weight = base > 0 ? suggestWeight(base, req.style, req.intensity) : null;
+    const fatigued = readinessScore != null && readinessScore < 45;
+    if (fatigued) warnings.push(`${ex.nameRu}: целевая мышца утомлена (${readinessScore}) — снижен объём.`);
+    return {
+      exerciseId: ex.id,
+      name: ex.nameRu,
+      muscles: ex.primaryMuscles,
+      orderIndex: i + 1,
+      sets: Array.from({ length: sets }, () => ({
+        targetRepsMin: scheme.reps - 2,
+        targetRepsMax: scheme.reps,
+        recommendedWeightKg: weight,
+        targetRpe: req.intensity === 'heavy' ? 9 : req.intensity === 'light' ? 7 : 8,
+      })),
+      restSeconds: req.style === 'strength' ? 180 : 90,
+      reason: fatigued
+        ? `Лёгкий объём: ${muscleNameRu(primary)} ещё восстанавливается.`
+        : `${muscleNameRu(primary)} восстановлена — базовое движение под цель «${styleRu}».`,
+      fatiguedNote: fatigued ? `Мышца «${muscleNameRu(primary)}» утомлена` : null,
+    };
+  });
+
+  return {
+    title: focus.length ? `${focus.join(' + ')} — ${styleRu}` : `Тренировка — ${styleRu}`,
+    goal: styleRu,
+    estimatedDurationMinutes: req.durationMinutes,
+    exercises,
+    warnings,
+    coachNotes: 'AI предлагает — решение за тренером. Проверьте веса и RPE после первого базового упражнения.',
+  };
+}
+
+function generatePlan(req: GenerateWorkoutRequest, readiness: MuscleReadiness[]): GeneratedPlan {
+  const splits = [
+    { day: 'Пн', title: 'Верх тела (жим)', focus: ['Грудь', 'Плечи', 'Руки'] },
+    { day: 'Вт', title: 'Низ тела', focus: ['Ноги'] },
+    { day: 'Чт', title: 'Верх тела (тяга)', focus: ['Спина', 'Руки'] },
+    { day: 'Пт', title: 'Низ тела + кор', focus: ['Ноги', 'Кор'] },
+    { day: 'Сб', title: 'Плечи + руки', focus: ['Плечи', 'Руки'] },
+    { day: 'Вс', title: 'Кор + кардио', focus: ['Кор'] },
+    { day: 'Ср', title: 'Всё тело', focus: [] },
+  ].slice(0, req.daysPerWeek);
+
+  return {
+    title: `План на неделю — ${req.daysPerWeek} тренировки`,
+    explanation: 'Сбалансированный сплит с учётом текущего восстановления мышц. AI предлагает — решение за тренером.',
+    days: splits.map((s) => {
+      const w = generate({ ...req, mode: 'single', focus: s.focus }, readiness);
+      return { day: s.day, title: s.title, exercises: w.exercises };
+    }),
+    warnings: [],
+  };
+}
+
+/* --------------------------------- the API --------------------------------- */
+export const mockApi: Api = {
+  mode: 'mock',
+  aiLive: false,
+
+  async authenticate(): Promise<Session> {
+    await delay(120);
+    return {
+      user: { id: 'u_demo', displayName: 'Илья Тренер', telegramUserId: '100200300' },
+      tenant: { id: 't_demo', name: 'Илья · Персональный тренинг', type: 'solo_coach' },
+      role: 'owner',
+      sessionToken: 'demo-token',
+    };
+  },
+
+  async listClients(search?: string) {
+    await delay();
+    const q = (search ?? '').trim().toLowerCase();
+    return clients.filter((c) => !q || c.fullName.toLowerCase().includes(q));
+  },
+  async getClient(id) {
+    await delay(120);
+    const c = clients.find((x) => x.id === id);
+    if (!c) throw new Error('CLIENT_NOT_FOUND');
+    return c;
+  },
+  async createClient(input) {
+    await delay();
+    const c: Client = {
+      id: uid('cl'),
+      fullName: input.fullName,
+      sex: input.sex ?? null,
+      experienceLevel: input.experienceLevel ?? null,
+      primaryGoal: input.primaryGoal ?? null,
+      currentWeightKg: input.currentWeightKg ?? null,
+      environment: input.environment ?? null,
+      notes: input.notes ?? null,
+      status: 'active',
+      avgReadiness: null,
+      lastVisit: 'новый',
+      todayWorkouts: 0,
+    };
+    clients.unshift(c);
+    return c;
+  },
+  async updateClient(id, patch) {
+    await delay(120);
+    const c = clients.find((x) => x.id === id);
+    if (!c) throw new Error('CLIENT_NOT_FOUND');
+    Object.assign(c, patch);
+    return c;
+  },
+  async getConstraints(clientId) {
+    await delay(80);
+    return constraints[clientId] ?? [];
+  },
+  async getReadiness(clientId) {
+    await delay(120);
+    return buildReadiness(clientId);
+  },
+  async getRecentWorkouts(clientId) {
+    await delay(100);
+    return DEMO_RECENT[clientId] ?? [];
+  },
+
+  async searchExercises(q?: string, category?: string) {
+    await delay(120);
+    const query = (q ?? '').trim().toLowerCase();
+    return EXERCISES.filter((e) => {
+      const okCat = !category || category === 'Все' || e.category === category;
+      const okQ = !query || e.nameRu.toLowerCase().includes(query) || e.nameEn.toLowerCase().includes(query);
+      return okCat && okQ;
+    });
+  },
+  async getExerciseHistory(exerciseId, _clientId) {
+    await delay(120);
+    const base = BASE_WEIGHTS[exerciseId] ?? 20;
+    const last = [
+      { date: '20.06', weight: base, reps: 8 },
+      { date: '13.06', weight: Math.max(0, base - 2.5), reps: 8 },
+      { date: '06.06', weight: Math.max(0, base - 5), reps: 9 },
+    ];
+    return {
+      timesPerformed: 4,
+      bestE1rm: base > 0 ? Math.round(e1rm(base, 8)) : null,
+      lastPerformances: last.map((l) => ({ ...l, e1rm: Math.round(e1rm(l.weight, l.reps)) })),
+    };
+  },
+
+  async startWorkout(clientId) {
+    await delay(160);
+    // seed an empty in-progress workout (coach adds exercises or accepts AI)
+    const w: Workout = {
+      id: uid('wk'),
+      clientId,
+      title: 'Новая тренировка',
+      status: 'in_progress',
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      exercises: [
+        makeWorkoutExercise(exerciseById('ex_bench_press')!, 1),
+        makeWorkoutExercise(exerciseById('ex_lat_pulldown')!, 2),
+      ],
+    };
+    workouts[w.id] = w;
+    return w;
+  },
+  async getWorkout(id) {
+    await delay(80);
+    const w = workouts[id];
+    if (!w) throw new Error('WORKOUT_NOT_FOUND');
+    return w;
+  },
+  async addExerciseToWorkout(workoutId, exerciseId) {
+    await delay(120);
+    const w = workouts[workoutId];
+    if (!w) throw new Error('WORKOUT_NOT_FOUND');
+    const ex = exerciseById(exerciseId);
+    if (ex) w.exercises.push(makeWorkoutExercise(ex, w.exercises.length + 1));
+    return w;
+  },
+  async saveWorkout(workout) {
+    await delay(60);
+    workouts[workout.id] = workout;
+    return workout;
+  },
+  async completeWorkout(workoutId) {
+    await delay(200);
+    const w = workouts[workoutId];
+    if (w) {
+      w.status = 'completed';
+      w.completedAt = new Date().toISOString();
+    }
+    return { ok: true as const };
+  },
+
+  async getMeasurements(clientId) {
+    await delay(120);
+    return measurements[clientId] ?? [];
+  },
+  async addMeasurement(clientId, m) {
+    await delay(120);
+    const list = measurements[clientId] ?? (measurements[clientId] = []);
+    const rec: BodyMeasurement = { id: uid('m'), ...m };
+    list.unshift(rec);
+    // keep client weight in sync (used for calories)
+    if (m.weightKg) {
+      const c = clients.find((x) => x.id === clientId);
+      if (c) c.currentWeightKg = m.weightKg;
+    }
+    return list;
+  },
+  async getNutrition(clientId) {
+    await delay(120);
+    return DEMO_NUTRITION[clientId] ?? DEMO_NUTRITION.cl_anna!;
+  },
+  async getProgress(clientId) {
+    await delay(120);
+    return DEMO_PROGRESS[clientId] ?? DEMO_PROGRESS.cl_anna!;
+  },
+
+  async parseWorkoutText(_clientId, text) {
+    await delay(500); // simulate "thinking"
+    return parseText(text);
+  },
+  async generateWorkout(req) {
+    await delay(900); // simulate "thinking"
+    const readiness = buildReadiness(req.clientId);
+    return req.mode === 'week' ? generatePlan(req, readiness) : generate(req, readiness);
+  },
+
+  async getPlans() {
+    await delay(80);
+    return PLANS;
+  },
+  async getSubscription() {
+    await delay(80);
+    return {
+      planCode: 'pro',
+      status: 'active',
+      currentClients: clients.length,
+      maxClients: PLANS.find((p) => p.code === 'pro')!.maxClients,
+      currentPeriodEnd: '2026-07-28',
+    };
+  },
+  async createCheckout(planCode) {
+    await delay(300);
+    // mock: no real provider — return an in-app stub confirmation URL
+    return { checkoutUrl: `${location.origin}/clients?stub_payment=1&plan=${planCode}`, paymentId: uid('pay'), provider: 'manual' };
+  },
+  async getInvite() {
+    await delay(80);
+    const code = `inv_${Math.random().toString(36).slice(2, 10)}`;
+    return {
+      code,
+      deeplink: `https://t.me/FitTrenerAIbot?start=${code}`,
+      miniAppLink: `https://t.me/FitTrenerAIbot/app?startapp=${code}`,
+    };
+  },
+};
+
+/** Expose readiness raw map for the client-side view that needs the source numbers. */
+export { DEMO_READINESS };

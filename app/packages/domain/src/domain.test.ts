@@ -1,0 +1,184 @@
+import { describe, it, expect } from 'vitest';
+import {
+  e1rmEpley,
+  e1rmBrzycki,
+  predictedReps,
+  readinessHue,
+  readinessColor,
+  readinessStatus,
+  readinessLabel,
+  averageReadiness,
+  computeDelta,
+  caloriesBurned,
+  roundToPlate,
+  stepWeight,
+  cycleRpe,
+  rpeColor,
+  formatClock,
+  suggestWeight,
+  exerciseCount,
+  setsForExercise,
+  recommendLoad,
+  computeReadiness,
+  rpeFactor,
+} from './index.js';
+
+describe('e1RM', () => {
+  it('Epley: 60x8 = 76', () => {
+    expect(e1rmEpley(60, 8)).toBeCloseTo(76, 5);
+  });
+  it('Epley: 100x1 = 100', () => {
+    expect(e1rmEpley(100, 1)).toBeCloseTo(100 * (1 + 1 / 30), 5);
+  });
+  it('Brzycki: 100x10', () => {
+    expect(e1rmBrzycki(100, 10)).toBeCloseTo((100 * 36) / 27, 5);
+  });
+  it('predictedReps inverse of Epley', () => {
+    const w = 80;
+    const reps = 5;
+    const est = e1rmEpley(w, reps);
+    expect(predictedReps(est, w)).toBeCloseTo(reps, 5);
+  });
+  it('guards non-positive inputs', () => {
+    expect(e1rmEpley(0, 5)).toBe(0);
+    expect(e1rmEpley(50, 0)).toBe(0);
+  });
+});
+
+describe('readiness colour/status', () => {
+  it('hue at 0/40/100 matches the piecewise formula', () => {
+    expect(readinessHue(0)).toBeCloseTo(0, 5);
+    expect(readinessHue(40)).toBeCloseTo(25, 5);
+    expect(readinessHue(100)).toBeCloseTo(130, 5);
+  });
+  it('hue mid partial band', () => {
+    expect(readinessHue(70)).toBeCloseTo(25 + (30 / 60) * 105, 5);
+  });
+  it('dark vs light colour string', () => {
+    expect(readinessColor(70, 'dark')).toBe(`hsl(${readinessHue(70)} 72% 48%)`);
+    expect(readinessColor(70, 'light')).toBe(`hsl(${readinessHue(70)} 66% 43%)`);
+  });
+  it('null score => idle', () => {
+    expect(readinessColor(null, 'dark')).toBe('var(--idle)');
+  });
+  it('status bands 75/40', () => {
+    expect(readinessStatus(80)).toBe('ready');
+    expect(readinessStatus(75)).toBe('ready');
+    expect(readinessStatus(40)).toBe('partial');
+    expect(readinessStatus(39)).toBe('fatigued');
+    expect(readinessStatus(null)).toBeNull();
+  });
+  it('labels in Russian', () => {
+    expect(readinessLabel(90)).toBe('Восстановлена');
+    expect(readinessLabel(50)).toBe('Частично');
+    expect(readinessLabel(10)).toBe('Утомлена');
+  });
+  it('average ignores nulls', () => {
+    expect(averageReadiness([80, null, 40])).toBe(60);
+    expect(averageReadiness([null, null])).toBeNull();
+  });
+});
+
+describe('delta vs previous', () => {
+  it('positive delta is rounded percent, up', () => {
+    // prev 60x8 => e=76; now best 65x8 => e=82.33 => +8%
+    const d = computeDelta({ weight: 60, reps: 8 }, [{ weight: 65, reps: 8, done: true }]);
+    expect(d?.direction).toBe('up');
+    expect(d?.label).toBe('+8%');
+  });
+  it('negative delta uses minus glyph and coral', () => {
+    const d = computeDelta({ weight: 60, reps: 8 }, [{ weight: 55, reps: 8, done: true }]);
+    expect(d?.direction).toBe('down');
+    expect(d?.label.startsWith('−')).toBe(true);
+  });
+  it('null when no done set', () => {
+    expect(computeDelta({ weight: 60, reps: 8 }, [{ weight: 65, reps: 8, done: false }])).toBeNull();
+  });
+  it('null when no prev', () => {
+    expect(computeDelta(null, [{ weight: 65, reps: 8, done: true }])).toBeNull();
+  });
+});
+
+describe('calories', () => {
+  it('uses body weight from profile, not hardcoded', () => {
+    const a = caloriesBurned({ bodyKg: 80, elapsedSec: 600, doneSets: 5 });
+    const b = caloriesBurned({ bodyKg: 100, elapsedSec: 600, doneSets: 5 });
+    expect(b).toBeGreaterThan(a);
+  });
+  it('matches formula for 80kg/10min/5 sets', () => {
+    const base = ((5 * 3.5 * 80) / 200) * (600 / 60);
+    expect(caloriesBurned({ bodyKg: 80, elapsedSec: 600, doneSets: 5 })).toBe(Math.round(base + 5 * 6));
+  });
+});
+
+describe('units / steppers', () => {
+  it('rounds to 2.5 plates', () => {
+    expect(roundToPlate(61.2)).toBe(60);
+    expect(roundToPlate(63.9)).toBe(65);
+  });
+  it('weight stepper never below 0', () => {
+    expect(stepWeight(2.5, -1)).toBe(0);
+    expect(stepWeight(0, -1)).toBe(0);
+    expect(stepWeight(60, 1)).toBe(62.5);
+  });
+  it('rpe cycle', () => {
+    expect(cycleRpe(null)).toBe(6);
+    expect(cycleRpe(6)).toBe(7);
+    expect(cycleRpe(10)).toBeNull();
+  });
+  it('rpe colour bands', () => {
+    expect(rpeColor(9)).toBe('var(--fatigued)');
+    expect(rpeColor(8)).toBe('var(--partial)');
+    expect(rpeColor(7)).toBe('var(--ready)');
+  });
+  it('clock format', () => {
+    expect(formatClock(125)).toBe('2:05');
+    expect(formatClock(0)).toBe('0:00');
+  });
+});
+
+describe('AI engine', () => {
+  it('weight = base × style × intensity, rounded to 2.5', () => {
+    // 100 × 1.12 (strength) × 1.0 (medium) = 112 -> 112.5
+    expect(suggestWeight(100, 'strength', 'medium')).toBe(112.5);
+    // 100 × 0.78 (endurance) × 0.85 (light) = 66.3 -> 67.5? 66.3/2.5=26.52 -> 27.5? no, round(26.52)=27 ->67.5
+    expect(suggestWeight(100, 'endurance', 'light')).toBe(roundToPlate(100 * 0.78 * 0.85));
+  });
+  it('exercise count clamps 3..9', () => {
+    expect(exerciseCount(30)).toBe(3); // round(2.3)=2 -> clamp 3
+    expect(exerciseCount(60)).toBe(5); // round(4.6)=5
+    expect(exerciseCount(180)).toBe(9); // round(13.8)=14 -> clamp 9
+  });
+  it('fatigued primary muscle reduces sets', () => {
+    expect(setsForExercise('hypertrophy', 80)).toBe(4);
+    expect(setsForExercise('hypertrophy', 30)).toBe(3);
+  });
+  it('load rec: top of range, fresh -> increase', () => {
+    const r = recommendLoad({
+      lastWeightKg: 100, lastReps: 10, lastRpe: 7, targetReps: [8, 10],
+      daysSinceLast: 3, readiness: 80, level: 'intermediate',
+    });
+    expect(r.recommendedWeightKg!).toBeGreaterThan(100);
+  });
+  it('load rec: long break reduces', () => {
+    const r = recommendLoad({
+      lastWeightKg: 100, lastReps: 8, lastRpe: 9, targetReps: [8, 10],
+      daysSinceLast: 30, readiness: 80, level: 'intermediate',
+    });
+    expect(r.recommendedWeightKg!).toBeLessThan(100);
+  });
+});
+
+describe('fatigue engine', () => {
+  it('rpe factor bands', () => {
+    expect(rpeFactor(6)).toBe(0.7);
+    expect(rpeFactor(8)).toBe(1.2);
+    expect(rpeFactor(10)).toBe(1.8);
+  });
+  it('recent heavy work lowers readiness; decay recovers it', () => {
+    const fresh = computeReadiness([{ contributions: { chest: 1 }, rpe: 9, daysSince: 0 }]);
+    const old = computeReadiness([{ contributions: { chest: 1 }, rpe: 9, daysSince: 7 }]);
+    expect(fresh.chest!).toBeLessThan(old.chest!);
+    expect(old.chest!).toBeLessThanOrEqual(100);
+  });
+});

@@ -1,0 +1,80 @@
+# FitTrenerAI
+
+SaaS для персональных фитнес-тренеров (РФ/СНГ) — **Telegram Mini App + Web/PWA на одной кодовой базе**.
+Тренер ведёт клиентов, тренировки и восстановление в одном быстром приложении, с AI-подсказками.
+
+**Ключевой принцип:** AI **предлагает**, тренер **подтверждает**. AI всегда возвращает structured JSON и требует подтверждения тренера.
+
+Реализовано по дизайн-спеке (`../README.md`) и продуктовым документам (`../product_spec/`).
+
+## Стек
+
+- **Frontend** — React 18 + TypeScript + **Vite**, единый SPA для Telegram Mini App и Web/PWA.
+  Состояние: Zustand (UI/сессия) + TanStack Query (серверные данные). Роутинг: react-router.
+  Telegram: `@twa-dev/sdk` (initData, тема, haptics, Back/Main). Темы: точные токены из спеки, акцент — вольт-лайм `#c8f135`.
+- **Backend** — Node + **Fastify** + TypeScript (модульный монолит). REST по `05_API_SPEC`.
+- **БД** — PostgreSQL + **Prisma** (23 таблицы по `04_DATABASE_SCHEMA` + биллинг).
+- **AI** — Claude API (`@anthropic-ai/sdk`) со **structured output** и **детерминированным фолбэком** (ADR-006/ADR-004).
+- **Биллинг** — провайдер-агностик, адаптер **YooKassa** (ADR-002).
+
+## Структура (pnpm monorepo)
+
+```
+packages/
+  domain/   чистые алгоритмы + 30 юнит-тестов: e1RM, цвет/статус готовности,
+            дельта %, калории, движок усталости, расчёт нагрузки (ADR-004)
+  shared/   Zod-DTO + типы API + AI-схемы + сид-данные (мышцы, упражнения, планы)
+  db/       Prisma schema, миграции, seed
+apps/
+  web/      Vite React SPA (все экраны тренера и клиента)
+  api/      Fastify REST API (auth/clients/workouts/exercises/ai/billing)
+```
+
+## Быстрый старт
+
+### Вариант 1 — только фронтенд (мок-данные, без БД)
+Демо работает целиком в браузере на сид-данных — ничего поднимать не нужно.
+```bash
+pnpm install
+pnpm dev:web         # http://localhost:5173  (VITE_API_MODE=mock по умолчанию)
+```
+
+### Вариант 2 — полный стек (Postgres + Fastify + Vite)
+```bash
+pnpm install
+cp .env.example .env
+docker compose up -d db          # Postgres на :5544 (см. docker-compose.yml)
+pnpm db:generate
+pnpm --filter @fit/db exec prisma db push   # или: pnpm db:migrate
+pnpm db:seed                     # мышцы, упражнения, планы, демо-тенант
+pnpm dev:api                     # http://localhost:8787
+# в отдельном терминале — фронт в live-режиме:
+VITE_API_MODE=live pnpm dev:web
+```
+
+### Тесты и проверки
+```bash
+pnpm test            # юнит-тесты доменных алгоритмов (vitest)
+pnpm typecheck       # tsc по всем пакетам
+pnpm --filter @fit/web build   # production-сборка SPA
+```
+
+## Переменные окружения (`.env.example`)
+- `DATABASE_URL` — Postgres.
+- `TELEGRAM_BOT_TOKEN` — для валидации `initData` подписи и уведомлений. Пусто в dev → демо-тренер.
+- `ANTHROPIC_API_KEY` — Claude. Пусто → детерминированный движок (тот же контракт structured JSON).
+- `VITE_API_MODE` — `mock` (по умолчанию) | `live`.
+
+## Ключевые алгоритмы (1:1 со спекой, `packages/domain`)
+- **e1RM (Epley):** `weight × (1 + reps/30)` (+ Brzycki, predicted reps).
+- **Цвет готовности:** `hue = score≤40 ? score/40×25 : 25 + (score−40)/60×105`; `hsl(hue 72% 48%)` (dark) / `hsl(hue 66% 43%)` (light); `null → idle`. Статусы: ≥75 «Восстановлена», ≥40 «Частично», иначе «Утомлена».
+- **Дельта %:** по e1RM лучшего сделанного подхода против прошлой тренировки.
+- **Калории:** `(5·3.5·bodyKg/200)·(sec/60) + doneSets·6`, **вес тела — из профиля**.
+- **AI-вес:** `base × styleMult × intensityMult`, округление до 2.5; число упражнений `clamp(round(min/13),3..9)`; утомлённые (<45) → меньше подходов + пометка.
+- **Движок восстановления:** экспоненциальный спад усталости по RPE-факторам (06_AI_SYSTEM_SPEC), пересчёт при завершении тренировки.
+
+## Заметки
+- **Карта мышц** — data-driven SVG (контуры по мотивам `melihcolpan/MuscleMap`, MIT), male/female × спереди/сзади, подсветка по readiness той же шкалой, что «Сетка зон». Пол — из поля клиента `gender`.
+- **Медиа упражнений** — в dev тянутся с зеркала `hasaneyldrm/exercises-dataset` (jsDelivr) с graceful-fallback; лицензия non-commercial → в проде хостить своё через `ExerciseTechniqueMedia`.
+- **Питание** — демо-дневник (вне MVP-скоупа заказчика, помечено в UI).
+- Роль (`owner/coach/client/admin`) — из авторизации, не из тумблера. Кнопка «Превью» в шапке — для просмотра клиентского вида владельцем.

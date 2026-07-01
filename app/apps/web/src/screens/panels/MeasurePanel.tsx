@@ -1,0 +1,127 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../../api/index.js';
+import type { BodyMeasurement } from '@fit/shared';
+import { useApp } from '../../store/app.js';
+import { useOverlay } from '../../store/ui.js';
+import { Panel, Card, Button, Stepper, SectionTitle } from '../../components/ui.js';
+
+interface Field {
+  key: 'weightKg' | 'chestCm' | 'waistCm' | 'armCm' | 'thighCm';
+  label: string;
+  icon: string;
+  unit: string;
+  step: number;
+}
+
+const FIELDS: Field[] = [
+  { key: 'weightKg', label: 'Вес', icon: '⚖', unit: 'кг', step: 1 },
+  { key: 'chestCm', label: 'Грудь', icon: '🫁', unit: 'см', step: 1 },
+  { key: 'waistCm', label: 'Талия', icon: '📏', unit: 'см', step: 1 },
+  { key: 'armCm', label: 'Рука', icon: '💪', unit: 'см', step: 1 },
+  { key: 'thighCm', label: 'Бедро', icon: '🦵', unit: 'см', step: 1 },
+];
+
+type Form = Record<Field['key'], number>;
+
+export function MeasurePanel() {
+  const { ctx, close } = useOverlay();
+  const clientId = ctx.clientId as string;
+  const toast = useApp((s) => s.toast);
+  const qc = useQueryClient();
+
+  const [form, setForm] = useState<Form>({ weightKg: 80, chestCm: 100, waistCm: 80, armCm: 38, thighCm: 58 });
+
+  const { data: history = [] } = useQuery({
+    queryKey: ['measurements', clientId],
+    queryFn: () => api.getMeasurements(clientId),
+  });
+
+  function step(key: Field['key'], dir: 1 | -1, amount: number) {
+    setForm((f) => ({ ...f, [key]: Math.max(0, Math.round((f[key] + dir * amount) * 10) / 10) }));
+  }
+
+  async function save() {
+    await api.addMeasurement(clientId, {
+      measuredAt: new Date().toISOString().slice(0, 10),
+      weightKg: form.weightKg,
+      chestCm: form.chestCm,
+      waistCm: form.waistCm,
+      armCm: form.armCm,
+      thighCm: form.thighCm,
+    });
+    await qc.invalidateQueries({ queryKey: ['measurements', clientId] });
+    toast('Замер сохранён ✓');
+  }
+
+  return (
+    <Panel open onClose={close} title="Замеры тела" subtitle="новый замер + история">
+      <Card>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {FIELDS.map((f) => (
+            <div key={f.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>
+                <span style={{ marginRight: 6 }}>{f.icon}</span>
+                {f.label}
+              </span>
+              <Stepper
+                value={form[f.key]}
+                onStep={(dir) => step(f.key, dir, f.step)}
+                format={(v) => `${v} ${f.unit}`}
+                width={68}
+              />
+            </div>
+          ))}
+        </div>
+        <Button full style={{ marginTop: 14 }} onClick={save}>
+          Сохранить замер
+        </Button>
+      </Card>
+
+      <SectionTitle>История</SectionTitle>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {history.map((m, i) => (
+          <MeasureRow key={m.id} m={m} prev={history[i + 1]} />
+        ))}
+        {history.length === 0 && (
+          <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Замеров пока нет.</div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+function MeasureRow({ m, prev }: { m: BodyMeasurement; prev: BodyMeasurement | undefined }) {
+  const w = m.weightKg;
+  const pw = prev?.weightKg ?? null;
+  const delta = w != null && pw != null ? Math.round((w - pw) * 10) / 10 : null;
+  // weight-loss feel: lower weight = green (−), higher = red (+)
+  const down = delta != null && delta < 0;
+  const deltaColor = delta == null ? 'var(--text-mute)' : down ? 'var(--ready)' : delta > 0 ? 'var(--fatigued)' : 'var(--text-mute)';
+  const deltaText = delta == null ? '—' : delta === 0 ? '0' : `${delta > 0 ? '+' : '−'}${Math.abs(delta)}`;
+
+  return (
+    <Card style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontSize: 13, fontWeight: 700 }}>{m.measuredAt}</div>
+        <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+          {[
+            m.chestCm != null ? `грудь ${m.chestCm}` : null,
+            m.waistCm != null ? `талия ${m.waistCm}` : null,
+            m.armCm != null ? `рука ${m.armCm}` : null,
+            m.thighCm != null ? `бедро ${m.thighCm}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ') || '—'}
+        </div>
+      </div>
+      <div style={{ textAlign: 'right' }}>
+        <div className="mono display" style={{ fontSize: 17, fontWeight: 800 }}>
+          {w != null ? `${w}` : '—'}
+          <span style={{ fontSize: 11, color: 'var(--text-mute)', fontWeight: 600 }}> кг</span>
+        </div>
+        <div className="mono" style={{ fontSize: 12, fontWeight: 700, color: deltaColor }}>{deltaText} кг</div>
+      </div>
+    </Card>
+  );
+}
