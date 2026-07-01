@@ -27,3 +27,4 @@ Thumbs.db
 
 # Prisma local db
 app/packages/db/prisma/migrations/dev.db*
+*.tsbuildinfo

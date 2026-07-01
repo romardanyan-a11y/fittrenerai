@@ -59,15 +59,23 @@ async function main() {
       await prisma.exerciseAlias.create({ data: { exerciseId: created.id, alias, language: 'ru' } });
     }
 
-    // technique media (dataset reference; production migrates to own storage)
-    if (ex.mediaId) {
+    // technique media. The public dataset mirror (hasaneyldrm/exercises-dataset) is
+    // NON-COMMERCIAL — it may only be used in dev. For production, set
+    // EXERCISE_MEDIA_BASE_URL to your own licensed storage (S3/R2); otherwise media is skipped.
+    const mediaBase = process.env.EXERCISE_MEDIA_BASE_URL
+      ?? (process.env.NODE_ENV !== 'production'
+        ? 'https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@main/videos'
+        : null);
+    if (ex.mediaId && mediaBase) {
       await prisma.exerciseTechniqueMedia.create({
         data: {
           exerciseId: created.id, source: 'dataset', status: 'published', isPrimary: true,
-          externalUrl: `https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@main/videos/${ex.mediaId}.gif`,
+          externalUrl: `${mediaBase}/${ex.mediaId}.gif`,
           storageProvider: 'telegram_only', mimeType: 'image/gif',
         },
       });
+    } else if (ex.mediaId) {
+      console.log(`  media skipped for ${ex.slug} (set EXERCISE_MEDIA_BASE_URL for production media)`);
     }
   }
 

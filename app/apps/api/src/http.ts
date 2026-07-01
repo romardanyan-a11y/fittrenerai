@@ -11,6 +11,6 @@ export interface Ctx {
   role: string;
 }
 
-export function ctx(req: { headers: Record<string, unknown> }): Ctx | null {
+export function ctx(req: { headers: Record<string, unknown> }): Promise<Ctx | null> {
   return resolveToken(req.headers['authorization'] as string | undefined);
 }

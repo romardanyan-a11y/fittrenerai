@@ -1,0 +1,33 @@
+# FitTrenerAI API — production image
+# build:  docker build -f Dockerfile.api -t fittrenerai-api .
+# run:    docker run -p 8787:8787 --env-file .env fittrenerai-api
+FROM node:22-alpine AS base
+# Prisma engines need openssl on musl
+RUN apk add --no-cache openssl && corepack enable
+WORKDIR /repo
+
+# ---- install workspace deps (cached until lockfile changes) ----
+FROM base AS deps
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
+# pnpm needs EVERY workspace manifest to validate a frozen lockfile (web included)
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY packages/db/package.json packages/db/
+COPY packages/domain/package.json packages/domain/
+COPY packages/shared/package.json packages/shared/
+RUN pnpm install --frozen-lockfile --filter @fit/api... --filter @fit/db...
+
+# ---- app ----
+FROM deps AS app
+COPY packages ./packages
+COPY apps/api ./apps/api
+# prisma client must be generated inside the image (binary targets)
+RUN pnpm --filter @fit/db exec prisma generate
+
+ENV NODE_ENV=production
+EXPOSE 8787
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8787/health || exit 1
+
+# migrations run at container start, then the server boots
+CMD ["sh", "-c", "pnpm --filter @fit/db exec prisma migrate deploy && pnpm --filter @fit/api start"]

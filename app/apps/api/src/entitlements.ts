@@ -5,11 +5,29 @@ import { prisma } from '@fit/db';
  * Enforce hard limits on the API; overages are blocked (no metering).
  */
 
-export async function planForTenant(tenantId: string) {
+/**
+ * The single source of truth for "what subscription is in force".
+ * Lazily expires subscriptions whose period has ended (no cron needed):
+ * cancelAtPeriodEnd → 'canceled', otherwise → 'past_due'; entitlements drop to 'start'.
+ */
+export async function activeSubscription(tenantId: string) {
   const sub = await prisma.subscription.findFirst({ where: { tenantId, status: 'active' } });
+  if (!sub) return null;
+  if (sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() < Date.now()) {
+    await prisma.subscription.update({
+      where: { id: sub.id },
+      data: { status: sub.cancelAtPeriodEnd ? 'canceled' : 'past_due' },
+    });
+    return null;
+  }
+  return sub;
+}
+
+export async function planForTenant(tenantId: string) {
+  const sub = await activeSubscription(tenantId);
   const code = sub?.planCode ?? 'start';
   const plan = await prisma.plan.findUnique({ where: { code }, include: { entitlements: true } });
-  return { code, plan };
+  return { code, plan, sub };
 }
 
 export async function entitlement(tenantId: string, key: string, fallback: number): Promise<number> {

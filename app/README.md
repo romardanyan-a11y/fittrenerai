@@ -45,12 +45,23 @@ pnpm install
 cp .env.example .env
 docker compose up -d db          # Postgres на :5544 (см. docker-compose.yml)
 pnpm db:generate
-pnpm --filter @fit/db exec prisma db push   # или: pnpm db:migrate
+pnpm --filter @fit/db migrate    # применяет prisma/migrations (dev)
 pnpm db:seed                     # мышцы, упражнения, планы, демо-тенант
 pnpm dev:api                     # http://localhost:8787
 # в отдельном терминале — фронт в live-режиме:
 VITE_API_MODE=live pnpm dev:web
 ```
+
+### Production (Docker)
+```bash
+# API: миграции применяются на старте контейнера (prisma migrate deploy)
+docker build -f Dockerfile.api -t fittrenerai-api .
+docker run -p 8787:8787 --env-file .env fittrenerai-api
+
+# Web: статика — задеплойте dist на любой статик-хостинг/nginx
+pnpm --filter @fit/web build     # apps/web/dist
+```
+В production API **не стартует** без `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `INVITE_SECRET`, `APP_URL`, `ALLOWED_ORIGINS` (fail-fast). CORS ограничен `ALLOWED_ORIGINS`, включён rate limit (глобально 300/мин, AI-роуты 20/мин, auth 20/мин), тела запросов ≤64 КБ и валидируются Zod-схемами. Сессии хранятся в Postgres (переживают рестарты и работают с несколькими инстансами). Webhook YooKassa перепроверяется обратным запросом к API YooKassa перед активацией подписки; истёкшие подписки лениво понижаются до `start`.
 
 ### Тесты и проверки
 ```bash

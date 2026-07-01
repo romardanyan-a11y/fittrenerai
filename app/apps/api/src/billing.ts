@@ -33,6 +33,12 @@ export interface BillingProvider {
   readonly name: string;
   createCheckout(input: CheckoutInput): Promise<CheckoutResult>;
   parseWebhook(body: unknown): BillingEvent;
+  /**
+   * Re-verify a webhook event against the provider's API. The webhook body is
+   * attacker-controllable; the provider API is the source of truth.
+   * Returns the authoritative event, or null if the payment is unknown / not in that state.
+   */
+  verifyEvent(event: BillingEvent): Promise<BillingEvent | null>;
 }
 
 /* ------------------------------ YooKassa ------------------------------ */
@@ -76,6 +82,28 @@ class YooKassaProvider implements BillingProvider {
       amountMinor: obj.amount?.value ? Math.round(Number(obj.amount.value) * 100) : undefined,
     };
   }
+
+  /** GET the payment from YooKassa and rebuild the event from THEIR data, not the webhook body. */
+  async verifyEvent(event: BillingEvent): Promise<BillingEvent | null> {
+    if (!event.providerPaymentId) return null;
+    const auth = Buffer.from(`${this.shopId}:${this.secretKey}`).toString('base64');
+    const res = await fetch(`https://api.yookassa.ru/v3/payments/${encodeURIComponent(event.providerPaymentId)}`, {
+      headers: { Authorization: `Basic ${auth}` },
+    });
+    if (!res.ok) return null; // unknown payment id → fake webhook
+    const p = (await res.json()) as {
+      id: string; status?: string; amount?: { value?: string }; metadata?: Record<string, string>;
+    };
+    const type = p.status === 'succeeded' ? 'payment.succeeded'
+      : p.status === 'canceled' ? 'payment.canceled' : 'unknown';
+    return {
+      type,
+      providerPaymentId: p.id,
+      tenantId: p.metadata?.tenantId,
+      planCode: p.metadata?.planCode,
+      amountMinor: p.amount?.value ? Math.round(Number(p.amount.value) * 100) : undefined,
+    };
+  }
 }
 
 /* ------------------------------ Manual / stub ------------------------------ */
@@ -90,6 +118,10 @@ class ManualProvider implements BillingProvider {
   parseWebhook(body: unknown): BillingEvent {
     const b = body as { providerPaymentId?: string; tenantId?: string; planCode?: string };
     return { type: 'payment.succeeded', providerPaymentId: b.providerPaymentId ?? `manual_${Date.now()}`, tenantId: b.tenantId, planCode: b.planCode };
+  }
+  // Dev-only provider: nothing external to verify against.
+  async verifyEvent(event: BillingEvent): Promise<BillingEvent | null> {
+    return event;
   }
 }
 
@@ -136,10 +168,9 @@ export function registerBilling(app: FastifyInstance) {
   });
 
   app.get('/billing/subscription', async (req) => {
-    const c = ctx(req);
+    const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
-    const { code, plan } = await planForTenant(c.tenantId);
-    const sub = await prisma.subscription.findFirst({ where: { tenantId: c.tenantId, status: 'active' } });
+    const { code, plan, sub } = await planForTenant(c.tenantId); // expiry-aware (lazy downgrade)
     const count = await prisma.client.count({ where: { tenantId: c.tenantId, status: 'active' } });
     return ok({
       planCode: code,
@@ -151,7 +182,7 @@ export function registerBilling(app: FastifyInstance) {
   });
 
   app.post('/billing/create-checkout', async (req) => {
-    const c = ctx(req);
+    const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
     const { planCode } = (req.body ?? {}) as { planCode?: string };
     const plan = await prisma.plan.findUnique({ where: { code: planCode ?? '' } });
@@ -182,7 +213,7 @@ export function registerBilling(app: FastifyInstance) {
   });
 
   app.post('/billing/cancel', async (req) => {
-    const c = ctx(req);
+    const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
     await prisma.subscription.updateMany({
       where: { tenantId: c.tenantId, status: 'active' },
@@ -191,41 +222,62 @@ export function registerBilling(app: FastifyInstance) {
     return ok({ ok: true });
   });
 
-  // YooKassa webhook — idempotent (03_BILLING_STRATEGY)
+  // YooKassa webhook — verified against the provider API + idempotent (03_BILLING_STRATEGY)
   app.post('/billing/webhooks/yookassa', async (req) => {
-    const event = provider.parseWebhook(req.body);
-    app.log.info({ event }, 'billing webhook');
-    if (!event.providerPaymentId) return ok({ received: true });
+    // A webhook endpoint backed by the dev stub provider must never work in production.
+    if (!billingLive && process.env.NODE_ENV === 'production') return fail('NOT_CONFIGURED', 'billing provider not configured');
 
-    const payment = await prisma.payment.findFirst({
-      where: { providerPaymentId: event.providerPaymentId },
-    });
-    // idempotency: already terminal → no-op
-    if (payment && payment.status === 'succeeded') return ok({ received: true, duplicate: true });
+    const claimed = provider.parseWebhook(req.body);
+    if (!claimed.providerPaymentId) return ok({ received: true });
+
+    // Source of truth is YooKassa's API, not the (attacker-controllable) webhook body.
+    const event = await provider.verifyEvent(claimed);
+    if (!event) {
+      app.log.warn({ claimed }, 'billing webhook failed verification — ignored');
+      return ok({ received: true });
+    }
+    app.log.info({ event }, 'billing webhook verified');
 
     if (event.type === 'payment.succeeded') {
-      if (payment) {
-        await prisma.payment.update({ where: { id: payment.id }, data: { status: 'succeeded', paidAt: new Date() } });
-      }
+      // idempotency guard: transition pending→succeeded exactly once, even under concurrent webhooks
+      const updated = await prisma.payment.updateMany({
+        where: { providerPaymentId: event.providerPaymentId, status: { not: 'succeeded' } },
+        data: { status: 'succeeded', paidAt: new Date() },
+      });
+      if (updated.count === 0) return ok({ received: true, duplicate: true });
+
+      const payment = await prisma.payment.findFirst({ where: { providerPaymentId: event.providerPaymentId } });
       const tenantId = event.tenantId ?? payment?.tenantId;
       const planCode = event.planCode;
-      if (tenantId && planCode) await activateSubscription(tenantId, planCode);
-    } else if (event.type === 'payment.canceled' && payment) {
-      await prisma.payment.update({ where: { id: payment.id }, data: { status: 'failed' } });
+      if (tenantId && planCode) {
+        await activateSubscription(tenantId, planCode);
+        app.log.info({ tenantId, planCode, paymentId: event.providerPaymentId }, 'subscription activated');
+      } else {
+        app.log.error({ event }, 'payment succeeded but tenant/plan unknown — manual review needed');
+      }
+    } else if (event.type === 'payment.canceled') {
+      await prisma.payment.updateMany({
+        where: { providerPaymentId: event.providerPaymentId, status: 'pending' },
+        data: { status: 'failed' },
+      });
     }
     return ok({ received: true });
   });
 
-  // Manual confirm (used by the ManualProvider stub flow / admin override)
+  // Manual confirm — dev/stub flow ONLY (provider without credentials). Disabled when YooKassa is live.
   app.post('/billing/confirm-stub', async (req) => {
-    const c = ctx(req);
+    if (billingLive || process.env.NODE_ENV === 'production') return fail('NOT_AVAILABLE', 'stub confirmation is dev-only');
+    const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
     const { paymentId, planCode } = (req.body ?? {}) as { paymentId?: string; planCode?: string };
-    const event = provider.parseWebhook({ providerPaymentId: paymentId, tenantId: c.tenantId, planCode });
-    const payment = await prisma.payment.findFirst({ where: { providerPaymentId: event.providerPaymentId } });
-    if (payment?.status === 'succeeded') return ok({ ok: true, duplicate: true });
-    if (payment) await prisma.payment.update({ where: { id: payment.id }, data: { status: 'succeeded', paidAt: new Date() } });
-    if (planCode) await activateSubscription(c.tenantId, planCode);
+    const plan = planCode ? await prisma.plan.findUnique({ where: { code: planCode } }) : null;
+    if (!plan) return fail('PLAN_NOT_FOUND', 'unknown plan');
+    // only confirm a pending payment that belongs to THIS tenant
+    const payment = await prisma.payment.findFirst({ where: { providerPaymentId: paymentId ?? '', tenantId: c.tenantId } });
+    if (!payment) return fail('PAYMENT_NOT_FOUND', 'unknown payment');
+    if (payment.status === 'succeeded') return ok({ ok: true, duplicate: true });
+    await prisma.payment.update({ where: { id: payment.id }, data: { status: 'succeeded', paidAt: new Date() } });
+    await activateSubscription(c.tenantId, plan.code);
     return ok({ ok: true });
   });
 }

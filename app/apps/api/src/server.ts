@@ -1,17 +1,19 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
+import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
   readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness,
 } from '@fit/domain';
 import { BASE_WEIGHTS, EXERCISE_ALIASES } from '@fit/shared/data';
-import type { GenerateWorkoutRequest, MuscleReadiness, MuscleSlug } from '@fit/shared';
+import { GenerateWorkoutRequestSchema, type MuscleReadiness, type MuscleSlug } from '@fit/shared';
 import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.js';
 import {
   parseTextAI, generateAI, generateDeterministic, aiLive,
 } from './ai.js';
 import { ok, fail, ctx } from './http.js';
-import { checkAndCountUsage } from './entitlements.js';
+import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram } from './telegram-bot.js';
 
@@ -19,12 +21,36 @@ const PORT = Number(process.env.PORT ?? 8787);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
 const DEV = process.env.NODE_ENV !== 'production';
 
-const app = Fastify({ logger: true });
-await app.register(cors, { origin: true });
+/* ---- fail fast on missing production config (better than dying on first request) ---- */
+if (!DEV) {
+  const required = ['DATABASE_URL', 'TELEGRAM_BOT_TOKEN', 'INVITE_SECRET', 'APP_URL', 'ALLOWED_ORIGINS'];
+  const missing = required.filter((k) => !process.env[k]);
+  if (missing.length) throw new Error(`Missing required env vars in production: ${missing.join(', ')}`);
+}
+
+const app = Fastify({
+  logger: DEV ? true : { level: 'info', redact: ['req.headers.authorization'] },
+  bodyLimit: 64 * 1024, // 64 KB — largest legit payload is a parsed workout text
+});
+// prod: explicit origin whitelist; dev: allow all (Vite on random ports)
+const origins = (process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+await app.register(cors, { origin: origins.length > 0 ? origins : DEV });
+await app.register(rateLimit, { max: 300, timeWindow: '1 minute' }); // global per-IP ceiling
+
+/* ---- Zod body validation helper: returns null and a uniform 400 shape on bad input ---- */
+function parseBody<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | null {
+  const r = schema.safeParse(body ?? {});
+  return r.success ? r.data : null;
+}
+const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
 
 /* =============================== AUTH =============================== */
-app.post('/auth/telegram', async (req) => {
-  const { initData } = (req.body ?? {}) as { initData?: string };
+const AUTH_RATE = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
+
+app.post('/auth/telegram', AUTH_RATE, async (req) => {
+  const body = parseBody(z.object({ initData: z.string().max(8192).optional() }), req.body);
+  if (!body) return BAD();
+  const { initData } = body;
   let tgId: string | null = null;
   let displayName = 'Тренер';
 
@@ -53,7 +79,7 @@ app.post('/auth/telegram', async (req) => {
     });
     await prisma.coachProfile.create({ data: { tenantId: tenant.id, userId: user.id } });
   }
-  const token = issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
+  const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
     user: { id: user.id, displayName: user.displayName ?? displayName, telegramUserId: tgId },
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
@@ -63,12 +89,17 @@ app.post('/auth/telegram', async (req) => {
 });
 
 /* ---- email/password (Web/PWA fallback, 05_API_SPEC) ---- */
-app.post('/auth/register', async (req) => {
-  const { email, password, displayName } = (req.body ?? {}) as { email?: string; password?: string; displayName?: string };
-  if (!email || !password || password.length < 6) return fail('BAD_REQUEST', 'email + пароль (мин. 6 символов)');
+app.post('/auth/register', AUTH_RATE, async (req) => {
+  const body = parseBody(z.object({
+    email: z.string().email().max(254),
+    password: z.string().min(6).max(128),
+    displayName: z.string().max(100).optional(),
+  }), req.body);
+  if (!body) return fail('BAD_REQUEST', 'email + пароль (мин. 6 символов)');
+  const { email, password, displayName } = body;
   const r = await registerEmail(email, password, displayName);
   if (!r.ok) return fail(r.error, 'Email уже занят');
-  const token = issueToken({ userId: r.user.id, tenantId: r.tenant.id, role: r.role });
+  const token = await issueToken({ userId: r.user.id, tenantId: r.tenant.id, role: r.role });
   return ok({
     user: { id: r.user.id, displayName: r.user.displayName ?? email, telegramUserId: null },
     tenant: { id: r.tenant.id, name: r.tenant.name, type: r.tenant.type },
@@ -76,12 +107,13 @@ app.post('/auth/register', async (req) => {
   });
 });
 
-app.post('/auth/login', async (req) => {
-  const { email, password } = (req.body ?? {}) as { email?: string; password?: string };
-  if (!email || !password) return fail('BAD_REQUEST', 'email + пароль');
+app.post('/auth/login', AUTH_RATE, async (req) => {
+  const body = parseBody(z.object({ email: z.string().email().max(254), password: z.string().min(1).max(128) }), req.body);
+  if (!body) return fail('BAD_REQUEST', 'email + пароль');
+  const { email, password } = body;
   const r = await loginEmail(email, password);
   if (!r.ok) return fail(r.error, 'Неверные учётные данные');
-  const token = issueToken({ userId: r.user.id, tenantId: r.tenant.id, role: r.role });
+  const token = await issueToken({ userId: r.user.id, tenantId: r.tenant.id, role: r.role });
   return ok({
     user: { id: r.user.id, displayName: r.user.displayName ?? email, telegramUserId: r.user.telegramUserId },
     tenant: { id: r.tenant.id, name: r.tenant.name, type: r.tenant.type },
@@ -113,75 +145,88 @@ async function clientDto(tenantId: string, c: { id: string; fullName: string; se
 
 /* =============================== CLIENTS =============================== */
 app.get('/clients', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-  const { search } = req.query as { search?: string };
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const q = parseBody(z.object({ search: z.string().max(120).optional() }), req.query);
+  if (!q) return BAD();
   const clients = await prisma.client.findMany({
-    where: { tenantId: c.tenantId, status: 'active', ...(search ? { fullName: { contains: search, mode: 'insensitive' } } : {}) },
+    where: { tenantId: c.tenantId, status: 'active', ...(q.search ? { fullName: { contains: q.search, mode: 'insensitive' } } : {}) },
     orderBy: { createdAt: 'desc' },
   });
   return ok(await Promise.all(clients.map((x) => clientDto(c.tenantId, x))));
 });
 
 app.get('/clients/:id', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
   const cl = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
   if (!cl) return fail('CLIENT_NOT_FOUND', 'not found');
   return ok(await clientDto(c.tenantId, cl));
 });
 
+const ClientBodySchema = z.object({
+  fullName: z.string().min(1).max(120),
+  sex: z.enum(['male', 'female']).nullish(),
+  experienceLevel: z.enum(['beginner', 'intermediate', 'advanced']).nullish(),
+  primaryGoal: z.string().max(200).nullish(),
+  currentWeightKg: z.number().min(20).max(400).nullish(),
+  environment: z.enum(['home', 'studio', 'gym']).nullish(),
+  notes: z.string().max(2000).nullish(),
+});
+
 app.post('/clients', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-  // entitlement check: max_clients (ADR-007)
-  const sub = await prisma.subscription.findFirst({ where: { tenantId: c.tenantId, status: 'active' } });
-  const plan = await prisma.plan.findUnique({ where: { code: sub?.planCode ?? 'start' }, include: { entitlements: true } });
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const body = parseBody(ClientBodySchema, req.body);
+  if (!body) return BAD();
+  // entitlement check: max_clients (ADR-007), expiry-aware
+  const { plan } = await planForTenant(c.tenantId);
   const maxClients = Number(plan?.entitlements.find((e) => e.key === 'max_clients')?.value ?? 2);
   const count = await prisma.client.count({ where: { tenantId: c.tenantId, status: 'active' } });
-  if (count >= maxClients) return fail('LIMIT_REACHED', `Достигнут лимit тарифа (${maxClients}). Обновите план.`);
+  if (count >= maxClients) return fail('LIMIT_REACHED', `Достигнут лимит тарифа (${maxClients}). Обновите план.`);
 
   const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
-  const body = req.body as Record<string, unknown>;
+  if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
   const created = await prisma.client.create({
     data: {
-      tenantId: c.tenantId, coachId: coach!.id, fullName: String(body.fullName ?? 'Без имени'),
-      sex: (body.sex as string) ?? null, experienceLevel: (body.experienceLevel as string) ?? null,
-      primaryGoal: (body.primaryGoal as string) ?? null,
-      currentWeightKg: body.currentWeightKg != null ? Number(body.currentWeightKg) : null,
-      environment: (body.environment as string) ?? null, notes: (body.notes as string) ?? null,
+      tenantId: c.tenantId, coachId: coach.id, fullName: body.fullName,
+      sex: body.sex ?? null, experienceLevel: body.experienceLevel ?? null,
+      primaryGoal: body.primaryGoal ?? null,
+      currentWeightKg: body.currentWeightKg ?? null,
+      environment: body.environment ?? null, notes: body.notes ?? null,
     },
   });
   return ok(await clientDto(c.tenantId, created));
 });
 
 app.patch('/clients/:id', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
-  const body = req.body as Record<string, unknown>;
+  const body = parseBody(ClientBodySchema.partial(), req.body);
+  if (!body) return BAD();
   const data: Record<string, unknown> = {};
-  for (const k of ['fullName', 'sex', 'experienceLevel', 'primaryGoal', 'environment', 'notes'] as const) {
+  for (const k of ['fullName', 'sex', 'experienceLevel', 'primaryGoal', 'environment', 'notes', 'currentWeightKg'] as const) {
     if (body[k] !== undefined) data[k] = body[k];
   }
-  if (body.currentWeightKg !== undefined) data.currentWeightKg = Number(body.currentWeightKg);
   await prisma.client.updateMany({ where: { id, tenantId: c.tenantId }, data });
   const cl = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
-  return ok(await clientDto(c.tenantId, cl!));
+  if (!cl) return fail('CLIENT_NOT_FOUND', 'not found');
+  return ok(await clientDto(c.tenantId, cl));
 });
 
 app.get('/clients/:id/constraints', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
   const list = await prisma.clientConstraint.findMany({ where: { tenantId: c.tenantId, clientId: id, active: true } });
   return ok(list.map((x) => ({ id: x.id, type: x.type, bodyPart: x.bodyPart, description: x.description, severity: x.severity, active: x.active })));
 });
 
 app.get('/clients/:id/readiness', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
   return ok(await readinessDto(c.tenantId, id));
 });
 
 app.get('/clients/:id/measurements', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
   const list = await prisma.bodyMeasurement.findMany({ where: { tenantId: c.tenantId, clientId: id }, orderBy: { measuredAt: 'desc' } });
   return ok(list.map((m) => ({
@@ -192,18 +237,29 @@ app.get('/clients/:id/measurements', async (req) => {
 });
 
 app.post('/clients/:id/measurements', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
-  const b = req.body as Record<string, unknown>;
+  // tenant check BEFORE writing (updateMany-style scoping does not apply to create)
+  const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+  if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+  const b = parseBody(z.object({
+    measuredAt: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).optional(),
+    weightKg: z.number().min(20).max(400).nullish(),
+    chestCm: z.number().min(30).max(250).nullish(),
+    waistCm: z.number().min(30).max(250).nullish(),
+    armCm: z.number().min(10).max(100).nullish(),
+    thighCm: z.number().min(20).max(150).nullish(),
+  }), req.body);
+  if (!b) return BAD();
   await prisma.bodyMeasurement.create({
     data: {
-      tenantId: c.tenantId, clientId: id, measuredAt: new Date(String(b.measuredAt ?? new Date().toISOString())),
-      weightKg: b.weightKg != null ? Number(b.weightKg) : null, chestCm: b.chestCm != null ? Number(b.chestCm) : null,
-      waistCm: b.waistCm != null ? Number(b.waistCm) : null, armCm: b.armCm != null ? Number(b.armCm) : null,
-      thighCm: b.thighCm != null ? Number(b.thighCm) : null,
+      tenantId: c.tenantId, clientId: id, measuredAt: b.measuredAt ? new Date(b.measuredAt) : new Date(),
+      weightKg: b.weightKg ?? null, chestCm: b.chestCm ?? null,
+      waistCm: b.waistCm ?? null, armCm: b.armCm ?? null,
+      thighCm: b.thighCm ?? null,
     },
   });
-  if (b.weightKg != null) await prisma.client.update({ where: { id }, data: { currentWeightKg: Number(b.weightKg) } });
+  if (b.weightKg != null) await prisma.client.update({ where: { id }, data: { currentWeightKg: b.weightKg } });
   const list = await prisma.bodyMeasurement.findMany({ where: { tenantId: c.tenantId, clientId: id }, orderBy: { measuredAt: 'desc' } });
   return ok(list.map((m) => ({ id: m.id, measuredAt: m.measuredAt.toISOString().slice(0, 10), weightKg: m.weightKg ? Number(m.weightKg) : null, chestCm: m.chestCm ? Number(m.chestCm) : null, waistCm: m.waistCm ? Number(m.waistCm) : null, armCm: m.armCm ? Number(m.armCm) : null, thighCm: m.thighCm ? Number(m.thighCm) : null })));
 });
@@ -239,7 +295,7 @@ app.get('/exercises/:id/history', async (req) => {
 
 /* =============================== WORKOUTS =============================== */
 app.post('/clients/:id/workouts', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
   const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
   const w = await prisma.workout.create({
@@ -249,7 +305,7 @@ app.post('/clients/:id/workouts', async (req) => {
 });
 
 app.post('/workouts/:id/complete', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
   const w = await prisma.workout.findFirst({ where: { id, tenantId: c.tenantId }, include: { exercises: { include: { exercise: { include: { muscles: { include: { muscleGroup: true } } } }, sets: true } } } });
   if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
@@ -274,22 +330,38 @@ app.post('/workouts/:id/complete', async (req) => {
 });
 
 /* =============================== AI =============================== */
-app.post('/ai/parse-workout-text', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+const AI_RATE = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }; // AI costs real money
+
+app.post('/ai/parse-workout-text', AI_RATE, async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const body = parseBody(z.object({ clientId: z.string().min(1).max(64), text: z.string().min(1).max(4000) }), req.body);
+  if (!body) return BAD();
+  const client = await prisma.client.findFirst({ where: { id: body.clientId, tenantId: c.tenantId } });
+  if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
   const usage = await checkAndCountUsage(c.tenantId, 'ai_text_parse_count', 'ai_text_parse_monthly_limit');
   if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-парсинга исчерпан (${usage.limit}/мес). Обновите тариф.`);
-  const { clientId, text } = req.body as { clientId: string; text: string };
+  const { clientId, text } = body;
   const aliasMap = new Map(Object.entries(EXERCISE_ALIASES));
-  const parsed = await parseTextAI(text, aliasMap, { recent: [] });
+  const meta: import('./ai.js').AiCallMeta = {};
+  const parsed = await parseTextAI(text, aliasMap, { recent: [] }, meta);
   await prisma.parsedWorkoutInput.create({ data: { tenantId: c.tenantId, clientId, rawText: text, parsedJson: parsed, confirmedByUser: false } });
+  await prisma.aiRequest.create({
+    data: {
+      tenantId: c.tenantId, clientId, type: 'parse_text', status: 'ok',
+      model: meta.model ?? `deterministic(${meta.fallback})`, tokenUsage: meta.usage ?? undefined,
+    },
+  });
   return ok(parsed);
 });
 
-app.post('/ai/generate-workout', async (req) => {
-  const c = ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+app.post('/ai/generate-workout', AI_RATE, async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const body = parseBody(GenerateWorkoutRequestSchema, req.body);
+  if (!body) return BAD();
+  const client = await prisma.client.findFirst({ where: { id: body.clientId, tenantId: c.tenantId } });
+  if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
   const usage = await checkAndCountUsage(c.tenantId, 'ai_workout_gen_count', 'ai_workout_generation_monthly_limit');
   if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-генерации исчерпан (${usage.limit}/мес). Обновите тариф.`);
-  const body = req.body as GenerateWorkoutRequest;
   const readiness = await readinessDto(c.tenantId, body.clientId);
   const exs = await prisma.exercise.findMany({ include: { muscles: { include: { muscleGroup: true } } }, take: 60 });
   const candidates = exs.map((e) => ({
@@ -298,10 +370,16 @@ app.post('/ai/generate-workout', async (req) => {
     secondaryMuscles: [] as string[], category: '', mediaId: null,
     baseWeight: BASE_WEIGHTS[e.id] ?? 20,
   })) as never[];
+  const meta: import('./ai.js').AiCallMeta = {};
   const result = body.mode === 'week'
     ? generateDeterministic({ ...body, mode: 'single' }, readiness, candidates) // simple: single-day engine; week composition lives in UI/mock
-    : await generateAI(body, readiness, candidates);
-  await prisma.aiRequest.create({ data: { tenantId: c.tenantId, clientId: body.clientId, type: 'generate_workout', status: 'ok', model: aiLive ? 'claude' : 'deterministic' } });
+    : await generateAI(body, readiness, candidates, meta);
+  await prisma.aiRequest.create({
+    data: {
+      tenantId: c.tenantId, clientId: body.clientId, type: 'generate_workout', status: 'ok',
+      model: meta.model ?? `deterministic(${meta.fallback ?? 'week'})`, tokenUsage: meta.usage ?? undefined,
+    },
+  });
   return ok(result);
 });
 
@@ -319,6 +397,21 @@ function categoryOf(primary: string[]): string {
   if (['shoulders', 'front_delts', 'side_delts', 'rear_delts'].includes(s)) return 'Плечи';
   if (['biceps', 'triceps', 'forearms'].includes(s)) return 'Руки';
   return 'Кор';
+}
+
+/* ---- graceful shutdown: finish in-flight requests, close DB connections ---- */
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, async () => {
+    app.log.info(`${signal} received, shutting down`);
+    try {
+      await app.close();
+      await prisma.$disconnect();
+      process.exit(0);
+    } catch (e) {
+      app.log.error(e, 'shutdown error');
+      process.exit(1);
+    }
+  });
 }
 
 app.listen({ port: PORT, host: '0.0.0.0' }).then(() => {

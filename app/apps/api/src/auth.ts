@@ -83,16 +83,37 @@ export async function loginEmail(email: string, password: string): Promise<AuthR
   return { ok: true, user, tenant: membership.tenant, role: membership.role };
 }
 
-/* ---- minimal opaque session tokens (MVP; swap for JWT in prod) ---- */
-const sessions = new Map<string, { userId: string; tenantId: string; role: string }>();
+/* ---- opaque session tokens, persisted in DB (survive restarts / multi-instance) ---- */
+const SESSION_TTL_DAYS = 30;
+// hot cache: avoids a DB roundtrip on every request; DB stays the source of truth
+const sessionCache = new Map<string, { userId: string; tenantId: string; role: string; expiresAt: number }>();
 
-export function issueToken(payload: { userId: string; tenantId: string; role: string }): string {
+export async function issueToken(payload: { userId: string; tenantId: string; role: string }): Promise<string> {
   const token = crypto.randomBytes(24).toString('hex');
-  sessions.set(token, payload);
+  const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 3600 * 1000);
+  await prisma.session.create({ data: { token, ...payload, expiresAt } });
+  sessionCache.set(token, { ...payload, expiresAt: expiresAt.getTime() });
   return token;
 }
 
-export function resolveToken(token: string | undefined) {
-  if (!token) return null;
-  return sessions.get(token.replace(/^Bearer\s+/i, '')) ?? null;
+export async function resolveToken(header: string | undefined) {
+  if (!header) return null;
+  const token = header.replace(/^Bearer\s+/i, '');
+  const cached = sessionCache.get(token);
+  if (cached) {
+    if (cached.expiresAt > Date.now()) return { userId: cached.userId, tenantId: cached.tenantId, role: cached.role };
+    sessionCache.delete(token);
+    return null;
+  }
+  const s = await prisma.session.findUnique({ where: { token } });
+  if (!s || s.expiresAt.getTime() <= Date.now()) return null;
+  sessionCache.set(token, { userId: s.userId, tenantId: s.tenantId, role: s.role, expiresAt: s.expiresAt.getTime() });
+  return { userId: s.userId, tenantId: s.tenantId, role: s.role };
+}
+
+export async function revokeToken(header: string | undefined) {
+  if (!header) return;
+  const token = header.replace(/^Bearer\s+/i, '');
+  sessionCache.delete(token);
+  await prisma.session.deleteMany({ where: { token } });
 }

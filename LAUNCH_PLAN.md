@@ -94,17 +94,19 @@ E2E-тесты (Playwright), ESLint/Prettier, OpenAPI-документация, 
 - [ ] Подать заявку в **YooKassa** (магазин + shopId + секретный ключ) — модерация несколько дней.
 - [ ] Создать бота у **@BotFather**: имя, аватар, `TELEGRAM_BOT_TOKEN`.
 
-### Этап 1. Технические блокеры (1,5–2 недели работы)
-- [ ] Сессии → JWT или таблица в Postgres (§2.1)
-- [ ] Верификация webhook YooKassa: сверка платежа GET-запросом к API до активации (§2.2)
-- [ ] Zod-валидация всех req.body + лимиты размера (§2.3)
-- [ ] CORS whitelist + `@fastify/rate-limit` (§2.4–5)
-- [ ] Истечение подписки в entitlements-middleware (§2.6)
-- [ ] Dockerfile.api + env-валидация на старте + graceful shutdown (§2.7)
-- [ ] Prisma migrate вместо db push, закоммитить миграцию
-- [ ] Заменить медиа упражнений (свой бакет S3/R2 или временно отключить GIF) (§2.8)
-- [ ] GitHub Actions: typecheck + test + build
-- [ ] production-логгер + Sentry (фронт и API)
+### Этап 1. Технические блокеры — ✅ выполнено 2026-07-01
+- [x] Сессии → таблица `Session` в Postgres (+hot-кэш в памяти); переживают рестарт — проверено
+- [x] Верификация webhook YooKassa: событие перепроверяется GET-запросом к API YooKassa; идемпотентная активация (updateMany-guard против гонок); stub-confirm отключён в проде
+- [x] Zod-валидация всех req.body (auth, clients, measurements, AI) + bodyLimit 64 КБ
+- [x] CORS whitelist (`ALLOWED_ORIGINS`) + `@fastify/rate-limit` (300/мин глобально, 20/мин AI и auth)
+- [x] Истечение подписки: ленивое понижение в `activeSubscription()` (past_due/canceled → тариф start)
+- [x] Dockerfile.api (multi-stage, healthcheck, migrate deploy на старте) + fail-fast env-валидация + graceful shutdown (SIGTERM)
+- [x] Prisma migrations: `migrations/20260701000000_init` закоммичена; `db push` убран из скриптов
+- [x] Медиа упражнений: non-commercial зеркало отключено в проде; `EXERCISE_MEDIA_BASE_URL` для своего бакета
+- [x] GitHub Actions CI: typecheck + tests + build web + build Docker-образа
+- [x] production-логгер (redact Authorization) + учёт AI-токенов в `AiRequest.tokenUsage` + prompt-injection hardening
+- [ ] Sentry (фронт и API) — требует DSN-аккаунт, добавить при деплое
+- [ ] Обработка 401/сетевых ошибок на фронте + loading states (важно, но не блокер MVP-беты)
 
 ### Этап 2. Инфраструктура и деплой (2–3 дня)
 Рекомендация для РФ (оплата рублями, низкая задержка, 152-ФЗ):

@@ -10,6 +10,10 @@ import { ok, fail, ctx } from './http.js';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
 const BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME ?? 'FitTrenerAIbot';
+// A well-known fallback secret in production would let anyone forge invites — refuse to boot.
+if (process.env.NODE_ENV === 'production' && !process.env.INVITE_SECRET) {
+  throw new Error('INVITE_SECRET must be set in production');
+}
 const SECRET = process.env.INVITE_SECRET ?? 'dev-invite-secret';
 
 const b64url = (b: Buffer) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -51,7 +55,7 @@ async function tgCall(method: string, body: Record<string, unknown>) {
 export function registerTelegram(app: FastifyInstance) {
   // Create an invite deeplink for the current coach's tenant (backs InvitePanel)
   app.get('/telegram/invite', async (req) => {
-    const c = ctx(req);
+    const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
     const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
     const code = makeInviteCode(c.tenantId, coach?.id ?? c.userId);
@@ -100,10 +104,16 @@ export function registerTelegram(app: FastifyInstance) {
 
   // Send a notification to a user (internal/job-triggered, e.g. "тренировка готова")
   app.post('/telegram/send-notification', async (req) => {
-    const c = ctx(req);
+    const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
     const { telegramUserId, text } = (req.body ?? {}) as { telegramUserId?: string; text?: string };
-    if (!telegramUserId || !text) return fail('BAD_REQUEST', 'telegramUserId and text required');
+    if (!telegramUserId || !text || text.length > 2000) return fail('BAD_REQUEST', 'telegramUserId and text (≤2000) required');
+    // only allow messaging members of THIS tenant (otherwise: authenticated spam relay)
+    const target = await prisma.user.findUnique({ where: { telegramUserId } });
+    const member = target
+      ? await prisma.tenantMembership.findFirst({ where: { userId: target.id, tenantId: c.tenantId } })
+      : null;
+    if (!member) return fail('FORBIDDEN', 'recipient is not a member of your tenant');
     const result = await tgCall('sendMessage', { chat_id: telegramUserId, text });
     return ok({ sent: !('skipped' in (result as object)), result });
   });
