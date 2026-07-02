@@ -3,14 +3,94 @@
  * billing plans/entitlements, and a demo tenant/coach/clients with readiness.
  * Run: pnpm --filter @fit/db seed  (requires DATABASE_URL).
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import {
   MUSCLE_GROUPS, EXERCISES, EXERCISE_ALIASES, PLANS,
   DEMO_CLIENTS, DEMO_CONSTRAINTS, DEMO_READINESS,
 } from '@fit/shared/data';
 import { fatigueStatusBand } from '@fit/domain';
+import { translateName, MUSCLE_MAP, EQUIPMENT_MAP } from './translate.js';
 
 const prisma = new PrismaClient();
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+// free-exercise-db media (PUBLIC DOMAIN). Можно переопределить своим бакетом.
+const MEDIA_BASE = process.env.EXERCISE_MEDIA_BASE_URL
+  ?? 'https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises';
+
+interface FreeExercise {
+  id: string;
+  name: string;
+  force: string | null;
+  equipment: string | null;
+  primaryMuscles: string[];
+  secondaryMuscles: string[];
+  images: string[];
+  category: string;
+}
+
+/** Полный каталог: 873 упражнения free-exercise-db с RU-названиями и медиа. */
+async function seedFullCatalog(muscleBySlug: Map<string, { id: string; slug: string }>) {
+  const raw = JSON.parse(readFileSync(join(HERE, 'data/free-exercise-db.json'), 'utf8')) as FreeExercise[];
+  // кураторские 40 уже замаплены на эти id — не дублируем их в каталоге
+  const curatedMediaIds = new Set(EXERCISES.map((e) => e.mediaId).filter(Boolean));
+  const list = raw.filter((e) => !curatedMediaIds.has(e.id) && e.category !== 'stretching');
+  console.log(`Seeding full catalog: ${list.length} exercises from free-exercise-db…`);
+
+  let done = 0;
+  for (const fx of list) {
+    const nameRu = translateName(fx.name);
+    const primary = [...new Set(fx.primaryMuscles.map((m) => MUSCLE_MAP[m]).filter(Boolean))];
+    const secondary = [...new Set(fx.secondaryMuscles.map((m) => MUSCLE_MAP[m]).filter(Boolean))]
+      .filter((s) => !primary.includes(s));
+    if (primary.length === 0) continue; // без целевой мышцы упражнение бесполезно для движка
+
+    const created = await prisma.exercise.upsert({
+      where: { slug: fx.id },
+      update: { nameRu, nameEn: fx.name },
+      create: {
+        id: fx.id, slug: fx.id, nameRu, nameEn: fx.name,
+        movementType: fx.force === 'push' || fx.force === 'pull' ? fx.force : null,
+        equipment: [EQUIPMENT_MAP[fx.equipment ?? 'other'] ?? 'bodyweight'],
+        isBodyweight: (fx.equipment ?? '') === 'body only',
+      },
+    });
+
+    await prisma.exerciseMuscle.deleteMany({ where: { exerciseId: created.id } });
+    for (const slug of primary) {
+      const mg = muscleBySlug.get(slug);
+      if (mg) await prisma.exerciseMuscle.create({ data: { exerciseId: created.id, muscleGroupId: mg.id, involvement: 'primary', contribution: 1.0 } });
+    }
+    for (const slug of secondary) {
+      const mg = muscleBySlug.get(slug);
+      if (mg) await prisma.exerciseMuscle.create({ data: { exerciseId: created.id, muscleGroupId: mg.id, involvement: 'secondary', contribution: 0.5 } });
+    }
+
+    // алиасы для текстового парсера: RU + EN в нижнем регистре
+    await prisma.exerciseAlias.deleteMany({ where: { exerciseId: created.id } });
+    const aliases = new Set([nameRu.toLowerCase(), fx.name.toLowerCase()]);
+    for (const alias of aliases) {
+      await prisma.exerciseAlias.create({ data: { exerciseId: created.id, alias, language: 'ru' } });
+    }
+
+    await prisma.exerciseTechniqueMedia.deleteMany({ where: { exerciseId: created.id } });
+    if (fx.images.length > 0) {
+      await prisma.exerciseTechniqueMedia.create({
+        data: {
+          exerciseId: created.id, source: 'dataset', status: 'published', isPrimary: true,
+          externalUrl: `${MEDIA_BASE}/${fx.id}/0.jpg`,
+          storageProvider: 'telegram_only', mimeType: 'image/jpeg',
+        },
+      });
+    }
+    done += 1;
+    if (done % 150 === 0) console.log(`  …${done}/${list.length}`);
+  }
+  console.log(`  full catalog done: ${done}`);
+}
 
 async function main() {
   console.log('Seeding muscle groups…');
@@ -61,25 +141,22 @@ async function main() {
       await prisma.exerciseAlias.create({ data: { exerciseId: created.id, alias, language: 'ru' } });
     }
 
-    // technique media. The public dataset mirror (hasaneyldrm/exercises-dataset) is
-    // NON-COMMERCIAL — it may only be used in dev. For production, set
-    // EXERCISE_MEDIA_BASE_URL to your own licensed storage (S3/R2); otherwise media is skipped.
-    const mediaBase = process.env.EXERCISE_MEDIA_BASE_URL
-      ?? (process.env.NODE_ENV !== 'production'
-        ? 'https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@main/videos'
-        : null);
-    if (ex.mediaId && mediaBase) {
+    // technique media — free-exercise-db (yuhonas), PUBLIC DOMAIN (Unlicense):
+    // легально для коммерческого использования. mediaId = id упражнения в датасете,
+    // кадры техники: <base>/<mediaId>/0.jpg и /1.jpg.
+    await prisma.exerciseTechniqueMedia.deleteMany({ where: { exerciseId: created.id } });
+    if (ex.mediaId) {
       await prisma.exerciseTechniqueMedia.create({
         data: {
           exerciseId: created.id, source: 'dataset', status: 'published', isPrimary: true,
-          externalUrl: `${mediaBase}/${ex.mediaId}.gif`,
-          storageProvider: 'telegram_only', mimeType: 'image/gif',
+          externalUrl: `${MEDIA_BASE}/${ex.mediaId}/0.jpg`,
+          storageProvider: 'telegram_only', mimeType: 'image/jpeg',
         },
       });
-    } else if (ex.mediaId) {
-      console.log(`  media skipped for ${ex.slug} (set EXERCISE_MEDIA_BASE_URL for production media)`);
     }
   }
+
+  await seedFullCatalog(muscleBySlug);
 
   console.log('Seeding billing plans…');
   // -1 => unlimited (entitlements.ts convention)

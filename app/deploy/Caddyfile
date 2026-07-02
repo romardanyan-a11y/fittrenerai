@@ -1,0 +1,15 @@
+# Caddy: HTTPS сам (Let's Encrypt), статика SPA, /api → Fastify.
+{$DOMAIN} {
+	encode zstd gzip
+
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy api:8787
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

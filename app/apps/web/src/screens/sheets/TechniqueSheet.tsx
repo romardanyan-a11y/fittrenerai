@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
 import type { Exercise } from '@fit/shared';
-import { gifUrl } from '../../lib/media.js';
+import { frameUrls } from '../../lib/media.js';
 import { Sheet, Card, Button, Pill } from '../../components/ui.js';
 
 /** A6 — Техника. Эталонный GIF + история клиента по упражнению. */
@@ -29,27 +29,14 @@ export function TechniqueSheet() {
     );
   }
 
-  const url = gifUrl(exercise.mediaId);
-  const showGif = url != null && !imgFailed;
+  const urls = frameUrls(exercise.mediaId);
+  const showGif = urls.length > 0 && !imgFailed;
 
   return (
     <Sheet open onClose={close} title={`▶ ${exercise.nameRu}`}>
-      {/* media */}
+      {/* media: два кадра техники (старт/финиш), «живое» чередование */}
       {showGif ? (
-        <img
-          src={url}
-          alt={exercise.nameRu}
-          onError={() => setImgFailed(true)}
-          style={{
-            width: '100%',
-            borderRadius: 16,
-            border: '1px solid var(--line)',
-            background: 'var(--surface-2)',
-            display: 'block',
-            objectFit: 'cover',
-            maxHeight: 280,
-          }}
-        />
+        <TechniqueHero urls={urls} alt={exercise.nameRu} onFail={() => setImgFailed(true)} />
       ) : (
         <Card style={{ textAlign: 'center', padding: 24 }}>
           <div style={{ fontSize: 36, opacity: 0.5 }}>🎬</div>
@@ -117,5 +104,34 @@ export function TechniqueSheet() {
         </>
       )}
     </Sheet>
+  );
+}
+
+/** Крупное превью техники: кадры старт/финиш с плавным чередованием. */
+function TechniqueHero({ urls, alt, onFail }: { urls: string[]; alt: string; onFail: () => void }) {
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    if (urls.length < 2) return;
+    const t = setInterval(() => setFrame((f) => (f === 0 ? 1 : 0)), 1100);
+    return () => clearInterval(t);
+  }, [urls.length]);
+  return (
+    <div style={{ position: 'relative', width: '100%', height: 260, borderRadius: 16, border: '1px solid var(--line)', background: '#fff', overflow: 'hidden' }}>
+      {urls.map((u, i) => (
+        <img
+          key={u}
+          src={u}
+          alt={alt}
+          onError={() => i === 0 && onFail()}
+          style={{
+            position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain',
+            opacity: frame === i ? 1 : 0, transition: 'opacity .3s ease',
+          }}
+        />
+      ))}
+      <span style={{ position: 'absolute', right: 10, bottom: 8, fontSize: 10, color: '#999' }}>
+        {frame === 0 ? 'старт' : 'финиш'}
+      </span>
+    </div>
   );
 }

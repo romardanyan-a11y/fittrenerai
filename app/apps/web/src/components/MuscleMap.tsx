@@ -3,12 +3,11 @@ import { readinessColor } from '@fit/domain';
 import type { MuscleReadiness, Sex, MuscleSlug } from '@fit/shared';
 
 /**
- * Data-driven anatomy map. Anatomical muscle contours (ported/adapted from
- * melihcolpan/MuscleMap, MIT) coloured by client readiness on the SAME scale as
- * the grid view (readinessColor). Gender comes from the client `sex` field.
+ * Data-driven anatomy map v2 — стилизованная «атлетичная» фигура.
+ * Мышцы — скульптурные пластины с зазорами, окрашены readinessColor
+ * (та же шкала, что «Сетка зон»). Пол — из client.sex (женская фигура ýже в плечах).
  *
- * viewBox is 200 × 460, centreline x=100. Paired muscles are authored on the
- * right half and mirrored via transform. Fill = readinessColor(score).
+ * viewBox 200×470, ось симметрии x=100. Парные мышцы описаны справа и зеркалятся.
  */
 
 type Theme = 'dark' | 'light';
@@ -20,53 +19,90 @@ interface Shape {
 }
 
 /* ------------------------------- silhouette ------------------------------- */
-/** Central, symmetric body parts (head, neck, torso, pelvis) — drawn once. */
-const SILHOUETTE_CENTER = [
-  // head
-  'M100 10 C110 10 118 19 118 31 C118 41 111 49 100 49 C89 49 82 41 82 31 C82 19 90 10 100 10 Z',
-  // neck
-  'M92 47 L108 47 L108 60 C108 64 104 66 100 66 C96 66 92 64 92 60 Z',
-  // torso: shoulders -> waist -> pelvis
-  'M64 70 C54 74 48 82 47 94 L51 150 C53 168 60 178 70 184 L67 214 C88 220 112 220 133 214 L130 184 C140 178 147 168 149 150 L153 94 C152 82 146 74 136 70 C124 66 112 65 100 65 C88 65 76 66 64 70 Z',
-];
-/** Side parts (arm + leg) authored on the right, mirrored for the left. */
-const SILHOUETTE_SIDE = [
-  // right arm (upper + fore)
-  'M150 82 C160 86 166 96 166 108 L169 150 C170 166 168 182 163 196 C160 204 153 204 150 196 C146 182 145 166 146 150 L144 104 C144 92 146 86 150 82 Z',
-  // right leg (thigh + shin)
-  'M133 216 C140 220 144 230 144 246 L142 330 C141 360 138 396 133 424 C132 432 122 432 121 424 C118 396 116 360 116 330 L110 250 C110 232 112 222 118 217 C123 215 128 214 133 216 Z',
-  // right foot
-  'M120 424 C120 434 128 440 136 438 C142 436 143 430 141 424 Z',
-];
+/** Половина силуэта (правая) — зеркалится; голова отдельно. */
+function silhouetteHalf(sex: Sex): string {
+  const sh = sex === 'female' ? 136 : 145; // ширина плеч
+  const wa = sex === 'female' ? 116 : 121; // талия
+  const hip = sex === 'female' ? 134 : 130; // таз
+  return [
+    // шея → плечо → рука (со свободным зазором от корпуса) → кисть
+    `M100 50 L109 52 C118 54 126 57 ${sh - 5} 62`,
+    `C${sh + 6} 66 ${sh + 12} 74 ${sh + 13} 84`,
+    `L${sh + 21} 148 C${sh + 23} 168 ${sh + 21} 186 ${sh + 15} 202`,
+    `C${sh + 13} 210 ${sh + 15} 214 ${sh + 13} 219`, // запястье
+    `C${sh + 16} 228 ${sh + 12} 235 ${sh + 5} 233`,  // кисть
+    `C${sh - 1} 230 ${sh - 3} 222 ${sh - 2} 214`,
+    `L${sh - 8} 160 L${sh - 12} 120`,
+    // подмышка → латы → талия → таз
+    `C${sh - 14} 104 ${sh - 16} 96 ${sh - 18} 92`,
+    `L${wa} 150 C${wa - 1} 162 ${wa} 172 ${hip - 26} 182`,
+    `C${hip - 6} 192 ${hip} 204 ${hip - 2} 222`,
+    // нога: бедро → колено → икра → щиколотка → стопа
+    `C${hip - 3} 258 ${hip - 6} 292 ${hip - 12} 318`,
+    `C${hip - 14} 326 ${hip - 14} 334 ${hip - 12} 342`,
+    `C${hip - 10} 368 ${hip - 12} 394 ${hip - 18} 418`,
+    `C${hip - 19} 430 ${hip - 20} 438 ${hip - 19} 444`, // щиколотка
+    `L${hip - 6} 452 C${hip - 4} 458 ${hip - 8} 462 ${hip - 14} 461`,
+    `L${hip - 30} 458 C${hip - 34} 454 ${hip - 34} 448 ${hip - 32} 442`,
+    `C${hip - 34} 414 ${hip - 35} 382 ${hip - 33} 348`,
+    `C${hip - 34} 336 ${hip - 34} 326 ${hip - 33} 316`,
+    `C${hip - 34} 288 ${hip - 34} 258 ${hip - 32} 230`,
+    `L100 226 Z`,
+  ].join(' ');
+}
+
+const HEAD = 'M100 6 C111 6 119 15 119 28 C119 38 113 47 105 50 L95 50 C87 47 81 38 81 28 C81 15 89 6 100 6 Z';
 
 /* ------------------------------- front muscles ------------------------------- */
 function frontShapes(sex: Sex): Partial<Record<MuscleSlug, Shape[]>> {
-  const pecW = sex === 'female' ? 30 : 34; // narrower chest for female model
+  const pw = sex === 'female' ? 30 : 36; // ширина грудной пластины
   return {
-    front_delts: [{ d: 'M138 74 C150 76 158 84 159 96 C159 103 152 106 145 102 C139 95 136 84 138 74 Z', pair: true }],
-    side_delts: [{ d: 'M158 92 C165 95 168 104 167 115 C166 121 160 122 156 117 C155 107 155 99 158 92 Z', pair: true }],
-    chest: [{ d: `M100 82 C${100 + pecW * 0.4} 80 ${100 + pecW} 84 ${100 + pecW} 96 C${100 + pecW} 110 ${100 + pecW * 0.5} 118 100 116 Z`, pair: true }],
-    biceps: [{ d: 'M40 108 C47 108 53 116 53 128 L52 150 C51 159 44 160 40 154 C36 142 35 122 40 108 Z', pair: true }],
-    forearms: [{ d: 'M37 156 C44 156 49 164 49 176 L47 197 C46 204 40 204 37 198 C33 185 32 170 37 156 Z', pair: true }],
-    abs: [{ d: 'M100 120 L112 120 C114 120 115 122 115 125 L114 178 C114 182 108 186 100 187 Z', pair: true }],
-    obliques: [{ d: 'M116 126 C122 133 123 152 118 172 C115 158 114 140 115 127 Z', pair: true }],
-    quads: [{ d: 'M104 220 C116 220 127 230 127 252 C127 288 119 315 111 318 C106 300 103 262 104 238 C104 228 104 224 104 220 Z', pair: true }],
-    adductors: [{ d: 'M100 222 C107 224 110 240 108 262 C106 282 102 292 100 294 Z', pair: true }],
-    calves: [{ d: 'M108 330 C118 330 125 340 125 360 C125 386 118 402 112 402 C107 386 106 354 108 330 Z', pair: true }],
+    // верхняя трапеция (видна спереди между шеей и дельтой)
+    traps: [{ d: 'M104 54 C114 55 126 58 136 63 C130 68 120 71 110 70 C106 66 104 60 104 54 Z', pair: true }],
+    front_delts: [{ d: 'M134 64 C144 65 152 71 156 80 C157 86 152 90 146 88 C139 84 134 74 134 64 Z', pair: true }],
+    side_delts: [{ d: 'M152 72 C160 76 165 85 165 96 C164 102 158 104 154 99 C150 91 149 80 152 72 Z', pair: true }],
+    chest: [{
+      d: `M102 70 C${102 + pw * 0.45} 68 ${102 + pw * 0.9} 74 ${102 + pw} 86 C${102 + pw} 102 ${102 + pw * 0.62} 114 ${102 + pw * 0.28} 116 C108 117 102 114 102 108 Z`,
+      pair: true,
+    }],
+    biceps: [{ d: 'M148 96 C156 96 161 104 162 116 L163 142 C162 152 154 154 149 147 C144 132 144 110 148 96 Z', pair: true }],
+    forearms: [{ d: 'M150 152 C157 151 162 158 163 168 L164 196 C163 205 156 207 152 200 C148 185 147 166 150 152 Z', pair: true }],
+    // пресс: 3 кубика + нижний сегмент (правая колонка, зеркалится)
+    abs: [
+      { d: 'M102 122 L114 124 C115 124 116 125 116 127 L115 138 C115 140 114 141 112 141 L102 140 Z', pair: true },
+      { d: 'M102 145 L112 146 C114 146 115 147 115 149 L114 160 C114 162 113 163 111 163 L102 162 Z', pair: true },
+      { d: 'M102 167 L111 168 C113 168 114 169 114 171 L113 182 C113 184 112 185 110 184 L102 184 Z', pair: true },
+      { d: 'M102 189 L110 189 C112 190 113 191 112 193 L108 214 C106 218 102 219 102 214 Z', pair: true },
+    ],
+    obliques: [{ d: 'M118 128 C124 134 127 150 125 168 C124 180 120 190 116 196 C114 180 114 150 118 128 Z', pair: true }],
+    quads: [
+      // прямая мышца бедра (центр)
+      { d: 'M108 230 C118 228 126 238 127 258 C128 286 124 310 117 322 C111 312 106 280 106 254 C106 244 106 236 108 230 Z', pair: true },
+      // латеральная широкая (внешняя)
+      { d: 'M128 240 C133 248 134 268 132 290 C130 306 126 316 122 320 C126 300 128 268 128 240 Z', pair: true },
+    ],
+    adductors: [{ d: 'M102 230 C108 232 111 244 110 262 C109 278 106 288 102 292 Z', pair: true }],
+    calves: [{ d: 'M106 348 C114 344 121 352 122 368 C123 388 119 404 113 410 C107 400 104 372 106 348 Z', pair: true }],
   };
 }
 
 /* ------------------------------- back muscles ------------------------------- */
 function backShapes(_sex: Sex): Partial<Record<MuscleSlug, Shape[]>> {
   return {
-    traps: [{ d: 'M100 62 C86 64 74 72 70 84 C82 92 92 94 100 94 C108 94 118 92 130 84 C126 72 114 64 100 62 Z' }],
-    rear_delts: [{ d: 'M138 76 C150 78 158 86 159 98 C159 105 152 108 145 104 C139 97 136 86 138 76 Z', pair: true }],
-    triceps: [{ d: 'M40 110 C47 110 53 118 53 130 L52 152 C51 161 44 162 40 156 C36 144 35 124 40 110 Z', pair: true }],
-    lats: [{ d: 'M100 96 C120 98 135 110 138 132 C139 152 129 168 112 174 C108 150 104 122 100 100 Z', pair: true }],
-    lower_back: [{ d: 'M100 150 C108 150 113 160 113 174 C113 184 108 190 100 191 Z', pair: true }],
-    glutes: [{ d: 'M100 196 C114 196 127 205 127 221 C127 236 114 244 100 244 Z', pair: true }],
-    hamstrings: [{ d: 'M104 246 C116 246 127 256 127 278 C127 308 119 318 111 320 C106 302 103 272 104 254 Z', pair: true }],
-    calves: [{ d: 'M108 330 C119 330 126 341 126 363 C126 388 118 400 112 400 C107 384 106 352 108 330 Z', pair: true }],
+    // трапеция: ромб от шеи к плечам и вниз к середине спины
+    traps: [{ d: 'M100 54 C112 55 126 60 136 66 C128 74 116 80 108 92 C104 106 102 124 100 138 L100 54 Z', pair: true }],
+    rear_delts: [{ d: 'M138 66 C148 68 155 75 158 85 C158 92 152 95 146 92 C140 86 137 76 138 66 Z', pair: true }],
+    triceps: [{ d: 'M148 98 C156 97 162 105 163 118 L163 144 C162 154 154 156 149 149 C144 133 144 112 148 98 Z', pair: true }],
+    forearms: [{ d: 'M150 154 C157 153 162 160 163 170 L164 196 C163 205 156 207 152 200 C148 186 147 168 150 154 Z', pair: true }],
+    // латы: крыло от подмышки к талии
+    lats: [{
+      d: 'M104 96 C116 98 128 104 134 114 C138 128 134 148 124 164 C116 174 108 180 103 182 C102 154 102 122 104 96 Z',
+      pair: true,
+    }],
+    lower_back: [{ d: 'M102 158 C108 160 112 170 112 184 C112 196 108 206 102 210 Z', pair: true }],
+    glutes: [{ d: 'M102 216 C116 214 128 222 129 238 C129 252 118 260 106 258 C102 256 101 250 101 244 Z', pair: true }],
+    hamstrings: [{ d: 'M106 264 C118 262 127 272 128 292 C128 314 122 330 115 336 C109 326 105 296 106 264 Z', pair: true }],
+    calves: [{ d: 'M105 348 C115 342 123 352 124 370 C125 392 119 408 112 412 C106 400 103 372 105 348 Z', pair: true }],
   };
 }
 
@@ -86,40 +122,46 @@ function MuscleFigure({
   onSelect?: (m: MuscleSlug) => void;
 }) {
   const shapes = view === 'front' ? frontShapes(sex) : backShapes(sex);
+  const half = silhouetteHalf(sex);
   return (
-    <svg viewBox="0 0 200 460" width="100%" height="100%" style={{ display: 'block' }}>
-      {/* silhouette */}
-      <g fill="var(--surface-2)" stroke="var(--line)" strokeWidth={1.2} strokeLinejoin="round">
-        {SILHOUETTE_CENTER.map((d, i) => (
-          <path key={`c${i}`} d={d} />
-        ))}
-        {SILHOUETTE_SIDE.map((d, i) => (
-          <React.Fragment key={`s${i}`}>
-            <path d={d} />
-            <path d={d} transform={MIRROR} />
-          </React.Fragment>
-        ))}
+    <svg viewBox="0 0 200 470" width="100%" height="100%" style={{ display: 'block' }}>
+      <defs>
+        <filter id="mm-soft" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="0.4" />
+        </filter>
+      </defs>
+
+      {/* силуэт */}
+      <g fill="var(--surface-2)" stroke="var(--line)" strokeWidth={1.1} strokeLinejoin="round">
+        <path d={HEAD} />
+        <path d={half} />
+        <path d={half} transform={MIRROR} />
       </g>
 
-      {/* muscles coloured by readiness */}
-      {Object.entries(shapes).map(([slug, list]) =>
-        (list as Shape[]).map((sh, i) => {
-          const score = scores.get(slug as MuscleSlug) ?? null;
-          const fill = readinessColor(score, theme);
-          const common = {
-            d: sh.d,
-            fill,
-            opacity: score == null ? 0.45 : 0.95,
-            stroke: 'rgba(0,0,0,.22)',
-            strokeWidth: 0.6,
-            onClick: () => onSelect?.(slug as MuscleSlug),
-            style: { cursor: onSelect ? 'pointer' : 'default', transition: 'fill .4s ease, opacity .4s ease' } as React.CSSProperties,
-          };
-          const els = [<path key={`${slug}-${i}`} {...common} />];
-          if (sh.pair) els.push(<path key={`${slug}-${i}-m`} {...common} transform={MIRROR} />);
-          return els;
-        }),
-      )}
+      {/* мышцы, окрашенные готовностью */}
+      <g filter="url(#mm-soft)">
+        {Object.entries(shapes).map(([slug, list]) =>
+          (list as Shape[]).map((sh, i) => {
+            const score = scores.get(slug as MuscleSlug) ?? null;
+            const fill = readinessColor(score, theme);
+            const common = {
+              d: sh.d,
+              fill,
+              opacity: score == null ? 0.4 : 0.95,
+              stroke: theme === 'dark' ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.5)',
+              strokeWidth: 0.7,
+              onClick: () => onSelect?.(slug as MuscleSlug),
+              style: {
+                cursor: onSelect ? 'pointer' : 'default',
+                transition: 'fill .4s ease, opacity .4s ease',
+              } as React.CSSProperties,
+            };
+            const els = [<path key={`${slug}-${i}`} {...common} />];
+            if (sh.pair) els.push(<path key={`${slug}-${i}-m`} {...common} transform={MIRROR} />);
+            return els;
+          }),
+        )}
+      </g>
     </svg>
   );
 }

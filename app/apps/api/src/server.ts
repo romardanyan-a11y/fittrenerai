@@ -279,7 +279,7 @@ app.get('/exercises/search', async (req) => {
     primaryMuscles: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
     secondaryMuscles: e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
     category: categoryOf(e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug)),
-    mediaId: e.media[0]?.externalUrl?.match(/\/(\d+)\.gif/)?.[1] ?? null,
+    mediaId: e.media[0]?.externalUrl?.match(/\/exercises\/([^/]+)\//)?.[1] ?? null,
   }));
   return ok(category && category !== 'Все' ? mapped.filter((m) => m.category === category) : mapped);
 });
@@ -342,7 +342,7 @@ app.post('/clients/:id/workouts', async (req) => {
     exercises: (full?.exercises ?? []).map((we) => ({
       id: we.id, exerciseId: we.exerciseId, name: we.exercise.nameRu,
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
-      mediaId: we.exercise.media[0]?.externalUrl?.match(/\/(\d+)\.gif/)?.[1] ?? null,
+      mediaId: we.exercise.media[0]?.externalUrl?.match(/\/exercises\/([^/]+)\//)?.[1] ?? null,
       orderIndex: we.orderIndex, prev: null,
       sets: we.sets.map((s) => ({
         id: s.id, setIndex: s.setIndex,

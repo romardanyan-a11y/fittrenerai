@@ -1,0 +1,62 @@
+# Production: весь FitTrenerAI на одном VPS.
+#   cp .env.prod.example .env   → заполнить → docker compose -f docker-compose.prod.yml up -d --build
+# Миграции применяются автоматически при старте api (prisma migrate deploy).
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задай POSTGRES_PASSWORD в .env}
+      POSTGRES_DB: fittrenerai
+    volumes:
+      - fit_pg_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fit -d fittrenerai"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "8787"
+      DATABASE_URL: postgresql://fit:${POSTGRES_PASSWORD}@db:5432/fittrenerai?schema=public
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?задай TELEGRAM_BOT_TOKEN в .env}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-FitTrenerAI_Bot}
+      INVITE_SECRET: ${INVITE_SECRET:?задай INVITE_SECRET в .env}
+      APP_URL: https://${DOMAIN:?задай DOMAIN в .env}
+      ALLOWED_ORIGINS: https://${DOMAIN}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-claude-sonnet-4-6}
+      YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
+      YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
+      EXERCISE_MEDIA_BASE_URL: ${EXERCISE_MEDIA_BASE_URL:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+
+volumes:
+  fit_pg_prod:
+  caddy_data:
+  caddy_config:

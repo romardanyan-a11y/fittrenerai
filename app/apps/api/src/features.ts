@@ -52,7 +52,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
       exerciseId: we.exerciseId,
       name: we.exercise.nameRu,
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
-      mediaId: we.exercise.media[0]?.externalUrl?.match(/\/(\d+)\.gif/)?.[1] ?? null,
+      mediaId: we.exercise.media[0]?.externalUrl?.match(/\/exercises\/([^/]+)\//)?.[1] ?? null,
       orderIndex: we.orderIndex,
       prev: null as { weight: number; reps: number } | null, // filled below where needed
       sets: we.sets.map((s) => ({
