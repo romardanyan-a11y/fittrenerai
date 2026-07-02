@@ -255,6 +255,40 @@ export const WorkoutReportSchema = z.object({
 });
 export type WorkoutReport = z.infer<typeof WorkoutReportSchema>;
 
+/* --------------------------- Monthly client program -------------------------- */
+export const ProgramExerciseSchema = z.object({
+  exerciseId: z.string(),
+  name: z.string(),
+  mediaId: z.string().nullable().optional(),
+  scheme: z.enum(['strength', 'hyper', 'endurance', 'core']),
+  sets: z.number().int(),
+  reps: z.number().int(),
+  weightKg: z.number().nullable(),
+  restSeconds: z.number().int(),
+});
+export const ProgramDaySchema = z.object({
+  title: z.string(),
+  focus: z.array(z.string()),
+  exercises: z.array(ProgramExerciseSchema),
+});
+export const ProgramWeekSchema = z.object({
+  week: z.number().int(),
+  label: z.string(),
+  days: z.array(ProgramDaySchema),
+});
+export const ClientProgramSchema = z.object({
+  id: z.string(),
+  clientId: z.string(),
+  templateKey: z.string(),
+  title: z.string(),
+  createdAt: z.string(),
+  weeks: z.array(ProgramWeekSchema),
+});
+export type ClientProgram = z.infer<typeof ClientProgramSchema>;
+export type ProgramWeek = z.infer<typeof ProgramWeekSchema>;
+export type ProgramDay = z.infer<typeof ProgramDaySchema>;
+export type ProgramExercise = z.infer<typeof ProgramExerciseSchema>;
+
 /* ------------------------------ Coach analytics ------------------------------ */
 export const CoachAnalyticsSchema = z.object({
   periodLabel: z.string(),

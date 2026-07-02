@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
-import { e1rm, caloriesBurned, STYLE_SCHEME } from '@fit/domain';
-import { BASE_WEIGHTS, DEMO_NUTRITION } from '@fit/shared/data';
+import { e1rm, caloriesBurned, STYLE_SCHEME, buildProgram } from '@fit/domain';
+import { BASE_WEIGHTS, DEMO_NUTRITION, PROGRAM_TEMPLATES, EXERCISES } from '@fit/shared/data';
 import {
   CreatePackageSchema, TemplateExerciseSchema,
-  type WorkoutReport, type TemplateExercise,
+  type WorkoutReport, type TemplateExercise, type ProgramWeek,
 } from '@fit/shared';
 import { ok, fail, ctx } from './http.js';
 import { tgCall } from './telegram-bot.js';
@@ -332,6 +332,45 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({ ok: true });
   });
 
+  /* --------------------------- monthly client program --------------------------- */
+  app.get('/clients/:id/program', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const p = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
+    return ok(p ? programDto(p) : null);
+  });
+
+  app.post('/clients/:id/program', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ templateKey: z.string().min(1).max(64) }), req.body);
+    if (!body) return BAD();
+    const tpl = PROGRAM_TEMPLATES.find((t) => t.key === body.templateKey);
+    if (!tpl) return fail('TEMPLATE_NOT_FOUND', 'unknown program template');
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+
+    // персонализация из карточки клиента
+    const plan = buildProgram(tpl, {
+      level: client.experienceLevel as 'beginner' | 'intermediate' | 'advanced' | null,
+      sex: client.sex as 'male' | 'female' | null,
+    }, BASE_WEIGHTS);
+    const weeks = enrichWeeks(plan.weeks);
+
+    await prisma.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });
+    const p = await prisma.clientProgram.create({
+      data: { tenantId: c.tenantId, clientId: id, templateKey: tpl.key, title: tpl.title, plan: weeks },
+    });
+    return ok(programDto(p));
+  });
+
+  app.delete('/clients/:id/program', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    await prisma.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });
+    return ok({ ok: true });
+  });
+
   /* ------------------------------ coach analytics ------------------------------ */
   app.get('/analytics/coach', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
@@ -388,6 +427,36 @@ export function registerFeatures(app: FastifyInstance) {
     const result = await tgCall('sendMessage', { chat_id: tgId, text });
     return ok({ sent: !('skipped' in (result as object)) });
   });
+}
+
+/** Дополняем план именами/медиа из кураторского каталога (там же живут BASE_WEIGHTS). */
+function enrichWeeks(weeks: import('@fit/domain').ProgramPlanWeek[]): ProgramWeek[] {
+  const byId = new Map(EXERCISES.map((e) => [e.id, e]));
+  return weeks.map((w) => ({
+    week: w.week,
+    label: w.label,
+    days: w.days.map((d) => ({
+      title: d.title,
+      focus: d.focus,
+      exercises: d.exercises.map((ex) => ({
+        exerciseId: ex.exerciseId,
+        name: byId.get(ex.exerciseId)?.nameRu ?? ex.exerciseId,
+        mediaId: byId.get(ex.exerciseId)?.mediaId ?? null,
+        scheme: ex.scheme,
+        sets: ex.sets,
+        reps: ex.reps,
+        weightKg: ex.weightKg,
+        restSeconds: ex.restSeconds,
+      })),
+    })),
+  }));
+}
+
+function programDto(p: { id: string; clientId: string; templateKey: string; title: string; plan: unknown; createdAt: Date }) {
+  return {
+    id: p.id, clientId: p.clientId, templateKey: p.templateKey, title: p.title,
+    createdAt: p.createdAt.toISOString().slice(0, 10), weeks: p.plan as ProgramWeek[],
+  };
 }
 
 function packageDto(p: {

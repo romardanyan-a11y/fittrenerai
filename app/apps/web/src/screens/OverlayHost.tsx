@@ -14,6 +14,7 @@ import { PastWorkoutSheet } from './sheets/PastWorkoutSheet.js';
 import { PackagePanel } from './panels/PackagePanel.js';
 import { AnalyticsPanel } from './panels/AnalyticsPanel.js';
 import { ReportSheet } from './sheets/ReportSheet.js';
+import { ProgramPanel } from './panels/ProgramPanel.js';
 
 /** Renders the single active panel/sheet driven by the overlay store. */
 export function OverlayHost() {
@@ -35,6 +36,7 @@ export function OverlayHost() {
       {open === 'package' && <PackagePanel />}
       {open === 'analytics' && <AnalyticsPanel />}
       {open === 'report' && <ReportSheet />}
+      {open === 'program' && <ProgramPanel />}
     </>
   );
 }

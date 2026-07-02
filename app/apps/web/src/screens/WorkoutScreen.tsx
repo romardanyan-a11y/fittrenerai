@@ -28,6 +28,9 @@ export function WorkoutScreen() {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const templateId = params.get('tpl') ?? undefined;
+  const programWeek = params.get('pw') ? Number(params.get('pw')) : undefined;
+  const programDay = params.get('pd') ? Number(params.get('pd')) : undefined;
+  const repeatWorkoutId = params.get('repeat') ?? undefined;
   const show = useOverlay((s) => s.show);
   const toast = useApp((s) => s.toast);
   const [completing, setCompleting] = useState(false);
@@ -47,17 +50,17 @@ export function WorkoutScreen() {
 
   const { data: client } = useQuery({ queryKey: ['client', id], queryFn: () => api.getClient(id) });
 
-  // On mount: start a workout if none is active (optionally from a saved template).
+  // On mount: start a workout if none is active (из шаблона / дня программы / повтора).
   useEffect(() => {
     if (useWorkout.getState().workout) return;
     let cancelled = false;
-    void api.startWorkout(id, templateId).then((w) => {
+    void api.startWorkout(id, { templateId, programWeek, programDay, repeatWorkoutId }).then((w) => {
       if (!cancelled) useWorkout.getState().setWorkout(w);
     }).catch(() => toast('Не удалось начать тренировку — проверьте соединение'));
     return () => {
       cancelled = true;
     };
-  }, [id, templateId, toast]);
+  }, [id, templateId, programWeek, programDay, repeatWorkoutId, toast]);
 
   // Single 1s tick driving both the session stopwatch and the rest timer.
   useEffect(() => {

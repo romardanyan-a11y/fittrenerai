@@ -95,8 +95,8 @@ export const liveApi: Api = {
   getExerciseHistory: (exerciseId, clientId) =>
     req(`/exercises/${exerciseId}/history?clientId=${clientId}`),
 
-  startWorkout: (clientId, templateId) =>
-    req(`/clients/${clientId}/workouts`, { method: 'POST', body: JSON.stringify({ start: true, templateId }) }),
+  startWorkout: (clientId, opts) =>
+    req(`/clients/${clientId}/workouts`, { method: 'POST', body: JSON.stringify({ start: true, ...opts }) }),
   getWorkout: (id) => req(`/workouts/${id}`),
   addExerciseToWorkout: (workoutId, exerciseId) =>
     req(`/workouts/${workoutId}/exercises`, { method: 'POST', body: JSON.stringify({ exerciseId }) }),
@@ -124,6 +124,11 @@ export const liveApi: Api = {
   getTemplates: () => req('/templates'),
   saveTemplate: (title, exercises) => req('/templates', { method: 'POST', body: JSON.stringify({ title, exercises }) }),
   deleteTemplate: async (id) => { await req(`/templates/${id}`, { method: 'DELETE' }); },
+
+  getProgram: (clientId) => req(`/clients/${clientId}/program`),
+  createProgram: (clientId, templateKey) =>
+    req(`/clients/${clientId}/program`, { method: 'POST', body: JSON.stringify({ templateKey }) }),
+  deleteProgram: async (clientId) => { await req(`/clients/${clientId}/program`, { method: 'DELETE' }); },
 
   getCoachAnalytics: () => req('/analytics/coach'),
   nudgeClient: (clientId, text) => req(`/clients/${clientId}/nudge`, { method: 'POST', body: JSON.stringify({ text }) }),

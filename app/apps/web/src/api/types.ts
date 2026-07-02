@@ -3,7 +3,15 @@ import type {
   BodyMeasurement, NutritionDay, ProgressSeries, Plan, Subscription, Exercise, Session,
   ParsedWorkout, GeneratedWorkout, GeneratedPlan, GenerateWorkoutRequest,
   TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
+  ClientProgram,
 } from '@fit/shared';
+
+export interface StartWorkoutOpts {
+  templateId?: string;
+  programWeek?: number;
+  programDay?: number;
+  repeatWorkoutId?: string;
+}
 
 /** Single contract for the data layer. `mock` (in-browser) and `live` (Fastify) both implement it. */
 export interface Api {
@@ -26,7 +34,7 @@ export interface Api {
   }>;
 
   /* workouts */
-  startWorkout(clientId: string, templateId?: string): Promise<Workout>;
+  startWorkout(clientId: string, opts?: StartWorkoutOpts): Promise<Workout>;
   getWorkout(id: string): Promise<Workout>;
   addExerciseToWorkout(workoutId: string, exerciseId: string): Promise<Workout>;
   saveWorkout(workout: Workout): Promise<Workout>;
@@ -40,6 +48,11 @@ export interface Api {
   getTemplates(): Promise<WorkoutTemplate[]>;
   saveTemplate(title: string, exercises: TemplateExercise[]): Promise<WorkoutTemplate>;
   deleteTemplate(id: string): Promise<void>;
+
+  /* monthly client program («выбрал → получил месяц») */
+  getProgram(clientId: string): Promise<ClientProgram | null>;
+  createProgram(clientId: string, templateKey: string): Promise<ClientProgram>;
+  deleteProgram(clientId: string): Promise<void>;
 
   /* coach analytics + client nudge */
   getCoachAnalytics(): Promise<CoachAnalytics>;

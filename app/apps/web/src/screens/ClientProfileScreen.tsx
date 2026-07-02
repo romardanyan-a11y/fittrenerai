@@ -138,6 +138,7 @@ export function ClientProfileScreen() {
 
         {/* quick actions */}
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <QuickAction icon="📅" label="Программа" onClick={() => show('program', { clientId: id })} />
           <QuickAction icon="📈" label="Прогресс" onClick={() => show('progress', { clientId: id })} />
           <QuickAction icon="📏" label="Замеры" onClick={() => show('measure', { clientId: id })} />
           <QuickAction icon="🍎" label="Питание" onClick={() => show('nutrition', { clientId: id })} />
@@ -171,6 +172,13 @@ export function ClientProfileScreen() {
                 </div>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{w.daysAgo} дн</div>
+              <button
+                title="Повторить эту тренировку"
+                onClick={(e) => { e.stopPropagation(); nav(`/clients/${id}/workout?repeat=${w.id}`); }}
+                style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', fontSize: 15, flexShrink: 0 }}
+              >
+                ↻
+              </button>
             </Card>
           ))}
           {recent.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Пока нет тренировок.</div>}

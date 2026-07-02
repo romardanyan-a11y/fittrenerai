@@ -137,6 +137,21 @@ model ClientPackage {
   @@index([tenantId, clientId, status])
 }
 
+// Месячная программа клиента: сгенерированный план (4 недели) как JSON-снимок.
+// Одна активная программа на клиента (последняя заменяет предыдущую).
+model ClientProgram {
+  id          String   @id @default(uuid())
+  tenantId    String
+  clientId    String   @unique
+  templateKey String
+  title       String
+  plan        Json // ProgramWeek[] из @fit/shared
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
 // Сохранённый шаблон тренировки (программа) — упражнения+подходы как JSON-снимок.
 model WorkoutTemplate {
   id        String   @id @default(uuid())

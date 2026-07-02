@@ -11,7 +11,10 @@ import type {
 } from '@fit/shared';
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
+  buildProgram,
 } from '@fit/domain';
+import { PROGRAM_TEMPLATES } from '@fit/shared/data';
+import type { ClientProgram, ProgramWeek } from '@fit/shared';
 
 const delay = (ms = 220) => new Promise((r) => setTimeout(r, ms));
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
@@ -34,6 +37,37 @@ const packages: TrainingPackage[] = [
   { id: 'pkg_anna', clientId: 'cl_anna', totalSessions: 10, usedSessions: 8, priceRub: 25000, status: 'active', purchasedAt: '2026-06-05', note: null },
   { id: 'pkg_mikhail', clientId: 'cl_mikhail', totalSessions: 10, usedSessions: 3, priceRub: 25000, status: 'active', purchasedAt: '2026-06-20', note: null },
 ];
+
+/* ---- monthly client programs ---- */
+const programs: Record<string, ClientProgram> = {};
+
+function makeProgram(clientId: string, templateKey: string): ClientProgram {
+  const tpl = PROGRAM_TEMPLATES.find((t) => t.key === templateKey)!;
+  const client = clients.find((c) => c.id === clientId);
+  const plan = buildProgram(tpl, {
+    level: (client?.experienceLevel ?? null) as 'beginner' | 'intermediate' | 'advanced' | null,
+    sex: (client?.sex ?? null) as 'male' | 'female' | null,
+  }, BASE_WEIGHTS);
+  const weeks: ProgramWeek[] = plan.weeks.map((w) => ({
+    week: w.week,
+    label: w.label,
+    days: w.days.map((d) => ({
+      title: d.title,
+      focus: d.focus,
+      exercises: d.exercises.map((ex) => {
+        const meta = exerciseById(ex.exerciseId);
+        return {
+          exerciseId: ex.exerciseId, name: meta?.nameRu ?? ex.exerciseId, mediaId: meta?.mediaId ?? null,
+          scheme: ex.scheme, sets: ex.sets, reps: ex.reps, weightKg: ex.weightKg, restSeconds: ex.restSeconds,
+        };
+      }),
+    })),
+  }));
+  return {
+    id: uid('prog'), clientId, templateKey, title: tpl.title,
+    createdAt: new Date().toISOString().slice(0, 10), weeks,
+  };
+}
 
 /* ---- program templates (demo seed) ---- */
 const templates: WorkoutTemplate[] = [
@@ -318,18 +352,43 @@ export const mockApi: Api = {
     };
   },
 
-  async startWorkout(clientId, templateId) {
+  async startWorkout(clientId, opts) {
     await delay(160);
-    const tpl = templateId ? templates.find((t) => t.id === templateId) : null;
+    // предзаполнение: шаблон | день программы | повтор прошлой
+    let title = 'Новая тренировка';
+    let fill: { exerciseId: string; sets: number; reps: number; weightKg: number | null }[] | null = null;
+
+    const tpl = opts?.templateId ? templates.find((t) => t.id === opts.templateId) : null;
+    if (tpl) {
+      title = tpl.title;
+      fill = tpl.exercises;
+    } else if (opts?.programWeek && opts?.programDay) {
+      const prog = programs[clientId];
+      const day = prog?.weeks[opts.programWeek - 1]?.days[opts.programDay - 1];
+      if (day) {
+        title = `${day.title} · нед. ${opts.programWeek}`;
+        fill = day.exercises;
+      }
+    } else if (opts?.repeatWorkoutId) {
+      const prev = workouts[opts.repeatWorkoutId];
+      if (prev) {
+        title = prev.title ?? 'Повтор тренировки';
+        fill = prev.exercises.map((we) => ({
+          exerciseId: we.exerciseId, sets: we.sets.length,
+          reps: we.sets[0]?.reps ?? 8, weightKg: we.sets[0]?.weight ?? null,
+        }));
+      }
+    }
+
     const w: Workout = {
       id: uid('wk'),
       clientId,
-      title: tpl?.title ?? 'Новая тренировка',
+      title,
       status: 'in_progress',
       startedAt: new Date().toISOString(),
       completedAt: null,
-      exercises: tpl
-        ? tpl.exercises.flatMap((te, i) => {
+      exercises: fill
+        ? fill.flatMap((te, i) => {
             const ex = exerciseById(te.exerciseId);
             if (!ex) return [];
             const we = makeWorkoutExercise(ex, i + 1);
@@ -520,6 +579,22 @@ export const mockApi: Api = {
     await delay(80);
     const i = templates.findIndex((t) => t.id === id);
     if (i >= 0) templates.splice(i, 1);
+  },
+
+  /* ---- monthly client program ---- */
+  async getProgram(clientId) {
+    await delay(100);
+    return programs[clientId] ?? null;
+  },
+  async createProgram(clientId, templateKey) {
+    await delay(400); // «генерация»
+    const p = makeProgram(clientId, templateKey);
+    programs[clientId] = p;
+    return p;
+  },
+  async deleteProgram(clientId) {
+    await delay(80);
+    delete programs[clientId];
   },
 
   /* ---- coach analytics ---- */

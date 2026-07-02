@@ -298,27 +298,60 @@ app.get('/exercises/:id/history', async (req) => {
 app.post('/clients/:id/workouts', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
-  const body = parseBody(z.object({ templateId: z.string().max(64).optional() }).passthrough(), req.body);
+  const body = parseBody(z.object({
+    templateId: z.string().max(64).optional(),
+    programWeek: z.number().int().min(1).max(8).optional(),
+    programDay: z.number().int().min(1).max(7).optional(),
+    repeatWorkoutId: z.string().max(64).optional(),
+  }).passthrough(), req.body);
   const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
   if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
   const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
   if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
 
-  // optionally instantiate from a saved program template
+  // источники предзаполнения: шаблон | день месячной программы | повтор прошлой тренировки
+  type Prefill = { title: string; source: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null }[] };
+  let prefill: Prefill | null = null;
+
   const tpl = body?.templateId
     ? await prisma.workoutTemplate.findFirst({ where: { id: body.templateId, tenantId: c.tenantId } })
     : null;
+  if (tpl) {
+    prefill = { title: tpl.title, source: 'template', exercises: tpl.exercises as Prefill['exercises'] };
+  } else if (body?.programWeek && body?.programDay) {
+    const prog = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
+    const day = (prog?.plan as { days: { title: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null }[] }[] }[] | undefined)
+      ?.[body.programWeek - 1]?.days[body.programDay - 1];
+    if (!day) return fail('PROGRAM_DAY_NOT_FOUND', 'нет такого дня в программе');
+    prefill = { title: `${day.title} · нед. ${body.programWeek}`, source: 'template', exercises: day.exercises };
+  } else if (body?.repeatWorkoutId) {
+    const prev = await prisma.workout.findFirst({
+      where: { id: body.repeatWorkoutId, tenantId: c.tenantId },
+      include: { exercises: { orderBy: { orderIndex: 'asc' }, include: { sets: { orderBy: { setIndex: 'asc' } } } } },
+    });
+    if (!prev) return fail('WORKOUT_NOT_FOUND', 'not found');
+    prefill = {
+      title: prev.title ?? 'Повтор тренировки',
+      source: 'copied',
+      exercises: prev.exercises.map((we) => ({
+        exerciseId: we.exerciseId,
+        sets: Math.max(1, we.sets.length),
+        reps: we.sets[0]?.actualReps ?? we.sets[0]?.plannedReps ?? 8,
+        weightKg: we.sets[0] ? Number(we.sets[0].actualWeightKg ?? we.sets[0].plannedWeightKg ?? 0) || null : null,
+      })),
+    };
+  }
+
   const w = await prisma.workout.create({
     data: {
       tenantId: c.tenantId, clientId: id, coachId: coach.id,
-      title: tpl?.title ?? 'Новая тренировка', status: 'in_progress', startedAt: new Date(),
-      source: tpl ? 'template' : 'manual',
+      title: prefill?.title ?? 'Новая тренировка', status: 'in_progress', startedAt: new Date(),
+      source: prefill?.source ?? 'manual',
     },
   });
-  if (tpl) {
-    const exercises = tpl.exercises as { exerciseId: string; sets: number; reps: number; weightKg: number | null }[];
+  if (prefill) {
     let order = 1;
-    for (const te of exercises) {
+    for (const te of prefill.exercises) {
       const ex = await prisma.exercise.findUnique({ where: { id: te.exerciseId } });
       if (!ex) continue;
       const we = await prisma.workoutExercise.create({
