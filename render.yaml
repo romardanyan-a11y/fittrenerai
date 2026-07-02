@@ -1,0 +1,30 @@
+# Render Blueprint — деплой API бесплатно (план free).
+# В кабинете Render: New → Blueprint → выбрать этот репозиторий.
+# База данных НЕ здесь: бесплатный Postgres берём на neon.tech (у Render free-БД удаляется через 90 дней).
+services:
+  - type: web
+    name: fittrenerai-api
+    runtime: docker
+    plan: free
+    rootDir: app
+    dockerfilePath: ./Dockerfile.api
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8787"
+      - key: DATABASE_URL
+        sync: false # вставить строку подключения из neon.tech
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        value: FitTrenerAI_Bot
+      - key: INVITE_SECRET
+        generateValue: true
+      - key: APP_URL
+        sync: false # URL фронта на Cloudflare Pages, например https://fittrenerai.pages.dev
+      - key: ALLOWED_ORIGINS
+        sync: false # тот же URL фронта
+      - key: ANTHROPIC_API_KEY
+        sync: false # опционально: пусто → детерминированный AI-фолбэк
