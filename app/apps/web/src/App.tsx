@@ -27,14 +27,18 @@ export function App() {
   const setSession = useApp((s) => s.setSession);
   const session = useApp((s) => s.session);
   const [authErr, setAuthErr] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setAuthErr(null);
+    // бесплатный хостинг «просыпается» до минуты — покажем, что мы не зависли
+    const slowTimer = setTimeout(() => { if (!cancelled) setSlow(true); }, 6000);
     api.authenticate()
       .then((s) => { if (!cancelled) setSession(s); })
-      .catch((e) => { if (!cancelled) setAuthErr(e instanceof Error ? e.message : 'UNKNOWN'); });
-    return () => { cancelled = true; };
+      .catch((e) => { if (!cancelled) setAuthErr(e instanceof Error ? e.message : 'UNKNOWN'); })
+      .finally(() => clearTimeout(slowTimer));
+    return () => { cancelled = true; clearTimeout(slowTimer); };
   }, [setSession]);
 
   if (authErr) {
@@ -59,7 +63,14 @@ export function App() {
   if (!session) {
     return (
       <div className="app-frame" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh' }}>
-        <div className="display" style={{ fontSize: 22, color: 'var(--volt)' }}>FitTrenerAI…</div>
+        <div style={{ textAlign: 'center' }}>
+          <div className="display" style={{ fontSize: 22, color: 'var(--volt)' }}>FitTrenerAI…</div>
+          {slow && (
+            <div style={{ color: 'var(--text-mute)', fontSize: 12, marginTop: 12, maxWidth: 260, lineHeight: 1.5 }}>
+              Сервер просыпается — на бесплатном хостинге это занимает до минуты. Не закрывай 🙌
+            </div>
+          )}
+        </div>
       </div>
     );
   }

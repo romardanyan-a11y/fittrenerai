@@ -2,14 +2,30 @@ import type { Api } from './types.js';
 import type { ApiEnvelope } from '@fit/shared';
 import { getInitData } from '../platform/telegram.js';
 
-const BASE = (import.meta.env.VITE_API_URL as string) || 'http://localhost:8787';
+// PROD: всегда same-origin '/api' — воркер Cloudflare проксирует на бэкенд.
+// (Прямые запросы на onrender.com из РФ молча душит DPI; same-origin решает и это, и CORS.)
+// DEV: локальный Fastify.
+const BASE = import.meta.env.DEV
+  ? ((import.meta.env.VITE_API_URL as string) || 'http://localhost:8787')
+  : '/api';
 let token = '';
+
+// Висящий запрос должен стать видимой ошибкой, а не вечным лоадером.
+// 75с — с запасом на «пробуждение» бесплатного Render (30–60с).
+function reqTimeout(): AbortSignal | undefined {
+  try {
+    return AbortSignal.timeout(75_000);
+  } catch {
+    return undefined; // очень старый webview — живём без таймаута
+  }
+}
 
 async function reAuth(): Promise<void> {
   const res = await fetch(`${BASE}/auth/telegram`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ initData: getInitData() }),
+    signal: reqTimeout(),
   });
   const body = (await res.json()) as ApiEnvelope<{ sessionToken: string }>;
   if (body.data?.sessionToken) token = body.data.sessionToken;
@@ -25,9 +41,10 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(init?.headers ?? {}),
       },
+      signal: reqTimeout(),
     });
   } catch {
-    throw new Error('NETWORK_ERROR'); // сервер недоступен / нет сети
+    throw new Error('NETWORK_ERROR'); // сервер недоступен / нет сети / таймаут
   }
   let body: ApiEnvelope<T>;
   try {
