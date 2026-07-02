@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers static-assets deploy for the FitTrenerAI web SPA.
+  // Root directory in the Cloudflare project is `app`, so paths are relative to app/.
+  "name": "fittrenerai",
+  "compatibility_date": "2025-01-01",
+  "assets": {
+    "directory": "./apps/web/dist",
+    // BrowserRouter deep links (/clients/:id) must fall back to index.html
+    "not_found_handling": "single-page-application"
+  }
+}
