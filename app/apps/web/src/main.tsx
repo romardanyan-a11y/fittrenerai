@@ -36,11 +36,17 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
 
 initPlatform();
 
-// PWA: register the service worker (Web/PWA installability). No-op inside Telegram.
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
-  });
+// A Telegram Mini App must always run the latest build. An app-shell service worker
+// pinned stale bundles after redeploys (users stuck on an old, misconfigured version),
+// so we no longer register one — and we self-heal: unregister any previously installed
+// SW and wipe its caches so already-stuck clients recover on next open.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations?.()
+    .then((regs) => regs.forEach((r) => r.unregister()))
+    .catch(() => undefined);
+}
+if (typeof caches !== 'undefined' && caches.keys) {
+  caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => undefined);
 }
 
 const qc = new QueryClient({
