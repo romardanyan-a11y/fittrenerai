@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useApp } from './store/app.js';
 import { api } from './api/index.js';
+import { isTelegram } from './platform/telegram.js';
 import { Toasts } from './components/Toasts.js';
 import { OverlayHost } from './screens/OverlayHost.js';
 import { ClientsScreen } from './screens/ClientsScreen.js';
@@ -9,13 +10,51 @@ import { ClientProfileScreen } from './screens/ClientProfileScreen.js';
 import { WorkoutScreen } from './screens/WorkoutScreen.js';
 import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
 
+// Human-readable hints for the auth failure screen (никогда не молчим белым экраном).
+function authHint(code: string): string {
+  if (code === 'AUTH_REQUIRED') {
+    return isTelegram()
+      ? 'Telegram не передал данные входа. Обнови приложение или переоткрой из кнопки меню бота.'
+      : 'Это приложение открывается только внутри Telegram — через кнопку меню бота @FitTrenerAI_Bot.';
+  }
+  if (code === 'AUTH_INVALID') return 'Подпись Telegram не сошлась. Обычно это значит, что на сервере указан токен другого бота.';
+  if (code === 'NETWORK_ERROR' || code === 'BAD_RESPONSE') return 'Сервер недоступен. На бесплатном хостинге он «просыпается» 30–60 сек — подожди и нажми «Обновить».';
+  if (code === 'RATE_LIMITED') return 'Слишком много запросов. Подожди минуту и обнови.';
+  return 'Не удалось связаться с сервером. Попробуй обновить.';
+}
+
 export function App() {
   const setSession = useApp((s) => s.setSession);
   const session = useApp((s) => s.session);
+  const [authErr, setAuthErr] = useState<string | null>(null);
 
   useEffect(() => {
-    api.authenticate().then(setSession).catch(() => undefined);
+    let cancelled = false;
+    setAuthErr(null);
+    api.authenticate()
+      .then((s) => { if (!cancelled) setSession(s); })
+      .catch((e) => { if (!cancelled) setAuthErr(e instanceof Error ? e.message : 'UNKNOWN'); });
+    return () => { cancelled = true; };
   }, [setSession]);
+
+  if (authErr) {
+    return (
+      <div className="app-frame" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', padding: 24 }}>
+        <div style={{ textAlign: 'center', maxWidth: 320 }}>
+          <div className="display" style={{ fontSize: 22, color: 'var(--volt)', marginBottom: 10 }}>FitTrenerAI</div>
+          <div style={{ color: 'var(--text)', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Не удалось войти</div>
+          <div style={{ color: 'var(--text-mute)', fontSize: 13, lineHeight: 1.5, marginBottom: 18 }}>{authHint(authErr)}</div>
+          <button
+            onClick={() => window.location.reload()}
+            style={{ background: 'var(--volt)', color: 'var(--volt-ink)', border: 'none', borderRadius: 12, padding: '11px 22px', fontWeight: 700, fontSize: 14 }}
+          >
+            Обновить
+          </button>
+          <div style={{ color: 'var(--text-mute)', fontSize: 11, marginTop: 14, fontFamily: 'monospace' }}>код: {authErr}</div>
+        </div>
+      </div>
+    );
+  }
 
   if (!session) {
     return (
