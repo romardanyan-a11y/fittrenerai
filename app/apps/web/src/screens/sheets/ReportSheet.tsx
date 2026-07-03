@@ -1,15 +1,44 @@
 import type { WorkoutReport } from '@fit/shared';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Pill } from '../../components/ui.js';
+import { shareToTelegram, haptics } from '../../platform/telegram.js';
+import { Panel, Card, Pill, Button } from '../../components/ui.js';
+
+/** Разовый салют при личных рекордах — чистый CSS, без зависимостей. */
+function Confetti() {
+  const pieces = Array.from({ length: 36 }, (_, i) => i);
+  const colors = ['#c8f135', '#ffd23f', '#ff7a5c', '#7ac7ff', '#c99cff'];
+  return (
+    <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 900, overflow: 'hidden' }} aria-hidden>
+      <style>{`@keyframes cf-fall { 0% { transform: translateY(-6vh) rotate(0deg); opacity: 1; } 100% { transform: translateY(105vh) rotate(720deg); opacity: 0.4; } }`}</style>
+      {pieces.map((i) => (
+        <span
+          key={i}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: `${(i * 137) % 100}%`,
+            width: 7 + (i % 3) * 3,
+            height: 10 + (i % 4) * 3,
+            borderRadius: 2,
+            background: colors[i % colors.length],
+            animation: `cf-fall ${2.2 + (i % 5) * 0.35}s ease-in ${(i % 7) * 0.12}s 1 forwards`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
 
 /** Итог тренировки: что уходит клиенту в Telegram (тоннаж, PR, стрик, остаток пакета). */
 export function ReportSheet() {
   const { ctx, close } = useOverlay();
   const report = ctx.report as WorkoutReport | undefined;
   if (!report) return null;
+  if (report.prs.length > 0) haptics.success();
 
   return (
     <Panel open onClose={close} title="Тренировка завершена 💪" subtitle="отчёт клиенту">
+      {report.prs.length > 0 && <Confetti />}
       {/* KPI row */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         <Kpi value={`${report.doneSets}/${report.totalSets}`} label="подходы" />
@@ -54,6 +83,16 @@ export function ReportSheet() {
             : 'ℹ Клиент получит отчёт, когда подключит Telegram'}
         </div>
       </Card>
+
+      {/* вирусная петля: результат уходит в чаты с подписью приложения */}
+      <Button
+        full
+        variant="surface"
+        style={{ marginTop: 10 }}
+        onClick={() => shareToTelegram('https://t.me/FitTrenerAI_Bot', `${report.text}\n\n— записано в FitTrenerAI`)}
+      >
+        ✈ Поделиться результатом
+      </Button>
     </Panel>
   );
 }

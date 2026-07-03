@@ -17,6 +17,10 @@ export function AnalyticsPanel() {
     queryKey: ['coach-analytics'],
     queryFn: () => api.getCoachAnalytics(),
   });
+  const { data: digest } = useQuery({
+    queryKey: ['weekly-digest'],
+    queryFn: () => api.getWeeklyDigest(),
+  });
 
   async function nudge(clientId: string, clientName: string) {
     try {
@@ -46,6 +50,46 @@ export function AnalyticsPanel() {
             />
             <Kpi label="активных пакетов" value={String(a.activePackages)} />
           </div>
+
+          {/* итоги недели — авторазбор для тренера */}
+          {digest && (digest.workouts > 0 || digest.insights.length > 0) && (
+            <>
+              <SectionTitle>🗞 Итоги недели</SectionTitle>
+              <Card style={{ padding: 12, marginBottom: 4 }}>
+                <div style={{ display: 'flex', gap: 12, marginBottom: digest.insights.length ? 10 : 0 }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                    Тренировок: <b>{digest.workouts}</b>
+                    {digest.workoutsPrev > 0 && (
+                      <span style={{ color: digest.workouts >= digest.workoutsPrev ? 'var(--ready)' : 'var(--fatigued)' }}>
+                        {' '}({digest.workouts >= digest.workoutsPrev ? '+' : ''}{digest.workouts - digest.workoutsPrev})
+                      </span>
+                    )}
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                    Тоннаж: <b>{(digest.tonnageKg / 1000).toFixed(1)} т</b>
+                  </span>
+                  {digest.prCount > 0 && (
+                    <span style={{ fontSize: 12, color: 'var(--volt)', fontWeight: 700 }}>🏆 ×{digest.prCount}</span>
+                  )}
+                </div>
+                {digest.insights.map((ins, i) => (
+                  <div
+                    key={i}
+                    onClick={() => { if (ins.clientId) { close(); nav(`/clients/${ins.clientId}`); } }}
+                    style={{
+                      display: 'flex', gap: 8, alignItems: 'flex-start', padding: '7px 0',
+                      borderTop: i === 0 ? '1px solid var(--line)' : 'none',
+                      borderBottom: i < digest.insights.length - 1 ? '1px solid var(--line)' : 'none',
+                      cursor: ins.clientId ? 'pointer' : 'default',
+                    }}
+                  >
+                    <span style={{ fontSize: 15 }}>{ins.emoji}</span>
+                    <span style={{ fontSize: 13, lineHeight: 1.45 }}>{ins.text}</span>
+                  </div>
+                ))}
+              </Card>
+            </>
+          )}
 
           {/* expiring packages — тёплые продления */}
           <SectionTitle>💰 Пора продлить пакет</SectionTitle>

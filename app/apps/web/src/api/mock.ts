@@ -11,7 +11,7 @@ import type {
 } from '@fit/shared';
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
-  buildProgram,
+  buildProgram, buildAchievements,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES } from '@fit/shared/data';
 import type { ClientProgram, ProgramWeek } from '@fit/shared';
@@ -601,6 +601,39 @@ export const mockApi: Api = {
   async deleteProgram(clientId) {
     await delay(80);
     delete programs[clientId];
+  },
+
+  /* ---- достижения клиента (демо: живая история + фора для вида) ---- */
+  async getAchievements(clientId) {
+    await delay(120);
+    const done = Object.values(workouts).filter((w) => w.clientId === clientId && w.status === 'completed');
+    const doneSets = done.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter((s) => s.done)));
+    const tonnage = doneSets.reduce((t, s) => t + s.weight * s.reps, 0);
+    // демо-фора, чтобы экран выглядел живым
+    const boost = clientId === 'cl_anna' ? { n: 27, tonnage: 46_000 } : { n: 3, tonnage: 4_200 };
+    return buildAchievements({
+      n: boost.n + done.length,
+      tonnage: boost.tonnage + tonnage,
+      streak: 3,
+      grew: true,
+      early: clientId === 'cl_anna',
+    });
+  },
+
+  /* ---- итоги недели (демо) ---- */
+  async getWeeklyDigest() {
+    await delay(180);
+    return {
+      periodLabel: 'последние 7 дней',
+      workouts: 7, workoutsPrev: 5,
+      tonnageKg: 21_450, tonnagePrevKg: 17_800, prCount: 3,
+      insights: [
+        { emoji: '🏆', text: 'Рекорд недели: Михаил Орлов — Жим лёжа, e1RM 96 кг', clientId: 'cl_mikhail' },
+        { emoji: '📈', text: 'Всего личных рекордов за неделю: 3' },
+        { emoji: '🔁', text: 'Анна Соколова: 2 тренировки без рекордов — возможно, пора сменить схему', clientId: 'cl_anna' },
+        { emoji: '💪', text: 'Суммарный тоннаж вырос на 21% к прошлой неделе' },
+      ],
+    };
   },
 
   /* ---- coach analytics ---- */

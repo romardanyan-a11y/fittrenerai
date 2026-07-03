@@ -291,6 +291,35 @@ export type ProgramWeek = z.infer<typeof ProgramWeekSchema>;
 export type ProgramDay = z.infer<typeof ProgramDaySchema>;
 export type ProgramExercise = z.infer<typeof ProgramExerciseSchema>;
 
+/* ------------------------------ Achievements (client) ------------------------ */
+export const AchievementSchema = z.object({
+  key: z.string(),
+  emoji: z.string(),
+  title: z.string(),
+  description: z.string(),
+  unlocked: z.boolean(),
+  /** прогресс к следующей ступени, если ещё не открыто */
+  progress: z.object({ current: z.number(), target: z.number() }).nullable().optional(),
+});
+export type Achievement = z.infer<typeof AchievementSchema>;
+
+/* --------------------------- Weekly coach digest ----------------------------- */
+export const WeeklyDigestSchema = z.object({
+  periodLabel: z.string(),
+  workouts: z.number(),
+  workoutsPrev: z.number(),
+  tonnageKg: z.number(),
+  tonnagePrevKg: z.number(),
+  prCount: z.number(),
+  /** готовые инсайты для тренера, по убыванию важности */
+  insights: z.array(z.object({
+    emoji: z.string(),
+    text: z.string(),
+    clientId: z.string().nullable().optional(),
+  })),
+});
+export type WeeklyDigest = z.infer<typeof WeeklyDigestSchema>;
+
 /* ------------------------------ Coach analytics ------------------------------ */
 export const CoachAnalyticsSchema = z.object({
   periodLabel: z.string(),

@@ -134,6 +134,9 @@ export const liveApi: Api = {
     req(`/clients/${clientId}/program`, { method: 'POST', body: JSON.stringify({ templateKey }) }),
   deleteProgram: async (clientId) => { await req(`/clients/${clientId}/program`, { method: 'DELETE' }); },
 
+  getAchievements: (clientId) => req(`/clients/${clientId}/achievements`),
+  getWeeklyDigest: () => req('/analytics/weekly'),
+
   getCoachAnalytics: () => req('/analytics/coach'),
   nudgeClient: (clientId, text) => req(`/clients/${clientId}/nudge`, { method: 'POST', body: JSON.stringify({ text }) }),
 };

@@ -60,6 +60,10 @@ export function ClientHomeScreen() {
     queryKey: ['nutrition', clientId],
     queryFn: () => api.getNutrition(clientId),
   });
+  const { data: achievements = [] } = useQuery({
+    queryKey: ['achievements', clientId],
+    queryFn: () => api.getAchievements(clientId),
+  });
 
   const avg = averageReadiness(readiness.map((r) => r.score));
 
@@ -107,6 +111,36 @@ export function ClientHomeScreen() {
           <MuscleColumn title="Готовы" emoji="✅" rows={ready} empty="Пока никто не готов" theme={theme} />
           <MuscleColumn title="Ещё устали" emoji="😴" rows={tired} empty="Все отдохнули 🎉" theme={theme} />
         </div>
+
+        {/* achievements */}
+        {achievements.length > 0 && (
+          <>
+            <SectionTitle>🏅 Достижения</SectionTitle>
+            <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, WebkitOverflowScrolling: 'touch' }}>
+              {[...achievements].sort((a, b) => Number(b.unlocked) - Number(a.unlocked)).map((a) => (
+                <div
+                  key={a.key}
+                  title={a.description}
+                  style={{
+                    flexShrink: 0, width: 92, padding: '10px 8px', borderRadius: 13, textAlign: 'center',
+                    border: a.unlocked ? '1px solid var(--volt)' : '1px solid var(--line)',
+                    background: a.unlocked ? 'var(--volt-soft)' : 'var(--surface)',
+                    opacity: a.unlocked ? 1 : 0.55,
+                  }}
+                >
+                  <div style={{ fontSize: 24, filter: a.unlocked ? 'none' : 'grayscale(1)' }}>{a.emoji}</div>
+                  <div style={{ fontSize: 11, fontWeight: 700, marginTop: 4, lineHeight: 1.25 }}>{a.title}</div>
+                  {!a.unlocked && a.progress && (
+                    <div className="mono" style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: 3 }}>
+                      {a.progress.current >= 1000 ? `${Math.round(a.progress.current / 1000)}к` : a.progress.current}
+                      /{a.progress.target >= 1000 ? `${Math.round(a.progress.target / 1000)}к` : a.progress.target}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
 
         {/* coach message */}
         <SectionTitle>Сообщение от тренера</SectionTitle>

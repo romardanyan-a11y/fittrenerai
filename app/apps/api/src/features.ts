@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
-import { e1rm, caloriesBurned, STYLE_SCHEME, buildProgram } from '@fit/domain';
+import { e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements } from '@fit/domain';
 import { BASE_WEIGHTS, DEMO_NUTRITION, PROGRAM_TEMPLATES, EXERCISES } from '@fit/shared/data';
 import {
   CreatePackageSchema, TemplateExerciseSchema,
@@ -391,6 +391,110 @@ export function registerFeatures(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     await prisma.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });
     return ok({ ok: true });
+  });
+
+  /* ------------------------------ достижения клиента ------------------------------ */
+  app.get('/clients/:id/achievements', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const workouts = await prisma.workout.findMany({
+      where: { tenantId: c.tenantId, clientId: id, status: 'completed' },
+      include: { exercises: { include: { sets: true } } },
+      orderBy: { completedAt: 'asc' },
+    });
+    const doneSets = workouts.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter((s) => s.completed)));
+    const tonnage = doneSets.reduce((t, s) => t + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
+    const streak = weekStreak(workouts.map((w) => w.completedAt!).filter(Boolean));
+    // рост e1RM: у какого-нибудь упражнения последний лучший сет сильнее первого
+    const byEx = new Map<string, { first: number; last: number }>();
+    for (const w of workouts) {
+      for (const we of w.exercises) {
+        for (const s of we.sets) {
+          if (!s.completed) continue;
+          const v = e1rm(Number(s.actualWeightKg ?? 0), s.actualReps ?? 0);
+          if (v <= 0) continue;
+          const cur = byEx.get(we.exerciseId);
+          if (!cur) byEx.set(we.exerciseId, { first: v, last: v });
+          else cur.last = Math.max(cur.last, v);
+        }
+      }
+    }
+    const grew = [...byEx.values()].some((x) => x.last > x.first + 0.1);
+    const early = workouts.some((w) => w.startedAt && ((w.startedAt.getUTCHours() + 3) % 24) < 8); // МСК до 8 утра
+    const n = workouts.length;
+
+    return ok(buildAchievements({ n, tonnage, streak, grew, early }));
+  });
+
+  /* ------------------------------ итоги недели (тренеру) ------------------------------ */
+  app.get('/analytics/weekly', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const now = Date.now();
+    const week = 7 * 86400000;
+    const from = new Date(now - week);
+    const prevFrom = new Date(now - 2 * week);
+
+    const [cur, prev] = await Promise.all([
+      prisma.workout.findMany({
+        where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: from } },
+        include: { client: true, exercises: { include: { exercise: true, sets: true } } },
+      }),
+      prisma.workout.findMany({
+        where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: prevFrom, lt: from } },
+        include: { exercises: { include: { sets: true } } },
+      }),
+    ]);
+
+    const tonnageOf = (ws: { exercises: { sets: { completed: boolean; actualWeightKg: unknown; actualReps: number | null }[] }[] }[]) =>
+      ws.reduce((t, w) => t + w.exercises.reduce((tt, e) =>
+        tt + e.sets.filter((s) => s.completed).reduce((ttt, s) => ttt + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0), 0), 0);
+
+    const insights: { emoji: string; text: string; clientId?: string | null }[] = [];
+    // рекорды недели: лучший done-сет тренировки против истории ДО неё
+    let prCount = 0;
+    let topPr: { name: string; ex: string; e1: number; clientId: string } | null = null;
+    for (const w of cur) {
+      for (const we of w.exercises) {
+        const best = we.sets.filter((s) => s.completed)
+          .map((s) => e1rm(Number(s.actualWeightKg ?? 0), s.actualReps ?? 0))
+          .reduce((m, v) => Math.max(m, v), 0);
+        if (best <= 0) continue;
+        const before = await prevBest(c.tenantId, w.clientId, we.exerciseId, w.completedAt ?? new Date());
+        if (!before || best > before.e1rm + 0.1) {
+          prCount += 1;
+          if (!topPr || best > topPr.e1) topPr = { name: w.client.fullName, ex: we.exercise.nameRu, e1: Math.round(best), clientId: w.clientId };
+        }
+      }
+    }
+    if (topPr) insights.push({ emoji: '🏆', text: `Рекорд недели: ${topPr.name} — ${topPr.ex}, e1RM ${topPr.e1} кг`, clientId: topPr.clientId });
+    if (prCount > 1) insights.push({ emoji: '📈', text: `Всего личных рекордов за неделю: ${prCount}` });
+
+    // застой: клиент с ≥3 тренировками за 3 недели и без единого PR за неделю
+    const activeByClient = new Map<string, number>();
+    for (const w of cur) activeByClient.set(w.clientId, (activeByClient.get(w.clientId) ?? 0) + 1);
+    const prClientIds = new Set(topPr ? [topPr.clientId] : []);
+    for (const w of cur) {
+      // клиент с 2+ тренировками на неделе, но без рекордов
+      const cnt = activeByClient.get(w.clientId) ?? 0;
+      if (cnt >= 2 && !prClientIds.has(w.clientId) && prCount >= 0) {
+        insights.push({ emoji: '🔁', text: `${w.client.fullName}: ${cnt} тренировки без рекордов — возможно, пора сменить схему`, clientId: w.clientId });
+        prClientIds.add(w.clientId); // не дублируем
+      }
+    }
+
+    const tonnageKg = Math.round(tonnageOf(cur));
+    const tonnagePrevKg = Math.round(tonnageOf(prev));
+    if (tonnagePrevKg > 0) {
+      const d = Math.round(((tonnageKg - tonnagePrevKg) / tonnagePrevKg) * 100);
+      if (Math.abs(d) >= 15) insights.push({ emoji: d > 0 ? '💪' : '📉', text: `Суммарный тоннаж ${d > 0 ? 'вырос' : 'упал'} на ${Math.abs(d)}% к прошлой неделе` });
+    }
+
+    return ok({
+      periodLabel: 'последние 7 дней',
+      workouts: cur.length, workoutsPrev: prev.length,
+      tonnageKg, tonnagePrevKg, prCount,
+      insights: insights.slice(0, 5),
+    });
   });
 
   /* ------------------------------ coach analytics ------------------------------ */
