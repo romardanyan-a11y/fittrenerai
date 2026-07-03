@@ -10,9 +10,11 @@ import { dirname, join } from 'node:path';
 
 let RU_NAMES: Record<string, string> = {};
 try {
-  RU_NAMES = JSON.parse(
+  const raw: Record<string, string> = JSON.parse(
     readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'data/ru-names.json'), 'utf8'),
   );
+  // регистронезависимый индекс: ключи датасетов различаются капитализацией
+  for (const [k, v] of Object.entries(raw)) RU_NAMES[k.toLowerCase()] = v;
 } catch {
   /* словаря нет — работаем по глоссарию */
 }
@@ -162,8 +164,8 @@ const WORDS: [RegExp, string][] = [
 ];
 
 export function translateName(en: string): string {
-  if (RU_NAMES[en]) return RU_NAMES[en]; // курируемый полный словарь
   const key = en.trim().toLowerCase();
+  if (RU_NAMES[key]) return RU_NAMES[key]; // курируемый полный словарь (1900+ имён)
   if (EXACT[key]) return EXACT[key];
   let s = ` ${key.replace(/[()]/g, ' ')} `;
   for (const [re, ru] of WORDS) s = s.replace(re, ru);

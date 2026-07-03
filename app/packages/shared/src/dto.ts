@@ -100,6 +100,8 @@ export const ExerciseSchema = z.object({
   category: z.string(),
   /** technique media id reference (GIF) or null */
   mediaId: z.string().nullable().optional(),
+  /** русское описание техники выполнения (из каталога) */
+  techniqueRu: z.string().nullable().optional(),
 });
 export type Exercise = z.infer<typeof ExerciseSchema>;
 

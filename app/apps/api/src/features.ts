@@ -16,6 +16,14 @@ import { tgCall } from './telegram-bot.js';
  * Plus the workout CRUD routes the web live-mode contract expects.
  */
 
+/** externalUrl → web mediaId: '.../media/<id>.gif' → 'g:<id>'; '.../exercises/<id>/0.jpg' → '<id>'. */
+export function mediaIdFromUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const gif = url.match(/\/media\/([A-Za-z0-9]+)\.gif/);
+  if (gif) return `g:${gif[1]}`;
+  return url.match(/\/exercises\/([^/]+)\//)?.[1] ?? null;
+}
+
 const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | null => {
   const r = schema.safeParse(body ?? {});
   return r.success ? r.data : null;
@@ -52,7 +60,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
       exerciseId: we.exerciseId,
       name: we.exercise.nameRu,
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
-      mediaId: we.exercise.media[0]?.externalUrl?.match(/\/exercises\/([^/]+)\//)?.[1] ?? null,
+      mediaId: mediaIdFromUrl(we.exercise.media[0]?.externalUrl),
       orderIndex: we.orderIndex,
       prev: null as { weight: number; reps: number } | null, // filled below where needed
       sets: we.sets.map((s) => ({

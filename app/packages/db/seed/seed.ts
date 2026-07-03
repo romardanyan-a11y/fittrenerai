@@ -17,77 +17,97 @@ import { translateName, MUSCLE_MAP, EQUIPMENT_MAP } from './translate.js';
 const prisma = new PrismaClient();
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-// free-exercise-db media (PUBLIC DOMAIN). Можно переопределить своим бакетом.
+// Гифки: зеркало ExerciseDB-медиа (файлы закоммичены в bootstrapping-lab/exercisedb-api).
+// ⚠ правовой статус медиа спорный — для белого продакшна замените на свой бакет.
 const MEDIA_BASE = process.env.EXERCISE_MEDIA_BASE_URL
-  ?? 'https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises';
+  ?? 'https://cdn.jsdelivr.net/gh/bootstrapping-lab/exercisedb-api@main/media';
 
-interface FreeExercise {
+// таксономия ExerciseDB target → наши слаги
+const XDB_MUSCLE: Record<string, string> = {
+  abs: 'abs', pectorals: 'chest', biceps: 'biceps', glutes: 'glutes', delts: 'shoulders',
+  triceps: 'triceps', 'upper back': 'back', lats: 'lats', calves: 'calves', quads: 'quads',
+  forearms: 'forearms', hamstrings: 'hamstrings', spine: 'lower_back', traps: 'traps',
+  adductors: 'adductors', abductors: 'abductors', 'serratus anterior': 'chest',
+  'levator scapulae': 'traps', 'lower back': 'lower_back', 'hip flexors': 'abs',
+  obliques: 'obliques', shoulders: 'shoulders',
+};
+const XDB_EQUIPMENT: Record<string, string> = {
+  'body weight': 'bodyweight', dumbbell: 'dumbbells', cable: 'cable', barbell: 'barbell',
+  'leverage machine': 'machine', band: 'resistance_band', 'smith machine': 'smith_machine',
+  kettlebell: 'kettlebell', weighted: 'bodyweight', 'stability ball': 'medicine_ball',
+  'ez barbell': 'barbell', assisted: 'machine', 'sled machine': 'machine',
+  'medicine ball': 'medicine_ball', rope: 'cable', 'wheel roller': 'bodyweight',
+  hammer: 'machine', 'trap bar': 'barbell', 'olympic barbell': 'barbell',
+  'bosu ball': 'medicine_ball', 'resistance band': 'resistance_band', 'skierg machine': 'cardio_machine',
+  'upper body ergometer': 'cardio_machine', 'elliptical machine': 'cardio_machine',
+  'stationary bike': 'cardio_machine', 'stepmill machine': 'cardio_machine', tire: 'bodyweight',
+};
+
+interface XdbExercise {
   id: string;
   name: string;
-  force: string | null;
+  target: string;
+  secondary: string[];
   equipment: string | null;
-  primaryMuscles: string[];
-  secondaryMuscles: string[];
-  images: string[];
-  category: string;
+  media_id: string;
+  instructions_ru: string;
 }
 
-/** Полный каталог: 873 упражнения free-exercise-db с RU-названиями и медиа. */
+/** Полный каталог: 1324 упражнения ExerciseDB (RU-названия, RU-инструкции, гифки). */
 async function seedFullCatalog(muscleBySlug: Map<string, { id: string; slug: string }>) {
-  const raw = JSON.parse(readFileSync(join(HERE, 'data/free-exercise-db.json'), 'utf8')) as FreeExercise[];
-  // кураторские 40 уже замаплены на эти id — не дублируем их в каталоге
-  const curatedMediaIds = new Set(EXERCISES.map((e) => e.mediaId).filter(Boolean));
-  const list = raw.filter((e) => !curatedMediaIds.has(e.id) && e.category !== 'stretching');
-  console.log(`Seeding full catalog: ${list.length} exercises from free-exercise-db…`);
+  const raw = JSON.parse(readFileSync(join(HERE, 'data/exercisedb.json'), 'utf8')) as XdbExercise[];
+  // кураторские 40 уже несут эти же гифки — не дублируем
+  const curatedGifIds = new Set(
+    EXERCISES.map((e) => e.mediaId).filter((m): m is string => Boolean(m?.startsWith('g:'))).map((m) => m.slice(2)),
+  );
+  const list = raw.filter((e) => !curatedGifIds.has(e.media_id));
+  console.log(`Seeding full catalog: ${list.length} exercises from ExerciseDB dataset…`);
 
   let done = 0;
   for (const fx of list) {
+    const primarySlug = XDB_MUSCLE[fx.target];
+    if (!primarySlug) continue; // кардио и пр. без целевой мышцы — мимо движка
     const nameRu = translateName(fx.name);
-    const primary = [...new Set(fx.primaryMuscles.map((m) => MUSCLE_MAP[m]).filter(Boolean))];
-    const secondary = [...new Set(fx.secondaryMuscles.map((m) => MUSCLE_MAP[m]).filter(Boolean))]
-      .filter((s) => !primary.includes(s));
-    if (primary.length === 0) continue; // без целевой мышцы упражнение бесполезно для движка
+    const secondary = [...new Set(fx.secondary.map((m) => XDB_MUSCLE[m]).filter(Boolean))]
+      .filter((s) => s !== primarySlug);
 
+    const xid = `xdb_${fx.id}`;
     const created = await prisma.exercise.upsert({
-      where: { slug: fx.id },
+      where: { slug: xid },
       update: { nameRu, nameEn: fx.name },
       create: {
-        id: fx.id, slug: fx.id, nameRu, nameEn: fx.name,
-        movementType: fx.force === 'push' || fx.force === 'pull' ? fx.force : null,
-        equipment: [EQUIPMENT_MAP[fx.equipment ?? 'other'] ?? 'bodyweight'],
-        isBodyweight: (fx.equipment ?? '') === 'body only',
+        id: xid, slug: xid, nameRu, nameEn: fx.name,
+        movementType: null,
+        equipment: [XDB_EQUIPMENT[fx.equipment ?? ''] ?? 'bodyweight'],
+        isBodyweight: (fx.equipment ?? '') === 'body weight',
       },
     });
 
     await prisma.exerciseMuscle.deleteMany({ where: { exerciseId: created.id } });
-    for (const slug of primary) {
-      const mg = muscleBySlug.get(slug);
-      if (mg) await prisma.exerciseMuscle.create({ data: { exerciseId: created.id, muscleGroupId: mg.id, involvement: 'primary', contribution: 1.0 } });
-    }
+    const mg = muscleBySlug.get(primarySlug);
+    if (mg) await prisma.exerciseMuscle.create({ data: { exerciseId: created.id, muscleGroupId: mg.id, involvement: 'primary', contribution: 1.0 } });
     for (const slug of secondary) {
-      const mg = muscleBySlug.get(slug);
-      if (mg) await prisma.exerciseMuscle.create({ data: { exerciseId: created.id, muscleGroupId: mg.id, involvement: 'secondary', contribution: 0.5 } });
+      const sg = muscleBySlug.get(slug);
+      if (sg) await prisma.exerciseMuscle.create({ data: { exerciseId: created.id, muscleGroupId: sg.id, involvement: 'secondary', contribution: 0.5 } });
     }
 
     // алиасы для текстового парсера: RU + EN в нижнем регистре
     await prisma.exerciseAlias.deleteMany({ where: { exerciseId: created.id } });
-    const aliases = new Set([nameRu.toLowerCase(), fx.name.toLowerCase()]);
-    for (const alias of aliases) {
+    for (const alias of new Set([nameRu.toLowerCase(), fx.name.toLowerCase()])) {
       await prisma.exerciseAlias.create({ data: { exerciseId: created.id, alias, language: 'ru' } });
     }
 
     await prisma.exerciseTechniqueMedia.deleteMany({ where: { exerciseId: created.id } });
-    if (fx.images.length > 0) {
-      await prisma.exerciseTechniqueMedia.create({
-        data: {
-          exerciseId: created.id, source: 'dataset', status: 'published', isPrimary: true,
-          externalUrl: `${MEDIA_BASE}/${fx.id}/0.jpg`,
-          storageProvider: 'telegram_only', mimeType: 'image/jpeg',
-        },
-      });
-    }
+    await prisma.exerciseTechniqueMedia.create({
+      data: {
+        exerciseId: created.id, source: 'dataset', status: 'published', isPrimary: true,
+        externalUrl: `${MEDIA_BASE}/${fx.media_id}.gif`,
+        description: fx.instructions_ru || null, // RU-техника выполнения
+        storageProvider: 'telegram_only', mimeType: 'image/gif',
+      },
+    });
     done += 1;
-    if (done % 150 === 0) console.log(`  …${done}/${list.length}`);
+    if (done % 200 === 0) console.log(`  …${done}/${list.length}`);
   }
   console.log(`  full catalog done: ${done}`);
 }
@@ -141,16 +161,14 @@ async function main() {
       await prisma.exerciseAlias.create({ data: { exerciseId: created.id, alias, language: 'ru' } });
     }
 
-    // technique media — free-exercise-db (yuhonas), PUBLIC DOMAIN (Unlicense):
-    // легально для коммерческого использования. mediaId = id упражнения в датасете,
-    // кадры техники: <base>/<mediaId>/0.jpg и /1.jpg.
+    // technique media: mediaId 'g:<id>' → гифка с MEDIA_BASE (см. ⚠ о правах выше)
     await prisma.exerciseTechniqueMedia.deleteMany({ where: { exerciseId: created.id } });
-    if (ex.mediaId) {
+    if (ex.mediaId?.startsWith('g:')) {
       await prisma.exerciseTechniqueMedia.create({
         data: {
           exerciseId: created.id, source: 'dataset', status: 'published', isPrimary: true,
-          externalUrl: `${MEDIA_BASE}/${ex.mediaId}/0.jpg`,
-          storageProvider: 'telegram_only', mimeType: 'image/jpeg',
+          externalUrl: `${MEDIA_BASE}/${ex.mediaId.slice(2)}.gif`,
+          storageProvider: 'telegram_only', mimeType: 'image/gif',
         },
       });
     }

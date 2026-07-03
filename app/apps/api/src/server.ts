@@ -16,7 +16,7 @@ import { ok, fail, ctx } from './http.js';
 import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram } from './telegram-bot.js';
-import { registerFeatures, onWorkoutCompleted } from './features.js';
+import { registerFeatures, onWorkoutCompleted, mediaIdFromUrl } from './features.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
@@ -279,7 +279,8 @@ app.get('/exercises/search', async (req) => {
     primaryMuscles: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
     secondaryMuscles: e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
     category: categoryOf(e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug)),
-    mediaId: e.media[0]?.externalUrl?.match(/\/exercises\/([^/]+)\//)?.[1] ?? null,
+    mediaId: mediaIdFromUrl(e.media[0]?.externalUrl),
+    techniqueRu: e.media[0]?.description ?? null,
   }));
   return ok(category && category !== 'Все' ? mapped.filter((m) => m.category === category) : mapped);
 });
@@ -375,7 +376,7 @@ app.post('/clients/:id/workouts', async (req) => {
     exercises: (full?.exercises ?? []).map((we) => ({
       id: we.id, exerciseId: we.exerciseId, name: we.exercise.nameRu,
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
-      mediaId: we.exercise.media[0]?.externalUrl?.match(/\/exercises\/([^/]+)\//)?.[1] ?? null,
+      mediaId: mediaIdFromUrl(we.exercise.media[0]?.externalUrl),
       orderIndex: we.orderIndex, prev: null,
       sets: we.sets.map((s) => ({
         id: s.id, setIndex: s.setIndex,

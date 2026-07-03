@@ -50,6 +50,14 @@ export function TechniqueSheet() {
         </Card>
       )}
 
+      {/* русская техника выполнения (из каталога) */}
+      {exercise.techniqueRu && (
+        <Card style={{ marginTop: 10, padding: 14 }}>
+          <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 6 }}>📖 Как выполнять</div>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>{exercise.techniqueRu}</div>
+        </Card>
+      )}
+
       <Button
         variant="surface"
         full
