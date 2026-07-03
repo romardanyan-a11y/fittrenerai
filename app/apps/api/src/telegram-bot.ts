@@ -42,6 +42,48 @@ export function verifyInviteCode(code: string): { tenantId: string; coachId: str
   return { tenantId, coachId };
 }
 
+/**
+ * Привязка приглашённого клиента к тенанту тренера (единая логика для
+ * webhook /start и /auth/telegram со start_param). Идемпотентна.
+ * Возвращает клиента или null, если инвайт битый.
+ */
+export async function attachClientByInvite(
+  code: string,
+  tgId: string,
+  displayName: string,
+): Promise<{ tenantId: string; clientId: string } | null> {
+  const invite = verifyInviteCode(code);
+  if (!invite) return null;
+  const tenant = await prisma.tenant.findUnique({ where: { id: invite.tenantId } });
+  if (!tenant) return null;
+  const coach = await prisma.coachProfile.findFirst({ where: { tenantId: invite.tenantId } });
+  if (!coach) return null;
+
+  let user = await prisma.user.findUnique({ where: { telegramUserId: tgId } });
+  if (!user) {
+    user = await prisma.user.create({ data: { telegramUserId: tgId, displayName } });
+  }
+
+  // membership клиента в тенанте тренера (идемпотентно)
+  await prisma.tenantMembership.upsert({
+    where: { tenantId_userId: { tenantId: invite.tenantId, userId: user.id } },
+    update: {},
+    create: { tenantId: invite.tenantId, userId: user.id, role: 'client', status: 'active' },
+  });
+
+  // Client-карточка (одна на userId в тенанте)
+  let client = await prisma.client.findFirst({ where: { tenantId: invite.tenantId, userId: user.id } });
+  if (!client) {
+    client = await prisma.client.create({
+      data: {
+        tenantId: invite.tenantId, coachId: coach.id, userId: user.id,
+        fullName: displayName || 'Клиент из Telegram',
+      },
+    });
+  }
+  return { tenantId: invite.tenantId, clientId: client.id };
+}
+
 export async function tgCall(method: string, body: Record<string, unknown>) {
   if (!BOT_TOKEN) return { ok: false, skipped: true };
   const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
@@ -74,16 +116,18 @@ export function registerTelegram(app: FastifyInstance) {
     const msg = update.message;
     if (msg?.text?.startsWith('/start')) {
       const param = msg.text.split(' ')[1] ?? '';
-      const invite = param ? verifyInviteCode(param) : null;
-      if (invite) {
-        const tenant = await prisma.tenant.findUnique({ where: { id: invite.tenantId } });
-        if (tenant) {
-          // create/ensure invited client membership for this telegram user
+      const from = msg.from;
+      if (param && from?.id) {
+        // привязываем клиента СРАЗУ — тренер видит его ещё до открытия Mini App
+        const attached = await attachClientByInvite(param, String(from.id), from.first_name ?? 'Клиент');
+        if (attached) {
+          const tenant = await prisma.tenant.findUnique({ where: { id: attached.tenantId } });
           await tgCall('sendMessage', {
             chat_id: msg.chat?.id,
-            text: `Вас пригласил тренер (${tenant.name}). Откройте приложение, чтобы начать 💪`,
+            text: `Вас пригласил тренер (${tenant?.name ?? 'FitTrenerAI'}) — вы добавлены! Откройте приложение 💪`,
             reply_markup: {
-              inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', web_app: { url: `${process.env.APP_URL ?? 'http://localhost:5173'}/me` } }]],
+              // url-кнопка с startapp: инвайт доедет до initData.start_param (второй рубеж привязки)
+              inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', url: `https://t.me/${BOT_USERNAME}/app?startapp=${param}` }]],
             },
           });
           return ok({ handled: 'invite' });

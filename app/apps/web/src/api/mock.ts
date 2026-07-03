@@ -581,6 +581,12 @@ export const mockApi: Api = {
     if (i >= 0) templates.splice(i, 1);
   },
 
+  /* ---- «мой профиль» клиента (в моке — демо Анна) ---- */
+  async getMyClient() {
+    await delay(80);
+    return clients.find((c) => c.id === 'cl_anna') ?? null;
+  },
+
   /* ---- monthly client program ---- */
   async getProgram(clientId) {
     await delay(100);

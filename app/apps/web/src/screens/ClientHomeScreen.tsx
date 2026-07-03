@@ -10,9 +10,9 @@ import { Header } from '../components/Header.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 
-/** Demo: the coach is previewing Anna's client view. */
-const clientId = 'cl_anna';
-const CLIENT_NAME = 'Анна';
+/** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
+const FALLBACK_CLIENT_ID = 'cl_anna';
+const FALLBACK_NAME = 'Анна Соколова';
 
 /** Today's plan — a small, deterministic demo list (README B). */
 interface PlanRow {
@@ -46,6 +46,12 @@ export function ClientHomeScreen() {
   const show = useOverlay((s) => s.show);
   const attachedMedia = useWorkout((s) => s.attachedMedia);
 
+  // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
+  const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
+  const clientId = me?.id ?? FALLBACK_CLIENT_ID;
+  const clientName = me?.fullName ?? FALLBACK_NAME;
+  const firstName = clientName.split(' ')[0] ?? clientName;
+
   const { data: readiness = [] } = useQuery({
     queryKey: ['readiness', clientId],
     queryFn: () => api.getReadiness(clientId),
@@ -71,11 +77,11 @@ export function ClientHomeScreen() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
           <div style={{ flex: 1 }}>
             <h1 className="display" style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
-              Привет, {CLIENT_NAME} 👋
+              Привет, {firstName} 👋
             </h1>
             <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>Моя программа на сегодня</div>
           </div>
-          <Avatar name="Анна Соколова" size={46} dot={readinessColor(avg, theme)} />
+          <Avatar name={clientName} size={46} dot={readinessColor(avg, theme)} />
         </div>
 
         {/* overall readiness ring */}

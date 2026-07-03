@@ -49,6 +49,9 @@ export interface Api {
   saveTemplate(title: string, exercises: TemplateExercise[]): Promise<WorkoutTemplate>;
   deleteTemplate(id: string): Promise<void>;
 
+  /* «мой профиль» для вошедшего клиента (role=client) */
+  getMyClient(): Promise<Client | null>;
+
   /* monthly client program («выбрал → получил месяц») */
   getProgram(clientId: string): Promise<ClientProgram | null>;
   createProgram(clientId: string, templateKey: string): Promise<ClientProgram>;

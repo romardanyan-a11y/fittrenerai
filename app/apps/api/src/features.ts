@@ -340,6 +340,20 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({ ok: true });
   });
 
+  /* --------------------------- «мой профиль» для role=client --------------------------- */
+  app.get('/me/client', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const client = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'нет клиентской карточки в этом тенанте');
+    return ok({
+      id: client.id, fullName: client.fullName, sex: client.sex,
+      currentWeightKg: client.currentWeightKg ? Number(client.currentWeightKg) : null,
+      experienceLevel: client.experienceLevel, primaryGoal: client.primaryGoal,
+      environment: client.environment, status: client.status,
+      avgReadiness: null, lastVisit: '', todayWorkouts: 0,
+    });
+  });
+
   /* --------------------------- monthly client program --------------------------- */
   app.get('/clients/:id/program', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');

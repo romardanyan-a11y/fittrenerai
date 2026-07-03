@@ -15,7 +15,7 @@ import {
 import { ok, fail, ctx } from './http.js';
 import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
-import { registerTelegram } from './telegram-bot.js';
+import { registerTelegram, attachClientByInvite } from './telegram-bot.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFromUrl } from './features.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -54,12 +54,14 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   const { initData } = body;
   let tgId: string | null = null;
   let displayName = 'Тренер';
+  let startParam: string | undefined;
 
   if (initData && BOT_TOKEN) {
     const u = validateInitData(initData, BOT_TOKEN);
     if (!u) return fail('AUTH_INVALID', 'initData signature invalid');
     tgId = u.id;
     displayName = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || 'Тренер';
+    startParam = u.startParam;
   } else if (DEV) {
     tgId = '100200300'; // dev fallback → demo coach
     displayName = 'Илья Тренер';
@@ -67,11 +69,18 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
     return fail('AUTH_REQUIRED', 'initData required');
   }
 
+  // приглашённый клиент: t.me/<bot>/app?startapp=inv_… → HMAC-проверка + привязка к тенанту тренера
+  if (startParam?.startsWith('inv_')) {
+    await attachClientByInvite(startParam, tgId, displayName);
+  }
+
   let user = await prisma.user.findUnique({ where: { telegramUserId: tgId } });
   if (!user) {
     user = await prisma.user.create({ data: { telegramUserId: tgId, displayName } });
   }
-  let membership = await prisma.tenantMembership.findFirst({ where: { userId: user.id }, include: { tenant: true } });
+  // приоритет client-membership: приглашённый видит клиентский экран, а не «свой» тенант-owner
+  const memberships = await prisma.tenantMembership.findMany({ where: { userId: user.id }, include: { tenant: true } });
+  let membership = memberships.find((m) => m.role === 'client') ?? memberships[0] ?? null;
   if (!membership) {
     const tenant = await prisma.tenant.create({ data: { name: `${displayName} · Тренинг`, type: 'solo_coach' } });
     membership = await prisma.tenantMembership.create({

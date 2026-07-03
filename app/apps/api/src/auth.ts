@@ -9,6 +9,8 @@ export interface TelegramUser {
   username?: string;
   firstName?: string;
   lastName?: string;
+  /** t.me/<bot>/app?startapp=XXX → Telegram кладёт XXX сюда (инвайт-код клиента) */
+  startParam?: string;
 }
 
 export function validateInitData(initData: string, botToken: string): TelegramUser | null {
@@ -34,6 +36,7 @@ export function validateInitData(initData: string, botToken: string): TelegramUs
       username: user.username,
       firstName: user.first_name,
       lastName: user.last_name,
+      startParam: params.get('start_param') ?? undefined,
     };
   } catch {
     return null;

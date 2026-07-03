@@ -7,7 +7,7 @@ import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
 
 const STEPS = [
   'Отправьте клиенту ссылку-приглашение.',
-  'Он откроет её и запустит Telegram-бота FitTrenerAI.',
+  'Он откроет её — приложение запустится и привяжет его к вам автоматически.',
   'Клиент появится в вашем списке — можно вести тренировки.',
 ];
 
@@ -16,7 +16,9 @@ export function InvitePanel() {
   const toast = useApp((s) => s.toast);
 
   const { data: invite } = useQuery({ queryKey: ['invite'], queryFn: () => api.getInvite() });
-  const link = invite?.deeplink ?? '…';
+  // miniAppLink надёжнее deeplink: инвайт-код доезжает до initData.start_param
+  // и привязка происходит прямо при входе (не зависит от webhook бота)
+  const link = invite?.miniAppLink ?? invite?.deeplink ?? '…';
 
   function copy() {
     navigator.clipboard.writeText(link).then(
