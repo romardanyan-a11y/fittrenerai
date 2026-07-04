@@ -340,6 +340,56 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({ ok: true });
   });
 
+  /* ------------------------------ заметки тренера (лента) ------------------------------ */
+  app.get('/clients/:id/notes', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const list = await prisma.clientNote.findMany({
+      where: { tenantId: c.tenantId, clientId: id }, orderBy: { createdAt: 'desc' }, take: 100,
+    });
+    return ok(list.map((n) => ({ id: n.id, text: n.text, createdAt: n.createdAt.toISOString() })));
+  });
+
+  app.post('/clients/:id/notes', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ text: z.string().min(1).max(2000) }), req.body);
+    if (!body) return BAD();
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const n = await prisma.clientNote.create({ data: { tenantId: c.tenantId, clientId: id, text: body.text } });
+    return ok({ id: n.id, text: n.text, createdAt: n.createdAt.toISOString() });
+  });
+
+  app.delete('/notes/:noteId', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { noteId } = req.params as { noteId: string };
+    await prisma.clientNote.deleteMany({ where: { id: noteId, tenantId: c.tenantId } });
+    return ok({ ok: true });
+  });
+
+  // Отправить активную программу клиенту в Telegram (замыкает петлю)
+  app.post('/clients/:id/program/send', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const prog = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
+    if (!prog) return fail('PROGRAM_NOT_FOUND', 'нет активной программы');
+    const tgId = await clientTelegramId(id, c.tenantId);
+    if (!tgId) return fail('NO_TELEGRAM', 'Клиент не подключил Telegram');
+    const weeks = prog.plan as ProgramWeek[];
+    const week1 = weeks[0];
+    const lines = [
+      `📅 Ваша программа: «${prog.title}»`,
+      `${weeks.length} недели · ${week1?.days.length ?? 0} тренировок в неделю`,
+      '',
+      ...(week1?.days ?? []).map((d) => `• ${d.title} — ${d.exercises.length} упр. (${d.focus.join(', ')})`),
+      '',
+      'Открой приложение, чтобы начать 💪',
+    ];
+    const res = await tgCall('sendMessage', { chat_id: tgId, text: lines.join('\n') });
+    return ok({ sent: !('skipped' in (res as object)) });
+  });
+
   /* --------------------------- «мой профиль» для role=client --------------------------- */
   app.get('/me/client', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');

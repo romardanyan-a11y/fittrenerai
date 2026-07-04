@@ -114,8 +114,22 @@ model Client {
   readiness    ReadinessScore[]
   measurements BodyMeasurement[]
   packages     ClientPackage[]
+  clientNotes  ClientNote[]
 
   @@index([tenantId, coachId])
+}
+
+// Заметка тренера о клиенте — датированная лента (замена одному полю notes).
+model ClientNote {
+  id        String   @id @default(uuid())
+  tenantId  String
+  clientId  String
+  text      String
+  createdAt DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, clientId, createdAt])
 }
 
 // Пакет тренировок «N занятий за X ₽» — главный денежный объект тренера.

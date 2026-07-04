@@ -3,7 +3,7 @@ import type {
   BodyMeasurement, NutritionDay, ProgressSeries, Plan, Subscription, Exercise, Session,
   ParsedWorkout, GeneratedWorkout, GeneratedPlan, GenerateWorkoutRequest,
   TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
-  ClientProgram, Achievement, WeeklyDigest,
+  ClientProgram, Achievement, WeeklyDigest, ClientNote,
 } from '@fit/shared';
 
 export interface StartWorkoutOpts {
@@ -51,6 +51,12 @@ export interface Api {
 
   /* «мой профиль» для вошедшего клиента (role=client) */
   getMyClient(): Promise<Client | null>;
+
+  /* заметки тренера о клиенте (лента) */
+  getNotes(clientId: string): Promise<ClientNote[]>;
+  addNote(clientId: string, text: string): Promise<ClientNote>;
+  deleteNote(noteId: string): Promise<void>;
+  sendProgram(clientId: string): Promise<{ sent: boolean }>;
 
   /* monthly client program («выбрал → получил месяц») */
   getProgram(clientId: string): Promise<ClientProgram | null>;

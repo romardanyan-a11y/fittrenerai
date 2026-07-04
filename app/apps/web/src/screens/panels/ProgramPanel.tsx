@@ -22,6 +22,19 @@ export function ProgramPanel() {
   const qc = useQueryClient();
   const [generating, setGenerating] = useState<string | null>(null);
   const [openWeek, setOpenWeek] = useState(1);
+  const [sending, setSending] = useState(false);
+
+  async function sendToClient() {
+    setSending(true);
+    try {
+      const r = await api.sendProgram(clientId);
+      toast(r.sent ? 'Программа отправлена клиенту ✓' : 'Клиент не подключил Telegram');
+    } catch (e) {
+      toast(e instanceof Error && e.message === 'NO_TELEGRAM' ? 'Клиент не подключил Telegram' : 'Не удалось отправить');
+    } finally {
+      setSending(false);
+    }
+  }
 
   const { data: client } = useQuery({ queryKey: ['client', clientId], queryFn: () => api.getClient(clientId) });
   const { data: program, isLoading } = useQuery({
@@ -134,12 +147,15 @@ export function ProgramPanel() {
           </div>
 
           <SectionTitle>Управление</SectionTitle>
+          <Button full onClick={sendToClient} disabled={sending} style={{ marginBottom: 8 }}>
+            {sending ? '…' : '✈ Отправить клиенту в Telegram'}
+          </Button>
           <Button variant="surface" full onClick={remove} style={{ color: 'var(--fatigued)' }}>
             🗑 Удалить программу
           </Button>
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
             Чтобы поменять упражнения конкретного дня — запусти его и отредактируй в тренировке:
-            добавь из базы (750 упражнений), убери лишнее, поменяй веса. Или удали программу и выбери другой шаблон.
+            добавь из базы (1300+ упражнений), убери лишнее, поменяй веса. Или удали программу и выбери другой шаблон.
           </div>
         </>
       )}

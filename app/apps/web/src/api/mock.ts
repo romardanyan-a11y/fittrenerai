@@ -14,7 +14,7 @@ import {
   buildProgram, buildAchievements,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES } from '@fit/shared/data';
-import type { ClientProgram, ProgramWeek } from '@fit/shared';
+import type { ClientProgram, ProgramWeek, ClientNote } from '@fit/shared';
 
 const delay = (ms = 220) => new Promise((r) => setTimeout(r, ms));
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
@@ -40,6 +40,14 @@ const packages: TrainingPackage[] = [
 
 /* ---- monthly client programs ---- */
 const programs: Record<string, ClientProgram> = {};
+
+/* ---- coach notes (demo seed) ---- */
+const notes: Record<string, ClientNote[]> = {
+  cl_anna: [
+    { id: 'n1', text: 'Жалуется на правое плечо при жиме над головой — заменил на жим в тренажёре.', createdAt: '2026-06-28T10:00:00.000Z' },
+    { id: 'n2', text: 'Отлично прогрессирует в приседе, +5 кг за 2 недели.', createdAt: '2026-06-20T10:00:00.000Z' },
+  ],
+};
 
 function makeProgram(clientId: string, templateKey: string): ClientProgram {
   const tpl = PROGRAM_TEMPLATES.find((t) => t.key === templateKey)!;
@@ -579,6 +587,26 @@ export const mockApi: Api = {
     await delay(80);
     const i = templates.findIndex((t) => t.id === id);
     if (i >= 0) templates.splice(i, 1);
+  },
+
+  /* ---- заметки тренера ---- */
+  async getNotes(clientId) {
+    await delay(80);
+    return notes[clientId] ?? [];
+  },
+  async addNote(clientId, text) {
+    await delay(120);
+    const n: ClientNote = { id: uid('n'), text, createdAt: new Date().toISOString() };
+    notes[clientId] = [n, ...(notes[clientId] ?? [])];
+    return n;
+  },
+  async deleteNote(noteId) {
+    await delay(80);
+    for (const k of Object.keys(notes)) notes[k] = (notes[k] ?? []).filter((n) => n.id !== noteId);
+  },
+  async sendProgram(_clientId) {
+    await delay(200);
+    return { sent: true };
   },
 
   /* ---- «мой профиль» клиента (в моке — демо Анна) ---- */

@@ -291,6 +291,14 @@ export type ProgramWeek = z.infer<typeof ProgramWeekSchema>;
 export type ProgramDay = z.infer<typeof ProgramDaySchema>;
 export type ProgramExercise = z.infer<typeof ProgramExerciseSchema>;
 
+/* ------------------------------ Coach notes (timeline) ----------------------- */
+export const ClientNoteSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  createdAt: z.string(),
+});
+export type ClientNote = z.infer<typeof ClientNoteSchema>;
+
 /* ------------------------------ Achievements (client) ------------------------ */
 export const AchievementSchema = z.object({
   key: z.string(),

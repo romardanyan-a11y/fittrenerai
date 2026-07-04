@@ -139,6 +139,7 @@ export function ClientProfileScreen() {
         {/* quick actions */}
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
           <QuickAction icon="📅" label="Программа" onClick={() => show('program', { clientId: id })} />
+          <QuickAction icon="📝" label="Заметки" onClick={() => show('notes', { clientId: id })} />
           <QuickAction icon="📈" label="Прогресс" onClick={() => show('progress', { clientId: id })} />
           <QuickAction icon="📏" label="Замеры" onClick={() => show('measure', { clientId: id })} />
           <QuickAction icon="🍎" label="Питание" onClick={() => show('nutrition', { clientId: id })} />

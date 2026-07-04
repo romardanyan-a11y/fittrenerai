@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { averageReadiness, readinessColor } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
@@ -7,7 +8,7 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
 import { Header } from '../components/Header.js';
-import { Card, Ring, Avatar, ProgressBar, SectionTitle } from '../components/ui.js';
+import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
@@ -44,6 +45,7 @@ function readinessBlurb(avg: number | null): string {
 export function ClientHomeScreen() {
   const theme = useApp((s) => s.theme);
   const show = useOverlay((s) => s.show);
+  const nav = useNavigate();
   const attachedMedia = useWorkout((s) => s.attachedMedia);
 
   // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
@@ -64,6 +66,14 @@ export function ClientHomeScreen() {
     queryKey: ['achievements', clientId],
     queryFn: () => api.getAchievements(clientId),
   });
+  const { data: program } = useQuery({
+    queryKey: ['program', clientId],
+    queryFn: () => api.getProgram(clientId),
+  });
+  // «сегодняшний» день программы — ротация по дню недели (Пн=0…) в пределах недели 1
+  const progDays = program?.weeks[0]?.days ?? [];
+  const todayIdx = progDays.length ? new Date().getDay() % progDays.length : 0;
+  const todayDay = progDays[todayIdx] ?? null;
 
   const avg = averageReadiness(readiness.map((r) => r.score));
 
@@ -174,8 +184,40 @@ export function ClientHomeScreen() {
           </div>
         </Card>
 
-        {/* today's workout */}
-        <SectionTitle>Тренировка на сегодня</SectionTitle>
+        {/* today's workout — из реальной программы клиента, если она есть */}
+        <SectionTitle>{todayDay ? `Сегодня: ${todayDay.title}` : 'Тренировка на сегодня'}</SectionTitle>
+        {todayDay ? (
+          <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {todayDay.exercises.map((ex, i) => {
+                const exercise: Exercise = {
+                  id: ex.exerciseId, slug: ex.exerciseId, nameRu: ex.name, nameEn: ex.name,
+                  movementType: null, equipment: [], primaryMuscles: [], secondaryMuscles: [],
+                  category: '', mediaId: ex.mediaId ?? null,
+                };
+                return (
+                  <Card key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+                    <button onClick={() => show('tech', { exercise })} style={{ padding: 0, background: 'transparent', border: 'none', lineHeight: 0 }} title="Эталон техники">
+                      <TechniqueThumb mediaId={ex.mediaId ?? null} size={48} />
+                    </button>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
+                      <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
+                        {ex.sets}×{ex.reps}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+            <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => nav(`/clients/${clientId}/workout?pw=1&pd=${todayIdx + 1}`)}>
+              ▶ Начать тренировку
+            </Button>
+            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
+              Проведи тренировку сам — тренер увидит результат и рекорды.
+            </div>
+          </>
+        ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {TODAY_PLAN.map((row, i) => {
             const setId = `demo_${i}`;
@@ -247,9 +289,7 @@ export function ClientHomeScreen() {
             );
           })}
         </div>
-        <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
-          Сними своё видео упражнения — тренер посмотрит и подскажет по технике.
-        </div>
+        )}
       </div>
     </>
   );

@@ -129,6 +129,11 @@ export const liveApi: Api = {
     try { return await req('/me/client'); } catch { return null; }
   },
 
+  getNotes: (clientId) => req(`/clients/${clientId}/notes`),
+  addNote: (clientId, text) => req(`/clients/${clientId}/notes`, { method: 'POST', body: JSON.stringify({ text }) }),
+  deleteNote: async (noteId) => { await req(`/notes/${noteId}`, { method: 'DELETE' }); },
+  sendProgram: (clientId) => req(`/clients/${clientId}/program/send`, { method: 'POST' }),
+
   getProgram: (clientId) => req(`/clients/${clientId}/program`),
   createProgram: (clientId, templateKey) =>
     req(`/clients/${clientId}/program`, { method: 'POST', body: JSON.stringify({ templateKey }) }),

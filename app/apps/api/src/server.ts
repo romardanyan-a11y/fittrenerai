@@ -316,6 +316,8 @@ app.post('/clients/:id/workouts', async (req) => {
   }).passthrough(), req.body);
   const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
   if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+  // клиент может стартовать тренировку только для себя (домашка)
+  if (c.role === 'client' && client.userId !== c.userId) return fail('FORBIDDEN', 'нельзя вести чужую тренировку');
   const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
   if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
 

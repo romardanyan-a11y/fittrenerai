@@ -15,6 +15,7 @@ import { PackagePanel } from './panels/PackagePanel.js';
 import { AnalyticsPanel } from './panels/AnalyticsPanel.js';
 import { ReportSheet } from './sheets/ReportSheet.js';
 import { ProgramPanel } from './panels/ProgramPanel.js';
+import { NotesPanel } from './panels/NotesPanel.js';
 
 /** Renders the single active panel/sheet driven by the overlay store. */
 export function OverlayHost() {
@@ -37,6 +38,7 @@ export function OverlayHost() {
       {open === 'analytics' && <AnalyticsPanel />}
       {open === 'report' && <ReportSheet />}
       {open === 'program' && <ProgramPanel />}
+      {open === 'notes' && <NotesPanel />}
     </>
   );
 }
