@@ -9,7 +9,8 @@
     "binding": "ASSETS",
     // BrowserRouter deep links (/clients/:id) must fall back to index.html
     "not_found_handling": "single-page-application",
-    // /api/* всегда попадает в воркер (прокси), минуя статику и SPA-фолбэк
-    "run_worker_first": ["/api/*"]
+    // воркер обрабатывает ВСЕ запросы: /api/* проксирует на Render, а для HTML
+    // проставляет Cache-Control: no-store (иначе webview Telegram держит старый бандл)
+    "run_worker_first": true
   }
 }

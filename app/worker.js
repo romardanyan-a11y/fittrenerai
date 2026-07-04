@@ -14,6 +14,12 @@ export default {
       const target = API_ORIGIN + url.pathname.slice(4) + url.search; // '/api/x' → '/x'
       return fetch(new Request(target, request));
     }
-    return env.ASSETS.fetch(request);
+    const res = await env.ASSETS.fetch(request);
+    // Хешированные ассеты (/assets/*) кэшируем надолго; HTML-оболочку — НИКОГДА
+    // (иначе webview Telegram держит старый index.html → старый бандл).
+    const isAsset = url.pathname.startsWith('/assets/');
+    const headers = new Headers(res.headers);
+    headers.set('Cache-Control', isAsset ? 'public, max-age=31536000, immutable' : 'no-store, must-revalidate');
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
   },
 };
