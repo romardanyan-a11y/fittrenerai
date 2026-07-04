@@ -37,7 +37,8 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
     res = await fetch(`${BASE}${path}`, {
       ...init,
       headers: {
-        'content-type': 'application/json',
+        // content-type только когда есть тело — иначе Fastify отклоняет пустое JSON-тело (400)
+        ...(init?.body != null ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(init?.headers ?? {}),
       },

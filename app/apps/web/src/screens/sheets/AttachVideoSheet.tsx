@@ -1,40 +1,22 @@
 import { useOverlay } from '../../store/ui.js';
-import { useApp } from '../../store/app.js';
-import { useWorkout } from '../../store/workout.js';
-import { Sheet, Button } from '../../components/ui.js';
+import { Sheet, Card } from '../../components/ui.js';
 
-const OPTIONS: { icon: string; label: string }[] = [
-  { icon: '⏺', label: 'Записать видео' },
-  { icon: '🟣', label: 'Кружок Telegram' },
-  { icon: '🖼', label: 'Загрузить из галереи' },
-  { icon: '🎯', label: 'Привязать эталон' },
-];
-
-/** A6 — Видео к подходу. Any choice attaches media to the set and confirms. */
+/**
+ * A6 — Видео к подходу. Загрузка/запись видео требует своего хранилища (S3/R2)
+ * и пока в разработке. Честно показываем статус, не имитируя прикрепление.
+ */
 export function AttachVideoSheet() {
-  const { ctx, close } = useOverlay();
-  const toast = useApp((s) => s.toast);
-  const setId = typeof ctx.setId === 'string' ? ctx.setId : null;
-
-  const pick = () => {
-    if (setId) useWorkout.getState().attachMedia(setId);
-    toast('Видео прикреплено ✓');
-    close();
-  };
-
+  const { close } = useOverlay();
   return (
     <Sheet open onClose={close} title="⏺ Видео к подходу">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {OPTIONS.map((o) => (
-          <Button key={o.label} variant="surface" full onClick={pick} style={{ justifyContent: 'flex-start', minHeight: 52, fontSize: 15 }}>
-            <span style={{ fontSize: 20, marginRight: 4 }}>{o.icon}</span>
-            {o.label}
-          </Button>
-        ))}
-      </div>
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 12, textAlign: 'center' }}>
-        После прикрепления упражнение помечается чипом «✓ видео».
-      </div>
+      <Card style={{ textAlign: 'center', padding: 24 }}>
+        <div style={{ fontSize: 38 }}>🎥</div>
+        <div style={{ fontWeight: 800, fontSize: 15, marginTop: 10 }}>Скоро</div>
+        <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.5 }}>
+          Запись видео техники и разбор от тренера появятся в ближайшем обновлении.
+          Сейчас доступны эталонные анимации (кнопка «▶ Техника» на упражнении).
+        </div>
+      </Card>
     </Sheet>
   );
 }

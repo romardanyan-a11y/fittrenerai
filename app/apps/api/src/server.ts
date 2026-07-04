@@ -33,6 +33,16 @@ const app = Fastify({
   logger: DEV ? true : { level: 'info', redact: ['req.headers.authorization'] },
   bodyLimit: 64 * 1024, // 64 KB — largest legit payload is a parsed workout text
 });
+// пустое JSON-тело (POST/DELETE без body) → {} вместо 400 FST_ERR_CTP_EMPTY_JSON_BODY
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+  if (body === '' || body == null) return done(null, {});
+  try {
+    done(null, JSON.parse(body as string));
+  } catch (e) {
+    (e as { statusCode?: number }).statusCode = 400;
+    done(e as Error, undefined);
+  }
+});
 // prod: explicit origin whitelist; dev: allow all (Vite on random ports)
 const origins = (process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 await app.register(cors, { origin: origins.length > 0 ? origins : DEV });

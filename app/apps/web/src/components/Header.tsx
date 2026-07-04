@@ -60,7 +60,7 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
       {canPreview && (
         <button
           onClick={() => setViewRole(viewRole === 'client' ? 'owner' : 'client')}
-          title="Превью вида клиента"
+          title={viewRole === 'client' ? 'Вернуться к виду тренера' : 'Посмотреть, как приложение видит клиент'}
           style={{
             fontSize: 11,
             fontWeight: 700,
@@ -71,7 +71,7 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
             background: viewRole === 'client' ? 'var(--volt)' : 'var(--surface)',
           }}
         >
-          {viewRole === 'client' ? '👤 Клиент' : '👁 Превью'}
+          {viewRole === 'client' ? '← Выйти из превью' : '👁 Глазами клиента'}
         </button>
       )}
       <button

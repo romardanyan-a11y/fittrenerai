@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
-import { MUSCLE_GROUPS } from '@fit/shared/data';
-import type { Exercise, Equipment, MuscleSlug } from '@fit/shared';
+import { MUSCLE_GROUPS, BASE_WEIGHTS } from '@fit/shared/data';
+import { STYLE_SCHEME } from '@fit/domain';
+import type { Exercise, Equipment, MuscleSlug, WorkoutExercise } from '@fit/shared';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
+import { useWorkout } from '../../store/workout.js';
 import { Panel, Card, Chip, Pill } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 
@@ -66,12 +68,28 @@ export function ExerciseDbPanel() {
   const title = mode === 'add' ? 'Добавить упражнение' : 'База упражнений';
   const subtitle = mode === 'add' ? 'тап — добавить в тренировку' : 'тап — техника выполнения';
 
-  async function onTap(ex: Exercise) {
+  function onTap(ex: Exercise) {
     if (mode === 'add') {
-      if (!workoutId) return;
-      await api.addExerciseToWorkout(workoutId, ex.id);
+      // добавляем в СТОР тренировки (клиентски) — так упражнение сразу видно на экране
+      // и попадёт в сохранение при завершении (saveWorkout шлёт снимок стора)
+      const scheme = STYLE_SCHEME.hypertrophy;
+      const base = BASE_WEIGHTS[ex.id] ?? 0;
+      const rnd = () => Math.random().toString(36).slice(2, 8);
+      const we: WorkoutExercise = {
+        id: `we_${rnd()}`,
+        exerciseId: ex.id,
+        name: ex.nameRu,
+        muscles: ex.primaryMuscles,
+        mediaId: ex.mediaId ?? null,
+        orderIndex: (useWorkout.getState().workout?.exercises.length ?? 0) + 1,
+        prev: null,
+        sets: Array.from({ length: scheme.sets }, (_, i) => ({
+          id: `set_${rnd()}`, setIndex: i + 1, weight: base, reps: scheme.reps, rpe: null, done: false,
+        })),
+      };
+      useWorkout.getState().addExercise(we);
       setAdded((p) => ({ ...p, [ex.id]: true }));
-      toast('Добавлено ✓');
+      toast(`${ex.nameRu} добавлено ✓`);
     } else {
       show('tech', { exercise: ex });
     }

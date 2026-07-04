@@ -1,11 +1,17 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
+import { useWorkout } from '../../store/workout.js';
 import { api } from '../../api/index.js';
+import { EXERCISES } from '@fit/shared/data';
 import type {
-  GenerateWorkoutRequest, GeneratedWorkout, GeneratedPlan,
+  GenerateWorkoutRequest, GeneratedWorkout, GeneratedPlan, WorkoutExercise, TemplateExercise,
 } from '@fit/shared';
 import { Sheet, Card, Button, Chip, Segmented, Stepper, Pill } from '../../components/ui.js';
+
+const rnd = () => Math.random().toString(36).slice(2, 8);
+const mediaOf = (exId: string) => EXERCISES.find((e) => e.id === exId)?.mediaId ?? null;
 
 /** GenExerciseSchema has no exported type in @fit/shared — derive it from the workout. */
 type GenExercise = GeneratedWorkout['exercises'][number];
@@ -36,8 +42,10 @@ function isPlan(r: GeneratedWorkout | GeneratedPlan): r is GeneratedPlan {
 /** A5 — AI-генератор тренировки. */
 export function AiGeneratorSheet() {
   const { ctx, close } = useOverlay();
+  const nav = useNavigate();
   const toast = useApp((s) => s.toast);
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : '';
+  const [accepting, setAccepting] = useState(false);
 
   // settings
   const [mode, setMode] = useState<Mode>('single');
@@ -89,10 +97,50 @@ export function AiGeneratorSheet() {
     }
   };
 
-  const accept = () => {
-    if (!result) return;
-    toast(isPlan(result) ? 'Программа сохранена ✓' : 'Тренировка создана 💪');
-    close();
+  const accept = async () => {
+    if (!result || accepting) return;
+    setAccepting(true);
+    try {
+      if (isPlan(result)) {
+        // недельный план → сохраняем каждый день как шаблон (быстрый старт из 📋 на профиле)
+        for (const day of result.days) {
+          const exercises: TemplateExercise[] = day.exercises.map((ex) => ({
+            exerciseId: ex.exerciseId,
+            name: ex.name,
+            sets: ex.sets.length,
+            reps: ex.sets[0]?.targetRepsMax ?? 8,
+            weightKg: ex.sets[0]?.recommendedWeightKg ?? null,
+          }));
+          if (exercises.length) await api.saveTemplate(`${day.title}`, exercises);
+        }
+        toast(`Сохранено шаблонов: ${result.days.length} — старт из 📋 у клиента`);
+        close();
+      } else {
+        // одиночная тренировка → создаём и СРАЗУ открываем, заполнив упражнениями
+        const w = await api.startWorkout(clientId);
+        const keep = result.exercises.filter((e) => !dropped.has(e.exerciseId));
+        const exercises: WorkoutExercise[] = keep.map((e, i) => {
+          const n = setCounts[e.exerciseId] ?? e.sets.length;
+          const w0 = e.sets[0];
+          return {
+            id: `we_${rnd()}`, exerciseId: e.exerciseId, name: e.name, muscles: e.muscles,
+            mediaId: mediaOf(e.exerciseId), orderIndex: i + 1, prev: null,
+            sets: Array.from({ length: n }, (_, si) => ({
+              id: `set_${rnd()}`, setIndex: si + 1,
+              weight: w0?.recommendedWeightKg ?? 0, reps: w0?.targetRepsMax ?? 8, rpe: null, done: false,
+            })),
+          };
+        });
+        useWorkout.getState().setWorkout({ ...w, exercises });
+        toast('Тренировка создана 💪');
+        close();
+        nav(`/clients/${clientId}/workout`);
+      }
+    } catch {
+      toast('Не удалось применить — попробуйте ещё раз');
+    } finally {
+      setAccepting(false);
+    }
   };
 
   const stepSets = (exId: string, dir: 1 | -1) => {
@@ -147,8 +195,10 @@ export function AiGeneratorSheet() {
         )}
 
         <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <Button variant="surface" full onClick={generate}>↻ Ещё</Button>
-          <Button full onClick={accept}>✓ Принять и создать</Button>
+          <Button variant="surface" full onClick={generate} disabled={accepting}>↻ Ещё</Button>
+          <Button full onClick={accept} disabled={accepting}>
+            {accepting ? '…' : isPlan(result) ? '✓ Сохранить план' : '✓ Начать тренировку'}
+          </Button>
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, textAlign: 'center' }}>
           AI предлагает — решение за тренером.

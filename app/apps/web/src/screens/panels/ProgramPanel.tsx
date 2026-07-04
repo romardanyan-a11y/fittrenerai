@@ -23,6 +23,7 @@ export function ProgramPanel() {
   const [generating, setGenerating] = useState<string | null>(null);
   const [openWeek, setOpenWeek] = useState(1);
   const [sending, setSending] = useState(false);
+  const [picking, setPicking] = useState(false); // принудительно показать выбор шаблона
 
   async function sendToClient() {
     setSending(true);
@@ -48,6 +49,7 @@ export function ProgramPanel() {
       await api.createProgram(clientId, templateKey);
       await qc.invalidateQueries({ queryKey: ['program', clientId] });
       setOpenWeek(1);
+      setPicking(false);
       toast('Программа на месяц готова ✓');
     } catch {
       toast('Не удалось создать программу');
@@ -68,12 +70,17 @@ export function ProgramPanel() {
   }
 
   /* ---------- выбор шаблона ---------- */
-  if (!isLoading && !program) {
+  if (picking || (!isLoading && !program)) {
     const env = client?.environment ?? 'gym';
     const fits = (t: (typeof PROGRAM_TEMPLATES)[number]) => t.environment === 'any' || t.environment === env;
     const sorted = [...PROGRAM_TEMPLATES].sort((a, b) => Number(fits(b)) - Number(fits(a)));
     return (
       <Panel open onClose={close} title="Программа на месяц" subtitle="выбери шаблон — движок подстроит под клиента">
+        {program && (
+          <Button variant="surface" full onClick={() => setPicking(false)} style={{ marginBottom: 12 }}>
+            ← Вернуться к текущей программе
+          </Button>
+        )}
         <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)', padding: 12, marginBottom: 12 }}>
           <div style={{ fontSize: 12, lineHeight: 1.5 }}>
             Подстройка из карточки клиента: <b>{levelRu(client?.experienceLevel ?? null)}</b>
@@ -149,6 +156,9 @@ export function ProgramPanel() {
           <SectionTitle>Управление</SectionTitle>
           <Button full onClick={sendToClient} disabled={sending} style={{ marginBottom: 8 }}>
             {sending ? '…' : '✈ Отправить клиенту в Telegram'}
+          </Button>
+          <Button variant="surface" full onClick={() => setPicking(true)} style={{ marginBottom: 8 }}>
+            🔄 Выбрать другую программу
           </Button>
           <Button variant="surface" full onClick={remove} style={{ color: 'var(--fatigued)' }}>
             🗑 Удалить программу
