@@ -115,8 +115,10 @@ export function TechniqueSheet() {
   );
 }
 
-/** Крупное превью техники: кадры старт/финиш с плавным чередованием. */
+/** Крупное превью техники: одна анимированная гифка (12 кадров) — или, для
+ *  легаси-данных, чередование двух кадров старт/финиш. */
 function TechniqueHero({ urls, alt, onFail }: { urls: string[]; alt: string; onFail: () => void }) {
+  const isGif = urls.length === 1; // g:<id> → одна гифка, сама анимируется
   const [frame, setFrame] = useState(0);
   useEffect(() => {
     if (urls.length < 2) return;
@@ -124,7 +126,7 @@ function TechniqueHero({ urls, alt, onFail }: { urls: string[]; alt: string; onF
     return () => clearInterval(t);
   }, [urls.length]);
   return (
-    <div style={{ position: 'relative', width: '100%', height: 260, borderRadius: 16, border: '1px solid var(--line)', background: '#fff', overflow: 'hidden' }}>
+    <div style={{ position: 'relative', width: '100%', height: 280, borderRadius: 16, border: '1px solid var(--line)', background: '#fff', overflow: 'hidden' }}>
       {urls.map((u, i) => (
         <img
           key={u}
@@ -133,13 +135,15 @@ function TechniqueHero({ urls, alt, onFail }: { urls: string[]; alt: string; onF
           onError={() => i === 0 && onFail()}
           style={{
             position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain',
-            opacity: frame === i ? 1 : 0, transition: 'opacity .3s ease',
+            opacity: isGif || frame === i ? 1 : 0, transition: 'opacity .3s ease',
           }}
         />
       ))}
-      <span style={{ position: 'absolute', right: 10, bottom: 8, fontSize: 10, color: '#999' }}>
-        {frame === 0 ? 'старт' : 'финиш'}
-      </span>
+      {!isGif && (
+        <span style={{ position: 'absolute', right: 10, bottom: 8, fontSize: 10, color: '#999' }}>
+          {frame === 0 ? 'старт' : 'финиш'}
+        </span>
+      )}
     </div>
   );
 }
