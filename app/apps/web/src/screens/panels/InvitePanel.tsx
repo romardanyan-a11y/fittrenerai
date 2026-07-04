@@ -1,9 +1,13 @@
-import { useQuery } from '@tanstack/react-query';
+import type React from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.js';
+import type { Sex, ExperienceLevel, Environment } from '@fit/shared';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
-import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Segmented, SectionTitle } from '../../components/ui.js';
 
 const STEPS = [
   'Отправьте клиенту ссылку-приглашение.',
@@ -13,44 +17,49 @@ const STEPS = [
 
 export function InvitePanel() {
   const { close } = useOverlay();
-  const toast = useApp((s) => s.toast);
-
-  const { data: invite } = useQuery({ queryKey: ['invite'], queryFn: () => api.getInvite() });
-  // miniAppLink надёжнее deeplink: инвайт-код доезжает до initData.start_param
-  // и привязка происходит прямо при входе (не зависит от webhook бота)
-  const link = invite?.miniAppLink ?? invite?.deeplink ?? '…';
-
-  function copy() {
-    navigator.clipboard.writeText(link).then(
-      () => toast('Ссылка скопирована ✓'),
-      () => toast('Не удалось скопировать'),
-    );
-  }
+  const [mode, setMode] = useState<'invite' | 'manual'>('invite');
 
   return (
-    <Panel open onClose={close} title="Пригласить клиента" subtitle="ссылка на бота">
+    <Panel open onClose={close} title="Добавить клиента" subtitle="по ссылке или вручную">
+      <Segmented<'invite' | 'manual'>
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: 'invite', label: '🔗 По ссылке' },
+          { value: 'manual', label: '✍️ Вручную' },
+        ]}
+      />
+      <div style={{ marginTop: 14 }}>
+        {mode === 'invite' ? <InviteTab /> : <ManualTab onDone={close} />}
+      </div>
+    </Panel>
+  );
+}
+
+/* ------------------------------- приглашение по ссылке ------------------------------- */
+function InviteTab() {
+  const toast = useApp((s) => s.toast);
+  const { data: invite } = useQuery({ queryKey: ['invite'], queryFn: () => api.getInvite() });
+  const link = invite?.miniAppLink ?? invite?.deeplink ?? '…';
+
+  return (
+    <>
       <SectionTitle>🔗 Ссылка-приглашение</SectionTitle>
       <div
         className="mono"
         style={{
-          padding: '12px 14px',
-          borderRadius: 12,
-          border: '1px solid var(--line)',
-          background: 'var(--surface-2)',
-          fontSize: 12,
-          wordBreak: 'break-all',
-          color: 'var(--text-dim)',
+          padding: '12px 14px', borderRadius: 12, border: '1px solid var(--line)',
+          background: 'var(--surface-2)', fontSize: 12, wordBreak: 'break-all', color: 'var(--text-dim)',
         }}
       >
         {link}
       </div>
-
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        <Button variant="surface" full onClick={copy}>
+        <Button variant="surface" full onClick={() => navigator.clipboard.writeText(link).then(() => toast('Ссылка скопирована ✓'), () => toast('Не удалось скопировать'))}>
           ⧉ Копировать
         </Button>
         <Button full onClick={() => shareToTelegram(link, 'Приглашение в FitTrenerAI')}>
-          ✈ Отправить в Telegram
+          ✈ Отправить
         </Button>
       </div>
 
@@ -58,26 +67,122 @@ export function InvitePanel() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {STEPS.map((s, i) => (
           <Card key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-            <span
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 8,
-                display: 'grid',
-                placeItems: 'center',
-                fontWeight: 800,
-                fontSize: 14,
-                background: 'var(--volt-soft)',
-                color: 'var(--volt)',
-                flexShrink: 0,
-              }}
-            >
+            <span style={{ width: 28, height: 28, borderRadius: 8, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14, background: 'var(--volt-soft)', color: 'var(--volt)', flexShrink: 0 }}>
               {i + 1}
             </span>
             <span style={{ fontSize: 13, lineHeight: 1.4 }}>{s}</span>
           </Card>
         ))}
       </div>
-    </Panel>
+    </>
   );
 }
+
+/* ------------------------------- ручное добавление ------------------------------- */
+function ManualTab({ onDone }: { onDone: () => void }) {
+  const toast = useApp((s) => s.toast);
+  const qc = useQueryClient();
+  const nav = useNavigate();
+
+  const [fullName, setFullName] = useState('');
+  const [sex, setSex] = useState<Sex>('male');
+  const [goal, setGoal] = useState('');
+  const [level, setLevel] = useState<ExperienceLevel>('beginner');
+  const [environment, setEnvironment] = useState<Environment>('gym');
+  const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function create() {
+    if (!fullName.trim()) { toast('Укажите имя клиента'); return; }
+    setSaving(true);
+    try {
+      const c = await api.createClient({
+        fullName: fullName.trim(),
+        sex, experienceLevel: level, environment,
+        primaryGoal: goal.trim() || undefined,
+        notes: notes.trim() || undefined,
+      });
+      await qc.invalidateQueries({ queryKey: ['clients'] });
+      toast(`${c.fullName} добавлен ✓`);
+      onDone();
+      nav(`/clients/${c.id}`);
+    } catch (e) {
+      const code = e instanceof Error ? e.message : '';
+      toast(code === 'LIMIT_REACHED' ? 'Достигнут лимит клиентов по тарифу' : 'Не удалось добавить клиента');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <SectionTitle>👤 Имя клиента</SectionTitle>
+      <input
+        value={fullName}
+        onChange={(e) => setFullName(e.target.value)}
+        placeholder="Например: Анна Соколова"
+        autoFocus
+        style={inputStyle}
+      />
+
+      <SectionTitle>Пол</SectionTitle>
+      <Segmented<Sex>
+        value={sex}
+        onChange={setSex}
+        options={[{ value: 'male', label: 'Мужчина' }, { value: 'female', label: 'Женщина' }]}
+      />
+
+      <SectionTitle>🎯 Цель</SectionTitle>
+      <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Похудение, набор массы, рельеф…" style={inputStyle} />
+
+      <SectionTitle>📊 Уровень</SectionTitle>
+      <Segmented<ExperienceLevel>
+        value={level}
+        onChange={setLevel}
+        options={[
+          { value: 'beginner', label: 'Новичок' },
+          { value: 'intermediate', label: 'Средний' },
+          { value: 'advanced', label: 'Продвинутый' },
+        ]}
+      />
+
+      <SectionTitle>📍 Где тренируется</SectionTitle>
+      <Segmented<Environment>
+        value={environment}
+        onChange={setEnvironment}
+        options={[
+          { value: 'home', label: 'Дом' },
+          { value: 'studio', label: 'Студия' },
+          { value: 'gym', label: 'Зал' },
+        ]}
+      />
+
+      <SectionTitle>⚠ Ограничения / заметки</SectionTitle>
+      <textarea
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        placeholder="Травмы, противопоказания, пожелания…"
+        rows={3}
+        style={{ ...inputStyle, resize: 'vertical', minHeight: 74 }}
+      />
+
+      <Button full disabled={saving || !fullName.trim()} onClick={create} style={{ marginTop: 16, minHeight: 50 }}>
+        {saving ? 'Добавляю…' : '＋ Добавить клиента'}
+      </Button>
+      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
+        Клиент без Telegram: вы ведёте его карточку сами. Позже сможете отправить приглашение из этой же панели, чтобы он получил доступ к своему кабинету.
+      </div>
+    </>
+  );
+}
+
+const inputStyle: React.CSSProperties = {
+  width: '100%',
+  padding: '11px 14px',
+  borderRadius: 12,
+  border: '1px solid var(--line)',
+  background: 'var(--surface)',
+  color: 'var(--text)',
+  fontSize: 14,
+  fontFamily: 'inherit',
+};
