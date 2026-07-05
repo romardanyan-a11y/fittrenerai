@@ -17,6 +17,7 @@ import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite } from './telegram-bot.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFromUrl } from './features.js';
+import { registerMedia } from './media.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
@@ -495,6 +496,7 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
 registerBilling(app);
 registerTelegram(app);
 registerFeatures(app);
+await registerMedia(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));
 

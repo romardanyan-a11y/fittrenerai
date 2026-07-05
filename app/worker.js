@@ -10,6 +10,8 @@ const API_ORIGIN = 'https://fittrenerai-api.onrender.com';
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // всё /api/* (включая /api/media/* — воспроизведение видео) проксируем на Render,
+    // у которого уже есть токен бота. Токен в воркер не кладём.
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       const target = API_ORIGIN + url.pathname.slice(4) + url.search; // '/api/x' → '/x'
       return fetch(new Request(target, request));

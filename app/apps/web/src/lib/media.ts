@@ -21,3 +21,8 @@ export function frameUrls(mediaId: string | null | undefined): string[] {
 export function imageUrl(mediaId: string | null | undefined): string | null {
   return frameUrls(mediaId)[0] ?? null;
 }
+
+/** URL воспроизведения кастомного видео тренера: blob/http как есть, иначе через воркер. */
+export function videoUrl(fileId: string): string {
+  return fileId.startsWith('blob:') || fileId.startsWith('http') ? fileId : `/api/media/${encodeURIComponent(fileId)}`;
+}

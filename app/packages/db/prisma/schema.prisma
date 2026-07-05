@@ -119,6 +119,21 @@ model Client {
   @@index([tenantId, coachId])
 }
 
+// Кастомное видео техники, загруженное тренером на упражнение (в пределах тенанта).
+// Хранится в Telegram (telegramFileId); отдаётся через Cloudflare-воркер (getFile+stream).
+model ExerciseVideo {
+  id               String   @id @default(uuid())
+  tenantId         String
+  exerciseId       String
+  telegramFileId   String
+  telegramUniqueId String?
+  uploadedByUserId String?
+  createdAt        DateTime @default(now())
+
+  @@unique([tenantId, exerciseId])
+  @@index([tenantId])
+}
+
 // Заметка тренера о клиенте — датированная лента (замена одному полю notes).
 model ClientNote {
   id        String   @id @default(uuid())

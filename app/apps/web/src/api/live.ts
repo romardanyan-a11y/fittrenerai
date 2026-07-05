@@ -130,6 +130,21 @@ export const liveApi: Api = {
     try { return await req('/me/client'); } catch { return null; }
   },
 
+  getExerciseVideo: (id) => req(`/exercises/${id}/video`),
+  uploadExerciseVideo: async (id, file) => {
+    const form = new FormData();
+    form.append('video', file);
+    const res = await fetch(`${BASE}/exercises/${id}/video`, {
+      method: 'POST', body: form,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      signal: reqTimeout(),
+    });
+    const body = (await res.json()) as ApiEnvelope<{ fileId: string }>;
+    if (body.error) throw new Error(body.error.code);
+    return body.data as { fileId: string };
+  },
+  deleteExerciseVideo: async (id) => { await req(`/exercises/${id}/video`, { method: 'DELETE' }); },
+
   getNotes: (clientId) => req(`/clients/${clientId}/notes`),
   addNote: (clientId, text) => req(`/clients/${clientId}/notes`, { method: 'POST', body: JSON.stringify({ text }) }),
   deleteNote: async (noteId) => { await req(`/notes/${noteId}`, { method: 'DELETE' }); },

@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
 import type { Exercise } from '@fit/shared';
-import { frameUrls } from '../../lib/media.js';
+import { frameUrls, videoUrl } from '../../lib/media.js';
 import { Sheet, Card, Button, Pill } from '../../components/ui.js';
 
 /** A6 — Техника. Эталонный GIF + история клиента по упражнению. */
@@ -19,6 +19,11 @@ export function TechniqueSheet() {
     queryKey: ['exHistory', exercise?.id, clientId],
     queryFn: () => api.getExerciseHistory(exercise!.id, clientId!),
     enabled: exercise != null && clientId != null,
+  });
+  const { data: customVideo } = useQuery({
+    queryKey: ['exVideo', exercise?.id],
+    queryFn: () => api.getExerciseVideo(exercise!.id),
+    enabled: exercise != null,
   });
 
   if (!exercise) {
@@ -40,15 +45,15 @@ export function TechniqueSheet() {
       ) : (
         <Card style={{ textAlign: 'center', padding: 24 }}>
           <div style={{ fontSize: 36, opacity: 0.5 }}>🎬</div>
-          <div style={{ fontWeight: 700, fontSize: 14, marginTop: 8 }}>Эталон не привязан</div>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4, marginBottom: 14 }}>
-            Добавьте видео идеальной техники из Telegram.
+          <div style={{ fontWeight: 700, fontSize: 14, marginTop: 8 }}>Анимация недоступна</div>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>
+            Загрузите своё видео техники ниже.
           </div>
-          <Button full onClick={() => toast('Откройте Telegram, чтобы привязать видео')}>
-            Привязать видео из Telegram
-          </Button>
         </Card>
       )}
+
+      {/* моё видео техники (загруженное тренером) */}
+      <CoachVideo exerciseId={exercise.id} fileId={customVideo?.fileId ?? null} />
 
       {/* русская техника выполнения (из каталога) */}
       {exercise.techniqueRu && (
@@ -57,15 +62,6 @@ export function TechniqueSheet() {
           <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>{exercise.techniqueRu}</div>
         </Card>
       )}
-
-      <Button
-        variant="surface"
-        full
-        onClick={() => toast('Открываю Telegram-канал…')}
-        style={{ marginTop: 10 }}
-      >
-        Открыть в Telegram-канале ↗
-      </Button>
 
       {/* client history */}
       {clientId && (
@@ -145,5 +141,76 @@ function TechniqueHero({ urls, alt, onFail }: { urls: string[]; alt: string; onF
         </span>
       )}
     </div>
+  );
+}
+
+/** Кастомное видео техники тренера: показ + загрузка/замена/удаление (хранится в Telegram). */
+function CoachVideo({ exerciseId, fileId }: { exerciseId: string; fileId: string | null }) {
+  const toast = useApp((s) => s.toast);
+  const qc = useQueryClient();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) { toast('Видео больше 20 МБ — снимите короче'); return; }
+    setBusy(true);
+    try {
+      await api.uploadExerciseVideo(exerciseId, file);
+      await qc.invalidateQueries({ queryKey: ['exVideo', exerciseId] });
+      toast('Видео загружено ✓');
+    } catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      toast(code === 'FILE_TOO_LARGE' ? 'Видео больше 20 МБ' : code === 'NO_TELEGRAM' ? 'Нужен вход через Telegram' : 'Не удалось загрузить видео');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await api.deleteExerciseVideo(exerciseId);
+      await qc.invalidateQueries({ queryKey: ['exVideo', exerciseId] });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card style={{ marginTop: 10, padding: 12 }}>
+      <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>🎥 Моё видео техники</div>
+      {fileId ? (
+        <>
+          <video
+            key={fileId}
+            src={videoUrl(fileId)}
+            controls
+            playsInline
+            style={{ width: '100%', borderRadius: 12, background: '#000', maxHeight: 320, display: 'block' }}
+          />
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <Button variant="surface" full disabled={busy} onClick={() => inputRef.current?.click()}>
+              {busy ? '…' : '↻ Заменить'}
+            </Button>
+            <Button variant="surface" full disabled={busy} onClick={remove} style={{ color: 'var(--fatigued)' }}>
+              🗑 Удалить
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 10, lineHeight: 1.5 }}>
+            Снимите короткое видео (до 20 сек) с правильной техникой — оно будет показываться на этом упражнении.
+          </div>
+          <Button full disabled={busy} onClick={() => inputRef.current?.click()}>
+            {busy ? 'Загружаю…' : '＋ Загрузить видео'}
+          </Button>
+        </>
+      )}
+      <input ref={inputRef} type="file" accept="video/*" capture="environment" onChange={onPick} style={{ display: 'none' }} />
+    </Card>
   );
 }

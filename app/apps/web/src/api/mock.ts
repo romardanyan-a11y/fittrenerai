@@ -41,6 +41,9 @@ const packages: TrainingPackage[] = [
 /* ---- monthly client programs ---- */
 const programs: Record<string, ClientProgram> = {};
 
+/* ---- кастомные видео (мок: object URL) ---- */
+const customVideos: Record<string, string> = {};
+
 /* ---- coach notes (demo seed) ---- */
 const notes: Record<string, ClientNote[]> = {
   cl_anna: [
@@ -587,6 +590,22 @@ export const mockApi: Api = {
     await delay(80);
     const i = templates.findIndex((t) => t.id === id);
     if (i >= 0) templates.splice(i, 1);
+  },
+
+  /* ---- кастомное видео (в моке — object URL загруженного файла) ---- */
+  async getExerciseVideo(exerciseId) {
+    await delay(60);
+    return customVideos[exerciseId] ? { fileId: customVideos[exerciseId]! } : null;
+  },
+  async uploadExerciseVideo(exerciseId, file) {
+    await delay(300);
+    const u = URL.createObjectURL(file);
+    customVideos[exerciseId] = u;
+    return { fileId: u };
+  },
+  async deleteExerciseVideo(exerciseId) {
+    await delay(60);
+    delete customVideos[exerciseId];
   },
 
   /* ---- заметки тренера ---- */

@@ -52,6 +52,11 @@ export interface Api {
   /* «мой профиль» для вошедшего клиента (role=client) */
   getMyClient(): Promise<Client | null>;
 
+  /* кастомное видео техники на упражнение */
+  getExerciseVideo(exerciseId: string): Promise<{ fileId: string } | null>;
+  uploadExerciseVideo(exerciseId: string, file: File): Promise<{ fileId: string }>;
+  deleteExerciseVideo(exerciseId: string): Promise<void>;
+
   /* заметки тренера о клиенте (лента) */
   getNotes(clientId: string): Promise<ClientNote[]>;
   addNote(clientId: string, text: string): Promise<ClientNote>;
