@@ -104,7 +104,9 @@ export function registerTelegram(app: FastifyInstance) {
     return ok({
       code,
       deeplink: `https://t.me/${BOT_USERNAME}?start=${code}`,
-      miniAppLink: `https://t.me/${BOT_USERNAME}/app?startapp=${code}`,
+      // главный мини-апп (без /app): открывается по startapp, короткое имя не нужно.
+      // /app требует named-mini-app «app» через /newapp — которого может не быть → ошибка у клиента.
+      miniAppLink: `https://t.me/${BOT_USERNAME}?startapp=${code}`,
     });
   });
 
@@ -127,7 +129,7 @@ export function registerTelegram(app: FastifyInstance) {
             text: `Вас пригласил тренер (${tenant?.name ?? 'FitTrenerAI'}) — вы добавлены! Откройте приложение 💪`,
             reply_markup: {
               // url-кнопка с startapp: инвайт доедет до initData.start_param (второй рубеж привязки)
-              inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', url: `https://t.me/${BOT_USERNAME}/app?startapp=${param}` }]],
+              inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', url: `https://t.me/${BOT_USERNAME}?startapp=${param}` }]],
             },
           });
           return ok({ handled: 'invite' });

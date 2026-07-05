@@ -59,7 +59,11 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
       <div style={{ flex: 1 }} />
       {canPreview && (
         <button
-          onClick={() => setViewRole(viewRole === 'client' ? 'owner' : 'client')}
+          onClick={() => {
+            const next = viewRole === 'client' ? 'owner' : 'client';
+            setViewRole(next);
+            nav(next === 'client' ? '/me' : '/clients'); // без перехода тумблер не меняет экран
+          }}
           title={viewRole === 'client' ? 'Вернуться к виду тренера' : 'Посмотреть, как приложение видит клиент'}
           style={{
             fontSize: 11,
