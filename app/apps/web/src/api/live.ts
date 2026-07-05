@@ -118,6 +118,7 @@ export const liveApi: Api = {
   createCheckout: (planCode) => req('/billing/create-checkout', { method: 'POST', body: JSON.stringify({ planCode }) }),
 
   getInvite: () => req('/telegram/invite'),
+  getReferral: () => req('/referral'),
 
   getPackages: (clientId) => req(`/clients/${clientId}/packages`),
   addPackage: (clientId, input) => req(`/clients/${clientId}/packages`, { method: 'POST', body: JSON.stringify(input) }),

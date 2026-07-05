@@ -94,6 +94,12 @@ export interface Api {
   /* telegram invite deeplink */
   getInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string }>;
 
+  /* реферальная петля: «приведи тренера → месяц Pro + бейдж» */
+  getReferral(): Promise<{
+    code: string; deeplink: string; miniAppLink: string;
+    referredCount: number; monthsEarned: number; badge: string | null;
+  }>;
+
   /* meta */
   readonly mode: 'mock' | 'live';
   readonly aiLive: boolean;

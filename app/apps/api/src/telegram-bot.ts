@@ -135,6 +135,17 @@ export function registerTelegram(app: FastifyInstance) {
           return ok({ handled: 'invite' });
         }
       }
+      // реферальная ссылка тренера: доводим код до Mini App (start_param), где начислится награда
+      if (param.startsWith('ref_') && from?.id) {
+        await tgCall('sendMessage', {
+          chat_id: msg.chat?.id,
+          text: 'Вас пригласили в FitTrenerAI 💪 Откройте приложение и заведите своих клиентов — это бесплатно.',
+          reply_markup: {
+            inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', url: `https://t.me/${BOT_USERNAME}?startapp=${param}` }]],
+          },
+        });
+        return ok({ handled: 'referral' });
+      }
       await tgCall('sendMessage', {
         chat_id: msg.chat?.id,
         text: 'Добро пожаловать в FitTrenerAI! Откройте приложение из меню бота.',

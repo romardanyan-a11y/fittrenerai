@@ -527,3 +527,23 @@ model UsageCounter {
 
   @@unique([tenantId, periodStart, metric])
 }
+
+// -------------------------------- Referral ----------------------------------
+// «Приведи тренера → месяц Pro + бейдж». Реферер получает награду, когда по его
+// ссылке регистрируется НОВЫЙ тренер (создаёт свой тенант-owner). invitedUserId
+// уникален → один и тот же приглашённый не приносит награду дважды (анти-абуз).
+model Referral {
+  id               String    @id @default(uuid())
+  referrerTenantId String // кому начисляем награду
+  referrerUserId   String
+  invitedUserId    String    @unique // новый тренер (одна реферальная привязка на пользователя)
+  invitedTenantId  String?
+  status           String    @default("rewarded") // rewarded | pending
+  rewardPlanCode   String    @default("pro")
+  rewardMonths     Int       @default(1)
+  rewardGrantedAt  DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([referrerTenantId])
+  @@index([referrerUserId])
+}

@@ -557,6 +557,18 @@ export const mockApi: Api = {
       miniAppLink: `https://t.me/FitTrenerAIbot/app?startapp=${code}`,
     };
   },
+  async getReferral() {
+    await delay(80);
+    const code = `ref_${Math.random().toString(36).slice(2, 10)}`;
+    return {
+      code,
+      deeplink: `https://t.me/FitTrenerAIbot?start=${code}`,
+      miniAppLink: `https://t.me/FitTrenerAIbot?startapp=${code}`,
+      referredCount: 2,
+      monthsEarned: 2,
+      badge: 'Наставник',
+    };
+  },
 
   /* ---- training packages ---- */
   async getPackages(clientId) {

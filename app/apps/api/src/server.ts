@@ -16,6 +16,7 @@ import { ok, fail, ctx } from './http.js';
 import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite } from './telegram-bot.js';
+import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFromUrl } from './features.js';
 import { registerMedia } from './media.js';
 
@@ -86,12 +87,14 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   }
 
   let user = await prisma.user.findUnique({ where: { telegramUserId: tgId } });
+  const isNewUser = !user;
   if (!user) {
     user = await prisma.user.create({ data: { telegramUserId: tgId, displayName } });
   }
   // приоритет client-membership: приглашённый видит клиентский экран, а не «свой» тенант-owner
   const memberships = await prisma.tenantMembership.findMany({ where: { userId: user.id }, include: { tenant: true } });
   let membership = memberships.find((m) => m.role === 'client') ?? memberships[0] ?? null;
+  let createdOwnerTenant = false;
   if (!membership) {
     const tenant = await prisma.tenant.create({ data: { name: `${displayName} · Тренинг`, type: 'solo_coach' } });
     membership = await prisma.tenantMembership.create({
@@ -99,6 +102,13 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
       include: { tenant: true },
     });
     await prisma.coachProfile.create({ data: { tenantId: tenant.id, userId: user.id } });
+    createdOwnerTenant = true;
+  }
+
+  // реферал: награда рефереру только когда по ref_-ссылке пришёл НОВЫЙ тренер
+  // (свежий пользователь, впервые создавший собственный тенант-owner) — не клиент.
+  if (startParam?.startsWith('ref_') && isNewUser && createdOwnerTenant) {
+    await attachCoachByReferral(startParam, user.id, membership.tenantId);
   }
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
@@ -495,6 +505,7 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
 /* =============================== BILLING + TELEGRAM + FEATURES (modules) =============================== */
 registerBilling(app);
 registerTelegram(app);
+registerReferral(app);
 registerFeatures(app);
 await registerMedia(app);
 

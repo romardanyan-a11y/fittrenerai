@@ -184,6 +184,21 @@ export function ClientsScreen() {
         >
           ＋ Добавить клиента
         </button>
+
+        {/* referral CTA — «приведи тренера → месяц Pro» */}
+        <Card
+          onClick={() => show('referral')}
+          style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10 }}
+        >
+          <span style={{ fontSize: 24, lineHeight: 1 }}>🎁</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700, fontSize: 13 }}>Приведи тренера — получи месяц Pro</div>
+            <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+              Поделитесь ссылкой с коллегой и получите бесплатный месяц
+            </div>
+          </div>
+          <span style={{ color: 'var(--volt)', fontWeight: 700, fontSize: 13 }}>Пригласить ›</span>
+        </Card>
       </div>
     </>
   );
