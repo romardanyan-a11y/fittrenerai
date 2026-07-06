@@ -1,10 +1,17 @@
 /**
- * Live calories-burned estimate for the session bar.
- * Source of truth: README §Key Algorithms ("Сожжённые калории").
- * IMPORTANT: bodyKg must come from the client profile/measurements — never hardcoded.
+ * Оценка сожжённых калорий для строки сессии и финального отчёта.
+ * Модель: энергия по MET за АКТИВНОЕ время тренировки, где активное время —
+ * это реально прошедшее время, ограниченное сверху объёмом сделанной работы
+ * (≈2.5 мин сессии на один завершённый подход). Это даёт две честные гарантии:
+ *   1. открытая, но простаивающая сессия не накручивает калории (потолок — по подходам);
+ *   2. живой счётчик и финальный отчёт считаются ОДНОЙ формулой — число, которое
+ *      тренер видел во время тренировки, совпадает с числом в итоге.
+ * MET 5.0 = силовая тренировка умеренной интенсивности (Compendium of Physical Activities).
+ * bodyKg обязан приходить из профиля/замеров клиента — никогда не хардкодится.
  */
 
-const MET = 5; // moderate resistance training
+const MET = 5; // силовая умеренной интенсивности
+const SEC_PER_SET = 150; // ~2.5 мин времени сессии, приходящихся на один завершённый подход
 
 export function caloriesBurned(params: {
   bodyKg: number;
@@ -12,7 +19,10 @@ export function caloriesBurned(params: {
   doneSets: number;
 }): number {
   const { bodyKg, elapsedSec, doneSets } = params;
-  const kg = bodyKg > 0 ? bodyKg : 80; // last-resort fallback only; callers pass real weight
-  const base = ((MET * 3.5 * kg) / 200) * (elapsedSec / 60);
-  return Math.round(base + doneSets * 6);
+  const kg = bodyKg > 0 ? bodyKg : 80; // крайний фолбэк; вызывающий передаёт реальный вес
+  // Активное время = реально прошедшее, но не больше, чем оправдано числом подходов.
+  // → простой без завершённых подходов не может раздувать оценку.
+  const activeSec = Math.min(Math.max(elapsedSec, 0), Math.max(doneSets, 0) * SEC_PER_SET);
+  const kcalPerMin = (MET * 3.5 * kg) / 200;
+  return Math.round(kcalPerMin * (activeSec / 60));
 }

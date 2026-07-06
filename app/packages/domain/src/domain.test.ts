@@ -101,13 +101,21 @@ describe('delta vs previous', () => {
 
 describe('calories', () => {
   it('uses body weight from profile, not hardcoded', () => {
+    // 5 подходов → потолок активного времени 5*150=750с; прошло 600с < потолка → активны все 600с
     const a = caloriesBurned({ bodyKg: 80, elapsedSec: 600, doneSets: 5 });
     const b = caloriesBurned({ bodyKg: 100, elapsedSec: 600, doneSets: 5 });
     expect(b).toBeGreaterThan(a);
   });
-  it('matches formula for 80kg/10min/5 sets', () => {
-    const base = ((5 * 3.5 * 80) / 200) * (600 / 60);
-    expect(caloriesBurned({ bodyKg: 80, elapsedSec: 600, doneSets: 5 })).toBe(Math.round(base + 5 * 6));
+  it('MET-модель по активному времени (80кг, 10 мин, 5 подходов)', () => {
+    const kcalPerMin = (5 * 3.5 * 80) / 200;
+    expect(caloriesBurned({ bodyKg: 80, elapsedSec: 600, doneSets: 5 })).toBe(Math.round(kcalPerMin * (600 / 60)));
+  });
+  it('простой не раздувает калории сверх выполненной работы', () => {
+    // час «на экране», но сделано лишь 2 подхода → активное время ограничено 2*150=300с
+    const idle = caloriesBurned({ bodyKg: 80, elapsedSec: 3600, doneSets: 2 });
+    const active = caloriesBurned({ bodyKg: 80, elapsedSec: 300, doneSets: 2 });
+    expect(idle).toBe(active);
+    expect(idle).toBeLessThan(caloriesBurned({ bodyKg: 80, elapsedSec: 3600, doneSets: 100 }));
   });
 });
 
