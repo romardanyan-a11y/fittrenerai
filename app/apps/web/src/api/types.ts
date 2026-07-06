@@ -1,6 +1,6 @@
 import type {
   Client, CreateClient, ClientConstraint, MuscleReadiness, WorkoutSummary, Workout,
-  BodyMeasurement, NutritionDay, ProgressSeries, Plan, Subscription, Exercise, Session,
+  BodyMeasurement, NutritionDay, NutritionPlan, ProgressSeries, Plan, Subscription, Exercise, Session,
   ParsedWorkout, GeneratedWorkout, GeneratedPlan, GenerateWorkoutRequest,
   TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
   ClientProgram, Achievement, WeeklyDigest, ClientNote,
@@ -109,6 +109,7 @@ export interface Api {
   getMeasurements(clientId: string): Promise<BodyMeasurement[]>;
   addMeasurement(clientId: string, m: Omit<BodyMeasurement, 'id'>): Promise<BodyMeasurement[]>;
   getNutrition(clientId: string): Promise<NutritionDay>;
+  generateNutritionPlan(clientId: string): Promise<NutritionPlan>;
   getProgress(clientId: string): Promise<ProgressSeries[]>;
 
   /* AI */

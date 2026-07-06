@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { NutritionPlan } from '@fit/shared';
 import { api } from '../../api/index.js';
+import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Ring, ProgressBar, SectionTitle } from '../../components/ui.js';
@@ -13,6 +16,20 @@ export function NutritionPanel() {
     queryKey: ['nutrition', clientId],
     queryFn: () => api.getNutrition(clientId),
   });
+
+  const [plan, setPlan] = useState<NutritionPlan | null>(null);
+  const [genLoading, setGenLoading] = useState(false);
+
+  async function generatePlan() {
+    setGenLoading(true);
+    try {
+      setPlan(await api.generateNutritionPlan(clientId));
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сгенерировать план'));
+    } finally {
+      setGenLoading(false);
+    }
+  }
 
   if (!day) {
     return <Panel open onClose={close} title="Питание" subtitle="дневник" right={undefined}><div /></Panel>;
@@ -59,11 +76,71 @@ export function NutritionPanel() {
         ＋ Добавить приём пищи
       </Button>
 
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10 }}>
-        Демо-модуль (вне MVP-скоупа)
-      </div>
+      {/* AI-план питания */}
+      <SectionTitle>✨ AI-план питания</SectionTitle>
+      {!plan && (
+        <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)' }}>
+          <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>
+            Соберу примерный рацион на день под цель и вес клиента — с калориями и БЖУ. Вы скорректируете под предпочтения.
+          </div>
+          <Button full disabled={genLoading} onClick={generatePlan}>
+            {genLoading ? 'Составляю…' : '✨ Составить план'}
+          </Button>
+        </Card>
+      )}
+
+      {plan && (
+        <>
+          <Card>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
+              <span style={{ fontWeight: 700, fontSize: 14 }}>Цель: {goalRu(plan.goal)}</span>
+              <span className="mono display" style={{ fontSize: 18, fontWeight: 800 }}>{plan.targetKcal} ккал</span>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <MacroPill label="Б" value={plan.protein} color="var(--volt)" />
+              <MacroPill label="Ж" value={plan.fat} color="var(--partial)" />
+              <MacroPill label="У" value={plan.carbs} color="var(--ready)" />
+            </div>
+          </Card>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+            {plan.meals.map((m, i) => (
+              <Card key={i} style={{ padding: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                  <span style={{ fontWeight: 700, fontSize: 14 }}>{m.name} <span style={{ fontSize: 11, color: 'var(--text-mute)', fontWeight: 500 }}>{m.time}</span></span>
+                  <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>{m.kcal} ккал</span>
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{m.items.join(' · ')}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>Б {m.protein} · Ж {m.fat} · У {m.carbs} г</div>
+              </Card>
+            ))}
+          </div>
+          {plan.notes && <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.5 }}>{plan.notes}</div>}
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <Button variant="surface" full disabled={genLoading} onClick={generatePlan}>{genLoading ? '…' : '↻ Другой вариант'}</Button>
+            <Button full onClick={() => { navigator.clipboard?.writeText(planToText(plan)).then(() => toast('План скопирован ✓'), () => toast('Не удалось скопировать')); }}>⧉ Скопировать</Button>
+          </div>
+        </>
+      )}
     </Panel>
   );
+}
+
+function MacroPill({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div style={{ flex: 1, textAlign: 'center', padding: '8px 4px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+      <div className="mono" style={{ fontSize: 15, fontWeight: 800, color }}>{value}</div>
+      <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>{label}, г</div>
+    </div>
+  );
+}
+function goalRu(goal: string): string {
+  return goal === 'loss' ? 'снижение веса' : goal === 'gain' ? 'набор массы' : 'поддержание формы';
+}
+function planToText(plan: NutritionPlan): string {
+  const lines = [`🍎 План питания · ${plan.targetKcal} ккал (Б${plan.protein}/Ж${plan.fat}/У${plan.carbs})`];
+  for (const m of plan.meals) lines.push(`\n${m.name} ${m.time} — ${m.kcal} ккал\n${m.items.join(', ')}`);
+  if (plan.notes) lines.push(`\n${plan.notes}`);
+  return lines.join('\n');
 }
 
 function Macro({ label, cur, target, color }: { label: string; cur: number; target: number; color: string }) {

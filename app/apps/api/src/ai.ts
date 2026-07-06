@@ -5,10 +5,11 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import {
-  ParsedWorkoutSchema, GeneratedWorkoutSchema, type ParsedWorkout, type GeneratedWorkout,
+  ParsedWorkoutSchema, GeneratedWorkoutSchema, NutritionPlanSchema,
+  type ParsedWorkout, type GeneratedWorkout, type NutritionPlan,
   type GenerateWorkoutRequest, type MuscleReadiness, type Exercise,
 } from '@fit/shared';
-import { suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME } from '@fit/domain';
+import { suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, type NutritionTargets } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 
 const muscleRu = (slug: string) => MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
@@ -136,6 +137,62 @@ export async function parseTextAI(
     console.error('[ai] parseTextAI failed, falling back to deterministic:', e instanceof Error ? e.message : e);
     meta.fallback = 'error';
     return parseTextDeterministic(text, aliasMap); // graceful fallback
+  }
+}
+
+/* ------------------------------ nutrition plan ------------------------------ */
+const GOAL_RU: Record<string, string> = { loss: 'снижение веса', gain: 'набор массы', maintain: 'поддержание формы' };
+
+/** Детерминированный рацон-фолбэк: делим цель на 4 приёма с типовыми продуктами. */
+function nutritionPlanDeterministic(t: NutritionTargets): NutritionPlan {
+  const split: { name: string; time: string; pct: number; items: string[] }[] = [
+    { name: 'Завтрак', time: '08:00', pct: 0.25, items: ['Овсянка на воде/молоке', 'Яйца', 'Фрукт'] },
+    { name: 'Обед', time: '13:00', pct: 0.35, items: ['Куриная грудка / рыба', 'Гречка или рис', 'Овощной салат'] },
+    { name: 'Перекус', time: '16:30', pct: 0.15, items: ['Творог', 'Орехи или фрукт'] },
+    { name: 'Ужин', time: '19:30', pct: 0.25, items: ['Нежирное мясо/рыба', 'Овощи', 'Немного круп'] },
+  ];
+  const meals = split.map((m) => ({
+    name: m.name, time: m.time,
+    kcal: Math.round(t.kcal * m.pct),
+    protein: Math.round(t.protein * m.pct),
+    fat: Math.round(t.fat * m.pct),
+    carbs: Math.round(t.carbs * m.pct),
+    items: m.items,
+  }));
+  return {
+    targetKcal: t.kcal, protein: t.protein, fat: t.fat, carbs: t.carbs, goal: t.goal, meals,
+    notes: 'Ориентировочный план — тренер корректирует под предпочтения и переносимость.',
+  };
+}
+
+export async function generateNutritionAI(
+  targets: NutritionTargets,
+  ctx: { note?: string },
+  meta: AiCallMeta = {},
+): Promise<NutritionPlan> {
+  if (!client) {
+    meta.fallback = 'no_key';
+    return nutritionPlanDeterministic(targets);
+  }
+  try {
+    const sys = `Ты — ассистент-нутрициолог персонального тренера (RU-first). Составь примерный дневной рацион из 4 приёмов пищи под цель «${GOAL_RU[targets.goal] ?? targets.goal}» и целевые КБЖУ.
+Используй только обычные доступные продукты РФ/СНГ, простые блюда. Никаких медицинских заявлений, добавок и БАДов.
+Сумма калорий приёмов должна примерно совпадать с targetKcal (±10%). Возвращай ТОЛЬКО валидный JSON по схеме:
+{targetKcal,protein,fat,carbs,goal,meals:[{name,time,kcal,protein,fat,carbs,items:[...]}],notes}`;
+    const res = await client.messages.create({
+      model: MODEL_GEN, max_tokens: 1800, system: sys,
+      messages: [{ role: 'user', content: JSON.stringify({ targets, note: ctx.note ? sanitizeCtx(ctx.note) : undefined }) }],
+    });
+    meta.model = MODEL_GEN;
+    meta.usage = { inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens };
+    meta.fallback = 'none';
+    const txt = res.content.find((c) => c.type === 'text');
+    const json = JSON.parse((txt && 'text' in txt ? txt.text : '{}').replace(/```json|```/g, ''));
+    return NutritionPlanSchema.parse(json);
+  } catch (e) {
+    console.error('[ai] generateNutritionAI failed, falling back to deterministic:', e instanceof Error ? e.message : e);
+    meta.fallback = 'error';
+    return nutritionPlanDeterministic(targets);
   }
 }
 

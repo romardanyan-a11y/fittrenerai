@@ -107,6 +107,7 @@ export const liveApi: Api = {
   getMeasurements: (id) => req(`/clients/${id}/measurements`),
   addMeasurement: (id, m) => req(`/clients/${id}/measurements`, { method: 'POST', body: JSON.stringify(m) }),
   getNutrition: (id) => req(`/clients/${id}/nutrition`),
+  generateNutritionPlan: (id) => req(`/clients/${id}/nutrition/plan`, { method: 'POST' }),
   getProgress: (id) => req(`/clients/${id}/progress`),
 
   parseWorkoutText: (clientId, text) =>

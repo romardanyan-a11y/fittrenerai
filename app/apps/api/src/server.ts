@@ -5,12 +5,13 @@ import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
   readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness,
+  nutritionTargets, goalFromText,
 } from '@fit/domain';
 import { BASE_WEIGHTS, EXERCISE_ALIASES } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, type MuscleReadiness, type MuscleSlug } from '@fit/shared';
 import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.js';
 import {
-  parseTextAI, generateAI, generateDeterministic, aiLive,
+  parseTextAI, generateAI, generateDeterministic, generateNutritionAI, aiLive,
 } from './ai.js';
 import { ok, fail, ctx } from './http.js';
 import { checkAndCountUsage, planForTenant } from './entitlements.js';
@@ -500,6 +501,34 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
     },
   });
   return ok(result);
+});
+
+app.post('/clients/:id/nutrition/plan', AI_RATE, async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { id } = req.params as { id: string };
+  const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+  if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+  const usage = await checkAndCountUsage(c.tenantId, 'ai_nutrition_plan_count', 'ai_workout_generation_monthly_limit');
+  if (!usage.allowed) return fail('LIMIT_REACHED', 'AI-функции доступны на тарифе Pro. Обновите план.');
+  const age = client.birthDate
+    ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000))
+    : null;
+  const targets = nutritionTargets({
+    weightKg: client.currentWeightKg ? Number(client.currentWeightKg) : 75,
+    heightCm: client.heightCm ? Number(client.heightCm) : null,
+    sex: (client.sex as 'male' | 'female' | null) ?? null,
+    age,
+    goal: goalFromText(client.primaryGoal),
+  });
+  const meta: import('./ai.js').AiCallMeta = {};
+  const plan = await generateNutritionAI(targets, { note: client.notes ?? undefined }, meta);
+  await prisma.aiRequest.create({
+    data: {
+      tenantId: c.tenantId, clientId: id, type: 'nutrition_plan', status: 'ok',
+      model: meta.model ?? `deterministic(${meta.fallback ?? 'none'})`, tokenUsage: meta.usage ?? undefined,
+    },
+  });
+  return ok(plan);
 });
 
 /* =============================== BILLING + TELEGRAM + FEATURES (modules) =============================== */

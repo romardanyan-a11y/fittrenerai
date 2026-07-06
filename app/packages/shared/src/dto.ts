@@ -176,6 +176,27 @@ export const NutritionDaySchema = z.object({
 });
 export type NutritionDay = z.infer<typeof NutritionDaySchema>;
 
+/* AI-план питания: примерный дневной рацион под цель/КБЖУ (тренер подтверждает) */
+export const NutritionPlanMealSchema = z.object({
+  name: z.string(),
+  time: z.string(),
+  kcal: z.number(),
+  protein: z.number(),
+  fat: z.number(),
+  carbs: z.number(),
+  items: z.array(z.string()).max(12),
+});
+export const NutritionPlanSchema = z.object({
+  targetKcal: z.number(),
+  protein: z.number(),
+  fat: z.number(),
+  carbs: z.number(),
+  goal: z.string(),
+  meals: z.array(NutritionPlanMealSchema).max(8),
+  notes: z.string().nullable().optional(),
+});
+export type NutritionPlan = z.infer<typeof NutritionPlanSchema>;
+
 /* --------------------------------- Progress --------------------------------- */
 export const ProgressSeriesSchema = z.object({
   metric: z.string(),

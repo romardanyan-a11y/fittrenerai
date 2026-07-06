@@ -520,6 +520,19 @@ export const mockApi: Api = {
     await delay(120);
     return DEMO_NUTRITION[clientId] ?? DEMO_NUTRITION.cl_anna!;
   },
+  async generateNutritionPlan(_clientId) {
+    await delay(700); // simulate AI
+    return {
+      targetKcal: 2100, protein: 150, fat: 70, carbs: 210, goal: 'maintain',
+      notes: 'Ориентировочный план — тренер корректирует под предпочтения (демо).',
+      meals: [
+        { name: 'Завтрак', time: '08:00', kcal: 520, protein: 35, fat: 18, carbs: 55, items: ['Овсянка на молоке', '2 яйца', 'Банан'] },
+        { name: 'Обед', time: '13:00', kcal: 740, protein: 55, fat: 22, carbs: 80, items: ['Куриная грудка', 'Гречка', 'Овощной салат'] },
+        { name: 'Перекус', time: '16:30', kcal: 320, protein: 25, fat: 12, carbs: 25, items: ['Творог 5%', 'Горсть орехов'] },
+        { name: 'Ужин', time: '19:30', kcal: 520, protein: 35, fat: 18, carbs: 50, items: ['Запечённая рыба', 'Овощи гриль', 'Немного риса'] },
+      ],
+    };
+  },
   async getProgress(clientId) {
     await delay(120);
     return DEMO_PROGRESS[clientId] ?? DEMO_PROGRESS.cl_anna!;

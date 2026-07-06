@@ -10,6 +10,8 @@ import {
   averageReadiness,
   computeDelta,
   caloriesBurned,
+  nutritionTargets,
+  goalFromText,
   roundToPlate,
   stepWeight,
   cycleRpe,
@@ -116,6 +118,27 @@ describe('calories', () => {
     const active = caloriesBurned({ bodyKg: 80, elapsedSec: 300, doneSets: 2 });
     expect(idle).toBe(active);
     expect(idle).toBeLessThan(caloriesBurned({ bodyKg: 80, elapsedSec: 3600, doneSets: 100 }));
+  });
+});
+
+describe('nutrition', () => {
+  it('loss < maintain < gain по калориям', () => {
+    const base = { weightKg: 80, heightCm: 180, sex: 'male' as const, age: 30 };
+    const loss = nutritionTargets({ ...base, goal: 'loss' }).kcal;
+    const maintain = nutritionTargets({ ...base, goal: 'maintain' }).kcal;
+    const gain = nutritionTargets({ ...base, goal: 'gain' }).kcal;
+    expect(loss).toBeLessThan(maintain);
+    expect(maintain).toBeLessThan(gain);
+  });
+  it('макросы согласованы с калориями (± округление)', () => {
+    const t = nutritionTargets({ weightKg: 80, heightCm: 180, sex: 'male', age: 30, goal: 'maintain' });
+    const fromMacros = t.protein * 4 + t.fat * 9 + t.carbs * 4;
+    expect(Math.abs(fromMacros - t.kcal)).toBeLessThanOrEqual(8);
+  });
+  it('распознаёт цель из свободного текста', () => {
+    expect(goalFromText('Похудение к лету')).toBe('loss');
+    expect(goalFromText('набор мышечной массы')).toBe('gain');
+    expect(goalFromText('поддержание формы')).toBe('maintain');
   });
 });
 
