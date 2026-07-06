@@ -213,6 +213,25 @@ export function ClientsScreen() {
           ＋ Добавить клиента
         </button>
 
+        {clients.length > 0 && (
+          <button
+            onClick={() => show('broadcast')}
+            style={{
+              marginTop: 8,
+              width: '100%',
+              minHeight: 44,
+              borderRadius: 14,
+              border: '1px solid var(--line)',
+              background: 'var(--surface)',
+              color: 'var(--text-dim)',
+              fontWeight: 700,
+              fontSize: 13,
+            }}
+          >
+            📣 Рассылка клиентам
+          </button>
+        )}
+
         {/* referral CTA — «приведи тренера → месяц Pro» */}
         <Card
           onClick={() => show('referral')}

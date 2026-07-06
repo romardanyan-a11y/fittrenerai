@@ -83,6 +83,9 @@ export interface Api {
   scheduleSession(clientId: string, input: { scheduledAt: string; title?: string }): Promise<ScheduledSession>;
   cancelScheduled(workoutId: string): Promise<void>;
 
+  /* массовая рассылка сообщения клиентам через Telegram */
+  broadcast(clientIds: string[], text: string): Promise<{ sent: number; total: number; noTelegram: number }>;
+
   /* заметки тренера о клиенте (лента) */
   getNotes(clientId: string): Promise<ClientNote[]>;
   addNote(clientId: string, text: string): Promise<ClientNote>;

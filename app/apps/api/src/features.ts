@@ -266,6 +266,31 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({ ok: true });
   });
 
+  /* ------------------------------ массовая рассылка ------------------------------ */
+  // Отправка одного сообщения нескольким клиентам своего тенанта через Telegram.
+  app.post('/clients/broadcast', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const body = parse(z.object({
+      clientIds: z.array(z.string().max(64)).min(1).max(300),
+      text: z.string().min(1).max(2000),
+    }), req.body);
+    if (!body) return BAD();
+    // только клиенты ЭТОГО тенанта (никакой рассылки за пределы) и только с привязанным TG
+    const targets = await prisma.client.findMany({
+      where: { id: { in: body.clientIds }, tenantId: c.tenantId },
+      include: { user: true },
+    });
+    let sent = 0;
+    let noTelegram = 0;
+    for (const cl of targets) {
+      const tgId = cl.user?.telegramUserId;
+      if (!tgId) { noTelegram += 1; continue; }
+      const r = await tgCall('sendMessage', { chat_id: tgId, text: body.text });
+      if (!('skipped' in (r as object))) sent += 1;
+    }
+    return ok({ sent, total: targets.length, noTelegram });
+  });
+
   // Recent completed workouts (client card history)
   app.get('/clients/:id/workouts', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');

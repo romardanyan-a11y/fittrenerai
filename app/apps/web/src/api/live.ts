@@ -168,6 +168,8 @@ export const liveApi: Api = {
   scheduleSession: (clientId, input) => req(`/clients/${clientId}/schedule`, { method: 'POST', body: JSON.stringify(input) }),
   cancelScheduled: async (workoutId) => { await req(`/schedule/${workoutId}`, { method: 'DELETE' }); },
 
+  broadcast: (clientIds, text) => req('/clients/broadcast', { method: 'POST', body: JSON.stringify({ clientIds, text }) }),
+
   getNotes: (clientId) => req(`/clients/${clientId}/notes`),
   addNote: (clientId, text) => req(`/clients/${clientId}/notes`, { method: 'POST', body: JSON.stringify({ text }) }),
   deleteNote: async (noteId) => { await req(`/notes/${noteId}`, { method: 'DELETE' }); },

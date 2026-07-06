@@ -674,6 +674,11 @@ export const mockApi: Api = {
     if (i >= 0) schedule.splice(i, 1);
   },
 
+  async broadcast(clientIds, _text) {
+    await delay(300);
+    return { sent: clientIds.length, total: clientIds.length, noTelegram: 0 };
+  },
+
   /* ---- заметки тренера ---- */
   async getNotes(clientId) {
     await delay(80);
