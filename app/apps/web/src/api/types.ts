@@ -21,6 +21,14 @@ export interface ProgressPhoto {
   takenAt: string; // ISO
 }
 
+export interface ScheduledSession {
+  id: string;
+  clientId: string;
+  clientName: string;
+  title: string;
+  scheduledAt: string; // ISO
+}
+
 /** Single contract for the data layer. `mock` (in-browser) and `live` (Fastify) both implement it. */
 export interface Api {
   /* auth */
@@ -69,6 +77,11 @@ export interface Api {
   getProgressPhotos(clientId: string): Promise<ProgressPhoto[]>;
   uploadProgressPhoto(clientId: string, file: File, meta?: { weightKg?: number; note?: string }): Promise<ProgressPhoto>;
   deleteProgressPhoto(photoId: string): Promise<void>;
+
+  /* лёгкое расписание сессий (planned workouts) */
+  getSchedule(): Promise<ScheduledSession[]>;
+  scheduleSession(clientId: string, input: { scheduledAt: string; title?: string }): Promise<ScheduledSession>;
+  cancelScheduled(workoutId: string): Promise<void>;
 
   /* заметки тренера о клиенте (лента) */
   getNotes(clientId: string): Promise<ClientNote[]>;

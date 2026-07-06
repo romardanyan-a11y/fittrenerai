@@ -8,6 +8,8 @@ import { InvitePanel } from './panels/InvitePanel.js';
 import { BillingPanel } from './panels/BillingPanel.js';
 import { ReferralPanel } from './panels/ReferralPanel.js';
 import { ProgressPhotosPanel } from './panels/ProgressPhotosPanel.js';
+import { SchedulePanel } from './panels/SchedulePanel.js';
+import { ProgressReportPanel } from './panels/ProgressReportPanel.js';
 import { AiGeneratorSheet } from './sheets/AiGeneratorSheet.js';
 import { TechniqueSheet } from './sheets/TechniqueSheet.js';
 import { AttachVideoSheet } from './sheets/AttachVideoSheet.js';
@@ -33,6 +35,8 @@ export function OverlayHost() {
       {open === 'billing' && <BillingPanel />}
       {open === 'referral' && <ReferralPanel />}
       {open === 'photos' && <ProgressPhotosPanel />}
+      {open === 'schedule' && <SchedulePanel />}
+      {open === 'progressReport' && <ProgressReportPanel />}
       {open === 'ai' && <AiGeneratorSheet />}
       {open === 'tech' && <TechniqueSheet />}
       {open === 'attach' && <AttachVideoSheet />}

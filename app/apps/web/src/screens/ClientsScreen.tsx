@@ -111,6 +111,21 @@ export function ClientsScreen() {
             🏋 База
           </button>
           <button
+            onClick={() => show('schedule')}
+            title="Расписание"
+            style={{
+              height: 44,
+              padding: '0 12px',
+              borderRadius: 12,
+              border: '1px solid var(--line)',
+              background: 'var(--surface)',
+              fontWeight: 700,
+              fontSize: 16,
+            }}
+          >
+            📅
+          </button>
+          <button
             onClick={() => show('analytics')}
             title="Мой бизнес"
             style={{

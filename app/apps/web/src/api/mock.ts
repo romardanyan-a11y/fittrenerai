@@ -47,6 +47,9 @@ const customVideos: Record<string, string> = {};
 /* ---- фото-прогресс (мок: object URL загруженного файла) ---- */
 const progressPhotos: Record<string, import('./types.js').ProgressPhoto[]> = {};
 
+/* ---- расписание (мок: in-memory planned-сессии) ---- */
+const schedule: import('./types.js').ScheduledSession[] = [];
+
 /* ---- coach notes (demo seed) ---- */
 const notes: Record<string, ClientNote[]> = {
   cl_anna: [
@@ -645,6 +648,30 @@ export const mockApi: Api = {
     for (const k of Object.keys(progressPhotos)) {
       progressPhotos[k] = (progressPhotos[k] ?? []).filter((p) => p.id !== photoId);
     }
+  },
+
+  /* ---- расписание (мок) ---- */
+  async getSchedule() {
+    await delay(80);
+    const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+    return schedule
+      .filter((s) => new Date(s.scheduledAt) >= startOfToday)
+      .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  },
+  async scheduleSession(clientId, input) {
+    await delay(150);
+    const cl = clients.find((c) => c.id === clientId);
+    const s: import('./types.js').ScheduledSession = {
+      id: uid('sch'), clientId, clientName: cl?.fullName ?? 'Клиент',
+      title: input.title?.trim() || 'Тренировка', scheduledAt: input.scheduledAt,
+    };
+    schedule.push(s);
+    return s;
+  },
+  async cancelScheduled(workoutId) {
+    await delay(80);
+    const i = schedule.findIndex((s) => s.id === workoutId);
+    if (i >= 0) schedule.splice(i, 1);
   },
 
   /* ---- заметки тренера ---- */

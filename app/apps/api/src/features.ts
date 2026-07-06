@@ -222,6 +222,50 @@ export function registerFeatures(app: FastifyInstance) {
     return ok(workoutDto(fresh!));
   });
 
+  /* ------------------------------ расписание (planned) ------------------------------ */
+  // Лёгкое планирование сессий поверх Workout.scheduledAt (без cron-напоминаний).
+  app.get('/schedule', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+    const list = await prisma.workout.findMany({
+      where: { tenantId: c.tenantId, status: 'planned', scheduledAt: { gte: startOfToday } },
+      orderBy: { scheduledAt: 'asc' }, take: 100,
+      include: { client: { select: { fullName: true } } },
+    });
+    return ok(list.map((w) => ({
+      id: w.id, clientId: w.clientId, clientName: w.client.fullName,
+      title: w.title ?? 'Тренировка', scheduledAt: w.scheduledAt?.toISOString() ?? null,
+    })));
+  });
+
+  app.post('/clients/:id/schedule', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ scheduledAt: z.string().min(1).max(40), title: z.string().max(120).optional() }), req.body);
+    if (!body) return BAD();
+    const when = new Date(body.scheduledAt);
+    if (Number.isNaN(when.getTime())) return BAD();
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
+    if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
+    const w = await prisma.workout.create({
+      data: {
+        tenantId: c.tenantId, clientId: id, coachId: coach.id,
+        title: body.title?.trim() || 'Тренировка', status: 'planned', scheduledAt: when, source: 'manual',
+      },
+    });
+    return ok({ id: w.id, clientId: id, clientName: client.fullName, title: w.title, scheduledAt: when.toISOString() });
+  });
+
+  app.delete('/schedule/:workoutId', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { workoutId } = req.params as { workoutId: string };
+    // удаляем только ещё не начатую (planned) сессию своего тенанта
+    await prisma.workout.deleteMany({ where: { id: workoutId, tenantId: c.tenantId, status: 'planned' } });
+    return ok({ ok: true });
+  });
+
   // Recent completed workouts (client card history)
   app.get('/clients/:id/workouts', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
