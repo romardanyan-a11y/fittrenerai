@@ -116,6 +116,15 @@ export function registerTelegram(app: FastifyInstance) {
       message?: { chat?: { id: number }; from?: { id: number; first_name?: string }; text?: string; successful_payment?: unknown };
     };
     const msg = update.message;
+    // /id — вернуть chat_id текущего чата (для настройки MEDIA_CHAT_ID: добавьте бота
+    // в приватную группу, напишите /id — бот пришлёт ID, впишите его в переменную на сервере)
+    if (msg?.text && /^\/id(@|\s|$)/.test(msg.text)) {
+      await tgCall('sendMessage', {
+        chat_id: msg.chat?.id,
+        text: `chat_id этого чата: ${msg.chat?.id}\n\nВпишите это значение в переменную MEDIA_CHAT_ID на сервере — и все видео/фото будут сохраняться сюда.`,
+      });
+      return ok({ handled: 'id' });
+    }
     if (msg?.text?.startsWith('/start')) {
       const param = msg.text.split(' ')[1] ?? '';
       const from = msg.from;

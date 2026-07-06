@@ -11,6 +11,9 @@ import { ok, fail, ctx } from './http.js';
  */
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
 const MAX_BYTES = 20 * 1024 * 1024;
+// Выделенный чат-хранилище (приватная группа/канал с ботом-админом): туда уходят
+// все медиа вместо личек тренеров. Не задан → фолбэк в личку загрузившего (как раньше).
+const MEDIA_CHAT_ID = process.env.MEDIA_CHAT_ID?.trim() || null;
 
 export async function registerMedia(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: MAX_BYTES, files: 1 } });
@@ -48,9 +51,9 @@ export async function registerMedia(app: FastifyInstance) {
     if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
     const { exerciseId } = req.params as { exerciseId: string };
 
-    // чат для хранения = чат загрузившего с ботом (он его точно запускал)
+    // хранилище: выделенный чат (если задан) или личка загрузившего (фолбэк)
     const user = await prisma.user.findUnique({ where: { id: c.userId } });
-    const chatId = user?.telegramUserId;
+    const chatId = MEDIA_CHAT_ID ?? user?.telegramUserId;
     if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
 
     const file = await req.file();
@@ -127,9 +130,9 @@ export async function registerMedia(app: FastifyInstance) {
       ? Number(q.weightKg) : null;
     const note = typeof q.note === 'string' && q.note.trim() ? q.note.trim().slice(0, 300) : null;
 
-    // чат для хранения = чат загрузившего с ботом
+    // хранилище: выделенный чат (если задан) или личка загрузившего (фолбэк)
     const user = await prisma.user.findUnique({ where: { id: c.userId } });
-    const chatId = user?.telegramUserId;
+    const chatId = MEDIA_CHAT_ID ?? user?.telegramUserId;
     if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
 
     const file = await req.file();
