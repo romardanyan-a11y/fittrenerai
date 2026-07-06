@@ -124,6 +124,8 @@ export const WorkoutExerciseSchema = z.object({
   muscles: z.array(z.enum(MUSCLE_SLUGS)),
   mediaId: z.string().nullable().optional(),
   orderIndex: z.number(),
+  /** метка суперсета: упражнения с одинаковой меткой выполняются связкой */
+  supersetGroup: z.string().nullable().optional(),
   /** previous-session best for delta badge */
   prev: z.object({ weight: z.number(), reps: z.number() }).nullable().optional(),
   sets: z.array(WorkoutSetSchema),

@@ -27,6 +27,8 @@ interface WorkoutState {
   addExercise: (ex: WorkoutExercise) => void;
   removeExercise: (exId: string) => void;
   attachMedia: (setId: string) => void;
+  /** связать упражнение с предыдущим в суперсет (или разорвать, если уже связаны) */
+  toggleSupersetWithPrev: (exId: string) => void;
 
   // timers (driven by a single 1s tick in a hook)
   tick: () => void;
@@ -86,7 +88,16 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
     set({ workout: next });
     if (nowDone) {
       haptics.impact('medium');
-      set({ rest: { active: true, left: REST_DEFAULT, total: REST_DEFAULT } });
+      // суперсет: если у упражнения есть «пара» дальше по связке — отдыха нет,
+      // тренер сразу переходит к следующему упражнению. Отдых — только после
+      // последнего упражнения связки (или у обычного одиночного упражнения).
+      const cur = next.exercises.find((e) => e.id === exId);
+      const grp = cur?.supersetGroup ?? null;
+      const hasNextInGroup = grp != null
+        && next.exercises.some((e) => e.supersetGroup === grp && e.orderIndex > (cur?.orderIndex ?? 0));
+      set({ rest: hasNextInGroup
+        ? { active: false, left: 0, total: REST_DEFAULT }
+        : { active: true, left: REST_DEFAULT, total: REST_DEFAULT } });
     }
   },
   addSet: (exId) => {
@@ -121,6 +132,30 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
     const w = get().workout;
     if (!w) return;
     set({ workout: { ...w, exercises: w.exercises.filter((e) => e.id !== exId) } });
+  },
+  toggleSupersetWithPrev: (exId) => {
+    const w = get().workout;
+    if (!w) return;
+    const exs = [...w.exercises].sort((a, b) => a.orderIndex - b.orderIndex);
+    const idx = exs.findIndex((e) => e.id === exId);
+    if (idx <= 0) return; // нет предыдущего — связывать не с чем
+    const cur = exs[idx]!;
+    const prev = exs[idx - 1]!;
+    let nextExs: WorkoutExercise[];
+    if (cur.supersetGroup && cur.supersetGroup === prev.supersetGroup) {
+      // уже в связке с предыдущим → разрываем текущее
+      const grp = cur.supersetGroup;
+      nextExs = exs.map((e) => (e.id === exId ? { ...e, supersetGroup: null } : e));
+      // если в группе остался единственный участник — снимаем метку и с него
+      const left = nextExs.filter((e) => e.supersetGroup === grp);
+      if (left.length === 1) nextExs = nextExs.map((e) => (e.supersetGroup === grp ? { ...e, supersetGroup: null } : e));
+    } else {
+      // связываем текущее с предыдущим (переиспользуем группу предыдущего или создаём новую)
+      const grp = prev.supersetGroup ?? `ss_${Math.random().toString(36).slice(2, 7)}`;
+      nextExs = exs.map((e) => (e.id === exId || e.id === prev.id ? { ...e, supersetGroup: grp } : e));
+    }
+    haptics.selection();
+    set({ workout: { ...w, exercises: nextExs } });
   },
   attachMedia: (setId) => {
     set((st) => ({ attachedMedia: { ...st.attachedMedia, [setId]: true } }));

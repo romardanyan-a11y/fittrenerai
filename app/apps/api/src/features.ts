@@ -62,6 +62,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
       mediaId: mediaIdFromUrl(we.exercise.media[0]?.externalUrl),
       orderIndex: we.orderIndex,
+      supersetGroup: we.supersetGroup,
       prev: null as { weight: number; reps: number } | null, // filled below where needed
       sets: we.sets.map((s) => ({
         id: s.id,
@@ -180,6 +181,7 @@ export function registerFeatures(app: FastifyInstance) {
     exercises: z.array(z.object({
       exerciseId: z.string().min(1).max(64),
       orderIndex: z.number().int().min(1),
+      supersetGroup: z.string().max(16).nullable().optional(),
       sets: z.array(SaveSetSchema).max(20),
     })).max(30),
   });
@@ -201,7 +203,10 @@ export function registerFeatures(app: FastifyInstance) {
       await tx.workoutExercise.deleteMany({ where: { workoutId: id } });
       for (const ex of body.exercises) {
         const we = await tx.workoutExercise.create({
-          data: { tenantId: c.tenantId, workoutId: id, exerciseId: ex.exerciseId, orderIndex: ex.orderIndex },
+          data: {
+            tenantId: c.tenantId, workoutId: id, exerciseId: ex.exerciseId,
+            orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null,
+          },
         });
         await tx.workoutSet.createMany({
           data: ex.sets.map((s) => ({

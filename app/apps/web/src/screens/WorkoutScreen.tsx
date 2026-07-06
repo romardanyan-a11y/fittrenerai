@@ -47,6 +47,7 @@ export function WorkoutScreen() {
   const addExercise = useWorkout((s) => s.addExercise);
   const addRest = useWorkout((s) => s.addRest);
   const skipRest = useWorkout((s) => s.skipRest);
+  const toggleSupersetWithPrev = useWorkout((s) => s.toggleSupersetWithPrev);
 
   const { data: client } = useQuery({ queryKey: ['client', id], queryFn: () => api.getClient(id) });
 
@@ -77,6 +78,25 @@ export function WorkoutScreen() {
   const doneSets = allSets.filter((s) => s.done).length;
   const totalSets = allSets.length;
   const kcal = caloriesBurned({ bodyKg, elapsedSec, doneSets });
+
+  // метки суперсетов: буква на группу (A, B…), номер участника внутри группы (A1, A2…)
+  const supersetInfo = (() => {
+    const letters = new Map<string, string>();
+    let n = 0;
+    return workout.exercises.map((ex, i) => {
+      const grp = ex.supersetGroup ?? null;
+      if (!grp) return { tag: null as string | null, groupedWithPrev: false, groupedWithNext: false };
+      if (!letters.has(grp)) letters.set(grp, String.fromCharCode(65 + (n++ % 26)));
+      const pos = workout.exercises.slice(0, i + 1).filter((e) => e.supersetGroup === grp).length;
+      const prev = workout.exercises[i - 1];
+      const nxt = workout.exercises[i + 1];
+      return {
+        tag: `${letters.get(grp)}${pos}`,
+        groupedWithPrev: prev?.supersetGroup === grp,
+        groupedWithNext: nxt?.supersetGroup === grp,
+      };
+    });
+  })();
 
   function applyParsed(parsed: ParsedWorkout) {
     const baseOrder = useWorkout.getState().workout?.exercises.length ?? 0;
@@ -123,24 +143,38 @@ export function WorkoutScreen() {
 
         {/* Exercise cards */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {workout.exercises.map((ex) => (
-            <ExerciseCard
-              key={ex.id}
-              ex={ex}
-              clientId={id}
-              onThumb={() => show('tech', { exercise: ex, clientId: id })}
-              onStepWeight={(setId, dir) => stepSetWeight(ex.id, setId, dir)}
-              onStepReps={(setId, dir) => stepSetReps(ex.id, setId, dir)}
-              onCycleRpe={(setId) => cycleSetRpe(ex.id, setId)}
-              onToggleDone={(setId) => toggleSetDone(ex.id, setId)}
-              onAddSet={() => addSet(ex.id)}
-              onAttach={() => {
-                const lastSet = ex.sets[ex.sets.length - 1];
-                show('attach', { setId: lastSet?.id, exId: ex.id });
-              }}
-              onTech={() => show('tech', { exercise: ex })}
-            />
-          ))}
+          {workout.exercises.map((ex, i) => {
+            const ss = supersetInfo[i]!;
+            return (
+              <div key={ex.id} style={{ marginTop: ss.groupedWithPrev ? -8 : 0 }}>
+                {ss.groupedWithPrev && (
+                  <div style={{ textAlign: 'center', fontSize: 10, fontWeight: 700, color: 'var(--volt)', letterSpacing: 0.5, padding: '2px 0 4px' }}>
+                    ⛓ СУПЕРСЕТ · без отдыха между
+                  </div>
+                )}
+                <ExerciseCard
+                  ex={ex}
+                  clientId={id}
+                  supersetTag={ss.tag}
+                  grouped={ss.groupedWithPrev || ss.groupedWithNext}
+                  canLinkPrev={i > 0}
+                  linkedWithPrev={ss.groupedWithPrev}
+                  onLinkPrev={() => toggleSupersetWithPrev(ex.id)}
+                  onThumb={() => show('tech', { exercise: ex, clientId: id })}
+                  onStepWeight={(setId, dir) => stepSetWeight(ex.id, setId, dir)}
+                  onStepReps={(setId, dir) => stepSetReps(ex.id, setId, dir)}
+                  onCycleRpe={(setId) => cycleSetRpe(ex.id, setId)}
+                  onToggleDone={(setId) => toggleSetDone(ex.id, setId)}
+                  onAddSet={() => addSet(ex.id)}
+                  onAttach={() => {
+                    const lastSet = ex.sets[ex.sets.length - 1];
+                    show('attach', { setId: lastSet?.id, exId: ex.id });
+                  }}
+                  onTech={() => show('tech', { exercise: ex })}
+                />
+              </div>
+            );
+          })}
           {workout.exercises.length === 0 && (
             <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '8px 2px' }}>
               Пока нет упражнений. Добавьте из базы или разложите текстом ниже.
@@ -320,6 +354,11 @@ function Divider() {
 /* ------------------------------- Exercise card ------------------------------- */
 function ExerciseCard({
   ex,
+  supersetTag,
+  grouped,
+  canLinkPrev,
+  linkedWithPrev,
+  onLinkPrev,
   onThumb,
   onStepWeight,
   onStepReps,
@@ -331,6 +370,11 @@ function ExerciseCard({
 }: {
   ex: WorkoutExercise;
   clientId: string;
+  supersetTag: string | null;
+  grouped: boolean;
+  canLinkPrev: boolean;
+  linkedWithPrev: boolean;
+  onLinkPrev: () => void;
   onThumb: () => void;
   onStepWeight: (setId: string, dir: 1 | -1) => void;
   onStepReps: (setId: string, dir: 1 | -1) => void;
@@ -351,11 +395,16 @@ function ExerciseCard({
           : 'var(--text-dim)';
 
   return (
-    <Card style={{ padding: 12 }}>
+    <Card style={{ padding: 12, borderLeft: grouped ? '3px solid var(--volt)' : undefined }}>
       {/* header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
-        <button onClick={onThumb} style={{ padding: 0, background: 'none', border: 'none' }}>
+        <button onClick={onThumb} style={{ padding: 0, background: 'none', border: 'none', position: 'relative' }}>
           <TechniqueThumb mediaId={ex.mediaId} size={48} />
+          {supersetTag && (
+            <span style={{ position: 'absolute', top: -6, left: -6, minWidth: 20, height: 20, padding: '0 4px', borderRadius: 7, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 11, fontWeight: 800, display: 'grid', placeItems: 'center' }}>
+              {supersetTag}
+            </span>
+          )}
         </button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 14 }}>{ex.name}</div>
@@ -446,6 +495,19 @@ function ExerciseCard({
           ▶ Техника
         </Button>
       </div>
+      {canLinkPrev && (
+        <button
+          onClick={onLinkPrev}
+          style={{
+            width: '100%', marginTop: 8, minHeight: 34, borderRadius: 10,
+            border: `1px ${linkedWithPrev ? 'solid' : 'dashed'} ${linkedWithPrev ? 'var(--volt)' : 'var(--line)'}`,
+            background: linkedWithPrev ? 'var(--volt-soft)' : 'transparent',
+            color: linkedWithPrev ? 'var(--volt)' : 'var(--text-mute)', fontWeight: 700, fontSize: 12,
+          }}
+        >
+          {linkedWithPrev ? '⛓ Разорвать суперсет с предыдущим' : '⛓ В суперсет с предыдущим'}
+        </button>
+      )}
     </Card>
   );
 }
