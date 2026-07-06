@@ -5,6 +5,7 @@ import type { BodyMeasurement } from '@fit/shared';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Stepper, SectionTitle } from '../../components/ui.js';
+import { TrendChart } from '../../components/TrendChart.js';
 
 interface Field {
   key: 'weightKg' | 'chestCm' | 'waistCm' | 'armCm' | 'thighCm';
@@ -78,6 +79,9 @@ export function MeasurePanel() {
         </Button>
       </Card>
 
+      <SectionTitle>Динамика</SectionTitle>
+      <MeasureTrends history={history} />
+
       <SectionTitle>История</SectionTitle>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {history.map((m, i) => (
@@ -89,6 +93,50 @@ export function MeasurePanel() {
       </div>
     </Panel>
   );
+}
+
+const TREND_METRICS: { key: Field['key']; label: string; unit: string; lowerIsBetter: boolean }[] = [
+  { key: 'weightKg', label: 'Вес', unit: ' кг', lowerIsBetter: true },
+  { key: 'waistCm', label: 'Талия', unit: ' см', lowerIsBetter: true },
+  { key: 'chestCm', label: 'Грудь', unit: ' см', lowerIsBetter: false },
+  { key: 'armCm', label: 'Рука', unit: ' см', lowerIsBetter: false },
+  { key: 'thighCm', label: 'Бедро', unit: ' см', lowerIsBetter: false },
+];
+
+function MeasureTrends({ history }: { history: BodyMeasurement[] }) {
+  const [metric, setMetric] = useState<Field['key']>('weightKg');
+  // история приходит новыми-вперёд → для графика нужен хронологический порядок
+  const asc = [...history].sort((a, b) => a.measuredAt.localeCompare(b.measuredAt));
+  const active = TREND_METRICS.find((m) => m.key === metric)!;
+  const points = asc
+    .filter((m) => m[metric] != null)
+    .map((m) => ({ label: fmtShort(m.measuredAt), value: Number(m[metric]) }));
+
+  return (
+    <Card>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+        {TREND_METRICS.map((m) => (
+          <button
+            key={m.key}
+            onClick={() => setMetric(m.key)}
+            style={{
+              padding: '5px 11px', borderRadius: 9, fontSize: 12, fontWeight: 700,
+              border: `1px solid ${metric === m.key ? 'var(--volt)' : 'var(--line)'}`,
+              background: metric === m.key ? 'var(--volt-soft)' : 'var(--surface)',
+              color: metric === m.key ? 'var(--volt)' : 'var(--text-dim)',
+            }}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <TrendChart points={points} unit={active.unit} lowerIsBetter={active.lowerIsBetter} />
+    </Card>
+  );
+}
+
+function fmtShort(iso: string): string {
+  return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 }
 
 function MeasureRow({ m, prev }: { m: BodyMeasurement; prev: BodyMeasurement | undefined }) {
