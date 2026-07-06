@@ -92,4 +92,90 @@ export async function registerMedia(app: FastifyInstance) {
     await prisma.exerciseVideo.deleteMany({ where: { tenantId: c.tenantId, exerciseId } });
     return ok({ ok: true });
   });
+
+  /* -------------------- Фото-прогресс клиента «до/после» -------------------- */
+  // Хранилище — Telegram (sendPhoto → file_id), отдаётся тем же /media/:fileId.
+
+  app.get('/clients/:id/photos', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const photos = await prisma.progressPhoto.findMany({
+      where: { tenantId: c.tenantId, clientId: id },
+      orderBy: { takenAt: 'asc' }, // старые → новые: слева «до», справа «после»
+    });
+    return ok(photos.map((p) => ({
+      id: p.id,
+      fileId: p.telegramFileId,
+      weightKg: p.weightKg != null ? Number(p.weightKg) : null,
+      note: p.note,
+      takenAt: p.takenAt.toISOString(),
+    })));
+  });
+
+  app.post('/clients/:id/photos', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
+    const { id } = req.params as { id: string };
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+
+    // метаданные — через query, чтобы не зависеть от порядка полей в multipart
+    const q = req.query as { weightKg?: string; note?: string };
+    const weightKg = q.weightKg != null && q.weightKg !== '' && Number.isFinite(Number(q.weightKg))
+      ? Number(q.weightKg) : null;
+    const note = typeof q.note === 'string' && q.note.trim() ? q.note.trim().slice(0, 300) : null;
+
+    // чат для хранения = чат загрузившего с ботом
+    const user = await prisma.user.findUnique({ where: { id: c.userId } });
+    const chatId = user?.telegramUserId;
+    if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
+
+    const file = await req.file();
+    if (!file) return fail('NO_FILE', 'файл не передан');
+    let buf: Buffer;
+    try {
+      buf = await file.toBuffer();
+    } catch {
+      return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
+    }
+    if (file.file.truncated) return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
+
+    const form = new FormData();
+    form.append('chat_id', chatId);
+    form.append('caption', `Прогресс · ${client.fullName}${weightKg ? ` · ${weightKg} кг` : ''}`);
+    form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/jpeg' }), file.filename || 'photo.jpg');
+    const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const data = (await res.json()) as {
+      ok: boolean;
+      result?: { photo?: { file_id: string; file_unique_id: string }[]; document?: { file_id: string; file_unique_id: string } };
+    };
+    // sendPhoto отдаёт массив размеров — берём самый крупный (последний)
+    const sizes = data.result?.photo;
+    const media = (sizes && sizes.length ? sizes[sizes.length - 1] : undefined) ?? data.result?.document;
+    if (!data.ok || !media) {
+      app.log.error({ data }, 'sendPhoto failed');
+      return fail('UPLOAD_FAILED', 'Telegram не принял фото');
+    }
+
+    const photo = await prisma.progressPhoto.create({
+      data: {
+        tenantId: c.tenantId, clientId: id, telegramFileId: media.file_id,
+        telegramUniqueId: media.file_unique_id, weightKg, note, uploadedByUserId: c.userId,
+      },
+    });
+    return ok({
+      id: photo.id, fileId: photo.telegramFileId, weightKg, note,
+      takenAt: photo.takenAt.toISOString(),
+    });
+  });
+
+  app.delete('/photos/:photoId', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { photoId } = req.params as { photoId: string };
+    // удаляем только фото своего тенанта
+    await prisma.progressPhoto.deleteMany({ where: { id: photoId, tenantId: c.tenantId } });
+    return ok({ ok: true });
+  });
 }

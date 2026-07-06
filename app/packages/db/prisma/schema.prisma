@@ -134,6 +134,23 @@ model ExerciseVideo {
   @@index([tenantId])
 }
 
+// Фото-прогресс клиента «до/после». Как и видео техники — хранится в Telegram (file_id),
+// отдаётся тем же /media/:fileId. weightKg на момент снимка — для подписи под фото.
+model ProgressPhoto {
+  id               String   @id @default(uuid())
+  tenantId         String
+  clientId         String
+  telegramFileId   String
+  telegramUniqueId String?
+  weightKg         Decimal?
+  note             String?
+  takenAt          DateTime @default(now())
+  uploadedByUserId String?
+  createdAt        DateTime @default(now())
+
+  @@index([tenantId, clientId])
+}
+
 // Заметка тренера о клиенте — датированная лента (замена одному полю notes).
 model ClientNote {
   id        String   @id @default(uuid())

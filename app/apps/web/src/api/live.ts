@@ -146,6 +146,24 @@ export const liveApi: Api = {
   },
   deleteExerciseVideo: async (id) => { await req(`/exercises/${id}/video`, { method: 'DELETE' }); },
 
+  getProgressPhotos: (clientId) => req(`/clients/${clientId}/photos`),
+  uploadProgressPhoto: async (clientId, file, meta) => {
+    const form = new FormData();
+    form.append('photo', file);
+    const qs = new URLSearchParams();
+    if (meta?.weightKg != null) qs.set('weightKg', String(meta.weightKg));
+    if (meta?.note) qs.set('note', meta.note);
+    const res = await fetch(`${BASE}/clients/${clientId}/photos${qs.toString() ? `?${qs}` : ''}`, {
+      method: 'POST', body: form,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      signal: reqTimeout(),
+    });
+    const body = (await res.json()) as ApiEnvelope<import('./types.js').ProgressPhoto>;
+    if (body.error) throw new Error(body.error.code);
+    return body.data as import('./types.js').ProgressPhoto;
+  },
+  deleteProgressPhoto: async (photoId) => { await req(`/photos/${photoId}`, { method: 'DELETE' }); },
+
   getNotes: (clientId) => req(`/clients/${clientId}/notes`),
   addNote: (clientId, text) => req(`/clients/${clientId}/notes`, { method: 'POST', body: JSON.stringify({ text }) }),
   deleteNote: async (noteId) => { await req(`/notes/${noteId}`, { method: 'DELETE' }); },

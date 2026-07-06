@@ -44,6 +44,9 @@ const programs: Record<string, ClientProgram> = {};
 /* ---- кастомные видео (мок: object URL) ---- */
 const customVideos: Record<string, string> = {};
 
+/* ---- фото-прогресс (мок: object URL загруженного файла) ---- */
+const progressPhotos: Record<string, import('./types.js').ProgressPhoto[]> = {};
+
 /* ---- coach notes (demo seed) ---- */
 const notes: Record<string, ClientNote[]> = {
   cl_anna: [
@@ -618,6 +621,30 @@ export const mockApi: Api = {
   async deleteExerciseVideo(exerciseId) {
     await delay(60);
     delete customVideos[exerciseId];
+  },
+
+  /* ---- фото-прогресс (мок: object URL) ---- */
+  async getProgressPhotos(clientId) {
+    await delay(80);
+    return progressPhotos[clientId] ?? [];
+  },
+  async uploadProgressPhoto(clientId, file, meta) {
+    await delay(300);
+    const p: import('./types.js').ProgressPhoto = {
+      id: uid('ph'),
+      fileId: URL.createObjectURL(file),
+      weightKg: meta?.weightKg ?? null,
+      note: meta?.note ?? null,
+      takenAt: new Date().toISOString(),
+    };
+    progressPhotos[clientId] = [...(progressPhotos[clientId] ?? []), p];
+    return p;
+  },
+  async deleteProgressPhoto(photoId) {
+    await delay(80);
+    for (const k of Object.keys(progressPhotos)) {
+      progressPhotos[k] = (progressPhotos[k] ?? []).filter((p) => p.id !== photoId);
+    }
   },
 
   /* ---- заметки тренера ---- */

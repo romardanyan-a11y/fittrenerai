@@ -13,6 +13,14 @@ export interface StartWorkoutOpts {
   repeatWorkoutId?: string;
 }
 
+export interface ProgressPhoto {
+  id: string;
+  fileId: string;
+  weightKg: number | null;
+  note: string | null;
+  takenAt: string; // ISO
+}
+
 /** Single contract for the data layer. `mock` (in-browser) and `live` (Fastify) both implement it. */
 export interface Api {
   /* auth */
@@ -56,6 +64,11 @@ export interface Api {
   getExerciseVideo(exerciseId: string): Promise<{ fileId: string } | null>;
   uploadExerciseVideo(exerciseId: string, file: File): Promise<{ fileId: string }>;
   deleteExerciseVideo(exerciseId: string): Promise<void>;
+
+  /* фото-прогресс клиента «до/после» (хранится в Telegram) */
+  getProgressPhotos(clientId: string): Promise<ProgressPhoto[]>;
+  uploadProgressPhoto(clientId: string, file: File, meta?: { weightKg?: number; note?: string }): Promise<ProgressPhoto>;
+  deleteProgressPhoto(photoId: string): Promise<void>;
 
   /* заметки тренера о клиенте (лента) */
   getNotes(clientId: string): Promise<ClientNote[]>;

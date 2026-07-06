@@ -1,0 +1,258 @@
+import type React from 'react';
+import { useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../../api/index.js';
+import type { ProgressPhoto } from '../../api/types.js';
+import { photoUrl } from '../../lib/media.js';
+import { useApp } from '../../store/app.js';
+import { useOverlay } from '../../store/ui.js';
+import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
+
+/** Фото-прогресс клиента «до/после»: сетка снимков + режим сравнения двух фото. */
+export function ProgressPhotosPanel() {
+  const { ctx, close } = useOverlay();
+  const clientId = ctx.clientId as string;
+  const toast = useApp((s) => s.toast);
+  const qc = useQueryClient();
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const { data: client } = useQuery({ queryKey: ['client', clientId], queryFn: () => api.getClient(clientId) });
+  const { data: photos = [], isLoading } = useQuery({
+    queryKey: ['photos', clientId],
+    queryFn: () => api.getProgressPhotos(clientId),
+  });
+
+  // staged upload (после выбора файла показываем форму с весом/заметкой)
+  const [staged, setStaged] = useState<File | null>(null);
+  const [weight, setWeight] = useState('');
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // режим сравнения: выбираем до 2 фото
+  const [compare, setCompare] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [viewer, setViewer] = useState<ProgressPhoto | null>(null);
+
+  function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = ''; // позволяем выбрать тот же файл снова
+    if (!f) return;
+    if (!f.type.startsWith('image/')) { toast('Нужен файл-изображение'); return; }
+    setStaged(f);
+    setWeight(client?.currentWeightKg ? String(client.currentWeightKg) : '');
+    setNote('');
+  }
+
+  async function saveStaged() {
+    if (!staged) return;
+    setSaving(true);
+    try {
+      const w = weight.trim() ? Number(weight.replace(',', '.')) : undefined;
+      await api.uploadProgressPhoto(clientId, staged, {
+        weightKg: w != null && Number.isFinite(w) ? w : undefined,
+        note: note.trim() || undefined,
+      });
+      await qc.invalidateQueries({ queryKey: ['photos', clientId] });
+      toast('Фото добавлено ✓');
+      setStaged(null); setWeight(''); setNote('');
+    } catch (e) {
+      const code = e instanceof Error ? e.message : '';
+      toast(code === 'FILE_TOO_LARGE' ? 'Фото больше 20 МБ' : code === 'NO_TELEGRAM' ? 'Нужен вход через Telegram' : 'Не удалось загрузить фото');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(id: string) {
+    try {
+      await api.deleteProgressPhoto(id);
+      await qc.invalidateQueries({ queryKey: ['photos', clientId] });
+      setPicked((p) => p.filter((x) => x !== id));
+      toast('Фото удалено');
+    } catch {
+      toast('Не удалось удалить');
+    }
+  }
+
+  function togglePick(id: string) {
+    setPicked((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 2) return [prev[1]!, id]; // держим максимум 2 (скользящее окно)
+      return [...prev, id];
+    });
+  }
+
+  const pickedPhotos = picked.map((id) => photos.find((p) => p.id === id)).filter(Boolean) as ProgressPhoto[];
+
+  return (
+    <Panel
+      open
+      onClose={close}
+      title="Фото-прогресс"
+      subtitle="снимки «до/после»"
+      right={photos.length >= 2 ? (
+        <button
+          onClick={() => { setCompare((v) => !v); setPicked([]); }}
+          style={{ fontSize: 13, fontWeight: 700, color: compare ? 'var(--volt)' : 'var(--text-dim)', background: 'none', border: 'none' }}
+        >
+          {compare ? 'Готово' : '⇄ Сравнить'}
+        </button>
+      ) : undefined}
+    >
+      <input ref={fileRef} type="file" accept="image/*" onChange={onPickFile} style={{ display: 'none' }} />
+
+      {/* staged upload form */}
+      {staged && (
+        <Card style={{ marginBottom: 12, border: '1px solid var(--volt)' }}>
+          <div style={{ display: 'flex', gap: 12 }}>
+            <img
+              src={URL.createObjectURL(staged)}
+              alt="новое фото"
+              style={{ width: 84, height: 84, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }}
+            />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <input
+                  value={weight}
+                  onChange={(e) => setWeight(e.target.value)}
+                  placeholder="Вес"
+                  inputMode="decimal"
+                  style={{ ...inputStyle, width: 80 }}
+                />
+                <span style={{ fontSize: 13, color: 'var(--text-mute)' }}>кг</span>
+              </div>
+              <input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Заметка (необязательно)"
+                style={{ ...inputStyle, marginTop: 8 }}
+              />
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <Button variant="surface" full onClick={() => setStaged(null)} disabled={saving}>Отмена</Button>
+            <Button full onClick={saveStaged} disabled={saving}>{saving ? 'Сохраняю…' : 'Сохранить'}</Button>
+          </div>
+        </Card>
+      )}
+
+      {/* compare panel */}
+      {compare && (
+        <Card style={{ marginBottom: 12, background: 'var(--surface-2)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 8 }}>
+            Выберите два снимка для сравнения ({picked.length}/2)
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            {[0, 1].map((i) => {
+              const p = pickedPhotos[i];
+              return (
+                <div key={i} style={{ textAlign: 'center' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4 }}>{i === 0 ? 'До' : 'После'}</div>
+                  {p ? (
+                    <>
+                      <img src={photoUrl(p.fileId)} alt="" style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', borderRadius: 10 }} />
+                      <div style={{ fontSize: 11, marginTop: 4 }}>{fmtDate(p.takenAt)}{p.weightKg != null ? ` · ${p.weightKg} кг` : ''}</div>
+                    </>
+                  ) : (
+                    <div style={{ width: '100%', aspectRatio: '3/4', borderRadius: 10, border: '1px dashed var(--line)', display: 'grid', placeItems: 'center', color: 'var(--text-mute)', fontSize: 12 }}>—</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {pickedPhotos.length === 2 && pickedPhotos[0]!.weightKg != null && pickedPhotos[1]!.weightKg != null && (
+            <div style={{ textAlign: 'center', marginTop: 10, fontSize: 13, fontWeight: 700 }}>
+              Δ веса: {weightDelta(pickedPhotos[0]!.weightKg!, pickedPhotos[1]!.weightKg!)}
+            </div>
+          )}
+        </Card>
+      )}
+
+      <SectionTitle
+        action={!compare ? (
+          <button onClick={() => fileRef.current?.click()} style={{ fontSize: 13, fontWeight: 700, color: 'var(--volt)', background: 'none', border: 'none' }}>
+            ＋ Добавить
+          </button>
+        ) : undefined}
+      >
+        Снимки ({photos.length})
+      </SectionTitle>
+
+      {photos.length === 0 && !isLoading && (
+        <Card style={{ textAlign: 'center', padding: 24, color: 'var(--text-mute)' }}>
+          <div style={{ fontSize: 30, marginBottom: 8 }}>📸</div>
+          <div style={{ fontSize: 13, lineHeight: 1.5 }}>
+            Пока нет фото. Добавьте первый снимок — дальше их можно будет сравнивать «до/после».
+          </div>
+          <Button full style={{ marginTop: 14 }} onClick={() => fileRef.current?.click()}>＋ Добавить фото</Button>
+        </Card>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+        {photos.map((p) => {
+          const idx = picked.indexOf(p.id);
+          return (
+            <div
+              key={p.id}
+              onClick={() => (compare ? togglePick(p.id) : setViewer(p))}
+              style={{
+                position: 'relative', borderRadius: 12, overflow: 'hidden', cursor: 'pointer',
+                border: idx >= 0 ? '2px solid var(--volt)' : '1px solid var(--line)', aspectRatio: '3/4',
+              }}
+            >
+              <img src={photoUrl(p.fileId)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              {compare && idx >= 0 && (
+                <span style={{ position: 'absolute', top: 4, left: 4, width: 20, height: 20, borderRadius: 6, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 11, fontWeight: 800, display: 'grid', placeItems: 'center' }}>
+                  {idx === 0 ? 'A' : 'B'}
+                </span>
+              )}
+              <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '10px 6px 4px', background: 'linear-gradient(to top, rgba(0,0,0,.7), transparent)', color: '#fff', fontSize: 10 }}>
+                {fmtDate(p.takenAt)}{p.weightKg != null ? ` · ${p.weightKg}кг` : ''}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* fullscreen viewer */}
+      {viewer && (
+        <div
+          onClick={() => setViewer(null)}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.9)', zIndex: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+        >
+          <img src={photoUrl(viewer.fileId)} alt="" style={{ maxWidth: '100%', maxHeight: '78vh', borderRadius: 12, objectFit: 'contain' }} />
+          <div style={{ color: '#fff', marginTop: 12, fontSize: 14, textAlign: 'center' }}>
+            {fmtDate(viewer.takenAt)}{viewer.weightKg != null ? ` · ${viewer.weightKg} кг` : ''}
+            {viewer.note ? <div style={{ fontSize: 12, opacity: 0.8, marginTop: 4 }}>{viewer.note}</div> : null}
+          </div>
+          <button
+            onClick={(e) => { e.stopPropagation(); remove(viewer.id); setViewer(null); }}
+            style={{ marginTop: 16, padding: '10px 18px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#ff6b6b', fontWeight: 700, fontSize: 14 }}
+          >
+            🗑 Удалить фото
+          </button>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function fmtDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+}
+function weightDelta(before: number, after: number): string {
+  const d = Math.round((after - before) * 10) / 10;
+  if (d === 0) return 'без изменений';
+  return d > 0 ? `+${d} кг` : `${d} кг`;
+}
+
+const inputStyle: React.CSSProperties = {
+  width: '100%',
+  padding: '9px 12px',
+  borderRadius: 10,
+  border: '1px solid var(--line)',
+  background: 'var(--surface)',
+  color: 'var(--text)',
+  fontSize: 14,
+  fontFamily: 'inherit',
+};

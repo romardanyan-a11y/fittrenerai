@@ -26,3 +26,8 @@ export function imageUrl(mediaId: string | null | undefined): string | null {
 export function videoUrl(fileId: string): string {
   return fileId.startsWith('blob:') || fileId.startsWith('http') ? fileId : `/api/media/${encodeURIComponent(fileId)}`;
 }
+
+/** URL фото-прогресса: blob/http как есть (мок/загрузка), иначе Telegram-файл через воркер. */
+export function photoUrl(fileId: string): string {
+  return fileId.startsWith('blob:') || fileId.startsWith('http') ? fileId : `/api/media/${encodeURIComponent(fileId)}`;
+}
