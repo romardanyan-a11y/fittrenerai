@@ -38,7 +38,7 @@ export function ClientsScreen() {
         </h1>
         <p style={{ color: 'var(--text-mute)', fontSize: 13, margin: '0 0 14px' }}>
           {activeCount} активных · сегодня {todayWorkouts} {todayWorkouts === 1 ? 'тренировка' : 'тренировки'}
-          <span style={{ opacity: 0.4, marginLeft: 8, fontSize: 10 }}>build 07-04·gif</span>
+          <span style={{ opacity: 0.4, marginLeft: 8, fontSize: 10 }}>build 07-06·v2</span>
         </p>
 
         {/* tariff banner */}
