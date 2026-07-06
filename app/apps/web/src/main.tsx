@@ -1,10 +1,12 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryCache } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
 import './theme/global.css';
 import { App } from './App.js';
 import { initPlatform } from './platform/telegram.js';
+import { useApp } from './store/app.js';
+import { errorText } from './lib/errors.js';
 
 /**
  * Last-resort error boundary. Uses INLINE hex colours (not CSS vars) so a message
@@ -49,8 +51,19 @@ if (typeof caches !== 'undefined' && caches.keys) {
   caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => undefined);
 }
 
+// Молчаливо провалившийся запрос (например, пока Render просыпается) раньше просто
+// оставлял пустой экран. Показываем один тактичный тост, но не спамим при каскаде.
+let lastErrorToast = 0;
 const qc = new QueryClient({
-  defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 30_000 } },
+  defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 30_000, retry: 2 } },
+  queryCache: new QueryCache({
+    onError: (err) => {
+      const now = Date.now();
+      if (now - lastErrorToast < 6000) return; // не чаще раза в 6с
+      lastErrorToast = now;
+      useApp.getState().toast(errorText(err));
+    },
+  }),
 });
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

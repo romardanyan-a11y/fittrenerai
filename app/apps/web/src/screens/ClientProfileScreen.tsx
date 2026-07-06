@@ -30,7 +30,16 @@ export function ClientProfileScreen() {
   const activePkg = packages.find((p) => p.status === 'active');
   const pkgLeft = activePkg ? activePkg.totalSessions - activePkg.usedSessions : null;
 
-  if (!client) return <div className="screen" />;
+  if (!client) {
+    return (
+      <>
+        <Header back />
+        <div className="screen" style={{ display: 'grid', placeItems: 'center', minHeight: '50vh', color: 'var(--text-mute)', fontSize: 13 }}>
+          Загрузка профиля…
+        </div>
+      </>
+    );
+  }
 
   const avg = averageReadiness(readiness.map((r) => r.score));
   const status = readinessStatus(avg);

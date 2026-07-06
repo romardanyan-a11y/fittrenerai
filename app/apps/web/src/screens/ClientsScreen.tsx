@@ -165,6 +165,19 @@ export function ClientsScreen() {
               </Card>
             );
           })}
+          {!isLoading && clients.length === 0 && (
+            <Card style={{ textAlign: 'center', padding: 28, color: 'var(--text-mute)' }}>
+              <div style={{ fontSize: 32, marginBottom: 10 }}>{search ? '🔍' : '👋'}</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>
+                {search ? 'Никого не нашлось' : 'Пока нет клиентов'}
+              </div>
+              <div style={{ fontSize: 13, lineHeight: 1.5 }}>
+                {search
+                  ? 'Попробуйте другой запрос или очистите поиск.'
+                  : 'Добавьте первого клиента — по ссылке-приглашению или вручную. Дальше можно вести тренировки и прогресс.'}
+              </div>
+            </Card>
+          )}
         </div>
 
         {/* add client */}
