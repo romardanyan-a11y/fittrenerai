@@ -529,6 +529,19 @@ export const mockApi: Api = {
     }
     return list;
   },
+  async deleteMeasurement(measurementId) {
+    await delay(80);
+    for (const clientId of Object.keys(measurements)) {
+      const list = measurements[clientId]!;
+      const idx = list.findIndex((m) => m.id === measurementId);
+      if (idx < 0) continue;
+      list.splice(idx, 1);
+      const latestWeight = list.find((m) => m.weightKg != null)?.weightKg ?? null;
+      const c = clients.find((x) => x.id === clientId);
+      if (c) c.currentWeightKg = latestWeight;
+      return;
+    }
+  },
   async getNutrition(clientId) {
     await delay(120);
     return nutritionDay(clientId);

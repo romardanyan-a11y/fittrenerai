@@ -106,6 +106,7 @@ export const liveApi: Api = {
 
   getMeasurements: (id) => req(`/clients/${id}/measurements`),
   addMeasurement: (id, m) => req(`/clients/${id}/measurements`, { method: 'POST', body: JSON.stringify(m) }),
+  deleteMeasurement: async (measurementId) => { await req(`/measurements/${measurementId}`, { method: 'DELETE' }); },
   getNutrition: (id) => req(`/clients/${id}/nutrition`),
   addNutritionEntry: (id, input) => req(`/clients/${id}/nutrition/entries`, { method: 'POST', body: JSON.stringify(input) }),
   deleteNutritionEntry: async (entryId) => { await req(`/nutrition-entries/${entryId}`, { method: 'DELETE' }); },

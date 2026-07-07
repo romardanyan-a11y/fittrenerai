@@ -120,6 +120,7 @@ export interface Api {
   /* measurements / nutrition / progress */
   getMeasurements(clientId: string): Promise<BodyMeasurement[]>;
   addMeasurement(clientId: string, m: Omit<BodyMeasurement, 'id'>): Promise<BodyMeasurement[]>;
+  deleteMeasurement(measurementId: string): Promise<void>;
   getNutrition(clientId: string): Promise<NutritionDay>;
   addNutritionEntry(clientId: string, input: { name: string; kcal: number; protein?: number; fat?: number; carbs?: number }): Promise<{ id: string; name: string; kcal: number; time: string }>;
   deleteNutritionEntry(entryId: string): Promise<void>;

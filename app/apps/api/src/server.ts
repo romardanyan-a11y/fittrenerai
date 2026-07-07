@@ -296,6 +296,23 @@ app.post('/clients/:id/measurements', async (req) => {
   return ok(list.map((m) => ({ id: m.id, measuredAt: m.measuredAt.toISOString().slice(0, 10), weightKg: m.weightKg ? Number(m.weightKg) : null, chestCm: m.chestCm ? Number(m.chestCm) : null, waistCm: m.waistCm ? Number(m.waistCm) : null, armCm: m.armCm ? Number(m.armCm) : null, thighCm: m.thighCm ? Number(m.thighCm) : null })));
 });
 
+// Ошибочный замер раньше нельзя было исправить — оставался навсегда и искажал график/дельты.
+app.delete('/measurements/:measurementId', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { measurementId } = req.params as { measurementId: string };
+  const m = await prisma.bodyMeasurement.findFirst({ where: { id: measurementId, tenantId: c.tenantId } });
+  if (!m) return fail('NOT_FOUND', 'not found');
+  await prisma.bodyMeasurement.delete({ where: { id: measurementId } });
+  // если удалили самый свежий замер веса — синхронизируем currentWeightKg с новым последним,
+  // иначе профиль клиента продолжает показывать вес из удалённой (ошибочной) записи
+  const latest = await prisma.bodyMeasurement.findFirst({
+    where: { tenantId: c.tenantId, clientId: m.clientId, weightKg: { not: null } },
+    orderBy: { measuredAt: 'desc' },
+  });
+  await prisma.client.update({ where: { id: m.clientId }, data: { currentWeightKg: latest?.weightKg ?? null } });
+  return ok({ ok: true });
+});
+
 /* =============================== EXERCISES =============================== */
 app.get('/exercises/search', async (req) => {
   const { q, category } = req.query as { q?: string; category?: string };
