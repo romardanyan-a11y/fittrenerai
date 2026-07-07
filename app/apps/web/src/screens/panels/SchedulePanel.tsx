@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.js';
 import type { ScheduledSession } from '../../api/types.js';
+import { fmtTime } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
@@ -13,6 +14,7 @@ export function SchedulePanel() {
   const { ctx, close } = useOverlay();
   const nav = useNavigate();
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
   const qc = useQueryClient();
 
   const { data: sessions = [] } = useQuery({ queryKey: ['schedule'], queryFn: () => api.getSchedule() });
@@ -42,6 +44,8 @@ export function SchedulePanel() {
   }
 
   async function cancel(id: string) {
+    const ok = await confirm({ title: 'Отменить сессию?', confirmLabel: 'Отменить сессию', cancelLabel: 'Оставить' });
+    if (!ok) return;
     try {
       await api.cancelScheduled(id);
       await qc.invalidateQueries({ queryKey: ['schedule'] });
@@ -120,9 +124,6 @@ function todayStr(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-function fmtTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 function dayLabel(d: Date): string {
   const today = new Date(); today.setHours(0, 0, 0, 0);

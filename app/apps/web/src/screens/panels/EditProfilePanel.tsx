@@ -1,11 +1,11 @@
-import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import type { Sex, ExperienceLevel } from '@fit/shared';
+import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Segmented, Stepper, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Segmented, Stepper, SectionTitle, textFieldStyle } from '../../components/ui.js';
 
 export function EditProfilePanel() {
   const { ctx, close } = useOverlay();
@@ -20,6 +20,7 @@ export function EditProfilePanel() {
   const [level, setLevel] = useState<ExperienceLevel>('beginner');
   const [notes, setNotes] = useState('');
   const [weightKg, setWeightKg] = useState(80);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!client) return;
@@ -31,17 +32,24 @@ export function EditProfilePanel() {
   }, [client]);
 
   async function save() {
-    await api.updateClient(clientId, {
-      sex,
-      primaryGoal: goal,
-      experienceLevel: level,
-      notes,
-      currentWeightKg: weightKg,
-    });
-    await qc.invalidateQueries({ queryKey: ['client', clientId] });
-    await qc.invalidateQueries({ queryKey: ['readiness', clientId] });
-    toast('Профиль сохранён ✓');
-    close();
+    if (saving) return; // защита от двойного тапа
+    setSaving(true);
+    try {
+      await api.updateClient(clientId, {
+        sex,
+        primaryGoal: goal,
+        experienceLevel: level,
+        notes,
+        currentWeightKg: weightKg,
+      });
+      await qc.invalidateQueries({ queryKey: ['client', clientId] });
+      await qc.invalidateQueries({ queryKey: ['readiness', clientId] });
+      toast('Профиль сохранён ✓');
+      close();
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить профиль'));
+      setSaving(false);
+    }
   }
 
   return (
@@ -52,8 +60,8 @@ export function EditProfilePanel() {
       title="Редактирование"
       subtitle="данные учитывает AI"
       right={
-        <Button onClick={save} style={{ minHeight: 36, padding: '0 14px' }}>
-          Сохранить
+        <Button onClick={save} disabled={saving} style={{ minHeight: 36, padding: '0 14px' }}>
+          {saving ? '…' : 'Сохранить'}
         </Button>
       }
     >
@@ -73,7 +81,7 @@ export function EditProfilePanel() {
         value={goal}
         onChange={(e) => setGoal(e.target.value)}
         placeholder="Например: набор мышечной массы"
-        style={inputStyle}
+        style={textFieldStyle}
       />
 
       <SectionTitle>📊 Уровень</SectionTitle>
@@ -93,7 +101,7 @@ export function EditProfilePanel() {
         onChange={(e) => setNotes(e.target.value)}
         placeholder="Травмы, противопоказания, пожелания…"
         rows={4}
-        style={{ ...inputStyle, resize: 'vertical', minHeight: 90 }}
+        style={{ ...textFieldStyle, resize: 'vertical', minHeight: 90 }}
       />
 
       <SectionTitle>⚖ Вес тела</SectionTitle>
@@ -105,13 +113,3 @@ export function EditProfilePanel() {
   );
 }
 
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '11px 14px',
-  borderRadius: 12,
-  border: '1px solid var(--line)',
-  background: 'var(--surface)',
-  color: 'var(--text)',
-  fontSize: 14,
-  fontFamily: 'inherit',
-};

@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import type { BodyMeasurement } from '@fit/shared';
+import { errorText } from '../../lib/errors.js';
+import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Stepper, SectionTitle } from '../../components/ui.js';
@@ -32,27 +34,52 @@ export function MeasurePanel() {
   const qc = useQueryClient();
 
   const [form, setForm] = useState<Form>({ weightKg: 80, chestCm: 100, waistCm: 80, armCm: 38, thighCm: 58 });
+  const [saving, setSaving] = useState(false);
+  const seeded = useRef(false);
 
   const { data: history = [] } = useQuery({
     queryKey: ['measurements', clientId],
     queryFn: () => api.getMeasurements(clientId),
   });
 
+  // подставляем последний замер один раз при загрузке — иначе форма каждый раз
+  // стартует с 80/100/80/38/58, и тренер вручную крутит степперы к реальным цифрам
+  useEffect(() => {
+    if (seeded.current || history.length === 0) return;
+    seeded.current = true;
+    const last = history[0]!;
+    setForm({
+      weightKg: last.weightKg ?? 80,
+      chestCm: last.chestCm ?? 100,
+      waistCm: last.waistCm ?? 80,
+      armCm: last.armCm ?? 38,
+      thighCm: last.thighCm ?? 58,
+    });
+  }, [history]);
+
   function step(key: Field['key'], dir: 1 | -1, amount: number) {
     setForm((f) => ({ ...f, [key]: Math.max(0, Math.round((f[key] + dir * amount) * 10) / 10) }));
   }
 
   async function save() {
-    await api.addMeasurement(clientId, {
-      measuredAt: new Date().toISOString().slice(0, 10),
-      weightKg: form.weightKg,
-      chestCm: form.chestCm,
-      waistCm: form.waistCm,
-      armCm: form.armCm,
-      thighCm: form.thighCm,
-    });
-    await qc.invalidateQueries({ queryKey: ['measurements', clientId] });
-    toast('Замер сохранён ✓');
+    if (saving) return; // защита от двойного тапа
+    setSaving(true);
+    try {
+      await api.addMeasurement(clientId, {
+        measuredAt: new Date().toISOString().slice(0, 10),
+        weightKg: form.weightKg,
+        chestCm: form.chestCm,
+        waistCm: form.waistCm,
+        armCm: form.armCm,
+        thighCm: form.thighCm,
+      });
+      await qc.invalidateQueries({ queryKey: ['measurements', clientId] });
+      toast('Замер сохранён ✓');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить замер'));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -74,8 +101,8 @@ export function MeasurePanel() {
             </div>
           ))}
         </div>
-        <Button full style={{ marginTop: 14 }} onClick={save}>
-          Сохранить замер
+        <Button full disabled={saving} style={{ marginTop: 14 }} onClick={save}>
+          {saving ? 'Сохраняю…' : 'Сохранить замер'}
         </Button>
       </Card>
 
@@ -110,7 +137,7 @@ function MeasureTrends({ history }: { history: BodyMeasurement[] }) {
   const active = TREND_METRICS.find((m) => m.key === metric)!;
   const points = asc
     .filter((m) => m[metric] != null)
-    .map((m) => ({ label: fmtShort(m.measuredAt), value: Number(m[metric]) }));
+    .map((m) => ({ label: fmtDateShort(m.measuredAt), value: Number(m[metric]) }));
 
   return (
     <Card>
@@ -135,9 +162,6 @@ function MeasureTrends({ history }: { history: BodyMeasurement[] }) {
   );
 }
 
-function fmtShort(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
-}
 
 function MeasureRow({ m, prev }: { m: BodyMeasurement; prev: BodyMeasurement | undefined }) {
   const w = m.weightKg;
@@ -151,7 +175,7 @@ function MeasureRow({ m, prev }: { m: BodyMeasurement; prev: BodyMeasurement | u
   return (
     <Card style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
       <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 13, fontWeight: 700 }}>{m.measuredAt}</div>
+        <div style={{ fontSize: 13, fontWeight: 700 }}>{fmtDateShort(m.measuredAt)}</div>
         <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
           {[
             m.chestCm != null ? `грудь ${m.chestCm}` : null,

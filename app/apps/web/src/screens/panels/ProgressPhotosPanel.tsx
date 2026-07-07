@@ -1,9 +1,11 @@
 import type React from 'react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import type { ProgressPhoto } from '../../api/types.js';
 import { photoUrl } from '../../lib/media.js';
+import { errorText } from '../../lib/errors.js';
+import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
@@ -13,6 +15,7 @@ export function ProgressPhotosPanel() {
   const { ctx, close } = useOverlay();
   const clientId = ctx.clientId as string;
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -24,9 +27,19 @@ export function ProgressPhotosPanel() {
 
   // staged upload (после выбора файла показываем форму с весом/заметкой)
   const [staged, setStaged] = useState<File | null>(null);
+  const [stagedUrl, setStagedUrl] = useState<string | null>(null);
   const [weight, setWeight] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // один object URL на файл, не на каждый рендер — иначе он утекает при любом
+  // изменении соседнего поля (вес/заметка), пока staged-файл не меняется.
+  useEffect(() => {
+    if (!staged) { setStagedUrl(null); return; }
+    const url = URL.createObjectURL(staged);
+    setStagedUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [staged]);
 
   // режим сравнения: выбираем до 2 фото
   const [compare, setCompare] = useState(false);
@@ -64,13 +77,15 @@ export function ProgressPhotosPanel() {
   }
 
   async function remove(id: string) {
+    const ok = await confirm({ title: 'Удалить фото?', message: 'Снимок будет удалён без возможности восстановить.' });
+    if (!ok) return;
     try {
       await api.deleteProgressPhoto(id);
       await qc.invalidateQueries({ queryKey: ['photos', clientId] });
       setPicked((p) => p.filter((x) => x !== id));
       toast('Фото удалено');
-    } catch {
-      toast('Не удалось удалить');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось удалить'));
     }
   }
 
@@ -102,11 +117,11 @@ export function ProgressPhotosPanel() {
       <input ref={fileRef} type="file" accept="image/*" onChange={onPickFile} style={{ display: 'none' }} />
 
       {/* staged upload form */}
-      {staged && (
+      {staged && stagedUrl && (
         <Card style={{ marginBottom: 12, border: '1px solid var(--volt)' }}>
           <div style={{ display: 'flex', gap: 12 }}>
             <img
-              src={URL.createObjectURL(staged)}
+              src={stagedUrl}
               alt="новое фото"
               style={{ width: 84, height: 84, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }}
             />
@@ -151,7 +166,7 @@ export function ProgressPhotosPanel() {
                   {p ? (
                     <>
                       <img src={photoUrl(p.fileId)} alt="" style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', borderRadius: 10 }} />
-                      <div style={{ fontSize: 11, marginTop: 4 }}>{fmtDate(p.takenAt)}{p.weightKg != null ? ` · ${p.weightKg} кг` : ''}</div>
+                      <div style={{ fontSize: 11, marginTop: 4 }}>{fmtDateShort(p.takenAt)}{p.weightKg != null ? ` · ${p.weightKg} кг` : ''}</div>
                     </>
                   ) : (
                     <div style={{ width: '100%', aspectRatio: '3/4', borderRadius: 10, border: '1px dashed var(--line)', display: 'grid', placeItems: 'center', color: 'var(--text-mute)', fontSize: 12 }}>—</div>
@@ -207,7 +222,7 @@ export function ProgressPhotosPanel() {
                 </span>
               )}
               <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '10px 6px 4px', background: 'linear-gradient(to top, rgba(0,0,0,.7), transparent)', color: '#fff', fontSize: 10 }}>
-                {fmtDate(p.takenAt)}{p.weightKg != null ? ` · ${p.weightKg}кг` : ''}
+                {fmtDateShort(p.takenAt)}{p.weightKg != null ? ` · ${p.weightKg}кг` : ''}
               </div>
             </div>
           );
@@ -222,7 +237,7 @@ export function ProgressPhotosPanel() {
         >
           <img src={photoUrl(viewer.fileId)} alt="" style={{ maxWidth: '100%', maxHeight: '78vh', borderRadius: 12, objectFit: 'contain' }} />
           <div style={{ color: '#fff', marginTop: 12, fontSize: 14, textAlign: 'center' }}>
-            {fmtDate(viewer.takenAt)}{viewer.weightKg != null ? ` · ${viewer.weightKg} кг` : ''}
+            {fmtDateShort(viewer.takenAt)}{viewer.weightKg != null ? ` · ${viewer.weightKg} кг` : ''}
             {viewer.note ? <div style={{ fontSize: 12, opacity: 0.8, marginTop: 4 }}>{viewer.note}</div> : null}
           </div>
           <button
@@ -237,9 +252,6 @@ export function ProgressPhotosPanel() {
   );
 }
 
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
-}
 function weightDelta(before: number, after: number): string {
   const d = Math.round((after - before) * 10) / 10;
   if (d === 0) return 'без изменений';

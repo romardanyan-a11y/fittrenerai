@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import { MUSCLE_GROUPS, BASE_WEIGHTS } from '@fit/shared/data';
@@ -7,8 +7,18 @@ import type { Exercise, Equipment, MuscleSlug, WorkoutExercise } from '@fit/shar
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { useWorkout } from '../../store/workout.js';
-import { Panel, Card, Chip, Pill } from '../../components/ui.js';
+import { Panel, Card, Chip, Pill, Skeleton } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
+
+/** Debounce строки поиска — иначе каждый набранный символ бьёт по сети. */
+function useDebounced(value: string, delayMs: number): string {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(t);
+  }, [value, delayMs]);
+  return debounced;
+}
 
 type Mode = 'view' | 'add';
 
@@ -57,12 +67,13 @@ export function ExerciseDbPanel() {
   const workoutId = ctx.workoutId as string | undefined;
 
   const [q, setQ] = useState('');
+  const debouncedQ = useDebounced(q, 300);
   const [category, setCategory] = useState('');
   const [added, setAdded] = useState<Record<string, boolean>>({});
 
-  const { data: exercises = [] } = useQuery({
-    queryKey: ['exercises', q, category],
-    queryFn: () => api.searchExercises(q || undefined, category || undefined),
+  const { data: exercises = [], isLoading } = useQuery({
+    queryKey: ['exercises', debouncedQ, category],
+    queryFn: () => api.searchExercises(debouncedQ || undefined, category || undefined),
   });
 
   const title = mode === 'add' ? 'Добавить упражнение' : 'База упражнений';
@@ -119,6 +130,13 @@ export function ExerciseDbPanel() {
         ))}
       </div>
 
+      {isLoading && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          {[1, 2, 3, 4].map((i) => <Skeleton key={i} height={196} radius={14} />)}
+        </div>
+      )}
+
+      {!isLoading && (
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         {exercises.map((ex) => {
           const hasMedia = Boolean(ex.mediaId);
@@ -178,8 +196,9 @@ export function ExerciseDbPanel() {
           );
         })}
       </div>
+      )}
 
-      {exercises.length === 0 && (
+      {!isLoading && exercises.length === 0 && (
         <div style={{ textAlign: 'center', padding: '40px 0' }}>
           <Pill>Ничего не найдено</Pill>
         </div>

@@ -1,21 +1,29 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
+import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, SectionTitle, Skeleton, TextField } from '../../components/ui.js';
+
+const CONFIRM_THRESHOLD = 5; // рассылку от 5 получателей подтверждаем — случайный «выбрать всех» не должен уйти молча
 
 /** Массовая рассылка: одно сообщение выбранным клиентам через Telegram. */
 export function BroadcastPanel() {
   const { close } = useOverlay();
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
 
-  const { data: clients = [] } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients() });
+  const { data: clients = [], isLoading } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients() });
+  const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
 
-  const allSelected = clients.length > 0 && selected.size === clients.length;
+  const filtered = search.trim()
+    ? clients.filter((c) => c.fullName.toLowerCase().includes(search.trim().toLowerCase()))
+    : clients;
+  const allSelected = filtered.length > 0 && filtered.every((c) => selected.has(c.id));
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -25,12 +33,27 @@ export function BroadcastPanel() {
     });
   }
   function toggleAll() {
-    setSelected(allSelected ? new Set() : new Set(clients.map((c) => c.id)));
+    setSelected((prev) => {
+      if (allSelected) {
+        const n = new Set(prev);
+        filtered.forEach((c) => n.delete(c.id));
+        return n;
+      }
+      return new Set([...prev, ...filtered.map((c) => c.id)]);
+    });
   }
 
   async function send() {
     if (selected.size === 0) { toast('Выберите хотя бы одного клиента'); return; }
     if (!text.trim()) { toast('Напишите сообщение'); return; }
+    if (selected.size >= CONFIRM_THRESHOLD) {
+      const ok = await confirm({
+        title: `Отправить ${selected.size} клиентам?`,
+        message: 'Сообщение уйдёт всем выбранным в Telegram прямо сейчас.',
+        confirmLabel: 'Отправить', cancelLabel: 'Отмена', danger: false,
+      });
+      if (!ok) return;
+    }
     setSending(true);
     try {
       const r = await api.broadcast([...selected], text.trim());
@@ -39,8 +62,8 @@ export function BroadcastPanel() {
       setText('');
       setSelected(new Set());
       close();
-    } catch {
-      toast('Не удалось отправить рассылку');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось отправить рассылку'));
     } finally {
       setSending(false);
     }
@@ -61,8 +84,17 @@ export function BroadcastPanel() {
         }}
       />
 
+      {clients.length > 5 && (
+        <TextField
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Поиск по имени"
+          style={{ marginTop: 12 }}
+        />
+      )}
+
       <SectionTitle
-        action={clients.length > 0 ? (
+        action={filtered.length > 0 ? (
           <button onClick={toggleAll} style={{ fontSize: 13, fontWeight: 700, color: 'var(--volt)', background: 'none', border: 'none' }}>
             {allSelected ? 'Снять всех' : 'Выбрать всех'}
           </button>
@@ -71,31 +103,43 @@ export function BroadcastPanel() {
         Кому ({selected.size})
       </SectionTitle>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {clients.map((c) => {
-          const on = selected.has(c.id);
-          return (
-            <Card
-              key={c.id}
-              onClick={() => toggle(c.id)}
-              style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, border: `1px solid ${on ? 'var(--volt)' : 'var(--line)'}` }}
-            >
-              <span style={{
-                width: 22, height: 22, borderRadius: 6, flexShrink: 0, display: 'grid', placeItems: 'center',
-                background: on ? 'var(--volt)' : 'var(--surface-2)', color: 'var(--volt-ink)', fontSize: 14, fontWeight: 800,
-                border: on ? 'none' : '1px solid var(--line)',
-              }}>
-                {on ? '✓' : ''}
-              </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 14 }}>{c.fullName}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{c.primaryGoal ?? '—'}</div>
-              </div>
-            </Card>
-          );
-        })}
-        {clients.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Нет клиентов для рассылки.</div>}
-      </div>
+      {isLoading && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {[1, 2, 3].map((i) => <Skeleton key={i} height={58} radius={16} />)}
+        </div>
+      )}
+
+      {!isLoading && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {filtered.map((c) => {
+            const on = selected.has(c.id);
+            return (
+              <Card
+                key={c.id}
+                onClick={() => toggle(c.id)}
+                style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, border: `1px solid ${on ? 'var(--volt)' : 'var(--line)'}` }}
+              >
+                <span style={{
+                  width: 22, height: 22, borderRadius: 6, flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: on ? 'var(--volt)' : 'var(--surface-2)', color: 'var(--volt-ink)', fontSize: 14, fontWeight: 800,
+                  border: on ? 'none' : '1px solid var(--line)',
+                }}>
+                  {on ? '✓' : ''}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>{c.fullName}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{c.primaryGoal ?? '—'}</div>
+                </div>
+              </Card>
+            );
+          })}
+          {filtered.length === 0 && (
+            <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>
+              {search ? 'Никого не нашлось.' : 'Нет клиентов для рассылки.'}
+            </div>
+          )}
+        </div>
+      )}
 
       <div style={{ fontSize: 11, color: 'var(--text-mute)', margin: '12px 0', lineHeight: 1.5 }}>
         Сообщение придёт в Telegram только тем клиентам, кто зашёл в приложение по вашей ссылке-приглашению.

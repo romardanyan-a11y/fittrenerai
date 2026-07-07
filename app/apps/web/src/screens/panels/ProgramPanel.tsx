@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.js';
 import { PROGRAM_TEMPLATES } from '@fit/shared/data';
 import type { ClientProgram, ProgramDay } from '@fit/shared';
+import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Pill, SectionTitle } from '../../components/ui.js';
@@ -19,6 +20,7 @@ export function ProgramPanel() {
   const clientId = ctx.clientId as string;
   const nav = useNavigate();
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
   const qc = useQueryClient();
   const [generating, setGenerating] = useState<string | null>(null);
   const [openWeek, setOpenWeek] = useState(1);
@@ -38,7 +40,7 @@ export function ProgramPanel() {
   }
 
   const { data: client } = useQuery({ queryKey: ['client', clientId], queryFn: () => api.getClient(clientId) });
-  const { data: program, isLoading } = useQuery({
+  const { data: program, isLoading, isError } = useQuery({
     queryKey: ['program', clientId],
     queryFn: () => api.getProgram(clientId),
   });
@@ -59,9 +61,14 @@ export function ProgramPanel() {
   }
 
   async function remove() {
-    if (!window.confirm('Удалить текущую программу?')) return;
-    await api.deleteProgram(clientId);
-    await qc.invalidateQueries({ queryKey: ['program', clientId] });
+    const ok = await confirm({ title: 'Удалить текущую программу?', message: 'Прогресс по дням программы не сохранится.' });
+    if (!ok) return;
+    try {
+      await api.deleteProgram(clientId);
+      await qc.invalidateQueries({ queryKey: ['program', clientId] });
+    } catch (e) {
+      toast(errorText(e, 'Не удалось удалить программу'));
+    }
   }
 
   function startDay(week: number, day: number) {
@@ -69,8 +76,20 @@ export function ProgramPanel() {
     nav(`/clients/${clientId}/workout?pw=${week}&pd=${day}`);
   }
 
+  /* ---------- ошибка загрузки: не путаем с «программы ещё нет» ---------- */
+  if (isError && !picking) {
+    return (
+      <Panel open onClose={close} title="Программа" subtitle="4 недели · прогрессия по неделям">
+        <Card style={{ textAlign: 'center', padding: 24, color: 'var(--text-mute)' }}>
+          <div style={{ fontSize: 30, marginBottom: 8 }}>⚠️</div>
+          <div style={{ fontSize: 13, lineHeight: 1.5 }}>Не удалось загрузить программу. Проверьте соединение и откройте панель ещё раз.</div>
+        </Card>
+      </Panel>
+    );
+  }
+
   /* ---------- выбор шаблона ---------- */
-  if (picking || (!isLoading && !program)) {
+  if (picking || (!isLoading && !isError && !program)) {
     const env = client?.environment ?? 'gym';
     const fits = (t: (typeof PROGRAM_TEMPLATES)[number]) => t.environment === 'any' || t.environment === env;
     const sorted = [...PROGRAM_TEMPLATES].sort((a, b) => Number(fits(b)) - Number(fits(a)));

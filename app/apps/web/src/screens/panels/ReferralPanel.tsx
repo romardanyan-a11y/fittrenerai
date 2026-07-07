@@ -3,6 +3,7 @@ import { api } from '../../api/index.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
+import { copyLink } from '../../lib/clipboard.js';
 import { Panel, Card, Button, Pill, SectionTitle } from '../../components/ui.js';
 
 const STEPS = [
@@ -17,9 +18,12 @@ const SHARE_TEXT =
 export function ReferralPanel() {
   const { close } = useOverlay();
   const toast = useApp((s) => s.toast);
-  const { data } = useQuery({ queryKey: ['referral'], queryFn: () => api.getReferral() });
+  const { data, isLoading } = useQuery({ queryKey: ['referral'], queryFn: () => api.getReferral() });
 
-  const link = data?.miniAppLink ?? data?.deeplink ?? '…';
+  // ?start= (не ?startapp=): приглашённый коллега точно не запускал бота раньше —
+  // прямая ссылка на мини-апп в этом случае давала Telegram-ошибку «Произошла ошибка»
+  // (тот же баг, что чинили для клиентских инвайтов — см. InvitePanel).
+  const link = data?.deeplink ?? data?.miniAppLink ?? '…';
   const referred = data?.referredCount ?? 0;
   const months = data?.monthsEarned ?? 0;
 
@@ -69,10 +73,10 @@ export function ReferralPanel() {
         {link}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        <Button variant="surface" full onClick={() => navigator.clipboard.writeText(link).then(() => toast('Ссылка скопирована ✓'), () => toast('Не удалось скопировать'))}>
+        <Button variant="surface" full disabled={isLoading} onClick={() => copyLink(link, toast)}>
           ⧉ Копировать
         </Button>
-        <Button full onClick={() => shareToTelegram(link, SHARE_TEXT)}>
+        <Button full disabled={isLoading} onClick={() => shareToTelegram(link, SHARE_TEXT)}>
           ✈ Пригласить
         </Button>
       </div>

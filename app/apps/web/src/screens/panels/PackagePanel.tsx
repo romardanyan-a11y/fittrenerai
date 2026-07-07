@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
+import { errorText } from '../../lib/errors.js';
+import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Pill, SectionTitle } from '../../components/ui.js';
@@ -16,6 +18,7 @@ export function PackagePanel() {
   const { ctx, close } = useOverlay();
   const clientId = ctx.clientId as string;
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
   const qc = useQueryClient();
 
   const [sessions, setSessions] = useState(10);
@@ -29,13 +32,24 @@ export function PackagePanel() {
   const active = history.find((p) => p.status === 'active');
 
   async function sell() {
+    if (active) {
+      const left = active.totalSessions - active.usedSessions;
+      const ok = await confirm({
+        title: 'Закрыть текущий пакет?',
+        message: left > 0
+          ? `Останутся неиспользованными ${left} занятий из текущего пакета — они не переносятся в новый.`
+          : 'Текущий пакет будет закрыт.',
+        confirmLabel: 'Продать новый', cancelLabel: 'Отмена',
+      });
+      if (!ok) return;
+    }
     setSaving(true);
     try {
       await api.addPackage(clientId, { totalSessions: sessions, priceRub: price });
       await qc.invalidateQueries({ queryKey: ['packages', clientId] });
       toast(`Пакет ${sessions} занятий продан ✓`);
-    } catch {
-      toast('Не удалось сохранить пакет');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить пакет'));
     } finally {
       setSaving(false);
     }
@@ -49,7 +63,7 @@ export function PackagePanel() {
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 14 }}>Текущий пакет</div>
               <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                куплен {active.purchasedAt} · {active.priceRub.toLocaleString('ru-RU')} ₽
+                куплен {fmtDateShort(active.purchasedAt)} · {active.priceRub.toLocaleString('ru-RU')} ₽
               </div>
             </div>
             <div className="display" style={{ fontSize: 26, fontWeight: 800 }}>
@@ -109,7 +123,7 @@ export function PackagePanel() {
               <div style={{ fontWeight: 700, fontSize: 13 }}>
                 {p.totalSessions} занятий · {p.priceRub.toLocaleString('ru-RU')} ₽
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{p.purchasedAt}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{fmtDateShort(p.purchasedAt)}</div>
             </div>
             <Pill
               color={p.status === 'active' ? 'var(--ready)' : p.status === 'exhausted' ? 'var(--fatigued)' : 'var(--text-mute)'}

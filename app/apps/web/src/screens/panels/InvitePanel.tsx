@@ -7,6 +7,7 @@ import type { Sex, ExperienceLevel, Environment } from '@fit/shared';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
+import { copyLink } from '../../lib/clipboard.js';
 import { Panel, Card, Button, Segmented, SectionTitle } from '../../components/ui.js';
 
 const STEPS = [
@@ -39,7 +40,7 @@ export function InvitePanel() {
 /* ------------------------------- приглашение по ссылке ------------------------------- */
 function InviteTab() {
   const toast = useApp((s) => s.toast);
-  const { data: invite } = useQuery({ queryKey: ['invite'], queryFn: () => api.getInvite() });
+  const { data: invite, isLoading } = useQuery({ queryKey: ['invite'], queryFn: () => api.getInvite() });
   // deeplink (?start=) вместо ?startapp=: открывает чат с ботом → «Запустить» → привязка
   // на сервере. Надёжнее Main Mini App, который у части клиентов даёт «Произошла ошибка».
   const link = invite?.deeplink ?? invite?.miniAppLink ?? '…';
@@ -57,10 +58,10 @@ function InviteTab() {
         {link}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        <Button variant="surface" full onClick={() => navigator.clipboard.writeText(link).then(() => toast('Ссылка скопирована ✓'), () => toast('Не удалось скопировать'))}>
+        <Button variant="surface" full disabled={isLoading} onClick={() => copyLink(link, toast)}>
           ⧉ Копировать
         </Button>
-        <Button full onClick={() => shareToTelegram(link, 'Приглашение в FitTrenerAI')}>
+        <Button full disabled={isLoading} onClick={() => shareToTelegram(link, 'Приглашение в FitTrenerAI')}>
           ✈ Отправить
         </Button>
       </div>
