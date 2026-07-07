@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
+import { errorText } from '../../lib/errors.js';
+import { fmtDateTime } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button } from '../../components/ui.js';
@@ -10,6 +12,7 @@ export function NotesPanel() {
   const { ctx, close } = useOverlay();
   const clientId = ctx.clientId as string;
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
   const qc = useQueryClient();
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
@@ -35,8 +38,14 @@ export function NotesPanel() {
   }
 
   async function remove(id: string) {
-    await api.deleteNote(id);
-    await qc.invalidateQueries({ queryKey: ['notes', clientId] });
+    const ok = await confirm({ title: 'Удалить заметку?', message: 'Запись будет удалена без возможности восстановить.' });
+    if (!ok) return;
+    try {
+      await api.deleteNote(id);
+      await qc.invalidateQueries({ queryKey: ['notes', clientId] });
+    } catch (e) {
+      toast(errorText(e, 'Не удалось удалить заметку'));
+    }
   }
 
   return (
@@ -71,7 +80,7 @@ export function NotesPanel() {
                 ✕
               </button>
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{fmtDate(n.createdAt)}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{fmtDateTime(n.createdAt)}</div>
           </Card>
         ))}
         {notes.length === 0 && (
@@ -82,10 +91,4 @@ export function NotesPanel() {
       </div>
     </Panel>
   );
-}
-
-function fmtDate(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) +
-    ', ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }

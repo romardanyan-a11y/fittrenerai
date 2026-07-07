@@ -406,7 +406,25 @@ model WorkoutSetMedia {
   workoutSet WorkoutSet @relation(fields: [workoutSetId], references: [id], onDelete: Cascade)
 }
 
-// --------------------------------- Analytics -------------------------------- 
+// Реальный дневник питания (пришёл на смену статичному демо-дню): ручная запись
+// приёма пищи клиентом/тренером. Целевые ккал/БЖУ считаются on-the-fly (domain/nutrition.ts)
+// из веса/роста/цели клиента — не хранятся отдельно, чтобы не рассинхронизировались.
+model NutritionEntry {
+  id        String   @id @default(uuid())
+  tenantId  String
+  clientId  String
+  name      String
+  kcal      Int
+  protein   Int      @default(0)
+  fat       Int      @default(0)
+  carbs     Int      @default(0)
+  loggedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, clientId, loggedAt])
+}
+
+// --------------------------------- Analytics --------------------------------
 model ReadinessScore {
   id            String   @id @default(uuid())
   tenantId      String

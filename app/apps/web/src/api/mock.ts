@@ -47,6 +47,19 @@ const customVideos: Record<string, string> = {};
 /* ---- фото-прогресс (мок: object URL загруженного файла) ---- */
 const progressPhotos: Record<string, import('./types.js').ProgressPhoto[]> = {};
 
+/* ---- видео к подходу (мок: object URL) ---- */
+const setVideos: Record<string, import('./types.js').SetVideo[]> = {};
+
+/* ---- дневник питания (мок: изменяемая копия демо-дня) ---- */
+const nutritionState: Record<string, import('@fit/shared').NutritionDay> = {};
+function nutritionDay(clientId: string): import('@fit/shared').NutritionDay {
+  if (!nutritionState[clientId]) {
+    const base = DEMO_NUTRITION[clientId] ?? DEMO_NUTRITION.cl_anna!;
+    nutritionState[clientId] = { ...base, meals: [...base.meals] };
+  }
+  return nutritionState[clientId]!;
+}
+
 /* ---- расписание (мок: in-memory planned-сессии) ---- */
 const schedule: import('./types.js').ScheduledSession[] = [];
 
@@ -518,7 +531,30 @@ export const mockApi: Api = {
   },
   async getNutrition(clientId) {
     await delay(120);
-    return DEMO_NUTRITION[clientId] ?? DEMO_NUTRITION.cl_anna!;
+    return nutritionDay(clientId);
+  },
+  async addNutritionEntry(clientId, input) {
+    await delay(150);
+    const day = nutritionDay(clientId);
+    const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    const meal = { id: uid('meal'), name: input.name, kcal: input.kcal, time };
+    day.meals = [...day.meals, meal];
+    day.consumedKcal += input.kcal;
+    day.protein = { ...day.protein, current: day.protein.current + (input.protein ?? 0) };
+    day.fat = { ...day.fat, current: day.fat.current + (input.fat ?? 0) };
+    day.carbs = { ...day.carbs, current: day.carbs.current + (input.carbs ?? 0) };
+    return meal;
+  },
+  async deleteNutritionEntry(entryId) {
+    await delay(80);
+    for (const clientId of Object.keys(nutritionState)) {
+      const day = nutritionState[clientId]!;
+      const meal = day.meals.find((m) => m.id === entryId);
+      if (meal) {
+        day.meals = day.meals.filter((m) => m.id !== entryId);
+        day.consumedKcal = Math.max(0, day.consumedKcal - meal.kcal);
+      }
+    }
   },
   async generateNutritionPlan(_clientId) {
     await delay(700); // simulate AI
@@ -566,6 +602,10 @@ export const mockApi: Api = {
     await delay(300);
     // mock: no real provider — return an in-app stub confirmation URL
     return { checkoutUrl: `${location.origin}/clients?stub_payment=1&plan=${planCode}`, paymentId: uid('pay'), provider: 'manual' };
+  },
+  async confirmStubPayment() {
+    await delay(150);
+    return { ok: true };
   },
   async getInvite() {
     await delay(80);
@@ -637,6 +677,23 @@ export const mockApi: Api = {
   async deleteExerciseVideo(exerciseId) {
     await delay(60);
     delete customVideos[exerciseId];
+  },
+
+  async getSetVideos(setId) {
+    await delay(60);
+    return setVideos[setId] ?? [];
+  },
+  async uploadSetVideo(setId, file) {
+    await delay(300);
+    const v: import('./types.js').SetVideo = {
+      id: uid('sv'), fileId: URL.createObjectURL(file), coachNote: null, createdAt: new Date().toISOString(),
+    };
+    setVideos[setId] = [v, ...(setVideos[setId] ?? [])];
+    return v;
+  },
+  async deleteSetVideo(mediaId) {
+    await delay(60);
+    for (const k of Object.keys(setVideos)) setVideos[k] = (setVideos[k] ?? []).filter((v) => v.id !== mediaId);
   },
 
   /* ---- фото-прогресс (мок: object URL) ---- */

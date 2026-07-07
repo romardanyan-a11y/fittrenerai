@@ -1,24 +1,31 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NutritionPlan } from '@fit/shared';
 import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Ring, ProgressBar, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField } from '../../components/ui.js';
 
 export function NutritionPanel() {
   const { ctx, close } = useOverlay();
   const clientId = ctx.clientId as string;
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
+  const qc = useQueryClient();
 
-  const { data: day } = useQuery({
+  const { data: day, isLoading } = useQuery({
     queryKey: ['nutrition', clientId],
     queryFn: () => api.getNutrition(clientId),
   });
 
   const [plan, setPlan] = useState<NutritionPlan | null>(null);
   const [genLoading, setGenLoading] = useState(false);
+
+  const [adding, setAdding] = useState(false);
+  const [mealName, setMealName] = useState('');
+  const [mealKcal, setMealKcal] = useState('');
+  const [saving, setSaving] = useState(false);
 
   async function generatePlan() {
     setGenLoading(true);
@@ -31,8 +38,41 @@ export function NutritionPanel() {
     }
   }
 
-  if (!day) {
-    return <Panel open onClose={close} title="Питание" subtitle="дневник" right={undefined}><div /></Panel>;
+  async function addMeal() {
+    const kcal = Number(mealKcal.replace(',', '.'));
+    if (!mealName.trim()) { toast('Укажите название приёма пищи'); return; }
+    if (!Number.isFinite(kcal) || kcal <= 0) { toast('Укажите калорийность'); return; }
+    setSaving(true);
+    try {
+      await api.addNutritionEntry(clientId, { name: mealName.trim(), kcal: Math.round(kcal) });
+      await qc.invalidateQueries({ queryKey: ['nutrition', clientId] });
+      setMealName(''); setMealKcal(''); setAdding(false);
+      toast('Приём пищи добавлен ✓');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось добавить'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function removeMeal(id: string) {
+    const ok = await confirm({ title: 'Удалить приём пищи?' });
+    if (!ok) return;
+    try {
+      await api.deleteNutritionEntry(id);
+      await qc.invalidateQueries({ queryKey: ['nutrition', clientId] });
+    } catch (e) {
+      toast(errorText(e, 'Не удалось удалить'));
+    }
+  }
+
+  if (isLoading || !day) {
+    return (
+      <Panel open onClose={close} title="Питание" subtitle="дневник на сегодня">
+        <Skeleton height={190} radius={16} style={{ marginBottom: 12 }} />
+        <Skeleton height={100} radius={16} />
+      </Panel>
+    );
   }
 
   const remaining = Math.max(0, day.targetKcal - day.consumedKcal);
@@ -67,14 +107,40 @@ export function NutritionPanel() {
               <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{meal.time}</div>
             </div>
             <span className="mono" style={{ fontSize: 14, fontWeight: 700 }}>{meal.kcal} ккал</span>
+            <button
+              onClick={() => removeMeal(meal.id)}
+              title="Удалить"
+              style={{ width: 30, height: 30, color: 'var(--text-mute)', fontSize: 15, flexShrink: 0, background: 'none', border: 'none' }}
+            >
+              ✕
+            </button>
           </Card>
         ))}
-        {day.meals.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Записей пока нет.</div>}
+        {day.meals.length === 0 && !adding && (
+          <EmptyState icon="🍽" title="Записей пока нет" description="Добавьте первый приём пищи вручную или сгенерируйте план ниже." />
+        )}
       </div>
 
-      <Button full variant="surface" style={{ marginTop: 12 }} onClick={() => toast('Демо: дневник питания')}>
-        ＋ Добавить приём пищи
-      </Button>
+      {adding ? (
+        <Card style={{ marginTop: 10 }}>
+          <TextField value={mealName} onChange={(e) => setMealName(e.target.value)} placeholder="Например: Овсянка с бананом" autoFocus />
+          <TextField
+            value={mealKcal}
+            onChange={(e) => setMealKcal(e.target.value)}
+            placeholder="Калорийность, ккал"
+            inputMode="numeric"
+            style={{ marginTop: 8 }}
+          />
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            <Button variant="surface" full disabled={saving} onClick={() => setAdding(false)}>Отмена</Button>
+            <Button full disabled={saving} onClick={addMeal}>{saving ? 'Сохраняю…' : 'Добавить'}</Button>
+          </div>
+        </Card>
+      ) : (
+        <Button full variant="surface" style={{ marginTop: 12 }} onClick={() => setAdding(true)}>
+          ＋ Добавить приём пищи
+        </Button>
+      )}
 
       {/* AI-план питания */}
       <SectionTitle>✨ AI-план питания</SectionTitle>

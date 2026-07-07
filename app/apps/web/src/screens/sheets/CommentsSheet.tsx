@@ -1,68 +1,82 @@
 import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../../api/index.js';
+import { errorText } from '../../lib/errors.js';
+import { fmtDateTime } from '../../lib/dates.js';
+import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Sheet, Button } from '../../components/ui.js';
 
-interface Msg {
-  id: string;
-  from: 'coach' | 'client';
-  text: string;
-  time: string;
-}
-
-const DEMO: Msg[] = [
-  { id: 'm1', from: 'coach', text: 'Сегодня акцент на ноги — таз держим нейтрально в приседе.', time: '09:14' },
-  { id: 'm2', from: 'client', text: 'Понял! Колено справа немного тянет, можно полегче?', time: '09:31' },
-  { id: 'm3', from: 'coach', text: 'Да, снизим вес на 5 кг и добавим разминочный подход.', time: '09:33' },
-];
-
-/** A6 — Комментарии. Лёгкая переписка тренер↔клиент, не мессенджер. */
+/**
+ * Быстрые заметки к тренировке — тот же журнал, что и «Заметки о клиенте» (ClientNote),
+ * только с доступом прямо во время тренировки. Клиент их не видит — это записи тренера.
+ */
 export function CommentsSheet() {
   const { ctx, close } = useOverlay();
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : null;
-  const [messages, setMessages] = useState<Msg[]>(DEMO);
+  const toast = useApp((s) => s.toast);
+  const qc = useQueryClient();
   const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const send = () => {
+  const { data: notes = [], isLoading } = useQuery({
+    queryKey: ['notes', clientId],
+    queryFn: () => api.getNotes(clientId!),
+    enabled: clientId != null,
+  });
+
+  async function send() {
     const text = draft.trim();
-    if (!text) return;
-    const now = new Date();
-    const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    setMessages((prev) => [...prev, { id: `m_${Math.random().toString(36).slice(2, 8)}`, from: 'coach', text, time }]);
-    setDraft('');
-  };
+    if (!text || !clientId) return;
+    setSaving(true);
+    try {
+      await api.addNote(clientId, text);
+      setDraft('');
+      await qc.invalidateQueries({ queryKey: ['notes', clientId] });
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить заметку'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!clientId) {
+    return (
+      <Sheet open onClose={close} title="📝 Заметки">
+        <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Клиент не выбран.</div>
+      </Sheet>
+    );
+  }
 
   return (
-    <Sheet open onClose={close} title="💬 Комментарии">
+    <Sheet open onClose={close} title="📝 Заметки к тренировке">
       <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: -6, marginBottom: 12 }}>
-        Заметки к тренировке — не полноценный мессенджер.
+        Видны только вам — попадают в общий журнал наблюдений о клиенте.
       </div>
 
+      {isLoading && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '8px 0' }}>Загрузка…</div>}
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
-        {messages.map((m) => {
-          const mine = m.from === 'coach';
-          return (
-            <div key={m.id} style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
-              <div
-                style={{
-                  maxWidth: '78%',
-                  padding: '8px 11px',
-                  borderRadius: 13,
-                  background: mine ? 'var(--volt)' : 'var(--surface-2)',
-                  color: mine ? 'var(--volt-ink)' : 'var(--text)',
-                  border: mine ? 'none' : '1px solid var(--line)',
-                }}
-              >
-                <div style={{ fontSize: 13, lineHeight: 1.4 }}>{m.text}</div>
-                <div
-                  className="mono"
-                  style={{ fontSize: 9, marginTop: 3, textAlign: 'right', opacity: 0.7 }}
-                >
-                  {mine ? 'Тренер' : 'Клиент'} · {m.time}
-                </div>
+        {notes.map((n) => (
+          <div key={n.id} style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <div
+              style={{
+                maxWidth: '82%', padding: '8px 11px', borderRadius: 13,
+                background: 'var(--volt)', color: 'var(--volt-ink)',
+              }}
+            >
+              <div style={{ fontSize: 13, lineHeight: 1.4 }}>{n.text}</div>
+              <div className="mono" style={{ fontSize: 9, marginTop: 3, textAlign: 'right', opacity: 0.7 }}>
+                {fmtDateTime(n.createdAt)}
               </div>
             </div>
-          );
-        })}
+          </div>
+        ))}
+        {!isLoading && notes.length === 0 && (
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', textAlign: 'center', padding: 12 }}>
+            Пока нет заметок об этом клиенте.
+          </div>
+        )}
       </div>
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
@@ -78,26 +92,15 @@ export function CommentsSheet() {
           placeholder="Заметка к тренировке…"
           rows={1}
           style={{
-            flex: 1,
-            resize: 'none',
-            minHeight: 44,
-            maxHeight: 120,
-            padding: '11px 12px',
-            borderRadius: 12,
-            background: 'var(--surface-2)',
-            border: '1px solid var(--line)',
-            color: 'var(--text)',
-            fontSize: 14,
-            fontFamily: 'inherit',
+            flex: 1, resize: 'none', minHeight: 44, maxHeight: 120, padding: '11px 12px',
+            borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--line)',
+            color: 'var(--text)', fontSize: 14, fontFamily: 'inherit',
           }}
         />
-        <Button onClick={send} disabled={!draft.trim()} style={{ minWidth: 52 }}>
+        <Button onClick={send} disabled={!draft.trim() || saving} style={{ minWidth: 52, minHeight: 44 }}>
           ➤
         </Button>
       </div>
-      {clientId == null && (
-        <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 8 }}>Клиент не выбран — демо-переписка.</div>
-      )}
     </Sheet>
   );
 }

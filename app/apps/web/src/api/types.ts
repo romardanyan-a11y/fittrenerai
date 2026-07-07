@@ -21,6 +21,13 @@ export interface ProgressPhoto {
   takenAt: string; // ISO
 }
 
+export interface SetVideo {
+  id: string;
+  fileId: string;
+  coachNote: string | null;
+  createdAt: string;
+}
+
 export interface ScheduledSession {
   id: string;
   clientId: string;
@@ -73,6 +80,11 @@ export interface Api {
   uploadExerciseVideo(exerciseId: string, file: File): Promise<{ fileId: string }>;
   deleteExerciseVideo(exerciseId: string): Promise<void>;
 
+  /* видео к конкретному подходу тренировки (форма/техника выполнения) */
+  getSetVideos(setId: string): Promise<SetVideo[]>;
+  uploadSetVideo(setId: string, file: File): Promise<SetVideo>;
+  deleteSetVideo(mediaId: string): Promise<void>;
+
   /* фото-прогресс клиента «до/после» (хранится в Telegram) */
   getProgressPhotos(clientId: string): Promise<ProgressPhoto[]>;
   uploadProgressPhoto(clientId: string, file: File, meta?: { weightKg?: number; note?: string }): Promise<ProgressPhoto>;
@@ -109,6 +121,8 @@ export interface Api {
   getMeasurements(clientId: string): Promise<BodyMeasurement[]>;
   addMeasurement(clientId: string, m: Omit<BodyMeasurement, 'id'>): Promise<BodyMeasurement[]>;
   getNutrition(clientId: string): Promise<NutritionDay>;
+  addNutritionEntry(clientId: string, input: { name: string; kcal: number; protein?: number; fat?: number; carbs?: number }): Promise<{ id: string; name: string; kcal: number; time: string }>;
+  deleteNutritionEntry(entryId: string): Promise<void>;
   generateNutritionPlan(clientId: string): Promise<NutritionPlan>;
   getProgress(clientId: string): Promise<ProgressSeries[]>;
 
@@ -120,6 +134,8 @@ export interface Api {
   getPlans(): Promise<Plan[]>;
   getSubscription(): Promise<Subscription>;
   createCheckout(planCode: string): Promise<{ checkoutUrl: string; paymentId: string; provider: string }>;
+  /** Dev/тестовый провайдер: завершает «оплату» без реального платёжного шлюза (NOT_AVAILABLE в проде с реальным YooKassa). */
+  confirmStubPayment(paymentId: string, planCode: string): Promise<{ ok: true }>;
 
   /* telegram invite deeplink */
   getInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string }>;

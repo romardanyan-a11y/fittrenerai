@@ -181,4 +181,74 @@ export async function registerMedia(app: FastifyInstance) {
     await prisma.progressPhoto.deleteMany({ where: { id: photoId, tenantId: c.tenantId } });
     return ok({ ok: true });
   });
+
+  /* -------------------- Видео к конкретному подходу тренировки -------------------- */
+  // Хранилище — тот же Telegram-паттерн; отдача через /media/:fileId.
+
+  app.get('/workout-sets/:setId/media', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { setId } = req.params as { setId: string };
+    const rows = await prisma.workoutSetMedia.findMany({
+      where: { workoutSetId: setId, tenantId: c.tenantId, status: 'attached' },
+      orderBy: { createdAt: 'desc' },
+    });
+    return ok(rows.map((m) => ({ id: m.id, fileId: m.telegramFileId, coachNote: m.coachNote, createdAt: m.createdAt.toISOString() })));
+  });
+
+  app.post('/workout-sets/:setId/media', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
+    const { setId } = req.params as { setId: string };
+
+    const set = await prisma.workoutSet.findFirst({
+      where: { id: setId, tenantId: c.tenantId },
+      include: { workoutExercise: { include: { workout: true } } },
+    });
+    if (!set) return fail('SET_NOT_FOUND', 'подход не найден');
+
+    const user = await prisma.user.findUnique({ where: { id: c.userId } });
+    const chatId = MEDIA_CHAT_ID ?? user?.telegramUserId;
+    if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
+
+    const file = await req.file();
+    if (!file) return fail('NO_FILE', 'файл не передан');
+    let buf: Buffer;
+    try {
+      buf = await file.toBuffer();
+    } catch {
+      return fail('FILE_TOO_LARGE', 'видео больше 20 МБ — снимите короче');
+    }
+    if (file.file.truncated) return fail('FILE_TOO_LARGE', 'видео больше 20 МБ — снимите короче');
+
+    const form = new FormData();
+    form.append('chat_id', chatId);
+    form.append('caption', `Подход · ${set.workoutExercise.workout.title ?? 'Тренировка'}`);
+    form.append('video', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'video/mp4' }), file.filename || 'video.mp4');
+    const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendVideo`, { method: 'POST', body: form });
+    const data = (await res.json()) as { ok: boolean; result?: { video?: { file_id: string; file_unique_id: string }; document?: { file_id: string; file_unique_id: string } } };
+    const media = data.result?.video ?? data.result?.document;
+    if (!data.ok || !media) {
+      app.log.error({ data }, 'sendVideo (set media) failed');
+      return fail('UPLOAD_FAILED', 'Telegram не принял видео');
+    }
+
+    const row = await prisma.workoutSetMedia.create({
+      data: {
+        tenantId: c.tenantId, workoutSetId: setId, clientId: set.workoutExercise.workout.clientId,
+        workoutId: set.workoutExercise.workoutId, workoutExerciseId: set.workoutExerciseId,
+        source: c.role === 'client' ? 'client_upload' : 'coach_upload', status: 'attached',
+        authorUserId: c.userId, authorRole: c.role === 'client' ? 'client' : 'coach',
+        telegramFileId: media.file_id, telegramChatId: String(chatId), mimeType: file.mimetype || 'video/mp4',
+        attachedAt: new Date(),
+      },
+    });
+    return ok({ id: row.id, fileId: row.telegramFileId, coachNote: null, createdAt: row.createdAt.toISOString() });
+  });
+
+  app.delete('/workout-set-media/:mediaId', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { mediaId } = req.params as { mediaId: string };
+    await prisma.workoutSetMedia.deleteMany({ where: { id: mediaId, tenantId: c.tenantId } });
+    return ok({ ok: true });
+  });
 }

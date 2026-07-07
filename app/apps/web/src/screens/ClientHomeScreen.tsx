@@ -6,29 +6,14 @@ import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { Exercise, MuscleReadiness } from '@fit/shared';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
-import { useWorkout } from '../store/workout.js';
+import { fmtRelativeDay } from '../lib/dates.js';
 import { Header } from '../components/Header.js';
-import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button } from '../components/ui.js';
+import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
 const FALLBACK_NAME = 'Анна Соколова';
-
-/** Today's plan — a small, deterministic demo list (README B). */
-interface PlanRow {
-  exerciseId: string;
-  name: string;
-  mediaId: string | null;
-  weight: number;
-  reps: number;
-}
-const TODAY_PLAN: PlanRow[] = [
-  { exerciseId: 'ex_bench_press', name: 'Жим лёжа', mediaId: '0025', weight: 60, reps: 8 },
-  { exerciseId: 'ex_lat_pulldown', name: 'Тяга верхнего блока', mediaId: '0259', weight: 55, reps: 10 },
-  { exerciseId: 'ex_leg_press', name: 'Жим ногами', mediaId: '0739', weight: 120, reps: 12 },
-  { exerciseId: 'ex_db_curl', name: 'Сгибания на бицепс', mediaId: '0294', weight: 14, reps: 12 },
-];
 
 function muscleName(slug: string): string {
   return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
@@ -46,7 +31,6 @@ export function ClientHomeScreen() {
   const theme = useApp((s) => s.theme);
   const show = useOverlay((s) => s.show);
   const nav = useNavigate();
-  const attachedMedia = useWorkout((s) => s.attachedMedia);
 
   // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
@@ -70,6 +54,11 @@ export function ClientHomeScreen() {
     queryKey: ['program', clientId],
     queryFn: () => api.getProgram(clientId),
   });
+  const { data: notes = [] } = useQuery({
+    queryKey: ['notes', clientId],
+    queryFn: () => api.getNotes(clientId),
+  });
+  const lastNote = notes[0] ?? null;
   // «сегодняшний» день программы — ротация по дню недели (Пн=0…) в пределах недели 1
   const progDays = program?.weeks[0]?.days ?? [];
   const todayIdx = progDays.length ? new Date().getDay() % progDays.length : 0;
@@ -153,15 +142,24 @@ export function ClientHomeScreen() {
         )}
 
         {/* coach message */}
-        <SectionTitle>Сообщение от тренера</SectionTitle>
+        <SectionTitle>Заметки тренера</SectionTitle>
         <Card accent="var(--volt)" onClick={() => show('comments', { clientId })}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Avatar name="Тренер" size={36} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-                «Отличная работа на прошлой! Сегодня добавим спину 💪»
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>Нажми, чтобы ответить →</div>
+              {lastNote ? (
+                <>
+                  <div style={{ fontSize: 13, lineHeight: 1.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                    «{lastNote.text}»
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>{fmtRelativeDay(lastNote.createdAt)} · открыть →</div>
+                </>
+              ) : (
+                <>
+                  <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-dim)' }}>Тренер пока не оставлял заметок.</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>Открыть журнал →</div>
+                </>
+              )}
             </div>
           </div>
         </Card>
@@ -218,77 +216,12 @@ export function ClientHomeScreen() {
             </div>
           </>
         ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {TODAY_PLAN.map((row, i) => {
-            const setId = `demo_${i}`;
-            const hasVideo = attachedMedia[setId] === true;
-            const exercise: Exercise = {
-              id: row.exerciseId,
-              slug: row.exerciseId,
-              nameRu: row.name,
-              nameEn: row.name,
-              movementType: null,
-              equipment: [],
-              primaryMuscles: [],
-              secondaryMuscles: [],
-              category: '',
-              mediaId: row.mediaId,
-            };
-            return (
-              <Card key={setId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-                <button
-                  onClick={() => show('tech', { exercise })}
-                  style={{ padding: 0, background: 'transparent', border: 'none', lineHeight: 0 }}
-                  title="Эталон техники"
-                >
-                  <TechniqueThumb mediaId={row.mediaId} size={48} />
-                </button>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {row.name}
-                  </div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
-                    {row.weight} кг × {row.reps}
-                  </div>
-                </div>
-                {hasVideo ? (
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '6px 10px',
-                      borderRadius: 9,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: 'var(--ready)',
-                      background: 'var(--surface-2)',
-                      border: '1px solid var(--line)',
-                    }}
-                  >
-                    ✓ видео
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => show('attach', { setId })}
-                    title="Записать своё видео"
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 11,
-                      border: '1px solid var(--line)',
-                      background: 'var(--surface-2)',
-                      fontSize: 17,
-                      flexShrink: 0,
-                    }}
-                  >
-                    ⏺
-                  </button>
-                )}
-              </Card>
-            );
-          })}
-        </div>
+          <EmptyState
+            icon="📋"
+            title="Программа ещё не назначена"
+            description="Тренер составит для тебя план — он появится здесь. А пока можно начать свободную тренировку."
+            action={<Button full onClick={() => nav(`/clients/${clientId}/workout`)}>▶ Начать тренировку</Button>}
+          />
         )}
       </div>
     </>

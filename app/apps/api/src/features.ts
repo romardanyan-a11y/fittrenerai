@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
-import { e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements } from '@fit/domain';
-import { BASE_WEIGHTS, DEMO_NUTRITION, PROGRAM_TEMPLATES, EXERCISES } from '@fit/shared/data';
+import { e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText } from '@fit/domain';
+import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES } from '@fit/shared/data';
 import {
   CreatePackageSchema, TemplateExerciseSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek,
@@ -40,7 +40,10 @@ function loadWorkout(id: string, tenantId: string) {
         orderBy: { orderIndex: 'asc' },
         include: {
           exercise: { include: { muscles: { include: { muscleGroup: true } }, media: true } },
-          sets: { orderBy: { setIndex: 'asc' } },
+          sets: {
+            orderBy: { setIndex: 'asc' },
+            include: { media: { where: { status: 'attached' }, select: { id: true } } },
+          },
         },
       },
     },
@@ -71,6 +74,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
         reps: s.actualReps ?? s.plannedReps ?? 8,
         rpe: s.rpe != null ? Number(s.rpe) : null,
         done: s.completed,
+        hasMedia: s.media.length > 0,
       })),
     })),
   };
@@ -170,6 +174,7 @@ export function registerFeatures(app: FastifyInstance) {
   });
 
   const SaveSetSchema = z.object({
+    id: z.string().optional(), // существующий id набора → update; иначе (или неизвестный) → create
     setIndex: z.number().int().min(1),
     weight: z.number().min(0).max(1000),
     reps: z.number().int().min(0).max(200),
@@ -179,6 +184,7 @@ export function registerFeatures(app: FastifyInstance) {
   const SaveWorkoutSchema = z.object({
     title: z.string().max(200).nullable().optional(),
     exercises: z.array(z.object({
+      id: z.string().optional(), // существующий id упражнения тренировки → update; иначе → create
       exerciseId: z.string().min(1).max(64),
       orderIndex: z.number().int().min(1),
       supersetGroup: z.string().max(16).nullable().optional(),
@@ -186,7 +192,11 @@ export function registerFeatures(app: FastifyInstance) {
     })).max(30),
   });
 
-  // Full-state save: replace exercise/set rows with the payload snapshot (web autosaves).
+  // Full-state save: reconciles exercise/set rows with the payload snapshot (update-in-place
+  // for known ids, create for new, delete for removed). ВАЖНО: раньше это было
+  // deleteMany+createMany на каждый save — все WorkoutSet id менялись, что каскадно
+  // удаляло прикреплённые видео к подходам (WorkoutSetMedia onDelete: Cascade) при
+  // каждом сохранении. Reconciliation сохраняет id существующих строк → медиа не теряется.
   app.patch('/workouts/:id', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
@@ -198,24 +208,51 @@ export function registerFeatures(app: FastifyInstance) {
     const ids = [...new Set(body.exercises.map((e) => e.exerciseId))];
     const found = await prisma.exercise.findMany({ where: { id: { in: ids } }, select: { id: true } });
     if (found.length !== ids.length) return fail('EXERCISE_NOT_FOUND', 'unknown exerciseId in payload');
+
     await prisma.$transaction(async (tx) => {
       if (body.title !== undefined) await tx.workout.update({ where: { id }, data: { title: body.title } });
-      await tx.workoutExercise.deleteMany({ where: { workoutId: id } });
+
+      const existingEx = await tx.workoutExercise.findMany({ where: { workoutId: id }, select: { id: true } });
+      const existingExIds = new Set(existingEx.map((e) => e.id));
+      const incomingExIds = new Set(body.exercises.map((e) => e.id).filter((v): v is string => Boolean(v)));
+      const removedExIds = [...existingExIds].filter((eid) => !incomingExIds.has(eid));
+      if (removedExIds.length) await tx.workoutExercise.deleteMany({ where: { id: { in: removedExIds } } });
+
       for (const ex of body.exercises) {
-        const we = await tx.workoutExercise.create({
-          data: {
-            tenantId: c.tenantId, workoutId: id, exerciseId: ex.exerciseId,
-            orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null,
-          },
-        });
-        await tx.workoutSet.createMany({
-          data: ex.sets.map((s) => ({
+        const isKnownEx = ex.id != null && existingExIds.has(ex.id);
+        const we = isKnownEx
+          ? await tx.workoutExercise.update({
+              where: { id: ex.id! },
+              data: { exerciseId: ex.exerciseId, orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null },
+            })
+          : await tx.workoutExercise.create({
+              data: {
+                tenantId: c.tenantId, workoutId: id, exerciseId: ex.exerciseId,
+                orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null,
+              },
+            });
+
+        const existingSets = isKnownEx
+          ? await tx.workoutSet.findMany({ where: { workoutExerciseId: we.id }, select: { id: true } })
+          : [];
+        const existingSetIds = new Set(existingSets.map((s) => s.id));
+        const incomingSetIds = new Set(ex.sets.map((s) => s.id).filter((v): v is string => Boolean(v)));
+        const removedSetIds = [...existingSetIds].filter((sid) => !incomingSetIds.has(sid));
+        if (removedSetIds.length) await tx.workoutSet.deleteMany({ where: { id: { in: removedSetIds } } });
+
+        for (const s of ex.sets) {
+          const data = {
             tenantId: c.tenantId, workoutExerciseId: we.id, setIndex: s.setIndex,
             plannedWeightKg: s.weight, plannedReps: s.reps,
             actualWeightKg: s.weight, actualReps: s.reps,
             rpe: s.rpe ?? null, completed: s.done,
-          })),
-        });
+          };
+          if (s.id != null && existingSetIds.has(s.id)) {
+            await tx.workoutSet.update({ where: { id: s.id }, data });
+          } else {
+            await tx.workoutSet.create({ data });
+          }
+        }
       }
     });
     const fresh = await loadWorkout(id, c.tenantId);
@@ -313,11 +350,75 @@ export function registerFeatures(app: FastifyInstance) {
     }));
   });
 
-  // Nutrition — demo data (вне MVP-скоупа, помечено в UI)
+  /* -------------------- Дневник питания (реальные записи за сегодня) -------------------- */
+  // Цели ккал/БЖУ считаются on-the-fly из профиля клиента (та же формула, что и AI-план
+  // питания) — не хранятся отдельно, поэтому не могут разъехаться с фактическим весом/целью.
+  function todayWindow() {
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const end = new Date(start); end.setDate(end.getDate() + 1);
+    return { start, end };
+  }
+  async function clientTargets(client: { currentWeightKg: unknown; heightCm: unknown; sex: string | null; birthDate: Date | null; primaryGoal: string | null }) {
+    const age = client.birthDate
+      ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000))
+      : null;
+    return nutritionTargets({
+      weightKg: client.currentWeightKg ? Number(client.currentWeightKg) : 75,
+      heightCm: client.heightCm ? Number(client.heightCm) : null,
+      sex: (client.sex as 'male' | 'female' | null) ?? null,
+      age, goal: goalFromText(client.primaryGoal),
+    });
+  }
+
   app.get('/clients/:id/nutrition', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    return ok((DEMO_NUTRITION as Record<string, unknown>)[id] ?? DEMO_NUTRITION.cl_anna);
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const targets = await clientTargets(client);
+    const { start, end } = todayWindow();
+    const entries = await prisma.nutritionEntry.findMany({
+      where: { tenantId: c.tenantId, clientId: id, loggedAt: { gte: start, lt: end } },
+      orderBy: { loggedAt: 'asc' },
+    });
+    const sum = (f: (e: (typeof entries)[number]) => number) => entries.reduce((t, e) => t + f(e), 0);
+    return ok({
+      targetKcal: targets.kcal,
+      consumedKcal: sum((e) => e.kcal),
+      protein: { current: sum((e) => e.protein), target: targets.protein },
+      fat: { current: sum((e) => e.fat), target: targets.fat },
+      carbs: { current: sum((e) => e.carbs), target: targets.carbs },
+      meals: entries.map((e) => ({ id: e.id, name: e.name, kcal: e.kcal, time: e.loggedAt.toTimeString().slice(0, 5) })),
+    });
+  });
+
+  app.post('/clients/:id/nutrition/entries', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({
+      name: z.string().min(1).max(120),
+      kcal: z.number().int().min(0).max(5000),
+      protein: z.number().int().min(0).max(500).optional(),
+      fat: z.number().int().min(0).max(500).optional(),
+      carbs: z.number().int().min(0).max(1000).optional(),
+    }), req.body);
+    if (!body) return BAD();
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const entry = await prisma.nutritionEntry.create({
+      data: {
+        tenantId: c.tenantId, clientId: id, name: body.name.trim(), kcal: body.kcal,
+        protein: body.protein ?? 0, fat: body.fat ?? 0, carbs: body.carbs ?? 0,
+      },
+    });
+    return ok({ id: entry.id, name: entry.name, kcal: entry.kcal, time: entry.loggedAt.toTimeString().slice(0, 5) });
+  });
+
+  app.delete('/nutrition-entries/:entryId', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { entryId } = req.params as { entryId: string };
+    await prisma.nutritionEntry.deleteMany({ where: { id: entryId, tenantId: c.tenantId } });
+    return ok({ ok: true });
   });
 
   // Progress — weight series from real measurements + e1RM records from real workouts

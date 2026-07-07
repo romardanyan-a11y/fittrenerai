@@ -107,6 +107,8 @@ export const liveApi: Api = {
   getMeasurements: (id) => req(`/clients/${id}/measurements`),
   addMeasurement: (id, m) => req(`/clients/${id}/measurements`, { method: 'POST', body: JSON.stringify(m) }),
   getNutrition: (id) => req(`/clients/${id}/nutrition`),
+  addNutritionEntry: (id, input) => req(`/clients/${id}/nutrition/entries`, { method: 'POST', body: JSON.stringify(input) }),
+  deleteNutritionEntry: async (entryId) => { await req(`/nutrition-entries/${entryId}`, { method: 'DELETE' }); },
   generateNutritionPlan: (id) => req(`/clients/${id}/nutrition/plan`, { method: 'POST' }),
   getProgress: (id) => req(`/clients/${id}/progress`),
 
@@ -117,6 +119,7 @@ export const liveApi: Api = {
   getPlans: () => req('/billing/plans'),
   getSubscription: () => req('/billing/subscription'),
   createCheckout: (planCode) => req('/billing/create-checkout', { method: 'POST', body: JSON.stringify({ planCode }) }),
+  confirmStubPayment: (paymentId, planCode) => req('/billing/confirm-stub', { method: 'POST', body: JSON.stringify({ paymentId, planCode }) }),
 
   getInvite: () => req('/telegram/invite'),
   getReferral: () => req('/referral'),
@@ -146,6 +149,21 @@ export const liveApi: Api = {
     return body.data as { fileId: string };
   },
   deleteExerciseVideo: async (id) => { await req(`/exercises/${id}/video`, { method: 'DELETE' }); },
+
+  getSetVideos: (setId) => req(`/workout-sets/${setId}/media`),
+  uploadSetVideo: async (setId, file) => {
+    const form = new FormData();
+    form.append('video', file);
+    const res = await fetch(`${BASE}/workout-sets/${setId}/media`, {
+      method: 'POST', body: form,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      signal: reqTimeout(),
+    });
+    const body = (await res.json()) as ApiEnvelope<import('./types.js').SetVideo>;
+    if (body.error) throw new Error(body.error.code);
+    return body.data as import('./types.js').SetVideo;
+  },
+  deleteSetVideo: async (mediaId) => { await req(`/workout-set-media/${mediaId}`, { method: 'DELETE' }); },
 
   getProgressPhotos: (clientId) => req(`/clients/${clientId}/photos`),
   uploadProgressPhoto: async (clientId, file, meta) => {

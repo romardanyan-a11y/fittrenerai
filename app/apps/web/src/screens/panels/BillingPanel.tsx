@@ -1,52 +1,77 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import type { Plan } from '@fit/shared';
+import { errorText } from '../../lib/errors.js';
+import { fmtDateLong } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Pill } from '../../components/ui.js';
+import { Panel, Card, Button, Pill, Skeleton } from '../../components/ui.js';
 
 export function BillingPanel() {
   const { close } = useOverlay();
   const toast = useApp((s) => s.toast);
+  const qc = useQueryClient();
+  const [subscribing, setSubscribing] = useState<string | null>(null);
 
-  const { data: plans = [] } = useQuery({ queryKey: ['plans'], queryFn: () => api.getPlans() });
-  const { data: sub } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
+  const { data: plans = [], isLoading: plansLoading } = useQuery({ queryKey: ['plans'], queryFn: () => api.getPlans() });
+  const { data: sub, isLoading: subLoading } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
+
+  async function subscribe(planCode: string) {
+    if (subscribing) return; // защита от двойного тапа — двойной чекаут/платёж
+    setSubscribing(planCode);
+    try {
+      const { checkoutUrl, paymentId, provider } = await api.createCheckout(planCode);
+      if (provider === 'yookassa' && checkoutUrl) {
+        toast('Переход к оплате YooKassa…');
+        window.location.href = checkoutUrl;
+        return; // уходим со страницы — subscribing не сбрасываем
+      }
+      // нет реального провайдера (dev/manual) — честно пробуем тестовое подтверждение,
+      // а не притворяемся, что оплата прошла
+      await api.confirmStubPayment(paymentId, planCode);
+      await qc.invalidateQueries({ queryKey: ['subscription'] });
+      toast('Тариф подключён ✓');
+    } catch (e) {
+      const code = e instanceof Error ? e.message : '';
+      toast(code === 'NOT_AVAILABLE'
+        ? 'Онлайн-оплата пока не настроена — напишите в поддержку, подключим тариф вручную'
+        : errorText(e, 'Не удалось оформить тариф'));
+    } finally {
+      setSubscribing(null);
+    }
+  }
 
   return (
     <Panel open onClose={close} title="Тарифы" subtitle="оплата через YooKassa">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {plans.map((plan) => (
+        {plansLoading && [1, 2, 3].map((i) => <Skeleton key={i} height={150} radius={16} />)}
+        {!plansLoading && plans.map((plan) => (
           <PlanCard
             key={plan.code}
             plan={plan}
             current={sub?.planCode === plan.code}
-            onSubscribe={async () => {
-              try {
-                const { checkoutUrl, provider } = await api.createCheckout(plan.code);
-                if (provider === 'yookassa' && checkoutUrl) {
-                  toast('Переход к оплате YooKassa…');
-                  window.location.href = checkoutUrl;
-                } else {
-                  toast('Демо: платёж YooKassa (тестовый режим) ✓');
-                }
-              } catch {
-                toast('Не удалось создать платёж');
-              }
-            }}
+            busy={subscribing === plan.code}
+            disabled={subscribing != null}
+            onSubscribe={() => subscribe(plan.code)}
           />
         ))}
       </div>
 
-      {sub && (
+      {!subLoading && sub && (
         <div style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', marginTop: 14 }}>
-          {sub.currentClients} из {sub.maxClients} клиентов · продление {sub.currentPeriodEnd}
+          {sub.currentClients} из {sub.maxClients} клиентов · продление {sub.currentPeriodEnd === '—' ? '—' : fmtDateLong(sub.currentPeriodEnd)}
         </div>
       )}
     </Panel>
   );
 }
 
-function PlanCard({ plan, current, onSubscribe }: { plan: Plan; current: boolean; onSubscribe: () => void }) {
+function PlanCard({
+  plan, current, busy, disabled, onSubscribe,
+}: {
+  plan: Plan; current: boolean; busy: boolean; disabled: boolean; onSubscribe: () => void;
+}) {
   const free = plan.priceMonthlyRub === 0;
   return (
     <Card
@@ -79,8 +104,8 @@ function PlanCard({ plan, current, onSubscribe }: { plan: Plan; current: boolean
       </div>
 
       {!current && (
-        <Button full onClick={onSubscribe}>
-          Оформить
+        <Button full onClick={onSubscribe} disabled={disabled}>
+          {busy ? 'Оформляю…' : 'Оформить'}
         </Button>
       )}
     </Card>
