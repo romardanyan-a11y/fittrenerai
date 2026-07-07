@@ -213,30 +213,50 @@ export function Stepper({
   onStep,
   format,
   width = 56,
+  onTap,
+  compact,
 }: {
   value: number;
   onStep: (dir: 1 | -1) => void;
   format?: (v: number) => string;
   width?: number;
+  /** тап по числу — быстрый прямой ввод вместо N нажатий ±1 (например, 60→80 кг) */
+  onTap?: () => void;
+  /** уже 36×44 вместо 44×44 — для плотных рядов (несколько степперов в строке), где
+   * полноразмерные кнопки физически не влезают (см. ряд подхода в тренировке) */
+  compact?: boolean;
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-      <StepBtn onClick={() => onStep(-1)}>−</StepBtn>
-      <span className="mono" style={{ minWidth: width, textAlign: 'center', fontWeight: 700, fontSize: 15 }}>
-        {format ? format(value) : value}
-      </span>
-      <StepBtn onClick={() => onStep(1)}>+</StepBtn>
+    <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 2 : 4 }}>
+      <StepBtn onClick={() => onStep(-1)} compact={compact}>−</StepBtn>
+      {onTap ? (
+        <button
+          onClick={onTap}
+          className="mono"
+          style={{
+            minWidth: width, minHeight: 44, textAlign: 'center', fontWeight: 700, fontSize: compact ? 14 : 15,
+            background: 'none', border: 'none', color: 'inherit', borderBottom: '1px dashed var(--text-mute)',
+          }}
+        >
+          {format ? format(value) : value}
+        </button>
+      ) : (
+        <span className="mono" style={{ minWidth: width, textAlign: 'center', fontWeight: 700, fontSize: 15 }}>
+          {format ? format(value) : value}
+        </span>
+      )}
+      <StepBtn onClick={() => onStep(1)} compact={compact}>+</StepBtn>
     </div>
   );
 }
-function StepBtn({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+function StepBtn({ children, onClick, compact }: { children: React.ReactNode; onClick: () => void; compact?: boolean }) {
   return (
     <button
       onClick={() => { haptics.selection(); onClick(); }}
       style={{
-        width: 44,
+        width: compact ? 36 : 44,
         height: 44,
-        borderRadius: 12,
+        borderRadius: compact ? 10 : 12,
         background: 'var(--surface-2)',
         border: '1px solid var(--line)',
         color: 'var(--text)',
@@ -244,6 +264,7 @@ function StepBtn({ children, onClick }: { children: React.ReactNode; onClick: ()
         lineHeight: 1,
         display: 'grid',
         placeItems: 'center',
+        flexShrink: 0,
         transition: 'transform .08s ease',
       }}
       onPointerDown={(e) => (e.currentTarget.style.transform = 'scale(0.92)')}

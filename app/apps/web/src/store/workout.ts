@@ -21,9 +21,12 @@ interface WorkoutState {
   // mutations
   stepSetWeight: (exId: string, setId: string, dir: 1 | -1) => void;
   stepSetReps: (exId: string, setId: string, dir: 1 | -1) => void;
+  setSetWeight: (exId: string, setId: string, value: number) => void;
+  setSetReps: (exId: string, setId: string, value: number) => void;
   cycleSetRpe: (exId: string, setId: string) => void;
   toggleSetDone: (exId: string, setId: string) => void;
   addSet: (exId: string) => void;
+  removeSet: (exId: string, setId: string) => void;
   addExercise: (ex: WorkoutExercise) => void;
   removeExercise: (exId: string) => void;
   attachMedia: (setId: string) => void;
@@ -33,6 +36,8 @@ interface WorkoutState {
   // timers (driven by a single 1s tick in a hook)
   tick: () => void;
   addRest: (sec: number) => void;
+  /** выставить точную длительность отдыха (пресет) вместо накопления +N */
+  setRestPreset: (sec: number) => void;
   skipRest: () => void;
 }
 
@@ -67,6 +72,18 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
     const w = get().workout;
     if (!w) return;
     set({ workout: mapExercise(w, exId, (ex) => mapSet(ex, setId, (s) => ({ ...s, reps: stepReps(s.reps, dir) }))) });
+  },
+  setSetWeight: (exId, setId, value) => {
+    const w = get().workout;
+    if (!w || !Number.isFinite(value) || value < 0) return;
+    haptics.selection();
+    set({ workout: mapExercise(w, exId, (ex) => mapSet(ex, setId, (s) => ({ ...s, weight: Math.round(value * 10) / 10 }))) });
+  },
+  setSetReps: (exId, setId, value) => {
+    const w = get().workout;
+    if (!w || !Number.isFinite(value) || value < 0) return;
+    haptics.selection();
+    set({ workout: mapExercise(w, exId, (ex) => mapSet(ex, setId, (s) => ({ ...s, reps: Math.round(value) }))) });
   },
   cycleSetRpe: (exId, setId) => {
     const w = get().workout;
@@ -123,6 +140,17 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
       }),
     });
   },
+  removeSet: (exId, setId) => {
+    const w = get().workout;
+    if (!w) return;
+    haptics.impact('light');
+    set({
+      workout: mapExercise(w, exId, (ex) => ({
+        ...ex,
+        sets: ex.sets.filter((s) => s.id !== setId).map((s, i) => ({ ...s, setIndex: i + 1 })),
+      })),
+    });
+  },
   addExercise: (ex) => {
     const w = get().workout;
     if (!w) return;
@@ -177,5 +205,9 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
     set(patch);
   },
   addRest: (sec) => set((st) => ({ rest: { ...st.rest, active: true, left: st.rest.left + sec } })),
+  setRestPreset: (sec) => {
+    haptics.selection();
+    set({ rest: { active: true, left: sec, total: sec } });
+  },
   skipRest: () => set((st) => ({ rest: { ...st.rest, active: false, left: 0 } })),
 }));

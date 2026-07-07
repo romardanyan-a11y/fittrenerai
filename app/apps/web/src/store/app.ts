@@ -28,6 +28,8 @@ export interface PromptOptions {
   defaultValue?: string;
   confirmLabel?: string;
   maxLength?: number;
+  /** 'decimal'/'numeric' открывают числовую клавиатуру на мобильном (быстрый ввод веса/повторов) */
+  inputMode?: 'text' | 'decimal' | 'numeric';
 }
 interface PromptState extends PromptOptions {
   resolve: (value: string | null) => void;

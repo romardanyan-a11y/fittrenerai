@@ -26,7 +26,7 @@ export function PromptDialog() {
 function PromptBody({
   state, onResolve,
 }: {
-  state: { title: string; message?: string; placeholder?: string; defaultValue?: string; confirmLabel?: string; maxLength?: number };
+  state: { title: string; message?: string; placeholder?: string; defaultValue?: string; confirmLabel?: string; maxLength?: number; inputMode?: 'text' | 'decimal' | 'numeric' };
   onResolve: (v: string | null) => void;
 }) {
   const [text, setText] = useState(state.defaultValue ?? '');
@@ -47,6 +47,7 @@ function PromptBody({
         onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) onResolve(text.trim()); }}
         placeholder={state.placeholder}
         maxLength={state.maxLength ?? 200}
+        inputMode={state.inputMode}
         style={{ ...textFieldStyle, marginBottom: 16 }}
       />
       <div style={{ display: 'flex', gap: 8 }}>

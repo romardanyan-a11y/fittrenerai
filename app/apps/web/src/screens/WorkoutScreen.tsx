@@ -11,10 +11,12 @@ import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
 import { setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
 import { Header } from '../components/Header.js';
-import { Card, Button, Pill, Stepper, Ring, SectionTitle } from '../components/ui.js';
+import { Card, Button, Pill, Stepper, Ring, SectionTitle, Skeleton, EmptyState } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
+import { SwipeToDelete } from '../components/SwipeToDelete.js';
 
 const DEFAULT_BODY_KG = 80;
+const REST_PRESETS = [60, 90, 120, 180];
 
 function randId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
@@ -35,6 +37,7 @@ export function WorkoutScreen() {
   const show = useOverlay((s) => s.show);
   const toast = useApp((s) => s.toast);
   const prompt = useApp((s) => s.prompt);
+  const confirm = useApp((s) => s.confirm);
   const [completing, setCompleting] = useState(false);
 
   const workout = useWorkout((s) => s.workout);
@@ -43,11 +46,16 @@ export function WorkoutScreen() {
   const setWorkout = useWorkout((s) => s.setWorkout);
   const stepSetWeight = useWorkout((s) => s.stepSetWeight);
   const stepSetReps = useWorkout((s) => s.stepSetReps);
+  const setSetWeight = useWorkout((s) => s.setSetWeight);
+  const setSetReps = useWorkout((s) => s.setSetReps);
   const cycleSetRpe = useWorkout((s) => s.cycleSetRpe);
   const toggleSetDone = useWorkout((s) => s.toggleSetDone);
   const addSet = useWorkout((s) => s.addSet);
+  const removeSet = useWorkout((s) => s.removeSet);
   const addExercise = useWorkout((s) => s.addExercise);
+  const removeExercise = useWorkout((s) => s.removeExercise);
   const addRest = useWorkout((s) => s.addRest);
+  const setRestPreset = useWorkout((s) => s.setRestPreset);
   const skipRest = useWorkout((s) => s.skipRest);
   const toggleSupersetWithPrev = useWorkout((s) => s.toggleSupersetWithPrev);
 
@@ -84,7 +92,18 @@ export function WorkoutScreen() {
     };
   }, []);
 
-  if (!workout) return <div className="screen" />;
+  if (!workout) {
+    return (
+      <>
+        <Header back />
+        <div className="screen">
+          <Skeleton height={64} radius={16} style={{ marginBottom: 12 }} />
+          <Skeleton height={140} radius={16} style={{ marginBottom: 12 }} />
+          <Skeleton height={140} radius={16} />
+        </div>
+      </>
+    );
+  }
 
   const bodyKg = client?.currentWeightKg ?? DEFAULT_BODY_KG;
   const allSets = workout.exercises.flatMap((e) => e.sets);
@@ -176,9 +195,22 @@ export function WorkoutScreen() {
                   onThumb={() => show('tech', { exercise: ex, clientId: id })}
                   onStepWeight={(setId, dir) => stepSetWeight(ex.id, setId, dir)}
                   onStepReps={(setId, dir) => stepSetReps(ex.id, setId, dir)}
+                  onEditWeight={async (setId, current) => {
+                    const v = await prompt({ title: 'Вес, кг', defaultValue: String(current), inputMode: 'decimal', confirmLabel: 'Готово' });
+                    if (v != null) setSetWeight(ex.id, setId, Number(v.replace(',', '.')));
+                  }}
+                  onEditReps={async (setId, current) => {
+                    const v = await prompt({ title: 'Повторы', defaultValue: String(current), inputMode: 'numeric', confirmLabel: 'Готово' });
+                    if (v != null) setSetReps(ex.id, setId, Number(v.replace(',', '.')));
+                  }}
                   onCycleRpe={(setId) => cycleSetRpe(ex.id, setId)}
                   onToggleDone={(setId) => toggleSetDone(ex.id, setId)}
                   onAddSet={() => addSet(ex.id)}
+                  onRemoveSet={(setId) => removeSet(ex.id, setId)}
+                  onRemoveExercise={async () => {
+                    const ok = await confirm({ title: `Убрать «${ex.name}»?`, message: 'Упражнение и все его подходы будут удалены из тренировки.' });
+                    if (ok) removeExercise(ex.id);
+                  }}
                   onAttach={() => {
                     const lastSet = ex.sets[ex.sets.length - 1];
                     show('attach', { setId: lastSet?.id, exId: ex.id });
@@ -189,9 +221,7 @@ export function WorkoutScreen() {
             );
           })}
           {workout.exercises.length === 0 && (
-            <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '8px 2px' }}>
-              Пока нет упражнений. Добавьте из базы или разложите текстом ниже.
-            </div>
+            <EmptyState icon="🏋" title="Пока нет упражнений" description="Добавьте из базы или разложите текстом ниже." />
           )}
         </div>
 
@@ -222,33 +252,55 @@ export function WorkoutScreen() {
             maxWidth: 420,
             padding: '0 14px',
             zIndex: 40,
+            animation: 'panel-in .2s cubic-bezier(.2,.8,.2,1)',
           }}
         >
           <Card
             style={{
               display: 'flex',
-              alignItems: 'center',
-              gap: 14,
+              flexDirection: 'column',
+              gap: 10,
               padding: 12,
               background: 'var(--raised)',
-              border: '1px solid var(--volt)',
+              border: `1px solid ${rest.left <= 5 ? 'var(--fatigued)' : 'var(--volt)'}`,
             }}
           >
-            <Ring value={rest.left} max={rest.total} size={56} stroke={6}>
-              <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
-                {formatClock(rest.left)}
-              </span>
-            </Ring>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 13 }}>Отдых</div>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>до следующего подхода</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <Ring value={rest.left} max={rest.total} size={56} stroke={6} color={rest.left <= 5 ? 'var(--fatigued)' : 'var(--volt)'}>
+                <span
+                  className="mono"
+                  style={{ fontSize: 13, fontWeight: 700, animation: rest.left > 0 && rest.left <= 5 ? 'ring-pulse 1s ease infinite' : undefined }}
+                >
+                  {formatClock(rest.left)}
+                </span>
+              </Ring>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>Отдых</div>
+                <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>до следующего подхода</div>
+              </div>
+              <Button variant="surface" onClick={() => addRest(15)} style={{ minHeight: 38, padding: '0 12px' }}>
+                +15с
+              </Button>
+              <Button variant="ghost" onClick={skipRest} style={{ minHeight: 38, padding: '0 12px' }}>
+                Пропустить
+              </Button>
             </div>
-            <Button variant="surface" onClick={() => addRest(15)} style={{ minHeight: 38, padding: '0 12px' }}>
-              +15с
-            </Button>
-            <Button variant="ghost" onClick={skipRest} style={{ minHeight: 38, padding: '0 12px' }}>
-              Пропустить
-            </Button>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {REST_PRESETS.map((sec) => (
+                <button
+                  key={sec}
+                  onClick={() => setRestPreset(sec)}
+                  style={{
+                    flex: 1, minHeight: 32, borderRadius: 8, fontSize: 12, fontWeight: 700,
+                    border: rest.total === sec ? '1px solid var(--volt)' : '1px solid var(--line)',
+                    background: rest.total === sec ? 'var(--volt-soft)' : 'var(--surface)',
+                    color: rest.total === sec ? 'var(--volt)' : 'var(--text-mute)',
+                  }}
+                >
+                  {sec}с
+                </button>
+              ))}
+            </div>
           </Card>
         </div>
       )}
@@ -375,9 +427,13 @@ function ExerciseCard({
   onThumb,
   onStepWeight,
   onStepReps,
+  onEditWeight,
+  onEditReps,
   onCycleRpe,
   onToggleDone,
   onAddSet,
+  onRemoveSet,
+  onRemoveExercise,
   onAttach,
   onTech,
 }: {
@@ -391,9 +447,13 @@ function ExerciseCard({
   onThumb: () => void;
   onStepWeight: (setId: string, dir: 1 | -1) => void;
   onStepReps: (setId: string, dir: 1 | -1) => void;
+  onEditWeight: (setId: string, current: number) => void;
+  onEditReps: (setId: string, current: number) => void;
   onCycleRpe: (setId: string) => void;
   onToggleDone: (setId: string) => void;
   onAddSet: () => void;
+  onRemoveSet: (setId: string) => void;
+  onRemoveExercise: () => void;
   onAttach: () => void;
   onTech: () => void;
 }) {
@@ -435,63 +495,87 @@ function ExerciseCard({
             </div>
           )}
         </div>
+        <button
+          onClick={onRemoveExercise}
+          title="Убрать упражнение"
+          style={{ width: 32, height: 32, borderRadius: 9, color: 'var(--text-mute)', fontSize: 15, flexShrink: 0, background: 'none', border: 'none' }}
+        >
+          ✕
+        </button>
       </div>
 
-      {/* set rows */}
+      {/* set rows — свайп влево удаляет подход */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {ex.sets.map((s, i) => {
           const setId = s.id ?? '';
           return (
-            <div
-              key={setId || i}
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'auto 1fr 1fr auto auto',
-                alignItems: 'center',
-                gap: 8,
-                padding: '6px 8px',
-                borderRadius: 10,
-                background: 'var(--surface-2)',
-                border: '1px solid var(--line)',
-              }}
-            >
-              <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', width: 16 }}>
-                {s.setIndex || i + 1}
-              </span>
-              <Stepper value={s.weight} onStep={(dir) => onStepWeight(setId, dir)} format={(v) => `${v} кг`} width={48} />
-              <Stepper value={s.reps} onStep={(dir) => onStepReps(setId, dir)} width={28} />
-              <button
-                onClick={() => onCycleRpe(setId)}
+            <SwipeToDelete key={setId || i} onDelete={() => onRemoveSet(setId)}>
+              <div
                 style={{
-                  minWidth: 34,
-                  height: 30,
-                  borderRadius: 9,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '6px 8px',
+                  borderRadius: 10,
+                  background: 'var(--surface-2)',
                   border: '1px solid var(--line)',
-                  background: 'var(--surface)',
-                  color: rpeColor(s.rpe),
-                  fontWeight: 700,
-                  fontSize: 13,
-                }}
-                className="mono"
-              >
-                {s.rpe ?? '—'}
-              </button>
-              <button
-                onClick={() => onToggleDone(setId)}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 9,
-                  border: s.done ? 'none' : '1px solid var(--line)',
-                  background: s.done ? 'var(--volt)' : 'var(--surface)',
-                  color: s.done ? 'var(--volt-ink)' : 'var(--text-mute)',
-                  fontSize: 16,
-                  fontWeight: 800,
+                  overflowX: 'auto', // safety net на очень узких экранах — ничего не обрезается
                 }}
               >
-                ✓
-              </button>
-            </div>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', width: 14, flexShrink: 0 }}>
+                  {s.setIndex || i + 1}
+                </span>
+                <Stepper
+                  compact
+                  value={s.weight}
+                  onStep={(dir) => onStepWeight(setId, dir)}
+                  onTap={() => onEditWeight(setId, s.weight)}
+                  format={(v) => `${v}кг`}
+                  width={38}
+                />
+                <Stepper
+                  compact
+                  value={s.reps}
+                  onStep={(dir) => onStepReps(setId, dir)}
+                  onTap={() => onEditReps(setId, s.reps)}
+                  width={22}
+                />
+                <button
+                  onClick={() => onCycleRpe(setId)}
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 10,
+                    border: '1px solid var(--line)',
+                    background: 'var(--surface)',
+                    color: rpeColor(s.rpe),
+                    fontWeight: 700,
+                    fontSize: 14,
+                    flexShrink: 0,
+                  }}
+                  className="mono"
+                >
+                  {s.rpe ?? '—'}
+                </button>
+                <button
+                  onClick={() => onToggleDone(setId)}
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 10,
+                    border: s.done ? 'none' : '1px solid var(--line)',
+                    background: s.done ? 'var(--volt)' : 'var(--surface)',
+                    color: s.done ? 'var(--volt-ink)' : 'var(--text-mute)',
+                    fontSize: 18,
+                    fontWeight: 800,
+                    flexShrink: 0,
+                    animation: s.done ? 'check-pop .25s ease' : undefined,
+                  }}
+                >
+                  ✓
+                </button>
+              </div>
+            </SwipeToDelete>
           );
         })}
       </div>
