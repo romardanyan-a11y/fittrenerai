@@ -11,8 +11,8 @@ import { Panel, Card, Button, Segmented, SectionTitle } from '../../components/u
 
 const STEPS = [
   'Отправьте клиенту ссылку-приглашение.',
-  'Он откроет её — приложение запустится и привяжет его к вам автоматически.',
-  'Клиент появится в вашем списке — можно вести тренировки.',
+  'Он откроет её, нажмёт у бота «Запустить» — и сразу привяжется к вам.',
+  'Клиент нажмёт «Открыть» и попадёт в своё приложение. Он уже в вашем списке.',
 ];
 
 export function InvitePanel() {
@@ -40,7 +40,9 @@ export function InvitePanel() {
 function InviteTab() {
   const toast = useApp((s) => s.toast);
   const { data: invite } = useQuery({ queryKey: ['invite'], queryFn: () => api.getInvite() });
-  const link = invite?.miniAppLink ?? invite?.deeplink ?? '…';
+  // deeplink (?start=) вместо ?startapp=: открывает чат с ботом → «Запустить» → привязка
+  // на сервере. Надёжнее Main Mini App, который у части клиентов даёт «Произошла ошибка».
+  const link = invite?.deeplink ?? invite?.miniAppLink ?? '…';
 
   return (
     <>

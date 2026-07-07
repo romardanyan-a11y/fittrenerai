@@ -10,6 +10,9 @@ import { ok, fail, ctx } from './http.js';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
 const BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME ?? 'FitTrenerAIbot';
+// URL мини-аппа (тот же домен, что у кнопки меню) — для web_app-кнопки «Открыть».
+// web_app-кнопка запускает приложение напрямую и НЕ зависит от Main Mini App (?startapp=).
+const APP_URL = process.env.APP_URL ?? 'https://fittrenerai1.romardanyan.workers.dev';
 // A well-known fallback secret in production would let anyone forge invites — refuse to boot.
 if (process.env.NODE_ENV === 'production' && !process.env.INVITE_SECRET) {
   throw new Error('INVITE_SECRET must be set in production');
@@ -137,8 +140,9 @@ export function registerTelegram(app: FastifyInstance) {
             chat_id: msg.chat?.id,
             text: `Вас пригласил тренер (${tenant?.name ?? 'FitTrenerAI'}) — вы добавлены! Откройте приложение 💪`,
             reply_markup: {
-              // url-кнопка с startapp: инвайт доедет до initData.start_param (второй рубеж привязки)
-              inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', url: `https://t.me/${BOT_USERNAME}?startapp=${param}` }]],
+              // web_app-кнопка открывает приложение напрямую (клиент уже привязан выше),
+              // не завися от Main Mini App / ?startapp= — тот путь у части клиентов даёт ошибку.
+              inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', web_app: { url: APP_URL } }]],
             },
           });
           return ok({ handled: 'invite' });
