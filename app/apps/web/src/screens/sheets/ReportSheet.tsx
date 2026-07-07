@@ -1,7 +1,25 @@
+import { useEffect, useState } from 'react';
 import type { WorkoutReport } from '@fit/shared';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram, haptics } from '../../platform/telegram.js';
 import { Panel, Card, Pill, Button } from '../../components/ui.js';
+
+/** Считает от 0 до target за ~600мс — момент гордости в отчёте заслуживает small анимации, не мгновенного скачка. */
+function useCountUp(target: number, durationMs = 600): number {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    let raf: number;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / durationMs);
+      setValue(Math.round(target * (1 - (1 - t) * (1 - t)))); // ease-out
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, durationMs]);
+  return value;
+}
 
 /** Разовый салют при личных рекордах — чистый CSS, без зависимостей. */
 function Confetti() {
@@ -42,9 +60,9 @@ export function ReportSheet() {
       {/* KPI row */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         <Kpi value={`${report.doneSets}/${report.totalSets}`} label="подходы" />
-        <Kpi value={`${report.tonnageKg}`} label="кг тоннаж" />
-        {report.durationMinutes != null && <Kpi value={`${report.durationMinutes}`} label="минут" />}
-        {report.calories != null && <Kpi value={`~${report.calories}`} label="ккал" />}
+        <CountUpKpi target={report.tonnageKg} label="кг тоннаж" />
+        {report.durationMinutes != null && <CountUpKpi target={report.durationMinutes} label="минут" />}
+        {report.calories != null && <CountUpKpi target={report.calories} label="ккал" prefix="~" />}
       </div>
 
       {/* PRs */}
@@ -104,4 +122,9 @@ function Kpi({ value, label }: { value: string; label: string }) {
       <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 3 }}>{label}</div>
     </Card>
   );
+}
+
+function CountUpKpi({ target, label, prefix = '' }: { target: number; label: string; prefix?: string }) {
+  const value = useCountUp(target);
+  return <Kpi value={`${prefix}${value}`} label={label} />;
 }
