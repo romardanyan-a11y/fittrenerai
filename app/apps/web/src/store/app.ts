@@ -1,11 +1,24 @@
 import { create } from 'zustand';
 import type { Session, Role } from '@fit/shared';
+import { syncTelegramChrome } from '../platform/telegram.js';
 
 type Theme = 'dark' | 'light';
 
 interface Toast {
   id: string;
   text: string;
+  leaving?: boolean;
+}
+
+export interface ConfirmOptions {
+  title: string;
+  message?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+}
+interface ConfirmState extends ConfirmOptions {
+  resolve: (ok: boolean) => void;
 }
 
 interface AppState {
@@ -22,12 +35,18 @@ interface AppState {
   toasts: Toast[];
   toast: (text: string) => void;
   dismissToast: (id: string) => void;
+
+  /** глобальный confirm-диалог: замена window.confirm, стилизован под тему приложения */
+  confirmState: ConfirmState | null;
+  confirm: (opts: ConfirmOptions) => Promise<boolean>;
+  resolveConfirm: (ok: boolean) => void;
 }
 
 function applyThemeAttr(t: Theme) {
   document.documentElement.setAttribute('data-theme', t);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', t === 'dark' ? '#0c0d10' : '#ece9e1');
+  syncTelegramChrome(t);
 }
 
 const storedTheme = (localStorage.getItem('fit-theme') as Theme) || 'dark';
@@ -51,7 +70,21 @@ export const useApp = create<AppState>((set, get) => ({
   toast: (text) => {
     const id = Math.random().toString(36).slice(2, 8);
     set((st) => ({ toasts: [...st.toasts, { id, text }] }));
-    setTimeout(() => get().dismissToast(id), 2400);
+    // сначала помечаем «уходит» (запускает fade-out), удаляем из списка после анимации
+    setTimeout(() => {
+      set((st) => ({ toasts: st.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) }));
+      setTimeout(() => get().dismissToast(id), 200);
+    }, 2400);
   },
   dismissToast: (id) => set((st) => ({ toasts: st.toasts.filter((t) => t.id !== id) })),
+
+  confirmState: null,
+  confirm: (opts) =>
+    new Promise<boolean>((resolve) => {
+      set({ confirmState: { ...opts, resolve } });
+    }),
+  resolveConfirm: (ok) => {
+    get().confirmState?.resolve(ok);
+    set({ confirmState: null });
+  },
 }));

@@ -4,6 +4,7 @@ import { useApp } from './store/app.js';
 import { api } from './api/index.js';
 import { isTelegram } from './platform/telegram.js';
 import { Toasts } from './components/Toasts.js';
+import { ConfirmDialog } from './components/ConfirmDialog.js';
 import { OverlayHost } from './screens/OverlayHost.js';
 import { ClientsScreen } from './screens/ClientsScreen.js';
 import { ClientProfileScreen } from './screens/ClientProfileScreen.js';
@@ -80,6 +81,7 @@ export function App() {
       <AppRoutes />
       <OverlayHost />
       <Toasts />
+      <ConfirmDialog />
     </div>
   );
 }

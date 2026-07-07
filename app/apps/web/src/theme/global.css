@@ -59,13 +59,27 @@ select {
 
 .screen {
   flex: 1;
-  padding: 14px 14px 96px;
+  padding: 14px 14px calc(96px + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
 }
 
-/* Scrollbar (desktop) */
-.screen::-webkit-scrollbar {
+/* Scrollbar hidden everywhere scrollable content lives (Sheet/Panel bodies included) */
+.screen::-webkit-scrollbar,
+*::-webkit-scrollbar {
   width: 0;
+  height: 0;
+}
+* {
+  scrollbar-width: none;
+}
+
+/* keyboard-only focus ring — mouse/touch taps stay clean (no outline on click) */
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--volt);
+  outline-offset: 2px;
 }
 
 /* fade/slide helpers */
@@ -77,12 +91,32 @@ select {
     transform: translateY(0);
   }
 }
+@keyframes panel-in {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
 @keyframes fade-in {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
   }
 }
 @keyframes pop-in {
@@ -95,11 +129,66 @@ select {
     transform: scale(1);
   }
 }
+@keyframes shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+@keyframes check-pop {
+  0% {
+    transform: scale(0.7);
+  }
+  55% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes row-flash {
+  0% {
+    background: var(--volt-soft);
+  }
+  100% {
+    background: transparent;
+  }
+}
+@keyframes ring-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+@keyframes count-pop {
+  0% {
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Respect the user's OS-level motion preference: kill decorative motion,
+   keep instant state changes (accessibility, not a nice-to-have). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
 
 .toast-wrap {
   position: fixed;
   left: 50%;
-  bottom: 90px;
+  bottom: calc(90px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 1000;
   display: flex;

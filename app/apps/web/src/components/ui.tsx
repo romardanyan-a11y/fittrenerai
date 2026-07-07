@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { haptics, backButton, isTelegram } from '../platform/telegram.js';
 
 /* ------------------------------- Card ------------------------------- */
 export function Card({
@@ -135,9 +136,10 @@ export function Chip({
 }) {
   return (
     <button
-      onClick={onClick}
+      onClick={() => { haptics.selection(); onClick?.(); }}
       style={{
         padding: '7px 12px',
+        minHeight: 44,
         borderRadius: 9,
         fontSize: 13,
         fontWeight: 600,
@@ -146,7 +148,11 @@ export function Chip({
         borderColor: active ? 'transparent' : 'var(--line)',
         background: active ? 'var(--volt)' : 'var(--surface)',
         color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
+        transition: 'transform .08s ease',
       }}
+      onPointerDown={(e) => (e.currentTarget.style.transform = 'scale(0.96)')}
+      onPointerUp={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+      onPointerLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
     >
       {label}
     </button>
@@ -179,9 +185,10 @@ export function Segmented<T extends string>({
         return (
           <button
             key={o.value}
-            onClick={() => onChange(o.value)}
+            onClick={() => { if (!active) haptics.selection(); onChange(o.value); }}
             style={{
               flex: 1,
+              minHeight: 38,
               padding: '8px 6px',
               borderRadius: 8,
               fontSize: 13,
@@ -189,6 +196,7 @@ export function Segmented<T extends string>({
               background: active ? 'var(--raised)' : 'transparent',
               color: active ? 'var(--text)' : 'var(--text-mute)',
               boxShadow: active ? 'var(--card-shadow)' : 'none',
+              transition: 'background .15s ease, color .15s ease',
             }}
           >
             {o.label}
@@ -224,19 +232,23 @@ export function Stepper({
 function StepBtn({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return (
     <button
-      onClick={onClick}
+      onClick={() => { haptics.selection(); onClick(); }}
       style={{
-        width: 30,
-        height: 30,
-        borderRadius: 9,
+        width: 44,
+        height: 44,
+        borderRadius: 12,
         background: 'var(--surface-2)',
         border: '1px solid var(--line)',
         color: 'var(--text)',
-        fontSize: 18,
+        fontSize: 20,
         lineHeight: 1,
         display: 'grid',
         placeItems: 'center',
+        transition: 'transform .08s ease',
       }}
+      onPointerDown={(e) => (e.currentTarget.style.transform = 'scale(0.92)')}
+      onPointerUp={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+      onPointerLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
     >
       {children}
     </button>
@@ -345,6 +357,10 @@ export function Sheet({
   title?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const [dragY, setDragY] = React.useState(0);
+  const dragging = React.useRef(false);
+  const startY = React.useRef(0);
+
   useEffect(() => {
     if (open) {
       const prev = document.body.style.overflow;
@@ -353,7 +369,25 @@ export function Sheet({
         document.body.style.overflow = prev;
       };
     }
+    setDragY(0);
   }, [open]);
+
+  function onDragStart(e: React.PointerEvent) {
+    dragging.current = true;
+    startY.current = e.clientY;
+  }
+  function onDragMove(e: React.PointerEvent) {
+    if (!dragging.current) return;
+    const delta = e.clientY - startY.current;
+    if (delta > 0) setDragY(delta);
+  }
+  function onDragEnd() {
+    if (!dragging.current) return;
+    dragging.current = false;
+    if (dragY > 90) onClose();
+    setDragY(0);
+  }
+
   if (!open) return null;
   return (
     <div
@@ -380,11 +414,22 @@ export function Sheet({
           borderRadius: '26px 26px 0 0',
           border: '1px solid var(--line)',
           boxShadow: 'var(--shadow)',
-          padding: '10px 16px 28px',
+          padding: '10px 16px calc(28px + env(safe-area-inset-bottom, 0px))',
           animation: 'sheet-in .26s cubic-bezier(.2,.8,.2,1)',
+          transform: dragY ? `translateY(${dragY}px)` : undefined,
+          transition: dragging.current ? 'none' : 'transform .2s ease',
         }}
       >
-        <div style={{ width: 38, height: 4, borderRadius: 2, background: 'var(--line)', margin: '4px auto 12px' }} />
+        {/* грабер — свайп вниз закрывает шит (естественный для Telegram/iOS жест) */}
+        <div
+          onPointerDown={onDragStart}
+          onPointerMove={onDragMove}
+          onPointerUp={onDragEnd}
+          onPointerCancel={onDragEnd}
+          style={{ padding: '4px 0 12px', margin: '-4px 0 0', touchAction: 'none', cursor: 'grab' }}
+        >
+          <div style={{ width: 38, height: 4, borderRadius: 2, background: 'var(--line)', margin: '0 auto' }} />
+        </div>
         {title && (
           <h3 className="display" style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 700 }}>
             {title}
@@ -414,6 +459,13 @@ export function Panel({
   children: React.ReactNode;
   closeGlyph?: string;
 }) {
+  // В Telegram — нативная кнопка «назад» закрывает панель вместо своей стрелки.
+  useEffect(() => {
+    if (!open) return;
+    backButton.show(onClose);
+    return () => backButton.hide();
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
     <div
@@ -426,7 +478,7 @@ export function Panel({
         flexDirection: 'column',
         maxWidth: 420,
         margin: '0 auto',
-        animation: 'fade-in .2s ease',
+        animation: 'panel-in .22s cubic-bezier(.2,.8,.2,1)',
       }}
     >
       <header
@@ -434,7 +486,7 @@ export function Panel({
           display: 'flex',
           alignItems: 'center',
           gap: 10,
-          padding: '14px 14px 10px',
+          padding: 'calc(14px + env(safe-area-inset-top, 0px)) 14px 10px',
           borderBottom: '1px solid var(--line)',
         }}
       >
@@ -478,4 +530,76 @@ export function ProgressBar({ value, max, color = 'var(--volt)' }: { value: numb
       <div style={{ width: `${pct}%`, height: '100%', background: color, transition: 'width .4s ease' }} />
     </div>
   );
+}
+
+/* ------------------------------- Skeleton ------------------------------- */
+/** Плейсхолдер загрузки с бегущим бликом — вместо пустых экранов/ложных «нет данных». */
+export function Skeleton({ width = '100%', height = 14, radius = 6, style }: { width?: number | string; height?: number; radius?: number; style?: React.CSSProperties }) {
+  return (
+    <div
+      style={{
+        width, height, borderRadius: radius,
+        background: 'linear-gradient(90deg, var(--surface-2) 25%, var(--raised) 37%, var(--surface-2) 63%)',
+        backgroundSize: '400% 100%',
+        animation: 'shimmer 1.4s ease infinite',
+        ...style,
+      }}
+    />
+  );
+}
+
+/** Скелетон карточки-строки (аватар + две строки текста) — самый частый паттерн списков. */
+export function SkeletonRow() {
+  return (
+    <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <Skeleton width={44} height={44} radius={13} />
+      <div style={{ flex: 1 }}>
+        <Skeleton width="55%" height={13} style={{ marginBottom: 7 }} />
+        <Skeleton width="35%" height={10} />
+      </div>
+    </Card>
+  );
+}
+
+/* ------------------------------- EmptyState ------------------------------- */
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon: string;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <Card style={{ textAlign: 'center', padding: 28, color: 'var(--text-mute)' }}>
+      <div style={{ fontSize: 32, marginBottom: 10 }}>{icon}</div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginBottom: description ? 4 : 0 }}>{title}</div>
+      {description && <div style={{ fontSize: 13, lineHeight: 1.5 }}>{description}</div>}
+      {action && <div style={{ marginTop: 14 }}>{action}</div>}
+    </Card>
+  );
+}
+
+/* ------------------------------- TextField ------------------------------- */
+/** Единый стиль текстового поля — вместо разномастных inputStyle-копий по панелям. */
+export const textFieldStyle: React.CSSProperties = {
+  width: '100%',
+  padding: '11px 14px',
+  borderRadius: 12,
+  border: '1px solid var(--line)',
+  background: 'var(--surface)',
+  color: 'var(--text)',
+  fontSize: 14,
+  fontFamily: 'inherit',
+};
+export function TextField(props: React.InputHTMLAttributes<HTMLInputElement>) {
+  const { style, ...rest } = props;
+  return <input {...rest} style={{ ...textFieldStyle, ...style }} />;
+}
+export function TextArea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const { style, ...rest } = props;
+  return <textarea {...rest} style={{ ...textFieldStyle, resize: 'vertical', minHeight: 74, ...style }} />;
 }

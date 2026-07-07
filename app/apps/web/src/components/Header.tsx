@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { useApp } from '../store/app.js';
 import { useNavigate } from 'react-router-dom';
+import { backButton, haptics } from '../platform/telegram.js';
 
 /** App header: brand logo (volt), optional back, theme toggle, owner→client preview toggle. */
 export function Header({ back, title }: { back?: boolean; title?: string }) {
@@ -11,24 +13,35 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
   const setViewRole = useApp((s) => s.setViewRole);
   const canPreview = session?.role === 'owner' || session?.role === 'coach';
 
+  // Нативная кнопка «назад» Telegram — регистрируем как доп. способ, не скрывая свою
+  // стрелку: если поверх открыта панель, она перехватит нативную кнопку под себя, а
+  // своя стрелка экрана остаётся рабочей без гонки состояний между Header и Panel.
+  useEffect(() => {
+    if (!back) return;
+    backButton.show(() => nav(-1));
+    return () => backButton.hide();
+  }, [back, nav]);
+  const showOwnBack = back;
+
   return (
     <header
       style={{
         display: 'flex',
         alignItems: 'center',
         gap: 10,
-        padding: '12px 14px 6px',
+        padding: 'calc(12px + env(safe-area-inset-top, 0px)) 14px 6px',
         position: 'sticky',
         top: 0,
         zIndex: 50,
         background: 'var(--bg)',
       }}
     >
-      {back ? (
-        <button onClick={() => nav(-1)} style={{ fontSize: 26, width: 30, height: 30, lineHeight: 1 }}>
+      {showOwnBack && (
+        <button onClick={() => nav(-1)} style={{ fontSize: 26, width: 44, height: 44, lineHeight: 1 }}>
           ‹
         </button>
-      ) : (
+      )}
+      {!back && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
           <span
             style={{
@@ -79,7 +92,7 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
         </button>
       )}
       <button
-        onClick={toggleTheme}
+        onClick={() => { haptics.selection(); toggleTheme(); }}
         style={{
           width: 36,
           height: 36,

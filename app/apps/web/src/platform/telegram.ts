@@ -16,10 +16,43 @@ export function initPlatform(): void {
   try {
     WebApp.ready();
     WebApp.expand();
-    // We control our own theme (brand accent) but keep header in sync.
-    WebApp.setHeaderColor?.('#0c0d10');
   } catch {
     /* not in Telegram — no-op */
+  }
+}
+
+const BG_HEX: Record<'dark' | 'light', `#${string}`> = { dark: '#0c0d10', light: '#ece9e1' };
+
+/** Синхронизирует хром Telegram (шапка/фон) с активной темой приложения — иначе
+ * в светлой теме шапка Telegram остаётся тёмной (был захардкожен #0c0d10). */
+export function syncTelegramChrome(theme: 'dark' | 'light'): void {
+  const hex = BG_HEX[theme];
+  try {
+    WebApp.setHeaderColor?.(hex);
+    WebApp.setBackgroundColor?.(hex);
+  } catch {
+    /* not in Telegram — no-op */
+  }
+}
+
+/** Блокирует случайное сворачивание приложения свайпом вниз — включаем во время
+ * активной тренировки, где прогресс подходов хранится только локально. */
+export function setVerticalSwipesEnabled(enabled: boolean): void {
+  try {
+    if (enabled) WebApp.enableVerticalSwipes?.();
+    else WebApp.disableVerticalSwipes?.();
+  } catch {
+    /* older client / not in Telegram — no-op */
+  }
+}
+
+/** Просит подтверждение при закрытии мини-аппа — защита от потери данных активной тренировки. */
+export function setClosingConfirmation(enabled: boolean): void {
+  try {
+    if (enabled) WebApp.enableClosingConfirmation?.();
+    else WebApp.disableClosingConfirmation?.();
+  } catch {
+    /* no-op */
   }
 }
 
@@ -66,18 +99,61 @@ export const haptics = {
   },
 };
 
+// Отслеживаем текущий обработчик, чтобы show() не копил слушатели onClick при
+// повторных вызовах (Header/Panel вызывают show() на каждый маунт/смену пропсов).
+let currentBackHandler: (() => void) | null = null;
 export const backButton = {
   show(onClick: () => void) {
     try {
-      WebApp.BackButton.show();
+      if (currentBackHandler) WebApp.BackButton.offClick(currentBackHandler);
+      currentBackHandler = onClick;
       WebApp.BackButton.onClick(onClick);
+      WebApp.BackButton.show();
     } catch {
       /* no-op */
     }
   },
   hide() {
     try {
+      if (currentBackHandler) {
+        WebApp.BackButton.offClick(currentBackHandler);
+        currentBackHandler = null;
+      }
       WebApp.BackButton.hide();
+    } catch {
+      /* no-op */
+    }
+  },
+};
+
+// Тот же паттерн для MainButton — единственный текущий обработчик, без накопления.
+let currentMainHandler: (() => void) | null = null;
+export const mainButton = {
+  show(text: string, onClick: () => void, opts?: { loading?: boolean; disabled?: boolean }) {
+    try {
+      if (currentMainHandler) WebApp.MainButton.offClick(currentMainHandler);
+      currentMainHandler = onClick;
+      WebApp.MainButton.setParams({
+        text,
+        is_visible: true,
+        is_active: !opts?.disabled,
+        color: '#c8f135',
+        text_color: '#11140a',
+      });
+      WebApp.MainButton.onClick(onClick);
+      if (opts?.loading) WebApp.MainButton.showProgress(true);
+      else WebApp.MainButton.hideProgress();
+    } catch {
+      /* no-op */
+    }
+  },
+  hide() {
+    try {
+      if (currentMainHandler) {
+        WebApp.MainButton.offClick(currentMainHandler);
+        currentMainHandler = null;
+      }
+      WebApp.MainButton.hide();
     } catch {
       /* no-op */
     }

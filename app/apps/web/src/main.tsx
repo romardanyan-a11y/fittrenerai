@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, QueryCache } from '@tanstack/react-qu
 import { BrowserRouter } from 'react-router-dom';
 import './theme/global.css';
 import { App } from './App.js';
-import { initPlatform } from './platform/telegram.js';
+import { initPlatform, syncTelegramChrome } from './platform/telegram.js';
 import { useApp } from './store/app.js';
 import { errorText } from './lib/errors.js';
 
@@ -37,6 +37,9 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
 }
 
 initPlatform();
+// applyThemeAttr() в store/app.ts может выполниться раньше WebApp.ready() (порядок
+// импортов ES-модулей) — досинхронизируем хром Telegram явно после initPlatform().
+syncTelegramChrome(useApp.getState().theme);
 
 // A Telegram Mini App must always run the latest build. An app-shell service worker
 // pinned stale bundles after redeploys (users stuck on an old, misconfigured version),
