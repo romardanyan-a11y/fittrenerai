@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
@@ -6,7 +6,14 @@ import { readinessColor, readinessStatus } from '@fit/domain';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
-import { Avatar, Card } from '../components/ui.js';
+import { Avatar, Card, Chip } from '../components/ui.js';
+
+type SortBy = 'recent' | 'name' | 'readiness';
+const SORT_OPTIONS: { key: SortBy; label: string }[] = [
+  { key: 'recent', label: 'Недавние' },
+  { key: 'name', label: 'По имени' },
+  { key: 'readiness', label: 'По готовности' },
+];
 
 const STATUS_DOT: Record<string, string> = {
   ready: 'var(--ready)',
@@ -19,6 +26,7 @@ export function ClientsScreen() {
   const theme = useApp((s) => s.theme);
   const show = useOverlay((s) => s.show);
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<SortBy>('recent');
 
   const { data: clients = [], isLoading } = useQuery({
     queryKey: ['clients', search],
@@ -28,6 +36,14 @@ export function ClientsScreen() {
 
   const activeCount = clients.length;
   const todayWorkouts = clients.reduce((a, c) => a + (c.todayWorkouts ?? 0), 0);
+
+  // сервер уже отдаёт по умолчанию «недавние» (createdAt desc) — сортируем на клиенте
+  // только когда тренер явно выбрал другой порядок
+  const sortedClients = useMemo(() => {
+    if (sortBy === 'name') return [...clients].sort((a, b) => a.fullName.localeCompare(b.fullName, 'ru'));
+    if (sortBy === 'readiness') return [...clients].sort((a, b) => (b.avgReadiness ?? -1) - (a.avgReadiness ?? -1));
+    return clients;
+  }, [clients, sortBy]);
 
   return (
     <>
@@ -142,6 +158,14 @@ export function ClientsScreen() {
           </button>
         </div>
 
+        {clients.length > 1 && (
+          <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto', paddingBottom: 2 }}>
+            {SORT_OPTIONS.map((o) => (
+              <Chip key={o.key} label={o.label} active={sortBy === o.key} onClick={() => setSortBy(o.key)} />
+            ))}
+          </div>
+        )}
+
         {/* client cards */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {isLoading && clients.length === 0 && [1, 2, 3].map((i) => (
@@ -153,7 +177,7 @@ export function ClientsScreen() {
               </div>
             </Card>
           ))}
-          {clients.map((c) => {
+          {sortedClients.map((c) => {
             const st = readinessStatus(c.avgReadiness);
             return (
               <Card
