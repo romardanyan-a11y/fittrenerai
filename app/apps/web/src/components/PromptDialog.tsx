@@ -1,0 +1,60 @@
+import { useState } from 'react';
+import { useApp } from '../store/app.js';
+import { Button, textFieldStyle } from './ui.js';
+
+/** Глобальный prompt-диалог (замена window.prompt), стилизован под тему. Монтируется один раз в App. */
+export function PromptDialog() {
+  const state = useApp((s) => s.promptState);
+  const resolvePrompt = useApp((s) => s.resolvePrompt);
+
+  if (!state) return null;
+  return (
+    <div
+      onClick={() => resolvePrompt(null)}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(0,0,0,.55)',
+        display: 'grid', placeItems: 'center', padding: 24, animation: 'fade-in .15s ease',
+      }}
+    >
+      {/* key пересоздаёт локальный ввод при открытии нового prompt() — иначе текст
+          предыдущего вызова просочился бы в следующий диалог. */}
+      <PromptBody key={state.title + (state.defaultValue ?? '')} state={state} onResolve={resolvePrompt} />
+    </div>
+  );
+}
+
+function PromptBody({
+  state, onResolve,
+}: {
+  state: { title: string; message?: string; placeholder?: string; defaultValue?: string; confirmLabel?: string; maxLength?: number };
+  onResolve: (v: string | null) => void;
+}) {
+  const [text, setText] = useState(state.defaultValue ?? '');
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      style={{
+        width: '100%', maxWidth: 320, background: 'var(--raised)', border: '1px solid var(--line)',
+        borderRadius: 18, padding: 20, boxShadow: 'var(--shadow)', animation: 'pop-in .18s ease',
+      }}
+    >
+      <div className="display" style={{ fontSize: 16, fontWeight: 700, marginBottom: state.message ? 6 : 12 }}>{state.title}</div>
+      {state.message && <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5, marginBottom: 10 }}>{state.message}</div>}
+      <input
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) onResolve(text.trim()); }}
+        placeholder={state.placeholder}
+        maxLength={state.maxLength ?? 200}
+        style={{ ...textFieldStyle, marginBottom: 16 }}
+      />
+      <div style={{ display: 'flex', gap: 8 }}>
+        <Button variant="surface" full onClick={() => onResolve(null)}>Отмена</Button>
+        <Button full disabled={!text.trim()} onClick={() => onResolve(text.trim())}>
+          {state.confirmLabel ?? 'Сохранить'}
+        </Button>
+      </div>
+    </div>
+  );
+}

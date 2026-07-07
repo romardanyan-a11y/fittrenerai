@@ -21,6 +21,18 @@ interface ConfirmState extends ConfirmOptions {
   resolve: (ok: boolean) => void;
 }
 
+export interface PromptOptions {
+  title: string;
+  message?: string;
+  placeholder?: string;
+  defaultValue?: string;
+  confirmLabel?: string;
+  maxLength?: number;
+}
+interface PromptState extends PromptOptions {
+  resolve: (value: string | null) => void;
+}
+
 interface AppState {
   theme: Theme;
   setTheme: (t: Theme) => void;
@@ -40,6 +52,11 @@ interface AppState {
   confirmState: ConfirmState | null;
   confirm: (opts: ConfirmOptions) => Promise<boolean>;
   resolveConfirm: (ok: boolean) => void;
+
+  /** глобальный prompt-диалог: замена window.prompt, стилизован под тему приложения */
+  promptState: PromptState | null;
+  prompt: (opts: PromptOptions) => Promise<string | null>;
+  resolvePrompt: (value: string | null) => void;
 }
 
 function applyThemeAttr(t: Theme) {
@@ -86,5 +103,15 @@ export const useApp = create<AppState>((set, get) => ({
   resolveConfirm: (ok) => {
     get().confirmState?.resolve(ok);
     set({ confirmState: null });
+  },
+
+  promptState: null,
+  prompt: (opts) =>
+    new Promise<string | null>((resolve) => {
+      set({ promptState: { ...opts, resolve } });
+    }),
+  resolvePrompt: (value) => {
+    get().promptState?.resolve(value);
+    set({ promptState: null });
   },
 }));

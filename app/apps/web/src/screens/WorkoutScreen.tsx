@@ -9,6 +9,7 @@ import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
+import { setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
 import { Header } from '../components/Header.js';
 import { Card, Button, Pill, Stepper, Ring, SectionTitle } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
@@ -33,6 +34,7 @@ export function WorkoutScreen() {
   const repeatWorkoutId = params.get('repeat') ?? undefined;
   const show = useOverlay((s) => s.show);
   const toast = useApp((s) => s.toast);
+  const prompt = useApp((s) => s.prompt);
   const [completing, setCompleting] = useState(false);
 
   const workout = useWorkout((s) => s.workout);
@@ -69,6 +71,17 @@ export function WorkoutScreen() {
       if (useWorkout.getState().workout) useWorkout.getState().tick();
     }, 1000);
     return () => clearInterval(handle);
+  }, []);
+
+  // Прогресс тренировки хранится только локально (стор) до «Завершить» — случайный
+  // свайп вниз или закрытие мини-аппа посреди тренировки унёс бы всё без следа.
+  useEffect(() => {
+    setClosingConfirmation(true);
+    setVerticalSwipesEnabled(false);
+    return () => {
+      setClosingConfirmation(false);
+      setVerticalSwipesEnabled(true);
+    };
   }, []);
 
   if (!workout) return <div className="screen" />;
@@ -275,7 +288,7 @@ export function WorkoutScreen() {
           onClick={async () => {
             const w = useWorkout.getState().workout;
             if (!w || w.exercises.length === 0) { toast('Добавьте упражнения, чтобы сохранить шаблон'); return; }
-            const title = window.prompt('Название шаблона:', w.title ?? 'Моя программа');
+            const title = await prompt({ title: 'Название шаблона', defaultValue: w.title ?? 'Моя программа', confirmLabel: 'Сохранить' });
             if (!title) return;
             try {
               await api.saveTemplate(title, w.exercises.map((ex) => ({
