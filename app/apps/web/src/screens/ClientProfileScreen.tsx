@@ -27,6 +27,8 @@ export function ClientProfileScreen() {
   const { data: recent = [] } = useQuery({ queryKey: ['recent', id], queryFn: () => api.getRecentWorkouts(id) });
   const { data: packages = [] } = useQuery({ queryKey: ['packages', id], queryFn: () => api.getPackages(id) });
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
+  // тот же ключ, что и внутри CheckInStrip — react-query дедуплицирует запрос
+  const { data: todayCheckin } = useQuery({ queryKey: ['checkin-today', id], queryFn: () => api.getTodayCheckIn(id) });
   const activePkg = packages.find((p) => p.status === 'active');
   const pkgLeft = activePkg ? activePkg.totalSessions - activePkg.usedSessions : null;
 
@@ -45,8 +47,12 @@ export function ClientProfileScreen() {
   const status = readinessStatus(avg);
   const fatigued = [...readiness].filter((r) => r.score != null).sort((a, b) => (a.score! - b.score!))[0];
 
+  const feelsBad = todayCheckin != null
+    && (todayCheckin.soreness <= 2 || todayCheckin.sleepQuality <= 2 || todayCheckin.energy <= 2);
   const aiHint = fatigued?.score != null && fatigued.score < 50
     ? `${muscleName(fatigued.muscle)} ещё утомлена (${fatigued.score}). Предлагаю акцент на восстановившиеся группы и лёгкий объём на утомлённые.`
+    : feelsBad
+    ? 'По нагрузке всё восстановлено, но по самочувствию сегодня клиенту не очень — стоит спросить и не форсировать объём.'
     : 'Большинство групп восстановлено — можно планировать полноценную тренировку.';
 
   return (

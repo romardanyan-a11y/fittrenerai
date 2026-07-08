@@ -22,12 +22,25 @@ function muscleName(slug: string): string {
   return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
 }
 
-/** Plain-language readiness explanation for the client. */
-function readinessBlurb(avg: number | null): string {
-  if (avg == null) return 'Пока нет данных о восстановлении — начнём собирать после первых тренировок.';
-  if (avg >= 75) return 'Ты отлично восстановилась — можно тренироваться в полную силу 💪';
-  if (avg >= 50) return 'Ты неплохо восстановилась — можно тренироваться, но без фанатизма.';
-  return 'Тело ещё устало — сегодня лучше лёгкая тренировка и побольше отдыха.';
+/**
+ * Plain-language readiness explanation for the client. Готовность считается только
+ * по нагрузке (объективно) — но если сегодняшнее самочувствие (сон/боль/энергия)
+ * ему прямо противоречит, это честно показывается рядом, а не подмешивается в цифру.
+ */
+function readinessBlurb(avg: number | null, checkin?: DailyCheckIn | null): string {
+  const base = avg == null
+    ? 'Пока нет данных о восстановлении — начнём собирать после первых тренировок.'
+    : avg >= 75
+    ? 'Ты отлично восстановилась — можно тренироваться в полную силу 💪'
+    : avg >= 50
+    ? 'Ты неплохо восстановилась — можно тренироваться, но без фанатизма.'
+    : 'Тело ещё устало — сегодня лучше лёгкая тренировка и побольше отдыха.';
+  if (!checkin || avg == null) return base;
+  const feelsBad = checkin.soreness <= 2 || checkin.sleepQuality <= 2 || checkin.energy <= 2;
+  const feelsGreat = checkin.soreness >= 4 && checkin.sleepQuality >= 4 && checkin.energy >= 4;
+  if (avg >= 50 && feelsBad) return `${base} Но по самочувствию сегодня не очень — доверяй себе, а не только цифре.`;
+  if (avg < 50 && feelsGreat) return `${base} Хотя чувствуешь себя бодро — можно попробовать размяться полегче.`;
+  return base;
 }
 
 export function ClientHomeScreen() {
@@ -60,6 +73,11 @@ export function ClientHomeScreen() {
   const { data: notes = [] } = useQuery({
     queryKey: ['notes', clientId],
     queryFn: () => api.getNotes(clientId),
+  });
+  // тот же ключ, что и внутри CheckInCard — react-query дедуплицирует запрос
+  const { data: todayCheckin } = useQuery({
+    queryKey: ['checkin-today', clientId],
+    queryFn: () => api.getTodayCheckIn(clientId),
   });
   const lastNote = notes[0] ?? null;
   // «сегодняшний» день программы — ротация по дню недели (Пн=0…) в пределах недели 1
@@ -103,7 +121,7 @@ export function ClientHomeScreen() {
             </Ring>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Общая готовность</div>
-              <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-dim)' }}>{readinessBlurb(avg)}</div>
+              <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-dim)' }}>{readinessBlurb(avg, todayCheckin)}</div>
             </div>
           </div>
         </Card>
