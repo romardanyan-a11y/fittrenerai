@@ -138,6 +138,31 @@ export function AnalyticsPanel() {
               <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Все клиенты тренируются регулярно 🔥</div>
             )}
           </div>
+
+          {/* недовосстановление — мышцы не успевают восстанавливаться между сессиями */}
+          {a.overtrainingRisk && a.overtrainingRisk.length > 0 && (
+            <>
+              <SectionTitle>🥵 Недовосстановление</SectionTitle>
+              <div style={{ fontSize: 11, color: 'var(--text-mute)', margin: '0 2px 8px', lineHeight: 1.5 }}>
+                Мышцы всё ещё утомлены спустя время после сессии — стоит добавить отдых или снизить объём.
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {a.overtrainingRisk.map((c) => (
+                  <Card
+                    key={c.clientId}
+                    onClick={() => { close(); nav(`/clients/${c.clientId}`); }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}
+                  >
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>{c.clientName}</div>
+                      <div style={{ fontSize: 12, color: 'var(--fatigued)' }}>готовность самой нагруженной мышцы {c.readiness}/100</div>
+                    </div>
+                    <span style={{ color: 'var(--text-mute)', fontWeight: 700 }}>›</span>
+                  </Card>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
     </Panel>

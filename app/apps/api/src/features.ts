@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
   e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText,
-  computeReadiness, daysUntilReadiness, recoveryMultiplier,
+  computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
 import {
@@ -76,6 +76,60 @@ function recoveryForecast(
   if (!fatigued.length) return '';
   const names = fatigued.slice(0, 2).map((x) => (nameBySlug.get(x.slug) ?? x.slug).toLowerCase());
   return `🔄 Нагруженные мышцы (${names.join(', ')}) восстановятся ${recoveryEtaRu(fatigued[0]!.eta)} — тогда и вернёмся сильнее!`;
+}
+
+/**
+ * Клиенты в реальном недовосстановлении: самая нагруженная мышца всё ещё не
+ * восстановилась спустя ВРЕМЯ (а не сразу после сессии). Восстанавливаем текущую
+ * готовность из снимков ReadinessScore — берём последний снимок по каждой (клиент,
+ * мышца) и проецируем decay вперёд на прошедшее время (projectReadiness), с учётом
+ * персонального темпа. Снимки моложе ~0.75 дня пропускаем — там судить рано (только
+ * что тренировали). Дёшево: 3 лёгких запроса вместо перерасчёта истории по клиентам.
+ */
+async function underRecoveredClients(tenantId: string): Promise<Array<{ clientId: string; clientName: string; readiness: number }>> {
+  const now = Date.now();
+  const [groups, snapshots, clients] = await Promise.all([
+    prisma.muscleGroup.findMany({ select: { id: true, slug: true } }),
+    prisma.readinessScore.findMany({
+      where: { tenantId, calculatedAt: { gte: new Date(now - 14 * 86400000) } },
+      select: { clientId: true, muscleGroupId: true, score: true, calculatedAt: true },
+      orderBy: { calculatedAt: 'desc' },
+    }),
+    prisma.client.findMany({
+      where: { tenantId, status: 'active' },
+      select: { id: true, fullName: true, birthDate: true, experienceLevel: true },
+    }),
+  ]);
+  const slugById = new Map(groups.map((g) => [g.id, g.slug]));
+  const clientById = new Map(clients.map((c) => [c.id, c]));
+  const multByClient = new Map<string, number>();
+  const seen = new Set<string>();
+  const minReadiness = new Map<string, number>(); // clientId -> самая низкая текущая готовность мышцы
+
+  for (const s of snapshots) {
+    const key = `${s.clientId}:${s.muscleGroupId}`;
+    if (seen.has(key)) continue; // отсортировано desc → первый = последний снимок этой мышцы
+    seen.add(key);
+    const daysElapsed = (now - s.calculatedAt.getTime()) / 86400000;
+    if (daysElapsed < 0.75) continue; // только что тренировали — пост-сессионная усталость, судить рано
+    const cl = clientById.get(s.clientId);
+    const slug = slugById.get(s.muscleGroupId);
+    if (!cl || !slug) continue;
+    let mult = multByClient.get(s.clientId);
+    if (mult == null) {
+      const age = cl.birthDate ? Math.floor((now - cl.birthDate.getTime()) / (365.25 * 86400000)) : null;
+      mult = recoveryMultiplier({ age, level: cl.experienceLevel });
+      multByClient.set(s.clientId, mult);
+    }
+    const current = projectReadiness(slug, Number(s.score), daysElapsed, mult);
+    const prev = minReadiness.get(s.clientId);
+    if (prev == null || current < prev) minReadiness.set(s.clientId, current);
+  }
+
+  return [...minReadiness.entries()]
+    .map(([clientId, readiness]) => ({ clientId, clientName: clientById.get(clientId)?.fullName ?? '', readiness }))
+    .filter((x) => x.clientName && x.readiness < 40)
+    .sort((a, b) => a.readiness - b.readiness);
 }
 
 function loadWorkout(id: string, tenantId: string) {
@@ -912,6 +966,12 @@ export function registerFeatures(app: FastifyInstance) {
       if (Math.abs(d) >= 15) insights.push({ emoji: d > 0 ? '💪' : '📉', text: `Суммарный тоннаж ${d > 0 ? 'вырос' : 'упал'} на ${Math.abs(d)}% к прошлой неделе` });
     }
 
+    // недовосстановление: мышца всё ещё утомлена спустя время после сессии (не пост-сессионная усталость)
+    const underRecovered = (await underRecoveredClients(c.tenantId))[0];
+    if (underRecovered) {
+      insights.push({ emoji: '🥵', text: `${underRecovered.clientName}: мышцы не успевают восстанавливаться (${underRecovered.readiness}/100) — стоит добавить отдых`, clientId: underRecovered.clientId });
+    }
+
     return ok({
       periodLabel: 'последние 7 дней',
       workouts: cur.length, workoutsPrev: prev.length,
@@ -951,6 +1011,9 @@ export function registerFeatures(app: FastifyInstance) {
       return days >= 14 ? [{ clientId: cl.id, clientName: cl.fullName, daysSinceVisit: days }] : [];
     }).sort((a, b) => b.daysSinceVisit - a.daysSinceVisit);
 
+    // недовосстановление: текущая (спроецированная) готовность самой нагруженной мышцы < 40
+    const overtrainingRisk = await underRecoveredClients(c.tenantId);
+
     return ok({
       periodLabel: now.toISOString().slice(0, 7),
       revenueRub: pkgsThisMonth.reduce((t, p) => t + p.priceRub, 0),
@@ -959,6 +1022,7 @@ export function registerFeatures(app: FastifyInstance) {
       sessionsPrevMonth: sessionsPrev,
       expiringPackages: expiring,
       atRiskClients: atRisk,
+      overtrainingRisk,
     });
   });
 

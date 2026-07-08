@@ -368,5 +368,9 @@ export const CoachAnalyticsSchema = z.object({
   atRiskClients: z.array(z.object({
     clientId: z.string(), clientName: z.string(), daysSinceVisit: z.number(),
   })),
+  /** недовосстановление: самая нагруженная мышца всё ещё утомлена спустя время (текущая готовность <40) */
+  overtrainingRisk: z.array(z.object({
+    clientId: z.string(), clientName: z.string(), readiness: z.number(),
+  })).optional(),
 });
 export type CoachAnalytics = z.infer<typeof CoachAnalyticsSchema>;
