@@ -50,6 +50,7 @@ export function ClientHomeScreen() {
 
   // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
+  const { data: coach } = useQuery({ queryKey: ['me-coach'], queryFn: () => api.getMyCoach() });
   const clientId = me?.id ?? FALLBACK_CLIENT_ID;
   const clientName = me?.fullName ?? FALLBACK_NAME;
   const firstName = clientName.split(' ')[0] ?? clientName;
@@ -103,7 +104,9 @@ export function ClientHomeScreen() {
             <h1 className="display" style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
               Привет, {firstName} 👋
             </h1>
-            <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>Моя программа на сегодня</div>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>
+              {coach?.name ? `Тренер: ${coach.name}` : 'Моя программа на сегодня'}
+            </div>
           </div>
           <Avatar name={clientName} size={46} dot={readinessColor(avg, theme)} />
         </div>

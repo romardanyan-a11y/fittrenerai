@@ -92,6 +92,16 @@ export function ReportSheet() {
         </Card>
       )}
 
+      {/* прогноз восстановления нагруженных мышц */}
+      {report.recovery && (
+        <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, padding: 12 }}>
+          <span style={{ fontSize: 24 }}>🔄</span>
+          <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+            {report.recovery.replace(/^🔄\s*/, '')}
+          </div>
+        </Card>
+      )}
+
       {/* telegram status */}
       <Card style={{ padding: 12 }}>
         <div style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'pre-line', lineHeight: 1.5 }}>{report.text}</div>

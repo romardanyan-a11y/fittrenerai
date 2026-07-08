@@ -277,6 +277,8 @@ export const WorkoutReportSchema = z.object({
   durationMinutes: z.number().nullable(),
   prs: z.array(z.object({ exercise: z.string(), e1rm: z.number(), prevE1rm: z.number().nullable() })),
   streakWeeks: z.number(),
+  /** прогноз восстановления нагруженных мышц («грудь восстановится к четвергу») */
+  recovery: z.string().nullable().optional(),
   sentToTelegram: z.boolean(),
   text: z.string(),
 });

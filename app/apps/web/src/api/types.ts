@@ -99,6 +99,7 @@ export interface Api {
 
   /* «мой профиль» для вошедшего клиента (role=client) */
   getMyClient(): Promise<Client | null>;
+  getMyCoach(): Promise<{ name: string | null } | null>;
 
   /* кастомное видео техники на упражнение */
   getExerciseVideo(exerciseId: string): Promise<{ fileId: string } | null>;

@@ -805,6 +805,15 @@ export function registerFeatures(app: FastifyInstance) {
   });
 
   /* --------------------------- «мой профиль» для role=client --------------------------- */
+  // кто мой тренер — чтобы клиент видел, что он чей-то клиент и чей именно
+  app.get('/me/coach', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId }, include: { user: true } });
+    const tenant = await prisma.tenant.findUnique({ where: { id: c.tenantId }, select: { name: true } });
+    const name = coach?.user?.displayName ?? tenant?.name ?? null;
+    return ok({ name });
+  });
+
   app.get('/me/client', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const client = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } });
@@ -1159,7 +1168,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       workoutId: w.id, clientName: client.fullName, title: w.title ?? 'Тренировка',
       doneSets: doneSets.length, totalSets, tonnageKg: Math.round(tonnage),
       calories, durationMinutes: durationMin, prs, streakWeeks: streak,
-      sentToTelegram: sent, text,
+      recovery: recovery || null, sentToTelegram: sent, text,
     };
   } catch (e) {
     console.error('[report] onWorkoutCompleted failed:', e instanceof Error ? e.message : e);

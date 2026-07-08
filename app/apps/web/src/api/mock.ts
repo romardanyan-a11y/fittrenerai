@@ -547,6 +547,7 @@ export const mockApi: Api = {
       durationMinutes: durationMin,
       prs,
       streakWeeks: 3, // demo streak
+      recovery: '🔄 Нагруженные мышцы (грудь, трицепс) восстановятся к четвергу — тогда и вернёмся сильнее!',
       sentToTelegram: false, // mock: нет реального бота
       text: '',
     };
@@ -910,6 +911,10 @@ export const mockApi: Api = {
   async getMyClient() {
     await delay(80);
     return clients.find((c) => c.id === 'cl_anna') ?? null;
+  },
+  async getMyCoach() {
+    await delay(60);
+    return { name: 'Илья Тренер' };
   },
 
   /* ---- monthly client program ---- */
