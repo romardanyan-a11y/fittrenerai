@@ -55,24 +55,27 @@ function recoveryForecast(
   level: string | null,
 ): string {
   const mult = recoveryMultiplier({ age, level });
+  // все мышцы (primary+secondary) — как и в основной модели готовности, чтобы прогноз
+  // не расходился с картой тела; слабо нагруженные всё равно отсеются фильтром eta ниже
   const fatigueSets = exercises.flatMap((we) =>
     we.sets.filter((s) => s.completed).map((s) => ({
       contributions: Object.fromEntries(
-        we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => [m.muscleGroup.slug, Number(m.contribution)]),
+        we.exercise.muscles.map((m) => [m.muscleGroup.slug, Number(m.contribution)]),
       ),
       rpe: s.rpe != null ? Number(s.rpe) : null, setType: s.setType, daysSince: 0,
     })),
   );
   const post = computeReadiness(fatigueSets, mult);
   const nameBySlug = new Map<string, string>(MUSCLE_GROUPS.map((m) => [m.slug, m.nameRu]));
+  // сортируем по времени восстановления (узкое место сверху) — названные мышцы и
+  // озвученный срок относятся к одним и тем же мышцам, а не расходятся
   const fatigued = Object.entries(post)
-    .map(([slug, score]) => ({ slug, score, eta: daysUntilReadiness(slug, score, 75, mult) ?? 0 }))
+    .map(([slug, score]) => ({ slug, eta: daysUntilReadiness(slug, score, 75, mult) ?? 0 }))
     .filter((x) => x.eta > 0.3)
-    .sort((a, b) => a.score - b.score);
+    .sort((a, b) => b.eta - a.eta);
   if (!fatigued.length) return '';
   const names = fatigued.slice(0, 2).map((x) => (nameBySlug.get(x.slug) ?? x.slug).toLowerCase());
-  const maxEta = Math.max(...fatigued.map((x) => x.eta));
-  return `🔄 Нагруженные мышцы (${names.join(', ')}) восстановятся ${recoveryEtaRu(maxEta)} — тогда и вернёмся сильнее!`;
+  return `🔄 Нагруженные мышцы (${names.join(', ')}) восстановятся ${recoveryEtaRu(fatigued[0]!.eta)} — тогда и вернёмся сильнее!`;
 }
 
 function loadWorkout(id: string, tenantId: string) {
@@ -854,7 +857,7 @@ export function registerFeatures(app: FastifyInstance) {
     const from = new Date(now - week);
     const prevFrom = new Date(now - 2 * week);
 
-    const [cur, prev, recentScores] = await Promise.all([
+    const [cur, prev] = await Promise.all([
       prisma.workout.findMany({
         where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: from } },
         include: { client: true, exercises: { include: { exercise: true, sets: true } } },
@@ -862,10 +865,6 @@ export function registerFeatures(app: FastifyInstance) {
       prisma.workout.findMany({
         where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: prevFrom, lt: from } },
         include: { exercises: { include: { sets: true } } },
-      }),
-      prisma.readinessScore.findMany({
-        where: { tenantId: c.tenantId, calculatedAt: { gte: new Date(now - 3 * 86400000) } },
-        select: { clientId: true, score: true },
       }),
     ]);
 
@@ -913,22 +912,6 @@ export function registerFeatures(app: FastifyInstance) {
       if (Math.abs(d) >= 15) insights.push({ emoji: d > 0 ? '💪' : '📉', text: `Суммарный тоннаж ${d > 0 ? 'вырос' : 'упал'} на ${Math.abs(d)}% к прошлой неделе` });
     }
 
-    // перетрен: клиент, который тренируется, но после сессий восстановление низкое
-    const nameByClient = new Map(cur.map((w) => [w.clientId, w.client.fullName]));
-    const scoreAgg = new Map<string, { sum: number; n: number }>();
-    for (const s of recentScores) {
-      const acc = scoreAgg.get(s.clientId) ?? { sum: 0, n: 0 };
-      acc.sum += Number(s.score); acc.n += 1;
-      scoreAgg.set(s.clientId, acc);
-    }
-    const overtrained = [...scoreAgg.entries()]
-      .map(([id, { sum, n }]) => ({ id, avg: Math.round(sum / n) }))
-      .filter((x) => x.avg < 45 && nameByClient.has(x.id))
-      .sort((a, b) => a.avg - b.avg)[0];
-    if (overtrained) {
-      insights.push({ emoji: '🥵', text: `${nameByClient.get(overtrained.id)}: восстановление после сессий низкое (${overtrained.avg}/100) — стоит снизить объём`, clientId: overtrained.id });
-    }
-
     return ok({
       periodLabel: 'последние 7 дней',
       workouts: cur.length, workoutsPrev: prev.length,
@@ -944,8 +927,7 @@ export function registerFeatures(app: FastifyInstance) {
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const prevStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
 
-    const recentScoresSince = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
-    const [pkgsThisMonth, activePkgs, sessionsThis, sessionsPrev, clients, recentScores] = await Promise.all([
+    const [pkgsThisMonth, activePkgs, sessionsThis, sessionsPrev, clients] = await Promise.all([
       prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, purchasedAt: { gte: monthStart } } }),
       prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, status: 'active' }, include: { client: true } }),
       prisma.workout.count({ where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: monthStart } } }),
@@ -953,11 +935,6 @@ export function registerFeatures(app: FastifyInstance) {
       prisma.client.findMany({
         where: { tenantId: c.tenantId, status: 'active' },
         include: { workouts: { where: { status: 'completed' }, orderBy: { completedAt: 'desc' }, take: 1 } },
-      }),
-      // снимки готовности за последние 3 дня — состояние клиента сразу после недавней сессии
-      prisma.readinessScore.findMany({
-        where: { tenantId: c.tenantId, calculatedAt: { gte: recentScoresSince } },
-        select: { clientId: true, score: true },
       }),
     ]);
 
@@ -974,19 +951,6 @@ export function registerFeatures(app: FastifyInstance) {
       return days >= 14 ? [{ clientId: cl.id, clientName: cl.fullName, daysSinceVisit: days }] : [];
     }).sort((a, b) => b.daysSinceVisit - a.daysSinceVisit);
 
-    // риск перетрена: средняя готовность после недавних сессий < 45 (утомлён, но ходит)
-    const nameById = new Map(clients.map((cl) => [cl.id, cl.fullName]));
-    const scoreAgg = new Map<string, { sum: number; n: number }>();
-    for (const s of recentScores) {
-      const acc = scoreAgg.get(s.clientId) ?? { sum: 0, n: 0 };
-      acc.sum += Number(s.score); acc.n += 1;
-      scoreAgg.set(s.clientId, acc);
-    }
-    const overtraining = [...scoreAgg.entries()]
-      .map(([clientId, { sum, n }]) => ({ clientId, clientName: nameById.get(clientId) ?? '', avgReadiness: Math.round(sum / n) }))
-      .filter((x) => x.clientName && x.avgReadiness < 45)
-      .sort((a, b) => a.avgReadiness - b.avgReadiness);
-
     return ok({
       periodLabel: now.toISOString().slice(0, 7),
       revenueRub: pkgsThisMonth.reduce((t, p) => t + p.priceRub, 0),
@@ -995,7 +959,6 @@ export function registerFeatures(app: FastifyInstance) {
       sessionsPrevMonth: sessionsPrev,
       expiringPackages: expiring,
       atRiskClients: atRisk,
-      overtrainingRisk: overtraining,
     });
   });
 

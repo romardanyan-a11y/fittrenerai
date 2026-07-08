@@ -178,7 +178,7 @@ export function ClientProfileScreen() {
           <Card style={{ marginTop: 12 }}>
             <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>📈 Динамика восстановления</div>
             <div style={{ fontSize: 11, color: 'var(--text-mute)', marginBottom: 10 }}>
-              средняя готовность сразу после тренировки — падает, если клиент копит усталость
+              общая готовность тела сразу после тренировок — интенсивная сессия проседает её сильнее
             </div>
             <TrendChart
               points={readinessHistory.map((h) => ({ label: fmtDateShort(h.date), value: h.avg }))}

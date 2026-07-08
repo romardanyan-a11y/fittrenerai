@@ -333,9 +333,9 @@ app.get('/clients/:id/readiness', async (req) => {
   return ok(await readinessDto(c.tenantId, id));
 });
 
-// История готовности: снимок средней готовности сразу после каждой тренировки
-// (пишется в ReadinessScore при завершении). Показывает, копит ли клиент усталость
-// от сессии к сессии. Группируем по дню, усредняем по группам мышц.
+// История готовности: средняя по всем группам мышц готовность сразу после каждой
+// тренировки (снимок пишется в ReadinessScore при завершении). Это «общая готовность
+// тела после сессии» — интенсивная тренировка проседает её сильнее лёгкой.
 app.get('/clients/:id/readiness-history', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
@@ -345,7 +345,8 @@ app.get('/clients/:id/readiness-history', async (req) => {
     orderBy: { calculatedAt: 'asc' },
     select: { score: true, calculatedAt: true },
   });
-  // группируем по дню (локальная дата снимка), усредняем все группы мышц за день
+  // группируем по календарному дню UTC (клиентский часовой пояс на бэке недоступен —
+  // для 90-дневного тренда сдвиг на границе суток некритичен), усредняем группы мышц за день
   const byDay = new Map<string, { sum: number; n: number }>();
   for (const r of rows) {
     const day = r.calculatedAt.toISOString().slice(0, 10);
