@@ -1,8 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
-import { e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText } from '@fit/domain';
-import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES } from '@fit/shared/data';
+import {
+  e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText,
+  computeReadiness, daysUntilReadiness, recoveryMultiplier,
+} from '@fit/domain';
+import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
 import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek,
@@ -32,6 +35,46 @@ const BAD = () => fail('BAD_REQUEST', 'Некорректные данные з�
 
 /* ------------------------------ workout DTO map ------------------------------ */
 type PrismaWorkout = Awaited<ReturnType<typeof loadWorkout>>;
+// дательный падеж (после «к …»): вс, пн, вт, ср, чт, пт, сб
+const WEEKDAY_DATIVE_RU = ['к воскресенью', 'к понедельнику', 'ко вторнику', 'к среде', 'к четвергу', 'к пятнице', 'к субботе'];
+/** «уже завтра» / «к четвергу» / «~5 дн» — прогноз восстановления для сообщения клиенту. */
+function recoveryEtaRu(days: number): string {
+  const d = Math.ceil(days);
+  if (d <= 1) return 'уже завтра';
+  if (d <= 6) {
+    const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() + d);
+    return WEEKDAY_DATIVE_RU[t.getDay()]!;
+  }
+  return `примерно через ${d} дн`;
+}
+
+/** Строка прогноза восстановления для сообщения о завершении: основные мышцы + когда будут готовы. */
+function recoveryForecast(
+  exercises: Array<{ exercise: { muscles: Array<{ involvement: string; contribution: unknown; muscleGroup: { slug: string } }> }; sets: Array<{ completed: boolean; rpe: unknown; setType: string }> }>,
+  age: number | null,
+  level: string | null,
+): string {
+  const mult = recoveryMultiplier({ age, level });
+  const fatigueSets = exercises.flatMap((we) =>
+    we.sets.filter((s) => s.completed).map((s) => ({
+      contributions: Object.fromEntries(
+        we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => [m.muscleGroup.slug, Number(m.contribution)]),
+      ),
+      rpe: s.rpe != null ? Number(s.rpe) : null, setType: s.setType, daysSince: 0,
+    })),
+  );
+  const post = computeReadiness(fatigueSets, mult);
+  const nameBySlug = new Map<string, string>(MUSCLE_GROUPS.map((m) => [m.slug, m.nameRu]));
+  const fatigued = Object.entries(post)
+    .map(([slug, score]) => ({ slug, score, eta: daysUntilReadiness(slug, score, 75, mult) ?? 0 }))
+    .filter((x) => x.eta > 0.3)
+    .sort((a, b) => a.score - b.score);
+  if (!fatigued.length) return '';
+  const names = fatigued.slice(0, 2).map((x) => (nameBySlug.get(x.slug) ?? x.slug).toLowerCase());
+  const maxEta = Math.max(...fatigued.map((x) => x.eta));
+  return `🔄 Нагруженные мышцы (${names.join(', ')}) восстановятся ${recoveryEtaRu(maxEta)} — тогда и вернёмся сильнее!`;
+}
+
 function loadWorkout(id: string, tenantId: string) {
   return prisma.workout.findFirst({
     where: { id, tenantId },
@@ -811,7 +854,7 @@ export function registerFeatures(app: FastifyInstance) {
     const from = new Date(now - week);
     const prevFrom = new Date(now - 2 * week);
 
-    const [cur, prev] = await Promise.all([
+    const [cur, prev, recentScores] = await Promise.all([
       prisma.workout.findMany({
         where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: from } },
         include: { client: true, exercises: { include: { exercise: true, sets: true } } },
@@ -819,6 +862,10 @@ export function registerFeatures(app: FastifyInstance) {
       prisma.workout.findMany({
         where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: prevFrom, lt: from } },
         include: { exercises: { include: { sets: true } } },
+      }),
+      prisma.readinessScore.findMany({
+        where: { tenantId: c.tenantId, calculatedAt: { gte: new Date(now - 3 * 86400000) } },
+        select: { clientId: true, score: true },
       }),
     ]);
 
@@ -864,6 +911,22 @@ export function registerFeatures(app: FastifyInstance) {
     if (tonnagePrevKg > 0) {
       const d = Math.round(((tonnageKg - tonnagePrevKg) / tonnagePrevKg) * 100);
       if (Math.abs(d) >= 15) insights.push({ emoji: d > 0 ? '💪' : '📉', text: `Суммарный тоннаж ${d > 0 ? 'вырос' : 'упал'} на ${Math.abs(d)}% к прошлой неделе` });
+    }
+
+    // перетрен: клиент, который тренируется, но после сессий восстановление низкое
+    const nameByClient = new Map(cur.map((w) => [w.clientId, w.client.fullName]));
+    const scoreAgg = new Map<string, { sum: number; n: number }>();
+    for (const s of recentScores) {
+      const acc = scoreAgg.get(s.clientId) ?? { sum: 0, n: 0 };
+      acc.sum += Number(s.score); acc.n += 1;
+      scoreAgg.set(s.clientId, acc);
+    }
+    const overtrained = [...scoreAgg.entries()]
+      .map(([id, { sum, n }]) => ({ id, avg: Math.round(sum / n) }))
+      .filter((x) => x.avg < 45 && nameByClient.has(x.id))
+      .sort((a, b) => a.avg - b.avg)[0];
+    if (overtrained) {
+      insights.push({ emoji: '🥵', text: `${nameByClient.get(overtrained.id)}: восстановление после сессий низкое (${overtrained.avg}/100) — стоит снизить объём`, clientId: overtrained.id });
     }
 
     return ok({
@@ -1044,11 +1107,15 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     });
     const streak = weekStreak(completed.map((x) => x.completedAt!));
 
+    const age = client.birthDate ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000)) : null;
+    const recovery = recoveryForecast(w.exercises, age, client.experienceLevel);
+
     const lines = [
       `💪 Тренировка «${w.title ?? 'Без названия'}» завершена!`,
       `Подходы: ${doneSets.length}/${totalSets} · Тоннаж: ${Math.round(tonnage)} кг${durationMin ? ` · ${durationMin} мин` : ''}${calories ? ` · ~${calories} ккал` : ''}`,
       ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — e1RM ${p.e1rm} кг${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
       streak > 1 ? `🔥 Серия: ${streak} нед. подряд` : '',
+      recovery,
       pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions - 1)} из ${pkg.totalSessions} занятий` : '',
     ].filter(Boolean);
     const text = lines.join('\n');
