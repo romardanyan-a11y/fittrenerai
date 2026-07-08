@@ -1,32 +1,39 @@
+import { lazy, Suspense } from 'react';
 import { useOverlay } from '../store/ui.js';
-import { ExerciseDbPanel } from './panels/ExerciseDbPanel.js';
-import { ProgressPanel } from './panels/ProgressPanel.js';
-import { MeasurePanel } from './panels/MeasurePanel.js';
-import { NutritionPanel } from './panels/NutritionPanel.js';
-import { EditProfilePanel } from './panels/EditProfilePanel.js';
-import { InvitePanel } from './panels/InvitePanel.js';
-import { BillingPanel } from './panels/BillingPanel.js';
-import { ReferralPanel } from './panels/ReferralPanel.js';
-import { ProgressPhotosPanel } from './panels/ProgressPhotosPanel.js';
-import { SchedulePanel } from './panels/SchedulePanel.js';
-import { ProgressReportPanel } from './panels/ProgressReportPanel.js';
-import { BroadcastPanel } from './panels/BroadcastPanel.js';
-import { AiGeneratorSheet } from './sheets/AiGeneratorSheet.js';
-import { TechniqueSheet } from './sheets/TechniqueSheet.js';
-import { AttachVideoSheet } from './sheets/AttachVideoSheet.js';
-import { CommentsSheet } from './sheets/CommentsSheet.js';
-import { PastWorkoutSheet } from './sheets/PastWorkoutSheet.js';
-import { PackagePanel } from './panels/PackagePanel.js';
-import { AnalyticsPanel } from './panels/AnalyticsPanel.js';
-import { ReportSheet } from './sheets/ReportSheet.js';
-import { ProgramPanel } from './panels/ProgramPanel.js';
-import { NotesPanel } from './panels/NotesPanel.js';
+
+/**
+ * Панели/шиты грузятся лениво: каждая — отдельный чанк, подтягивается только
+ * когда пользователь её открывает. Главный бандл не тащит код всех 20+ экранов,
+ * которые в конкретной сессии могут ни разу не понадобиться.
+ */
+const ExerciseDbPanel = lazy(() => import('./panels/ExerciseDbPanel.js').then((m) => ({ default: m.ExerciseDbPanel })));
+const ProgressPanel = lazy(() => import('./panels/ProgressPanel.js').then((m) => ({ default: m.ProgressPanel })));
+const MeasurePanel = lazy(() => import('./panels/MeasurePanel.js').then((m) => ({ default: m.MeasurePanel })));
+const NutritionPanel = lazy(() => import('./panels/NutritionPanel.js').then((m) => ({ default: m.NutritionPanel })));
+const EditProfilePanel = lazy(() => import('./panels/EditProfilePanel.js').then((m) => ({ default: m.EditProfilePanel })));
+const InvitePanel = lazy(() => import('./panels/InvitePanel.js').then((m) => ({ default: m.InvitePanel })));
+const BillingPanel = lazy(() => import('./panels/BillingPanel.js').then((m) => ({ default: m.BillingPanel })));
+const ReferralPanel = lazy(() => import('./panels/ReferralPanel.js').then((m) => ({ default: m.ReferralPanel })));
+const ProgressPhotosPanel = lazy(() => import('./panels/ProgressPhotosPanel.js').then((m) => ({ default: m.ProgressPhotosPanel })));
+const SchedulePanel = lazy(() => import('./panels/SchedulePanel.js').then((m) => ({ default: m.SchedulePanel })));
+const ProgressReportPanel = lazy(() => import('./panels/ProgressReportPanel.js').then((m) => ({ default: m.ProgressReportPanel })));
+const BroadcastPanel = lazy(() => import('./panels/BroadcastPanel.js').then((m) => ({ default: m.BroadcastPanel })));
+const AiGeneratorSheet = lazy(() => import('./sheets/AiGeneratorSheet.js').then((m) => ({ default: m.AiGeneratorSheet })));
+const TechniqueSheet = lazy(() => import('./sheets/TechniqueSheet.js').then((m) => ({ default: m.TechniqueSheet })));
+const AttachVideoSheet = lazy(() => import('./sheets/AttachVideoSheet.js').then((m) => ({ default: m.AttachVideoSheet })));
+const CommentsSheet = lazy(() => import('./sheets/CommentsSheet.js').then((m) => ({ default: m.CommentsSheet })));
+const PastWorkoutSheet = lazy(() => import('./sheets/PastWorkoutSheet.js').then((m) => ({ default: m.PastWorkoutSheet })));
+const PackagePanel = lazy(() => import('./panels/PackagePanel.js').then((m) => ({ default: m.PackagePanel })));
+const AnalyticsPanel = lazy(() => import('./panels/AnalyticsPanel.js').then((m) => ({ default: m.AnalyticsPanel })));
+const ReportSheet = lazy(() => import('./sheets/ReportSheet.js').then((m) => ({ default: m.ReportSheet })));
+const ProgramPanel = lazy(() => import('./panels/ProgramPanel.js').then((m) => ({ default: m.ProgramPanel })));
+const NotesPanel = lazy(() => import('./panels/NotesPanel.js').then((m) => ({ default: m.NotesPanel })));
 
 /** Renders the single active panel/sheet driven by the overlay store. */
 export function OverlayHost() {
   const open = useOverlay((s) => s.open);
   return (
-    <>
+    <Suspense fallback={null}>
       {open === 'db' && <ExerciseDbPanel />}
       {open === 'progress' && <ProgressPanel />}
       {open === 'measure' && <MeasurePanel />}
@@ -49,6 +56,6 @@ export function OverlayHost() {
       {open === 'report' && <ReportSheet />}
       {open === 'program' && <ProgramPanel />}
       {open === 'notes' && <NotesPanel />}
-    </>
+    </Suspense>
   );
 }
