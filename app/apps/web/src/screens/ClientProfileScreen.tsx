@@ -129,6 +129,9 @@ export function ClientProfileScreen() {
           <ReadinessLegend />
         </Card>
 
+        {/* самочувствие сегодня — субъективный сигнал от клиента, отдельно от готовности по нагрузке */}
+        <CheckInStrip clientId={id} />
+
         {/* AI hint */}
         <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)', marginTop: 12 }}>
           <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>{aiHint}</div>
@@ -288,4 +291,29 @@ function muscleName(slug: string): string {
 }
 function levelRu(l: string | null): string {
   return l === 'beginner' ? 'Новичок' : l === 'advanced' ? 'Продвинутый' : l === 'intermediate' ? 'Средний' : '—';
+}
+
+/** Компактная лента: то, что клиент сегодня отметил о своём самочувствии (сон/боль/энергия). */
+function CheckInStrip({ clientId }: { clientId: string }) {
+  const { data } = useQuery({ queryKey: ['checkin-today', clientId], queryFn: () => api.getTodayCheckIn(clientId) });
+  if (!data) return null;
+  const rows: { emoji: string; label: string; value: number }[] = [
+    { emoji: '😴', label: 'Сон', value: data.sleepQuality },
+    { emoji: '💪', label: 'Мышцы', value: data.soreness },
+    { emoji: '⚡', label: 'Энергия', value: data.energy },
+  ];
+  const low = rows.filter((r) => r.value <= 2);
+  return (
+    <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
+      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-mute)', flexShrink: 0 }}>Сегодня:</span>
+      <div style={{ display: 'flex', gap: 10, flex: 1 }}>
+        {rows.map((r) => (
+          <span key={r.label} title={r.label} style={{ fontSize: 12, fontWeight: 700, color: r.value <= 2 ? 'var(--fatigued)' : 'var(--text-dim)' }}>
+            {r.emoji} {r.value}
+          </span>
+        ))}
+      </div>
+      {low.length > 0 && <Pill color="var(--fatigued)" bg="var(--surface-2)">⚠ обратите внимание</Pill>}
+    </Card>
+  );
 }

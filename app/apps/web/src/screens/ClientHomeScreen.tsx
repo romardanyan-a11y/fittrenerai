@@ -1,12 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { averageReadiness, readinessColor } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { Exercise, MuscleReadiness } from '@fit/shared';
+import type { DailyCheckIn } from '../api/types.js';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { fmtRelativeDay } from '../lib/dates.js';
+import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
@@ -104,6 +107,11 @@ export function ClientHomeScreen() {
             </div>
           </div>
         </Card>
+
+        {/* самочувствие сегодня — субъективный сигнал для тренера, отдельно от готовности по нагрузке */}
+        <div style={{ marginTop: 12 }}>
+          <CheckInCard clientId={clientId} />
+        </div>
 
         {/* ready / tired columns */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
@@ -274,5 +282,90 @@ function MacroBar({ label, current, target, color }: { label: string; current: n
       </div>
       <ProgressBar value={current} max={target || 1} color={color} />
     </div>
+  );
+}
+
+const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; emoji: string; lowHint: string; highHint: string }[] = [
+  { key: 'sleepQuality', label: 'Сон', emoji: '😴', lowHint: 'плохо спал', highHint: 'выспался' },
+  { key: 'soreness', label: 'Мышцы', emoji: '💪', lowHint: 'сильно болят', highHint: 'свежие' },
+  { key: 'energy', label: 'Энергия', emoji: '⚡', lowHint: 'нет сил', highHint: 'полно сил' },
+];
+
+/** Быстрое ежедневное самочувствие (сон/боль/энергия) — тренер видит это отдельно от готовности по нагрузке. */
+function CheckInCard({ clientId }: { clientId: string }) {
+  const toast = useApp((s) => s.toast);
+  const qc = useQueryClient();
+  const { data: existing, isLoading } = useQuery({
+    queryKey: ['checkin-today', clientId],
+    queryFn: () => api.getTodayCheckIn(clientId),
+  });
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<DailyCheckIn>({ sleepQuality: 3, soreness: 3, energy: 3, note: null });
+  const [saving, setSaving] = useState(false);
+
+  async function submit() {
+    setSaving(true);
+    try {
+      await api.submitCheckIn(clientId, draft);
+      await qc.invalidateQueries({ queryKey: ['checkin-today', clientId] });
+      setEditing(false);
+      toast('Спасибо! Тренер увидит это ✓');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (isLoading) return null;
+
+  if (existing && !editing) {
+    return (
+      <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }} onClick={() => { setDraft(existing); setEditing(true); }}>
+        <span style={{ fontSize: 22 }}>✅</span>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontWeight: 700, fontSize: 13 }}>Самочувствие отмечено на сегодня</div>
+          <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+            {CHECKIN_FIELDS.map((f) => `${f.emoji}${existing[f.key]}`).join('  ')} · тап — изменить
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>Как ты сегодня?</div>
+      {CHECKIN_FIELDS.map((f) => (
+        <div key={f.key} style={{ marginBottom: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>
+            <span>{f.emoji} {f.label}</span>
+            <span style={{ color: 'var(--text-mute)' }}>{draft[f.key] <= 2 ? f.lowHint : draft[f.key] >= 4 ? f.highHint : ''}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {[1, 2, 3, 4, 5].map((v) => (
+              <button
+                key={v}
+                onClick={() => setDraft((d) => ({ ...d, [f.key]: v }))}
+                style={{
+                  flex: 1, minHeight: 40, borderRadius: 10, fontWeight: 800, fontSize: 14,
+                  border: draft[f.key] === v ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+                  background: draft[f.key] === v ? 'var(--volt-soft)' : 'var(--surface-2)',
+                  color: draft[f.key] === v ? 'var(--volt)' : 'var(--text-mute)',
+                }}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div style={{ display: 'flex', gap: 8 }}>
+        {existing && (
+          <Button variant="surface" full disabled={saving} onClick={() => setEditing(false)}>Отмена</Button>
+        )}
+        <Button full disabled={saving} onClick={submit}>{saving ? 'Сохраняю…' : 'Отметить'}</Button>
+      </div>
+    </Card>
   );
 }

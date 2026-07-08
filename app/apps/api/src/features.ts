@@ -536,6 +536,71 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({ id: n.id, text: n.text, createdAt: n.createdAt.toISOString() });
   });
 
+  // Раньше заметку можно было только удалить и написать заново — теряя дату первой записи.
+  app.patch('/notes/:noteId', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { noteId } = req.params as { noteId: string };
+    const body = parse(z.object({ text: z.string().min(1).max(2000) }), req.body);
+    if (!body) return BAD();
+    const existing = await prisma.clientNote.findFirst({ where: { id: noteId, tenantId: c.tenantId } });
+    if (!existing) return fail('NOTE_NOT_FOUND', 'not found');
+    const n = await prisma.clientNote.update({ where: { id: noteId }, data: { text: body.text } });
+    return ok({ id: n.id, text: n.text, createdAt: n.createdAt.toISOString() });
+  });
+
+  /* -------------------- Ежедневное самочувствие клиента -------------------- */
+  // Субъективный сигнал (сон/боль/энергия) — отдельно от вычисляемой готовности по нагрузке.
+  function todayDate(): Date {
+    const d = new Date(); d.setHours(0, 0, 0, 0);
+    return d;
+  }
+
+  app.get('/clients/:id/checkin/today', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const row = await prisma.dailyCheckIn.findUnique({
+      where: { tenantId_clientId_date: { tenantId: c.tenantId, clientId: id, date: todayDate() } },
+    });
+    return ok(row ? {
+      sleepQuality: row.sleepQuality, soreness: row.soreness, energy: row.energy, note: row.note,
+    } : null);
+  });
+
+  app.post('/clients/:id/checkin', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({
+      sleepQuality: z.number().int().min(1).max(5),
+      soreness: z.number().int().min(1).max(5),
+      energy: z.number().int().min(1).max(5),
+      note: z.string().max(300).optional(),
+    }), req.body);
+    if (!body) return BAD();
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    await prisma.dailyCheckIn.upsert({
+      where: { tenantId_clientId_date: { tenantId: c.tenantId, clientId: id, date: todayDate() } },
+      update: { sleepQuality: body.sleepQuality, soreness: body.soreness, energy: body.energy, note: body.note ?? null },
+      create: {
+        tenantId: c.tenantId, clientId: id, date: todayDate(),
+        sleepQuality: body.sleepQuality, soreness: body.soreness, energy: body.energy, note: body.note ?? null,
+      },
+    });
+    return ok({ ok: true });
+  });
+
+  // Последние 7 чек-инов — для тренера (компактная лента на карточке клиента)
+  app.get('/clients/:id/checkin/recent', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const rows = await prisma.dailyCheckIn.findMany({
+      where: { tenantId: c.tenantId, clientId: id }, orderBy: { date: 'desc' }, take: 7,
+    });
+    return ok(rows.map((r) => ({
+      date: r.date.toISOString().slice(0, 10), sleepQuality: r.sleepQuality, soreness: r.soreness, energy: r.energy, note: r.note,
+    })));
+  });
+
   app.delete('/notes/:noteId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { noteId } = req.params as { noteId: string };

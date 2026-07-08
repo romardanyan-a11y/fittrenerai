@@ -13,6 +13,7 @@ export function NotesPanel() {
   const clientId = ctx.clientId as string;
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
+  const prompt = useApp((s) => s.prompt);
   const qc = useQueryClient();
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
@@ -48,6 +49,18 @@ export function NotesPanel() {
     }
   }
 
+  async function edit(id: string, current: string) {
+    const next = await prompt({ title: 'Изменить заметку', defaultValue: current, confirmLabel: 'Сохранить', maxLength: 2000, multiline: true });
+    if (next == null || next === current) return;
+    try {
+      await api.updateNote(id, next);
+      await qc.invalidateQueries({ queryKey: ['notes', clientId] });
+      toast('Заметка обновлена ✓');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить'));
+    }
+  }
+
   return (
     <Panel open onClose={close} title="Заметки о клиенте" subtitle="журнал наблюдений">
       <Card style={{ padding: 12 }}>
@@ -69,18 +82,18 @@ export function NotesPanel() {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
         {notes.map((n) => (
-          <Card key={n.id} style={{ padding: 12 }}>
+          <Card key={n.id} onClick={() => edit(n.id, n.text)} style={{ padding: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
               <div style={{ fontSize: 13, lineHeight: 1.5, flex: 1 }}>{n.text}</div>
               <button
-                onClick={() => remove(n.id)}
+                onClick={(e) => { e.stopPropagation(); remove(n.id); }}
                 title="Удалить"
-                style={{ color: 'var(--text-mute)', fontSize: 15, flexShrink: 0, background: 'none', border: 'none' }}
+                style={{ width: 30, height: 30, color: 'var(--text-mute)', fontSize: 15, flexShrink: 0, background: 'none', border: 'none' }}
               >
                 ✕
               </button>
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{fmtDateTime(n.createdAt)}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{fmtDateTime(n.createdAt)} · тап — изменить</div>
           </Card>
         ))}
         {notes.length === 0 && (

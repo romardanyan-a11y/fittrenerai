@@ -441,6 +441,24 @@ model ReadinessScore {
   @@index([tenantId, clientId, muscleGroupId])
 }
 
+// Ежедневное самочувствие клиента (сон/боль в мышцах/энергия, 1-5) — субъективный
+// сигнал ОТДЕЛЬНО от вычисляемой ReadinessScore (по нагрузке); показывается тренеру
+// рядом с готовностью, не подмешивается в саму формулу — так безопаснее и понятнее.
+model DailyCheckIn {
+  id            String   @id @default(uuid())
+  tenantId      String
+  clientId      String
+  date          DateTime // дата (без времени) — один чек-ин в день на клиента
+  sleepQuality  Int // 1..5
+  soreness      Int // 1..5 (1 = сильно болит, 5 = свежий)
+  energy        Int // 1..5
+  note          String?
+  createdAt     DateTime @default(now())
+
+  @@unique([tenantId, clientId, date])
+  @@index([tenantId, clientId])
+}
+
 model BodyMeasurement {
   id            String   @id @default(uuid())
   tenantId      String

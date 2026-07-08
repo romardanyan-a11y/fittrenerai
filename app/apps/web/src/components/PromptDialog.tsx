@@ -26,7 +26,7 @@ export function PromptDialog() {
 function PromptBody({
   state, onResolve,
 }: {
-  state: { title: string; message?: string; placeholder?: string; defaultValue?: string; confirmLabel?: string; maxLength?: number; inputMode?: 'text' | 'decimal' | 'numeric' };
+  state: { title: string; message?: string; placeholder?: string; defaultValue?: string; confirmLabel?: string; maxLength?: number; inputMode?: 'text' | 'decimal' | 'numeric'; multiline?: boolean };
   onResolve: (v: string | null) => void;
 }) {
   const [text, setText] = useState(state.defaultValue ?? '');
@@ -40,16 +40,28 @@ function PromptBody({
     >
       <div className="display" style={{ fontSize: 16, fontWeight: 700, marginBottom: state.message ? 6 : 12 }}>{state.title}</div>
       {state.message && <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5, marginBottom: 10 }}>{state.message}</div>}
-      <input
-        autoFocus
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) onResolve(text.trim()); }}
-        placeholder={state.placeholder}
-        maxLength={state.maxLength ?? 200}
-        inputMode={state.inputMode}
-        style={{ ...textFieldStyle, marginBottom: 16 }}
-      />
+      {state.multiline ? (
+        <textarea
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={state.placeholder}
+          maxLength={state.maxLength ?? 2000}
+          rows={4}
+          style={{ ...textFieldStyle, resize: 'vertical', minHeight: 90, marginBottom: 16 }}
+        />
+      ) : (
+        <input
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) onResolve(text.trim()); }}
+          placeholder={state.placeholder}
+          maxLength={state.maxLength ?? 200}
+          inputMode={state.inputMode}
+          style={{ ...textFieldStyle, marginBottom: 16 }}
+        />
+      )}
       <div style={{ display: 'flex', gap: 8 }}>
         <Button variant="surface" full onClick={() => onResolve(null)}>Отмена</Button>
         <Button full disabled={!text.trim()} onClick={() => onResolve(text.trim())}>

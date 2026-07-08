@@ -50,6 +50,12 @@ const progressPhotos: Record<string, import('./types.js').ProgressPhoto[]> = {};
 /* ---- видео к подходу (мок: object URL) ---- */
 const setVideos: Record<string, import('./types.js').SetVideo[]> = {};
 
+/* ---- ежедневное самочувствие (мок) ---- */
+const checkIns: Record<string, import('./types.js').DailyCheckInHistory[]> = {};
+function todayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 /* ---- дневник питания (мок: изменяемая копия демо-дня) ---- */
 const nutritionState: Record<string, import('@fit/shared').NutritionDay> = {};
 function nutritionDay(clientId: string): import('@fit/shared').NutritionDay {
@@ -692,6 +698,23 @@ export const mockApi: Api = {
     delete customVideos[exerciseId];
   },
 
+  async getTodayCheckIn(clientId) {
+    await delay(60);
+    const row = (checkIns[clientId] ?? []).find((r) => r.date === todayKey());
+    return row ? { sleepQuality: row.sleepQuality, soreness: row.soreness, energy: row.energy, note: row.note } : null;
+  },
+  async submitCheckIn(clientId, input) {
+    await delay(150);
+    const list = checkIns[clientId] ?? (checkIns[clientId] = []);
+    const idx = list.findIndex((r) => r.date === todayKey());
+    const row = { ...input, date: todayKey() };
+    if (idx >= 0) list[idx] = row; else list.unshift(row);
+  },
+  async getRecentCheckIns(clientId) {
+    await delay(80);
+    return (checkIns[clientId] ?? []).slice(0, 7);
+  },
+
   async getSetVideos(setId) {
     await delay(60);
     return setVideos[setId] ?? [];
@@ -772,6 +795,18 @@ export const mockApi: Api = {
     const n: ClientNote = { id: uid('n'), text, createdAt: new Date().toISOString() };
     notes[clientId] = [n, ...(notes[clientId] ?? [])];
     return n;
+  },
+  async updateNote(noteId, text) {
+    await delay(120);
+    let updated: ClientNote | null = null;
+    for (const k of Object.keys(notes)) {
+      notes[k] = (notes[k] ?? []).map((n) => {
+        if (n.id !== noteId) return n;
+        updated = { ...n, text };
+        return updated;
+      });
+    }
+    return updated!;
   },
   async deleteNote(noteId) {
     await delay(80);

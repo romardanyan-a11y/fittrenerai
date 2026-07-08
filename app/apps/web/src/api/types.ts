@@ -21,6 +21,16 @@ export interface ProgressPhoto {
   takenAt: string; // ISO
 }
 
+export interface DailyCheckIn {
+  sleepQuality: number;
+  soreness: number;
+  energy: number;
+  note: string | null;
+}
+export interface DailyCheckInHistory extends DailyCheckIn {
+  date: string;
+}
+
 export interface SetVideo {
   id: string;
   fileId: string;
@@ -80,6 +90,11 @@ export interface Api {
   uploadExerciseVideo(exerciseId: string, file: File): Promise<{ fileId: string }>;
   deleteExerciseVideo(exerciseId: string): Promise<void>;
 
+  /* ежедневное самочувствие клиента (сон/боль/энергия) — отдельно от вычисляемой готовности */
+  getTodayCheckIn(clientId: string): Promise<DailyCheckIn | null>;
+  submitCheckIn(clientId: string, input: DailyCheckIn): Promise<void>;
+  getRecentCheckIns(clientId: string): Promise<DailyCheckInHistory[]>;
+
   /* видео к конкретному подходу тренировки (форма/техника выполнения) */
   getSetVideos(setId: string): Promise<SetVideo[]>;
   uploadSetVideo(setId: string, file: File): Promise<SetVideo>;
@@ -101,6 +116,7 @@ export interface Api {
   /* заметки тренера о клиенте (лента) */
   getNotes(clientId: string): Promise<ClientNote[]>;
   addNote(clientId: string, text: string): Promise<ClientNote>;
+  updateNote(noteId: string, text: string): Promise<ClientNote>;
   deleteNote(noteId: string): Promise<void>;
   sendProgram(clientId: string): Promise<{ sent: boolean }>;
 

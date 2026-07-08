@@ -151,6 +151,10 @@ export const liveApi: Api = {
   },
   deleteExerciseVideo: async (id) => { await req(`/exercises/${id}/video`, { method: 'DELETE' }); },
 
+  getTodayCheckIn: (clientId) => req(`/clients/${clientId}/checkin/today`),
+  submitCheckIn: (clientId, input) => req(`/clients/${clientId}/checkin`, { method: 'POST', body: JSON.stringify(input) }),
+  getRecentCheckIns: (clientId) => req(`/clients/${clientId}/checkin/recent`),
+
   getSetVideos: (setId) => req(`/workout-sets/${setId}/media`),
   uploadSetVideo: async (setId, file) => {
     const form = new FormData();
@@ -192,6 +196,7 @@ export const liveApi: Api = {
 
   getNotes: (clientId) => req(`/clients/${clientId}/notes`),
   addNote: (clientId, text) => req(`/clients/${clientId}/notes`, { method: 'POST', body: JSON.stringify({ text }) }),
+  updateNote: (noteId, text) => req(`/notes/${noteId}`, { method: 'PATCH', body: JSON.stringify({ text }) }),
   deleteNote: async (noteId) => { await req(`/notes/${noteId}`, { method: 'DELETE' }); },
   sendProgram: (clientId) => req(`/clients/${clientId}/program/send`, { method: 'POST' }),
 
