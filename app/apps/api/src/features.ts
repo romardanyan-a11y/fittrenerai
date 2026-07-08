@@ -881,7 +881,8 @@ export function registerFeatures(app: FastifyInstance) {
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const prevStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
 
-    const [pkgsThisMonth, activePkgs, sessionsThis, sessionsPrev, clients] = await Promise.all([
+    const recentScoresSince = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
+    const [pkgsThisMonth, activePkgs, sessionsThis, sessionsPrev, clients, recentScores] = await Promise.all([
       prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, purchasedAt: { gte: monthStart } } }),
       prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, status: 'active' }, include: { client: true } }),
       prisma.workout.count({ where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: monthStart } } }),
@@ -889,6 +890,11 @@ export function registerFeatures(app: FastifyInstance) {
       prisma.client.findMany({
         where: { tenantId: c.tenantId, status: 'active' },
         include: { workouts: { where: { status: 'completed' }, orderBy: { completedAt: 'desc' }, take: 1 } },
+      }),
+      // снимки готовности за последние 3 дня — состояние клиента сразу после недавней сессии
+      prisma.readinessScore.findMany({
+        where: { tenantId: c.tenantId, calculatedAt: { gte: recentScoresSince } },
+        select: { clientId: true, score: true },
       }),
     ]);
 
@@ -905,6 +911,19 @@ export function registerFeatures(app: FastifyInstance) {
       return days >= 14 ? [{ clientId: cl.id, clientName: cl.fullName, daysSinceVisit: days }] : [];
     }).sort((a, b) => b.daysSinceVisit - a.daysSinceVisit);
 
+    // риск перетрена: средняя готовность после недавних сессий < 45 (утомлён, но ходит)
+    const nameById = new Map(clients.map((cl) => [cl.id, cl.fullName]));
+    const scoreAgg = new Map<string, { sum: number; n: number }>();
+    for (const s of recentScores) {
+      const acc = scoreAgg.get(s.clientId) ?? { sum: 0, n: 0 };
+      acc.sum += Number(s.score); acc.n += 1;
+      scoreAgg.set(s.clientId, acc);
+    }
+    const overtraining = [...scoreAgg.entries()]
+      .map(([clientId, { sum, n }]) => ({ clientId, clientName: nameById.get(clientId) ?? '', avgReadiness: Math.round(sum / n) }))
+      .filter((x) => x.clientName && x.avgReadiness < 45)
+      .sort((a, b) => a.avgReadiness - b.avgReadiness);
+
     return ok({
       periodLabel: now.toISOString().slice(0, 7),
       revenueRub: pkgsThisMonth.reduce((t, p) => t + p.priceRub, 0),
@@ -913,6 +932,7 @@ export function registerFeatures(app: FastifyInstance) {
       sessionsPrevMonth: sessionsPrev,
       expiringPackages: expiring,
       atRiskClients: atRisk,
+      overtrainingRisk: overtraining,
     });
   });
 

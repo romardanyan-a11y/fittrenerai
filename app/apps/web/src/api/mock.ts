@@ -976,6 +976,9 @@ export const mockApi: Api = {
       atRiskClients: clients
         .filter((c) => c.id === 'cl_dmitry') // demo: Дмитрий давно не был
         .map((c) => ({ clientId: c.id, clientName: c.fullName, daysSinceVisit: 16 })),
+      overtrainingRisk: clients
+        .filter((c) => c.id === 'cl_mikhail') // demo: Михаил ходит, но перегружен
+        .map((c) => ({ clientId: c.id, clientName: c.fullName, avgReadiness: 38 })),
     };
   },
   async nudgeClient(_clientId, _text) {
