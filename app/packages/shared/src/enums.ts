@@ -1,6 +1,7 @@
 /** Enums mirrored from 04_DATABASE_SCHEMA. */
 
-export const ROLES = ['owner', 'coach', 'client', 'admin'] as const;
+// 'guest' — вошёл, но ещё не выбрал роль (холодный вход без приглашения): показываем экран выбора.
+export const ROLES = ['owner', 'coach', 'client', 'admin', 'guest'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const TENANT_TYPES = ['solo_coach', 'studio', 'enterprise'] as const;

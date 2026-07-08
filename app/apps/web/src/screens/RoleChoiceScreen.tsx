@@ -1,0 +1,117 @@
+import { useState } from 'react';
+import { api } from '../api/index.js';
+import { useApp } from '../store/app.js';
+import { errorText } from '../lib/errors.js';
+
+/**
+ * Экран выбора роли для «гостя» — того, кто зашёл в приложение вхолодную, без
+ * приглашения. Вместо молчаливого создания тренерского аккаунта человек сам
+ * решает: он тренер (заводит клиентов) или клиент, который ждёт/имеет приглашение.
+ */
+export function RoleChoiceScreen() {
+  const setSession = useApp((s) => s.setSession);
+  const toast = useApp((s) => s.toast);
+  const [mode, setMode] = useState<'choice' | 'invite'>('choice');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function becomeCoach() {
+    setBusy(true);
+    try {
+      setSession(await api.becomeCoach());
+    } catch (e) {
+      toast(errorText(e, 'Не удалось создать аккаунт тренера'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function redeem() {
+    if (!code.trim()) { toast('Вставьте ссылку или код приглашения'); return; }
+    setBusy(true);
+    try {
+      setSession(await api.redeemInvite(code.trim()));
+      toast('Готово! Вы присоединились к тренеру ✓');
+    } catch (e) {
+      const c = e instanceof Error ? e.message : '';
+      toast(c === 'INVALID_INVITE' ? 'Код приглашения не подошёл — попросите тренера прислать ссылку заново' : errorText(e, 'Не удалось присоединиться'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: 24 }}>
+      <div style={{ textAlign: 'center', marginBottom: 28 }}>
+        <div className="display" style={{ fontSize: 26, color: 'var(--volt)', fontWeight: 800 }}>FitTrenerAI</div>
+        <div style={{ color: 'var(--text-mute)', fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>
+          {mode === 'choice' ? 'Как будете пользоваться приложением?' : 'Вставьте ссылку-приглашение от тренера'}
+        </div>
+      </div>
+
+      {mode === 'choice' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 360, width: '100%', margin: '0 auto' }}>
+          <button
+            onClick={becomeCoach}
+            disabled={busy}
+            style={cardBtn}
+          >
+            <span style={{ fontSize: 30 }}>🏋️</span>
+            <div style={{ textAlign: 'left', flex: 1 }}>
+              <div style={{ fontWeight: 800, fontSize: 16 }}>Я тренер</div>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+                Завести клиентов, программы и вести тренировки
+              </div>
+            </div>
+          </button>
+
+          <button
+            onClick={() => setMode('invite')}
+            disabled={busy}
+            style={cardBtn}
+          >
+            <span style={{ fontSize: 30 }}>🙋</span>
+            <div style={{ textAlign: 'left', flex: 1 }}>
+              <div style={{ fontWeight: 800, fontSize: 16 }}>У меня есть тренер</div>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+                Присоединиться по ссылке-приглашению
+              </div>
+            </div>
+          </button>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 360, width: '100%', margin: '0 auto' }}>
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="https://t.me/…?start=inv_… или код"
+            style={{
+              width: '100%', padding: '12px 14px', borderRadius: 12, border: '1px solid var(--line)',
+              background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontFamily: 'inherit',
+            }}
+          />
+          <button onClick={redeem} disabled={busy} style={{ ...primaryBtn, opacity: busy ? 0.6 : 1 }}>
+            {busy ? 'Проверяю…' : 'Присоединиться'}
+          </button>
+          <button onClick={() => setMode('choice')} disabled={busy} style={ghostBtn}>← Назад</button>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, textAlign: 'center', marginTop: 4 }}>
+            Обычно достаточно просто открыть ссылку от тренера. Если что-то не сработало — вставьте её сюда.
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const cardBtn: React.CSSProperties = {
+  display: 'flex', alignItems: 'center', gap: 14, padding: '16px 16px', borderRadius: 16,
+  border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', cursor: 'pointer',
+};
+const primaryBtn: React.CSSProperties = {
+  padding: '13px 16px', borderRadius: 12, border: 'none', background: 'var(--volt)',
+  color: 'var(--volt-ink)', fontWeight: 700, fontSize: 15, cursor: 'pointer',
+};
+const ghostBtn: React.CSSProperties = {
+  padding: '11px 16px', borderRadius: 12, border: '1px solid var(--line)', background: 'transparent',
+  color: 'var(--text-dim)', fontWeight: 600, fontSize: 14, cursor: 'pointer',
+};

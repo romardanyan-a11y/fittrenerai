@@ -78,6 +78,16 @@ export const liveApi: Api = {
     token = s.sessionToken;
     return s;
   },
+  async becomeCoach() {
+    const s = await req<import('@fit/shared').Session>('/auth/become-coach', { method: 'POST' });
+    token = s.sessionToken;
+    return s;
+  },
+  async redeemInvite(code) {
+    const s = await req<import('@fit/shared').Session>('/auth/redeem-invite', { method: 'POST', body: JSON.stringify({ code }) });
+    token = s.sessionToken;
+    return s;
+  },
 
   listClients: (search) => req(`/clients${search ? `?search=${encodeURIComponent(search)}` : ''}`),
   getClient: (id) => req(`/clients/${id}`),

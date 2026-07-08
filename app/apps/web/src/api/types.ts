@@ -56,6 +56,10 @@ export interface ScheduledSession {
 export interface Api {
   /* auth */
   authenticate(): Promise<Session>;
+  /** guest выбрал «я тренер» — создаёт тенант и возвращает тренерскую сессию */
+  becomeCoach(): Promise<Session>;
+  /** guest ввёл код/ссылку приглашения — привязка к тренеру, возвращает клиентскую сессию */
+  redeemInvite(code: string): Promise<Session>;
 
   /* clients */
   listClients(search?: string): Promise<Client[]>;

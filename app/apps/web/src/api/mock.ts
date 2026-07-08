@@ -318,6 +318,22 @@ export const mockApi: Api = {
       sessionToken: 'demo-token',
     };
   },
+  async becomeCoach(): Promise<Session> {
+    await delay(150);
+    return {
+      user: { id: 'u_demo', displayName: 'Илья Тренер', telegramUserId: '100200300' },
+      tenant: { id: 't_demo', name: 'Илья · Персональный тренинг', type: 'solo_coach' },
+      role: 'owner', sessionToken: 'demo-token',
+    };
+  },
+  async redeemInvite(_code: string): Promise<Session> {
+    await delay(150);
+    return {
+      user: { id: 'u_client', displayName: 'Анна Соколова', telegramUserId: '200300400' },
+      tenant: { id: 't_demo', name: 'Илья · Персональный тренинг', type: 'solo_coach' },
+      role: 'client', sessionToken: 'demo-token-client',
+    };
+  },
 
   async listClients(search?: string) {
     await delay();

@@ -68,6 +68,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   let tgId: string | null = null;
   let displayName = 'Тренер';
   let startParam: string | undefined;
+  let isDevFallback = false;
 
   if (initData && BOT_TOKEN) {
     const u = validateInitData(initData, BOT_TOKEN);
@@ -78,6 +79,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   } else if (DEV) {
     tgId = '100200300'; // dev fallback → demo coach
     displayName = 'Илья Тренер';
+    isDevFallback = true;
   } else {
     return fail('AUTH_REQUIRED', 'initData required');
   }
@@ -96,7 +98,13 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   const memberships = await prisma.tenantMembership.findMany({ where: { userId: user.id }, include: { tenant: true } });
   let membership = memberships.find((m) => m.role === 'client') ?? memberships[0] ?? null;
   let createdOwnerTenant = false;
-  if (!membership) {
+
+  // кому сразу заводим тренерский тенант, а кому показываем экран выбора роли:
+  // - dev-фолбэк (без initData) → сразу тренер, не мешаем разработке
+  // - пришёл по реферальной ссылке другого тренера (ref_) → намерение стать тренером
+  // остальные холодные входы без приглашения → «гость», роль выберет на экране (не создаём пустой тенант молча)
+  const wantsCoach = isDevFallback || startParam?.startsWith('ref_');
+  if (!membership && wantsCoach) {
     const tenant = await prisma.tenant.create({ data: { name: `${displayName} · Тренинг`, type: 'solo_coach' } });
     membership = await prisma.tenantMembership.create({
       data: { tenantId: tenant.id, userId: user.id, role: 'owner', status: 'active' },
@@ -104,6 +112,17 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
     });
     await prisma.coachProfile.create({ data: { tenantId: tenant.id, userId: user.id } });
     createdOwnerTenant = true;
+  }
+
+  if (!membership) {
+    // гость: пользователь заведён, но тенанта/роли ещё нет — фронт покажет выбор «тренер / жду приглашения»
+    const token = await issueToken({ userId: user.id, tenantId: '', role: 'guest' });
+    return ok({
+      user: { id: user.id, displayName: user.displayName ?? displayName, telegramUserId: tgId },
+      tenant: { id: '', name: '', type: 'guest' },
+      role: 'guest',
+      sessionToken: token,
+    });
   }
 
   // реферал: награда рефереру только когда по ref_-ссылке пришёл НОВЫЙ тренер
@@ -117,6 +136,53 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role,
     sessionToken: token,
+  });
+});
+
+/* ---- guest выбирает роль: стать тренером или привязаться к тренеру по коду приглашения ---- */
+app.post('/auth/become-coach', AUTH_RATE, async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const user = await prisma.user.findUnique({ where: { id: c.userId } });
+  if (!user) return fail('AUTH_REQUIRED', 'login');
+  // уже тренер/владелец где-то? вернём эту сессию, не плодим тенанты
+  const existing = await prisma.tenantMembership.findFirst({
+    where: { userId: user.id, role: { in: ['owner', 'coach'] } }, include: { tenant: true },
+  });
+  const membership = existing ?? await (async () => {
+    const displayName = user.displayName ?? 'Тренер';
+    const tenant = await prisma.tenant.create({ data: { name: `${displayName} · Тренинг`, type: 'solo_coach' } });
+    const m = await prisma.tenantMembership.create({
+      data: { tenantId: tenant.id, userId: user.id, role: 'owner', status: 'active' }, include: { tenant: true },
+    });
+    await prisma.coachProfile.create({ data: { tenantId: tenant.id, userId: user.id } });
+    return m;
+  })();
+  const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
+  return ok({
+    user: { id: user.id, displayName: user.displayName ?? 'Тренер', telegramUserId: user.telegramUserId },
+    tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
+    role: membership.role, sessionToken: token,
+  });
+});
+
+app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const body = parseBody(z.object({ code: z.string().min(1).max(256) }), req.body);
+  if (!body) return BAD();
+  const user = await prisma.user.findUnique({ where: { id: c.userId } });
+  if (!user?.telegramUserId) return fail('AUTH_REQUIRED', 'нужен вход через Telegram');
+  const code = body.code.trim().replace(/^.*?(inv_[^/?#\s]+).*$/, '$1'); // принимаем и голый код, и ссылку
+  const attached = await attachClientByInvite(code, user.telegramUserId, user.displayName ?? 'Клиент');
+  if (!attached) return fail('INVALID_INVITE', 'Код приглашения не подошёл. Проверьте ссылку или попросите новую.');
+  const membership = await prisma.tenantMembership.findFirst({
+    where: { userId: user.id, tenantId: attached.tenantId }, include: { tenant: true },
+  });
+  if (!membership) return fail('INVALID_INVITE', 'not attached');
+  const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
+  return ok({
+    user: { id: user.id, displayName: user.displayName ?? 'Клиент', telegramUserId: user.telegramUserId },
+    tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
+    role: membership.role, sessionToken: token,
   });
 });
 

@@ -11,6 +11,7 @@ import { ClientsScreen } from './screens/ClientsScreen.js';
 import { ClientProfileScreen } from './screens/ClientProfileScreen.js';
 import { WorkoutScreen } from './screens/WorkoutScreen.js';
 import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
+import { RoleChoiceScreen } from './screens/RoleChoiceScreen.js';
 
 // Human-readable hints for the auth failure screen (никогда не молчим белым экраном).
 function authHint(code: string): string {
@@ -73,6 +74,16 @@ export function App() {
             </div>
           )}
         </div>
+      </div>
+    );
+  }
+
+  // гость (холодный вход без приглашения) — сперва выбирает роль, а не падает в пустой экран тренера
+  if (session.role === 'guest') {
+    return (
+      <div className="app-frame">
+        <RoleChoiceScreen />
+        <Toasts />
       </div>
     );
   }
