@@ -3,12 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
 import {
-  readinessColor, readinessStatus, readinessLabel, averageReadiness,
+  readinessColor, readinessStatus, readinessLabel, averageReadiness, daysUntilReadiness, projectReadiness,
 } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
-import type { MuscleReadiness } from '@fit/shared';
+import type { MuscleReadiness, MuscleSlug } from '@fit/shared';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
+import { fmtRecoveryEta } from '../lib/dates.js';
 import { Header } from '../components/Header.js';
 import { Card, Button, Pill, Segmented, SectionTitle } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
@@ -20,6 +21,7 @@ export function ClientProfileScreen() {
   const theme = useApp((s) => s.theme);
   const show = useOverlay((s) => s.show);
   const [recoveryView, setRecoveryView] = useState<'anatomy' | 'grid'>('anatomy');
+  const [previewDays, setPreviewDays] = useState(0);
 
   const { data: client } = useQuery({ queryKey: ['client', id], queryFn: () => api.getClient(id) });
   const { data: readiness = [] } = useQuery({ queryKey: ['readiness', id], queryFn: () => api.getReadiness(id) });
@@ -44,8 +46,16 @@ export function ClientProfileScreen() {
   }
 
   const avg = averageReadiness(readiness.map((r) => r.score));
-  const status = readinessStatus(avg);
   const fatigued = [...readiness].filter((r) => r.score != null).sort((a, b) => (a.score! - b.score!))[0];
+
+  // предпросмотр «как будет через N дней» — та же готовность, спроецированная decay вперёд без новой нагрузки
+  const previewReadiness: MuscleReadiness[] = previewDays === 0 ? readiness : readiness.map((r) => {
+    if (r.score == null) return r;
+    const score = projectReadiness(r.muscle, r.score, previewDays);
+    return { ...r, score, status: readinessStatus(score) };
+  });
+  const previewAvg = previewDays === 0 ? avg : averageReadiness(previewReadiness.map((r) => r.score));
+  const previewStatus = readinessStatus(previewAvg);
 
   const feelsBad = todayCheckin != null
     && (todayCheckin.soreness <= 2 || todayCheckin.sleepQuality <= 2 || todayCheckin.energy <= 2);
@@ -104,16 +114,36 @@ export function ClientProfileScreen() {
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 12 }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: 15 }}>Восстановление</div>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>модель усталости</div>
+              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+                {previewDays === 0 ? 'модель усталости' : `прогноз через ${previewDays} дн — без новой нагрузки`}
+              </div>
             </div>
             <div style={{ textAlign: 'right' }}>
-              <div className="display" style={{ fontSize: 30, fontWeight: 800, color: readinessColor(avg, theme), lineHeight: 1 }}>
-                {avg ?? '—'}
+              <div className="display" style={{ fontSize: 30, fontWeight: 800, color: readinessColor(previewAvg, theme), lineHeight: 1 }}>
+                {previewAvg ?? '—'}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                {status ? readinessLabel(avg) : 'нет данных'}
+                {previewStatus ? readinessLabel(previewAvg) : 'нет данных'}
               </div>
             </div>
+          </div>
+
+          {/* слайдер времени — «покрутить» карту тела вперёд, не трогая реальные данные */}
+          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', marginBottom: 12, WebkitOverflowScrolling: 'touch' }}>
+            {[0, 1, 2, 3, 5, 7].map((d) => (
+              <button
+                key={d}
+                onClick={() => setPreviewDays(d)}
+                style={{
+                  flexShrink: 0, minHeight: 30, padding: '6px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700,
+                  border: previewDays === d ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+                  background: previewDays === d ? 'var(--volt-soft)' : 'var(--surface-2)',
+                  color: previewDays === d ? 'var(--volt)' : 'var(--text-mute)',
+                }}
+              >
+                {d === 0 ? 'Сегодня' : `+${d} дн`}
+              </button>
+            ))}
           </div>
 
           <Segmented
@@ -127,13 +157,16 @@ export function ClientProfileScreen() {
 
           <div style={{ marginTop: 14 }}>
             {recoveryView === 'anatomy' ? (
-              <MuscleMap readiness={readiness} sex={client.sex} theme={theme} />
+              <MuscleMap readiness={previewReadiness} sex={client.sex} theme={theme} />
             ) : (
-              <ReadinessGrid readiness={readiness} theme={theme} />
+              <ReadinessGrid readiness={previewReadiness} theme={theme} />
             )}
           </div>
           <ReadinessLegend />
         </Card>
+
+        {/* подсказка — какой тип тренировки сегодня даст лучшую нагрузку по восстановлению */}
+        <BestDayHint readiness={readiness} />
 
         {/* самочувствие сегодня — субъективный сигнал от клиента, отдельно от готовности по нагрузке */}
         <CheckInStrip clientId={id} />
@@ -233,6 +266,51 @@ export function ClientProfileScreen() {
   );
 }
 
+/** Классические сплиты — используются только для подсказки «какой тип тренировки сегодня». */
+const MUSCLE_CATEGORIES: Array<{ key: string; label: string; slugs: MuscleSlug[] }> = [
+  { key: 'legs', label: 'Ноги', slugs: ['quads', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors'] },
+  { key: 'push', label: 'Жим (грудь/плечи/трицепс)', slugs: ['chest', 'shoulders', 'front_delts', 'side_delts', 'triceps'] },
+  { key: 'pull', label: 'Тяга (спина/бицепс)', slugs: ['back', 'lats', 'traps', 'rear_delts', 'biceps', 'forearms'] },
+  { key: 'core', label: 'Кор', slugs: ['abs', 'obliques', 'lower_back'] },
+];
+
+/** Для каждого сплита — «узкое место»: сколько дней до готовности его самой утомлённой мышцы. */
+function bestDaySuggestion(readiness: MuscleReadiness[]) {
+  const bySlug = new Map(readiness.map((r) => [r.muscle, r.score]));
+  return MUSCLE_CATEGORIES.map((cat) => {
+    let maxEta = 0;
+    let known = false;
+    for (const slug of cat.slugs) {
+      const score = bySlug.get(slug);
+      if (score == null) continue;
+      known = true;
+      maxEta = Math.max(maxEta, daysUntilReadiness(slug, score) ?? 0);
+    }
+    return known ? { key: cat.key, label: cat.label, eta: maxEta } : null;
+  }).filter((r): r is { key: string; label: string; eta: number } => r != null)
+    .sort((a, b) => a.eta - b.eta);
+}
+
+function BestDayHint({ readiness }: { readiness: MuscleReadiness[] }) {
+  const rows = bestDaySuggestion(readiness);
+  if (rows.length < 2) return null; // нет данных хотя бы по двум сплитам — подсказка бесполезна
+  const [best, ...rest] = rows;
+  const waiting = rest.filter((r) => r.eta > 0);
+  return (
+    <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
+      <span style={{ fontSize: 20 }}>📅</span>
+      <div style={{ fontSize: 12, lineHeight: 1.5 }}>
+        <span style={{ fontWeight: 700 }}>Сегодня лучше всего: {best!.label}</span>
+        {waiting.length > 0 && (
+          <span style={{ color: 'var(--text-mute)' }}>
+            {' '}· {waiting.map((r) => `${r.label} — ${fmtRecoveryEta(r.eta)}`).join(', ')}
+          </span>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; theme: 'dark' | 'light' }) {
   // top muscle groups (exclude sub-groups for a clean grid)
   const top = MUSCLE_GROUPS.filter((m) => m.parentSlug == null);
@@ -242,6 +320,7 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
       {top.map((m) => {
         const r = bySlug.get(m.slug);
         const score = r?.score ?? null;
+        const eta = score != null ? daysUntilReadiness(m.slug, score) : null;
         return (
           <div
             key={m.slug}
@@ -258,7 +337,9 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
             <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: readinessColor(score, theme) }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.nameRu}</div>
-              <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>{score == null ? '—' : readinessLabel(score)}</div>
+              <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>
+                {score == null ? '—' : eta != null && eta > 0 ? `${readinessLabel(score)} · ${fmtRecoveryEta(eta)}` : readinessLabel(score)}
+              </div>
             </div>
             <span className="mono" style={{ fontWeight: 700, fontSize: 14, color: readinessColor(score, theme) }}>
               {score ?? '—'}

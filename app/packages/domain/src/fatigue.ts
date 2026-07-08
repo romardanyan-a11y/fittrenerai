@@ -101,6 +101,21 @@ export function fatigueStatusBand(score: number): ReadinessStatus {
 }
 
 /**
+ * Прогноз готовности через `daysForward` дней вперёд без новой нагрузки —
+ * зеркало daysUntilReadiness, для слайдера времени на карте тела («как будет
+ * через 3 дня, если не тренироваться»). Decay одной мышцы одинаков для всех
+ * вкладов в её усталость, поэтому проекция точна, а не грубая оценка.
+ */
+export function projectReadiness(muscleSlug: string, currentScore: number, daysForward: number): number {
+  const score = clamp(currentScore, 0, 100);
+  if (daysForward <= 0) return Math.round(score);
+  const k = decayConstant(muscleSlug);
+  const remainingNow = (100 - score) / FATIGUE_SCALE;
+  const remainingFuture = remainingNow * Math.exp(-k * daysForward);
+  return Math.round(clamp(100 - remainingFuture * FATIGUE_SCALE, 0, 100));
+}
+
+/**
  * Через сколько дней (от «сейчас») мышца дойдёт до заданного порога готовности,
  * если больше её не нагружать — используется для прогноза «восстановится к четвергу».
  * currentScore/targetScore — 0..100. Возвращает null, если уже там или порог недостижим.

@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
-import { averageReadiness, readinessColor } from '@fit/domain';
+import { averageReadiness, readinessColor, daysUntilReadiness } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { Exercise, MuscleReadiness } from '@fit/shared';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
-import { fmtRelativeDay } from '../lib/dates.js';
+import { fmtRelativeDay, fmtRecoveryEta } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState } from '../components/ui.js';
@@ -134,7 +134,7 @@ export function ClientHomeScreen() {
         {/* ready / tired columns */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
           <MuscleColumn title="Готовы" emoji="✅" rows={ready} empty="Пока никто не готов" theme={theme} />
-          <MuscleColumn title="Ещё устали" emoji="😴" rows={tired} empty="Все отдохнули 🎉" theme={theme} />
+          <MuscleColumn title="Ещё устали" emoji="😴" rows={tired} empty="Все отдохнули 🎉" theme={theme} showEta />
         </div>
 
         {/* achievements */}
@@ -260,12 +260,14 @@ function MuscleColumn({
   rows,
   empty,
   theme,
+  showEta,
 }: {
   title: string;
   emoji: string;
   rows: Array<MuscleReadiness & { score: number }>;
   empty: string;
   theme: 'dark' | 'light';
+  showEta?: boolean;
 }) {
   return (
     <Card style={{ padding: 12 }}>
@@ -273,16 +275,24 @@ function MuscleColumn({
         {emoji} {title}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {rows.map((r) => (
-          <div key={r.muscle} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ flex: 1, minWidth: 0, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {muscleName(r.muscle)}
-            </span>
-            <span className="mono" style={{ fontWeight: 700, fontSize: 13, color: readinessColor(r.score, theme) }}>
-              {r.score}
-            </span>
-          </div>
-        ))}
+        {rows.map((r) => {
+          const eta = showEta ? daysUntilReadiness(r.muscle, r.score) : null;
+          return (
+            <div key={r.muscle} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {muscleName(r.muscle)}
+                </div>
+                {eta != null && eta > 0 && (
+                  <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>восстановится {fmtRecoveryEta(eta)}</div>
+                )}
+              </div>
+              <span className="mono" style={{ fontWeight: 700, fontSize: 13, color: readinessColor(r.score, theme) }}>
+                {r.score}
+              </span>
+            </div>
+          );
+        })}
         {rows.length === 0 && <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{empty}</div>}
       </div>
     </Card>

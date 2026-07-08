@@ -25,6 +25,7 @@ import {
   rpeFactor,
   decayConstant,
   daysUntilReadiness,
+  projectReadiness,
 } from './index.js';
 
 describe('e1RM', () => {
@@ -249,5 +250,14 @@ describe('fatigue engine', () => {
     const remainingNow = (100 - 40) / 10;
     const remainingAtDays = remainingNow * Math.exp(-k * days!);
     expect(100 - remainingAtDays * 10).toBeCloseTo(75, 5);
+  });
+  it('projectReadiness is the inverse of daysUntilReadiness (round trip lands on target)', () => {
+    const days = daysUntilReadiness('back', 30, 75)!;
+    expect(projectReadiness('back', 30, days)).toBe(75);
+  });
+  it('projectReadiness(0) returns the current score unchanged; further out never decreases', () => {
+    expect(projectReadiness('chest', 55, 0)).toBe(55);
+    expect(projectReadiness('chest', 55, 3)).toBeGreaterThan(55);
+    expect(projectReadiness('chest', 55, 30)).toBeLessThanOrEqual(100);
   });
 });

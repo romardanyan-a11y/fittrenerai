@@ -36,3 +36,15 @@ export function fmtRelativeDay(iso: string): string {
   if (diffDays > 1 && diffDays < 7) return `${diffDays} дн назад`;
   return fmtDateShort(iso);
 }
+
+const WEEKDAY_PREP_RU = ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'];
+
+/** «сегодня» / «завтра» / «в четверг» / дата — прогноз восстановления мышцы (daysUntilReadiness). */
+export function fmtRecoveryEta(daysFromNow: number): string {
+  const days = Math.ceil(daysFromNow);
+  if (days <= 0) return 'сегодня';
+  if (days === 1) return 'завтра';
+  const target = new Date(); target.setHours(0, 0, 0, 0); target.setDate(target.getDate() + days);
+  if (days <= 6) return WEEKDAY_PREP_RU[target.getDay()]!;
+  return fmtDateShort(target.toISOString());
+}
