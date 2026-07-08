@@ -16,7 +16,7 @@ import {
 import { ok, fail, ctx } from './http.js';
 import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
-import { registerTelegram, attachClientByInvite } from './telegram-bot.js';
+import { registerTelegram, attachClientByInvite, setupTelegramWebhook } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFromUrl } from './features.js';
 import { registerMedia } from './media.js';
@@ -705,6 +705,8 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 
-app.listen({ port: PORT, host: '0.0.0.0' }).then(() => {
+app.listen({ port: PORT, host: '0.0.0.0' }).then(async () => {
   app.log.info(`FitTrenerAI API on :${PORT} (AI ${aiLive ? 'live: Claude' : 'fallback: deterministic'})`);
+  // регистрируем вебхук бота — без него ссылки-приглашения (?start=inv_…) не работают
+  await setupTelegramWebhook((m) => app.log.info(m)).catch((e) => app.log.error({ e }, 'setupTelegramWebhook failed'));
 });

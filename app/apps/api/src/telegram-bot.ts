@@ -87,6 +87,38 @@ export async function attachClientByInvite(
   return { tenantId: invite.tenantId, clientId: client.id };
 }
 
+// Секрет вебхука активен только после успешной саморегистрации (см. setupTelegramWebhook).
+// До неё (или при ручном вебхуке без секрета) проверку не навязываем, чтобы не сломать вход.
+let expectedWebhookSecret: string | null = null;
+
+/**
+ * Регистрирует вебхук бота в Telegram на старте сервера — БЕЗ этого `/start inv_…`
+ * (ссылка-приглашение) никогда не доходит до сервера и клиент не привязывается.
+ * URL берём из TELEGRAM_WEBHOOK_URL или RENDER_EXTERNAL_URL (Render выставляет сам).
+ * Если URL неизвестен — ничего не трогаем (чтобы не сломать вручную настроенный вебхук).
+ */
+export async function setupTelegramWebhook(log: (msg: string) => void): Promise<void> {
+  if (!BOT_TOKEN) { log('Telegram: TELEGRAM_BOT_TOKEN не задан — вебхук не регистрируется'); return; }
+  const explicit = process.env.TELEGRAM_WEBHOOK_URL;
+  const render = process.env.RENDER_EXTERNAL_URL;
+  const base = explicit ?? (render ? `${render.replace(/\/$/, '')}/telegram/webhook` : null);
+  if (!base) { log('Telegram: нет TELEGRAM_WEBHOOK_URL/RENDER_EXTERNAL_URL — вебхук не трогаю (настройте вручную)'); return; }
+  const secret = crypto.createHmac('sha256', SECRET).update('tg-webhook').digest('hex').slice(0, 48);
+  const res = (await tgCall('setWebhook', {
+    url: base,
+    secret_token: secret,
+    allowed_updates: ['message'],
+  })) as { ok?: boolean; description?: string };
+  if (res.ok) {
+    expectedWebhookSecret = secret;
+    log(`Telegram: вебхук зарегистрирован → ${base}`);
+    // кнопка-меню «Открыть» в чате бота — вход в приложение всегда под рукой
+    await tgCall('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Открыть', web_app: { url: APP_URL } } });
+  } else {
+    log(`Telegram: setWebhook не удался (${res.description ?? 'unknown'}) — проверьте URL/токен`);
+  }
+}
+
 export async function tgCall(method: string, body: Record<string, unknown>) {
   if (!BOT_TOKEN) return { ok: false, skipped: true };
   const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
@@ -115,6 +147,12 @@ export function registerTelegram(app: FastifyInstance) {
 
   // Bot webhook — handle /start with invite, and successful payments
   app.post('/telegram/webhook', async (req) => {
+    // если мы сами зарегистрировали вебхук с секретом — принимаем только запросы с ним
+    // (Telegram шлёт его в этом заголовке); защита от поддельных вызовов вебхука
+    if (expectedWebhookSecret) {
+      const got = req.headers['x-telegram-bot-api-secret-token'];
+      if (got !== expectedWebhookSecret) return fail('FORBIDDEN', 'bad webhook secret');
+    }
     const update = (req.body ?? {}) as {
       message?: { chat?: { id: number }; from?: { id: number; first_name?: string }; text?: string; successful_payment?: unknown };
     };
