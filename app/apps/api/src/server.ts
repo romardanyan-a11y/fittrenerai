@@ -94,9 +94,14 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   if (!user) {
     user = await prisma.user.create({ data: { telegramUserId: tgId, displayName } });
   }
-  // приоритет client-membership: приглашённый видит клиентский экран, а не «свой» тенант-owner
+  // приоритет owner/coach: тенант тренера теперь заводится только осознанно (через выбор
+  // роли/become-coach/реферал), поэтому если он есть — человек прежде всего тренер и должен
+  // попадать в СВОЙ кабинет, а не «залипать» в клиентском виде чужого тенанта. Чистый клиент
+  // (без owner-мембершипа) по-прежнему видит клиентский экран.
   const memberships = await prisma.tenantMembership.findMany({ where: { userId: user.id }, include: { tenant: true } });
-  let membership = memberships.find((m) => m.role === 'client') ?? memberships[0] ?? null;
+  let membership = memberships.find((m) => m.role === 'owner' || m.role === 'coach')
+    ?? memberships.find((m) => m.role === 'client')
+    ?? memberships[0] ?? null;
   let createdOwnerTenant = false;
 
   // кому сразу заводим тренерский тенант, а кому показываем экран выбора роли:
@@ -144,19 +149,23 @@ app.post('/auth/become-coach', AUTH_RATE, async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const user = await prisma.user.findUnique({ where: { id: c.userId } });
   if (!user) return fail('AUTH_REQUIRED', 'login');
-  // уже тренер/владелец где-то? вернём эту сессию, не плодим тенанты
-  const existing = await prisma.tenantMembership.findFirst({
-    where: { userId: user.id, role: { in: ['owner', 'coach'] } }, include: { tenant: true },
-  });
-  const membership = existing ?? await (async () => {
+  // Транзакция + advisory-lock по пользователю: параллельные/повторные become-coach
+  // (двойной тап, перезагрузка на «просыпающемся» хостинге) сериализуются — второй
+  // дождётся первого и переиспользует уже созданный тенант, а не заведёт дубль.
+  const membership = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('become-coach'), hashtext(${user.id}))`;
+    const existing = await tx.tenantMembership.findFirst({
+      where: { userId: user.id, role: { in: ['owner', 'coach'] } }, include: { tenant: true },
+    });
+    if (existing) return existing;
     const displayName = user.displayName ?? 'Тренер';
-    const tenant = await prisma.tenant.create({ data: { name: `${displayName} · Тренинг`, type: 'solo_coach' } });
-    const m = await prisma.tenantMembership.create({
+    const tenant = await tx.tenant.create({ data: { name: `${displayName} · Тренинг`, type: 'solo_coach' } });
+    const m = await tx.tenantMembership.create({
       data: { tenantId: tenant.id, userId: user.id, role: 'owner', status: 'active' }, include: { tenant: true },
     });
-    await prisma.coachProfile.create({ data: { tenantId: tenant.id, userId: user.id } });
+    await tx.coachProfile.create({ data: { tenantId: tenant.id, userId: user.id } });
     return m;
-  })();
+  });
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
     user: { id: user.id, displayName: user.displayName ?? 'Тренер', telegramUserId: user.telegramUserId },
@@ -171,7 +180,7 @@ app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
   if (!body) return BAD();
   const user = await prisma.user.findUnique({ where: { id: c.userId } });
   if (!user?.telegramUserId) return fail('AUTH_REQUIRED', 'нужен вход через Telegram');
-  const code = body.code.trim().replace(/^.*?(inv_[^/?#\s]+).*$/, '$1'); // принимаем и голый код, и ссылку
+  const code = body.code.trim().replace(/^.*?(inv_[^/?#&\s]+).*$/, '$1'); // принимаем и голый код, и ссылку (обрезаем хвост &utm=…)
   const attached = await attachClientByInvite(code, user.telegramUserId, user.displayName ?? 'Клиент');
   if (!attached) return fail('INVALID_INVITE', 'Код приглашения не подошёл. Проверьте ссылку или попросите новую.');
   const membership = await prisma.tenantMembership.findFirst({
