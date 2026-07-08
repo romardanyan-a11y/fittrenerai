@@ -85,6 +85,7 @@ export const liveApi: Api = {
   updateClient: (id, patch) => req(`/clients/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   getConstraints: (id) => req(`/clients/${id}/constraints`),
   getReadiness: (id) => req(`/clients/${id}/readiness`),
+  getReadinessHistory: (id) => req(`/clients/${id}/readiness-history`),
   getRecentWorkouts: (id) => req(`/clients/${id}/workouts?recent=1`),
 
   searchExercises: (q, category) => {

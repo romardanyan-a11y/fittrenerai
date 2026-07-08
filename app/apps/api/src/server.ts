@@ -333,6 +333,30 @@ app.get('/clients/:id/readiness', async (req) => {
   return ok(await readinessDto(c.tenantId, id));
 });
 
+// История готовности: снимок средней готовности сразу после каждой тренировки
+// (пишется в ReadinessScore при завершении). Показывает, копит ли клиент усталость
+// от сессии к сессии. Группируем по дню, усредняем по группам мышц.
+app.get('/clients/:id/readiness-history', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { id } = req.params as { id: string };
+  const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+  const rows = await prisma.readinessScore.findMany({
+    where: { tenantId: c.tenantId, clientId: id, calculatedAt: { gte: since } },
+    orderBy: { calculatedAt: 'asc' },
+    select: { score: true, calculatedAt: true },
+  });
+  // группируем по дню (локальная дата снимка), усредняем все группы мышц за день
+  const byDay = new Map<string, { sum: number; n: number }>();
+  for (const r of rows) {
+    const day = r.calculatedAt.toISOString().slice(0, 10);
+    const acc = byDay.get(day) ?? { sum: 0, n: 0 };
+    acc.sum += Number(r.score); acc.n += 1;
+    byDay.set(day, acc);
+  }
+  const points = [...byDay.entries()].map(([date, { sum, n }]) => ({ date, avg: Math.round(sum / n) }));
+  return ok(points);
+});
+
 app.get('/clients/:id/measurements', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };

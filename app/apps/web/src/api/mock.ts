@@ -364,6 +364,18 @@ export const mockApi: Api = {
     await delay(120);
     return buildReadiness(clientId);
   },
+  async getReadinessHistory(clientId) {
+    await delay(120);
+    // синтетическая, но детерминированная серия за ~6 недель (по дню тренировки)
+    const base = buildReadiness(clientId).filter((r) => r.score != null);
+    const avg = base.length ? Math.round(base.reduce((a, r) => a + (r.score ?? 0), 0) / base.length) : 60;
+    const seed = clientId.length;
+    return Array.from({ length: 8 }, (_, i) => {
+      const d = new Date(); d.setDate(d.getDate() - (7 - i) * 5);
+      const wobble = Math.round(Math.sin((i + seed) * 1.1) * 8);
+      return { date: d.toISOString().slice(0, 10), avg: Math.max(20, Math.min(95, avg - 6 + i + wobble)) };
+    });
+  },
   async getRecentWorkouts(clientId) {
     await delay(100);
     return DEMO_RECENT[clientId] ?? [];

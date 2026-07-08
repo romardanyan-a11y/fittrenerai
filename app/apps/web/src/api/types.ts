@@ -64,6 +64,7 @@ export interface Api {
   updateClient(id: string, patch: Partial<Client>): Promise<Client>;
   getConstraints(clientId: string): Promise<ClientConstraint[]>;
   getReadiness(clientId: string): Promise<MuscleReadiness[]>;
+  getReadinessHistory(clientId: string): Promise<{ date: string; avg: number }[]>;
   getRecentWorkouts(clientId: string): Promise<WorkoutSummary[]>;
 
   /* exercises */

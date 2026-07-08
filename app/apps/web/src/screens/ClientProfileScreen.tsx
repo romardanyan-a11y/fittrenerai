@@ -9,7 +9,8 @@ import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { MuscleReadiness, MuscleSlug } from '@fit/shared';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
-import { fmtRecoveryEta } from '../lib/dates.js';
+import { fmtRecoveryEta, fmtDateShort } from '../lib/dates.js';
+import { TrendChart } from '../components/TrendChart.js';
 import { Header } from '../components/Header.js';
 import { Card, Button, Pill, Segmented, SectionTitle } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
@@ -25,6 +26,7 @@ export function ClientProfileScreen() {
 
   const { data: client } = useQuery({ queryKey: ['client', id], queryFn: () => api.getClient(id) });
   const { data: readiness = [] } = useQuery({ queryKey: ['readiness', id], queryFn: () => api.getReadiness(id) });
+  const { data: readinessHistory = [] } = useQuery({ queryKey: ['readiness-history', id], queryFn: () => api.getReadinessHistory(id) });
   const { data: constraints = [] } = useQuery({ queryKey: ['constraints', id], queryFn: () => api.getConstraints(id) });
   const { data: recent = [] } = useQuery({ queryKey: ['recent', id], queryFn: () => api.getRecentWorkouts(id) });
   const { data: packages = [] } = useQuery({ queryKey: ['packages', id], queryFn: () => api.getPackages(id) });
@@ -170,6 +172,20 @@ export function ClientProfileScreen() {
           </div>
           <ReadinessLegend />
         </Card>
+
+        {/* динамика готовности во времени — снимок после каждой тренировки */}
+        {readinessHistory.length >= 2 && (
+          <Card style={{ marginTop: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>📈 Динамика восстановления</div>
+            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginBottom: 10 }}>
+              средняя готовность сразу после тренировки — падает, если клиент копит усталость
+            </div>
+            <TrendChart
+              points={readinessHistory.map((h) => ({ label: fmtDateShort(h.date), value: h.avg }))}
+              unit=""
+            />
+          </Card>
+        )}
 
         {/* подсказка — какой тип тренировки сегодня даст лучшую нагрузку по восстановлению */}
         <BestDayHint readiness={readiness} />
