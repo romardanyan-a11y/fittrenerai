@@ -4,7 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
-  readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness,
+  readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier,
   nutritionTargets, goalFromText,
 } from '@fit/domain';
 import { BASE_WEIGHTS, EXERCISE_ALIASES } from '@fit/shared/data';
@@ -157,25 +157,45 @@ app.post('/auth/login', AUTH_RATE, async (req) => {
 /** За пределами этого окна усталость от подхода уже физически неотличима от нуля у любой группы мышц. */
 const READINESS_WINDOW_DAYS = 21;
 
+/** Персональный множитель восстановления клиента: возраст + уровень + недавняя болезненность из чек-инов. */
+async function clientRecoveryMultiplier(tenantId: string, clientId: string): Promise<number> {
+  const [client, checkins] = await Promise.all([
+    prisma.client.findFirst({ where: { id: clientId, tenantId }, select: { birthDate: true, experienceLevel: true } }),
+    prisma.dailyCheckIn.findMany({
+      where: { tenantId, clientId, date: { gte: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) } },
+      select: { soreness: true },
+    }),
+  ]);
+  const age = client?.birthDate ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 86_400_000)) : null;
+  const avgSoreness = checkins.length
+    ? checkins.reduce((a, c) => a + c.soreness, 0) / checkins.length
+    : null;
+  return recoveryMultiplier({ age, level: client?.experienceLevel ?? null, avgSoreness });
+}
+
 /**
  * Живой расчёт готовности мышц: реальное время между завершением тренировки и
  * «сейчас» подставляется в decay при каждом чтении — мышцы «зеленеют» сами по
  * себе, без новой тренировки. Заменяет чтение замороженных ReadinessScore.
+ * recoveryMult персонализирует скорость восстановления под конкретного клиента.
  */
-async function computeLiveReadiness(tenantId: string, clientId: string): Promise<Record<string, number>> {
+async function computeLiveReadiness(tenantId: string, clientId: string): Promise<{ scores: Record<string, number>; recoveryMult: number }> {
   const since = new Date(Date.now() - READINESS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-  const workouts = await prisma.workout.findMany({
-    where: { tenantId, clientId, status: 'completed', completedAt: { gte: since } },
-    include: {
-      exercises: {
-        include: {
-          exercise: { include: { muscles: { include: { muscleGroup: true } } } },
-          sets: { where: { completed: true } },
+  const [workouts, recoveryMult] = await Promise.all([
+    prisma.workout.findMany({
+      where: { tenantId, clientId, status: 'completed', completedAt: { gte: since } },
+      include: {
+        exercises: {
+          include: {
+            exercise: { include: { muscles: { include: { muscleGroup: true } } } },
+            sets: { where: { completed: true } },
+          },
         },
       },
-    },
-  });
-  if (!workouts.length) return {};
+    }),
+    clientRecoveryMultiplier(tenantId, clientId),
+  ]);
+  if (!workouts.length) return { scores: {}, recoveryMult };
 
   // лучший e1RM по каждому упражнению в окне — знаменатель для intensityFactor
   const bestE1rm = new Map<string, number>();
@@ -204,23 +224,25 @@ async function computeLiveReadiness(tenantId: string, clientId: string): Promise
       });
     });
   });
-  return computeReadiness(fatigueSets);
+  return { scores: computeReadiness(fatigueSets, recoveryMult), recoveryMult };
 }
 
-async function readinessDto(tenantId: string, clientId: string) {
+async function readinessDto(tenantId: string, clientId: string): Promise<MuscleReadiness[]> {
   const [groups, live] = await Promise.all([
     prisma.muscleGroup.findMany(),
     computeLiveReadiness(tenantId, clientId),
   ]);
   return groups.map((g): MuscleReadiness => {
-    const score = g.slug in live ? live[g.slug]! : null;
-    return { muscle: g.slug as MuscleSlug, score, status: readinessStatus(score) };
+    const score = g.slug in live.scores ? live.scores[g.slug]! : null;
+    // recoveryMultiplier дублируется в каждом элементе (одинаков для клиента) —
+    // так фронт берёт его из любой мышцы для прогноза ETA/слайдера, не меняя форму ответа.
+    return { muscle: g.slug as MuscleSlug, score, status: readinessStatus(score), recoveryMultiplier: live.recoveryMult };
   });
 }
 
 async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; currentWeightKg: unknown; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string }) {
   const live = await computeLiveReadiness(tenantId, c.id);
-  const avg = averageReadiness(Object.values(live));
+  const avg = averageReadiness(Object.values(live.scores));
   return {
     id: c.id, fullName: c.fullName, sex: c.sex,
     currentWeightKg: c.currentWeightKg ? Number(c.currentWeightKg) : null,

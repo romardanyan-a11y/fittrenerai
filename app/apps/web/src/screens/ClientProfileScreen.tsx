@@ -47,11 +47,13 @@ export function ClientProfileScreen() {
 
   const avg = averageReadiness(readiness.map((r) => r.score));
   const fatigued = [...readiness].filter((r) => r.score != null).sort((a, b) => (a.score! - b.score!))[0];
+  // персональный множитель восстановления клиента (одинаков для всех мышц) — с бэка
+  const recoveryMult = readiness[0]?.recoveryMultiplier ?? 1;
 
   // предпросмотр «как будет через N дней» — та же готовность, спроецированная decay вперёд без новой нагрузки
   const previewReadiness: MuscleReadiness[] = previewDays === 0 ? readiness : readiness.map((r) => {
     if (r.score == null) return r;
-    const score = projectReadiness(r.muscle, r.score, previewDays);
+    const score = projectReadiness(r.muscle, r.score, previewDays, recoveryMult);
     return { ...r, score, status: readinessStatus(score) };
   });
   const previewAvg = previewDays === 0 ? avg : averageReadiness(previewReadiness.map((r) => r.score));
@@ -115,7 +117,11 @@ export function ClientProfileScreen() {
             <div>
               <div style={{ fontWeight: 700, fontSize: 15 }}>Восстановление</div>
               <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-                {previewDays === 0 ? 'модель усталости' : `прогноз через ${previewDays} дн — без новой нагрузки`}
+                {previewDays === 0
+                  ? recoveryMult > 1.05 ? 'модель усталости · темп ниже среднего'
+                    : recoveryMult < 0.95 ? 'модель усталости · темп выше среднего'
+                    : 'модель усталости'
+                  : `прогноз через ${previewDays} дн — без новой нагрузки`}
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
@@ -277,6 +283,7 @@ const MUSCLE_CATEGORIES: Array<{ key: string; label: string; slugs: MuscleSlug[]
 /** Для каждого сплита — «узкое место»: сколько дней до готовности его самой утомлённой мышцы. */
 function bestDaySuggestion(readiness: MuscleReadiness[]) {
   const bySlug = new Map(readiness.map((r) => [r.muscle, r.score]));
+  const mult = readiness[0]?.recoveryMultiplier ?? 1;
   return MUSCLE_CATEGORIES.map((cat) => {
     let maxEta = 0;
     let known = false;
@@ -284,7 +291,7 @@ function bestDaySuggestion(readiness: MuscleReadiness[]) {
       const score = bySlug.get(slug);
       if (score == null) continue;
       known = true;
-      maxEta = Math.max(maxEta, daysUntilReadiness(slug, score) ?? 0);
+      maxEta = Math.max(maxEta, daysUntilReadiness(slug, score, 75, mult) ?? 0);
     }
     return known ? { key: cat.key, label: cat.label, eta: maxEta } : null;
   }).filter((r): r is { key: string; label: string; eta: number } => r != null)
@@ -315,12 +322,13 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
   // top muscle groups (exclude sub-groups for a clean grid)
   const top = MUSCLE_GROUPS.filter((m) => m.parentSlug == null);
   const bySlug = new Map(readiness.map((r) => [r.muscle, r]));
+  const mult = readiness[0]?.recoveryMultiplier ?? 1;
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
       {top.map((m) => {
         const r = bySlug.get(m.slug);
         const score = r?.score ?? null;
-        const eta = score != null ? daysUntilReadiness(m.slug, score) : null;
+        const eta = score != null ? daysUntilReadiness(m.slug, score, 75, mult) : null;
         return (
           <div
             key={m.slug}

@@ -42,6 +42,8 @@ export const MuscleReadinessSchema = z.object({
   score: z.number().min(0).max(100).nullable(),
   status: z.enum(READINESS_STATUS).nullable(),
   explanation: z.string().optional(),
+  /** Персональный множитель восстановления клиента (одинаков для всех мышц) — для прогноза ETA/слайдера на фронте. */
+  recoveryMultiplier: z.number().optional(),
 });
 export type MuscleReadiness = z.infer<typeof MuscleReadinessSchema>;
 

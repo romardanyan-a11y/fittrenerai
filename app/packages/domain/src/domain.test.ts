@@ -26,6 +26,7 @@ import {
   decayConstant,
   daysUntilReadiness,
   projectReadiness,
+  recoveryMultiplier,
 } from './index.js';
 
 describe('e1RM', () => {
@@ -259,5 +260,38 @@ describe('fatigue engine', () => {
     expect(projectReadiness('chest', 55, 0)).toBe(55);
     expect(projectReadiness('chest', 55, 3)).toBeGreaterThan(55);
     expect(projectReadiness('chest', 55, 30)).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('personalised recovery', () => {
+  it('baseline profile (young intermediate, no check-ins) => multiplier 1.0', () => {
+    expect(recoveryMultiplier({ age: 25, level: 'intermediate' })).toBeCloseTo(1.0, 5);
+    expect(recoveryMultiplier({})).toBeCloseTo(1.0, 5);
+  });
+  it('age above 30 and beginner level slow recovery (multiplier > 1)', () => {
+    expect(recoveryMultiplier({ age: 50, level: 'intermediate' })).toBeGreaterThan(1);
+    expect(recoveryMultiplier({ age: 25, level: 'beginner' })).toBeGreaterThan(1);
+  });
+  it('advanced level and fresh check-ins speed recovery (multiplier < 1)', () => {
+    expect(recoveryMultiplier({ age: 25, level: 'advanced', avgSoreness: 5 })).toBeLessThan(1);
+  });
+  it('sore check-ins slow recovery vs fresh ones', () => {
+    const sore = recoveryMultiplier({ age: 30, level: 'intermediate', avgSoreness: 1 });
+    const fresh = recoveryMultiplier({ age: 30, level: 'intermediate', avgSoreness: 5 });
+    expect(sore).toBeGreaterThan(fresh);
+  });
+  it('multiplier is clamped to a safe 0.8..1.6 band', () => {
+    expect(recoveryMultiplier({ age: 90, level: 'beginner', avgSoreness: 1 })).toBeLessThanOrEqual(1.6);
+    expect(recoveryMultiplier({ age: 20, level: 'advanced', avgSoreness: 5 })).toBeGreaterThanOrEqual(0.8);
+  });
+  it('slower-recovering client stays more fatigued at the same days-since', () => {
+    const base = computeReadiness([{ contributions: { back: 1 }, rpe: 9, daysSince: 3 }], 1.0);
+    const slow = computeReadiness([{ contributions: { back: 1 }, rpe: 9, daysSince: 3 }], 1.4);
+    expect(slow.back!).toBeLessThan(base.back!);
+  });
+  it('multiplier lengthens the recovery ETA', () => {
+    const base = daysUntilReadiness('back', 40, 75, 1.0)!;
+    const slow = daysUntilReadiness('back', 40, 75, 1.4)!;
+    expect(slow).toBeGreaterThan(base);
   });
 });

@@ -43,10 +43,45 @@ const HALF_LIFE_DAYS: Record<string, number> = {
 };
 const DEFAULT_HALF_LIFE_DAYS = 2.3;
 
-/** k = ln(2) / half-life — экспоненциальная константа затухания для мышцы. */
-export function decayConstant(muscleSlug: string): number {
-  const halfLife = HALF_LIFE_DAYS[muscleSlug] ?? DEFAULT_HALF_LIFE_DAYS;
+/**
+ * k = ln(2) / half-life — экспоненциальная константа затухания для мышцы.
+ * recoveryMult растягивает/сжимает период полураспада под конкретного клиента
+ * (>1 — восстанавливается медленнее базовой модели, <1 — быстрее). Персонализация
+ * не меняет форму кривой, только её масштаб по времени — модель остаётся честной.
+ */
+export function decayConstant(muscleSlug: string, recoveryMult = 1): number {
+  const halfLife = (HALF_LIFE_DAYS[muscleSlug] ?? DEFAULT_HALF_LIFE_DAYS) * recoveryMult;
   return Math.LN2 / halfLife;
+}
+
+export interface RecoveryProfile {
+  /** возраст, лет (из birthDate). null — если неизвестен. */
+  age?: number | null;
+  /** уровень: beginner | intermediate | advanced. */
+  level?: string | null;
+  /**
+   * Средняя «свежесть мышц» по недавним чек-инам, 1..5 (1 = сильно болят,
+   * 5 = свежие). null — если клиент ничего не отмечал.
+   */
+  avgSoreness?: number | null;
+}
+
+/**
+ * Персональный множитель периода полураспада восстановления. Базовая модель = 1.0.
+ * Складывается из объективных (возраст, тренированность) и субъективного (болезненность
+ * из чек-инов) сигналов, ограничен 0.8..1.6, чтобы один фактор не «сломал» модель.
+ * >1 — клиент восстанавливается медленнее среднего, <1 — быстрее.
+ */
+export function recoveryMultiplier(p: RecoveryProfile): number {
+  let m = 1;
+  // возраст: после 30 восстановление замедляется, ~6% за десятилетие, потолок +0.3
+  if (p.age != null && p.age > 30) m += Math.min(0.06 * ((p.age - 30) / 10), 0.3);
+  // тренированность: у новичка больше микроповреждений и дольше DOMS; продвинутый адаптирован
+  if (p.level === 'beginner') m += 0.1;
+  else if (p.level === 'advanced') m -= 0.05;
+  // субъективная болезненность: soreness=1 (сильно болят) → медленнее, =5 (свежие) → быстрее
+  if (p.avgSoreness != null) m += (3 - clamp(p.avgSoreness, 1, 5)) * 0.05;
+  return clamp(m, 0.8, 1.6);
 }
 
 /** Scales accumulated fatigue into the 0..100 readiness deduction. */
@@ -73,7 +108,7 @@ export interface FatigueSetInput {
  * Вызывается с РЕАЛЬНЫМ daysSince на каждое чтение — мышцы «зеленеют» сами
  * по мере прохождения времени, без необходимости в новой тренировке.
  */
-export function computeReadiness(sets: FatigueSetInput[]): Record<string, number> {
+export function computeReadiness(sets: FatigueSetInput[], recoveryMult = 1): Record<string, number> {
   const fatigue: Record<string, number> = {};
   for (const s of sets) {
     const rf = rpeFactor(s.rpe);
@@ -81,7 +116,7 @@ export function computeReadiness(sets: FatigueSetInput[]): Record<string, number
     const intensity = clamp(s.intensityFactor ?? 1, 0.5, 1.3);
     for (const [muscle, contribution] of Object.entries(s.contributions)) {
       // decay — per-мышце: одна и та же тренировка «отпускает» бицепс раньше, чем спину
-      const decay = Math.exp(-decayConstant(muscle) * Math.max(0, s.daysSince));
+      const decay = Math.exp(-decayConstant(muscle, recoveryMult) * Math.max(0, s.daysSince));
       const stress = contribution * rf * stf * intensity * decay;
       fatigue[muscle] = (fatigue[muscle] ?? 0) + stress;
     }
@@ -106,10 +141,10 @@ export function fatigueStatusBand(score: number): ReadinessStatus {
  * через 3 дня, если не тренироваться»). Decay одной мышцы одинаков для всех
  * вкладов в её усталость, поэтому проекция точна, а не грубая оценка.
  */
-export function projectReadiness(muscleSlug: string, currentScore: number, daysForward: number): number {
+export function projectReadiness(muscleSlug: string, currentScore: number, daysForward: number, recoveryMult = 1): number {
   const score = clamp(currentScore, 0, 100);
   if (daysForward <= 0) return Math.round(score);
-  const k = decayConstant(muscleSlug);
+  const k = decayConstant(muscleSlug, recoveryMult);
   const remainingNow = (100 - score) / FATIGUE_SCALE;
   const remainingFuture = remainingNow * Math.exp(-k * daysForward);
   return Math.round(clamp(100 - remainingFuture * FATIGUE_SCALE, 0, 100));
@@ -120,9 +155,9 @@ export function projectReadiness(muscleSlug: string, currentScore: number, daysF
  * если больше её не нагружать — используется для прогноза «восстановится к четвергу».
  * currentScore/targetScore — 0..100. Возвращает null, если уже там или порог недостижим.
  */
-export function daysUntilReadiness(muscleSlug: string, currentScore: number, targetScore = 75): number | null {
+export function daysUntilReadiness(muscleSlug: string, currentScore: number, targetScore = 75, recoveryMult = 1): number | null {
   if (currentScore >= targetScore) return 0;
-  const k = decayConstant(muscleSlug);
+  const k = decayConstant(muscleSlug, recoveryMult);
   const remainingFatigueNow = (100 - currentScore) / FATIGUE_SCALE;
   const remainingFatigueTarget = (100 - targetScore) / FATIGUE_SCALE;
   if (remainingFatigueTarget <= 0) return null; // target=100 недостижим асимптотически

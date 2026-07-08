@@ -269,6 +269,7 @@ function MuscleColumn({
   theme: 'dark' | 'light';
   showEta?: boolean;
 }) {
+  const mult = rows[0]?.recoveryMultiplier ?? 1;
   return (
     <Card style={{ padding: 12 }}>
       <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 8 }}>
@@ -276,7 +277,7 @@ function MuscleColumn({
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {rows.map((r) => {
-          const eta = showEta ? daysUntilReadiness(r.muscle, r.score) : null;
+          const eta = showEta ? daysUntilReadiness(r.muscle, r.score, 75, mult) : null;
           return (
             <div key={r.muscle} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
