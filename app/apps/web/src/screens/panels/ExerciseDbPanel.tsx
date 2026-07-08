@@ -1,5 +1,6 @@
+import type React from 'react';
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import { MUSCLE_GROUPS, BASE_WEIGHTS } from '@fit/shared/data';
 import { STYLE_SCHEME } from '@fit/domain';
@@ -24,6 +25,7 @@ type Mode = 'view' | 'add';
 
 const CATEGORIES: { key: string; label: string }[] = [
   { key: '', label: 'Все' },
+  { key: '★', label: '★ Избранное' },
   { key: 'Грудь', label: 'Грудь' },
   { key: 'Спина', label: 'Спина' },
   { key: 'Ноги', label: 'Ноги' },
@@ -62,6 +64,7 @@ export function ExerciseDbPanel() {
   const { ctx, close } = useOverlay();
   const show = useOverlay((s) => s.show);
   const toast = useApp((s) => s.toast);
+  const qc = useQueryClient();
 
   const mode = (ctx.mode as Mode | undefined) ?? 'view';
   const workoutId = ctx.workoutId as string | undefined;
@@ -71,10 +74,25 @@ export function ExerciseDbPanel() {
   const [category, setCategory] = useState('');
   const [added, setAdded] = useState<Record<string, boolean>>({});
 
-  const { data: exercises = [], isLoading } = useQuery({
-    queryKey: ['exercises', debouncedQ, category],
-    queryFn: () => api.searchExercises(debouncedQ || undefined, category || undefined),
+  const favoritesOnly = category === '★';
+  const { data: rawExercises = [], isLoading } = useQuery({
+    queryKey: ['exercises', debouncedQ, favoritesOnly ? '' : category],
+    queryFn: () => api.searchExercises(debouncedQ || undefined, favoritesOnly ? undefined : category || undefined),
   });
+  const { data: favoriteIds = [] } = useQuery({ queryKey: ['favoriteExercises'], queryFn: () => api.getFavoriteExerciseIds() });
+  const favoriteSet = new Set(favoriteIds);
+  const exercises = favoritesOnly ? rawExercises.filter((e) => favoriteSet.has(e.id)) : rawExercises;
+
+  async function toggleFavorite(e: React.MouseEvent, exerciseId: string) {
+    e.stopPropagation();
+    const nowFav = !favoriteSet.has(exerciseId);
+    try {
+      await api.setFavoriteExercise(exerciseId, nowFav);
+      await qc.invalidateQueries({ queryKey: ['favoriteExercises'] });
+    } catch {
+      toast('Не удалось обновить избранное');
+    }
+  }
 
   const title = mode === 'add' ? 'Добавить упражнение' : 'База упражнений';
   const subtitle = mode === 'add' ? 'тап — добавить в тренировку' : 'тап — техника выполнения';
@@ -141,9 +159,21 @@ export function ExerciseDbPanel() {
         {exercises.map((ex) => {
           const hasMedia = Boolean(ex.mediaId);
           const isAdded = Boolean(added[ex.id]);
+          const isFav = favoriteSet.has(ex.id);
           return (
             <Card key={ex.id} onClick={() => onTap(ex)} style={{ padding: 10 }}>
               <div style={{ position: 'relative', marginBottom: 8 }}>
+                <button
+                  onClick={(e) => toggleFavorite(e, ex.id)}
+                  title={isFav ? 'Убрать из избранного' : 'В избранное'}
+                  style={{
+                    position: 'absolute', top: 4, left: 4, zIndex: 1, width: 32, height: 32, borderRadius: 9,
+                    display: 'grid', placeItems: 'center', fontSize: 16, background: 'rgba(0,0,0,.45)', border: 'none',
+                    color: isFav ? 'var(--volt)' : '#fff',
+                  }}
+                >
+                  {isFav ? '★' : '☆'}
+                </button>
                 <TechniqueThumb
                   mediaId={ex.mediaId ?? null}
                   size={140}
@@ -200,7 +230,7 @@ export function ExerciseDbPanel() {
 
       {!isLoading && exercises.length === 0 && (
         <div style={{ textAlign: 'center', padding: '40px 0' }}>
-          <Pill>Ничего не найдено</Pill>
+          <Pill>{favoritesOnly ? 'Пока нет избранных упражнений' : 'Ничего не найдено'}</Pill>
         </div>
       )}
     </Panel>

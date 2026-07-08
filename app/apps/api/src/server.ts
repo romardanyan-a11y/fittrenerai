@@ -333,6 +333,28 @@ app.get('/exercises/search', async (req) => {
   return ok(category && category !== 'Все' ? mapped.filter((m) => m.category === category) : mapped);
 });
 
+// избранные упражнения тренера (общий список на тенант — коллеги в студии видят одно и то же)
+app.get('/exercises/favorites', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const rows = await prisma.exerciseFavorite.findMany({ where: { tenantId: c.tenantId }, select: { exerciseId: true } });
+  return ok(rows.map((r) => r.exerciseId));
+});
+app.post('/exercises/:id/favorite', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { id } = req.params as { id: string };
+  await prisma.exerciseFavorite.upsert({
+    where: { tenantId_exerciseId: { tenantId: c.tenantId, exerciseId: id } },
+    update: {}, create: { tenantId: c.tenantId, exerciseId: id },
+  });
+  return ok({ ok: true });
+});
+app.delete('/exercises/:id/favorite', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { id } = req.params as { id: string };
+  await prisma.exerciseFavorite.deleteMany({ where: { tenantId: c.tenantId, exerciseId: id } });
+  return ok({ ok: true });
+});
+
 app.get('/exercises/:id/history', async (req) => {
   const { id } = req.params as { id: string };
   const base = BASE_WEIGHTS[id] ?? 20;

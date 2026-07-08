@@ -441,6 +441,17 @@ model ReadinessScore {
   @@index([tenantId, clientId, muscleGroupId])
 }
 
+// Избранные упражнения тренера (на уровне тенанта — общий список для коллег в студии).
+model ExerciseFavorite {
+  id         String   @id @default(uuid())
+  tenantId   String
+  exerciseId String
+  createdAt  DateTime @default(now())
+
+  @@unique([tenantId, exerciseId])
+  @@index([tenantId])
+}
+
 // Ежедневное самочувствие клиента (сон/боль в мышцах/энергия, 1-5) — субъективный
 // сигнал ОТДЕЛЬНО от вычисляемой ReadinessScore (по нагрузке); показывается тренеру
 // рядом с готовностью, не подмешивается в саму формулу — так безопаснее и понятнее.

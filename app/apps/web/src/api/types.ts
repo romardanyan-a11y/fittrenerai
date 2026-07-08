@@ -62,6 +62,8 @@ export interface Api {
 
   /* exercises */
   searchExercises(q?: string, category?: string): Promise<Exercise[]>;
+  getFavoriteExerciseIds(): Promise<string[]>;
+  setFavoriteExercise(exerciseId: string, favorite: boolean): Promise<void>;
   getExerciseHistory(exerciseId: string, clientId: string): Promise<{
     timesPerformed: number; bestE1rm: number | null; lastPerformances: { date: string; weight: number; reps: number; e1rm: number }[];
   }>;

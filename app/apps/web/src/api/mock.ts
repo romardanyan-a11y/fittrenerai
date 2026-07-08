@@ -31,6 +31,7 @@ for (const [cid, list] of Object.entries(DEMO_CONSTRAINTS)) {
 const measurements: Record<string, BodyMeasurement[]> = JSON.parse(JSON.stringify(DEMO_MEASUREMENTS));
 const workouts: Record<string, Workout> = {};
 const workoutStartedAt: Record<string, number> = {};
+const favoriteExerciseIds = new Set<string>();
 
 /* ---- training packages (demo: у Анны заканчивается — тёплый повод продлить) ---- */
 const packages: TrainingPackage[] = [
@@ -372,6 +373,14 @@ export const mockApi: Api = {
       const okQ = !query || e.nameRu.toLowerCase().includes(query) || e.nameEn.toLowerCase().includes(query);
       return okCat && okQ;
     });
+  },
+  async getFavoriteExerciseIds() {
+    await delay(60);
+    return [...favoriteExerciseIds];
+  },
+  async setFavoriteExercise(exerciseId, favorite) {
+    await delay(60);
+    if (favorite) favoriteExerciseIds.add(exerciseId); else favoriteExerciseIds.delete(exerciseId);
   },
   async getExerciseHistory(exerciseId, _clientId) {
     await delay(120);

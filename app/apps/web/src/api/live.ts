@@ -95,6 +95,10 @@ export const liveApi: Api = {
   },
   getExerciseHistory: (exerciseId, clientId) =>
     req(`/exercises/${exerciseId}/history?clientId=${clientId}`),
+  getFavoriteExerciseIds: () => req('/exercises/favorites'),
+  setFavoriteExercise: async (exerciseId, favorite) => {
+    await req(`/exercises/${exerciseId}/favorite`, { method: favorite ? 'POST' : 'DELETE' });
+  },
 
   startWorkout: (clientId, opts) =>
     req(`/clients/${clientId}/workouts`, { method: 'POST', body: JSON.stringify({ start: true, ...opts }) }),
