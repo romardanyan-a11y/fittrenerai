@@ -154,19 +154,73 @@ app.post('/auth/login', AUTH_RATE, async (req) => {
 });
 
 /* =============================== helpers =============================== */
+/** За пределами этого окна усталость от подхода уже физически неотличима от нуля у любой группы мышц. */
+const READINESS_WINDOW_DAYS = 21;
+
+/**
+ * Живой расчёт готовности мышц: реальное время между завершением тренировки и
+ * «сейчас» подставляется в decay при каждом чтении — мышцы «зеленеют» сами по
+ * себе, без новой тренировки. Заменяет чтение замороженных ReadinessScore.
+ */
+async function computeLiveReadiness(tenantId: string, clientId: string): Promise<Record<string, number>> {
+  const since = new Date(Date.now() - READINESS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+  const workouts = await prisma.workout.findMany({
+    where: { tenantId, clientId, status: 'completed', completedAt: { gte: since } },
+    include: {
+      exercises: {
+        include: {
+          exercise: { include: { muscles: { include: { muscleGroup: true } } } },
+          sets: { where: { completed: true } },
+        },
+      },
+    },
+  });
+  if (!workouts.length) return {};
+
+  // лучший e1RM по каждому упражнению в окне — знаменатель для intensityFactor
+  const bestE1rm = new Map<string, number>();
+  for (const w of workouts) {
+    for (const we of w.exercises) {
+      for (const s of we.sets) {
+        const est = e1rm(Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0), s.actualReps ?? s.plannedReps ?? 0);
+        if (est > (bestE1rm.get(we.exerciseId) ?? 0)) bestE1rm.set(we.exerciseId, est);
+      }
+    }
+  }
+
+  const now = Date.now();
+  const fatigueSets = workouts.flatMap((w) => {
+    const daysSince = w.completedAt ? (now - w.completedAt.getTime()) / 86_400_000 : READINESS_WINDOW_DAYS;
+    return w.exercises.flatMap((we) => {
+      const contributions = Object.fromEntries(we.exercise.muscles.map((m) => [m.muscleGroup.slug, Number(m.contribution)]));
+      const best = bestE1rm.get(we.exerciseId) ?? 0;
+      return we.sets.map((s) => {
+        const est = e1rm(Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0), s.actualReps ?? s.plannedReps ?? 0);
+        const intensityFactor = best > 0 && est > 0 ? est / best : 1;
+        return {
+          contributions, rpe: s.rpe != null ? Number(s.rpe) : null,
+          setType: s.setType, daysSince, intensityFactor,
+        };
+      });
+    });
+  });
+  return computeReadiness(fatigueSets);
+}
+
 async function readinessDto(tenantId: string, clientId: string) {
-  const groups = await prisma.muscleGroup.findMany();
-  const scores = await prisma.readinessScore.findMany({ where: { tenantId, clientId } });
-  const byMuscle = new Map(scores.map((s) => [s.muscleGroupId, Number(s.score)]));
+  const [groups, live] = await Promise.all([
+    prisma.muscleGroup.findMany(),
+    computeLiveReadiness(tenantId, clientId),
+  ]);
   return groups.map((g): MuscleReadiness => {
-    const score = byMuscle.has(g.id) ? byMuscle.get(g.id)! : null;
+    const score = g.slug in live ? live[g.slug]! : null;
     return { muscle: g.slug as MuscleSlug, score, status: readinessStatus(score) };
   });
 }
 
 async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; currentWeightKg: unknown; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string }) {
-  const r = await prisma.readinessScore.findMany({ where: { tenantId, clientId: c.id } });
-  const avg = averageReadiness(r.map((x) => Number(x.score)));
+  const live = await computeLiveReadiness(tenantId, c.id);
+  const avg = averageReadiness(Object.values(live));
   return {
     id: c.id, fullName: c.fullName, sex: c.sex,
     currentWeightKg: c.currentWeightKg ? Number(c.currentWeightKg) : null,

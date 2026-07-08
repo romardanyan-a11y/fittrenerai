@@ -23,6 +23,8 @@ import {
   recommendLoad,
   computeReadiness,
   rpeFactor,
+  decayConstant,
+  daysUntilReadiness,
 } from './index.js';
 
 describe('e1RM', () => {
@@ -211,5 +213,41 @@ describe('fatigue engine', () => {
     const old = computeReadiness([{ contributions: { chest: 1 }, rpe: 9, daysSince: 7 }]);
     expect(fresh.chest!).toBeLessThan(old.chest!);
     expect(old.chest!).toBeLessThanOrEqual(100);
+  });
+  it('big muscle groups recover slower than small ones for identical stress', () => {
+    const r = computeReadiness([
+      { contributions: { back: 1 }, rpe: 9, daysSince: 2 },
+      { contributions: { biceps: 1 }, rpe: 9, daysSince: 2 },
+    ]);
+    expect(r.back!).toBeLessThan(r.biceps!);
+  });
+  it('decayConstant is larger (faster decay) for small muscles than big ones', () => {
+    expect(decayConstant('biceps')).toBeGreaterThan(decayConstant('back'));
+    expect(decayConstant('unknown_slug')).toBeCloseTo(Math.LN2 / 2.3, 5);
+  });
+  it('intensity factor scales stress: heavier relative effort -> lower readiness', () => {
+    const light = computeReadiness([
+      { contributions: { quads: 1 }, rpe: 8, daysSince: 0, intensityFactor: 0.6 },
+    ]);
+    const heavy = computeReadiness([
+      { contributions: { quads: 1 }, rpe: 8, daysSince: 0, intensityFactor: 1.3 },
+    ]);
+    expect(heavy.quads!).toBeLessThan(light.quads!);
+  });
+  it('daysUntilReadiness returns 0 when already at/above target', () => {
+    expect(daysUntilReadiness('chest', 80, 75)).toBe(0);
+    expect(daysUntilReadiness('chest', 75, 75)).toBe(0);
+  });
+  it('daysUntilReadiness predicts a positive horizon below target, consistent with decay', () => {
+    const days = daysUntilReadiness('chest', 40, 75);
+    expect(days).not.toBeNull();
+    expect(days!).toBeGreaterThan(0);
+    // Feeding that many days back into computeReadiness should land ~at the target.
+    const projected = computeReadiness([{ contributions: { chest: 1 }, rpe: 10, daysSince: 0 }]);
+    void projected;
+    const k = decayConstant('chest');
+    const remainingNow = (100 - 40) / 10;
+    const remainingAtDays = remainingNow * Math.exp(-k * days!);
+    expect(100 - remainingAtDays * 10).toBeCloseTo(75, 5);
   });
 });

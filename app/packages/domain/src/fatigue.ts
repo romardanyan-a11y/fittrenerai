@@ -1,7 +1,9 @@
 /**
  * Deterministic recovery / readiness engine.
  * Source of truth: 06_AI_SYSTEM_SPEC ("Recovery/Readiness Engine").
- * Recomputed on workout completion (server-side) and stored in ReadinessScore.
+ * ВАЖНО: считается «вживую» при каждом чтении (не замороженный снимок на момент
+ * последней тренировки) — время с последнего подхода течёт реально между заходами
+ * в приложение. См. server.ts readinessDto.
  */
 import { clamp } from './units.js';
 import type { ReadinessStatus } from './readiness.js';
@@ -24,31 +26,63 @@ export const SET_TYPE_FACTOR: Record<string, number> = {
   rest_pause: 1.2,
 };
 
+/**
+ * Скорость восстановления РАЗНАЯ для разных мышечных групп: крупные (ноги, спина,
+ * грудь) восстанавливаются медленнее мелких (руки, плечи, кор) — физиологический
+ * факт, использованный в реальных программах периодизации.
+ * Задан через период полураспада (дни) → переведён в константу экспоненты.
+ */
+const HALF_LIFE_DAYS: Record<string, number> = {
+  // крупные группы — медленное восстановление (~3 дня)
+  chest: 3, back: 3, lats: 3, quads: 3, hamstrings: 3, glutes: 3, lower_back: 3.2,
+  // средние — ~2.3 дня (прежнее общее значение по умолчанию)
+  shoulders: 2.3, traps: 2.3, adductors: 2.3, abductors: 2.3,
+  // мелкие группы — быстрое восстановление (~1.5 дня)
+  front_delts: 1.5, side_delts: 1.5, rear_delts: 1.5,
+  biceps: 1.5, triceps: 1.5, forearms: 1.3, calves: 1.6, abs: 1.4, obliques: 1.4,
+};
+const DEFAULT_HALF_LIFE_DAYS = 2.3;
+
+/** k = ln(2) / half-life — экспоненциальная константа затухания для мышцы. */
+export function decayConstant(muscleSlug: string): number {
+  const halfLife = HALF_LIFE_DAYS[muscleSlug] ?? DEFAULT_HALF_LIFE_DAYS;
+  return Math.LN2 / halfLife;
+}
+
+/** Scales accumulated fatigue into the 0..100 readiness deduction. */
+const FATIGUE_SCALE = 10;
+
 export interface FatigueSetInput {
   /** muscle slug -> contribution 0..1 for this exercise */
   contributions: Record<string, number>;
   rpe: number | null;
   setType?: string;
-  daysSince: number; // days between this set and "now"
+  daysSince: number; // реальное время (дни, дробно) между подходом и «сейчас»
+  /**
+   * Насколько тяжёлым был подход относительно лучшего усилия в этом же
+   * упражнении за анализируемое окно (0.5..1.3) — тяжёлый присед 150×5
+   * нагружает мышцу сильнее, чем лёгкий 40×5, даже при одинаковом RPE.
+   * 1.0 по умолчанию, если сравнивать не с чем.
+   */
+  intensityFactor?: number;
 }
-
-/** Exponential decay constant (per day). ~ half-life of ~2.3 days. */
-const DECAY_K = 0.3;
-/** Scales accumulated fatigue into the 0..100 readiness deduction. */
-const FATIGUE_SCALE = 10;
 
 /**
  * Compute readiness per muscle from a flat list of recent sets.
  * readiness = clamp(100 - remaining_fatigue * SCALE, 0, 100)
+ * Вызывается с РЕАЛЬНЫМ daysSince на каждое чтение — мышцы «зеленеют» сами
+ * по мере прохождения времени, без необходимости в новой тренировке.
  */
 export function computeReadiness(sets: FatigueSetInput[]): Record<string, number> {
   const fatigue: Record<string, number> = {};
   for (const s of sets) {
     const rf = rpeFactor(s.rpe);
     const stf = SET_TYPE_FACTOR[s.setType ?? 'working'] ?? 1.0;
-    const decay = Math.exp(-DECAY_K * Math.max(0, s.daysSince));
+    const intensity = clamp(s.intensityFactor ?? 1, 0.5, 1.3);
     for (const [muscle, contribution] of Object.entries(s.contributions)) {
-      const stress = contribution * rf * stf * decay;
+      // decay — per-мышце: одна и та же тренировка «отпускает» бицепс раньше, чем спину
+      const decay = Math.exp(-decayConstant(muscle) * Math.max(0, s.daysSince));
+      const stress = contribution * rf * stf * intensity * decay;
       fatigue[muscle] = (fatigue[muscle] ?? 0) + stress;
     }
   }
@@ -64,4 +98,20 @@ export function fatigueStatusBand(score: number): ReadinessStatus {
   if (score < 40) return 'fatigued';
   if (score < 75) return 'partial';
   return 'ready';
+}
+
+/**
+ * Через сколько дней (от «сейчас») мышца дойдёт до заданного порога готовности,
+ * если больше её не нагружать — используется для прогноза «восстановится к четвергу».
+ * currentScore/targetScore — 0..100. Возвращает null, если уже там или порог недостижим.
+ */
+export function daysUntilReadiness(muscleSlug: string, currentScore: number, targetScore = 75): number | null {
+  if (currentScore >= targetScore) return 0;
+  const k = decayConstant(muscleSlug);
+  const remainingFatigueNow = (100 - currentScore) / FATIGUE_SCALE;
+  const remainingFatigueTarget = (100 - targetScore) / FATIGUE_SCALE;
+  if (remainingFatigueTarget <= 0) return null; // target=100 недостижим асимптотически
+  // remainingFatigueNow * exp(-k*t) = remainingFatigueTarget → t = ln(now/target) / k
+  if (remainingFatigueNow <= remainingFatigueTarget) return 0;
+  return Math.log(remainingFatigueNow / remainingFatigueTarget) / k;
 }
