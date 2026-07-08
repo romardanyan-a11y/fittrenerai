@@ -46,6 +46,41 @@ export function ProgressPhotosPanel() {
   const [picked, setPicked] = useState<string[]>([]);
   const [viewer, setViewer] = useState<ProgressPhoto | null>(null);
 
+  // правка метаданных открытого в просмотрщике фото
+  const [editMeta, setEditMeta] = useState(false);
+  const [mWeight, setMWeight] = useState('');
+  const [mNote, setMNote] = useState('');
+  const [mDate, setMDate] = useState('');
+  const [savingMeta, setSavingMeta] = useState(false);
+
+  function openEdit(p: ProgressPhoto) {
+    setMWeight(p.weightKg != null ? String(p.weightKg) : '');
+    setMNote(p.note ?? '');
+    setMDate(p.takenAt.slice(0, 10));
+    setEditMeta(true);
+  }
+
+  async function saveMeta() {
+    if (!viewer) return;
+    setSavingMeta(true);
+    try {
+      const w = mWeight.trim() ? Number(mWeight.replace(',', '.')) : null;
+      await api.updateProgressPhoto(viewer.id, {
+        weightKg: w != null && Number.isFinite(w) ? w : null,
+        note: mNote.trim() || null,
+        takenAt: mDate ? new Date(`${mDate}T12:00`).toISOString() : undefined,
+      });
+      await qc.invalidateQueries({ queryKey: ['photos', clientId] });
+      toast('Данные обновлены ✓');
+      setEditMeta(false);
+      setViewer(null);
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить'));
+    } finally {
+      setSavingMeta(false);
+    }
+  }
+
   function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     e.target.value = ''; // позволяем выбрать тот же файл снова
@@ -232,20 +267,46 @@ export function ProgressPhotosPanel() {
       {/* fullscreen viewer */}
       {viewer && (
         <div
-          onClick={() => setViewer(null)}
+          onClick={() => { setViewer(null); setEditMeta(false); }}
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.9)', zIndex: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 16 }}
         >
-          <img src={photoUrl(viewer.fileId)} alt="" style={{ maxWidth: '100%', maxHeight: '78vh', borderRadius: 12, objectFit: 'contain' }} />
-          <div style={{ color: '#fff', marginTop: 12, fontSize: 14, textAlign: 'center' }}>
-            {fmtDateShort(viewer.takenAt)}{viewer.weightKg != null ? ` · ${viewer.weightKg} кг` : ''}
-            {viewer.note ? <div style={{ fontSize: 12, opacity: 0.8, marginTop: 4 }}>{viewer.note}</div> : null}
-          </div>
-          <button
-            onClick={(e) => { e.stopPropagation(); remove(viewer.id); setViewer(null); }}
-            style={{ marginTop: 16, padding: '10px 18px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#ff6b6b', fontWeight: 700, fontSize: 14 }}
-          >
-            🗑 Удалить фото
-          </button>
+          <img src={photoUrl(viewer.fileId)} alt="" style={{ maxWidth: '100%', maxHeight: editMeta ? '46vh' : '78vh', borderRadius: 12, objectFit: 'contain' }} />
+
+          {editMeta ? (
+            <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 320, marginTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input value={mWeight} onChange={(e) => setMWeight(e.target.value)} placeholder="Вес" inputMode="decimal" style={{ ...inputStyle, width: 90 }} />
+                <span style={{ fontSize: 13, color: '#bbb' }}>кг</span>
+                <input type="date" value={mDate} onChange={(e) => setMDate(e.target.value)} style={{ ...inputStyle, flex: 1 }} />
+              </div>
+              <input value={mNote} onChange={(e) => setMNote(e.target.value)} placeholder="Заметка" style={inputStyle} />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <Button variant="surface" full disabled={savingMeta} onClick={() => setEditMeta(false)}>Отмена</Button>
+                <Button full disabled={savingMeta} onClick={saveMeta}>{savingMeta ? '…' : 'Сохранить'}</Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div style={{ color: '#fff', marginTop: 12, fontSize: 14, textAlign: 'center' }}>
+                {fmtDateShort(viewer.takenAt)}{viewer.weightKg != null ? ` · ${viewer.weightKg} кг` : ''}
+                {viewer.note ? <div style={{ fontSize: 12, opacity: 0.8, marginTop: 4 }}>{viewer.note}</div> : null}
+              </div>
+              <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+                <button
+                  onClick={(e) => { e.stopPropagation(); openEdit(viewer); }}
+                  style={{ padding: '10px 18px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#fff', fontWeight: 700, fontSize: 14 }}
+                >
+                  ✎ Изменить данные
+                </button>
+                <button
+                  onClick={(e) => { e.stopPropagation(); remove(viewer.id); setViewer(null); }}
+                  style={{ padding: '10px 18px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#ff6b6b', fontWeight: 700, fontSize: 14 }}
+                >
+                  🗑 Удалить
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
     </Panel>

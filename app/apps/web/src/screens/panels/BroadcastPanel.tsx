@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
@@ -13,12 +13,39 @@ export function BroadcastPanel() {
   const { close } = useOverlay();
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
+  const prompt = useApp((s) => s.prompt);
+  const qc = useQueryClient();
 
   const { data: clients = [], isLoading } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients() });
+  const { data: templates = [] } = useQuery({ queryKey: ['broadcast-templates'], queryFn: () => api.getBroadcastTemplates() });
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+
+  async function saveTemplate() {
+    if (!text.trim()) { toast('Сначала напишите сообщение'); return; }
+    const title = await prompt({ title: 'Название шаблона', placeholder: 'Напоминание об оплате', confirmLabel: 'Сохранить' });
+    if (!title || !title.trim()) return;
+    try {
+      await api.saveBroadcastTemplate(title.trim(), text.trim());
+      await qc.invalidateQueries({ queryKey: ['broadcast-templates'] });
+      toast('Шаблон сохранён ✓');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить шаблон'));
+    }
+  }
+
+  async function removeTemplate(id: string) {
+    const ok = await confirm({ title: 'Удалить шаблон?', danger: true, confirmLabel: 'Удалить' });
+    if (!ok) return;
+    try {
+      await api.deleteBroadcastTemplate(id);
+      await qc.invalidateQueries({ queryKey: ['broadcast-templates'] });
+    } catch (e) {
+      toast(errorText(e, 'Не удалось удалить'));
+    }
+  }
 
   const filtered = search.trim()
     ? clients.filter((c) => c.fullName.toLowerCase().includes(search.trim().toLowerCase()))
@@ -83,6 +110,39 @@ export function BroadcastPanel() {
           resize: 'vertical', minHeight: 90,
         }}
       />
+
+      {/* сохранённые заготовки: тап — подставить в поле, ✕ — удалить */}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+        {templates.map((t) => (
+          <span
+            key={t.id}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 999,
+              background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 12, fontWeight: 700,
+            }}
+          >
+            <button
+              onClick={() => setText(t.text)}
+              style={{ background: 'none', border: 'none', color: 'var(--text)', fontWeight: 700, fontSize: 12, padding: 0 }}
+            >
+              {t.title}
+            </button>
+            <button
+              onClick={() => removeTemplate(t.id)}
+              aria-label="Удалить шаблон"
+              style={{ background: 'none', border: 'none', color: 'var(--text-mute)', fontSize: 13, padding: 0, lineHeight: 1 }}
+            >
+              ✕
+            </button>
+          </span>
+        ))}
+        <button
+          onClick={saveTemplate}
+          style={{ padding: '6px 10px', borderRadius: 999, background: 'none', border: '1px dashed var(--line)', color: 'var(--volt)', fontSize: 12, fontWeight: 700 }}
+        >
+          + Сохранить шаблон
+        </button>
+      </div>
 
       {clients.length > 5 && (
         <TextField

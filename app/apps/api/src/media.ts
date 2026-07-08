@@ -174,6 +174,38 @@ export async function registerMedia(app: FastifyInstance) {
     });
   });
 
+  // правка метаданных фото — вес/заметка/дата съёмки (само изображение неизменно)
+  app.patch('/photos/:photoId', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { photoId } = req.params as { photoId: string };
+    const raw = (req.body ?? {}) as { weightKg?: unknown; note?: unknown; takenAt?: unknown };
+    const existing = await prisma.progressPhoto.findFirst({ where: { id: photoId, tenantId: c.tenantId } });
+    if (!existing) return fail('PHOTO_NOT_FOUND', 'not found');
+    const data: { weightKg?: number | null; note?: string | null; takenAt?: Date } = {};
+    if ('weightKg' in raw) {
+      if (raw.weightKg === null) data.weightKg = null;
+      else if (typeof raw.weightKg === 'number' && Number.isFinite(raw.weightKg) && raw.weightKg >= 20 && raw.weightKg <= 400) data.weightKg = raw.weightKg;
+      else return fail('BAD_REQUEST', 'вес должен быть 20..400 кг');
+    }
+    if ('note' in raw) {
+      if (raw.note === null) data.note = null;
+      else if (typeof raw.note === 'string') data.note = raw.note.trim().slice(0, 300) || null;
+      else return fail('BAD_REQUEST', 'bad note');
+    }
+    if ('takenAt' in raw) {
+      if (typeof raw.takenAt !== 'string') return fail('BAD_REQUEST', 'bad date');
+      const when = new Date(raw.takenAt);
+      if (Number.isNaN(when.getTime())) return fail('BAD_REQUEST', 'bad date');
+      data.takenAt = when;
+    }
+    const p = await prisma.progressPhoto.update({ where: { id: photoId }, data });
+    return ok({
+      id: p.id, fileId: p.telegramFileId,
+      weightKg: p.weightKg != null ? Number(p.weightKg) : null,
+      note: p.note, takenAt: p.takenAt.toISOString(),
+    });
+  });
+
   app.delete('/photos/:photoId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { photoId } = req.params as { photoId: string };

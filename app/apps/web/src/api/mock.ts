@@ -69,6 +69,10 @@ function nutritionDay(clientId: string): import('@fit/shared').NutritionDay {
 
 /* ---- расписание (мок: in-memory planned-сессии) ---- */
 const schedule: import('./types.js').ScheduledSession[] = [];
+let broadcastTemplates: import('./types.js').BroadcastTemplate[] = [
+  { id: 'bt_demo1', title: 'Напоминание об оплате', text: 'Привет! Напоминаю, что пора продлить абонемент 🙌 Пиши, если удобно оплатить на этой неделе.' },
+  { id: 'bt_demo2', title: 'Перенос тренировки', text: 'Друзья, завтра тренировки переносятся на час позже. Спасибо за понимание! 💪' },
+];
 
 /* ---- coach notes (demo seed) ---- */
 const notes: Record<string, ClientNote[]> = {
@@ -767,6 +771,23 @@ export const mockApi: Api = {
     progressPhotos[clientId] = [...(progressPhotos[clientId] ?? []), p];
     return p;
   },
+  async updateProgressPhoto(photoId, meta) {
+    await delay(120);
+    let updated: import('./types.js').ProgressPhoto | null = null;
+    for (const k of Object.keys(progressPhotos)) {
+      progressPhotos[k] = (progressPhotos[k] ?? []).map((p) => {
+        if (p.id !== photoId) return p;
+        updated = {
+          ...p,
+          weightKg: meta.weightKg !== undefined ? meta.weightKg : p.weightKg,
+          note: meta.note !== undefined ? meta.note : p.note,
+          takenAt: meta.takenAt ?? p.takenAt,
+        };
+        return updated;
+      });
+    }
+    return updated!;
+  },
   async deleteProgressPhoto(photoId) {
     await delay(80);
     for (const k of Object.keys(progressPhotos)) {
@@ -792,6 +813,14 @@ export const mockApi: Api = {
     schedule.push(s);
     return s;
   },
+  async rescheduleSession(workoutId, input) {
+    await delay(120);
+    const s = schedule.find((x) => x.id === workoutId);
+    if (!s) throw new Error('SESSION_NOT_FOUND');
+    if (input.scheduledAt !== undefined) s.scheduledAt = input.scheduledAt;
+    if (input.title !== undefined) s.title = input.title.trim() || 'Тренировка';
+    return { ...s };
+  },
   async cancelScheduled(workoutId) {
     await delay(80);
     const i = schedule.findIndex((s) => s.id === workoutId);
@@ -801,6 +830,20 @@ export const mockApi: Api = {
   async broadcast(clientIds, _text) {
     await delay(300);
     return { sent: clientIds.length, total: clientIds.length, noTelegram: 0 };
+  },
+  async getBroadcastTemplates() {
+    await delay(80);
+    return broadcastTemplates;
+  },
+  async saveBroadcastTemplate(title, text) {
+    await delay(120);
+    const t: import('./types.js').BroadcastTemplate = { id: uid('bt'), title: title.trim(), text: text.trim() };
+    broadcastTemplates = [t, ...broadcastTemplates];
+    return t;
+  },
+  async deleteBroadcastTemplate(id) {
+    await delay(80);
+    broadcastTemplates = broadcastTemplates.filter((t) => t.id !== id);
   },
 
   /* ---- заметки тренера ---- */
@@ -849,6 +892,14 @@ export const mockApi: Api = {
   async createProgram(clientId, templateKey) {
     await delay(400); // «генерация»
     const p = makeProgram(clientId, templateKey);
+    programs[clientId] = p;
+    return p;
+  },
+  async updateProgram(clientId, weeks) {
+    await delay(150);
+    const existing = programs[clientId];
+    if (!existing) throw new Error('PROGRAM_NOT_FOUND');
+    const p = { ...existing, weeks };
     programs[clientId] = p;
     return p;
   },

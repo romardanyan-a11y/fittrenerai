@@ -3,8 +3,14 @@ import type {
   BodyMeasurement, NutritionDay, NutritionPlan, ProgressSeries, Plan, Subscription, Exercise, Session,
   ParsedWorkout, GeneratedWorkout, GeneratedPlan, GenerateWorkoutRequest,
   TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
-  ClientProgram, Achievement, WeeklyDigest, ClientNote,
+  ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
 } from '@fit/shared';
+
+export interface BroadcastTemplate {
+  id: string;
+  title: string;
+  text: string;
+}
 
 export interface StartWorkoutOpts {
   templateId?: string;
@@ -107,15 +113,20 @@ export interface Api {
   /* фото-прогресс клиента «до/после» (хранится в Telegram) */
   getProgressPhotos(clientId: string): Promise<ProgressPhoto[]>;
   uploadProgressPhoto(clientId: string, file: File, meta?: { weightKg?: number; note?: string }): Promise<ProgressPhoto>;
+  updateProgressPhoto(photoId: string, meta: { weightKg?: number | null; note?: string | null; takenAt?: string }): Promise<ProgressPhoto>;
   deleteProgressPhoto(photoId: string): Promise<void>;
 
   /* лёгкое расписание сессий (planned workouts) */
   getSchedule(): Promise<ScheduledSession[]>;
   scheduleSession(clientId: string, input: { scheduledAt: string; title?: string }): Promise<ScheduledSession>;
+  rescheduleSession(workoutId: string, input: { scheduledAt?: string; title?: string }): Promise<ScheduledSession>;
   cancelScheduled(workoutId: string): Promise<void>;
 
   /* массовая рассылка сообщения клиентам через Telegram */
   broadcast(clientIds: string[], text: string): Promise<{ sent: number; total: number; noTelegram: number }>;
+  getBroadcastTemplates(): Promise<BroadcastTemplate[]>;
+  saveBroadcastTemplate(title: string, text: string): Promise<BroadcastTemplate>;
+  deleteBroadcastTemplate(id: string): Promise<void>;
 
   /* заметки тренера о клиенте (лента) */
   getNotes(clientId: string): Promise<ClientNote[]>;
@@ -127,6 +138,7 @@ export interface Api {
   /* monthly client program («выбрал → получил месяц») */
   getProgram(clientId: string): Promise<ClientProgram | null>;
   createProgram(clientId: string, templateKey: string): Promise<ClientProgram>;
+  updateProgram(clientId: string, weeks: ProgramWeek[]): Promise<ClientProgram>;
   deleteProgram(clientId: string): Promise<void>;
 
   /* достижения клиента + недельный разбор тренера */

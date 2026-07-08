@@ -191,13 +191,18 @@ export const liveApi: Api = {
     if (body.error) throw new Error(body.error.code);
     return body.data as import('./types.js').ProgressPhoto;
   },
+  updateProgressPhoto: (photoId, meta) => req(`/photos/${photoId}`, { method: 'PATCH', body: JSON.stringify(meta) }),
   deleteProgressPhoto: async (photoId) => { await req(`/photos/${photoId}`, { method: 'DELETE' }); },
 
   getSchedule: () => req('/schedule'),
   scheduleSession: (clientId, input) => req(`/clients/${clientId}/schedule`, { method: 'POST', body: JSON.stringify(input) }),
+  rescheduleSession: (workoutId, input) => req(`/schedule/${workoutId}`, { method: 'PATCH', body: JSON.stringify(input) }),
   cancelScheduled: async (workoutId) => { await req(`/schedule/${workoutId}`, { method: 'DELETE' }); },
 
   broadcast: (clientIds, text) => req('/clients/broadcast', { method: 'POST', body: JSON.stringify({ clientIds, text }) }),
+  getBroadcastTemplates: () => req('/broadcast-templates'),
+  saveBroadcastTemplate: (title, text) => req('/broadcast-templates', { method: 'POST', body: JSON.stringify({ title, text }) }),
+  deleteBroadcastTemplate: async (id) => { await req(`/broadcast-templates/${id}`, { method: 'DELETE' }); },
 
   getNotes: (clientId) => req(`/clients/${clientId}/notes`),
   addNote: (clientId, text) => req(`/clients/${clientId}/notes`, { method: 'POST', body: JSON.stringify({ text }) }),
@@ -208,6 +213,8 @@ export const liveApi: Api = {
   getProgram: (clientId) => req(`/clients/${clientId}/program`),
   createProgram: (clientId, templateKey) =>
     req(`/clients/${clientId}/program`, { method: 'POST', body: JSON.stringify({ templateKey }) }),
+  updateProgram: (clientId, weeks) =>
+    req(`/clients/${clientId}/program`, { method: 'PATCH', body: JSON.stringify({ weeks }) }),
   deleteProgram: async (clientId) => { await req(`/clients/${clientId}/program`, { method: 'DELETE' }); },
 
   getAchievements: (clientId) => req(`/clients/${clientId}/achievements`),

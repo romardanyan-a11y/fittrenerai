@@ -55,6 +55,16 @@ export function SchedulePanel() {
     }
   }
 
+  async function reschedule(id: string, scheduledAt: string, newTitle: string) {
+    try {
+      await api.rescheduleSession(id, { scheduledAt, title: newTitle.trim() || undefined });
+      await qc.invalidateQueries({ queryKey: ['schedule'] });
+      toast('Сессия перенесена ✓');
+    } catch {
+      toast('Не удалось перенести');
+    }
+  }
+
   const groups = groupByDay(sessions);
 
   return (
@@ -89,34 +99,97 @@ export function SchedulePanel() {
           <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-dim)', margin: '6px 2px' }}>{g.label}</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {g.items.map((s) => (
-              <Card key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-                <div style={{ textAlign: 'center', minWidth: 44 }}>
-                  <div className="display" style={{ fontSize: 16, fontWeight: 800, lineHeight: 1 }}>{fmtTime(s.scheduledAt)}</div>
-                </div>
-                <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--line)' }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.clientName}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{s.title}</div>
-                </div>
-                <button
-                  onClick={() => { close(); nav(`/clients/${s.clientId}/workout`); }}
-                  style={{ padding: '8px 12px', borderRadius: 10, border: 'none', background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 700, fontSize: 13 }}
-                >
-                  ▶ Начать
-                </button>
-                <button
-                  onClick={() => cancel(s.id)}
-                  title="Отменить"
-                  style={{ width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 15, flexShrink: 0 }}
-                >
-                  ✕
-                </button>
-              </Card>
+              <SessionCard
+                key={s.id}
+                session={s}
+                onStart={() => { close(); nav(`/clients/${s.clientId}/workout`); }}
+                onCancel={() => cancel(s.id)}
+                onReschedule={(iso, t) => reschedule(s.id, iso, t)}
+              />
             ))}
           </div>
         </div>
       ))}
     </Panel>
+  );
+}
+
+function SessionCard({
+  session, onStart, onCancel, onReschedule,
+}: {
+  session: ScheduledSession;
+  onStart: () => void;
+  onCancel: () => void;
+  onReschedule: (iso: string, title: string) => Promise<void>;
+}) {
+  const d = new Date(session.scheduledAt);
+  const p = (n: number) => String(n).padStart(2, '0');
+  const [editing, setEditing] = useState(false);
+  const [date, setDate] = useState(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`);
+  const [time, setTime] = useState(`${p(d.getHours())}:${p(d.getMinutes())}`);
+  const [title, setTitle] = useState(session.title);
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    const local = new Date(`${date}T${time || '12:00'}`);
+    if (Number.isNaN(local.getTime())) return;
+    setSaving(true);
+    try {
+      await onReschedule(local.toISOString(), title);
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <Card style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>Перенести · {session.clientName}</div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, flex: 1 }} />
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ ...inputStyle, width: 110 }} />
+        </div>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название" style={inputStyle} />
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Button variant="surface" full disabled={saving} onClick={() => setEditing(false)}>Отмена</Button>
+          <Button full disabled={saving} onClick={save}>{saving ? '…' : 'Сохранить'}</Button>
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+      <div style={{ textAlign: 'center', minWidth: 44 }}>
+        <div className="display" style={{ fontSize: 16, fontWeight: 800, lineHeight: 1 }}>{fmtTime(session.scheduledAt)}</div>
+      </div>
+      <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--line)' }} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{session.clientName}</div>
+        <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{session.title}</div>
+      </div>
+      <button
+        onClick={onStart}
+        style={{ padding: '8px 12px', borderRadius: 10, border: 'none', background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 700, fontSize: 13 }}
+      >
+        ▶ Начать
+      </button>
+      <button
+        onClick={() => setEditing(true)}
+        title="Перенести"
+        style={{ width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 14, flexShrink: 0 }}
+      >
+        ✎
+      </button>
+      <button
+        onClick={onCancel}
+        title="Отменить"
+        style={{ width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 15, flexShrink: 0 }}
+      >
+        ✕
+      </button>
+    </Card>
   );
 }
 

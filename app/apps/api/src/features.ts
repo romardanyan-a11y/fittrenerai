@@ -4,7 +4,7 @@ import { prisma } from '@fit/db';
 import { e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES } from '@fit/shared/data';
 import {
-  CreatePackageSchema, TemplateExerciseSchema,
+  CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek,
 } from '@fit/shared';
 import { ok, fail, ctx } from './http.js';
@@ -295,6 +295,32 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({ id: w.id, clientId: id, clientName: client.fullName, title: w.title, scheduledAt: when.toISOString() });
   });
 
+  // перенос/переименование запланированной сессии (только ещё не начатой)
+  app.patch('/schedule/:workoutId', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { workoutId } = req.params as { workoutId: string };
+    const body = parse(z.object({
+      scheduledAt: z.string().min(1).max(40).optional(),
+      title: z.string().max(120).optional(),
+    }), req.body);
+    if (!body) return BAD();
+    const existing = await prisma.workout.findFirst({ where: { id: workoutId, tenantId: c.tenantId, status: 'planned' } });
+    if (!existing) return fail('SESSION_NOT_FOUND', 'сессия не найдена или уже начата');
+    const data: { scheduledAt?: Date; title?: string } = {};
+    if (body.scheduledAt !== undefined) {
+      const when = new Date(body.scheduledAt);
+      if (Number.isNaN(when.getTime())) return BAD();
+      data.scheduledAt = when;
+    }
+    if (body.title !== undefined) data.title = body.title.trim() || 'Тренировка';
+    const w = await prisma.workout.update({ where: { id: workoutId }, data });
+    const client = await prisma.client.findFirst({ where: { id: w.clientId, tenantId: c.tenantId }, select: { fullName: true } });
+    return ok({
+      id: w.id, clientId: w.clientId, clientName: client?.fullName ?? '',
+      title: w.title ?? 'Тренировка', scheduledAt: w.scheduledAt?.toISOString() ?? null,
+    });
+  });
+
   app.delete('/schedule/:workoutId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { workoutId } = req.params as { workoutId: string };
@@ -326,6 +352,35 @@ export function registerFeatures(app: FastifyInstance) {
       if (!('skipped' in (r as object))) sent += 1;
     }
     return ok({ sent, total: targets.length, noTelegram });
+  });
+
+  // Заготовки сообщений для рассылки — чтобы не набирать одно и то же каждый раз.
+  app.get('/broadcast-templates', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const list = await prisma.broadcastTemplate.findMany({
+      where: { tenantId: c.tenantId }, orderBy: { createdAt: 'desc' }, take: 50,
+    });
+    return ok(list.map((t) => ({ id: t.id, title: t.title, text: t.text })));
+  });
+
+  app.post('/broadcast-templates', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const body = parse(z.object({
+      title: z.string().min(1).max(80),
+      text: z.string().min(1).max(2000),
+    }), req.body);
+    if (!body) return BAD();
+    const t = await prisma.broadcastTemplate.create({
+      data: { tenantId: c.tenantId, title: body.title.trim(), text: body.text.trim() },
+    });
+    return ok({ id: t.id, title: t.title, text: t.text });
+  });
+
+  app.delete('/broadcast-templates/:id', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    await prisma.broadcastTemplate.deleteMany({ where: { id, tenantId: c.tenantId } });
+    return ok({ ok: true });
   });
 
   // Recent completed workouts (client card history)
@@ -692,6 +747,19 @@ export function registerFeatures(app: FastifyInstance) {
     const p = await prisma.clientProgram.create({
       data: { tenantId: c.tenantId, clientId: id, templateKey: tpl.key, title: tpl.title, plan: weeks },
     });
+    return ok(programDto(p));
+  });
+
+  // прямая правка плана: тренер меняет название дня и сеты/повторы/вес упражнений
+  // (или убирает упражнение) — без пересоздания программы из шаблона.
+  app.patch('/clients/:id/program', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ weeks: z.array(ProgramWeekSchema).min(1).max(12) }), req.body);
+    if (!body) return BAD();
+    const existing = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
+    if (!existing) return fail('PROGRAM_NOT_FOUND', 'нет активной программы');
+    const p = await prisma.clientProgram.update({ where: { id: existing.id }, data: { plan: body.weeks } });
     return ok(programDto(p));
   });
 

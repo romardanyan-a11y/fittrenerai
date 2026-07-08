@@ -612,3 +612,16 @@ model Referral {
   @@index([referrerTenantId])
   @@index([referrerUserId])
 }
+
+// -------------------------- Broadcast templates ------------------------------
+// Сохранённые заготовки сообщений тренера для массовой рассылки (напоминания об
+// оплате, акции, режим работы) — чтобы не набирать одно и то же каждый раз.
+model BroadcastTemplate {
+  id        String   @id @default(uuid())
+  tenantId  String
+  title     String
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+}

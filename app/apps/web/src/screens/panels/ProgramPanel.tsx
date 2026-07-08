@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.js';
 import { PROGRAM_TEMPLATES } from '@fit/shared/data';
-import type { ClientProgram, ProgramDay } from '@fit/shared';
+import type { ClientProgram, ProgramDay, ProgramExercise } from '@fit/shared';
 import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
@@ -74,6 +74,17 @@ export function ProgramPanel() {
   function startDay(week: number, day: number) {
     close();
     nav(`/clients/${clientId}/workout?pw=${week}&pd=${day}`);
+  }
+
+  // сохранение отредактированного дня: подменяем его в полном плане и шлём весь weeks
+  async function saveDay(weekNum: number, dayIdx: number, updated: ProgramDay) {
+    if (!program) return;
+    const weeks = program.weeks.map((w) =>
+      w.week !== weekNum ? w : { ...w, days: w.days.map((d, i) => (i === dayIdx ? updated : d)) },
+    );
+    await api.updateProgram(clientId, weeks);
+    await qc.invalidateQueries({ queryKey: ['program', clientId] });
+    toast('День обновлён ✓');
   }
 
   /* ---------- ошибка загрузки: не путаем с «программы ещё нет» ---------- */
@@ -168,7 +179,12 @@ export function ProgramPanel() {
           {/* дни выбранной недели */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {program.weeks.find((w) => w.week === openWeek)?.days.map((d, di) => (
-              <DayCard key={di} day={d} onStart={() => startDay(openWeek, di + 1)} />
+              <DayCard
+                key={di}
+                day={d}
+                onStart={() => startDay(openWeek, di + 1)}
+                onSave={(updated) => saveDay(openWeek, di, updated)}
+              />
             ))}
           </div>
 
@@ -183,8 +199,8 @@ export function ProgramPanel() {
             🗑 Удалить программу
           </Button>
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
-            Чтобы поменять упражнения конкретного дня — запусти его и отредактируй в тренировке:
-            добавь из базы (1300+ упражнений), убери лишнее, поменяй веса. Или удали программу и выбери другой шаблон.
+            Разверни день и нажми ✎, чтобы поправить название, сеты/повторы/вес или убрать упражнение прямо здесь.
+            Чтобы добавить упражнение из базы (1300+) — запусти день как тренировку.
           </div>
         </>
       )}
@@ -192,8 +208,65 @@ export function ProgramPanel() {
   );
 }
 
-function DayCard({ day, onStart }: { day: ProgramDay; onStart: () => void }) {
+function DayCard({ day, onStart, onSave }: { day: ProgramDay; onStart: () => void; onSave: (day: ProgramDay) => Promise<void> }) {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<ProgramDay>(day);
+  const [saving, setSaving] = useState(false);
+
+  function startEdit(e?: unknown) {
+    (e as React.MouseEvent)?.stopPropagation?.();
+    setDraft(day);
+    setOpen(true);
+    setEditing(true);
+  }
+  function patchEx(i: number, patch: Partial<ProgramExercise>) {
+    setDraft((d) => ({ ...d, exercises: d.exercises.map((ex, j) => (j === i ? { ...ex, ...patch } : ex)) }));
+  }
+  function removeEx(i: number) {
+    setDraft((d) => ({ ...d, exercises: d.exercises.filter((_, j) => j !== i) }));
+  }
+  async function save() {
+    setSaving(true);
+    try {
+      await onSave({ ...draft, title: draft.title.trim() || day.title });
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <Card style={{ padding: 12, border: '1px solid var(--volt)' }}>
+        <input
+          value={draft.title}
+          onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+          placeholder="Название дня"
+          style={{ ...numInput, width: '100%', fontWeight: 700, fontSize: 14, marginBottom: 10 }}
+        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {draft.exercises.map((ex, i) => (
+            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+              <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
+              <NumBox label="сет" value={ex.sets} min={1} max={12} onChange={(v) => patchEx(i, { sets: v })} />
+              <NumBox label="повт" value={ex.reps} min={1} max={50} onChange={(v) => patchEx(i, { reps: v })} />
+              <NumBox label="кг" value={ex.weightKg ?? 0} min={0} max={500} step={2.5} onChange={(v) => patchEx(i, { weightKg: v || null })} />
+              <button onClick={() => removeEx(i)} aria-label="Убрать" style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--fatigued)', fontSize: 13 }}>✕</button>
+            </div>
+          ))}
+          {draft.exercises.length === 0 && (
+            <div style={{ fontSize: 12, color: 'var(--text-mute)', padding: '4px 2px' }}>Все упражнения убраны — добавьте их, запустив день как тренировку.</div>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <Button variant="surface" full disabled={saving} onClick={() => setEditing(false)}>Отмена</Button>
+          <Button full disabled={saving} onClick={save}>{saving ? '…' : 'Сохранить'}</Button>
+        </div>
+      </Card>
+    );
+  }
+
   return (
     <Card style={{ padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }} onClick={() => setOpen(!open)}>
@@ -204,6 +277,7 @@ function DayCard({ day, onStart }: { day: ProgramDay; onStart: () => void }) {
           </div>
         </div>
         <span style={{ color: 'var(--text-mute)', fontSize: 12 }}>{open ? '▲' : '▼'}</span>
+        <button onClick={startEdit} aria-label="Редактировать день" style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 14, flexShrink: 0 }}>✎</button>
         <Button onClick={(e?: unknown) => { (e as React.MouseEvent)?.stopPropagation?.(); onStart(); }} style={{ minHeight: 36, padding: '0 14px', fontSize: 13 }}>
           ▶
         </Button>
@@ -226,6 +300,33 @@ function DayCard({ day, onStart }: { day: ProgramDay; onStart: () => void }) {
     </Card>
   );
 }
+
+/** Компактное числовое поле с подписью для правки сет/повт/вес в дне программы. */
+function NumBox({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void }) {
+  return (
+    <label style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+      <input
+        type="number"
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        inputMode="decimal"
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v)));
+        }}
+        style={{ ...numInput, width: 46, textAlign: 'center' }}
+      />
+      <span style={{ fontSize: 9, color: 'var(--text-mute)' }}>{label}</span>
+    </label>
+  );
+}
+
+const numInput: React.CSSProperties = {
+  padding: '7px 8px', borderRadius: 8, border: '1px solid var(--line)',
+  background: 'var(--surface)', color: 'var(--text)', fontSize: 13, fontFamily: 'inherit',
+};
 
 function levelRu(l: string | null): string {
   return l === 'beginner' ? 'новичок' : l === 'advanced' ? 'продвинутый' : l === 'intermediate' ? 'средний уровень' : 'уровень не задан';
