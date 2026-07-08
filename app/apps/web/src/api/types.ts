@@ -76,6 +76,8 @@ export interface Api {
   /* training packages («осталось N из M») */
   getPackages(clientId: string): Promise<TrainingPackage[]>;
   addPackage(clientId: string, input: CreatePackage): Promise<TrainingPackage>;
+  /** ручная отметка занятия: dir=1 — засчитать, dir=-1 — отменить последнюю отметку */
+  markPackageSession(packageId: string, dir: 1 | -1): Promise<TrainingPackage>;
 
   /* program templates */
   getTemplates(): Promise<WorkoutTemplate[]>;

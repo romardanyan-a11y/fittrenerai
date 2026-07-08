@@ -127,6 +127,7 @@ export const liveApi: Api = {
 
   getPackages: (clientId) => req(`/clients/${clientId}/packages`),
   addPackage: (clientId, input) => req(`/clients/${clientId}/packages`, { method: 'POST', body: JSON.stringify(input) }),
+  markPackageSession: (packageId, dir) => req(`/packages/${packageId}/mark`, { method: 'POST', body: JSON.stringify({ dir }) }),
 
   getTemplates: () => req('/templates'),
   saveTemplate: (title, exercises) => req('/templates', { method: 'POST', body: JSON.stringify({ title, exercises }) }),

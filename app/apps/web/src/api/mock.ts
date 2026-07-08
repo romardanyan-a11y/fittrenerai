@@ -664,6 +664,15 @@ export const mockApi: Api = {
     packages.unshift(pkg);
     return pkg;
   },
+  async markPackageSession(packageId, dir) {
+    await delay(100);
+    const pkg = packages.find((p) => p.id === packageId);
+    if (!pkg) throw new Error('PACKAGE_NOT_FOUND');
+    if (pkg.status === 'archived') throw new Error('PACKAGE_ARCHIVED');
+    pkg.usedSessions = Math.max(0, Math.min(pkg.totalSessions, pkg.usedSessions + dir));
+    pkg.status = pkg.usedSessions >= pkg.totalSessions ? 'exhausted' : 'active';
+    return pkg;
+  },
 
   /* ---- program templates ---- */
   async getTemplates() {

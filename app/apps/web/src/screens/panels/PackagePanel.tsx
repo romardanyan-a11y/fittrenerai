@@ -55,6 +55,16 @@ export function PackagePanel() {
     }
   }
 
+  async function markSession(dir: 1 | -1) {
+    if (!active) return;
+    try {
+      await api.markPackageSession(active.id, dir);
+      await qc.invalidateQueries({ queryKey: ['packages', clientId] });
+    } catch (e) {
+      toast(errorText(e, 'Не удалось обновить'));
+    }
+  }
+
   return (
     <Panel open onClose={close} title="Пакет тренировок" subtitle="занятия и продления">
       {active && (
@@ -72,6 +82,27 @@ export function PackagePanel() {
             </div>
           </div>
           <ProgressBar used={active.usedSessions} total={active.totalSessions} />
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            <Button
+              variant="surface" full
+              disabled={active.usedSessions <= 0}
+              onClick={() => markSession(-1)}
+              style={{ minHeight: 40, fontSize: 13 }}
+            >
+              ↺ Отменить отметку
+            </Button>
+            <Button
+              full
+              disabled={active.usedSessions >= active.totalSessions}
+              onClick={() => markSession(1)}
+              style={{ minHeight: 40, fontSize: 13 }}
+            >
+              ✓ Отметить занятие
+            </Button>
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
+            Для занятий вне приложения — обычно пакет списывается сам при завершении тренировки.
+          </div>
         </Card>
       )}
 

@@ -486,6 +486,25 @@ export function registerFeatures(app: FastifyInstance) {
     return ok(packageDto(p));
   });
 
+  // Ручная отметка занятия — раньше пакет списывался ТОЛЬКО завершением тренировки в
+  // приложении; тренер не мог учесть занятие, проведённое вне приложения.
+  // dir=-1 отменяет последнюю отметку (опечатался/отменили занятие).
+  app.post('/packages/:packageId/mark', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { packageId } = req.params as { packageId: string };
+    const body = parse(z.object({ dir: z.union([z.literal(1), z.literal(-1)]).default(1) }), req.body);
+    if (!body) return BAD();
+    const pkg = await prisma.clientPackage.findFirst({ where: { id: packageId, tenantId: c.tenantId } });
+    if (!pkg) return fail('PACKAGE_NOT_FOUND', 'not found');
+    if (pkg.status === 'archived') return fail('PACKAGE_ARCHIVED', 'пакет заменён более новым — отметки недоступны');
+    const used = Math.max(0, Math.min(pkg.totalSessions, pkg.usedSessions + body.dir));
+    const p = await prisma.clientPackage.update({
+      where: { id: packageId },
+      data: { usedSessions: used, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
+    });
+    return ok(packageDto(p));
+  });
+
   /* ------------------------------ program templates ------------------------------ */
   app.get('/templates', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
