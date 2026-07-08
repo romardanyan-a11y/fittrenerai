@@ -96,7 +96,7 @@ export function ClientHomeScreen() {
   return (
     <>
       <Header />
-      <div className="screen">
+      <div className="screen stagger-in">
         {/* greeting */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
           <div style={{ flex: 1 }}>

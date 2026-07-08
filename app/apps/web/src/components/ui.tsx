@@ -16,10 +16,19 @@ export function Card({
   /** left accent stripe colour (e.g. constraints card) */
   accent?: string;
 }) {
+  // тактильный отклик только у кликабельных карточек (лёгкое «вдавливание» под палец)
+  const press = onClick
+    ? {
+        onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => (e.currentTarget.style.transform = 'scale(0.985)'),
+        onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => (e.currentTarget.style.transform = 'scale(1)'),
+        onPointerLeave: (e: React.PointerEvent<HTMLDivElement>) => (e.currentTarget.style.transform = 'scale(1)'),
+      }
+    : {};
   return (
     <div
       className={className}
-      onClick={onClick}
+      onClick={onClick ? () => { haptics.selection(); onClick(); } : undefined}
+      {...press}
       style={{
         background: 'var(--surface)',
         border: '1px solid var(--line)',
@@ -28,7 +37,7 @@ export function Card({
         padding: 14,
         position: 'relative',
         overflow: 'hidden',
-        ...(onClick ? { cursor: 'pointer' } : {}),
+        ...(onClick ? { cursor: 'pointer', transition: 'transform .1s ease' } : {}),
         ...style,
       }}
     >
@@ -51,7 +60,7 @@ export function Button({
   disabled,
 }: {
   children: React.ReactNode;
-  onClick?: () => void;
+  onClick?: (e?: React.MouseEvent<HTMLButtonElement>) => void;
   variant?: 'volt' | 'ghost' | 'surface' | 'danger';
   full?: boolean;
   style?: React.CSSProperties;
@@ -67,7 +76,7 @@ export function Button({
   return (
     <button
       type={type}
-      onClick={onClick}
+      onClick={onClick ? (e) => { haptics.impact('light'); onClick(e); } : undefined}
       disabled={disabled}
       style={{
         display: 'inline-flex',

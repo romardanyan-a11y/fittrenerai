@@ -50,12 +50,8 @@ export function RoleChoiceScreen() {
       </div>
 
       {mode === 'choice' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 360, width: '100%', margin: '0 auto' }}>
-          <button
-            onClick={becomeCoach}
-            disabled={busy}
-            style={cardBtn}
-          >
+        <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 360, width: '100%', margin: '0 auto' }}>
+          <button onClick={becomeCoach} disabled={busy} style={cardBtn} {...pressCard}>
             <span style={{ fontSize: 30 }}>🏋️</span>
             <div style={{ textAlign: 'left', flex: 1 }}>
               <div style={{ fontWeight: 800, fontSize: 16 }}>Я тренер</div>
@@ -63,13 +59,10 @@ export function RoleChoiceScreen() {
                 Завести клиентов, программы и вести тренировки
               </div>
             </div>
+            <span style={{ color: 'var(--text-mute)', fontWeight: 700, fontSize: 18 }}>›</span>
           </button>
 
-          <button
-            onClick={() => setMode('invite')}
-            disabled={busy}
-            style={cardBtn}
-          >
+          <button onClick={() => setMode('invite')} disabled={busy} style={cardBtn} {...pressCard}>
             <span style={{ fontSize: 30 }}>🙋</span>
             <div style={{ textAlign: 'left', flex: 1 }}>
               <div style={{ fontWeight: 800, fontSize: 16 }}>У меня есть тренер</div>
@@ -77,6 +70,7 @@ export function RoleChoiceScreen() {
                 Присоединиться по ссылке-приглашению
               </div>
             </div>
+            <span style={{ color: 'var(--text-mute)', fontWeight: 700, fontSize: 18 }}>›</span>
           </button>
         </div>
       ) : (
@@ -106,6 +100,13 @@ export function RoleChoiceScreen() {
 const cardBtn: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 14, padding: '16px 16px', borderRadius: 16,
   border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', cursor: 'pointer',
+  boxShadow: 'var(--card-shadow)', transition: 'transform .1s ease',
+};
+// тактильное «вдавливание» выбора роли под палец
+const pressCard = {
+  onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => (e.currentTarget.style.transform = 'scale(0.98)'),
+  onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => (e.currentTarget.style.transform = 'scale(1)'),
+  onPointerLeave: (e: React.PointerEvent<HTMLButtonElement>) => (e.currentTarget.style.transform = 'scale(1)'),
 };
 const primaryBtn: React.CSSProperties = {
   padding: '13px 16px', borderRadius: 12, border: 'none', background: 'var(--volt)',

@@ -167,7 +167,7 @@ export function ClientsScreen() {
         )}
 
         {/* client cards */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {isLoading && clients.length === 0 && [1, 2, 3].map((i) => (
             <Card key={`skeleton-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 12, opacity: 0.5 }}>
               <div style={{ width: 44, height: 44, borderRadius: 13, background: 'var(--surface-2)' }} />

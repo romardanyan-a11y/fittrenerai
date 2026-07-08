@@ -72,7 +72,7 @@ export function ClientProfileScreen() {
   return (
     <>
       <Header back />
-      <div className="screen">
+      <div className="screen stagger-in">
         {/* hero */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
           <div style={{ flex: 1 }}>
