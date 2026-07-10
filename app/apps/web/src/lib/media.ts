@@ -7,14 +7,14 @@
  * mediaId: 'g:<id>' → гифка; иначе — id упражнения free-exercise-db.
  * Always pair with onError fallback (README §Assets).
  */
-const GIF_CDN = 'https://cdn.jsdelivr.net/gh/bootstrapping-lab/exercisedb-api@main/media';
-const FRAMES_CDN = 'https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises';
-
+// Медиа техники грузим с ТОГО ЖЕ origin через воркер (/exmedia/*), а не напрямую с
+// jsDelivr: прямой внешний CDN у части клиентов в РФ режется DPI, из-за чего техника
+// не грузилась. Воркер тянет с jsDelivr со своей стороны и кэширует на краю.
 /** Кадры техники: [gif] (сама анимируется) или [старт, финиш] (чередуем). */
 export function frameUrls(mediaId: string | null | undefined): string[] {
   if (!mediaId) return [];
-  if (mediaId.startsWith('g:')) return [`${GIF_CDN}/${mediaId.slice(2)}.gif`];
-  return [`${FRAMES_CDN}/${mediaId}/0.jpg`, `${FRAMES_CDN}/${mediaId}/1.jpg`];
+  if (mediaId.startsWith('g:')) return [`/exmedia/gif/${encodeURIComponent(mediaId.slice(2))}`];
+  return [`/exmedia/frame/${encodeURIComponent(mediaId)}/0`, `/exmedia/frame/${encodeURIComponent(mediaId)}/1`];
 }
 
 /** Статичное превью (первый кадр / гифка). */

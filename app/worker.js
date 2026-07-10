@@ -16,6 +16,24 @@ export default {
       const target = API_ORIGIN + url.pathname.slice(4) + url.search; // '/api/x' → '/x'
       return fetch(new Request(target, request));
     }
+    // Медиа техники упражнений: браузер грузит с того же origin, воркер тянет их с
+    // jsDelivr со стороны Cloudflare (edge-to-edge, RU-DPI не мешает) и кэширует на краю.
+    // /exmedia/gif/<id> → гифка; /exmedia/frame/<id>/<n> → кадр старт/финиш.
+    if (url.pathname.startsWith('/exmedia/')) {
+      const p = url.pathname.split('/').filter(Boolean); // ['exmedia', kind, id, (n)]
+      let target = null;
+      if (p[1] === 'gif' && p[2]) {
+        target = `https://cdn.jsdelivr.net/gh/bootstrapping-lab/exercisedb-api@main/media/${p[2]}.gif`;
+      } else if (p[1] === 'frame' && p[2] && p[3] != null) {
+        target = `https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/${p[2]}/${p[3]}.jpg`;
+      }
+      if (!target) return new Response('not found', { status: 404 });
+      const upstream = await fetch(target, { cf: { cacheEverything: true, cacheTtl: 604800 } });
+      const headers = new Headers(upstream.headers);
+      headers.set('Cache-Control', 'public, max-age=604800, immutable');
+      headers.set('Access-Control-Allow-Origin', '*');
+      return new Response(upstream.body, { status: upstream.status, headers });
+    }
     const res = await env.ASSETS.fetch(request);
     // Хешированные ассеты (/assets/*) кэшируем надолго; HTML-оболочку — НИКОГДА
     // (иначе webview Telegram держит старый index.html → старый бандл).

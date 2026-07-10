@@ -161,7 +161,11 @@ export function ExerciseDbPanel() {
           const isAdded = Boolean(added[ex.id]);
           const isFav = favoriteSet.has(ex.id);
           return (
-            <Card key={ex.id} onClick={() => onTap(ex)} style={{ padding: 10 }}>
+            <Card
+              key={ex.id}
+              onClick={() => onTap(ex)}
+              style={{ padding: 10, border: isAdded ? '1.5px solid var(--volt)' : '1px solid var(--line)' }}
+            >
               <div style={{ position: 'relative', marginBottom: 8 }}>
                 <button
                   onClick={(e) => toggleFavorite(e, ex.id)}
@@ -173,6 +177,17 @@ export function ExerciseDbPanel() {
                   }}
                 >
                   {isFav ? '★' : '☆'}
+                </button>
+                {/* предпросмотр техники — посмотреть, что это за упражнение, НЕ добавляя его */}
+                <button
+                  onClick={(e) => { e.stopPropagation(); show('tech', { exercise: ex }); }}
+                  title="Посмотреть технику"
+                  style={{
+                    position: 'absolute', top: 4, right: 4, zIndex: 1, width: 32, height: 32, borderRadius: 9,
+                    display: 'grid', placeItems: 'center', fontSize: 15, background: 'rgba(0,0,0,.45)', border: 'none', color: '#fff',
+                  }}
+                >
+                  👁
                 </button>
                 <TechniqueThumb
                   mediaId={ex.mediaId ?? null}
@@ -197,31 +212,23 @@ export function ExerciseDbPanel() {
                     </span>
                   }
                 />
-                {mode === 'add' && isAdded && (
-                  <span
-                    style={{
-                      position: 'absolute',
-                      right: 6,
-                      top: 6,
-                      width: 26,
-                      height: 26,
-                      borderRadius: 8,
-                      display: 'grid',
-                      placeItems: 'center',
-                      fontSize: 16,
-                      fontWeight: 800,
-                      background: 'var(--volt)',
-                      color: 'var(--volt-ink)',
-                    }}
-                  >
-                    ＋
-                  </span>
-                )}
               </div>
               <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.25 }}>{ex.nameRu}</div>
               <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 3 }}>
-                {muscleRu(ex.primaryMuscles[0])} · {equipmentRu(ex.equipment)}
+                {ex.primaryMuscles.map(muscleRu).join(', ')} · {equipmentRu(ex.equipment)}
               </div>
+              {mode === 'add' && (
+                <div
+                  style={{
+                    marginTop: 6, textAlign: 'center', padding: '5px 0', borderRadius: 8, fontSize: 12, fontWeight: 800,
+                    background: isAdded ? 'var(--volt)' : 'var(--surface-2)',
+                    color: isAdded ? 'var(--volt-ink)' : 'var(--text-dim)',
+                    border: isAdded ? 'none' : '1px solid var(--line)',
+                  }}
+                >
+                  {isAdded ? '✓ Добавлено' : '＋ Добавить'}
+                </div>
+              )}
             </Card>
           );
         })}
