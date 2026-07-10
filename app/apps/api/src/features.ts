@@ -747,7 +747,7 @@ export function registerFeatures(app: FastifyInstance) {
       sleepQuality: z.number().int().min(1).max(5),
       soreness: z.number().int().min(1).max(5),
       energy: z.number().int().min(1).max(5),
-      note: z.string().max(300).optional(),
+      note: z.string().max(300).nullish(), // клиент шлёт note: null — .optional() его отвергал → «не удалось сохранить»
     }), req.body);
     if (!body) return BAD();
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });

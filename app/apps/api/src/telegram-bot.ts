@@ -179,8 +179,10 @@ export function registerTelegram(app: FastifyInstance) {
             text: `Вас пригласил тренер (${tenant?.name ?? 'FitTrenerAI'}) — вы добавлены! Откройте приложение 💪`,
             reply_markup: {
               // web_app-кнопка открывает приложение напрямую (клиент уже привязан выше),
-              // не завися от Main Mini App / ?startapp= — тот путь у части клиентов даёт ошибку.
-              inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', web_app: { url: APP_URL } }]],
+              // не завися от Main Mini App / ?startapp=. Код передаём ещё и в URL (?redeem=…):
+              // если по какой-то причине привязка не прошла, приложение привяжет клиента само,
+              // без ручного ввода ссылки — экран выбора роли для приглашённого не появится.
+              inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', web_app: { url: `${APP_URL}?redeem=${encodeURIComponent(param)}` } }]],
             },
           });
           return ok({ handled: 'invite' });

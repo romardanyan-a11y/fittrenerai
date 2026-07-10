@@ -38,7 +38,19 @@ export function App() {
     // бесплатный хостинг «просыпается» до минуты — покажем, что мы не зависли
     const slowTimer = setTimeout(() => { if (!cancelled) setSlow(true); }, 6000);
     api.authenticate()
-      .then((s) => { if (!cancelled) setSession(s); })
+      .then(async (s) => {
+        if (cancelled) return;
+        // авто-привязка по коду из ссылки-приглашения (?redeem=inv_…): приглашённому не нужно
+        // вручную вставлять ссылку — если он ещё «гость», привязываем к тренеру автоматически.
+        const redeem = new URLSearchParams(window.location.search).get('redeem');
+        if (s.role === 'guest' && redeem) {
+          try {
+            const cs = await api.redeemInvite(redeem);
+            if (!cancelled) { setSession(cs); return; }
+          } catch { /* не вышло — покажем экран выбора роли, там можно вставить вручную */ }
+        }
+        if (!cancelled) setSession(s);
+      })
       .catch((e) => { if (!cancelled) setAuthErr(e instanceof Error ? e.message : 'UNKNOWN'); })
       .finally(() => clearTimeout(slowTimer));
     return () => { cancelled = true; clearTimeout(slowTimer); };

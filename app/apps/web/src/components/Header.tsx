@@ -11,7 +11,12 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
   const session = useApp((s) => s.session);
   const viewRole = useApp((s) => s.viewRole);
   const setViewRole = useApp((s) => s.setViewRole);
-  const canPreview = session?.role === 'owner' || session?.role === 'coach';
+  // Превью «глазами клиента» — инструмент админа/тестировщика, а не фича для всех тренеров.
+  // Показываем только тем, чей Telegram-ID в allowlist VITE_PREVIEW_TG_IDS (через запятую).
+  // Пусто → не видит никто (прод-режим). Свой ID туда — увидишь только ты.
+  const previewAllow = (import.meta.env.VITE_PREVIEW_TG_IDS ?? '').split(',').map((s: string) => s.trim()).filter(Boolean);
+  const isPreviewer = !!session?.user.telegramUserId && previewAllow.includes(session.user.telegramUserId);
+  const canPreview = (session?.role === 'owner' || session?.role === 'coach') && isPreviewer;
 
   // Нативная кнопка «назад» Telegram — регистрируем как доп. способ, не скрывая свою
   // стрелку: если поверх открыта панель, она перехватит нативную кнопку под себя, а
