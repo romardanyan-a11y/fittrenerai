@@ -240,7 +240,7 @@ export function ClientProfileScreen() {
         <SectionTitle>Последние тренировки</SectionTitle>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {recent.map((w) => (
-            <Card key={w.id} onClick={() => show('past', { workout: w })} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+            <Card key={w.id} onClick={() => show('past', { workout: w, clientId: id })} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
               <TechniqueThumb mediaId={null} icon={w.icon ?? '🏋'} size={42} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 14 }}>{w.title}</div>

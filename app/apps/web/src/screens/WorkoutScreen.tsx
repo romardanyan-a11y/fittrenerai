@@ -34,6 +34,7 @@ export function WorkoutScreen() {
   const programWeek = params.get('pw') ? Number(params.get('pw')) : undefined;
   const programDay = params.get('pd') ? Number(params.get('pd')) : undefined;
   const repeatWorkoutId = params.get('repeat') ?? undefined;
+  const editWorkoutId = params.get('edit') ?? undefined; // правка уже завершённой тренировки
   const show = useOverlay((s) => s.show);
   const toast = useApp((s) => s.toast);
   const prompt = useApp((s) => s.prompt);
@@ -61,17 +62,21 @@ export function WorkoutScreen() {
 
   const { data: client } = useQuery({ queryKey: ['client', id], queryFn: () => api.getClient(id) });
 
-  // On mount: start a workout if none is active (из шаблона / дня программы / повтора).
+  // On mount: start a workout if none is active (из шаблона / дня программы / повтора),
+  // ЛИБО загрузить уже завершённую для правки (?edit=<id>) — без пересоздания.
   useEffect(() => {
     if (useWorkout.getState().workout) return;
     let cancelled = false;
-    void api.startWorkout(id, { templateId, programWeek, programDay, repeatWorkoutId }).then((w) => {
+    const load = editWorkoutId
+      ? api.getWorkout(editWorkoutId)
+      : api.startWorkout(id, { templateId, programWeek, programDay, repeatWorkoutId });
+    void load.then((w) => {
       if (!cancelled) useWorkout.getState().setWorkout(w);
-    }).catch(() => toast('Не удалось начать тренировку — проверьте соединение'));
+    }).catch(() => toast(editWorkoutId ? 'Не удалось открыть тренировку' : 'Не удалось начать тренировку — проверьте соединение'));
     return () => {
       cancelled = true;
     };
-  }, [id, templateId, programWeek, programDay, repeatWorkoutId, toast]);
+  }, [id, templateId, programWeek, programDay, repeatWorkoutId, editWorkoutId, toast]);
 
   // Single 1s tick driving both the session stopwatch and the rest timer.
   useEffect(() => {
@@ -374,8 +379,17 @@ export function WorkoutScreen() {
           onClick={async () => {
             setCompleting(true);
             try {
-              // persist current set state first — the workout store is local-only
               const current = useWorkout.getState().workout;
+              if (editWorkoutId) {
+                // режим правки завершённой тренировки: только сохраняем изменения,
+                // НЕ запускаем complete повторно (не жжём занятие пакета, не шлём отчёт заново)
+                if (current) await api.saveWorkout(current);
+                useWorkout.getState().clear();
+                nav(`/clients/${id}`);
+                toast('Изменения сохранены ✓');
+                return;
+              }
+              // persist current set state first — the workout store is local-only
               if (current) await api.saveWorkout(current);
               const res = await api.completeWorkout(workout.id);
               useWorkout.getState().clear();
@@ -386,13 +400,13 @@ export function WorkoutScreen() {
                 toast('Тренировка сохранена 💪');
               }
             } catch {
-              toast('Не удалось завершить — проверьте соединение');
+              toast(editWorkoutId ? 'Не удалось сохранить — проверьте соединение' : 'Не удалось завершить — проверьте соединение');
             } finally {
               setCompleting(false);
             }
           }}
         >
-          {completing ? 'Сохраняем…' : 'Завершить тренировку'}
+          {completing ? 'Сохраняем…' : editWorkoutId ? 'Сохранить изменения' : 'Завершить тренировку'}
         </Button>
       </div>
     </>

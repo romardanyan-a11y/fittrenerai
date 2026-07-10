@@ -1,14 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.js';
 import type { WorkoutSummary } from '@fit/shared';
-import { Sheet, Card, Pill } from '../../components/ui.js';
+import { Sheet, Card, Pill, Button } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { useOverlay } from '../../store/ui.js';
 
 /** A6 — Разбор прошлой тренировки: реальные упражнения и подходы этой сессии. */
 export function PastWorkoutSheet() {
   const { ctx, close } = useOverlay();
+  const nav = useNavigate();
   const workout = (ctx.workout ?? null) as WorkoutSummary | null;
+  const clientId = (ctx.clientId ?? null) as string | null;
 
   const { data: full, isLoading } = useQuery({
     queryKey: ['workout', workout?.id],
@@ -64,8 +67,18 @@ export function PastWorkoutSheet() {
         )}
       </div>
 
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 12, textAlign: 'center' }}>
-        Разбор только для просмотра.
+      {clientId && (
+        <Button
+          full
+          variant="surface"
+          style={{ marginTop: 14 }}
+          onClick={() => { close(); nav(`/clients/${clientId}/workout?edit=${workout.id}`); }}
+        >
+          ✎ Редактировать тренировку
+        </Button>
+      )}
+      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, textAlign: 'center' }}>
+        Можно поправить веса/повторы, если что-то записалось неверно.
       </div>
     </Sheet>
   );
