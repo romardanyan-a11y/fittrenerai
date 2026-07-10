@@ -33,15 +33,16 @@ export const SET_TYPE_FACTOR: Record<string, number> = {
  * Задан через период полураспада (дни) → переведён в константу экспоненты.
  */
 const HALF_LIFE_DAYS: Record<string, number> = {
-  // крупные группы — медленное восстановление (~3 дня)
-  chest: 3, back: 3, lats: 3, quads: 3, hamstrings: 3, glutes: 3, lower_back: 3.2,
-  // средние — ~2.3 дня (прежнее общее значение по умолчанию)
-  shoulders: 2.3, traps: 2.3, adductors: 2.3, abductors: 2.3,
-  // мелкие группы — быстрое восстановление (~1.5 дня)
-  front_delts: 1.5, side_delts: 1.5, rear_delts: 1.5,
-  biceps: 1.5, triceps: 1.5, forearms: 1.3, calves: 1.6, abs: 1.4, obliques: 1.4,
+  // крупные группы — медленное восстановление (~3–3.5 дня)
+  chest: 3.2, back: 3.2, lats: 3.2, quads: 3.4, hamstrings: 3.4, glutes: 3.2, lower_back: 3.6,
+  // средние — ~2.6 дня
+  shoulders: 2.6, traps: 2.6, adductors: 2.6, abductors: 2.6,
+  // мелкие группы — быстрее, но не «за одну ночь» (~1.9–2.1 дня): после тяжёлой сессии
+  // мышца не должна быть полностью зелёной уже назавтра
+  front_delts: 1.9, side_delts: 1.9, rear_delts: 1.9,
+  biceps: 1.9, triceps: 1.9, forearms: 1.7, calves: 2.1, abs: 1.8, obliques: 1.8,
 };
-const DEFAULT_HALF_LIFE_DAYS = 2.3;
+const DEFAULT_HALF_LIFE_DAYS = 2.6;
 
 /**
  * k = ln(2) / half-life — экспоненциальная константа затухания для мышцы.
@@ -94,10 +95,10 @@ export interface FatigueSetInput {
   setType?: string;
   daysSince: number; // реальное время (дни, дробно) между подходом и «сейчас»
   /**
-   * Насколько тяжёлым был подход относительно лучшего усилия в этом же
-   * упражнении за анализируемое окно (0.5..1.3) — тяжёлый присед 150×5
-   * нагружает мышцу сильнее, чем лёгкий 40×5, даже при одинаковом RPE.
-   * 1.0 по умолчанию, если сравнивать не с чем.
+   * Насколько тяжёлым был подход относительно лучшего усилия в этом же упражнении
+   * за окно (0.85..1.2) — вес модулирует усталость, но НЕ доминирует над усилием:
+   * субъективно тяжёлый подход с лёгким весом (высокий RPE) всё равно утомляет
+   * мышцу. 1.0 по умолчанию, если сравнивать не с чем.
    */
   intensityFactor?: number;
 }
@@ -113,7 +114,9 @@ export function computeReadiness(sets: FatigueSetInput[], recoveryMult = 1): Rec
   for (const s of sets) {
     const rf = rpeFactor(s.rpe);
     const stf = SET_TYPE_FACTOR[s.setType ?? 'working'] ?? 1.0;
-    const intensity = clamp(s.intensityFactor ?? 1, 0.5, 1.3);
+    // узкий диапазон: усилие (RPE) ведёт, вес лишь слегка модулирует — лёгкая, но
+    // тяжёлая по ощущениям тренировка не «обнуляется» из-за небольшого веса
+    const intensity = clamp(s.intensityFactor ?? 1, 0.85, 1.2);
     for (const [muscle, contribution] of Object.entries(s.contributions)) {
       // decay — per-мышце: одна и та же тренировка «отпускает» бицепс раньше, чем спину
       const decay = Math.exp(-decayConstant(muscle, recoveryMult) * Math.max(0, s.daysSince));

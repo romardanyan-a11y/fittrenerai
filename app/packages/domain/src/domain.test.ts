@@ -225,7 +225,16 @@ describe('fatigue engine', () => {
   });
   it('decayConstant is larger (faster decay) for small muscles than big ones', () => {
     expect(decayConstant('biceps')).toBeGreaterThan(decayConstant('back'));
-    expect(decayConstant('unknown_slug')).toBeCloseTo(Math.LN2 / 2.3, 5);
+    expect(decayConstant('unknown_slug')).toBeCloseTo(Math.LN2 / 2.6, 5);
+  });
+  it('subjectively hard but light-load session stays fatigued next day (RPE leads, not weight)', () => {
+    // лёгкий вес → низкий intensityFactor, но высокий RPE: усилие должно вести
+    const sets = Array.from({ length: 4 }, () => ({
+      contributions: { biceps: 1 }, rpe: 9, setType: 'working', daysSince: 1, intensityFactor: 0.5,
+    }));
+    const r = computeReadiness(sets);
+    // спустя день после тяжёлой (по ощущениям) сессии мышца НЕ должна быть полностью зелёной
+    expect(r.biceps!).toBeLessThan(75);
   });
   it('intensity factor scales stress: heavier relative effort -> lower readiness', () => {
     const light = computeReadiness([
