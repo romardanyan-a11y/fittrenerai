@@ -814,6 +814,39 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({ name });
   });
 
+  // Клиент заполняет/правит СВОЮ карточку (опенинг-опросник) — только свою, по userId.
+  app.patch('/me/client', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const body = parse(z.object({
+      sex: z.enum(['male', 'female']).nullish(),
+      birthDate: z.string().min(4).max(40).nullish(),
+      heightCm: z.number().min(80).max(260).nullish(),
+      currentWeightKg: z.number().min(20).max(400).nullish(),
+      experienceLevel: z.enum(['beginner', 'intermediate', 'advanced']).nullish(),
+      primaryGoal: z.string().max(200).nullish(),
+      environment: z.enum(['home', 'studio', 'gym']).nullish(),
+    }), req.body);
+    if (!body) return BAD();
+    const client = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'нет клиентской карточки');
+    const data: Record<string, unknown> = {};
+    for (const k of ['sex', 'heightCm', 'currentWeightKg', 'experienceLevel', 'primaryGoal', 'environment'] as const) {
+      if (body[k] !== undefined) data[k] = body[k];
+    }
+    if (body.birthDate !== undefined) {
+      const d = body.birthDate ? new Date(body.birthDate) : null;
+      data.birthDate = d && !Number.isNaN(d.getTime()) ? d : null;
+    }
+    const updated = await prisma.client.update({ where: { id: client.id }, data });
+    return ok({
+      id: updated.id, fullName: updated.fullName, sex: updated.sex,
+      currentWeightKg: updated.currentWeightKg ? Number(updated.currentWeightKg) : null,
+      experienceLevel: updated.experienceLevel, primaryGoal: updated.primaryGoal,
+      environment: updated.environment, status: updated.status,
+      avgReadiness: null, lastVisit: '', todayWorkouts: 0,
+    });
+  });
+
   app.get('/me/client', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const client = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } });

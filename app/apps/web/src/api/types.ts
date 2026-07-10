@@ -100,6 +100,16 @@ export interface Api {
   /* «мой профиль» для вошедшего клиента (role=client) */
   getMyClient(): Promise<Client | null>;
   getMyCoach(): Promise<{ name: string | null } | null>;
+  /** клиент заполняет/правит свою карточку в опеннинге */
+  updateMyClient(patch: {
+    sex?: 'male' | 'female' | null;
+    birthDate?: string | null;
+    heightCm?: number | null;
+    currentWeightKg?: number | null;
+    experienceLevel?: 'beginner' | 'intermediate' | 'advanced' | null;
+    primaryGoal?: string | null;
+    environment?: 'home' | 'studio' | 'gym' | null;
+  }): Promise<Client>;
 
   /* кастомное видео техники на упражнение */
   getExerciseVideo(exerciseId: string): Promise<{ fileId: string } | null>;

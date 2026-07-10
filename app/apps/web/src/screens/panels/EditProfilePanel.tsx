@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
-import type { Sex, ExperienceLevel } from '@fit/shared';
+import type { Sex, ExperienceLevel, Environment } from '@fit/shared';
 import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
@@ -18,6 +18,7 @@ export function EditProfilePanel() {
   const [sex, setSex] = useState<Sex>('male');
   const [goal, setGoal] = useState('');
   const [level, setLevel] = useState<ExperienceLevel>('beginner');
+  const [environment, setEnvironment] = useState<Environment>('gym');
   const [notes, setNotes] = useState('');
   const [weightKg, setWeightKg] = useState(80);
   const [saving, setSaving] = useState(false);
@@ -27,6 +28,7 @@ export function EditProfilePanel() {
     setSex(client.sex ?? 'male');
     setGoal(client.primaryGoal ?? '');
     setLevel(client.experienceLevel ?? 'beginner');
+    setEnvironment((client.environment as Environment) ?? 'gym');
     setNotes(client.notes ?? '');
     setWeightKg(client.currentWeightKg ?? 80);
   }, [client]);
@@ -39,6 +41,7 @@ export function EditProfilePanel() {
         sex,
         primaryGoal: goal,
         experienceLevel: level,
+        environment,
         notes,
         currentWeightKg: weightKg,
       });
@@ -94,6 +97,18 @@ export function EditProfilePanel() {
           { value: 'advanced', label: 'Продвинутый' },
         ]}
       />
+
+      <SectionTitle>📍 Где тренируется</SectionTitle>
+      <Segmented<Environment>
+        value={environment}
+        onChange={setEnvironment}
+        options={[
+          { value: 'gym', label: 'Зал' },
+          { value: 'studio', label: 'Студия' },
+          { value: 'home', label: 'Дом' },
+        ]}
+      />
+      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Влияет на подбор упражнений в программах и AI-генерации.</div>
 
       <SectionTitle>⚠ Ограничения / травмы</SectionTitle>
       <textarea

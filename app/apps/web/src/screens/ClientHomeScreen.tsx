@@ -13,6 +13,7 @@ import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
+import { ClientOnboardingScreen } from './ClientOnboardingScreen.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -43,7 +44,24 @@ function readinessBlurb(avg: number | null, checkin?: DailyCheckIn | null): stri
   return base;
 }
 
+/**
+ * Гейт домашнего экрана клиента: незаполненная карточка → сперва опеннинг-опросник.
+ * Отдельный компонент, чтобы не нарушать правила хуков (условный ранний return до
+ * остальных хуков внутренностей был бы багом).
+ */
 export function ClientHomeScreen() {
+  const [onboarded, setOnboarded] = useState(false);
+  const { data: me, isLoading } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
+  // пока карточка грузится — ничего не мигаем (иначе мелькнёт домашний экран перед опеннингом)
+  if (isLoading) return null;
+  // реальный клиент (me != null) с незаполненным ключевым — опеннинг. В превью тренера me == null.
+  if (!onboarded && me != null && (!me.primaryGoal || !me.experienceLevel || !me.environment)) {
+    return <ClientOnboardingScreen client={me} onDone={() => setOnboarded(true)} />;
+  }
+  return <ClientHomeInner />;
+}
+
+function ClientHomeInner() {
   const theme = useApp((s) => s.theme);
   const show = useOverlay((s) => s.show);
   const nav = useNavigate();

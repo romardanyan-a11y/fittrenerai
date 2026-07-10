@@ -916,6 +916,17 @@ export const mockApi: Api = {
     await delay(60);
     return { name: 'Илья Тренер' };
   },
+  async updateMyClient(patch) {
+    await delay(150);
+    const cl = clients.find((c) => c.id === 'cl_anna');
+    if (!cl) throw new Error('CLIENT_NOT_FOUND');
+    if (patch.sex !== undefined) cl.sex = patch.sex;
+    if (patch.currentWeightKg !== undefined) cl.currentWeightKg = patch.currentWeightKg;
+    if (patch.experienceLevel !== undefined) cl.experienceLevel = patch.experienceLevel;
+    if (patch.primaryGoal !== undefined) cl.primaryGoal = patch.primaryGoal;
+    if (patch.environment !== undefined) cl.environment = patch.environment;
+    return { ...cl };
+  },
 
   /* ---- monthly client program ---- */
   async getProgram(clientId) {
