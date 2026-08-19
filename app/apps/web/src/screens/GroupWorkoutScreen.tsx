@@ -1,0 +1,233 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../api/index.js';
+import type { WorkoutExercise } from '@fit/shared';
+import { useApp } from '../store/app.js';
+import { useOverlay } from '../store/ui.js';
+import { useGroup } from '../store/group.js';
+import { errorText } from '../lib/errors.js';
+import { Header } from '../components/Header.js';
+import { Card, Button, Chip, Pill, SectionTitle, Stepper } from '../components/ui.js';
+import { TechniqueThumb } from '../components/TechniqueThumb.js';
+
+const rnd = () => Math.random().toString(36).slice(2, 8);
+const initials = (name: string) => name.split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+/**
+ * Совместная тренировка: тренер ведёт двоих-четверых по одному плану и отмечает
+ * подход сразу всем. По завершении каждому клиенту пишется своя тренировка —
+ * готовность мышц, рекорды и отчёты считаются как обычно, персонально.
+ */
+export function GroupWorkoutScreen() {
+  const nav = useNavigate();
+  const toast = useApp((s) => s.toast);
+  const show = useOverlay((s) => s.show);
+  const { members, exercises } = useGroup();
+  const start = useGroup((s) => s.start);
+  const addSet = useGroup((s) => s.addSet);
+  const stepSet = useGroup((s) => s.stepSet);
+  const toggleDone = useGroup((s) => s.toggleDone);
+  const toggleAll = useGroup((s) => s.toggleAll);
+  const removeExercise = useGroup((s) => s.removeExercise);
+  const clear = useGroup((s) => s.clear);
+  const [finishing, setFinishing] = useState(false);
+
+  const { data: clients = [] } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients() });
+  const [picked, setPicked] = useState<string[]>([]);
+
+  /* ---------------------------- выбор участников ---------------------------- */
+  if (members.length === 0) {
+    return (
+      <>
+        <Header back title="Совместная тренировка" />
+        <div className="screen">
+          <Card>
+            <SectionTitle>Кто тренируется вместе</SectionTitle>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {clients.map((c) => {
+                const on = picked.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => setPicked((p) => (on ? p.filter((x) => x !== c.id) : [...p, c.id]))}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12,
+                      border: `1.5px solid ${on ? 'var(--volt)' : 'var(--line)'}`,
+                      background: on ? 'var(--volt-soft)' : 'var(--surface)', textAlign: 'left',
+                    }}
+                  >
+                    <span style={{
+                      width: 34, height: 34, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center',
+                      background: on ? 'var(--volt)' : 'var(--surface-2)', color: on ? 'var(--volt-ink)' : 'var(--text-dim)',
+                      fontWeight: 800, fontSize: 12,
+                    }}>
+                      {initials(c.fullName)}
+                    </span>
+                    <span style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{c.fullName}</span>
+                    {on && <span style={{ color: 'var(--volt)', fontSize: 16 }}>✓</span>}
+                  </button>
+                );
+              })}
+              {clients.length === 0 && (
+                <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Сначала добавьте клиентов.</div>
+              )}
+            </div>
+            <Button
+              full
+              style={{ marginTop: 14, minHeight: 50 }}
+              disabled={picked.length < 2}
+              onClick={() => start(picked.map((id) => ({ id, name: clients.find((c) => c.id === id)?.fullName ?? 'Клиент' })))}
+            >
+              {picked.length < 2 ? 'Выберите минимум двоих' : `▶ Начать · ${picked.length} чел.`}
+            </Button>
+          </Card>
+        </div>
+      </>
+    );
+  }
+
+  /* ------------------------------ ведение ------------------------------ */
+  async function finish() {
+    if (finishing) return;
+    setFinishing(true);
+    try {
+      for (const m of members) {
+        const w = await api.startWorkout(m.id);
+        const list: WorkoutExercise[] = exercises.map((e, i) => ({
+          id: `we_${rnd()}`,
+          exerciseId: e.exerciseId,
+          name: e.name,
+          muscles: [],
+          mediaId: e.mediaId,
+          orderIndex: i + 1,
+          prev: null,
+          sets: e.sets.map((s, si) => ({
+            id: `set_${rnd()}`, setIndex: si + 1, weight: s.weight, reps: s.reps,
+            rpe: null, done: Boolean(s.done[m.id]),
+          })),
+        }));
+        await api.saveWorkout({ ...w, exercises: list });
+        await api.completeWorkout(w.id);
+      }
+      toast(`Готово — записано тренировок: ${members.length}`);
+      clear();
+      nav('/clients');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось завершить'));
+    } finally {
+      setFinishing(false);
+    }
+  }
+
+  const totalDone = exercises.reduce(
+    (a, e) => a + e.sets.reduce((b, s) => b + members.filter((m) => s.done[m.id]).length, 0), 0,
+  );
+  const totalPlanned = exercises.reduce((a, e) => a + e.sets.length * members.length, 0);
+
+  return (
+    <>
+      <Header back title="Совместная" />
+      <div className="screen" style={{ paddingBottom: 110 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+          {members.map((m) => <Pill key={m.id} bg="var(--volt-soft)" color="var(--volt)">{m.name}</Pill>)}
+          <Pill>{totalDone}/{totalPlanned} отметок</Pill>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {exercises.map((e) => (
+            <Card key={e.id} style={{ padding: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                <TechniqueThumb mediaId={e.mediaId} size={40} />
+                <div style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 14 }}>{e.name}</div>
+                <button
+                  onClick={() => removeExercise(e.id)}
+                  style={{ width: 28, height: 28, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--fatigued)', fontSize: 13 }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {e.sets.map((s, si) => {
+                  const allDone = members.every((m) => s.done[m.id]);
+                  return (
+                    <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--text-mute)', width: 14 }}>{si + 1}</span>
+                      <Stepper value={s.weight} width={48} compact format={(v) => `${v}кг`} onStep={(d) => stepSet(e.id, s.id, 'weight', d)} />
+                      <Stepper value={s.reps} width={26} compact onStep={(d) => stepSet(e.id, s.id, 'reps', d)} />
+                      <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
+                        {members.map((m) => {
+                          const on = Boolean(s.done[m.id]);
+                          return (
+                            <button
+                              key={m.id}
+                              onClick={() => toggleDone(e.id, s.id, m.id)}
+                              title={m.name}
+                              style={{
+                                width: 34, height: 34, borderRadius: 10, fontSize: 11, fontWeight: 800,
+                                border: `1px solid ${on ? 'transparent' : 'var(--line)'}`,
+                                background: on ? 'var(--volt)' : 'var(--surface-2)',
+                                color: on ? 'var(--volt-ink)' : 'var(--text-mute)',
+                              }}
+                            >
+                              {initials(m.name)}
+                            </button>
+                          );
+                        })}
+                        <button
+                          onClick={() => toggleAll(e.id, s.id)}
+                          title="Отметить всем"
+                          style={{
+                            width: 34, height: 34, borderRadius: 10, fontSize: 14,
+                            border: `1px solid ${allDone ? 'transparent' : 'var(--line)'}`,
+                            background: allDone ? 'var(--ready)' : 'var(--surface-2)',
+                            color: allDone ? '#0b0f06' : 'var(--text-dim)',
+                          }}
+                        >
+                          ✓✓
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <button
+                onClick={() => addSet(e.id)}
+                style={{ width: '100%', minHeight: 36, marginTop: 10, borderRadius: 10, border: '1px dashed var(--line)', background: 'transparent', color: 'var(--text-mute)', fontSize: 12, fontWeight: 700 }}
+              >
+                ＋ Подход
+              </button>
+            </Card>
+          ))}
+
+          {exercises.length === 0 && (
+            <Card style={{ textAlign: 'center', padding: '22px 14px' }}>
+              <div style={{ fontSize: 28, marginBottom: 6 }}>👥</div>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+                Добавьте упражнения — план один на всех, отметки у каждого свои.
+              </div>
+            </Card>
+          )}
+        </div>
+
+        <Button variant="surface" full style={{ marginTop: 12, minHeight: 48, borderStyle: 'dashed' }} onClick={() => show('db', { mode: 'group' })}>
+          ＋ Добавить упражнение
+        </Button>
+
+        <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+          <Button variant="surface" full onClick={() => { clear(); nav('/clients'); }}>Отменить</Button>
+          <Button full disabled={finishing || exercises.length === 0} onClick={finish}>
+            {finishing ? 'Записываю…' : '✓ Завершить всем'}
+          </Button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Чип-подсказка для пустого состояния выбора (используется в тестах вёрстки). */
+export function GroupHint() {
+  return <Chip label="совместная" />;
+}

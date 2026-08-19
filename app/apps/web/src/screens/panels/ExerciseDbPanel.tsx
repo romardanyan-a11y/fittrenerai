@@ -9,6 +9,7 @@ import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { useWorkout } from '../../store/workout.js';
 import { useBuilder } from '../../store/builder.js';
+import { useGroup } from '../../store/group.js';
 import { Panel, Card, Chip, Pill, Skeleton } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 
@@ -22,7 +23,7 @@ function useDebounced(value: string, delayMs: number): string {
   return debounced;
 }
 
-type Mode = 'view' | 'add' | 'pick';
+type Mode = 'view' | 'add' | 'pick' | 'group';
 
 const CATEGORIES: { key: string; label: string }[] = [
   { key: '', label: 'Все' },
@@ -102,9 +103,20 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
 
   const title = mode === 'view' ? 'База упражнений' : 'Добавить упражнение';
   const subtitle = mode === 'view' ? 'тап — техника выполнения'
-    : mode === 'pick' ? 'тап — добавить в конструктор' : 'тап — добавить в тренировку';
+    : mode === 'pick' ? 'тап — добавить в конструктор'
+    : mode === 'group' ? 'тап — добавить всем участникам' : 'тап — добавить в тренировку';
 
   function onTap(ex: Exercise) {
+    if (mode === 'group') {
+      const scheme = STYLE_SCHEME.hypertrophy;
+      useGroup.getState().addExercise({
+        exerciseId: ex.id, name: ex.nameRu, mediaId: ex.mediaId ?? null,
+        sets: scheme.sets, reps: scheme.reps, weight: BASE_WEIGHTS[ex.id] ?? 0,
+      });
+      setAdded((p) => ({ ...p, [ex.id]: true }));
+      toast(`${ex.nameRu} добавлено ✓`);
+      return;
+    }
     if (mode === 'pick') {
       // конструктор: кладём упражнение в стор с плановой схемой — правки в самой панели
       const scheme = STYLE_SCHEME.hypertrophy;
@@ -155,6 +167,10 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
       variant={asTab ? 'tab' : 'overlay'}
       right={mode === 'pick' ? (
         <button onClick={() => show('builder')} style={{ fontSize: 13, fontWeight: 800, color: 'var(--volt)', background: 'none' }}>
+          Готово
+        </button>
+      ) : mode === 'group' ? (
+        <button onClick={close} style={{ fontSize: 13, fontWeight: 800, color: 'var(--volt)', background: 'none' }}>
           Готово
         </button>
       ) : undefined}

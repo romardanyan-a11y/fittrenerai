@@ -9,6 +9,7 @@ import { PromptDialog } from './components/PromptDialog.js';
 import { OverlayHost } from './screens/OverlayHost.js';
 import { ClientsScreen } from './screens/ClientsScreen.js';
 import { ProfileScreen } from './screens/ProfileScreen.js';
+import { GroupWorkoutScreen } from './screens/GroupWorkoutScreen.js';
 import { SchedulePanel } from './screens/panels/SchedulePanel.js';
 import { ExerciseDbPanel } from './screens/panels/ExerciseDbPanel.js';
 import { TabBar } from './components/TabBar.js';
@@ -129,6 +130,7 @@ function AppRoutes() {
         <Route path="/schedule" element={<SchedulePanel asTab />} />
         <Route path="/library" element={<ExerciseDbPanel asTab />} />
         <Route path="/profile" element={<ProfileScreen />} />
+        <Route path="/group-workout" element={<GroupWorkoutScreen />} />
         <Route path="/me" element={<ClientHomeScreen />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
