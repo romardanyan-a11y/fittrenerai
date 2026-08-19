@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
@@ -5,6 +6,7 @@ import { useOverlay } from '../store/ui.js';
 import { useBuilder } from '../store/builder.js';
 import { Header } from '../components/Header.js';
 import { Card, Pill, SectionTitle } from '../components/ui.js';
+import { useQueryClient } from '@tanstack/react-query';
 
 /** Вкладка «Я»: тариф, деньги, рост и настройки тренера в одном месте. */
 export function ProfileScreen() {
@@ -13,6 +15,10 @@ export function ProfileScreen() {
   const toggleTheme = useApp((s) => s.toggleTheme);
   const show = useOverlay((s) => s.show);
   const { data: sub } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
+  const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
+  const qc = useQueryClient();
+  const confirm = useApp((s) => s.confirm);
+  const toast = useApp((s) => s.toast);
 
   const items: Array<{ icon: string; title: string; hint: string; onClick: () => void }> = [
     { icon: '💳', title: 'Тариф и оплата', hint: sub ? `${sub.planCode.toUpperCase()} · ${sub.currentClients}/${sub.maxClients} клиентов` : 'план и лимиты', onClick: () => show('billing') },
@@ -48,6 +54,45 @@ export function ProfileScreen() {
           ))}
         </div>
 
+        {templates.length > 0 && (
+          <>
+            <SectionTitle>Мои тренировки</SectionTitle>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {templates.map((t) => (
+                <Card key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {t.title}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+                      {t.exercises.length} упр. · {t.exercises.reduce((a, e) => a + e.sets, 0)} подходов
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => { useBuilder.getState().loadTemplate(t); show('builder'); }}
+                    style={iconBtn}
+                  >
+                    ✎
+                  </button>
+                  <button
+                    onClick={async () => {
+                      const ok = await confirm({ title: `Удалить «${t.title}»?`, confirmLabel: 'Удалить', cancelLabel: 'Оставить' });
+                      if (!ok) return;
+                      try {
+                        await api.deleteTemplate(t.id);
+                        await qc.invalidateQueries({ queryKey: ['templates'] });
+                      } catch { toast('Не удалось удалить'); }
+                    }}
+                    style={{ ...iconBtn, color: 'var(--fatigued)' }}
+                  >
+                    ✕
+                  </button>
+                </Card>
+              ))}
+            </div>
+          </>
+        )}
+
         <SectionTitle>Оформление</SectionTitle>
         <Card onClick={toggleTheme} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 13 }}>
           <span style={{ fontSize: 20, width: 28, textAlign: 'center' }}>{theme === 'dark' ? '🌙' : '☀️'}</span>
@@ -61,3 +106,8 @@ export function ProfileScreen() {
     </>
   );
 }
+
+const iconBtn: React.CSSProperties = {
+  width: 32, height: 32, borderRadius: 9, flexShrink: 0, fontSize: 14,
+  border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)',
+};

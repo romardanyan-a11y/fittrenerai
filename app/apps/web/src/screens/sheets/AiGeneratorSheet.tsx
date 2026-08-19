@@ -63,6 +63,14 @@ export function AiGeneratorSheet() {
   // local edits to the single-workout result (per-exercise set count + dropped ids)
   const [setCounts, setSetCounts] = useState<Record<string, number>>({});
   const [dropped, setDropped] = useState<Set<string>>(new Set());
+  /**
+   * Правки недельного плана до сохранения: раньше план принимали как есть, а тренеру
+   * почти всегда нужно что-то убрать или подкрутить. Ключ — «день:упражнение».
+   */
+  const [planSets, setPlanSets] = useState<Record<string, number>>({});
+  const [planReps, setPlanReps] = useState<Record<string, number>>({});
+  const [planDropped, setPlanDropped] = useState<Set<string>>(new Set());
+  const planKey = (dayIndex: number, exerciseId: string) => `${dayIndex}:${exerciseId}`;
 
   const toggleFocus = (label: string) => {
     setFocus((prev) => (prev.includes(label) ? prev.filter((f) => f !== label) : [...prev, label]));
@@ -71,6 +79,7 @@ export function AiGeneratorSheet() {
   const generate = async () => {
     setPhase('thinking');
     setResult(null);
+    setPlanSets({}); setPlanReps({}); setPlanDropped(new Set());
     const req: GenerateWorkoutRequest = {
       clientId,
       mode,
@@ -103,17 +112,20 @@ export function AiGeneratorSheet() {
     try {
       if (isPlan(result)) {
         // недельный план → сохраняем каждый день как шаблон (быстрый старт из 📋 на профиле)
-        for (const day of result.days) {
-          const exercises: TemplateExercise[] = day.exercises.map((ex) => ({
-            exerciseId: ex.exerciseId,
-            name: ex.name,
-            sets: ex.sets.length,
-            reps: ex.sets[0]?.targetRepsMax ?? 8,
-            weightKg: ex.sets[0]?.recommendedWeightKg ?? null,
-          }));
-          if (exercises.length) await api.saveTemplate(`${day.title}`, exercises);
+        let saved = 0;
+        for (const [di, day] of result.days.entries()) {
+          const exercises: TemplateExercise[] = day.exercises
+            .filter((ex) => !planDropped.has(planKey(di, ex.exerciseId)))
+            .map((ex) => ({
+              exerciseId: ex.exerciseId,
+              name: ex.name,
+              sets: planSets[planKey(di, ex.exerciseId)] ?? ex.sets.length,
+              reps: planReps[planKey(di, ex.exerciseId)] ?? ex.sets[0]?.targetRepsMax ?? 8,
+              weightKg: ex.sets[0]?.recommendedWeightKg ?? null,
+            }));
+          if (exercises.length) { await api.saveTemplate(`${day.title}`, exercises); saved += 1; }
         }
-        toast(`Сохранено шаблонов: ${result.days.length} — старт из 📋 у клиента`);
+        toast(`Сохранено шаблонов: ${saved} — старт из 📋 у клиента`);
         close();
       } else {
         // одиночная тренировка → создаём и СРАЗУ открываем, заполнив упражнениями
@@ -184,7 +196,25 @@ export function AiGeneratorSheet() {
   if (phase === 'result' && result) {
     return (
       <Sheet open onClose={close} title="✨ Предложение AI">
-        {isPlan(result) ? <PlanResult plan={result} /> : (
+        {isPlan(result) ? (
+          <PlanResult
+            plan={result}
+            sets={planSets}
+            reps={planReps}
+            dropped={planDropped}
+            onStepSets={(di, exId, base, dir) => setPlanSets((p) => ({
+              ...p, [planKey(di, exId)]: Math.max(1, Math.min(8, (p[planKey(di, exId)] ?? base) + dir)),
+            }))}
+            onStepReps={(di, exId, base, dir) => setPlanReps((p) => ({
+              ...p, [planKey(di, exId)]: Math.max(1, Math.min(30, (p[planKey(di, exId)] ?? base) + dir)),
+            }))}
+            onToggleDrop={(di, exId) => setPlanDropped((prev) => {
+              const next = new Set(prev); const k = planKey(di, exId);
+              if (next.has(k)) next.delete(k); else next.add(k);
+              return next;
+            })}
+          />
+        ) : (
           <WorkoutResult
             workout={result}
             setCounts={setCounts}
@@ -395,33 +425,88 @@ function WorkoutResult({
   );
 }
 
-function PlanResult({ plan }: { plan: GeneratedPlan }) {
+function PlanResult({
+  plan, sets, reps, dropped, onStepSets, onStepReps, onToggleDrop,
+}: {
+  plan: GeneratedPlan;
+  sets: Record<string, number>;
+  reps: Record<string, number>;
+  dropped: Set<string>;
+  onStepSets: (dayIndex: number, exerciseId: string, base: number, dir: 1 | -1) => void;
+  onStepReps: (dayIndex: number, exerciseId: string, base: number, dir: 1 | -1) => void;
+  onToggleDrop: (dayIndex: number, exerciseId: string) => void;
+}) {
+  const key = (di: number, exId: string) => `${di}:${exId}`;
   return (
     <div>
       <div style={{ marginBottom: 12 }}>
         <div className="display" style={{ fontSize: 17, fontWeight: 700 }}>{plan.title}</div>
         <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.5 }}>{plan.explanation}</div>
+        <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
+          План можно править прямо здесь — подходы, повторы и лишние упражнения.
+        </div>
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {plan.days.map((d, di) => (
-          <Card key={`${d.day}_${di}`} style={{ padding: 12 }}>
+        {plan.days.map((d, di) => {
+          const kept = d.exercises.filter((ex) => !dropped.has(key(di, ex.exerciseId)));
+          return (
+          <Card key={`${d.day}_${di}`} style={{ padding: 12, opacity: kept.length ? 1 : 0.5 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
               <Pill bg="var(--volt-soft)" color="var(--volt)">{d.day}</Pill>
               <span style={{ fontWeight: 700, fontSize: 14 }}>{d.title}</span>
+              <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-mute)' }}>
+                {kept.length ? `${kept.length} упр.` : 'день пропущен'}
+              </span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {d.exercises.map((ex) => (
-                <div key={ex.exerciseId} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13 }}>
-                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</span>
-                  <span className="mono" style={{ color: 'var(--text-mute)', flexShrink: 0 }}>
-                    {scheme(ex, ex.sets.length)}
-                  </span>
-                </div>
-              ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {d.exercises.map((ex) => {
+                const k = key(di, ex.exerciseId);
+                const isDropped = dropped.has(k);
+                const baseSets = ex.sets.length;
+                const baseReps = ex.sets[0]?.targetRepsMax ?? 8;
+                const nSets = sets[k] ?? baseSets;
+                const nReps = reps[k] ?? baseReps;
+                return (
+                  <div key={ex.exerciseId} style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: isDropped ? 0.4 : 1 }}>
+                    <span
+                      style={{
+                        flex: 1, minWidth: 0, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap', textDecoration: isDropped ? 'line-through' : 'none',
+                      }}
+                    >
+                      {ex.name}
+                    </span>
+                    <Stepper
+                      value={nSets}
+                      width={26}
+                      compact
+                      format={(v) => `${v}×`}
+                      onStep={(dir) => onStepSets(di, ex.exerciseId, baseSets, dir)}
+                    />
+                    <Stepper
+                      value={nReps}
+                      width={26}
+                      compact
+                      onStep={(dir) => onStepReps(di, ex.exerciseId, baseReps, dir)}
+                    />
+                    <button
+                      onClick={() => onToggleDrop(di, ex.exerciseId)}
+                      style={{
+                        width: 28, height: 28, borderRadius: 8, flexShrink: 0, fontSize: 13,
+                        border: '1px solid var(--line)', background: 'var(--surface-2)',
+                        color: isDropped ? 'var(--volt)' : 'var(--text-mute)',
+                      }}
+                    >
+                      {isDropped ? '↺' : '✕'}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </Card>
-        ))}
+          );
+        })}
       </div>
 
       {plan.warnings.length > 0 && (
