@@ -48,7 +48,7 @@ export function ClientsScreen() {
   return (
     <>
       <Header />
-      <div className="screen">
+      <div className="screen" style={{ paddingBottom: 96 }}>
         <h1 className="display" style={{ fontSize: 27, fontWeight: 800, margin: '6px 0 2px' }}>
           Клиенты
         </h1>
@@ -95,7 +95,7 @@ export function ClientsScreen() {
           </Card>
         )}
 
-        {/* search + DB */}
+        {/* search (каталог, расписание и аналитика переехали в нижние вкладки) */}
         <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
           <input
             value={search}
@@ -112,50 +112,6 @@ export function ClientsScreen() {
               outline: 'none',
             }}
           />
-          <button
-            onClick={() => show('db', { mode: 'view' })}
-            style={{
-              height: 44,
-              padding: '0 14px',
-              borderRadius: 12,
-              border: '1px solid var(--line)',
-              background: 'var(--surface)',
-              fontWeight: 700,
-              fontSize: 14,
-            }}
-          >
-            🏋 База
-          </button>
-          <button
-            onClick={() => show('schedule')}
-            title="Расписание"
-            style={{
-              height: 44,
-              padding: '0 12px',
-              borderRadius: 12,
-              border: '1px solid var(--line)',
-              background: 'var(--surface)',
-              fontWeight: 700,
-              fontSize: 16,
-            }}
-          >
-            📅
-          </button>
-          <button
-            onClick={() => show('analytics')}
-            title="Мой бизнес"
-            style={{
-              height: 44,
-              padding: '0 12px',
-              borderRadius: 12,
-              border: '1px solid var(--line)',
-              background: 'var(--surface)',
-              fontWeight: 700,
-              fontSize: 16,
-            }}
-          >
-            📊
-          </button>
         </div>
 
         {clients.length > 1 && (

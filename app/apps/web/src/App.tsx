@@ -8,6 +8,10 @@ import { ConfirmDialog } from './components/ConfirmDialog.js';
 import { PromptDialog } from './components/PromptDialog.js';
 import { OverlayHost } from './screens/OverlayHost.js';
 import { ClientsScreen } from './screens/ClientsScreen.js';
+import { ProfileScreen } from './screens/ProfileScreen.js';
+import { SchedulePanel } from './screens/panels/SchedulePanel.js';
+import { ExerciseDbPanel } from './screens/panels/ExerciseDbPanel.js';
+import { TabBar } from './components/TabBar.js';
 import { ClientProfileScreen } from './screens/ClientProfileScreen.js';
 import { WorkoutScreen } from './screens/WorkoutScreen.js';
 import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
@@ -115,14 +119,22 @@ function AppRoutes() {
   const viewRole = useApp((s) => s.viewRole);
   const isClient = viewRole === 'client';
   return (
-    <Routes>
-      <Route path="/" element={<Navigate to={isClient ? '/me' : '/clients'} replace />} />
-      <Route path="/clients" element={<ClientsScreen />} />
-      <Route path="/clients/:id" element={<ClientProfileScreen />} />
-      <Route path="/clients/:id/workout" element={<WorkoutScreen />} />
-      <Route path="/me" element={<ClientHomeScreen />} />
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+    <>
+      <Routes>
+        <Route path="/" element={<Navigate to={isClient ? '/me' : '/clients'} replace />} />
+        <Route path="/clients" element={<ClientsScreen />} />
+        <Route path="/clients/:id" element={<ClientProfileScreen />} />
+        <Route path="/clients/:id/workout" element={<WorkoutScreen />} />
+        {/* корневые вкладки тренера: расписание и каталог — те же панели, но как экраны */}
+        <Route path="/schedule" element={<SchedulePanel asTab />} />
+        <Route path="/library" element={<ExerciseDbPanel asTab />} />
+        <Route path="/profile" element={<ProfileScreen />} />
+        <Route path="/me" element={<ClientHomeScreen />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+      {/* у клиента свой единственный экран — вкладки только тренеру */}
+      {!isClient && <TabBar />}
+    </>
   );
 }
 

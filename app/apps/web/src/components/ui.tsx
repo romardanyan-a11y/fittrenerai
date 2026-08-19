@@ -480,6 +480,7 @@ export function Panel({
   right,
   children,
   closeGlyph = '‹',
+  variant = 'overlay',
 }: {
   open: boolean;
   onClose: () => void;
@@ -488,27 +489,33 @@ export function Panel({
   right?: React.ReactNode;
   children: React.ReactNode;
   closeGlyph?: string;
+  /** 'tab' — та же панель как корневой экран вкладки: без стрелки «назад» и оверлея. */
+  variant?: 'overlay' | 'tab';
 }) {
+  const isTab = variant === 'tab';
   // В Telegram — нативная кнопка «назад» закрывает панель вместо своей стрелки.
+  // У корневой вкладки закрывать нечего, поэтому кнопку не трогаем.
   useEffect(() => {
-    if (!open) return;
+    if (!open || isTab) return;
     backButton.show(onClose);
     return () => backButton.hide();
-  }, [open, onClose]);
+  }, [open, onClose, isTab]);
 
   if (!open) return null;
   return (
     <div
       style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 800,
+        position: isTab ? 'relative' : 'fixed',
+        // в режиме вкладки ширину задаём явно: иначе широкая сетка каталога распирала
+        // экран шире вьюпорта и появлялась горизонтальная прокрутка
+        ...(isTab ? { minHeight: '100%', width: '100%', minWidth: 0 } : { inset: 0 }),
+        zIndex: isTab ? undefined : 800,
         background: 'var(--bg)',
         display: 'flex',
         flexDirection: 'column',
         maxWidth: 420,
         margin: '0 auto',
-        animation: 'panel-in .22s cubic-bezier(.2,.8,.2,1)',
+        animation: isTab ? undefined : 'panel-in .22s cubic-bezier(.2,.8,.2,1)',
       }}
     >
       <header
@@ -520,12 +527,14 @@ export function Panel({
           borderBottom: '1px solid var(--line)',
         }}
       >
+        {!isTab && (
         <button
           onClick={onClose}
           style={{ fontSize: 26, color: 'var(--text)', width: 32, height: 32, lineHeight: 1 }}
         >
           {closeGlyph}
         </button>
+        )}
         <div style={{ flex: 1 }}>
           <h2 className="display" style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
             {title}
@@ -534,7 +543,7 @@ export function Panel({
         </div>
         {right}
       </header>
-      <div className="screen" style={{ paddingBottom: 40 }}>
+      <div className="screen" style={{ paddingBottom: isTab ? 96 : 40 }}>
         {children}
       </div>
     </div>

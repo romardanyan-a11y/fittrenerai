@@ -7,10 +7,38 @@ import type { ScheduledSession } from '../../api/types.js';
 import { fmtTime } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Chip, SectionTitle } from '../../components/ui.js';
+
+
+/** Слоты времени под реальный график тренера: утро, день, вечер. */
+const TIME_SLOTS = ['08:00', '09:00', '10:00', '11:00', '12:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00'];
+
+const WEEKDAY_SHORT_RU = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+
+/** Ближайшие N дней для чипов выбора («Сегодня», «Завтра», «ср 21»). */
+function nextDays(n: number): Array<{ value: string; label: string }> {
+  const out: Array<{ value: string; label: string }> = [];
+  for (let i = 0; i < n; i++) {
+    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i);
+    const p = (x: number) => String(x).padStart(2, '0');
+    out.push({
+      value: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`,
+      label: i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : `${WEEKDAY_SHORT_RU[d.getDay()]} ${d.getDate()}`,
+    });
+  }
+  return out;
+}
+
+/** Подпись выбранного дня (по строке даты) для кнопки записи. */
+function pickedDayLabel(value: string): string {
+  const found = nextDays(7).find((d) => d.value === value);
+  if (found) return found.label.toLowerCase();
+  const d = new Date(`${value}T00:00`);
+  return Number.isNaN(d.getTime()) ? value : `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
 
 /** Лёгкое расписание: планирование сессий (без напоминаний по времени). */
-export function SchedulePanel() {
+export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
   const { ctx, close } = useOverlay();
   const nav = useNavigate();
   const toast = useApp((s) => s.toast);
@@ -68,21 +96,50 @@ export function SchedulePanel() {
   const groups = groupByDay(sessions);
 
   return (
-    <Panel open onClose={close} title="Расписание" subtitle="план тренировок">
-      {/* add form */}
+    <Panel open onClose={close} title="Расписание" subtitle="план тренировок" variant={asTab ? 'tab' : 'overlay'}>
+      {/* быстрая запись: день и время выбираются тапом, без возни с полями даты */}
       <Card>
-        <SectionTitle>Запланировать сессию</SectionTitle>
+        <SectionTitle>Записать на тренировку</SectionTitle>
         <select value={clientId} onChange={(e) => setClientId(e.target.value)} style={inputStyle}>
           <option value="" disabled>Выберите клиента</option>
           {clients.map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
         </select>
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <input type="date" value={date} min={todayStr()} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, flex: 1 }} />
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ ...inputStyle, width: 110 }} />
+
+        <div style={{ display: 'flex', gap: 6, marginTop: 10, overflowX: 'auto', paddingBottom: 2 }}>
+          {nextDays(7).map((d) => (
+            <Chip key={d.value} label={d.label} active={date === d.value} onClick={() => setDate(d.value)} />
+          ))}
         </div>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название (необязательно)" style={{ ...inputStyle, marginTop: 8 }} />
-        <Button full style={{ marginTop: 12 }} disabled={saving} onClick={add}>
-          {saving ? 'Добавляю…' : '＋ Запланировать'}
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 10 }}>
+          {TIME_SLOTS.map((t) => (
+            <button
+              key={t}
+              onClick={() => setTime(t)}
+              className="mono"
+              style={{
+                minHeight: 38, borderRadius: 10, fontSize: 13, fontWeight: 700,
+                border: '1px solid', borderColor: time === t ? 'transparent' : 'var(--line)',
+                background: time === t ? 'var(--volt)' : 'var(--surface-2)',
+                color: time === t ? 'var(--volt-ink)' : 'var(--text-dim)',
+              }}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+
+        <details style={{ marginTop: 10 }}>
+          <summary style={{ fontSize: 12, color: 'var(--text-mute)', cursor: 'pointer' }}>Другое время или название</summary>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <input type="date" value={date} min={todayStr()} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, flex: 1 }} />
+            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ ...inputStyle, width: 110 }} />
+          </div>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название (необязательно)" style={{ ...inputStyle, marginTop: 8 }} />
+        </details>
+
+        <Button full style={{ marginTop: 12, minHeight: 50, fontSize: 15 }} disabled={saving || !clientId} onClick={add}>
+          {saving ? 'Записываю…' : `🗓 Записать · ${pickedDayLabel(date)} ${time}`}
         </Button>
       </Card>
 

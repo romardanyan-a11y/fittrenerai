@@ -109,7 +109,7 @@ export const DEMO_NUTRITION: Record<string, NutritionDay> = {
 export const DEMO_PROGRESS: Record<string, ProgressSeries[]> = {
   cl_anna: [
     {
-      metric: 'Объём',
+      metric: 'Объём, т',
       points: [
         { label: 'Н1', value: 14 }, { label: 'Н2', value: 16 }, { label: 'Н3', value: 15 },
         { label: 'Н4', value: 18 }, { label: 'Н5', value: 19 }, { label: 'Н6', value: 21 },
@@ -121,7 +121,7 @@ export const DEMO_PROGRESS: Record<string, ProgressSeries[]> = {
       ],
     },
     {
-      metric: '1ПМ жим',
+      metric: '1ПМ · Жим лёжа',
       points: [
         { label: 'Н1', value: 50 }, { label: 'Н2', value: 51 }, { label: 'Н3', value: 52 },
         { label: 'Н4', value: 52 }, { label: 'Н5', value: 54 }, { label: 'Н6', value: 55 },

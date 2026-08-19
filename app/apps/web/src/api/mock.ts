@@ -20,10 +20,33 @@ const delay = (ms = 220) => new Promise((r) => setTimeout(r, ms));
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
 
 /* ---- mutable in-memory state (seeded from shared demo data) ---- */
-const clients: Client[] = DEMO_CLIENTS.map((c) => ({
-  ...c,
-  avgReadiness: averageReadiness(buildReadiness(c.id).map((r) => r.score)),
-}));
+/**
+ * Клиенты, добавленные в мок-режиме, переживают перезагрузку: раньше они жили только
+ * в памяти и «пропадали» при обновлении страницы — это выглядело как баг добавления,
+ * хотя в live-режиме клиент честно пишется в базу.
+ */
+const ADDED_KEY = 'fit.mock.clients';
+function loadAddedClients(): Client[] {
+  try {
+    const raw = localStorage.getItem(ADDED_KEY);
+    return raw ? (JSON.parse(raw) as Client[]) : [];
+  } catch {
+    return [];
+  }
+}
+function saveAddedClients(list: Client[]) {
+  try {
+    localStorage.setItem(ADDED_KEY, JSON.stringify(list.filter((c) => !DEMO_CLIENTS.some((d) => d.id === c.id))));
+  } catch { /* приватный режим браузера — просто не сохраняем */ }
+}
+
+const clients: Client[] = [
+  ...loadAddedClients(),
+  ...DEMO_CLIENTS.map((c) => ({
+    ...c,
+    avgReadiness: averageReadiness(buildReadiness(c.id).map((r) => r.score)),
+  })),
+];
 const constraints: Record<string, ClientConstraint[]> = {};
 for (const [cid, list] of Object.entries(DEMO_CONSTRAINTS)) {
   constraints[cid] = list.map((c) => ({ id: uid('con'), active: true, ...c } as ClientConstraint));
@@ -363,6 +386,7 @@ export const mockApi: Api = {
       todayWorkouts: 0,
     };
     clients.unshift(c);
+    saveAddedClients(clients);
     return c;
   },
   async updateClient(id, patch) {
@@ -370,6 +394,7 @@ export const mockApi: Api = {
     const c = clients.find((x) => x.id === id);
     if (!c) throw new Error('CLIENT_NOT_FOUND');
     Object.assign(c, patch);
+    saveAddedClients(clients);
     return c;
   },
   async getConstraints(clientId) {

@@ -14,5 +14,14 @@ export default defineConfig({
       '@': r('./src'),
     },
   },
-  server: { port: 5173, host: true },
+  server: {
+    port: 5173,
+    host: true,
+    // В проде /exmedia/* и /api/* отдаёт Cloudflare-воркер. Локально их некому отдать,
+    // из-за чего в дев-режиме не грузились гифки техники — проксируем как в проде.
+    proxy: {
+      '/exmedia': { target: 'https://fittrenerai1.romardanyan.workers.dev', changeOrigin: true },
+      '/api': { target: process.env.VITE_DEV_API ?? 'http://localhost:8787', changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, '') },
+    },
+  },
 });

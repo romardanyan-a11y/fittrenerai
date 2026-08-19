@@ -50,7 +50,7 @@ function recoveryEtaRu(days: number): string {
 
 /** Строка прогноза восстановления для сообщения о завершении: основные мышцы + когда будут готовы. */
 function recoveryForecast(
-  exercises: Array<{ exercise: { muscles: Array<{ involvement: string; contribution: unknown; muscleGroup: { slug: string } }> }; sets: Array<{ completed: boolean; rpe: unknown; setType: string }> }>,
+  exercises: Array<{ exercise: { muscles: Array<{ involvement: string; contribution: unknown; muscleGroup: { slug: string } }> }; sets: Array<{ completed: boolean; rpe: unknown; setType: string; actualReps?: number | null; plannedReps?: number | null }> }>,
   age: number | null,
   level: string | null,
 ): string {
@@ -63,6 +63,7 @@ function recoveryForecast(
         we.exercise.muscles.map((m) => [m.muscleGroup.slug, Number(m.contribution)]),
       ),
       rpe: s.rpe != null ? Number(s.rpe) : null, setType: s.setType, daysSince: 0,
+      reps: s.actualReps ?? s.plannedReps ?? null,
     })),
   );
   const post = computeReadiness(fatigueSets, mult);
@@ -607,7 +608,56 @@ export function registerFeatures(app: FastifyInstance) {
     }
     const records = [...bestByExercise.values()].sort((a, b) => b.e1rm - a.e1rm).slice(0, 5)
       .map((x) => ({ label: x.name, value: `${x.e1rm} кг e1RM`, date: x.date }));
-    return ok([{ metric: 'Вес тела', points: weightPoints, records }]);
+
+    // Недельный объём (тоннаж) — реальная работа клиента, а не демо-числа.
+    const weekMs = 7 * 86_400_000;
+    const now = Date.now();
+    const tonnageByWeek = new Map<number, number>(); // 0 = текущая неделя, 7 = восемь недель назад
+    const setsByExercise = new Map<string, { name: string; points: Array<{ at: number; e1rm: number }> }>();
+    for (const s of sets) {
+      const kg = Number(s.actualWeightKg ?? 0); const reps = s.actualReps ?? 0;
+      if (kg <= 0 || reps <= 0) continue;
+      const at = (s.workoutExercise.workout.completedAt ?? s.createdAt).getTime();
+      const weeksAgo = Math.floor((now - at) / weekMs);
+      if (weeksAgo >= 0 && weeksAgo < 8) {
+        tonnageByWeek.set(weeksAgo, (tonnageByWeek.get(weeksAgo) ?? 0) + (kg * reps) / 1000);
+      }
+      const key = s.workoutExercise.exerciseId;
+      const entry = setsByExercise.get(key) ?? { name: s.workoutExercise.exercise.nameRu, points: [] };
+      entry.points.push({ at, e1rm: Math.round(e1rm(kg, reps)) });
+      setsByExercise.set(key, entry);
+    }
+    const volumePoints = [...Array(8).keys()].reverse()
+      .map((weeksAgo) => ({ label: weeksAgo === 0 ? 'сейчас' : `−${weeksAgo}н`, value: Math.round((tonnageByWeek.get(weeksAgo) ?? 0) * 10) / 10 }))
+      .filter((_, i, arr) => arr.some((p) => p.value > 0));
+
+    // «1ПМ» строим по САМОМУ ЧАСТОМУ упражнению клиента и подписываем его настоящим
+    // названием — раньше метрика была захардкожена («1ПМ жим») и ни на чём не основана.
+    const topExercise = [...setsByExercise.entries()].sort((a, b) => b[1].points.length - a[1].points.length)[0];
+    const e1rmSeries: Array<{ metric: string; points: Array<{ label: string; value: number }>; records: Array<{ label: string; value: string; date: string }> }> = [];
+    if (topExercise && topExercise[1].points.length >= 3) {
+      const [, ex] = topExercise;
+      // лучший подход каждого дня → точка на графике (по возрастанию даты)
+      const bestByDay = new Map<string, number>();
+      for (const pt of ex.points) {
+        const day = new Date(pt.at).toISOString().slice(0, 10);
+        bestByDay.set(day, Math.max(bestByDay.get(day) ?? 0, pt.e1rm));
+      }
+      const days = [...bestByDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-8);
+      e1rmSeries.push({
+        metric: `1ПМ · ${ex.name}`,
+        points: days.map(([day, value]) => ({ label: day.slice(5).replace('-', '.'), value })),
+        records: days.length ? [{ label: `Лучший e1RM · ${ex.name}`, value: `${Math.max(...days.map(([, v]) => v))} кг`, date: days[days.length - 1]![0] }] : [],
+      });
+    }
+
+    const series = [
+      ...(volumePoints.length ? [{ metric: 'Объём, т', points: volumePoints, records }] : []),
+      ...e1rmSeries,
+      ...(weightPoints.length ? [{ metric: 'Вес тела', points: weightPoints, records: weightPoints.length ? [{ label: 'Минимум', value: `${Math.min(...weightPoints.map((p) => p.value))} кг`, date: '' }] : [] }] : []),
+    ];
+    // если данных нет совсем — отдаём пустой список, панель покажет «добавьте замеры»
+    return ok(series.length ? series : []);
   });
 
   /* ------------------------------ training packages ------------------------------ */

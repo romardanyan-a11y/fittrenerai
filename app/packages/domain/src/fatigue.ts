@@ -96,11 +96,28 @@ export interface FatigueSetInput {
   daysSince: number; // реальное время (дни, дробно) между подходом и «сейчас»
   /**
    * Насколько тяжёлым был подход относительно лучшего усилия в этом же упражнении
-   * за окно (0.85..1.2) — вес модулирует усталость, но НЕ доминирует над усилием:
+   * за окно (0.75..1.35) — вес заметно модулирует усталость, но не подменяет усилие:
    * субъективно тяжёлый подход с лёгким весом (высокий RPE) всё равно утомляет
    * мышцу. 1.0 по умолчанию, если сравнивать не с чем.
    */
   intensityFactor?: number;
+  /**
+   * Сделанные повторы. Объём работы — самостоятельный источник усталости: подход
+   * на 5 и на 20 повторов при одинаковом RPE утомляют мышцу по-разному. null/undefined
+   * → нейтральный множитель (данных о повторах нет).
+   */
+  reps?: number | null;
+}
+
+/**
+ * Объёмный множитель подхода. Нормирован на 10 повторов (= 1.0), растёт как корень
+ * (удвоение повторов не удваивает усталость — работает утомление, а не арифметика)
+ * и ограничен 0.65..1.5, чтобы марафонский подход на 40 повторов не «сжигал» мышцу
+ * сильнее, чем это бывает в реальности.
+ */
+export function volumeFactor(reps: number | null | undefined): number {
+  if (reps == null || !Number.isFinite(reps) || reps <= 0) return 1;
+  return clamp(Math.sqrt(reps / 10), 0.65, 1.5);
 }
 
 /**
@@ -114,13 +131,15 @@ export function computeReadiness(sets: FatigueSetInput[], recoveryMult = 1): Rec
   for (const s of sets) {
     const rf = rpeFactor(s.rpe);
     const stf = SET_TYPE_FACTOR[s.setType ?? 'working'] ?? 1.0;
-    // узкий диапазон: усилие (RPE) ведёт, вес лишь слегка модулирует — лёгкая, но
-    // тяжёлая по ощущениям тренировка не «обнуляется» из-за небольшого веса
-    const intensity = clamp(s.intensityFactor ?? 1, 0.85, 1.2);
+    // усилие (RPE) по-прежнему ведёт, но вес влияет заметно: подход на рабочем максимуме
+    // утомляет сильнее такого же по ощущениям подхода с половинным весом
+    const intensity = clamp(s.intensityFactor ?? 1, 0.75, 1.35);
+    // объём: пять повторов и двадцать при одном RPE — разная работа для мышцы
+    const volume = volumeFactor(s.reps);
     for (const [muscle, contribution] of Object.entries(s.contributions)) {
       // decay — per-мышце: одна и та же тренировка «отпускает» бицепс раньше, чем спину
       const decay = Math.exp(-decayConstant(muscle, recoveryMult) * Math.max(0, s.daysSince));
-      const stress = contribution * rf * stf * intensity * decay;
+      const stress = contribution * rf * stf * intensity * volume * decay;
       fatigue[muscle] = (fatigue[muscle] ?? 0) + stress;
     }
   }

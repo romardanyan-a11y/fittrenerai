@@ -21,6 +21,7 @@ export function TechniqueThumb({
   animate?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [frame, setFrame] = useState(0);
   const urls = frameUrls(mediaId);
   const showImg = urls.length > 0 && !failed;
@@ -39,7 +40,9 @@ export function TechniqueThumb({
         height: size,
         borderRadius: radius,
         overflow: 'hidden',
-        background: '#fff', // кадры датасета на белом фоне
+        // белый фон только под загруженным кадром: пока гифка едет, белый квадрат
+        // читается как «упражнение не отображается» — держим иконку на фоне приложения
+        background: showImg && loaded ? '#fff' : 'var(--surface-2)',
         border: '1px solid var(--line)',
         display: 'grid',
         placeItems: 'center',
@@ -55,6 +58,7 @@ export function TechniqueThumb({
               src={u}
               alt=""
               loading="lazy"
+              onLoad={() => i === 0 && setLoaded(true)}
               onError={() => i === 0 && setFailed(true)}
               style={{
                 position: 'absolute',
@@ -68,7 +72,8 @@ export function TechniqueThumb({
             />
           ))}
         </>
-      ) : (
+      ) : null}
+      {(!showImg || !loaded) && (
         <span style={{ fontSize: size * 0.4, opacity: 0.6 }}>{icon}</span>
       )}
       {badge}

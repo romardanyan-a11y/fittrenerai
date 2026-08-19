@@ -60,7 +60,7 @@ function equipmentRu(eq: readonly Equipment[]): string {
   return EQUIPMENT_RU[eq[0]!];
 }
 
-export function ExerciseDbPanel() {
+export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
   const { ctx, close } = useOverlay();
   const show = useOverlay((s) => s.show);
   const toast = useApp((s) => s.toast);
@@ -125,7 +125,7 @@ export function ExerciseDbPanel() {
   }
 
   return (
-    <Panel open onClose={close} title={title} subtitle={subtitle}>
+    <Panel open onClose={close} title={title} subtitle={subtitle} variant={asTab ? 'tab' : 'overlay'}>
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}

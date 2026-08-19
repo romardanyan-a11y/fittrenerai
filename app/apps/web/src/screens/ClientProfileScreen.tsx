@@ -217,23 +217,7 @@ export function ClientProfileScreen() {
           <QuickAction icon="📈" label="Прогресс" onClick={() => show('progress', { clientId: id })} />
           <QuickAction icon="📏" label="Замеры" onClick={() => show('measure', { clientId: id })} />
           <QuickAction icon="🍎" label="Питание" onClick={() => show('nutrition', { clientId: id })} />
-          <QuickAction icon="🗓" label="Записать" onClick={() => show('schedule', { clientId: id })} />
           <QuickAction icon="📄" label="Отчёт" onClick={() => show('progressReport', { clientId: id })} />
-        </div>
-
-        {/* environment */}
-        <SectionTitle>📍 Где тренируется</SectionTitle>
-        <Segmented
-          value={client.environment ?? 'gym'}
-          onChange={(v) => api.updateClient(id, { environment: v as never })}
-          options={[
-            { value: 'home', label: 'Дом' },
-            { value: 'studio', label: 'Студия' },
-            { value: 'gym', label: 'Зал' },
-          ]}
-        />
-        <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
-          Используется AI для подбора доступного оборудования.
         </div>
 
         {/* recent workouts */}
@@ -280,6 +264,13 @@ export function ClientProfileScreen() {
             ))}
           </select>
         )}
+        <Button
+          variant="surface"
+          onClick={() => show('schedule', { clientId: id })}
+          style={{ minHeight: 52, width: 56, padding: 0, fontSize: 20, flexShrink: 0 }}
+        >
+          🗓
+        </Button>
         <Button full style={{ minHeight: 52, fontSize: 16 }} onClick={() => nav(`/clients/${id}/workout`)}>
           ▶ Начать тренировку
         </Button>

@@ -295,6 +295,7 @@ async function computeLiveReadiness(tenantId: string, clientId: string): Promise
         return {
           contributions, rpe: s.rpe != null ? Number(s.rpe) : null,
           setType: s.setType, daysSince, intensityFactor,
+          reps: s.actualReps ?? s.plannedReps ?? null,
         };
       });
     });
@@ -492,9 +493,16 @@ app.delete('/measurements/:measurementId', async (req) => {
 /* =============================== EXERCISES =============================== */
 app.get('/exercises/search', async (req) => {
   const { q, category } = req.query as { q?: string; category?: string };
+  // Фильтр по категории идёт в SQL: раньше брались 200 произвольных упражнений из 1295
+  // и только потом фильтровались в памяти — вкладки категорий выглядели пустыми.
+  const slugs = category && category !== 'Все' ? CATEGORY_SLUGS[category] : undefined;
   const exs = await prisma.exercise.findMany({
-    where: q ? { OR: [{ nameRu: { contains: q, mode: 'insensitive' } }, { nameEn: { contains: q, mode: 'insensitive' } }] } : {},
+    where: {
+      ...(q ? { OR: [{ nameRu: { contains: q, mode: 'insensitive' } }, { nameEn: { contains: q, mode: 'insensitive' } }] } : {}),
+      ...(slugs ? { muscles: { some: { involvement: 'primary', muscleGroup: { slug: { in: slugs } } } } } : {}),
+    },
     include: { muscles: { include: { muscleGroup: true } }, media: true },
+    orderBy: { nameRu: 'asc' }, // стабильный порядок: без него выборка «прыгает» между запросами
     take: 200,
   });
   const mapped = exs.map((e) => ({
@@ -648,6 +656,7 @@ app.post('/workouts/:id/complete', async (req) => {
     we.sets.filter((s) => s.completed).map((s) => ({
       contributions: Object.fromEntries(we.exercise.muscles.map((m) => [m.muscleGroup.slug, Number(m.contribution)])),
       rpe: s.rpe ? Number(s.rpe) : null, daysSince: 0,
+      reps: s.actualReps ?? s.plannedReps ?? null,
     })),
   );
   const readiness = computeReadiness(fatigueSets);
@@ -754,6 +763,16 @@ registerFeatures(app);
 await registerMedia(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));
+
+/** Категория → slug'и первичных мышц (для SQL-фильтра каталога). */
+const CATEGORY_SLUGS: Record<string, string[]> = {
+  'Грудь': ['chest'],
+  'Спина': ['back', 'lats', 'traps', 'lower_back'],
+  'Ноги': ['quads', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors'],
+  'Плечи': ['shoulders', 'front_delts', 'side_delts', 'rear_delts'],
+  'Руки': ['biceps', 'triceps', 'forearms'],
+  'Кор': ['abs', 'obliques'],
+};
 
 function categoryOf(primary: string[]): string {
   const s = primary[0] ?? '';

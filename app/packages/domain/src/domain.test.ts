@@ -23,6 +23,7 @@ import {
   recommendLoad,
   computeReadiness,
   rpeFactor,
+  volumeFactor,
   decayConstant,
   daysUntilReadiness,
   projectReadiness,
@@ -242,6 +243,30 @@ describe('fatigue engine', () => {
     ]);
     const heavy = computeReadiness([
       { contributions: { quads: 1 }, rpe: 8, daysSince: 0, intensityFactor: 1.3 },
+    ]);
+    expect(heavy.quads!).toBeLessThan(light.quads!);
+  });
+  it('volume factor: more reps in a set = more fatigue at the same RPE', () => {
+    const five = computeReadiness([{ contributions: { chest: 1 }, rpe: 10, daysSince: 0, reps: 5 }]);
+    const twenty = computeReadiness([{ contributions: { chest: 1 }, rpe: 10, daysSince: 0, reps: 20 }]);
+    expect(twenty.chest!).toBeLessThan(five.chest!);
+  });
+  it('volume factor is neutral (1.0) at 10 reps and when reps are unknown', () => {
+    expect(volumeFactor(10)).toBeCloseTo(1, 5);
+    expect(volumeFactor(null)).toBe(1);
+    expect(volumeFactor(0)).toBe(1);
+  });
+  it('volume factor saturates: a 40-rep set is not four times a 10-rep set', () => {
+    expect(volumeFactor(40)).toBeLessThanOrEqual(1.5);
+    expect(volumeFactor(1)).toBeGreaterThanOrEqual(0.65);
+  });
+  it('heavy set to failure beats a light set to failure at equal reps', () => {
+    // тот же RPE и те же повторы, но вес у рабочего максимума против половинного
+    const heavy = computeReadiness([
+      { contributions: { quads: 1 }, rpe: 10, daysSince: 0, reps: 5, intensityFactor: 1.35 },
+    ]);
+    const light = computeReadiness([
+      { contributions: { quads: 1 }, rpe: 10, daysSince: 0, reps: 5, intensityFactor: 0.6 },
     ]);
     expect(heavy.quads!).toBeLessThan(light.quads!);
   });
