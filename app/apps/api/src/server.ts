@@ -8,7 +8,7 @@ import {
   nutritionTargets, goalFromText,
 } from '@fit/domain';
 import { BASE_WEIGHTS, EXERCISE_ALIASES } from '@fit/shared/data';
-import { GenerateWorkoutRequestSchema, type MuscleReadiness, type MuscleSlug } from '@fit/shared';
+import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, type MeasurementZone, type MuscleReadiness, type MuscleSlug } from '@fit/shared';
 import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateNutritionAI, aiLive,
@@ -438,11 +438,29 @@ app.get('/clients/:id/measurements', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
   const list = await prisma.bodyMeasurement.findMany({ where: { tenantId: c.tenantId, clientId: id }, orderBy: { measuredAt: 'desc' } });
-  return ok(list.map((m) => ({
-    id: m.id, measuredAt: m.measuredAt.toISOString().slice(0, 10),
-    weightKg: m.weightKg ? Number(m.weightKg) : null, chestCm: m.chestCm ? Number(m.chestCm) : null,
-    waistCm: m.waistCm ? Number(m.waistCm) : null, armCm: m.armCm ? Number(m.armCm) : null, thighCm: m.thighCm ? Number(m.thighCm) : null,
-  })));
+  return ok(list.map(measurementDto));
+});
+
+/** Зоны замеров клиента: свой набор или стандартные пять. */
+app.get('/clients/:id/measurement-zones', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { id } = req.params as { id: string };
+  const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+  if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+  const zones = client.measurementZones as MeasurementZone[] | null;
+  return ok(zones?.length ? zones : DEFAULT_MEASUREMENT_ZONES);
+});
+
+/** Тренер сам решает, что мерить: добавить плечи/ягодицы, убрать ненужное. */
+app.put('/clients/:id/measurement-zones', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { id } = req.params as { id: string };
+  const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+  if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+  const b = parseBody(z.object({ zones: z.array(MeasurementZoneSchema).min(1).max(16) }), req.body);
+  if (!b) return BAD();
+  await prisma.client.update({ where: { id }, data: { measurementZones: b.zones } });
+  return ok(b.zones);
 });
 
 app.post('/clients/:id/measurements', async (req) => {
@@ -458,6 +476,8 @@ app.post('/clients/:id/measurements', async (req) => {
     waistCm: z.number().min(30).max(250).nullish(),
     armCm: z.number().min(10).max(100).nullish(),
     thighCm: z.number().min(20).max(150).nullish(),
+    // произвольные зоны тренера: ключ → значение в см
+    extra: z.record(z.number().min(0).max(400)).nullish(),
   }), req.body);
   if (!b) return BAD();
   await prisma.bodyMeasurement.create({
@@ -466,11 +486,12 @@ app.post('/clients/:id/measurements', async (req) => {
       weightKg: b.weightKg ?? null, chestCm: b.chestCm ?? null,
       waistCm: b.waistCm ?? null, armCm: b.armCm ?? null,
       thighCm: b.thighCm ?? null,
+      extra: b.extra && Object.keys(b.extra).length ? b.extra : undefined,
     },
   });
   if (b.weightKg != null) await prisma.client.update({ where: { id }, data: { currentWeightKg: b.weightKg } });
   const list = await prisma.bodyMeasurement.findMany({ where: { tenantId: c.tenantId, clientId: id }, orderBy: { measuredAt: 'desc' } });
-  return ok(list.map((m) => ({ id: m.id, measuredAt: m.measuredAt.toISOString().slice(0, 10), weightKg: m.weightKg ? Number(m.weightKg) : null, chestCm: m.chestCm ? Number(m.chestCm) : null, waistCm: m.waistCm ? Number(m.waistCm) : null, armCm: m.armCm ? Number(m.armCm) : null, thighCm: m.thighCm ? Number(m.thighCm) : null })));
+  return ok(list.map(measurementDto));
 });
 
 // Ошибочный замер раньше нельзя было исправить — оставался навсегда и искажал график/дельты.
@@ -763,6 +784,20 @@ registerFeatures(app);
 await registerMedia(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));
+
+/** Замер → DTO: стандартные колонки + произвольные зоны из extra. */
+function measurementDto(m: {
+  id: string; measuredAt: Date; weightKg: unknown; chestCm: unknown; waistCm: unknown;
+  armCm: unknown; thighCm: unknown; extra: unknown;
+}) {
+  const num = (v: unknown) => (v == null ? null : Number(v));
+  return {
+    id: m.id, measuredAt: m.measuredAt.toISOString().slice(0, 10),
+    weightKg: num(m.weightKg), chestCm: num(m.chestCm), waistCm: num(m.waistCm),
+    armCm: num(m.armCm), thighCm: num(m.thighCm),
+    extra: (m.extra as Record<string, number> | null) ?? null,
+  };
+}
 
 /** Категория → slug'и первичных мышц (для SQL-фильтра каталога). */
 const CATEGORY_SLUGS: Record<string, string[]> = {

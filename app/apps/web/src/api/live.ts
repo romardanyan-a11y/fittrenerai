@@ -120,6 +120,8 @@ export const liveApi: Api = {
   completeWorkout: (id) => req(`/workouts/${id}/complete`, { method: 'POST' }),
 
   getMeasurements: (id) => req(`/clients/${id}/measurements`),
+  getMeasurementZones: (id) => req(`/clients/${id}/measurement-zones`),
+  setMeasurementZones: (id, zones) => req(`/clients/${id}/measurement-zones`, { method: 'PUT', body: JSON.stringify({ zones }) }),
   addMeasurement: (id, m) => req(`/clients/${id}/measurements`, { method: 'POST', body: JSON.stringify(m) }),
   deleteMeasurement: async (measurementId) => { await req(`/measurements/${measurementId}`, { method: 'DELETE' }); },
   getNutrition: (id) => req(`/clients/${id}/nutrition`),

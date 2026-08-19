@@ -14,7 +14,11 @@ import {
   buildProgram, buildAchievements,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES } from '@fit/shared/data';
-import type { ClientProgram, ProgramWeek, ClientNote } from '@fit/shared';
+import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone } from '@fit/shared';
+import { DEFAULT_MEASUREMENT_ZONES } from '@fit/shared';
+
+/** Зоны замеров, настроенные тренером в мок-режиме (в памяти). */
+const measurementZones: Record<string, MeasurementZone[]> = {};
 
 const delay = (ms = 220) => new Promise((r) => setTimeout(r, ms));
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
@@ -589,6 +593,15 @@ export const mockApi: Api = {
   async getMeasurements(clientId) {
     await delay(120);
     return measurements[clientId] ?? [];
+  },
+  async getMeasurementZones(clientId) {
+    await delay(60);
+    return measurementZones[clientId] ?? DEFAULT_MEASUREMENT_ZONES;
+  },
+  async setMeasurementZones(clientId, zones) {
+    await delay(60);
+    measurementZones[clientId] = zones;
+    return zones;
   },
   async addMeasurement(clientId, m) {
     await delay(120);

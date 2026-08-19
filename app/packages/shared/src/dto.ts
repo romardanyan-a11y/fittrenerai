@@ -164,8 +164,34 @@ export const BodyMeasurementSchema = z.object({
   waistCm: z.number().nullable().optional(),
   armCm: z.number().nullable().optional(),
   thighCm: z.number().nullable().optional(),
+  /** значения нестандартных зон: { z_shoulders: 121.5 } */
+  extra: z.record(z.number()).nullable().optional(),
 });
 export type BodyMeasurement = z.infer<typeof BodyMeasurementSchema>;
+
+/**
+ * Зона замера. Пять стандартных (вес, грудь, талия, рука, бедро) — колонки в БД,
+ * всё остальное (плечи, ягодицы, икры…) тренер заводит сам, значения идут в extra.
+ */
+export const MeasurementZoneSchema = z.object({
+  key: z.string().min(1).max(32),
+  label: z.string().min(1).max(24),
+  unit: z.enum(['кг', 'см']),
+  step: z.number().min(0.1).max(10),
+});
+export type MeasurementZone = z.infer<typeof MeasurementZoneSchema>;
+
+/** Набор по умолчанию — то, что тренер видел до появления настройки зон. */
+export const DEFAULT_MEASUREMENT_ZONES: MeasurementZone[] = [
+  { key: 'weightKg', label: 'Вес', unit: 'кг', step: 1 },
+  { key: 'chestCm', label: 'Грудь', unit: 'см', step: 1 },
+  { key: 'waistCm', label: 'Талия', unit: 'см', step: 1 },
+  { key: 'armCm', label: 'Рука', unit: 'см', step: 1 },
+  { key: 'thighCm', label: 'Бедро', unit: 'см', step: 1 },
+];
+
+/** Ключи, которые лежат в собственных колонках BodyMeasurement. */
+export const STANDARD_ZONE_KEYS = ['weightKg', 'chestCm', 'waistCm', 'armCm', 'thighCm'] as const;
 
 /* --------------------------------- Nutrition (demo) ------------------------- */
 export const NutritionDaySchema = z.object({

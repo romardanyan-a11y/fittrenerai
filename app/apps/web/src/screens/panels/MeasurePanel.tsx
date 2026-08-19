@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
-import type { BodyMeasurement } from '@fit/shared';
+import type { BodyMeasurement, MeasurementZone } from '@fit/shared';
+import { DEFAULT_MEASUREMENT_ZONES, STANDARD_ZONE_KEYS } from '@fit/shared';
 import { errorText } from '../../lib/errors.js';
 import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
@@ -10,23 +11,29 @@ import { Panel, Card, Button, Stepper, SectionTitle } from '../../components/ui.
 import { TrendChart } from '../../components/TrendChart.js';
 import { SwipeToDelete } from '../../components/SwipeToDelete.js';
 
-interface Field {
-  key: 'weightKg' | 'chestCm' | 'waistCm' | 'armCm' | 'thighCm';
-  label: string;
-  icon: string;
-  unit: string;
-  step: number;
-}
+/** Иконки для стандартных зон; у своих зон — общая линейка. */
+const ZONE_ICONS: Record<string, string> = {
+  weightKg: '⚖', chestCm: '🫁', waistCm: '📏', armCm: '💪', thighCm: '🦵',
+};
+const zoneIcon = (key: string) => ZONE_ICONS[key] ?? '📐';
 
-const FIELDS: Field[] = [
-  { key: 'weightKg', label: 'Вес', icon: '⚖', unit: 'кг', step: 1 },
-  { key: 'chestCm', label: 'Грудь', icon: '🫁', unit: 'см', step: 1 },
-  { key: 'waistCm', label: 'Талия', icon: '📏', unit: 'см', step: 1 },
-  { key: 'armCm', label: 'Рука', icon: '💪', unit: 'см', step: 1 },
-  { key: 'thighCm', label: 'Бедро', icon: '🦵', unit: 'см', step: 1 },
+/** Стартовые значения степперов, чтобы не крутить от нуля. */
+const ZONE_DEFAULTS: Record<string, number> = {
+  weightKg: 80, chestCm: 100, waistCm: 80, armCm: 38, thighCm: 58,
+};
+const zoneDefault = (key: string) => ZONE_DEFAULTS[key] ?? 40;
+
+/** Готовые варианты для быстрого добавления — самые частые запросы тренеров. */
+const ZONE_PRESETS: Array<{ label: string; key: string }> = [
+  { label: 'Плечи', key: 'z_shoulders' },
+  { label: 'Ягодицы', key: 'z_glutes' },
+  { label: 'Икра', key: 'z_calf' },
+  { label: 'Шея', key: 'z_neck' },
+  { label: 'Предплечье', key: 'z_forearm' },
+  { label: 'Под грудью', key: 'z_underbust' },
 ];
 
-type Form = Record<Field['key'], number>;
+type Form = Record<string, number>;
 
 export function MeasurePanel() {
   const { ctx, close } = useOverlay();
@@ -34,46 +41,69 @@ export function MeasurePanel() {
   const toast = useApp((s) => s.toast);
   const qc = useQueryClient();
 
-  const [form, setForm] = useState<Form>({ weightKg: 80, chestCm: 100, waistCm: 80, armCm: 38, thighCm: 58 });
+  const [form, setForm] = useState<Form>({});
   const [saving, setSaving] = useState(false);
+  const [editingZones, setEditingZones] = useState(false);
   const seeded = useRef(false);
 
   const { data: history = [] } = useQuery({
     queryKey: ['measurements', clientId],
     queryFn: () => api.getMeasurements(clientId),
   });
+  const { data: zones = DEFAULT_MEASUREMENT_ZONES } = useQuery({
+    queryKey: ['measurement-zones', clientId],
+    queryFn: () => api.getMeasurementZones(clientId),
+  });
+
+  /** Значение зоны в замере: стандартные — колонки, свои — из extra. */
+  const zoneValue = (m: BodyMeasurement, key: string): number | null => {
+    const std = (m as unknown as Record<string, number | null | undefined>)[key];
+    if (typeof std === 'number') return std;
+    return m.extra?.[key] ?? null;
+  };
 
   // подставляем последний замер один раз при загрузке — иначе форма каждый раз
-  // стартует с 80/100/80/38/58, и тренер вручную крутит степперы к реальным цифрам
+  // стартует с дефолтов, и тренер вручную крутит степперы к реальным цифрам
   useEffect(() => {
-    if (seeded.current || history.length === 0) return;
+    if (seeded.current || zones.length === 0) return;
     seeded.current = true;
-    const last = history[0]!;
-    setForm({
-      weightKg: last.weightKg ?? 80,
-      chestCm: last.chestCm ?? 100,
-      waistCm: last.waistCm ?? 80,
-      armCm: last.armCm ?? 38,
-      thighCm: last.thighCm ?? 58,
-    });
-  }, [history]);
+    const last = history[0];
+    setForm(Object.fromEntries(zones.map((z) => [
+      z.key, (last ? zoneValue(last, z.key) : null) ?? zoneDefault(z.key),
+    ])));
+  }, [history, zones]);
 
-  function step(key: Field['key'], dir: 1 | -1, amount: number) {
-    setForm((f) => ({ ...f, [key]: Math.max(0, Math.round((f[key] + dir * amount) * 10) / 10) }));
+  // новая зона появилась в наборе — сразу даём ей стартовое значение
+  useEffect(() => {
+    setForm((f) => {
+      const missing = zones.filter((z) => f[z.key] == null);
+      if (!missing.length) return f;
+      return { ...f, ...Object.fromEntries(missing.map((z) => [z.key, zoneDefault(z.key)])) };
+    });
+  }, [zones]);
+
+  function step(key: string, dir: 1 | -1, amount: number) {
+    setForm((f) => ({ ...f, [key]: Math.max(0, Math.round(((f[key] ?? zoneDefault(key)) + dir * amount) * 10) / 10) }));
   }
 
   async function save() {
     if (saving) return; // защита от двойного тапа
     setSaving(true);
     try {
+      const std: Record<string, number> = {};
+      const extra: Record<string, number> = {};
+      for (const z of zones) {
+        const v = form[z.key];
+        if (v == null) continue;
+        if ((STANDARD_ZONE_KEYS as readonly string[]).includes(z.key)) std[z.key] = v;
+        else extra[z.key] = v;
+      }
       await api.addMeasurement(clientId, {
         measuredAt: new Date().toISOString().slice(0, 10),
-        weightKg: form.weightKg,
-        chestCm: form.chestCm,
-        waistCm: form.waistCm,
-        armCm: form.armCm,
-        thighCm: form.thighCm,
-      });
+        weightKg: std.weightKg ?? null,
+        ...std,
+        extra: Object.keys(extra).length ? extra : null,
+      } as never);
       await qc.invalidateQueries({ queryKey: ['measurements', clientId] });
       toast('Замер сохранён ✓');
     } catch (e) {
@@ -96,34 +126,52 @@ export function MeasurePanel() {
   return (
     <Panel open onClose={close} title="Замеры тела" subtitle="новый замер + история">
       <Card>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {FIELDS.map((f) => (
-            <div key={f.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>
-                <span style={{ marginRight: 6 }}>{f.icon}</span>
-                {f.label}
-              </span>
-              <Stepper
-                value={form[f.key]}
-                onStep={(dir) => step(f.key, dir, f.step)}
-                format={(v) => `${v} ${f.unit}`}
-                width={68}
-              />
-            </div>
-          ))}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            Новый замер
+          </span>
+          <button
+            onClick={() => setEditingZones((v) => !v)}
+            style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt)', background: 'none' }}
+          >
+            {editingZones ? 'Готово' : '⚙ Зоны'}
+          </button>
         </div>
-        <Button full disabled={saving} style={{ marginTop: 14 }} onClick={save}>
-          {saving ? 'Сохраняю…' : 'Сохранить замер'}
-        </Button>
+
+        {editingZones ? (
+          <ZoneEditor clientId={clientId} zones={zones} onDone={() => setEditingZones(false)} />
+        ) : (
+          <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {zones.map((z) => (
+                <div key={z.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: 14, fontWeight: 600 }}>
+                    <span style={{ marginRight: 6 }}>{zoneIcon(z.key)}</span>
+                    {z.label}
+                  </span>
+                  <Stepper
+                    value={form[z.key] ?? zoneDefault(z.key)}
+                    onStep={(dir) => step(z.key, dir, z.step)}
+                    format={(v) => `${v} ${z.unit}`}
+                    width={68}
+                  />
+                </div>
+              ))}
+            </div>
+            <Button full disabled={saving} style={{ marginTop: 14 }} onClick={save}>
+              {saving ? 'Сохраняю…' : 'Сохранить замер'}
+            </Button>
+          </>
+        )}
       </Card>
 
       <SectionTitle>Динамика</SectionTitle>
-      <MeasureTrends history={history} />
+      <MeasureTrends history={history} zones={zones} />
 
       <SectionTitle>История <span style={{ fontWeight: 400, textTransform: 'none', fontSize: 11, color: 'var(--text-mute)' }}>· свайп влево — удалить</span></SectionTitle>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {history.map((m, i) => (
-          <MeasureRow key={m.id} m={m} prev={history[i + 1]} onDelete={() => removeMeasurement(m.id)} />
+          <MeasureRow key={m.id} m={m} prev={history[i + 1]} zones={zones} onDelete={() => removeMeasurement(m.id)} />
         ))}
         {history.length === 0 && (
           <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Замеров пока нет.</div>
@@ -133,27 +181,35 @@ export function MeasurePanel() {
   );
 }
 
-const TREND_METRICS: { key: Field['key']; label: string; unit: string; lowerIsBetter: boolean }[] = [
-  { key: 'weightKg', label: 'Вес', unit: ' кг', lowerIsBetter: true },
-  { key: 'waistCm', label: 'Талия', unit: ' см', lowerIsBetter: true },
-  { key: 'chestCm', label: 'Грудь', unit: ' см', lowerIsBetter: false },
-  { key: 'armCm', label: 'Рука', unit: ' см', lowerIsBetter: false },
-  { key: 'thighCm', label: 'Бедро', unit: ' см', lowerIsBetter: false },
-];
+/** Для веса и талии рост — это плохо, для мышечных обхватов — хорошо. */
+const LOWER_IS_BETTER = new Set(['weightKg', 'waistCm', 'z_underbust']);
 
-function MeasureTrends({ history }: { history: BodyMeasurement[] }) {
-  const [metric, setMetric] = useState<Field['key']>('weightKg');
+/** Значение зоны в замере: стандартные лежат колонками, свои — в extra. */
+function valueOf(m: BodyMeasurement, key: string): number | null {
+  const std = (m as unknown as Record<string, number | null | undefined>)[key];
+  if (typeof std === 'number') return std;
+  return m.extra?.[key] ?? null;
+}
+
+function MeasureTrends({ history, zones }: { history: BodyMeasurement[]; zones: MeasurementZone[] }) {
+  const [metric, setMetric] = useState<string>(zones[0]?.key ?? 'weightKg');
   // история приходит новыми-вперёд → для графика нужен хронологический порядок
   const asc = [...history].sort((a, b) => a.measuredAt.localeCompare(b.measuredAt));
-  const active = TREND_METRICS.find((m) => m.key === metric)!;
+  const activeZone = zones.find((z) => z.key === metric) ?? zones[0];
+  const active = {
+    key: activeZone?.key ?? 'weightKg',
+    label: activeZone?.label ?? 'Вес',
+    unit: ` ${activeZone?.unit ?? 'кг'}`,
+    lowerIsBetter: LOWER_IS_BETTER.has(activeZone?.key ?? 'weightKg'),
+  };
   const points = asc
-    .filter((m) => m[metric] != null)
-    .map((m) => ({ label: fmtDateShort(m.measuredAt), value: Number(m[metric]) }));
+    .map((m) => ({ label: fmtDateShort(m.measuredAt), value: valueOf(m, active.key) }))
+    .filter((p): p is { label: string; value: number } => p.value != null);
 
   return (
     <Card>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-        {TREND_METRICS.map((m) => (
+        {zones.map((m) => (
           <button
             key={m.key}
             onClick={() => setMetric(m.key)}
@@ -174,7 +230,7 @@ function MeasureTrends({ history }: { history: BodyMeasurement[] }) {
 }
 
 
-function MeasureRow({ m, prev, onDelete }: { m: BodyMeasurement; prev: BodyMeasurement | undefined; onDelete: () => void }) {
+function MeasureRow({ m, prev, zones, onDelete }: { m: BodyMeasurement; prev: BodyMeasurement | undefined; zones: MeasurementZone[]; onDelete: () => void }) {
   const w = m.weightKg;
   const pw = prev?.weightKg ?? null;
   const delta = w != null && pw != null ? Math.round((w - pw) * 10) / 10 : null;
@@ -189,12 +245,9 @@ function MeasureRow({ m, prev, onDelete }: { m: BodyMeasurement; prev: BodyMeasu
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 13, fontWeight: 700 }}>{fmtDateShort(m.measuredAt)}</div>
         <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-          {[
-            m.chestCm != null ? `грудь ${m.chestCm}` : null,
-            m.waistCm != null ? `талия ${m.waistCm}` : null,
-            m.armCm != null ? `рука ${m.armCm}` : null,
-            m.thighCm != null ? `бедро ${m.thighCm}` : null,
-          ]
+          {zones
+            .filter((z) => z.key !== 'weightKg')
+            .map((z) => { const v = valueOf(m, z.key); return v == null ? null : `${z.label.toLowerCase()} ${v}`; })
             .filter(Boolean)
             .join(' · ') || '—'}
         </div>
@@ -208,5 +261,114 @@ function MeasureRow({ m, prev, onDelete }: { m: BodyMeasurement; prev: BodyMeasu
       </div>
     </Card>
     </SwipeToDelete>
+  );
+}
+
+/** Редактор набора зон: убрать лишнее, добавить своё (плечи, ягодицы, икра…). */
+function ZoneEditor({ clientId, zones, onDone }: { clientId: string; zones: MeasurementZone[]; onDone: () => void }) {
+  const qc = useQueryClient();
+  const toast = useApp((s) => s.toast);
+  const [draft, setDraft] = useState<MeasurementZone[]>(zones);
+  const [custom, setCustom] = useState('');
+  const [saving, setSaving] = useState(false);
+  const has = (key: string) => draft.some((z) => z.key === key);
+
+  function addZone(label: string, key: string) {
+    if (has(key)) return;
+    setDraft((d) => [...d, { key, label, unit: 'см', step: 1 }]);
+  }
+
+  async function save() {
+    if (draft.length === 0) { toast('Оставьте хотя бы одну зону'); return; }
+    setSaving(true);
+    try {
+      await api.setMeasurementZones(clientId, draft);
+      await qc.invalidateQueries({ queryKey: ['measurement-zones', clientId] });
+      toast('Зоны обновлены ✓');
+      onDone();
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить зоны'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {draft.map((z) => (
+          <div key={z.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0' }}>
+            <span style={{ fontSize: 15 }}>{zoneIcon(z.key)}</span>
+            <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{z.label}</span>
+            <span style={{ fontSize: 11, color: 'var(--text-mute)' }}>{z.unit}</span>
+            <button
+              onClick={() => setDraft((d) => d.filter((x) => x.key !== z.key))}
+              style={{
+                width: 28, height: 28, borderRadius: 8, fontSize: 13, flexShrink: 0,
+                border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--fatigued)',
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ fontSize: 11, color: 'var(--text-mute)', margin: '12px 0 6px' }}>Добавить зону</div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {ZONE_PRESETS.filter((p) => !has(p.key)).map((p) => (
+          <button
+            key={p.key}
+            onClick={() => addZone(p.label, p.key)}
+            style={{
+              padding: '7px 11px', minHeight: 38, borderRadius: 9, fontSize: 13, fontWeight: 600,
+              border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)',
+            }}
+          >
+            ＋ {p.label}
+          </button>
+        ))}
+        {DEFAULT_MEASUREMENT_ZONES.filter((z) => !has(z.key)).map((z) => (
+          <button
+            key={z.key}
+            onClick={() => setDraft((d) => [...d, z])}
+            style={{
+              padding: '7px 11px', minHeight: 38, borderRadius: 9, fontSize: 13, fontWeight: 600,
+              border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)',
+            }}
+          >
+            ＋ {z.label}
+          </button>
+        ))}
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+        <input
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+          placeholder="Своя зона (например «Голень»)"
+          style={{
+            flex: 1, height: 42, borderRadius: 10, border: '1px solid var(--line)',
+            background: 'var(--surface-2)', padding: '0 12px', fontSize: 13, outline: 'none',
+          }}
+        />
+        <Button
+          variant="surface"
+          disabled={!custom.trim()}
+          onClick={() => {
+            const label = custom.trim().slice(0, 24);
+            if (!label) return;
+            addZone(label, `z_${Math.random().toString(36).slice(2, 8)}`);
+            setCustom('');
+          }}
+        >
+          ＋
+        </Button>
+      </div>
+
+      <Button full style={{ marginTop: 12 }} disabled={saving} onClick={save}>
+        {saving ? 'Сохраняю…' : 'Сохранить набор зон'}
+      </Button>
+    </div>
   );
 }

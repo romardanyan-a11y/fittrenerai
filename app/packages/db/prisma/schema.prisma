@@ -117,6 +117,9 @@ model Client {
   clientNotes  ClientNote[]
 
   @@index([tenantId, coachId])
+
+  /// Набор зон замеров этого клиента: [{key,label,unit,step}]. NULL — набор по умолчанию.
+  measurementZones Json?
 }
 
 // Кастомное видео техники, загруженное тренером на упражнение (в пределах тенанта).
@@ -482,6 +485,8 @@ model BodyMeasurement {
   hipCm         Decimal?
   armCm         Decimal?
   thighCm       Decimal?
+  /// Значения нестандартных зон замеров: {"z_shoulders": 121.5, …}
+  extra         Json?
   notes         String?
 
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
