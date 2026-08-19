@@ -8,6 +8,7 @@ import type { Exercise, Equipment, MuscleSlug, WorkoutExercise } from '@fit/shar
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { useWorkout } from '../../store/workout.js';
+import { useBuilder } from '../../store/builder.js';
 import { Panel, Card, Chip, Pill, Skeleton } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 
@@ -21,7 +22,7 @@ function useDebounced(value: string, delayMs: number): string {
   return debounced;
 }
 
-type Mode = 'view' | 'add';
+type Mode = 'view' | 'add' | 'pick';
 
 const CATEGORIES: { key: string; label: string }[] = [
   { key: '', label: 'Все' },
@@ -73,6 +74,11 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
   const debouncedQ = useDebounced(q, 300);
   const [category, setCategory] = useState('');
   const [added, setAdded] = useState<Record<string, boolean>>({});
+  // Показываем порциями: 200 карточек с анимированными гифками разом вешают webview
+  // (и на телефоне съедают трафик) — остальное подгружаем по кнопке.
+  const PAGE = 30;
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => { setLimit(PAGE); }, [debouncedQ, category]);
 
   const favoritesOnly = category === '★';
   const { data: rawExercises = [], isLoading } = useQuery({
@@ -94,10 +100,26 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
     }
   }
 
-  const title = mode === 'add' ? 'Добавить упражнение' : 'База упражнений';
-  const subtitle = mode === 'add' ? 'тап — добавить в тренировку' : 'тап — техника выполнения';
+  const title = mode === 'view' ? 'База упражнений' : 'Добавить упражнение';
+  const subtitle = mode === 'view' ? 'тап — техника выполнения'
+    : mode === 'pick' ? 'тап — добавить в конструктор' : 'тап — добавить в тренировку';
 
   function onTap(ex: Exercise) {
+    if (mode === 'pick') {
+      // конструктор: кладём упражнение в стор с плановой схемой — правки в самой панели
+      const scheme = STYLE_SCHEME.hypertrophy;
+      useBuilder.getState().addExercise({
+        exerciseId: ex.id,
+        name: ex.nameRu,
+        mediaId: ex.mediaId ?? null,
+        sets: scheme.sets,
+        reps: scheme.reps,
+        weightKg: BASE_WEIGHTS[ex.id] ?? null,
+      });
+      setAdded((p) => ({ ...p, [ex.id]: true }));
+      toast(`${ex.nameRu} добавлено ✓`);
+      return;
+    }
     if (mode === 'add') {
       // добавляем в СТОР тренировки (клиентски) — так упражнение сразу видно на экране
       // и попадёт в сохранение при завершении (saveWorkout шлёт снимок стора)
@@ -125,7 +147,18 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
   }
 
   return (
-    <Panel open onClose={close} title={title} subtitle={subtitle} variant={asTab ? 'tab' : 'overlay'}>
+    <Panel
+      open
+      onClose={close}
+      title={title}
+      subtitle={subtitle}
+      variant={asTab ? 'tab' : 'overlay'}
+      right={mode === 'pick' ? (
+        <button onClick={() => show('builder')} style={{ fontSize: 13, fontWeight: 800, color: 'var(--volt)', background: 'none' }}>
+          Готово
+        </button>
+      ) : undefined}
+    >
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -156,7 +189,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
 
       {!isLoading && (
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        {exercises.map((ex) => {
+        {exercises.slice(0, limit).map((ex) => {
           const hasMedia = Boolean(ex.mediaId);
           const isAdded = Boolean(added[ex.id]);
           const isFav = favoriteSet.has(ex.id);
@@ -233,6 +266,19 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
           );
         })}
       </div>
+      )}
+
+      {!isLoading && exercises.length > limit && (
+        <button
+          onClick={() => setLimit((n) => n + PAGE)}
+          style={{
+            width: '100%', minHeight: 46, marginTop: 12, borderRadius: 12,
+            border: '1px solid var(--line)', background: 'var(--surface)',
+            color: 'var(--text-dim)', fontWeight: 700, fontSize: 13,
+          }}
+        >
+          Показать ещё · осталось {exercises.length - limit}
+        </button>
       )}
 
       {!isLoading && exercises.length === 0 && (

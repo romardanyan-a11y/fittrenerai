@@ -732,6 +732,23 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({ id: t.id, title: t.title, exercises: body.exercises, createdAt: t.createdAt.toISOString() });
   });
 
+  // правка сохранённого шаблона (конструктор тренировки и правка недельного плана)
+  app.put('/templates/:id', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({
+      title: z.string().min(1).max(120),
+      exercises: z.array(TemplateExerciseSchema).min(1).max(30),
+    }), req.body);
+    if (!body) return BAD();
+    const existing = await prisma.workoutTemplate.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!existing) return fail('TEMPLATE_NOT_FOUND', 'not found');
+    const t = await prisma.workoutTemplate.update({
+      where: { id }, data: { title: body.title, exercises: body.exercises },
+    });
+    return ok({ id: t.id, title: t.title, exercises: body.exercises, createdAt: t.createdAt.toISOString() });
+  });
+
   app.delete('/templates/:id', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };

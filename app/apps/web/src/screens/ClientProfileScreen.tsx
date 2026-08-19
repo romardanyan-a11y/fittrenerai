@@ -9,6 +9,7 @@ import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { MuscleReadiness, MuscleSlug } from '@fit/shared';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
+import { useBuilder } from '../store/builder.js';
 import { fmtRecoveryEta, fmtDateShort } from '../lib/dates.js';
 import { TrendChart } from '../components/TrendChart.js';
 import { Header } from '../components/Header.js';
@@ -218,6 +219,7 @@ export function ClientProfileScreen() {
           <QuickAction icon="📏" label="Замеры" onClick={() => show('measure', { clientId: id })} />
           <QuickAction icon="🍎" label="Питание" onClick={() => show('nutrition', { clientId: id })} />
           <QuickAction icon="📄" label="Отчёт" onClick={() => show('progressReport', { clientId: id })} />
+          <QuickAction icon="🏗" label="Своя" onClick={() => { useBuilder.getState().start({ clientId: id }); show('builder'); }} />
         </div>
 
         {/* recent workouts */}

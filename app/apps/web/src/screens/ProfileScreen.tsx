@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
+import { useBuilder } from '../store/builder.js';
 import { Header } from '../components/Header.js';
 import { Card, Pill, SectionTitle } from '../components/ui.js';
 
@@ -15,6 +16,7 @@ export function ProfileScreen() {
 
   const items: Array<{ icon: string; title: string; hint: string; onClick: () => void }> = [
     { icon: '💳', title: 'Тариф и оплата', hint: sub ? `${sub.planCode.toUpperCase()} · ${sub.currentClients}/${sub.maxClients} клиентов` : 'план и лимиты', onClick: () => show('billing') },
+    { icon: '🏗', title: 'Своя тренировка', hint: 'собрать шаблон: упражнения, подходы, вес', onClick: () => { useBuilder.getState().start(); show('builder'); } },
     { icon: '🎁', title: 'Пригласить тренера', hint: 'коллега придёт — обоим месяц Pro', onClick: () => show('referral') },
     { icon: '📊', title: 'Мой бизнес', hint: 'выручка, удержание, загрузка недели', onClick: () => show('analytics') },
     { icon: '📣', title: 'Рассылка клиентам', hint: 'написать всем сразу', onClick: () => show('broadcast') },

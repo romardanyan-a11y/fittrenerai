@@ -146,6 +146,7 @@ export const liveApi: Api = {
 
   getTemplates: () => req('/templates'),
   saveTemplate: (title, exercises) => req('/templates', { method: 'POST', body: JSON.stringify({ title, exercises }) }),
+  updateTemplate: (id, title, exercises) => req(`/templates/${id}`, { method: 'PUT', body: JSON.stringify({ title, exercises }) }),
   deleteTemplate: async (id) => { await req(`/templates/${id}`, { method: 'DELETE' }); },
 
   getMyClient: async () => {

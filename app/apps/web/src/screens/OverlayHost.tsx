@@ -14,6 +14,7 @@ const EditProfilePanel = lazy(() => import('./panels/EditProfilePanel.js').then(
 const InvitePanel = lazy(() => import('./panels/InvitePanel.js').then((m) => ({ default: m.InvitePanel })));
 const BillingPanel = lazy(() => import('./panels/BillingPanel.js').then((m) => ({ default: m.BillingPanel })));
 const ReferralPanel = lazy(() => import('./panels/ReferralPanel.js').then((m) => ({ default: m.ReferralPanel })));
+const WorkoutBuilderPanel = lazy(() => import('./panels/WorkoutBuilderPanel.js').then((m) => ({ default: m.WorkoutBuilderPanel })));
 const ProgressPhotosPanel = lazy(() => import('./panels/ProgressPhotosPanel.js').then((m) => ({ default: m.ProgressPhotosPanel })));
 const SchedulePanel = lazy(() => import('./panels/SchedulePanel.js').then((m) => ({ default: m.SchedulePanel })));
 const ProgressReportPanel = lazy(() => import('./panels/ProgressReportPanel.js').then((m) => ({ default: m.ProgressReportPanel })));
@@ -42,6 +43,7 @@ export function OverlayHost() {
       {open === 'invite' && <InvitePanel />}
       {open === 'billing' && <BillingPanel />}
       {open === 'referral' && <ReferralPanel />}
+      {open === 'builder' && <WorkoutBuilderPanel />}
       {open === 'photos' && <ProgressPhotosPanel />}
       {open === 'schedule' && <SchedulePanel />}
       {open === 'progressReport' && <ProgressReportPanel />}

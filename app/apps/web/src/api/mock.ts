@@ -752,6 +752,14 @@ export const mockApi: Api = {
     templates.unshift(t);
     return t;
   },
+  async updateTemplate(id, title, exercises) {
+    await delay(120);
+    const t = templates.find((x) => x.id === id);
+    if (!t) throw new Error('TEMPLATE_NOT_FOUND');
+    t.title = title;
+    t.exercises = exercises;
+    return t;
+  },
   async deleteTemplate(id) {
     await delay(80);
     const i = templates.findIndex((t) => t.id === id);

@@ -95,6 +95,7 @@ export interface Api {
   /* program templates */
   getTemplates(): Promise<WorkoutTemplate[]>;
   saveTemplate(title: string, exercises: TemplateExercise[]): Promise<WorkoutTemplate>;
+  updateTemplate(id: string, title: string, exercises: TemplateExercise[]): Promise<WorkoutTemplate>;
   deleteTemplate(id: string): Promise<void>;
 
   /* «мой профиль» для вошедшего клиента (role=client) */
