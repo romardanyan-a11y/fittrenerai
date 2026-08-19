@@ -10,6 +10,10 @@ body,
 #root {
   height: 100%;
   margin: 0;
+  /* страница не ездит вбок ни при каких обстоятельствах: любой случайно широкий
+     блок обрезается, а не превращается в горизонтальную прокрутку всего экрана */
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 body {
@@ -20,6 +24,7 @@ body {
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: none;
+  overscroll-behavior-x: none;
 }
 
 button {
