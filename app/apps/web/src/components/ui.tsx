@@ -506,15 +506,17 @@ export function Panel({
     <div
       style={{
         position: isTab ? 'relative' : 'fixed',
-        // в режиме вкладки ширину задаём явно: иначе широкая сетка каталога распирала
-        // экран шире вьюпорта и появлялась горизонтальная прокрутка
-        ...(isTab ? { minHeight: '100%', width: '100%', minWidth: 0 } : { inset: 0 }),
+        // Вкладка живёт внутри .app-frame, который уже центрован и ограничен 420px.
+        // Своё `margin: 0 auto` здесь отключало растягивание флекс-элемента, и панель
+        // раздувалась до max-content (сетка каталога уезжала за правый край экрана),
+        // поэтому в режиме вкладки ширину берём от родителя, без своих полей.
+        ...(isTab
+          ? { minHeight: '100%', width: '100%', minWidth: 0 }
+          : { inset: 0, maxWidth: 420, margin: '0 auto' }),
         zIndex: isTab ? undefined : 800,
         background: 'var(--bg)',
         display: 'flex',
         flexDirection: 'column',
-        maxWidth: 420,
-        margin: '0 auto',
         animation: isTab ? undefined : 'panel-in .22s cubic-bezier(.2,.8,.2,1)',
       }}
     >

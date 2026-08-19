@@ -59,8 +59,11 @@ select {
 
 .screen {
   flex: 1;
+  min-width: 0;
   padding: 14px 14px calc(96px + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
+  /* экран никогда не едет вбок: горизонтально скроллятся только свои ряды чипов */
+  overflow-x: hidden;
   /* мягкое появление экрана при переходе (React перемонтирует роут → анимация играет заново) */
   animation: screen-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
