@@ -60,7 +60,8 @@ function InviteTab() {
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <Button variant="surface" full disabled={isLoading} onClick={() => copyLink(link, toast)}>
-          ⧉ Копировать
+          <Icon name="copy" size={15} />
+          Копировать
         </Button>
         <Button full disabled={isLoading} onClick={() => shareToTelegram(link, 'Приглашение в FitTrenerAI')}>
           <Icon name="send" size={15} />

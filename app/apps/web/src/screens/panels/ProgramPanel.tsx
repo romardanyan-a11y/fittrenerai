@@ -9,7 +9,7 @@ import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Pill, SectionTitle } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
-import { Icon } from '../../components/Icon.js';
+import { Icon, type IconName } from '../../components/Icon.js';
 
 /**
  * Месячная программа: тренер выбирает шаблон → движок подстраивает под клиента
@@ -125,7 +125,14 @@ export function ProgramPanel() {
           {sorted.map((t) => (
             <Card key={t.key} style={{ padding: 14, opacity: fits(t) ? 1 : 0.55 }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                <span style={{ fontSize: 26 }}>{t.emoji}</span>
+                <span
+                  style={{
+                    width: 38, height: 38, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center',
+                    background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--volt)',
+                  }}
+                >
+                  <Icon name={t.icon as IconName} size={19} />
+                </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 800, fontSize: 15 }}>{t.title}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>{t.description}</div>

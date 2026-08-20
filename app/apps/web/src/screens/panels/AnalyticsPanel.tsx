@@ -5,9 +5,14 @@ import { api } from '../../api/index.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
-import { Icon } from '../../components/Icon.js';
+import { Icon, type IconName } from '../../components/Icon.js';
 
 /** Аналитика тренера как бизнеса: выручка, занятия, продления, клиенты в зоне риска. */
+const INSIGHT_ICONS = new Set<IconName>(['trophy', 'chart', 'refresh', 'up', 'down', 'flame']);
+function insightIcon(key: string | undefined): IconName {
+  return key && INSIGHT_ICONS.has(key as IconName) ? (key as IconName) : 'sparkles';
+}
+
 export function AnalyticsPanel() {
   const { close, show } = useOverlay();
   const nav = useNavigate();
@@ -87,7 +92,8 @@ export function AnalyticsPanel() {
                       cursor: ins.clientId ? 'pointer' : 'default',
                     }}
                   >
-                    <span style={{ fontSize: 15 }}>{ins.emoji}</span>
+                    {/* icon приходит с API; на старом бэкенде поля ещё нет — тогда общий значок */}
+                    <Icon name={insightIcon(ins.icon)} size={15} style={{ marginTop: 2, flexShrink: 0, color: 'var(--text-dim)' }} />
                     <span style={{ fontSize: 13, lineHeight: 1.45 }}>{ins.text}</span>
                   </div>
                 ))}

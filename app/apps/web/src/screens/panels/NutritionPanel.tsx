@@ -195,7 +195,10 @@ export function NutritionPanel() {
               Другой вариант
             </>
           )}</Button>
-            <Button full onClick={() => { navigator.clipboard?.writeText(planToText(plan)).then(() => toast('План скопирован ✓'), () => toast('Не удалось скопировать')); }}>⧉ Скопировать</Button>
+            <Button full onClick={() => { navigator.clipboard?.writeText(planToText(plan)).then(() => toast('План скопирован ✓'), () => toast('Не удалось скопировать')); }}>
+              <Icon name="copy" size={15} />
+              Скопировать
+            </Button>
           </div>
         </>
       )}
