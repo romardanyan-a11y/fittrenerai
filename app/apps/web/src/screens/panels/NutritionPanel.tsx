@@ -118,7 +118,7 @@ export function NutritionPanel() {
           </Card>
         ))}
         {day.meals.length === 0 && !adding && (
-          <EmptyState icon="meal" title="Записей пока нет" description="Добавьте первый приём пищи вручную или сгенерируйте план ниже." />
+          <EmptyState icon="apple" title="Записей пока нет" description="Добавьте первый приём пищи вручную или сгенерируйте план ниже." />
         )}
       </div>
 

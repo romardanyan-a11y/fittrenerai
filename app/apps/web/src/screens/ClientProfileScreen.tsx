@@ -471,10 +471,10 @@ function levelRu(l: string | null): string {
 function CheckInStrip({ clientId }: { clientId: string }) {
   const { data } = useQuery({ queryKey: ['checkin-today', clientId], queryFn: () => api.getTodayCheckIn(clientId) });
   if (!data) return null;
-  const rows: { icon: IconName; label: string; value: number }[] = [
-    { icon: 'sleep' as IconName, label: 'Сон', value: data.sleepQuality },
-    { icon: 'muscle' as IconName, label: 'Мышцы', value: data.soreness },
-    { icon: 'bolt' as IconName, label: 'Энергия', value: data.energy },
+  const rows: { label: string; value: number }[] = [
+    { label: 'сон', value: data.sleepQuality },
+    { label: 'мышцы', value: data.soreness },
+    { label: 'энергия', value: data.energy },
   ];
   const low = rows.filter((r) => r.value <= 2);
   return (
@@ -484,11 +484,10 @@ function CheckInStrip({ clientId }: { clientId: string }) {
         {rows.map((r) => (
           <span
             key={r.label}
-            title={r.label}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: r.value <= 2 ? 'var(--fatigued)' : 'var(--text-dim)' }}
+            style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4, fontSize: 12, color: r.value <= 2 ? 'var(--fatigued)' : 'var(--text-dim)' }}
           >
-            <Icon name={r.icon} size={14} strokeWidth={2} />
-            {r.value}
+            {r.label}
+            <b className="mono" style={{ fontWeight: 800 }}>{r.value}</b>
           </span>
         ))}
       </div>

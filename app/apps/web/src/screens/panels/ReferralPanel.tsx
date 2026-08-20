@@ -48,14 +48,14 @@ export function ReferralPanel() {
         <div style={{ flex: 1, display: 'grid', placeItems: 'center', border: '1px solid var(--line)', borderRadius: 14, background: 'var(--surface)', padding: '10px 8px' }}>
           {data?.badge ? (
             <>
-              <span style={{ color: 'var(--volt)', display: 'grid', placeItems: 'center' }}><Icon name="medal" size={20} /></span>
+              <span style={{ color: 'var(--volt)', display: 'grid', placeItems: 'center' }}><Icon name="star" size={20} style={{ fill: 'currentColor' }} /></span>
               <div style={{ marginTop: 6 }}>
                 <Pill bg="var(--volt)" color="var(--volt-ink)">{data.badge}</Pill>
               </div>
             </>
           ) : (
             <>
-              <span style={{ color: 'var(--text-mute)', opacity: 0.5, display: 'grid', placeItems: 'center' }}><Icon name="medal" size={20} /></span>
+              <span style={{ color: 'var(--text-mute)', opacity: 0.5, display: 'grid', placeItems: 'center' }}><Icon name="star" size={20} /></span>
               <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 6, textAlign: 'center' }}>бейдж за 1-го</div>
             </>
           )}

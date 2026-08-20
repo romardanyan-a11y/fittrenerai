@@ -13,9 +13,7 @@ import { SwipeToDelete } from '../../components/SwipeToDelete.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 
 /** Иконки для стандартных зон; у своих зон — общая линейка. */
-const ZONE_ICONS: Record<string, IconName> = {
-  weightKg: 'scale', chestCm: 'torso', waistCm: 'ruler', armCm: 'muscle', thighCm: 'leg',
-};
+const ZONE_ICONS: Record<string, IconName> = { weightKg: 'scale' };
 const zoneIcon = (key: string): IconName => ZONE_ICONS[key] ?? 'ruler';
 
 /** Стартовые значения степперов, чтобы не крутить от нуля. */
@@ -133,14 +131,14 @@ export function MeasurePanel() {
           </span>
           <button
             onClick={() => setEditingZones((v) => !v)}
-            style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt)', background: 'none' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color: 'var(--volt)', background: 'none' }}
           >
             {editingZones ? 'Готово' : (
-            <>
-              <Icon name="settings" size={13} />
-              Зоны
-            </>
-          )}
+              <>
+                <Icon name="edit" size={13} />
+                Зоны
+              </>
+            )}
           </button>
         </div>
 

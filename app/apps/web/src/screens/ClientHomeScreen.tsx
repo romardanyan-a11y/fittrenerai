@@ -290,7 +290,7 @@ function ClientHomeInner() {
         {/* achievements */}
         {achievements.length > 0 && (
           <>
-            <SectionTitle icon="medal">Достижения</SectionTitle>
+            <SectionTitle icon="trophy">Достижения</SectionTitle>
             <ScrollRow gap={8}>
               {[...achievements].sort((a, b) => Number(b.unlocked) - Number(a.unlocked)).map((a) => (
                 <div

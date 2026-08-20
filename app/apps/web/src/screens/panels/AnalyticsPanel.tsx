@@ -120,7 +120,7 @@ export function AnalyticsPanel() {
           </div>
 
           {/* at-risk clients */}
-          <SectionTitle icon="siren">Риск ухода</SectionTitle>
+          <SectionTitle icon="warning">Риск ухода</SectionTitle>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {a.atRiskClients.map((c) => (
               <Card key={c.clientId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
