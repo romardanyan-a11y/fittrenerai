@@ -10,12 +10,13 @@ import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Stepper, SectionTitle } from '../../components/ui.js';
 import { TrendChart } from '../../components/TrendChart.js';
 import { SwipeToDelete } from '../../components/SwipeToDelete.js';
+import { Icon, type IconName } from '../../components/Icon.js';
 
 /** Иконки для стандартных зон; у своих зон — общая линейка. */
-const ZONE_ICONS: Record<string, string> = {
-  weightKg: '⚖', chestCm: '🫁', waistCm: '📏', armCm: '💪', thighCm: '🦵',
+const ZONE_ICONS: Record<string, IconName> = {
+  weightKg: 'scale', chestCm: 'torso', waistCm: 'ruler', armCm: 'muscle', thighCm: 'leg',
 };
-const zoneIcon = (key: string) => ZONE_ICONS[key] ?? '📐';
+const zoneIcon = (key: string): IconName => ZONE_ICONS[key] ?? 'ruler';
 
 /** Стартовые значения степперов, чтобы не крутить от нуля. */
 const ZONE_DEFAULTS: Record<string, number> = {
@@ -134,7 +135,12 @@ export function MeasurePanel() {
             onClick={() => setEditingZones((v) => !v)}
             style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt)', background: 'none' }}
           >
-            {editingZones ? 'Готово' : '⚙ Зоны'}
+            {editingZones ? 'Готово' : (
+            <>
+              <Icon name="settings" size={13} />
+              Зоны
+            </>
+          )}
           </button>
         </div>
 
@@ -145,8 +151,8 @@ export function MeasurePanel() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {zones.map((z) => (
                 <div key={z.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: 14, fontWeight: 600 }}>
-                    <span style={{ marginRight: 6 }}>{zoneIcon(z.key)}</span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 14, fontWeight: 600 }}>
+                    <Icon name={zoneIcon(z.key)} size={16} style={{ color: 'var(--text-dim)' }} />
                     {z.label}
                   </span>
                   <Stepper
@@ -298,17 +304,19 @@ function ZoneEditor({ clientId, zones, onDone }: { clientId: string; zones: Meas
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {draft.map((z) => (
           <div key={z.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0' }}>
-            <span style={{ fontSize: 15 }}>{zoneIcon(z.key)}</span>
+            <span style={{ color: 'var(--text-dim)', display: 'grid', placeItems: 'center' }}>
+              <Icon name={zoneIcon(z.key)} size={16} />
+            </span>
             <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{z.label}</span>
             <span style={{ fontSize: 11, color: 'var(--text-mute)' }}>{z.unit}</span>
             <button
               onClick={() => setDraft((d) => d.filter((x) => x.key !== z.key))}
               style={{
-                width: 28, height: 28, borderRadius: 8, fontSize: 13, flexShrink: 0,
+                width: 28, height: 28, borderRadius: 8, flexShrink: 0, display: 'grid', placeItems: 'center',
                 border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--fatigued)',
               }}
             >
-              ✕
+              <Icon name="close" size={15} strokeWidth={2.2} />
             </button>
           </div>
         ))}
@@ -323,9 +331,11 @@ function ZoneEditor({ clientId, zones, onDone }: { clientId: string; zones: Meas
             style={{
               padding: '7px 11px', minHeight: 38, borderRadius: 9, fontSize: 13, fontWeight: 600,
               border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)',
+              display: 'inline-flex', alignItems: 'center', gap: 5,
             }}
           >
-            ＋ {p.label}
+            <Icon name="plus" size={13} strokeWidth={2.4} />
+            {p.label}
           </button>
         ))}
         {DEFAULT_MEASUREMENT_ZONES.filter((z) => !has(z.key)).map((z) => (
@@ -335,9 +345,11 @@ function ZoneEditor({ clientId, zones, onDone }: { clientId: string; zones: Meas
             style={{
               padding: '7px 11px', minHeight: 38, borderRadius: 9, fontSize: 13, fontWeight: 600,
               border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)',
+              display: 'inline-flex', alignItems: 'center', gap: 5,
             }}
           >
-            ＋ {z.label}
+            <Icon name="plus" size={13} strokeWidth={2.4} />
+            {z.label}
           </button>
         ))}
       </div>
@@ -362,7 +374,7 @@ function ZoneEditor({ clientId, zones, onDone }: { clientId: string; zones: Meas
             setCustom('');
           }}
         >
-          ＋
+          <Icon name="plus" size={15} strokeWidth={2.2} />
         </Button>
       </div>
 

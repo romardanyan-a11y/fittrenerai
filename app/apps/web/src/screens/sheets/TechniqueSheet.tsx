@@ -6,6 +6,7 @@ import { api } from '../../api/index.js';
 import type { Exercise, WorkoutExercise } from '@fit/shared';
 import { frameUrls, videoUrl } from '../../lib/media.js';
 import { Sheet, Card, Button, Pill } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 /** A6 — Техника. Эталонный GIF + история клиента по упражнению. */
 export function TechniqueSheet() {
@@ -61,13 +62,15 @@ export function TechniqueSheet() {
   const showGif = urls.length > 0 && !imgFailed;
 
   return (
-    <Sheet open onClose={close} title={`▶ ${exercise.nameRu}`}>
+    <Sheet open onClose={close} title={exercise.nameRu}>
       {/* media: два кадра техники (старт/финиш), «живое» чередование */}
       {showGif ? (
         <TechniqueHero urls={urls} alt={exercise.nameRu} onFail={() => setImgFailed(true)} />
       ) : (
         <Card style={{ textAlign: 'center', padding: 24 }}>
-          <div style={{ fontSize: 36, opacity: 0.5 }}>🎬</div>
+          <div style={{ display: 'grid', placeItems: 'center', color: 'var(--text-mute)', opacity: 0.6 }}>
+            <Icon name="video" size={34} />
+          </div>
           <div style={{ fontWeight: 700, fontSize: 14, marginTop: 8 }}>Анимация недоступна</div>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>
             Загрузите своё видео техники ниже.
@@ -81,7 +84,10 @@ export function TechniqueSheet() {
       {/* русская техника выполнения (из каталога) */}
       {exercise.techniqueRu && (
         <Card style={{ marginTop: 10, padding: 14 }}>
-          <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 6 }}>📖 Как выполнять</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 6 }}>
+                <Icon name="book" size={15} />
+                Как выполнять
+              </div>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>{exercise.techniqueRu}</div>
         </Card>
       )}
@@ -204,7 +210,10 @@ function CoachVideo({ exerciseId, fileId }: { exerciseId: string; fileId: string
 
   return (
     <Card style={{ marginTop: 10, padding: 12 }}>
-      <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>🎥 Моё видео техники</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
+            <Icon name="video" size={15} />
+            Моё видео техники
+          </div>
       {fileId ? (
         <>
           <video
@@ -216,10 +225,11 @@ function CoachVideo({ exerciseId, fileId }: { exerciseId: string; fileId: string
           />
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <Button variant="surface" full disabled={busy} onClick={() => inputRef.current?.click()}>
-              {busy ? '…' : '↻ Заменить'}
+              {busy ? '…' : 'Заменить'}
             </Button>
             <Button variant="surface" full disabled={busy} onClick={remove} style={{ color: 'var(--fatigued)' }}>
-              🗑 Удалить
+              <Icon name="trash" size={15} />
+              Удалить
             </Button>
           </div>
         </>
@@ -229,7 +239,12 @@ function CoachVideo({ exerciseId, fileId }: { exerciseId: string; fileId: string
             Снимите короткое видео (до 20 сек) с правильной техникой — оно будет показываться на этом упражнении.
           </div>
           <Button full disabled={busy} onClick={() => inputRef.current?.click()}>
-            {busy ? 'Загружаю…' : '＋ Загрузить видео'}
+            {busy ? 'Загружаю…' : (
+                <>
+                  <Icon name="plus" size={15} strokeWidth={2.2} />
+                  Загрузить видео
+                </>
+              )}
           </Button>
         </>
       )}

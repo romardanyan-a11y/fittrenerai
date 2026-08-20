@@ -8,6 +8,7 @@ import { useBuilder } from '../../store/builder.js';
 import { errorText } from '../../lib/errors.js';
 import { Panel, Card, Button, Stepper, SectionTitle } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
+import { Icon } from '../../components/Icon.js';
 
 /**
  * Конструктор тренировки: тренер сам собирает упражнения с подходами/повторами/весом,
@@ -72,7 +73,9 @@ export function WorkoutBuilderPanel() {
       <SectionTitle>Упражнения</SectionTitle>
       {exercises.length === 0 && (
         <Card style={{ textAlign: 'center', padding: '22px 14px' }}>
-          <div style={{ fontSize: 28, marginBottom: 6 }}>🏗</div>
+          <div style={{ display: 'grid', placeItems: 'center', marginBottom: 8, color: 'var(--text-mute)' }}>
+            <Icon name="blocks" size={26} />
+          </div>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
             Пока пусто. Добавьте упражнения из базы — подходы, повторы и вес задаются тут же.
           </div>
@@ -92,9 +95,15 @@ export function WorkoutBuilderPanel() {
                   {e.sets} × {e.reps}{e.weightKg ? ` · ${e.weightKg} кг` : ''}
                 </div>
               </div>
-              <button onClick={() => move(i, -1)} disabled={i === 0} style={arrowStyle(i === 0)}>↑</button>
-              <button onClick={() => move(i, 1)} disabled={i === exercises.length - 1} style={arrowStyle(i === exercises.length - 1)}>↓</button>
-              <button onClick={() => remove(i)} style={{ ...arrowStyle(false), color: 'var(--fatigued)' }}>✕</button>
+              <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Выше" style={{ ...arrowStyle(i === 0), display: 'grid', placeItems: 'center' }}>
+                <Icon name="up" size={14} strokeWidth={2.2} />
+              </button>
+              <button onClick={() => move(i, 1)} disabled={i === exercises.length - 1} aria-label="Ниже" style={{ ...arrowStyle(i === exercises.length - 1), display: 'grid', placeItems: 'center' }}>
+                <Icon name="down" size={14} strokeWidth={2.2} />
+              </button>
+              <button onClick={() => remove(i)} aria-label="Убрать" style={{ ...arrowStyle(false), color: 'var(--fatigued)', display: 'grid', placeItems: 'center' }}>
+                <Icon name="close" size={14} strokeWidth={2.2} />
+              </button>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
@@ -131,7 +140,8 @@ export function WorkoutBuilderPanel() {
         style={{ marginTop: 12, minHeight: 48, borderStyle: 'dashed' }}
         onClick={() => show('db', { mode: 'pick' })}
       >
-        ＋ Добавить упражнение
+        <Icon name="plus" size={16} strokeWidth={2.2} />
+        Добавить упражнение
       </Button>
 
       <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>

@@ -185,8 +185,9 @@ export function WorkoutScreen() {
             return (
               <div key={ex.id} style={{ marginTop: ss.groupedWithPrev ? -8 : 0 }}>
                 {ss.groupedWithPrev && (
-                  <div style={{ textAlign: 'center', fontSize: 10, fontWeight: 700, color: 'var(--volt)', letterSpacing: 0.5, padding: '2px 0 4px' }}>
-                    ⛓ СУПЕРСЕТ · без отдыха между
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 10, fontWeight: 700, color: 'var(--volt)', letterSpacing: 0.5, padding: '2px 0 4px' }}>
+                    <Icon name="chain" size={12} strokeWidth={2.2} />
+                    СУПЕРСЕТ · без отдыха между
                   </div>
                 )}
                 <ExerciseCard
@@ -226,7 +227,7 @@ export function WorkoutScreen() {
             );
           })}
           {workout.exercises.length === 0 && (
-            <EmptyState icon="🏋" title="Пока нет упражнений" description="Добавьте из базы или разложите текстом ниже." />
+            <EmptyState icon="dumbbell" title="Пока нет упражнений" description="Добавьте из базы или разложите текстом ниже." />
           )}
         </div>
 
@@ -237,7 +238,8 @@ export function WorkoutScreen() {
           style={{ marginTop: 12 }}
           onClick={() => show('db', { mode: 'add', workoutId: workout.id })}
         >
-          ＋ Добавить упражнение из базы
+          <Icon name="plus" size={16} strokeWidth={2.2} />
+          Добавить упражнение из базы
         </Button>
 
         {/* Text parser */}
@@ -523,9 +525,9 @@ function ExerciseCard({
         <button
           onClick={onRemoveExercise}
           title="Убрать упражнение"
-          style={{ width: 32, height: 32, borderRadius: 9, color: 'var(--text-mute)', fontSize: 15, flexShrink: 0, background: 'none', border: 'none' }}
+          style={{ width: 32, height: 32, borderRadius: 9, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
         >
-          ✕
+          <Icon name="close" size={15} strokeWidth={2.2} />
         </button>
       </div>
 
@@ -630,7 +632,10 @@ function ExerciseCard({
             color: linkedWithPrev ? 'var(--volt)' : 'var(--text-mute)', fontWeight: 700, fontSize: 12,
           }}
         >
-          {linkedWithPrev ? '⛓ Разорвать суперсет с предыдущим' : '⛓ В суперсет с предыдущим'}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Icon name="chain" size={13} strokeWidth={2} />
+            {linkedWithPrev ? 'Разорвать суперсет с предыдущим' : 'В суперсет с предыдущим'}
+          </span>
         </button>
       )}
     </Card>
@@ -723,11 +728,13 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
               borderRadius: 12,
               border: listening ? '1.5px solid var(--volt)' : '1px solid var(--line)',
               background: listening ? 'var(--volt-soft)' : 'var(--surface)',
-              fontSize: 18,
+              display: 'grid',
+              placeItems: 'center',
+              color: listening ? 'var(--volt)' : 'var(--text-dim)',
               flexShrink: 0,
             }}
           >
-            {listening ? '⏺' : '🎙'}
+            <Icon name="mic" size={18} strokeWidth={listening ? 2.2 : 1.75} />
           </button>
         )}
         <Button onClick={parse} disabled={loading || !text.trim()} style={{ flexShrink: 0 }}>
@@ -757,7 +764,10 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
           {parsed.warnings.length > 0 && (
             <div style={{ fontSize: 11, color: 'var(--fatigued)', marginTop: 4 }}>
               {parsed.warnings.map((w, i) => (
-                <div key={i}>⚠ {w}</div>
+                <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 5 }}>
+                  <Icon name="warning" size={12} style={{ marginTop: 2, flexShrink: 0 }} />
+                  {w}
+                </div>
               ))}
             </div>
           )}

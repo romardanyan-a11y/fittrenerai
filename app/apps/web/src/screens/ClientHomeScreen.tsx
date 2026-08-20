@@ -13,8 +13,9 @@ import { useOverlay } from '../store/ui.js';
 import { fmtRelativeDay, fmtRecoveryEta } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
-import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill } from '../components/ui.js';
+import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill, ScrollRow } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
+import { Icon, type IconName } from '../components/Icon.js';
 import { ClientOnboardingScreen } from './ClientOnboardingScreen.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
@@ -165,8 +166,8 @@ function ClientHomeInner() {
 
         {/* ready / tired columns */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
-          <MuscleColumn title="Готовы" emoji="✅" rows={ready} empty="Пока никто не готов" theme={theme} />
-          <MuscleColumn title="Ещё устали" emoji="😴" rows={tired} empty="Все отдохнули 🎉" theme={theme} showEta />
+          <MuscleColumn title="Готовы" icon="check" rows={ready} empty="Пока никто не готов" theme={theme} />
+          <MuscleColumn title="Ещё устали" icon="sleep" rows={tired} empty="Все отдохнули" theme={theme} showEta />
         </div>
 
         {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
@@ -209,7 +210,7 @@ function ClientHomeInner() {
         {/* уровень, серия недель и мини-лига — ради возвращаемости, а не ради цифр */}
         {game && (
           <>
-            <SectionTitle>🎮 Уровень</SectionTitle>
+            <SectionTitle>Уровень</SectionTitle>
             <Card>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div
@@ -228,7 +229,10 @@ function ClientHomeInner() {
                 </div>
                 {game.streakWeeks > 0 && (
                   <div style={{ textAlign: 'center', flexShrink: 0 }}>
-                    <div className="display" style={{ fontSize: 20, fontWeight: 800 }}>🔥 {game.streakWeeks}</div>
+                    <div className="display" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 20, fontWeight: 800 }}>
+                      <Icon name="flame" size={17} strokeWidth={2} style={{ color: 'var(--partial)' }} />
+                      {game.streakWeeks}
+                    </div>
                     <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>
                       {game.streakWeeks === 1 ? 'неделя' : game.streakWeeks < 5 ? 'недели' : 'недель'} подряд
                     </div>
@@ -247,8 +251,8 @@ function ClientHomeInner() {
 
             {game.league.length > 1 && (
               <>
-                <SectionTitle>
-                  🏆 Лига недели
+                <SectionTitle icon="trophy">
+                  Лига недели
                   {game.myPlace ? <span style={{ fontWeight: 400, textTransform: 'none' }}> · вы {game.myPlace}-й</span> : null}
                 </SectionTitle>
                 <Card style={{ padding: 10 }}>
@@ -286,8 +290,8 @@ function ClientHomeInner() {
         {/* achievements */}
         {achievements.length > 0 && (
           <>
-            <SectionTitle>🏅 Достижения</SectionTitle>
-            <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, WebkitOverflowScrolling: 'touch' }}>
+            <SectionTitle icon="medal">Достижения</SectionTitle>
+            <ScrollRow gap={8}>
               {[...achievements].sort((a, b) => Number(b.unlocked) - Number(a.unlocked)).map((a) => (
                 <div
                   key={a.key}
@@ -309,7 +313,7 @@ function ClientHomeInner() {
                   )}
                 </div>
               ))}
-            </div>
+            </ScrollRow>
           </>
         )}
 
@@ -323,7 +327,7 @@ function ClientHomeInner() {
         >
           Полезное
         </SectionTitle>
-        <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
+        <ScrollRow gap={10}>
           {ARTICLES.slice(0, 4).map((a) => (
             <Card
               key={a.id}
@@ -335,7 +339,7 @@ function ClientHomeInner() {
               <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{a.minutes} мин чтения</div>
             </Card>
           ))}
-        </div>
+        </ScrollRow>
 
         {/* coach message */}
         <SectionTitle>Заметки тренера</SectionTitle>
@@ -405,7 +409,8 @@ function ClientHomeInner() {
               })}
             </div>
             <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => nav(`/clients/${clientId}/workout?pw=1&pd=${todayIdx + 1}`)}>
-              ▶ Начать тренировку
+              <Icon name="play" size={15} strokeWidth={2.2} />
+              Начать тренировку
             </Button>
             <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
               Проведи тренировку сам — тренер увидит результат и рекорды.
@@ -413,10 +418,10 @@ function ClientHomeInner() {
           </>
         ) : (
           <EmptyState
-            icon="📋"
+            icon="dumbbell"
             title="Программа ещё не назначена"
             description="Тренер составит для тебя план — он появится здесь. А пока можно начать свободную тренировку."
-            action={<Button full onClick={() => nav(`/clients/${clientId}/workout`)}>▶ Начать тренировку</Button>}
+            action={<Button full onClick={() => nav(`/clients/${clientId}/workout`)}>Начать тренировку</Button>}
           />
         )}
       </div>
@@ -426,14 +431,14 @@ function ClientHomeInner() {
 
 function MuscleColumn({
   title,
-  emoji,
+  icon,
   rows,
   empty,
   theme,
   showEta,
 }: {
   title: string;
-  emoji: string;
+  icon: IconName;
   rows: Array<MuscleReadiness & { score: number }>;
   empty: string;
   theme: 'dark' | 'light';
@@ -442,8 +447,9 @@ function MuscleColumn({
   const mult = rows[0]?.recoveryMultiplier ?? 1;
   return (
     <Card style={{ padding: 12 }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 8 }}>
-        {emoji} {title}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 8 }}>
+        <Icon name={icon} size={14} strokeWidth={2} />
+        {title}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {rows.map((r) => {
@@ -484,10 +490,10 @@ function MacroBar({ label, current, target, color }: { label: string; current: n
   );
 }
 
-const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; emoji: string; lowHint: string; highHint: string }[] = [
-  { key: 'sleepQuality', label: 'Сон', emoji: '😴', lowHint: 'плохо спал', highHint: 'выспался' },
-  { key: 'soreness', label: 'Мышцы', emoji: '💪', lowHint: 'сильно болят', highHint: 'свежие' },
-  { key: 'energy', label: 'Энергия', emoji: '⚡', lowHint: 'нет сил', highHint: 'полно сил' },
+const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; icon: IconName; lowHint: string; highHint: string }[] = [
+  { key: 'sleepQuality', label: 'Сон', icon: 'sleep', lowHint: 'плохо спал', highHint: 'выспался' },
+  { key: 'soreness', label: 'Мышцы', icon: 'muscle', lowHint: 'сильно болят', highHint: 'свежие' },
+  { key: 'energy', label: 'Энергия', icon: 'bolt', lowHint: 'нет сил', highHint: 'полно сил' },
 ];
 
 /** Быстрое ежедневное самочувствие (сон/боль/энергия) — тренер видит это отдельно от готовности по нагрузке. */
@@ -521,11 +527,13 @@ function CheckInCard({ clientId }: { clientId: string }) {
   if (existing && !editing) {
     return (
       <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }} onClick={() => { setDraft(existing); setEditing(true); }}>
-        <span style={{ fontSize: 22 }}>✅</span>
+        <span style={{ color: 'var(--ready)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+          <Icon name="check" size={22} strokeWidth={2.4} />
+        </span>
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 13 }}>Самочувствие отмечено на сегодня</div>
           <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-            {CHECKIN_FIELDS.map((f) => `${f.emoji}${existing[f.key]}`).join('  ')} · тап — изменить
+            {CHECKIN_FIELDS.map((f) => `${f.label} ${existing[f.key]}`).join(' · ')} · тап — изменить
           </div>
         </div>
       </Card>
@@ -538,7 +546,10 @@ function CheckInCard({ clientId }: { clientId: string }) {
       {CHECKIN_FIELDS.map((f) => (
         <div key={f.key} style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>
-            <span>{f.emoji} {f.label}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Icon name={f.icon} size={14} strokeWidth={2} />
+              {f.label}
+            </span>
             <span style={{ color: 'var(--text-mute)' }}>{draft[f.key] <= 2 ? f.lowHint : draft[f.key] >= 4 ? f.highHint : ''}</span>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>

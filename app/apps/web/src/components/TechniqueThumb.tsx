@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { frameUrls, thumbUrl } from '../lib/media.js';
+import { Icon, type IconName } from './Icon.js';
 
 /**
  * Exercise technique thumbnail. free-exercise-db даёт 2 кадра (старт/финиш) —
@@ -9,14 +10,14 @@ export function TechniqueThumb({
   mediaId,
   size = 52,
   radius = 12,
-  icon = '🏋',
+  icon = 'dumbbell',
   badge,
   animate = false,
 }: {
   mediaId: string | null | undefined;
   size?: number;
   radius?: number;
-  icon?: string;
+  icon?: IconName;
   badge?: React.ReactNode;
   animate?: boolean;
 }) {
@@ -75,7 +76,9 @@ export function TechniqueThumb({
         </>
       ) : null}
       {(!showImg || !loaded) && (
-        <span style={{ fontSize: size * 0.4, opacity: 0.6 }}>{icon}</span>
+        <span style={{ color: 'var(--text-mute)', opacity: 0.7, display: 'grid', placeItems: 'center' }}>
+          <Icon name={icon} size={Math.round(size * 0.42)} />
+        </span>
       )}
       {badge}
     </div>

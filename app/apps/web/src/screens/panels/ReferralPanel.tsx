@@ -5,6 +5,7 @@ import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
 import { copyLink } from '../../lib/clipboard.js';
 import { Panel, Card, Button, Pill, SectionTitle } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 const STEPS = [
   'Отправьте коллеге-тренеру вашу реферальную ссылку.',
@@ -31,7 +32,7 @@ export function ReferralPanel() {
     <Panel open onClose={close} title="Приведи тренера" subtitle="месяц Pro за каждого коллегу">
       {/* награда-баннер */}
       <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)', display: 'flex', gap: 12, alignItems: 'center' }}>
-        <span style={{ fontSize: 30, lineHeight: 1 }}>🎁</span>
+        <span style={{ color: 'var(--volt)', display: 'grid', placeItems: 'center' }}><Icon name="gift" size={28} /></span>
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 800, fontSize: 15 }}>+1 месяц Pro за каждого тренера</div>
           <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
@@ -47,14 +48,14 @@ export function ReferralPanel() {
         <div style={{ flex: 1, display: 'grid', placeItems: 'center', border: '1px solid var(--line)', borderRadius: 14, background: 'var(--surface)', padding: '10px 8px' }}>
           {data?.badge ? (
             <>
-              <span style={{ fontSize: 22, lineHeight: 1 }}>🏅</span>
+              <span style={{ color: 'var(--volt)', display: 'grid', placeItems: 'center' }}><Icon name="medal" size={20} /></span>
               <div style={{ marginTop: 6 }}>
                 <Pill bg="var(--volt)" color="var(--volt-ink)">{data.badge}</Pill>
               </div>
             </>
           ) : (
             <>
-              <span style={{ fontSize: 22, lineHeight: 1, opacity: 0.4 }}>🏅</span>
+              <span style={{ color: 'var(--text-mute)', opacity: 0.5, display: 'grid', placeItems: 'center' }}><Icon name="medal" size={20} /></span>
               <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 6, textAlign: 'center' }}>бейдж за 1-го</div>
             </>
           )}
@@ -62,7 +63,7 @@ export function ReferralPanel() {
       </div>
 
       {/* ссылка */}
-      <SectionTitle>🔗 Ваша реферальная ссылка</SectionTitle>
+      <SectionTitle icon="link">Ваша реферальная ссылка</SectionTitle>
       <div
         className="mono"
         style={{
@@ -77,7 +78,8 @@ export function ReferralPanel() {
           ⧉ Копировать
         </Button>
         <Button full disabled={isLoading} onClick={() => shareToTelegram(link, SHARE_TEXT)}>
-          ✈ Пригласить
+          <Icon name="send" size={15} />
+          Пригласить
         </Button>
       </div>
 

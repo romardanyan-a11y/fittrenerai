@@ -10,7 +10,8 @@ import { useOverlay } from '../../store/ui.js';
 import { useWorkout } from '../../store/workout.js';
 import { useBuilder } from '../../store/builder.js';
 import { useGroup } from '../../store/group.js';
-import { Panel, Card, Chip, Pill, Skeleton } from '../../components/ui.js';
+import { Panel, Card, Chip, Pill, Skeleton, SearchField, ScrollRow } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 
 /** Debounce строки поиска — иначе каждый набранный символ бьёт по сети. */
@@ -27,7 +28,7 @@ type Mode = 'view' | 'add' | 'pick' | 'group';
 
 const CATEGORIES: { key: string; label: string }[] = [
   { key: '', label: 'Все' },
-  { key: '★', label: '★ Избранное' },
+  { key: '★', label: 'Избранное' },
   { key: 'Грудь', label: 'Грудь' },
   { key: 'Спина', label: 'Спина' },
   { key: 'Ноги', label: 'Ноги' },
@@ -194,27 +195,13 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
         </button>
       ) : undefined}
     >
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="🔍 Поиск упражнения"
-        style={{
-          width: '100%',
-          padding: '11px 14px',
-          borderRadius: 12,
-          border: '1px solid var(--line)',
-          background: 'var(--surface)',
-          color: 'var(--text)',
-          fontSize: 14,
-          marginBottom: 10,
-        }}
-      />
+      <SearchField value={q} onChange={setQ} placeholder="Поиск упражнения" style={{ marginBottom: 10 }} />
 
-      <div style={{ display: 'flex', gap: 7, overflowX: 'auto', paddingBottom: 4, marginBottom: 12 }}>
+      <ScrollRow style={{ marginBottom: 12 }}>
         {CATEGORIES.map((c) => (
           <Chip key={c.label} label={c.label} active={category === c.key} onClick={() => setCategory(c.key)} />
         ))}
-      </div>
+      </ScrollRow>
 
       {isLoading && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -232,7 +219,15 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
             <Card
               key={ex.id}
               onClick={() => onTap(ex)}
-              style={{ padding: 10, border: isAdded ? '1.5px solid var(--volt)' : '1px solid var(--line)' }}
+              style={{
+                padding: 10,
+                border: isAdded ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+                // карточки в ряду разной длины по названию — тянем на всю высоту ряда,
+                // тогда плашка «Добавить» у соседей стоит на одной линии
+                height: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+              }}
             >
               <div style={{ position: 'relative', marginBottom: 8 }}>
                 <button
@@ -244,7 +239,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                     color: isFav ? 'var(--volt)' : '#fff',
                   }}
                 >
-                  {isFav ? '★' : '☆'}
+                  <Icon name="star" size={16} strokeWidth={1.8} style={isFav ? { fill: 'currentColor' } : undefined} />
                 </button>
                 {/* предпросмотр техники — посмотреть, что это за упражнение, НЕ добавляя его */}
                 <button
@@ -252,32 +247,37 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                   title="Посмотреть технику"
                   style={{
                     position: 'absolute', top: 4, right: 4, zIndex: 1, width: 32, height: 32, borderRadius: 9,
-                    display: 'grid', placeItems: 'center', fontSize: 15, background: 'rgba(0,0,0,.45)', border: 'none', color: '#fff',
+                    display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.45)', border: 'none', color: '#fff',
                   }}
                 >
-                  👁
+                  <Icon name="play" size={15} strokeWidth={2} />
                 </button>
                 <TechniqueThumb
                   mediaId={ex.mediaId ?? null}
                   size={140}
                   radius={12}
+                  // Раньше на каждой карточке горел вольтовый бейдж «▶ ТЕХНИКА» — техника
+                  // есть почти у всех, и сетка превращалась в рябь. Теперь отмечаем только
+                  // исключение: у упражнения нет видео.
                   badge={
-                    <span
-                      style={{
-                        position: 'absolute',
-                        left: 6,
-                        bottom: 6,
-                        padding: '3px 7px',
-                        borderRadius: 7,
-                        fontSize: 10,
-                        fontWeight: 800,
-                        background: hasMedia ? 'var(--volt)' : 'var(--surface-2)',
-                        color: hasMedia ? 'var(--volt-ink)' : 'var(--text-mute)',
-                        border: hasMedia ? 'none' : '1px solid var(--line)',
-                      }}
-                    >
-                      {hasMedia ? '▶ ТЕХНИКА' : 'нет видео'}
-                    </span>
+                    hasMedia ? undefined : (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          left: 6,
+                          bottom: 6,
+                          padding: '3px 7px',
+                          borderRadius: 7,
+                          fontSize: 10,
+                          fontWeight: 800,
+                          background: 'var(--surface-2)',
+                          color: 'var(--text-mute)',
+                          border: '1px solid var(--line)',
+                        }}
+                      >
+                        нет видео
+                      </span>
+                    )
                   }
                 />
               </div>
@@ -288,13 +288,21 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
               {mode !== 'view' && (
                 <div
                   style={{
-                    marginTop: 6, textAlign: 'center', padding: '5px 0', borderRadius: 8, fontSize: 12, fontWeight: 800,
-                    background: isAdded ? 'var(--volt)' : 'var(--surface-2)',
-                    color: isAdded ? 'var(--volt-ink)' : 'var(--text-dim)',
-                    border: isAdded ? 'none' : '1px solid var(--line)',
+                    marginTop: 'auto', paddingTop: 6,
                   }}
                 >
-                  {isAdded ? '✓ Добавлено' : '＋ Добавить'}
+                  <div
+                    style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
+                      padding: '5px 0', borderRadius: 8, fontSize: 12, fontWeight: 800,
+                      background: isAdded ? 'var(--volt)' : 'var(--surface-2)',
+                      color: isAdded ? 'var(--volt-ink)' : 'var(--text-dim)',
+                      border: isAdded ? 'none' : '1px solid var(--line)',
+                    }}
+                  >
+                    <Icon name={isAdded ? 'check' : 'plus'} size={13} strokeWidth={2.4} />
+                    {isAdded ? 'Добавлено' : 'Добавить'}
+                  </div>
                 </div>
               )}
             </Card>

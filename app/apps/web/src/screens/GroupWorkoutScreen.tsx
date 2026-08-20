@@ -10,6 +10,7 @@ import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
 import { Card, Button, Chip, Pill, SectionTitle, Stepper } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
+import { Icon } from '../components/Icon.js';
 
 const rnd = () => Math.random().toString(36).slice(2, 8);
 const initials = (name: string) => name.split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase();
@@ -65,7 +66,7 @@ export function GroupWorkoutScreen() {
                       {initials(c.fullName)}
                     </span>
                     <span style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{c.fullName}</span>
-                    {on && <span style={{ color: 'var(--volt)', fontSize: 16 }}>✓</span>}
+                    {on && <Icon name="check" size={16} strokeWidth={2.6} style={{ color: 'var(--volt)' }} />}
                   </button>
                 );
               })}
@@ -79,7 +80,12 @@ export function GroupWorkoutScreen() {
               disabled={picked.length < 2}
               onClick={() => start(picked.map((id) => ({ id, name: clients.find((c) => c.id === id)?.fullName ?? 'Клиент' })))}
             >
-              {picked.length < 2 ? 'Выберите минимум двоих' : `▶ Начать · ${picked.length} чел.`}
+              {picked.length < 2 ? 'Выберите минимум двоих' : (
+                <>
+                  <Icon name="play" size={15} strokeWidth={2.2} />
+                  {`Начать · ${picked.length} чел.`}
+                </>
+              )}
             </Button>
           </Card>
         </div>
@@ -142,9 +148,9 @@ export function GroupWorkoutScreen() {
                 <div style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 14 }}>{e.name}</div>
                 <button
                   onClick={() => removeExercise(e.id)}
-                  style={{ width: 28, height: 28, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--fatigued)', fontSize: 13 }}
+                  style={{ width: 28, height: 28, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--fatigued)', display: 'grid', placeItems: 'center' }}
                 >
-                  ✕
+                  <Icon name="close" size={15} strokeWidth={2.2} />
                 </button>
               </div>
 
@@ -185,7 +191,10 @@ export function GroupWorkoutScreen() {
                             color: allDone ? '#0b0f06' : 'var(--text-dim)',
                           }}
                         >
-                          ✓✓
+                          <span style={{ display: 'inline-flex', alignItems: 'center', marginLeft: -3 }}>
+                            <Icon name="check" size={13} strokeWidth={2.6} />
+                            <Icon name="check" size={13} strokeWidth={2.6} style={{ marginLeft: -5 }} />
+                          </span>
                         </button>
                       </div>
                     </div>
@@ -195,16 +204,19 @@ export function GroupWorkoutScreen() {
 
               <button
                 onClick={() => addSet(e.id)}
-                style={{ width: '100%', minHeight: 36, marginTop: 10, borderRadius: 10, border: '1px dashed var(--line)', background: 'transparent', color: 'var(--text-mute)', fontSize: 12, fontWeight: 700 }}
+                style={{ width: '100%', minHeight: 36, marginTop: 10, borderRadius: 10, border: '1px dashed var(--line)', background: 'transparent', color: 'var(--text-mute)', fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
               >
-                ＋ Подход
+                <Icon name="plus" size={13} strokeWidth={2.4} />
+                Подход
               </button>
             </Card>
           ))}
 
           {exercises.length === 0 && (
             <Card style={{ textAlign: 'center', padding: '22px 14px' }}>
-              <div style={{ fontSize: 28, marginBottom: 6 }}>👥</div>
+              <div style={{ display: 'grid', placeItems: 'center', marginBottom: 8, color: 'var(--text-mute)' }}>
+                <Icon name="users" size={26} />
+              </div>
               <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
                 Добавьте упражнения — план один на всех, отметки у каждого свои.
               </div>
@@ -213,13 +225,19 @@ export function GroupWorkoutScreen() {
         </div>
 
         <Button variant="surface" full style={{ marginTop: 12, minHeight: 48, borderStyle: 'dashed' }} onClick={() => show('db', { mode: 'group' })}>
-          ＋ Добавить упражнение
+          <Icon name="plus" size={16} strokeWidth={2.2} />
+          Добавить упражнение
         </Button>
 
         <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
           <Button variant="surface" full onClick={() => { clear(); nav('/clients'); }}>Отменить</Button>
           <Button full disabled={finishing || exercises.length === 0} onClick={finish}>
-            {finishing ? 'Записываю…' : '✓ Завершить всем'}
+            {finishing ? 'Записываю…' : (
+              <>
+                <Icon name="check" size={16} strokeWidth={2.4} />
+                Завершить всем
+              </>
+            )}
           </Button>
         </div>
       </div>

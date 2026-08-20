@@ -5,6 +5,7 @@ import { api } from '../../api/index.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 /** Аналитика тренера как бизнеса: выручка, занятия, продления, клиенты в зоне риска. */
 export function AnalyticsPanel() {
@@ -54,7 +55,7 @@ export function AnalyticsPanel() {
           {/* итоги недели — авторазбор для тренера */}
           {digest && (digest.workouts > 0 || digest.insights.length > 0) && (
             <>
-              <SectionTitle>🗞 Итоги недели</SectionTitle>
+              <SectionTitle icon="news">Итоги недели</SectionTitle>
               <Card style={{ padding: 12, marginBottom: 4 }}>
                 <div style={{ display: 'flex', gap: 12, marginBottom: digest.insights.length ? 10 : 0 }}>
                   <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
@@ -69,7 +70,10 @@ export function AnalyticsPanel() {
                     Тоннаж: <b>{(digest.tonnageKg / 1000).toFixed(1)} т</b>
                   </span>
                   {digest.prCount > 0 && (
-                    <span style={{ fontSize: 12, color: 'var(--volt)', fontWeight: 700 }}>🏆 ×{digest.prCount}</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--volt)', fontWeight: 700 }}>
+                  <Icon name="trophy" size={13} strokeWidth={2} />
+                  ×{digest.prCount}
+                </span>
                   )}
                 </div>
                 {digest.insights.map((ins, i) => (
@@ -92,7 +96,7 @@ export function AnalyticsPanel() {
           )}
 
           {/* expiring packages — тёплые продления */}
-          <SectionTitle>💰 Пора продлить пакет</SectionTitle>
+          <SectionTitle icon="money">Пора продлить пакет</SectionTitle>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {a.expiringPackages.map((p) => (
               <Card key={p.clientId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, border: '1px solid var(--volt)' }}>
@@ -116,7 +120,7 @@ export function AnalyticsPanel() {
           </div>
 
           {/* at-risk clients */}
-          <SectionTitle>🚨 Риск ухода</SectionTitle>
+          <SectionTitle icon="siren">Риск ухода</SectionTitle>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {a.atRiskClients.map((c) => (
               <Card key={c.clientId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
@@ -130,19 +134,19 @@ export function AnalyticsPanel() {
                   onClick={() => nudge(c.clientId, c.clientName)}
                   style={{ minHeight: 38, padding: '0 14px', fontSize: 13 }}
                 >
-                  {nudged.has(c.clientId) ? 'Отправлено ✓' : '👋 Напомнить'}
+                  {nudged.has(c.clientId) ? 'Отправлено' : 'Напомнить'}
                 </Button>
               </Card>
             ))}
             {a.atRiskClients.length === 0 && (
-              <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Все клиенты тренируются регулярно 🔥</div>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Все клиенты тренируются регулярно</div>
             )}
           </div>
 
           {/* недовосстановление — мышцы не успевают восстанавливаться между сессиями */}
           {a.overtrainingRisk && a.overtrainingRisk.length > 0 && (
             <>
-              <SectionTitle>🥵 Недовосстановление</SectionTitle>
+              <SectionTitle icon="flame">Недовосстановление</SectionTitle>
               <div style={{ fontSize: 11, color: 'var(--text-mute)', margin: '0 2px 8px', lineHeight: 1.5 }}>
                 Мышцы всё ещё утомлены спустя время после сессии — стоит добавить отдых или снизить объём.
               </div>

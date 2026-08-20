@@ -7,6 +7,7 @@ import { fmtDateLong } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Pill, Skeleton } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 export function BillingPanel() {
   const { close } = useOverlay();
@@ -97,7 +98,7 @@ function PlanCard({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: current ? 0 : 12 }}>
         {plan.features.map((f) => (
           <div key={f} style={{ fontSize: 13, color: 'var(--text-dim)', display: 'flex', gap: 8 }}>
-            <span style={{ color: 'var(--volt)' }}>✓</span>
+            <Icon name="check" size={14} strokeWidth={2.4} style={{ color: 'var(--volt)', marginTop: 2 }} />
             <span>{f}</span>
           </div>
         ))}

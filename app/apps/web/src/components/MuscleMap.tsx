@@ -68,6 +68,9 @@ function partPaths(p: BodyPartPaths): string[] {
   return [...(p.path.common ?? []), ...(p.path.left ?? []), ...(p.path.right ?? [])];
 }
 
+/** Высота фигуры. Обе проекции рисуются в одинаковой рамке — подписи идут вровень. */
+const FIGURE_HEIGHT = 330;
+
 function MuscleFigure({
   view,
   sex,
@@ -83,7 +86,11 @@ function MuscleFigure({
 }) {
   const side = BODY[sex][view];
   return (
-    <svg viewBox={side.viewBox} width="100%" height="100%" style={{ display: 'block' }}>
+    // height в процентах здесь не работает: у колонки высота auto, ссылка круговая,
+    // и браузер отдавал колонке ровно высоту картинки — подпись «Спереди/Сзади»
+    // вываливалась из блока и наезжала на легенду. Фиксированная высота + viewBox
+    // держат обе фигуры одного размера и подпись внутри потока.
+    <svg viewBox={side.viewBox} style={{ display: 'block', width: '100%', height: FIGURE_HEIGHT }}>
       {/* мышцы + части тела */}
       <g stroke={theme === 'dark' ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.6)'} strokeWidth={1}>
         {side.parts.map((p) => {
@@ -125,7 +132,7 @@ export function MuscleMap({
   const scores = new Map<MuscleSlug, number | null>(readiness.map((r) => [r.muscle, r.score]));
   const sexResolved: Sex = sex ?? 'male';
   return (
-    <div style={{ display: 'flex', gap: 6, justifyContent: 'center', paddingBottom: 6 }}>
+    <div style={{ display: 'flex', gap: 6, justifyContent: 'center', alignItems: 'flex-start', paddingBottom: 6 }}>
       <div style={{ flex: 1, maxWidth: 150 }}>
         <MuscleFigure view="front" sex={sexResolved} scores={scores} theme={theme} onSelect={onSelect} />
         <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Спереди</div>

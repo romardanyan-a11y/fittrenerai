@@ -6,6 +6,7 @@ import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Segmented, Stepper, SectionTitle, textFieldStyle } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 export function EditProfilePanel() {
   const { ctx, close } = useOverlay();
@@ -59,7 +60,6 @@ export function EditProfilePanel() {
     <Panel
       open
       onClose={close}
-      closeGlyph="✕"
       title="Редактирование"
       subtitle="данные учитывает AI"
       right={
@@ -68,7 +68,7 @@ export function EditProfilePanel() {
         </Button>
       }
     >
-      <SectionTitle>👤 Пол</SectionTitle>
+      <SectionTitle icon="user">Пол</SectionTitle>
       <Segmented<Sex>
         value={sex}
         onChange={setSex}
@@ -79,7 +79,7 @@ export function EditProfilePanel() {
       />
       <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Определяет модель тела на карте восстановления.</div>
 
-      <SectionTitle>🎯 Цель</SectionTitle>
+      <SectionTitle icon="target">Цель</SectionTitle>
       <input
         value={goal}
         onChange={(e) => setGoal(e.target.value)}
@@ -87,7 +87,7 @@ export function EditProfilePanel() {
         style={textFieldStyle}
       />
 
-      <SectionTitle>📊 Уровень</SectionTitle>
+      <SectionTitle icon="chart">Уровень</SectionTitle>
       <Segmented<ExperienceLevel>
         value={level}
         onChange={setLevel}
@@ -98,7 +98,7 @@ export function EditProfilePanel() {
         ]}
       />
 
-      <SectionTitle>📍 Где тренируется</SectionTitle>
+      <SectionTitle icon="pin">Где тренируется</SectionTitle>
       <Segmented<Environment>
         value={environment}
         onChange={setEnvironment}
@@ -110,7 +110,7 @@ export function EditProfilePanel() {
       />
       <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Влияет на подбор упражнений в программах и AI-генерации.</div>
 
-      <SectionTitle>⚠ Ограничения / травмы</SectionTitle>
+      <SectionTitle icon="warning">Ограничения / травмы</SectionTitle>
       <textarea
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
@@ -119,7 +119,7 @@ export function EditProfilePanel() {
         style={{ ...textFieldStyle, resize: 'vertical', minHeight: 90 }}
       />
 
-      <SectionTitle>⚖ Вес тела</SectionTitle>
+      <SectionTitle>Вес тела</SectionTitle>
       <Card style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>Для расчёта калорий</span>
         <Stepper value={weightKg} onStep={(d) => setWeightKg((w) => Math.max(0, w + d))} format={(v) => `${v} кг`} width={64} />

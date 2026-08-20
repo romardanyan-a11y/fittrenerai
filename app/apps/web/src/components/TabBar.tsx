@@ -65,6 +65,7 @@ export function TabBar() {
 
   return (
     <nav
+      className="tab-bar"
       style={{
         position: 'fixed',
         left: '50%',
@@ -76,9 +77,6 @@ export function TabBar() {
         alignItems: 'flex-end',
         gap: 2,
         padding: '8px 10px calc(8px + env(safe-area-inset-bottom, 0px))',
-        background: 'var(--glass)',
-        backdropFilter: 'blur(18px) saturate(160%)',
-        WebkitBackdropFilter: 'blur(18px) saturate(160%)',
         borderTop: '1px solid var(--line)',
         zIndex: 700,
       }}

@@ -7,7 +7,8 @@ import type { ScheduledSession } from '../../api/types.js';
 import { fmtTime } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Chip, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Chip, SectionTitle, EmptyState, ScrollRow } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 
 /** Слоты времени под реальный график тренера: утро, день, вечер. */
@@ -105,11 +106,11 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
           {clients.map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
         </select>
 
-        <div style={{ display: 'flex', gap: 6, marginTop: 10, overflowX: 'auto', paddingBottom: 2 }}>
+        <ScrollRow gap={6} fadeTo="var(--surface)" style={{ marginTop: 10 }}>
           {nextDays(7).map((d) => (
             <Chip key={d.value} label={d.label} active={date === d.value} onClick={() => setDate(d.value)} />
           ))}
-        </div>
+        </ScrollRow>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 10 }}>
           {TIME_SLOTS.map((t) => (
@@ -139,17 +140,23 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
         </details>
 
         <Button full style={{ marginTop: 12, minHeight: 50, fontSize: 15 }} disabled={saving || !clientId} onClick={add}>
-          {saving ? 'Записываю…' : `🗓 Записать · ${pickedDayLabel(date)} ${time}`}
+          {saving ? 'Записываю…' : (
+            <>
+              <Icon name="calendar" size={16} strokeWidth={2} />
+              {`Записать · ${pickedDayLabel(date)} ${time}`}
+            </>
+          )}
         </Button>
       </Card>
 
       {/* upcoming */}
       <SectionTitle>Ближайшие</SectionTitle>
       {sessions.length === 0 && (
-        <Card style={{ textAlign: 'center', padding: 24, color: 'var(--text-mute)' }}>
-          <div style={{ fontSize: 30, marginBottom: 8 }}>📅</div>
-          <div style={{ fontSize: 13, lineHeight: 1.5 }}>Пока ничего не запланировано. Добавьте первую сессию выше.</div>
-        </Card>
+        <EmptyState
+          icon="calendar"
+          title="Пока ничего не запланировано"
+          description="Выберите клиента, день и время выше — сессия появится здесь."
+        />
       )}
       {groups.map((g) => (
         <div key={g.key} style={{ marginBottom: 12 }}>
@@ -230,21 +237,24 @@ function SessionCard({
         onClick={onStart}
         style={{ padding: '8px 12px', borderRadius: 10, border: 'none', background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 700, fontSize: 13 }}
       >
-        ▶ Начать
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <Icon name="play" size={13} strokeWidth={2.4} />
+          Начать
+        </span>
       </button>
       <button
         onClick={() => setEditing(true)}
         title="Перенести"
-        style={{ width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 14, flexShrink: 0 }}
+        style={{ width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
       >
-        ✎
+        <Icon name="edit" size={15} />
       </button>
       <button
         onClick={onCancel}
         title="Отменить"
-        style={{ width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 15, flexShrink: 0 }}
+        style={{ width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
       >
-        ✕
+        <Icon name="close" size={15} strokeWidth={2.2} />
       </button>
     </Card>
   );

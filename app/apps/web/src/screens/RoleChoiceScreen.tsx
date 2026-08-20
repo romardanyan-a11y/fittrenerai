@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { errorText } from '../lib/errors.js';
+import { Icon } from '../components/Icon.js';
 
 /**
  * Экран выбора роли для «гостя» — того, кто зашёл в приложение вхолодную, без
@@ -52,18 +53,22 @@ export function RoleChoiceScreen() {
       {mode === 'choice' ? (
         <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 360, width: '100%', margin: '0 auto' }}>
           <button onClick={becomeCoach} disabled={busy} style={cardBtn} {...pressCard}>
-            <span style={{ fontSize: 30 }}>🏋️</span>
+            <span style={{ color: 'var(--volt)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+              <Icon name="dumbbell" size={28} strokeWidth={2} />
+            </span>
             <div style={{ textAlign: 'left', flex: 1 }}>
               <div style={{ fontWeight: 800, fontSize: 16 }}>Я тренер</div>
               <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
                 Завести клиентов, программы и вести тренировки
               </div>
             </div>
-            <span style={{ color: 'var(--text-mute)', fontWeight: 700, fontSize: 18 }}>›</span>
+            <Icon name="chevron" size={17} color="var(--text-mute)" strokeWidth={2.2} />
           </button>
 
           <button onClick={() => setMode('invite')} disabled={busy} style={cardBtn} {...pressCard}>
-            <span style={{ fontSize: 30 }}>🙋</span>
+            <span style={{ color: 'var(--volt)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+              <Icon name="user" size={28} strokeWidth={2} />
+            </span>
             <div style={{ textAlign: 'left', flex: 1 }}>
               <div style={{ fontWeight: 800, fontSize: 16 }}>У меня есть тренер</div>
               <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>

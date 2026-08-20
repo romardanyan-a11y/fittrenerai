@@ -4,6 +4,7 @@ import { api } from '../../api/index.js';
 import type { ProgressSeries } from '@fit/shared';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Segmented, SectionTitle, Pill } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 export function ProgressPanel() {
   const { ctx, close } = useOverlay();
@@ -42,7 +43,7 @@ export function ProgressPanel() {
 
       {active.records.length > 0 && (
         <>
-          <SectionTitle>🏆 Личные рекорды</SectionTitle>
+          <SectionTitle icon="trophy">Личные рекорды</SectionTitle>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {active.records.map((r) => (
               <Card key={`${r.label}-${r.date}`} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
@@ -93,8 +94,9 @@ function ProgressChart({ series }: { series: ProgressSeries }) {
     <div>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 }}>
         <span className="display" style={{ fontSize: 26, fontWeight: 800 }}>{last}</span>
-        <span className="mono" style={{ fontSize: 14, fontWeight: 700, color: deltaColor }}>
-          {up ? '▲' : '▼'} {up ? '+' : ''}{delta.toFixed(1)} ({deltaPct.toFixed(0)}%)
+        <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 14, fontWeight: 700, color: deltaColor }}>
+          <Icon name={up ? 'up' : 'down'} size={13} strokeWidth={2.4} />
+          {up ? '+' : ''}{delta.toFixed(1)} ({deltaPct.toFixed(0)}%)
         </span>
       </div>
 

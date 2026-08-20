@@ -9,6 +9,7 @@ import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
 import { copyLink } from '../../lib/clipboard.js';
 import { Panel, Card, Button, Segmented, SectionTitle } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 const STEPS = [
   'Отправьте клиенту ссылку-приглашение.',
@@ -26,8 +27,8 @@ export function InvitePanel() {
         value={mode}
         onChange={setMode}
         options={[
-          { value: 'invite', label: '🔗 По ссылке' },
-          { value: 'manual', label: '✍️ Вручную' },
+          { value: 'invite', label: 'По ссылке' },
+          { value: 'manual', label: 'Вручную' },
         ]}
       />
       <div style={{ marginTop: 14 }}>
@@ -47,7 +48,7 @@ function InviteTab() {
 
   return (
     <>
-      <SectionTitle>🔗 Ссылка-приглашение</SectionTitle>
+      <SectionTitle icon="link">Ссылка-приглашение</SectionTitle>
       <div
         className="mono"
         style={{
@@ -62,7 +63,8 @@ function InviteTab() {
           ⧉ Копировать
         </Button>
         <Button full disabled={isLoading} onClick={() => shareToTelegram(link, 'Приглашение в FitTrenerAI')}>
-          ✈ Отправить
+          <Icon name="send" size={15} />
+          Отправить
         </Button>
       </div>
 
@@ -119,7 +121,7 @@ function ManualTab({ onDone }: { onDone: () => void }) {
 
   return (
     <>
-      <SectionTitle>👤 Имя клиента</SectionTitle>
+      <SectionTitle icon="user">Имя клиента</SectionTitle>
       <input
         value={fullName}
         onChange={(e) => setFullName(e.target.value)}
@@ -135,10 +137,10 @@ function ManualTab({ onDone }: { onDone: () => void }) {
         options={[{ value: 'male', label: 'Мужчина' }, { value: 'female', label: 'Женщина' }]}
       />
 
-      <SectionTitle>🎯 Цель</SectionTitle>
+      <SectionTitle icon="target">Цель</SectionTitle>
       <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Похудение, набор массы, рельеф…" style={inputStyle} />
 
-      <SectionTitle>📊 Уровень</SectionTitle>
+      <SectionTitle icon="chart">Уровень</SectionTitle>
       <Segmented<ExperienceLevel>
         value={level}
         onChange={setLevel}
@@ -149,7 +151,7 @@ function ManualTab({ onDone }: { onDone: () => void }) {
         ]}
       />
 
-      <SectionTitle>📍 Где тренируется</SectionTitle>
+      <SectionTitle icon="pin">Где тренируется</SectionTitle>
       <Segmented<Environment>
         value={environment}
         onChange={setEnvironment}
@@ -160,7 +162,7 @@ function ManualTab({ onDone }: { onDone: () => void }) {
         ]}
       />
 
-      <SectionTitle>⚠ Ограничения / заметки</SectionTitle>
+      <SectionTitle icon="warning">Ограничения / заметки</SectionTitle>
       <textarea
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
@@ -170,7 +172,12 @@ function ManualTab({ onDone }: { onDone: () => void }) {
       />
 
       <Button full disabled={saving || !fullName.trim()} onClick={create} style={{ marginTop: 16, minHeight: 50 }}>
-        {saving ? 'Добавляю…' : '＋ Добавить клиента'}
+        {saving ? 'Добавляю…' : (
+          <>
+            <Icon name="plus" size={16} strokeWidth={2.2} />
+            Добавить клиента
+          </>
+        )}
       </Button>
       <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
         Клиент без Telegram: вы ведёте его карточку сами. Позже сможете отправить приглашение из этой же панели, чтобы он получил доступ к своему кабинету.

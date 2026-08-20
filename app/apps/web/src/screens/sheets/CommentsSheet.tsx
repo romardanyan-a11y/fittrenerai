@@ -6,6 +6,7 @@ import { fmtDateTime } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Sheet, Button } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 /**
  * Быстрые заметки к тренировке — тот же журнал, что и «Заметки о клиенте» (ClientNote),
@@ -42,14 +43,14 @@ export function CommentsSheet() {
 
   if (!clientId) {
     return (
-      <Sheet open onClose={close} title="📝 Заметки">
+      <Sheet open onClose={close} title="Заметки">
         <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Клиент не выбран.</div>
       </Sheet>
     );
   }
 
   return (
-    <Sheet open onClose={close} title="📝 Заметки к тренировке">
+    <Sheet open onClose={close} title="Заметки к тренировке">
       <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: -6, marginBottom: 12 }}>
         Видны только вам — попадают в общий журнал наблюдений о клиенте.
       </div>
@@ -97,8 +98,8 @@ export function CommentsSheet() {
             color: 'var(--text)', fontSize: 14, fontFamily: 'inherit',
           }}
         />
-        <Button onClick={send} disabled={!draft.trim() || saving} style={{ minWidth: 52, minHeight: 44 }}>
-          ➤
+        <Button onClick={send} disabled={!draft.trim() || saving} aria-label="Отправить" style={{ minWidth: 52, minHeight: 44, padding: 0 }}>
+          <Icon name="send" size={17} />
         </Button>
       </div>
     </Sheet>

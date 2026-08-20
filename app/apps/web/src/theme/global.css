@@ -259,11 +259,41 @@ h1.display,
   line-height: 1;
 }
 
-/* Липкая шапка экрана — стекло вместо глухой заливки */
+/* Липкая шапка экрана. Backdrop-filter в Telegram-webview поддержан не везде
+   (на части Android его просто нет) — поэтому подложка непрозрачная, а размытие
+   идёт бонусом там, где работает. Иначе карточки читались прямо сквозь шапку. */
 .app-header {
-  background: var(--glass) !important;
+  background: var(--bg) !important;
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+/* мягкий край вместо линейки: контент растворяется, уходя под шапку */
+.app-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 16px;
+  background: linear-gradient(to bottom, var(--bg), transparent);
+  pointer-events: none;
+}
+
+/* Нижние вкладки — та же логика: непрозрачная подложка + затухание над ней */
+.tab-bar {
+  background: var(--bg);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+.tab-bar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 20px;
+  background: linear-gradient(to top, var(--bg), transparent);
+  pointer-events: none;
 }
 
 /* Мягкое свечение под акцентными карточками (тариф, уровень) */

@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { haptics, backButton, isTelegram } from '../platform/telegram.js';
+import { Icon, type IconName } from './Icon.js';
 
 /* ------------------------------- Card ------------------------------- */
 export function Card({
@@ -482,7 +483,7 @@ export function Panel({
   subtitle,
   right,
   children,
-  closeGlyph = '‹',
+  closeIcon = 'back',
   variant = 'overlay',
 }: {
   open: boolean;
@@ -491,7 +492,7 @@ export function Panel({
   subtitle?: React.ReactNode;
   right?: React.ReactNode;
   children: React.ReactNode;
-  closeGlyph?: string;
+  closeIcon?: IconName;
   /** 'tab' — та же панель как корневой экран вкладки: без стрелки «назад» и оверлея. */
   variant?: 'overlay' | 'tab';
 }) {
@@ -541,9 +542,10 @@ export function Panel({
         {!isTab && (
         <button
           onClick={onClose}
-          style={{ fontSize: 26, color: 'var(--text)', width: 32, height: 32, lineHeight: 1 }}
+          aria-label="Закрыть"
+          style={{ color: 'var(--text)', width: 32, height: 32, display: 'grid', placeItems: 'center' }}
         >
-          {closeGlyph}
+          <Icon name={closeIcon} size={22} strokeWidth={2} />
         </button>
         )}
         <div style={{ flex: 1 }}>
@@ -562,10 +564,32 @@ export function Panel({
 }
 
 /* ------------------------------- misc ------------------------------- */
-export function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+export function SectionTitle({
+  children,
+  action,
+  icon,
+}: {
+  children: React.ReactNode;
+  action?: React.ReactNode;
+  /** необязательная иконка слева — вместо эмодзи-префиксов в тексте заголовка */
+  icon?: IconName;
+}) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '18px 2px 8px' }}>
-      <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--text-mute)', textTransform: 'uppercase', letterSpacing: 1.1 }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, margin: '18px 2px 8px' }}>
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          minWidth: 0,
+          fontSize: 11.5,
+          fontWeight: 800,
+          color: 'var(--text-mute)',
+          textTransform: 'uppercase',
+          letterSpacing: 1.1,
+        }}
+      >
+        {icon && <Icon name={icon} size={13} strokeWidth={2} />}
         {children}
       </span>
       {action}
@@ -618,18 +642,109 @@ export function EmptyState({
   description,
   action,
 }: {
-  icon: string;
+  icon: IconName;
   title: string;
   description?: string;
   action?: React.ReactNode;
 }) {
   return (
     <Card style={{ textAlign: 'center', padding: 28, color: 'var(--text-mute)' }}>
-      <div style={{ fontSize: 32, marginBottom: 10 }}>{icon}</div>
+      {/* иконка в мягком круге, а не голая эмодзи: пустой экран должен выглядеть
+          частью интерфейса, а не заглушкой */}
+      <div
+        style={{
+          width: 52,
+          height: 52,
+          margin: '0 auto 12px',
+          borderRadius: 999,
+          display: 'grid',
+          placeItems: 'center',
+          background: 'var(--surface-2)',
+          border: '1px solid var(--line)',
+          color: 'var(--text-dim)',
+        }}
+      >
+        <Icon name={icon} size={24} />
+      </div>
       <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginBottom: description ? 4 : 0 }}>{title}</div>
       {description && <div style={{ fontSize: 13, lineHeight: 1.5 }}>{description}</div>}
       {action && <div style={{ marginTop: 14 }}>{action}</div>}
     </Card>
+  );
+}
+
+/* ------------------------------ SearchField ------------------------------ */
+/** Поле поиска с иконкой внутри — один вид в клиентах, каталоге и панелях. */
+export function SearchField({
+  value,
+  onChange,
+  placeholder,
+  style,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 9,
+        height: 46,
+        borderRadius: 'var(--r-md)',
+        padding: '0 13px',
+        background: 'var(--surface)',
+        border: '1px solid var(--line-2)',
+        boxShadow: 'var(--card-shadow)',
+        ...style,
+      }}
+    >
+      <Icon name="search" size={17} color="var(--text-mute)" />
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        style={{ flex: 1, minWidth: 0, height: '100%', background: 'none', border: 'none', fontSize: 14, outline: 'none' }}
+      />
+    </div>
+  );
+}
+
+/* -------------------------------- ScrollRow ------------------------------- */
+/**
+ * Горизонтальный ряд (чипы, дни, время) с затуханием у правого края: без него
+ * ряд просто обрывался по границе экрана и выглядел обрезанным, а не прокручиваемым.
+ */
+export function ScrollRow({
+  children,
+  gap = 7,
+  fadeTo = 'var(--bg)',
+  style,
+}: {
+  children: React.ReactNode;
+  gap?: number;
+  /** цвет, в который уходит затухание — под фон того контейнера, где стоит ряд */
+  fadeTo?: string;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <div style={{ position: 'relative', ...style }}>
+      <div style={{ display: 'flex', gap, overflowX: 'auto', paddingBottom: 4, scrollPaddingInline: 14 }}>{children}</div>
+      <span
+        aria-hidden
+        style={{
+          position: 'absolute',
+          top: 0,
+          bottom: 4,
+          right: -2,
+          width: 26,
+          pointerEvents: 'none',
+          background: `linear-gradient(to right, transparent, ${fadeTo})`,
+        }}
+      />
+    </div>
   );
 }
 

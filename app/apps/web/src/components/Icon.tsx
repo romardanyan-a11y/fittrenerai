@@ -11,7 +11,10 @@ export type IconName =
   | 'users' | 'calendar' | 'dumbbell' | 'user' | 'chart' | 'gift' | 'megaphone'
   | 'link' | 'card' | 'plus' | 'chevron' | 'camera' | 'note' | 'ruler' | 'apple'
   | 'doc' | 'play' | 'edit' | 'trash' | 'check' | 'flame' | 'trophy' | 'sparkles'
-  | 'timer' | 'target' | 'blocks' | 'search' | 'video' | 'sun' | 'moon' | 'back';
+  | 'timer' | 'target' | 'blocks' | 'search' | 'video' | 'sun' | 'moon' | 'back'
+  | 'sleep' | 'muscle' | 'bolt' | 'ticket' | 'scale' | 'torso' | 'leg' | 'bell' | 'meal' | 'star'
+  | 'send' | 'refresh' | 'close' | 'settings' | 'mic' | 'medal' | 'warning' | 'money' | 'pin'
+  | 'book' | 'chain' | 'news' | 'siren' | 'pen' | 'up' | 'down';
 
 const PATHS: Record<IconName, React.ReactNode> = {
   users: <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" /><path d="M16 5.6a3.2 3.2 0 0 1 0 6.2" /><path d="M17.5 14.8c2 .6 3.5 2.4 3.5 4.7" /></>,
@@ -45,6 +48,38 @@ const PATHS: Record<IconName, React.ReactNode> = {
   video: <><rect x="3" y="6" width="12.5" height="12" rx="3" /><path d="M15.5 10.5l5.5-3v9l-5.5-3z" /></>,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" /></>,
   moon: <><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" /></>,
+  // Сон и мышцы рисуем крупными формами: эти иконки стоят в подписях 12-14px,
+  // и любая мелкая деталь там превращается в кашу.
+  sleep: <><path d="M19.5 14.8A8 8 0 0 1 9.2 4.5a8 8 0 1 0 10.3 10.3z" /></>,
+  muscle: <><path d="M4.5 18v-3.4a3.4 3.4 0 0 1 3.4-3.4h2.3l1.3-3.1a3 3 0 0 1 5.7.9 8 8 0 0 1-2.6 7.3l-1.5 1.3a3.4 3.4 0 0 1-2.2.9H7.9A3.4 3.4 0 0 1 4.5 18z" /></>,
+  bolt: <><path d="M13.2 3.5L6 13.2h4.7l-.9 7.3L17 10.8h-4.7z" /></>,
+  // абонемент: билет с насечкой
+  ticket: <><path d="M3.5 8.2a1.7 1.7 0 0 1 1.7-1.7h13.6a1.7 1.7 0 0 1 1.7 1.7v2a2.2 2.2 0 0 0 0 3.6v2a1.7 1.7 0 0 1-1.7 1.7H5.2a1.7 1.7 0 0 1-1.7-1.7v-2a2.2 2.2 0 0 0 0-3.6z" /><path d="M14 7.5v2M14 14.5v2" /></>,
+  // вес тела: напольные весы
+  scale: <><rect x="3.5" y="4.5" width="17" height="15" rx="3.2" /><path d="M8.5 9.5a5 5 0 0 1 7 0" /><path d="M12 12.5l2.2-2" /></>,
+  // корпус/грудь: контур торса
+  torso: <><path d="M7.5 4.5h9l-.7 4.2a3 3 0 0 0 .5 2.2l.9 1.3a3 3 0 0 1 .5 1.7v5.6H6.3v-5.6a3 3 0 0 1 .5-1.7l.9-1.3a3 3 0 0 0 .5-2.2z" /><path d="M12 4.5v15" /></>,
+  leg: <><path d="M9 3.5h5.2l-.4 5.6a6 6 0 0 0 .5 2.9l1.1 2.5a4 4 0 0 1 .3 1.6v4.4" /><path d="M9 3.5l.5 6.2a7 7 0 0 1-.6 3.4L8 15.4a5 5 0 0 0-.4 2v3.1" /></>,
+  bell: <><path d="M6.5 10.2a5.5 5.5 0 0 1 11 0v3.4l1.4 2.6H5.1l1.4-2.6z" /><path d="M10 19a2.2 2.2 0 0 0 4 0" /></>,
+  meal: <><circle cx="12" cy="12" r="8.2" /><circle cx="12" cy="12" r="4" /></>,
+  // избранное: заливка включается через style={{ fill: 'currentColor' }}
+  star: <><path d="M12 3.8l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 10l5.9-.9z" /></>,
+  send: <><path d="M20.5 3.5L10.8 13.2" /><path d="M20.5 3.5l-6.2 17-3.5-7.3-7.3-3.5z" /></>,
+  refresh: <><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20.5 3.5v4.2h-4.2" /></>,
+  close: <><path d="M6 6l12 12M18 6L6 18" /></>,
+  settings: <><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.6M12 18.6v2.6M4.5 7.8l2.2 1.3M17.3 14.9l2.2 1.3M4.5 16.2l2.2-1.3M17.3 9.1l2.2-1.3" /></>,
+  mic: <><rect x="9" y="2.8" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.2M8.5 21.2h7" /></>,
+  medal: <><circle cx="12" cy="14.5" r="5.2" /><path d="M9.2 9.6L6.5 3.2h11l-2.7 6.4" /><path d="M12 12.4l.8 1.7 1.8.3-1.3 1.3.3 1.8-1.6-.9-1.6.9.3-1.8-1.3-1.3 1.8-.3z" /></>,
+  warning: <><path d="M12 4.2l8.5 15H3.5z" /><path d="M12 10v4M12 16.8v.2" /></>,
+  money: <><rect x="2.8" y="6" width="18.4" height="12" rx="3" /><circle cx="12" cy="12" r="2.8" /><path d="M6.2 9.5v5M17.8 9.5v5" /></>,
+  pin: <><path d="M12 21s6.5-6.2 6.5-11a6.5 6.5 0 1 0-13 0C5.5 14.8 12 21 12 21z" /><circle cx="12" cy="10" r="2.4" /></>,
+  book: <><path d="M4 5.2A1.7 1.7 0 0 1 5.7 3.5H19v14.8H5.7A1.7 1.7 0 0 0 4 20z" /><path d="M4 5.2v14.8" /><path d="M8 8h7M8 11.5h5" /></>,
+  chain: <><path d="M9.5 14.5l5-5" /><path d="M11.5 6.5l1.6-1.6a3.6 3.6 0 0 1 5.1 5.1l-1.6 1.6" /><path d="M12.5 17.5l-1.6 1.6a3.6 3.6 0 0 1-5.1-5.1l1.6-1.6" /></>,
+  news: <><rect x="3" y="5.5" width="14.5" height="13" rx="2.2" /><path d="M17.5 9h2A1.5 1.5 0 0 1 21 10.5v6a2 2 0 0 1-2 2" /><path d="M6 9h8M6 12.5h8M6 16h5" /></>,
+  siren: <><path d="M6.5 19.5v-6a5.5 5.5 0 0 1 11 0v6z" /><path d="M4.5 19.5h15" /><path d="M12 3.5v2M5.6 6.1l1.4 1.4M18.4 6.1L17 7.5" /></>,
+  pen: <><path d="M4.5 19.5l4.2-.9L19.3 8.3a2 2 0 0 0 0-2.8l-.8-.8a2 2 0 0 0-2.8 0L5.1 15.3z" /></>,
+  up: <><path d="M12 19V6M6 11.5L12 5.5l6 6" /></>,
+  down: <><path d="M12 5v13M6 12.5l6 6 6-6" /></>,
 };
 
 export function Icon({

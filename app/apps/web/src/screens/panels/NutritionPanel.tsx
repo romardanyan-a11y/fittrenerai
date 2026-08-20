@@ -6,6 +6,7 @@ import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 export function NutritionPanel() {
   const { ctx, close } = useOverlay();
@@ -110,14 +111,14 @@ export function NutritionPanel() {
             <button
               onClick={() => removeMeal(meal.id)}
               title="Удалить"
-              style={{ width: 30, height: 30, color: 'var(--text-mute)', fontSize: 15, flexShrink: 0, background: 'none', border: 'none' }}
+              style={{ width: 30, height: 30, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
             >
-              ✕
+              <Icon name="close" size={15} strokeWidth={2.2} />
             </button>
           </Card>
         ))}
         {day.meals.length === 0 && !adding && (
-          <EmptyState icon="🍽" title="Записей пока нет" description="Добавьте первый приём пищи вручную или сгенерируйте план ниже." />
+          <EmptyState icon="meal" title="Записей пока нет" description="Добавьте первый приём пищи вручную или сгенерируйте план ниже." />
         )}
       </div>
 
@@ -138,19 +139,25 @@ export function NutritionPanel() {
         </Card>
       ) : (
         <Button full variant="surface" style={{ marginTop: 12 }} onClick={() => setAdding(true)}>
-          ＋ Добавить приём пищи
+          <Icon name="plus" size={16} strokeWidth={2.2} />
+          Добавить приём пищи
         </Button>
       )}
 
       {/* AI-план питания */}
-      <SectionTitle>✨ AI-план питания</SectionTitle>
+      <SectionTitle icon="sparkles">AI-план питания</SectionTitle>
       {!plan && (
         <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)' }}>
           <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>
             Соберу примерный рацион на день под цель и вес клиента — с калориями и БЖУ. Вы скорректируете под предпочтения.
           </div>
           <Button full disabled={genLoading} onClick={generatePlan}>
-            {genLoading ? 'Составляю…' : '✨ Составить план'}
+            {genLoading ? 'Составляю…' : (
+            <>
+              <Icon name="sparkles" size={16} />
+              Составить план
+            </>
+          )}
           </Button>
         </Card>
       )}
@@ -182,7 +189,12 @@ export function NutritionPanel() {
           </div>
           {plan.notes && <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.5 }}>{plan.notes}</div>}
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <Button variant="surface" full disabled={genLoading} onClick={generatePlan}>{genLoading ? '…' : '↻ Другой вариант'}</Button>
+            <Button variant="surface" full disabled={genLoading} onClick={generatePlan}>{genLoading ? '…' : (
+            <>
+              <Icon name="refresh" size={15} />
+              Другой вариант
+            </>
+          )}</Button>
             <Button full onClick={() => { navigator.clipboard?.writeText(planToText(plan)).then(() => toast('План скопирован ✓'), () => toast('Не удалось скопировать')); }}>⧉ Скопировать</Button>
           </div>
         </>
