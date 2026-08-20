@@ -294,7 +294,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                     border: isAdded ? 'none' : '1px solid var(--line)',
                   }}
                 >
-                  {isAdded ? '✓ Добавлено · тап убирает' : '＋ Добавить'}
+                  {isAdded ? '✓ Добавлено' : '＋ Добавить'}
                 </div>
               )}
             </Card>
