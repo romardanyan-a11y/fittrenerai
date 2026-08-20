@@ -104,6 +104,7 @@ export const liveApi: Api = {
     if (category) p.set('category', category);
     return req(`/exercises/search?${p.toString()}`);
   },
+  getExercise: (id) => req(`/exercises/${id}`),
   getExerciseHistory: (exerciseId, clientId) =>
     req(`/exercises/${exerciseId}/history?clientId=${clientId}`),
   getFavoriteExerciseIds: () => req('/exercises/favorites'),

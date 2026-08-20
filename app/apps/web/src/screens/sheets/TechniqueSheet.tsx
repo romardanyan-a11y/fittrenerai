@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
-import type { Exercise } from '@fit/shared';
+import type { Exercise, WorkoutExercise } from '@fit/shared';
 import { frameUrls, videoUrl } from '../../lib/media.js';
 import { Sheet, Card, Button, Pill } from '../../components/ui.js';
 
@@ -11,9 +11,32 @@ import { Sheet, Card, Button, Pill } from '../../components/ui.js';
 export function TechniqueSheet() {
   const { ctx, close } = useOverlay();
   const toast = useApp((s) => s.toast);
-  const exercise = (ctx.exercise ?? null) as Exercise | null;
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : null;
   const [imgFailed, setImgFailed] = useState(false);
+
+  /**
+   * Лист открывают из двух мест с РАЗНЫМИ объектами: из каталога приходит Exercise
+   * (nameRu, techniqueRu), а из тренировки — WorkoutExercise (name, exerciseId).
+   * Раньше лист ждал только каталожный — из тренировки в заголовке было «undefined»,
+   * а техника и история тянулись по id строки тренировки, а не упражнения.
+   */
+  const raw = (ctx.exercise ?? null) as (Exercise & Partial<WorkoutExercise>) | (WorkoutExercise & Partial<Exercise>) | null;
+  const exerciseId = raw ? ((raw as WorkoutExercise).exerciseId ?? (raw as Exercise).id) : null;
+  const partial = !!raw && !(raw as Exercise).nameRu;
+  // из тренировки пришли неполные данные — дотягиваем карточку каталога
+  const { data: full } = useQuery({
+    queryKey: ['exercise', exerciseId],
+    queryFn: () => api.getExercise(exerciseId!),
+    enabled: partial && !!exerciseId,
+  });
+  const exercise: Exercise | null = raw
+    ? (full ?? ({
+        ...(raw as Exercise),
+        id: exerciseId ?? '',
+        nameRu: (raw as Exercise).nameRu ?? (raw as WorkoutExercise).name,
+        techniqueRu: (raw as Exercise).techniqueRu ?? null,
+      } as Exercise))
+    : null;
 
   const { data: history } = useQuery({
     queryKey: ['exHistory', exercise?.id, clientId],

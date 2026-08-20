@@ -79,14 +79,6 @@ export function WorkoutScreen() {
     };
   }, [id, templateId, programWeek, programDay, repeatWorkoutId, editWorkoutId, toast]);
 
-  // Single 1s tick driving both the session stopwatch and the rest timer.
-  useEffect(() => {
-    const handle = setInterval(() => {
-      if (useWorkout.getState().workout) useWorkout.getState().tick();
-    }, 1000);
-    return () => clearInterval(handle);
-  }, []);
-
   // Прогресс тренировки хранится только локально (стор) до «Завершить» — случайный
   // свайп вниз или закрытие мини-аппа посреди тренировки унёс бы всё без следа.
   useEffect(() => {

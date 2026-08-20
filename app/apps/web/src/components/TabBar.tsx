@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { haptics } from '../platform/telegram.js';
+import { useWorkout } from '../store/workout.js';
 import { Icon, type IconName } from './Icon.js';
 
 /** Корневые вкладки тренера. Показываются только на этих маршрутах. */
@@ -14,14 +15,53 @@ export function isTabRoute(pathname: string): boolean {
   return TABS.some((t) => t.path === pathname);
 }
 
+function clock(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 /**
- * Нижняя навигация: стеклянная подложка (контент просвечивает и размывается под
- * ней) и «таблетка» под активной вкладкой вместо просто цветной иконки.
+ * Нижняя навигация. В центре — тренировка: пока она идёт, тренер может уйти в
+ * расписание или каталог и вернуться одним тапом, не вспоминая, у какого клиента
+ * она была. Кнопка показывает бегущее время, значит видно, что сессия жива.
  */
 export function TabBar() {
   const nav = useNavigate();
   const { pathname } = useLocation();
+  const workout = useWorkout((s) => s.workout);
+  const elapsed = useWorkout((s) => s.elapsedSec);
   if (!isTabRoute(pathname)) return null;
+
+  const active = !!workout;
+  const left = TABS.slice(0, 2);
+  const right = TABS.slice(2);
+
+  const tab = (t: typeof TABS[number]) => {
+    const on = pathname === t.path;
+    return (
+      <button
+        key={t.path}
+        onClick={() => { if (!on) { haptics.selection(); nav(t.path); } }}
+        style={{
+          flex: 1,
+          minHeight: 52,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 4,
+          borderRadius: 14,
+          background: on ? 'var(--volt-soft)' : 'transparent',
+          color: on ? 'var(--volt)' : 'var(--text-mute)',
+          transition: 'background .18s ease, color .18s ease',
+        }}
+      >
+        <Icon name={t.icon} size={21} strokeWidth={on ? 2.1 : 1.75} />
+        <span style={{ fontSize: 10, fontWeight: on ? 800 : 600, letterSpacing: 0.2 }}>{t.label}</span>
+      </button>
+    );
+  };
 
   return (
     <nav
@@ -33,7 +73,8 @@ export function TabBar() {
         width: '100%',
         maxWidth: 420,
         display: 'flex',
-        gap: 4,
+        alignItems: 'flex-end',
+        gap: 2,
         padding: '8px 10px calc(8px + env(safe-area-inset-bottom, 0px))',
         background: 'var(--glass)',
         backdropFilter: 'blur(18px) saturate(160%)',
@@ -42,31 +83,51 @@ export function TabBar() {
         zIndex: 700,
       }}
     >
-      {TABS.map((t) => {
-        const active = pathname === t.path;
-        return (
-          <button
-            key={t.path}
-            onClick={() => { if (!active) { haptics.selection(); nav(t.path); } }}
-            style={{
-              flex: 1,
-              minHeight: 52,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 4,
-              borderRadius: 14,
-              background: active ? 'var(--volt-soft)' : 'transparent',
-              color: active ? 'var(--volt)' : 'var(--text-mute)',
-              transition: 'background .18s ease, color .18s ease',
-            }}
-          >
-            <Icon name={t.icon} size={21} strokeWidth={active ? 2.1 : 1.75} />
-            <span style={{ fontSize: 10, fontWeight: active ? 800 : 600, letterSpacing: 0.2 }}>{t.label}</span>
-          </button>
-        );
-      })}
+      {left.map(tab)}
+
+      {/* центральная кнопка тренировки */}
+      <button
+        onClick={() => {
+          haptics.impact('medium');
+          if (workout) nav(`/clients/${workout.clientId}/workout`);
+          else nav('/clients');
+        }}
+        style={{
+          width: 62,
+          flexShrink: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 4,
+          background: 'none',
+          marginTop: -18,
+        }}
+      >
+        <span
+          style={{
+            width: 54,
+            height: 54,
+            borderRadius: 999,
+            display: 'grid',
+            placeItems: 'center',
+            background: active ? 'var(--volt-grad)' : 'var(--surface-2)',
+            color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
+            border: active ? 'none' : '1px solid var(--line)',
+            boxShadow: active ? 'var(--volt-glow)' : 'var(--card-shadow)',
+            animation: active ? 'pulse-volt 2.4s ease-in-out infinite' : undefined,
+          }}
+        >
+          <Icon name={active ? 'play' : 'plus'} size={active ? 22 : 24} strokeWidth={2} />
+        </span>
+        <span
+          className={active ? 'num' : undefined}
+          style={{ fontSize: active ? 11 : 10, fontWeight: 800, color: active ? 'var(--volt)' : 'var(--text-mute)' }}
+        >
+          {active ? clock(elapsed) : 'Тренировка'}
+        </span>
+      </button>
+
+      {right.map(tab)}
     </nav>
   );
 }

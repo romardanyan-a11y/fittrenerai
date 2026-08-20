@@ -539,6 +539,24 @@ app.get('/exercises/search', async (req) => {
 });
 
 // избранные упражнения тренера (общий список на тенант — коллеги в студии видят одно и то же)
+app.get('/exercises/:id', async (req) => {
+  const { id } = req.params as { id: string };
+  const e = await prisma.exercise.findUnique({
+    where: { id },
+    include: { muscles: { include: { muscleGroup: true } }, media: true },
+  });
+  if (!e) return fail('EXERCISE_NOT_FOUND', 'not found');
+  const primary = e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug);
+  return ok({
+    id: e.id, slug: e.slug, nameRu: e.nameRu, nameEn: e.nameEn, movementType: e.movementType,
+    equipment: e.equipment, primaryMuscles: primary,
+    secondaryMuscles: e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
+    category: categoryOf(primary),
+    mediaId: mediaIdFromUrl(e.media[0]?.externalUrl),
+    techniqueRu: e.media[0]?.description ?? null,
+  });
+});
+
 app.get('/exercises/favorites', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const rows = await prisma.exerciseFavorite.findMany({ where: { tenantId: c.tenantId }, select: { exerciseId: true } });

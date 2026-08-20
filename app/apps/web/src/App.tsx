@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useApp } from './store/app.js';
+import { useWorkout } from './store/workout.js';
 import { api } from './api/index.js';
 import { isTelegram } from './platform/telegram.js';
 import { Toasts } from './components/Toasts.js';
@@ -107,6 +108,7 @@ export function App() {
 
   return (
     <div className="app-frame">
+      <WorkoutClock />
       <AppRoutes />
       <OverlayHost />
       <Toasts />
@@ -114,6 +116,21 @@ export function App() {
       <PromptDialog />
     </div>
   );
+}
+
+/**
+ * Секундомер сессии и таймер отдыха тикают на уровне приложения, а не экрана
+ * тренировки: тренер уходит в расписание или каталог, а время идёт — центральная
+ * кнопка внизу показывает его и возвращает обратно одним тапом.
+ */
+function WorkoutClock() {
+  useEffect(() => {
+    const handle = setInterval(() => {
+      if (useWorkout.getState().workout) useWorkout.getState().tick();
+    }, 1000);
+    return () => clearInterval(handle);
+  }, []);
+  return null;
 }
 
 function AppRoutes() {

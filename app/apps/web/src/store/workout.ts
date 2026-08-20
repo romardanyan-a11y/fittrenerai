@@ -12,6 +12,10 @@ interface RestTimer {
 interface WorkoutState {
   workout: Workout | null;
   elapsedSec: number;
+  /** метка старта тренировки — источник правды для секундомера */
+  startedAtMs: number | null;
+  /** момент окончания отдыха — источник правды для таймера отдыха */
+  restEndsAtMs: number | null;
   rest: RestTimer;
   attachedMedia: Record<string, boolean>; // setId -> has media
 
@@ -76,11 +80,19 @@ function spreadFrom(ex: WorkoutExercise, setId: string, field: 'weight' | 'reps'
 export const useWorkout = create<WorkoutState>((set, get) => ({
   workout: null,
   elapsedSec: 0,
+  startedAtMs: null,
+  restEndsAtMs: null,
   rest: { active: false, left: 0, total: REST_DEFAULT },
   attachedMedia: {},
 
-  setWorkout: (w) => set({ workout: w, elapsedSec: 0, rest: { active: false, left: 0, total: REST_DEFAULT } }),
-  clear: () => set({ workout: null, elapsedSec: 0, rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {} }),
+  setWorkout: (w) => set({
+    workout: w, elapsedSec: 0, startedAtMs: Date.now(),
+    rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null,
+  }),
+  clear: () => set({
+    workout: null, elapsedSec: 0, startedAtMs: null, restEndsAtMs: null,
+    rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {},
+  }),
 
   /**
    * Вес подхода тянет за собой следующие: тренер выставляет рабочий вес один раз,
@@ -150,9 +162,12 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
       const grp = cur?.supersetGroup ?? null;
       const hasNextInGroup = grp != null
         && next.exercises.some((e) => e.supersetGroup === grp && e.orderIndex > (cur?.orderIndex ?? 0));
-      set({ rest: hasNextInGroup
-        ? { active: false, left: 0, total: REST_DEFAULT }
-        : { active: true, left: REST_DEFAULT, total: REST_DEFAULT } });
+      set(hasNextInGroup
+        ? { rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null }
+        : {
+            rest: { active: true, left: REST_DEFAULT, total: REST_DEFAULT },
+            restEndsAtMs: Date.now() + REST_DEFAULT * 1000,
+          });
     }
   },
   addSet: (exId) => {
@@ -227,25 +242,37 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
     set((st) => ({ attachedMedia: { ...st.attachedMedia, [setId]: true } }));
   },
 
+  /**
+   * Тик считает время по часам, а не «плюс секунда за вызов»: браузер тормозит
+   * таймеры в фоне (свёрнутый Telegram, другая вкладка), и счётчик отставал бы
+   * от реальной длительности тренировки и отдыха.
+   */
   tick: () => {
     const st = get();
     if (!st.workout) return;
-    const patch: Partial<WorkoutState> = { elapsedSec: st.elapsedSec + 1 };
-    if (st.rest.active) {
-      const left = st.rest.left - 1;
+    const now = Date.now();
+    const patch: Partial<WorkoutState> = {
+      elapsedSec: st.startedAtMs ? Math.max(0, Math.round((now - st.startedAtMs) / 1000)) : st.elapsedSec + 1,
+    };
+    if (st.rest.active && st.restEndsAtMs) {
+      const left = Math.ceil((st.restEndsAtMs - now) / 1000);
       if (left <= 0) {
         haptics.success();
         patch.rest = { active: false, left: 0, total: st.rest.total };
-      } else {
+        patch.restEndsAtMs = null;
+      } else if (left !== st.rest.left) {
         patch.rest = { ...st.rest, left };
       }
     }
     set(patch);
   },
-  addRest: (sec) => set((st) => ({ rest: { ...st.rest, active: true, left: st.rest.left + sec } })),
+  addRest: (sec) => set((st) => ({
+    rest: { ...st.rest, active: true, left: st.rest.left + sec },
+    restEndsAtMs: (st.restEndsAtMs ?? Date.now()) + sec * 1000,
+  })),
   setRestPreset: (sec) => {
     haptics.selection();
-    set({ rest: { active: true, left: sec, total: sec } });
+    set({ rest: { active: true, left: sec, total: sec }, restEndsAtMs: Date.now() + sec * 1000 });
   },
-  skipRest: () => set((st) => ({ rest: { ...st.rest, active: false, left: 0 } })),
+  skipRest: () => set((st) => ({ rest: { ...st.rest, active: false, left: 0 }, restEndsAtMs: null })),
 }));

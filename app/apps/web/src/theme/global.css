@@ -278,3 +278,12 @@ h1.display,
   background: radial-gradient(60% 60% at 50% 0%, var(--volt-soft), transparent 70%);
   pointer-events: none;
 }
+
+@keyframes pulse-volt {
+  0%, 100% {
+    box-shadow: 0 6px 22px rgba(204, 255, 51, 0.22);
+  }
+  50% {
+    box-shadow: 0 6px 30px rgba(204, 255, 51, 0.45);
+  }
+}

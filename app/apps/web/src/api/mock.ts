@@ -443,6 +443,13 @@ export const mockApi: Api = {
     await delay(60);
     if (favorite) favoriteExerciseIds.add(exerciseId); else favoriteExerciseIds.delete(exerciseId);
   },
+  async getExercise(exerciseId) {
+    await delay(80);
+    const e = EXERCISES.find((x) => x.id === exerciseId);
+    if (!e) throw new Error('EXERCISE_NOT_FOUND');
+    return e;
+  },
+
   async getExerciseHistory(exerciseId, _clientId) {
     await delay(120);
     const base = BASE_WEIGHTS[exerciseId] ?? 20;
