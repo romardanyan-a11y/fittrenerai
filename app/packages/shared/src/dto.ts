@@ -402,3 +402,27 @@ export const CoachAnalyticsSchema = z.object({
   })).optional(),
 });
 export type CoachAnalytics = z.infer<typeof CoachAnalyticsSchema>;
+
+/* ------------------------------ Геймификация -------------------------------- */
+/** Опыт, уровень, серия недель и мини-лига клиентов тренера. */
+export const GamificationSchema = z.object({
+  xp: z.number(),
+  level: z.number(),
+  title: z.string(),
+  xpInLevel: z.number(),
+  xpForLevel: z.number().nullable(),
+  xpToNext: z.number().nullable(),
+  streakWeeks: z.number(),
+  workouts: z.number(),
+  tonnage: z.number(),
+  prs: z.number(),
+  league: z.array(z.object({
+    clientId: z.string(),
+    name: z.string(),
+    tonnage: z.number(),
+    place: z.number(),
+    isMe: z.boolean(),
+  })),
+  myPlace: z.number().nullable(),
+});
+export type Gamification = z.infer<typeof GamificationSchema>;

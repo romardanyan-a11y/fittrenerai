@@ -1,6 +1,6 @@
 import type {
   Client, CreateClient, ClientConstraint, MuscleReadiness, WorkoutSummary, Workout,
-  BodyMeasurement, MeasurementZone, NutritionDay, NutritionPlan, ProgressSeries, Plan, Subscription, Exercise, Session,
+  BodyMeasurement, MeasurementZone, Gamification, NutritionDay, NutritionPlan, ProgressSeries, Plan, Subscription, Exercise, Session,
   ParsedWorkout, GeneratedWorkout, GeneratedPlan, GenerateWorkoutRequest,
   TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
   ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
@@ -159,6 +159,7 @@ export interface Api {
   deleteProgram(clientId: string): Promise<void>;
 
   /* достижения клиента + недельный разбор тренера */
+  getGamification(clientId: string): Promise<Gamification>;
   getAchievements(clientId: string): Promise<Achievement[]>;
   getWeeklyDigest(): Promise<WeeklyDigest>;
 

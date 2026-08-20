@@ -236,6 +236,7 @@ export const liveApi: Api = {
   deleteProgram: async (clientId) => { await req(`/clients/${clientId}/program`, { method: 'DELETE' }); },
 
   getAchievements: (clientId) => req(`/clients/${clientId}/achievements`),
+  getGamification: (clientId) => req(`/clients/${clientId}/gamification`),
   getWeeklyDigest: () => req('/analytics/weekly'),
 
   getCoachAnalytics: () => req('/analytics/coach'),

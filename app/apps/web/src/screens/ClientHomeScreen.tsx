@@ -81,6 +81,10 @@ function ClientHomeInner() {
     queryKey: ['nutrition', clientId],
     queryFn: () => api.getNutrition(clientId),
   });
+  const { data: game } = useQuery({
+    queryKey: ['gamification', clientId],
+    queryFn: () => api.getGamification(clientId),
+  });
   const { data: achievements = [] } = useQuery({
     queryKey: ['achievements', clientId],
     queryFn: () => api.getAchievements(clientId),
@@ -157,6 +161,83 @@ function ClientHomeInner() {
           <MuscleColumn title="Готовы" emoji="✅" rows={ready} empty="Пока никто не готов" theme={theme} />
           <MuscleColumn title="Ещё устали" emoji="😴" rows={tired} empty="Все отдохнули 🎉" theme={theme} showEta />
         </div>
+
+        {/* уровень, серия недель и мини-лига — ради возвращаемости, а не ради цифр */}
+        {game && (
+          <>
+            <SectionTitle>🎮 Уровень</SectionTitle>
+            <Card>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 46, height: 46, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center',
+                    background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 900, fontSize: 18,
+                  }}
+                >
+                  {game.level}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: 15 }}>{game.title}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+                    {game.xpToNext != null ? `до следующего уровня ${game.xpToNext} XP` : 'максимальный уровень'}
+                  </div>
+                </div>
+                {game.streakWeeks > 0 && (
+                  <div style={{ textAlign: 'center', flexShrink: 0 }}>
+                    <div className="display" style={{ fontSize: 20, fontWeight: 800 }}>🔥 {game.streakWeeks}</div>
+                    <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>
+                      {game.streakWeeks === 1 ? 'неделя' : game.streakWeeks < 5 ? 'недели' : 'недель'} подряд
+                    </div>
+                  </div>
+                )}
+              </div>
+              {game.xpForLevel != null && (
+                <div style={{ marginTop: 10 }}>
+                  <ProgressBar value={game.xpInLevel} max={game.xpForLevel} />
+                  <div className="mono" style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 4, textAlign: 'right' }}>
+                    {game.xpInLevel} / {game.xpForLevel} XP
+                  </div>
+                </div>
+              )}
+            </Card>
+
+            {game.league.length > 1 && (
+              <>
+                <SectionTitle>
+                  🏆 Лига недели
+                  {game.myPlace ? <span style={{ fontWeight: 400, textTransform: 'none' }}> · вы {game.myPlace}-й</span> : null}
+                </SectionTitle>
+                <Card style={{ padding: 10 }}>
+                  {game.league.slice(0, 5).map((row) => (
+                    <div
+                      key={row.clientId}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: 10, padding: '7px 4px',
+                        borderRadius: 10, background: row.isMe ? 'var(--volt-soft)' : 'transparent',
+                      }}
+                    >
+                      <span
+                        className="mono"
+                        style={{ width: 20, textAlign: 'center', fontWeight: 800, fontSize: 13, color: row.place <= 3 ? 'var(--volt)' : 'var(--text-mute)' }}
+                      >
+                        {row.place}
+                      </span>
+                      <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: row.isMe ? 800 : 600 }}>
+                        {row.isMe ? 'Вы' : row.name}
+                      </span>
+                      <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+                        {row.tonnage >= 1000 ? `${(row.tonnage / 1000).toFixed(1)} т` : `${row.tonnage} кг`}
+                      </span>
+                    </div>
+                  ))}
+                  <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 6, textAlign: 'center' }}>
+                    по поднятому весу за эту неделю · обновляется после тренировки
+                  </div>
+                </Card>
+              </>
+            )}
+          </>
+        )}
 
         {/* achievements */}
         {achievements.length > 0 && (

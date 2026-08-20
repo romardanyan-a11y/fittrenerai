@@ -24,6 +24,9 @@ import {
   computeReadiness,
   rpeFactor,
   volumeFactor,
+  xpTotal,
+  levelFromXp,
+  streakWeeks,
   decayConstant,
   daysUntilReadiness,
   projectReadiness,
@@ -327,5 +330,48 @@ describe('personalised recovery', () => {
     const base = daysUntilReadiness('back', 40, 75, 1.0)!;
     const slow = daysUntilReadiness('back', 40, 75, 1.4)!;
     expect(slow).toBeGreaterThan(base);
+  });
+});
+
+describe('gamification', () => {
+  it('опыт растёт от тренировок, подходов, тоннажа, рекордов и серии', () => {
+    const base = { workouts: 1, sets: 10, tonnage: 2000, prs: 0, streakWeeks: 0 };
+    const xp = xpTotal(base);
+    expect(xp).toBe(40 + 20 + 10); // 1 тренировка + 10 подходов + 2 тонны
+    expect(xpTotal({ ...base, prs: 2 })).toBe(xp + 50);
+    expect(xpTotal({ ...base, streakWeeks: 3 })).toBe(xp + 45);
+  });
+  it('регулярность весит больше разового подвига', () => {
+    const регулярно = xpTotal({ workouts: 4, sets: 40, tonnage: 4000, prs: 0, streakWeeks: 4 });
+    const разово = xpTotal({ workouts: 1, sets: 40, tonnage: 16000, prs: 1, streakWeeks: 0 });
+    expect(регулярно).toBeGreaterThan(разово);
+  });
+  it('уровень и остаток до следующего считаются по порогам', () => {
+    expect(levelFromXp(0).level).toBe(1);
+    expect(levelFromXp(199).level).toBe(1);
+    expect(levelFromXp(200).level).toBe(2);
+    const p = levelFromXp(300);
+    expect(p.level).toBe(2);
+    expect(p.xpInLevel).toBe(100);
+    expect(p.xpForLevel).toBe(400);
+    expect(p.xpToNext).toBe(300);
+  });
+  it('на максимальном уровне следующего нет', () => {
+    const p = levelFromXp(999_999);
+    expect(p.level).toBe(10);
+    expect(p.xpToNext).toBeNull();
+    expect(p.xpForLevel).toBeNull();
+  });
+  it('серия недель обрывается пропущенной неделей', () => {
+    const now = new Date('2026-08-20T12:00:00Z'); // четверг
+    const d = (daysAgo: number) => new Date(now.getTime() - daysAgo * 86_400_000);
+    expect(streakWeeks([d(1), d(8), d(15)], now)).toBe(3);
+    expect(streakWeeks([d(1), d(15)], now)).toBe(1); // пропущена прошлая неделя
+    expect(streakWeeks([], now)).toBe(0);
+  });
+  it('пустая текущая неделя не обнуляет серию — она ещё не кончилась', () => {
+    const now = new Date('2026-08-20T12:00:00Z');
+    const d = (daysAgo: number) => new Date(now.getTime() - daysAgo * 86_400_000);
+    expect(streakWeeks([d(8), d(15)], now)).toBe(2);
   });
 });

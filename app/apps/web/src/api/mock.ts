@@ -11,7 +11,7 @@ import type {
 } from '@fit/shared';
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
-  buildProgram, buildAchievements,
+  buildProgram, buildAchievements, xpTotal, levelFromXp,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES } from '@fit/shared/data';
 import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone } from '@fit/shared';
@@ -999,6 +999,36 @@ export const mockApi: Api = {
   },
 
   /* ---- достижения клиента (демо: живая история + фора для вида) ---- */
+  async getGamification(clientId) {
+    await delay(120);
+    const done = Object.values(workouts).filter((w) => w.clientId === clientId && w.status === 'completed');
+    const doneSets = done.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter((s) => s.done)));
+    const tonnage = doneSets.reduce((t, s) => t + s.weight * s.reps, 0);
+    // та же демо-фора, что и в достижениях, чтобы экран выглядел живым
+    const boost = clientId === 'cl_anna' ? { n: 27, tonnage: 46_000 } : { n: 3, tonnage: 4_200 };
+    const facts = {
+      workouts: boost.n + done.length,
+      sets: doneSets.length + boost.n * 12,
+      tonnage: boost.tonnage + tonnage,
+      prs: 2,
+      streakWeeks: 3,
+    };
+    const xp = xpTotal(facts);
+    const lvl = levelFromXp(xp);
+    const league = clients.map((c, i) => ({
+      clientId: c.id,
+      name: c.fullName.split(' ')[0] + (c.fullName.split(' ')[1] ? ` ${c.fullName.split(' ')[1]![0]}.` : ''),
+      tonnage: [8600, 6400, 3100][i] ?? 900,
+      isMe: c.id === clientId,
+    })).sort((a, b) => b.tonnage - a.tonnage).map((r, i) => ({ ...r, place: i + 1 }));
+    return {
+      xp: lvl.xp, level: lvl.level, title: lvl.title,
+      xpInLevel: lvl.xpInLevel, xpForLevel: lvl.xpForLevel, xpToNext: lvl.xpToNext,
+      streakWeeks: facts.streakWeeks, workouts: facts.workouts,
+      tonnage: Math.round(facts.tonnage), prs: facts.prs,
+      league, myPlace: league.find((r) => r.isMe)?.place ?? null,
+    };
+  },
   async getAchievements(clientId) {
     await delay(120);
     const done = Object.values(workouts).filter((w) => w.clientId === clientId && w.status === 'completed');

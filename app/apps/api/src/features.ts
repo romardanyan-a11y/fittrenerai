@@ -4,6 +4,7 @@ import { prisma } from '@fit/db';
 import {
   e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText,
   computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
+  xpTotal, levelFromXp, streakWeeks, startOfWeek,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
 import {
@@ -37,6 +38,12 @@ const BAD = () => fail('BAD_REQUEST', 'Некорректные данные з�
 type PrismaWorkout = Awaited<ReturnType<typeof loadWorkout>>;
 // дательный падеж (после «к …»): вс, пн, вт, ср, чт, пт, сб
 const WEEKDAY_DATIVE_RU = ['к воскресенью', 'к понедельнику', 'ко вторнику', 'к среде', 'к четвергу', 'к пятнице', 'к субботе'];
+/** «Анна Соколова» → «Анна С.» — лига не должна раскрывать клиентов друг другу. */
+function shortName(fullName: string): string {
+  const [first, second] = fullName.trim().split(/\s+/);
+  return second ? `${first} ${second[0]}.` : (first ?? fullName);
+}
+
 /** «уже завтра» / «к четвергу» / «~5 дн» — прогноз восстановления для сообщения клиенту. */
 function recoveryEtaRu(days: number): string {
   const d = Math.ceil(days);
@@ -980,6 +987,89 @@ export function registerFeatures(app: FastifyInstance) {
   });
 
   /* ------------------------------ достижения клиента ------------------------------ */
+  /**
+   * Геймификация клиента: опыт, уровень, серия недель и мини-лига внутри тренера.
+   * Считается на лету по завершённым тренировкам — отдельных таблиц не заводим.
+   */
+  app.get('/clients/:id/gamification', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+
+    const workouts = await prisma.workout.findMany({
+      where: { tenantId: c.tenantId, clientId: id, status: 'completed' },
+      include: { exercises: { include: { sets: true } } },
+      orderBy: { completedAt: 'asc' },
+    });
+    const doneSets = workouts.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter((s) => s.completed)));
+    const tonnage = doneSets.reduce((t, s) => t + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
+    const streak = streakWeeks(workouts.map((w) => w.completedAt!).filter(Boolean), new Date());
+
+    // личные рекорды: упражнения, где лучший e1RM вырос относительно первого подхода
+    const byEx = new Map<string, { first: number; best: number }>();
+    for (const w of workouts) {
+      for (const we of w.exercises) {
+        for (const st of we.sets) {
+          if (!st.completed) continue;
+          const v = e1rm(Number(st.actualWeightKg ?? 0), st.actualReps ?? 0);
+          if (v <= 0) continue;
+          const cur = byEx.get(we.exerciseId);
+          if (!cur) byEx.set(we.exerciseId, { first: v, best: v });
+          else cur.best = Math.max(cur.best, v);
+        }
+      }
+    }
+    const prs = [...byEx.values()].filter((x) => x.best > x.first + 0.1).length;
+
+    const xp = xpTotal({ workouts: workouts.length, sets: doneSets.length, tonnage, prs, streakWeeks: streak });
+    const level = levelFromXp(xp);
+
+    // мини-лига: тоннаж клиентов тренера за текущую неделю
+    const weekStart = startOfWeek(new Date());
+    const weekSets = await prisma.workoutSet.findMany({
+      where: {
+        tenantId: c.tenantId, completed: true,
+        workoutExercise: { workout: { status: 'completed', completedAt: { gte: weekStart } } },
+      },
+      include: { workoutExercise: { include: { workout: { select: { clientId: true } } } } },
+    });
+    const tonByClient = new Map<string, number>();
+    for (const st of weekSets) {
+      const cid = st.workoutExercise.workout.clientId;
+      const kg = Number(st.actualWeightKg ?? 0) * (st.actualReps ?? 0);
+      if (kg > 0) tonByClient.set(cid, (tonByClient.get(cid) ?? 0) + kg);
+    }
+    const clients = await prisma.client.findMany({
+      where: { tenantId: c.tenantId, status: 'active' }, select: { id: true, fullName: true },
+    });
+    const league = clients
+      .map((cl) => ({
+        clientId: cl.id,
+        // в лиге показываем имя и первую букву фамилии — без раскрытия карточек друг друга
+        name: shortName(cl.fullName),
+        tonnage: Math.round(tonByClient.get(cl.id) ?? 0),
+        isMe: cl.id === id,
+      }))
+      .sort((a, b) => b.tonnage - a.tonnage)
+      .map((row, i) => ({ ...row, place: i + 1 }));
+
+    return ok({
+      xp: level.xp,
+      level: level.level,
+      title: level.title,
+      xpInLevel: level.xpInLevel,
+      xpForLevel: level.xpForLevel,
+      xpToNext: level.xpToNext,
+      streakWeeks: streak,
+      workouts: workouts.length,
+      tonnage: Math.round(tonnage),
+      prs,
+      league: league.slice(0, 10),
+      myPlace: league.find((r) => r.isMe)?.place ?? null,
+    });
+  });
+
   app.get('/clients/:id/achievements', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
