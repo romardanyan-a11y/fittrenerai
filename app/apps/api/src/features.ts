@@ -6,7 +6,7 @@ import {
   computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
   xpTotal, levelFromXp, streakWeeks, startOfWeek,
 } from '@fit/domain';
-import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
+import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP } from '@fit/shared/data';
 import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek,
@@ -21,10 +21,19 @@ import { tgCall } from './telegram-bot.js';
  */
 
 /** externalUrl → web mediaId: '.../media/<id>.gif' → 'g:<id>'; '.../exercises/<id>/0.jpg' → '<id>'. */
+/**
+ * Идентификатор медиа техники для фронта.
+ *
+ * Отдаём ТОЛЬКО public-domain кадры из free-exercise-db: анимации из каталога
+ * exercisedb принадлежат Gym Visual (лицензия ~$0.90 за упражнение), и без
+ * покупки мы их не показываем. Сопоставление «наше упражнение → PD-упражнение»
+ * лежит в PD_MEDIA_MAP; для несопоставленных упражнений медиа нет — карточка
+ * покажет иконку, а русская инструкция по технике остаётся на месте (она под MIT).
+ */
 export function mediaIdFromUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   const gif = url.match(/\/media\/([A-Za-z0-9]+)\.gif/);
-  if (gif) return `g:${gif[1]}`;
+  if (gif) return PD_MEDIA_MAP[gif[1]!] ?? null;
   return url.match(/\/exercises\/([^/]+)\//)?.[1] ?? null;
 }
 
