@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { frameUrls } from '../lib/media.js';
+import { frameUrls, thumbUrl } from '../lib/media.js';
 
 /**
  * Exercise technique thumbnail. free-exercise-db даёт 2 кадра (старт/финиш) —
@@ -11,7 +11,7 @@ export function TechniqueThumb({
   radius = 12,
   icon = '🏋',
   badge,
-  animate = true,
+  animate = false,
 }: {
   mediaId: string | null | undefined;
   size?: number;
@@ -23,7 +23,8 @@ export function TechniqueThumb({
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [frame, setFrame] = useState(0);
-  const urls = frameUrls(mediaId);
+  // по умолчанию — лёгкое статичное превью; анимацию просим явно (animate)
+  const urls = animate ? frameUrls(mediaId) : [thumbUrl(mediaId)].filter((u): u is string => !!u);
   const showImg = urls.length > 0 && !failed;
 
   useEffect(() => {

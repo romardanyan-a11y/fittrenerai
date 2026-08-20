@@ -5,6 +5,8 @@
  * проксирует на Render со стороны Cloudflare (сервер-сервер, DPI не мешает).
  * Заодно исчезает CORS: фронт и API на одном origin.
  */
+import MEDIA_NUM from './packages/shared/src/data/exercise-media-map.json';
+
 const API_ORIGIN = 'https://fittrenerai-api.onrender.com';
 
 export default {
@@ -24,6 +26,15 @@ export default {
       let target = null;
       if (p[1] === 'gif' && p[2]) {
         target = `https://cdn.jsdelivr.net/gh/bootstrapping-lab/exercisedb-api@main/media/${p[2]}.gif`;
+      } else if (p[1] === 'thumb' && p[2]) {
+        // Статичное превью 180×180 (~6 КБ) вместо анимации (~93 КБ): списки и сетка
+        // каталога грузятся в разы легче, гифка нужна только в карточке техники.
+        // Имя файла в датасете — «<номер>-<media_id>.jpg», номер берём из карты.
+        const num = MEDIA_NUM[p[2]];
+        target = num
+          ? `https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@main/images/${num}-${p[2]}.jpg`
+          // неизвестный id (например, своё упражнение) — отдаём анимацию, чтобы не было пустоты
+          : `https://cdn.jsdelivr.net/gh/bootstrapping-lab/exercisedb-api@main/media/${p[2]}.gif`;
       } else if (p[1] === 'frame' && p[2] && p[3] != null) {
         target = `https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/${p[2]}/${p[3]}.jpg`;
       }

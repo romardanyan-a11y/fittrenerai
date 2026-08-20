@@ -17,9 +17,20 @@ export function frameUrls(mediaId: string | null | undefined): string[] {
   return [`/exmedia/frame/${encodeURIComponent(mediaId)}/0`, `/exmedia/frame/${encodeURIComponent(mediaId)}/1`];
 }
 
+/**
+ * Лёгкое статичное превью 180×180 (~6 КБ против ~93 КБ у анимации) — для сеток,
+ * списков и карточек упражнений. Анимацию (frameUrls) оставляем там, где она
+ * действительно нужна: в разборе техники.
+ */
+export function thumbUrl(mediaId: string | null | undefined): string | null {
+  if (!mediaId) return null;
+  if (mediaId.startsWith('g:')) return `/exmedia/thumb/${encodeURIComponent(mediaId.slice(2))}`;
+  return `/exmedia/frame/${encodeURIComponent(mediaId)}/0`;
+}
+
 /** Статичное превью (первый кадр / гифка). */
 export function imageUrl(mediaId: string | null | undefined): string | null {
-  return frameUrls(mediaId)[0] ?? null;
+  return thumbUrl(mediaId);
 }
 
 /** URL воспроизведения кастомного видео тренера: blob/http как есть, иначе через воркер. */
