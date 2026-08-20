@@ -6,6 +6,7 @@ import { useOverlay } from '../store/ui.js';
 import { useBuilder } from '../store/builder.js';
 import { Header } from '../components/Header.js';
 import { Card, Pill, SectionTitle } from '../components/ui.js';
+import { Icon, type IconName } from '../components/Icon.js';
 import { useQueryClient } from '@tanstack/react-query';
 
 /** Вкладка «Я»: тариф, деньги, рост и настройки тренера в одном месте. */
@@ -20,13 +21,13 @@ export function ProfileScreen() {
   const confirm = useApp((s) => s.confirm);
   const toast = useApp((s) => s.toast);
 
-  const items: Array<{ icon: string; title: string; hint: string; onClick: () => void }> = [
-    { icon: '💳', title: 'Тариф и оплата', hint: sub ? `${sub.planCode.toUpperCase()} · ${sub.currentClients}/${sub.maxClients} клиентов` : 'план и лимиты', onClick: () => show('billing') },
-    { icon: '🏗', title: 'Своя тренировка', hint: 'собрать шаблон: упражнения, подходы, вес', onClick: () => { useBuilder.getState().start(); show('builder'); } },
-    { icon: '🎁', title: 'Пригласить тренера', hint: 'коллега придёт — обоим месяц Pro', onClick: () => show('referral') },
-    { icon: '📊', title: 'Мой бизнес', hint: 'выручка, удержание, загрузка недели', onClick: () => show('analytics') },
-    { icon: '📣', title: 'Рассылка клиентам', hint: 'написать всем сразу', onClick: () => show('broadcast') },
-    { icon: '🔗', title: 'Пригласить клиента', hint: 'ссылка или добавить вручную', onClick: () => show('invite') },
+  const items: Array<{ icon: IconName; title: string; hint: string; onClick: () => void }> = [
+    { icon: 'card', title: 'Тариф и оплата', hint: sub ? `${sub.planCode.toUpperCase()} · ${sub.currentClients}/${sub.maxClients} клиентов` : 'план и лимиты', onClick: () => show('billing') },
+    { icon: 'blocks', title: 'Своя тренировка', hint: 'собрать шаблон: упражнения, подходы, вес', onClick: () => { useBuilder.getState().start(); show('builder'); } },
+    { icon: 'gift', title: 'Пригласить тренера', hint: 'коллега придёт — обоим месяц Pro', onClick: () => show('referral') },
+    { icon: 'chart', title: 'Мой бизнес', hint: 'выручка, удержание, загрузка недели', onClick: () => show('analytics') },
+    { icon: 'megaphone', title: 'Рассылка клиентам', hint: 'написать всем сразу', onClick: () => show('broadcast') },
+    { icon: 'link', title: 'Пригласить клиента', hint: 'ссылка или добавить вручную', onClick: () => show('invite') },
   ];
 
   return (
@@ -44,12 +45,19 @@ export function ProfileScreen() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {items.map((it) => (
             <Card key={it.title} onClick={it.onClick} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 13 }}>
-              <span style={{ fontSize: 20, width: 28, textAlign: 'center', flexShrink: 0 }}>{it.icon}</span>
+              <span
+                style={{
+                  width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: 'var(--surface-2)', color: 'var(--volt)',
+                }}
+              >
+                <Icon name={it.icon} size={18} />
+              </span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 14 }}>{it.title}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{it.hint}</div>
               </div>
-              <span style={{ color: 'var(--text-mute)', fontSize: 18 }}>›</span>
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
             </Card>
           ))}
         </div>
@@ -71,8 +79,9 @@ export function ProfileScreen() {
                   <button
                     onClick={() => { useBuilder.getState().loadTemplate(t); show('builder'); }}
                     style={iconBtn}
+                    aria-label="Править"
                   >
-                    ✎
+                    <Icon name="edit" size={15} />
                   </button>
                   <button
                     onClick={async () => {
@@ -84,8 +93,9 @@ export function ProfileScreen() {
                       } catch { toast('Не удалось удалить'); }
                     }}
                     style={{ ...iconBtn, color: 'var(--fatigued)' }}
+                    aria-label="Удалить"
                   >
-                    ✕
+                    <Icon name="trash" size={15} />
                   </button>
                 </Card>
               ))}
@@ -95,7 +105,14 @@ export function ProfileScreen() {
 
         <SectionTitle>Оформление</SectionTitle>
         <Card onClick={toggleTheme} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 13 }}>
-          <span style={{ fontSize: 20, width: 28, textAlign: 'center' }}>{theme === 'dark' ? '🌙' : '☀️'}</span>
+          <span
+            style={{
+              width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center',
+              background: 'var(--surface-2)', color: 'var(--volt)',
+            }}
+          >
+            <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={18} />
+          </span>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700, fontSize: 14 }}>Тема</div>
             <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{theme === 'dark' ? 'тёмная' : 'светлая'}</div>
@@ -108,6 +125,7 @@ export function ProfileScreen() {
 }
 
 const iconBtn: React.CSSProperties = {
-  width: 32, height: 32, borderRadius: 9, flexShrink: 0, fontSize: 14,
+  width: 34, height: 34, borderRadius: 10, flexShrink: 0,
+  display: 'grid', placeItems: 'center',
   border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)',
 };

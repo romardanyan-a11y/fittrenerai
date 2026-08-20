@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useApp } from '../store/app.js';
 import { useNavigate } from 'react-router-dom';
 import { backButton, haptics } from '../platform/telegram.js';
+import { Icon } from './Icon.js';
 
 /** App header: brand logo (volt), optional back, theme toggle, owner→client preview toggle. */
 export function Header({ back, title }: { back?: boolean; title?: string }) {
@@ -30,20 +31,20 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
 
   return (
     <header
+      className="app-header"
       style={{
         display: 'flex',
         alignItems: 'center',
         gap: 10,
-        padding: 'calc(12px + env(safe-area-inset-top, 0px)) 14px 6px',
+        padding: 'calc(12px + env(safe-area-inset-top, 0px)) 14px 8px',
         position: 'sticky',
         top: 0,
         zIndex: 50,
-        background: 'var(--bg)',
       }}
     >
       {showOwnBack && (
-        <button onClick={() => nav(-1)} style={{ fontSize: 26, width: 44, height: 44, lineHeight: 1 }}>
-          ‹
+        <button onClick={() => nav(-1)} aria-label="Назад" style={{ width: 44, height: 44, display: 'grid', placeItems: 'center', color: 'var(--text)' }}>
+          <Icon name="back" size={22} strokeWidth={2} />
         </button>
       )}
       {!back && (
@@ -93,21 +94,24 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
             background: viewRole === 'client' ? 'var(--volt)' : 'var(--surface)',
           }}
         >
-          {viewRole === 'client' ? '← Выйти из превью' : '👁 Глазами клиента'}
+          {viewRole === 'client' ? '← Выйти из превью' : 'Глазами клиента'}
         </button>
       )}
       <button
         onClick={() => { haptics.selection(); toggleTheme(); }}
+        aria-label="Сменить тему"
         style={{
-          width: 36,
-          height: 36,
-          borderRadius: 10,
+          width: 38,
+          height: 38,
+          borderRadius: 'var(--r-md)',
           border: '1px solid var(--line)',
           background: 'var(--surface)',
-          fontSize: 16,
+          color: 'var(--text-dim)',
+          display: 'grid',
+          placeItems: 'center',
         }}
       >
-        {theme === 'dark' ? '☀' : '☾'}
+        <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
       </button>
     </header>
   );

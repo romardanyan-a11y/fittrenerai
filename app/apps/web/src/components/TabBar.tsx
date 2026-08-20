@@ -1,21 +1,22 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { haptics } from '../platform/telegram.js';
+import { Icon, type IconName } from './Icon.js';
 
 /** Корневые вкладки тренера. Показываются только на этих маршрутах. */
-export const TABS = [
-  { path: '/clients', icon: '👥', label: 'Клиенты' },
-  { path: '/schedule', icon: '🗓', label: 'Расписание' },
-  { path: '/library', icon: '🏋', label: 'База' },
-  { path: '/profile', icon: '👤', label: 'Я' },
-] as const;
+export const TABS: Array<{ path: string; icon: IconName; label: string }> = [
+  { path: '/clients', icon: 'users', label: 'Клиенты' },
+  { path: '/schedule', icon: 'calendar', label: 'Расписание' },
+  { path: '/library', icon: 'dumbbell', label: 'База' },
+  { path: '/profile', icon: 'user', label: 'Я' },
+];
 
 export function isTabRoute(pathname: string): boolean {
   return TABS.some((t) => t.path === pathname);
 }
 
 /**
- * Нижняя навигация: до неё все разделы жили внутри карточки клиента, и попасть
- * в расписание или каталог можно было только через клиента.
+ * Нижняя навигация: стеклянная подложка (контент просвечивает и размывается под
+ * ней) и «таблетка» под активной вкладкой вместо просто цветной иконки.
  */
 export function TabBar() {
   const nav = useNavigate();
@@ -32,9 +33,12 @@ export function TabBar() {
         width: '100%',
         maxWidth: 420,
         display: 'flex',
-        background: 'var(--surface)',
+        gap: 4,
+        padding: '8px 10px calc(8px + env(safe-area-inset-bottom, 0px))',
+        background: 'var(--glass)',
+        backdropFilter: 'blur(18px) saturate(160%)',
+        WebkitBackdropFilter: 'blur(18px) saturate(160%)',
         borderTop: '1px solid var(--line)',
-        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         zIndex: 700,
       }}
     >
@@ -46,18 +50,20 @@ export function TabBar() {
             onClick={() => { if (!active) { haptics.selection(); nav(t.path); } }}
             style={{
               flex: 1,
-              minHeight: 56,
+              minHeight: 52,
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 2,
-              background: 'none',
+              gap: 4,
+              borderRadius: 14,
+              background: active ? 'var(--volt-soft)' : 'transparent',
               color: active ? 'var(--volt)' : 'var(--text-mute)',
+              transition: 'background .18s ease, color .18s ease',
             }}
           >
-            <span style={{ fontSize: 19, lineHeight: 1 }}>{t.icon}</span>
-            <span style={{ fontSize: 10, fontWeight: active ? 800 : 600 }}>{t.label}</span>
+            <Icon name={t.icon} size={21} strokeWidth={active ? 2.1 : 1.75} />
+            <span style={{ fontSize: 10, fontWeight: active ? 800 : 600, letterSpacing: 0.2 }}>{t.label}</span>
           </button>
         );
       })}

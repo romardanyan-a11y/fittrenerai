@@ -31,13 +31,13 @@ export function Card({
       {...press}
       style={{
         background: 'var(--surface)',
-        border: '1px solid var(--line)',
+        border: '1px solid var(--line-2)',
         boxShadow: 'var(--card-shadow)',
-        borderRadius: 16,
+        borderRadius: 'var(--r-lg)',
         padding: 14,
         position: 'relative',
         overflow: 'hidden',
-        ...(onClick ? { cursor: 'pointer', transition: 'transform .1s ease' } : {}),
+        ...(onClick ? { cursor: 'pointer', transition: 'transform .12s ease, box-shadow .2s ease' } : {}),
         ...style,
       }}
     >
@@ -68,7 +68,10 @@ export function Button({
   disabled?: boolean;
 }) {
   const variants: Record<string, React.CSSProperties> = {
-    volt: { background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 800 },
+    volt: {
+      background: 'var(--volt-grad)', color: 'var(--volt-ink)', fontWeight: 800,
+      boxShadow: 'var(--volt-glow)', letterSpacing: 0.1,
+    },
     ghost: { background: 'transparent', color: 'var(--text)', border: '1px solid var(--line)' },
     surface: { background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' },
     danger: { background: 'var(--fatigued)', color: '#fff', fontWeight: 700 },
@@ -85,7 +88,7 @@ export function Button({
         gap: 8,
         minHeight: 44,
         padding: '0 16px',
-        borderRadius: 12,
+        borderRadius: 'var(--r-md)',
         fontSize: 14,
         width: full ? '100%' : undefined,
         opacity: disabled ? 0.5 : 1,
@@ -525,8 +528,14 @@ export function Panel({
           display: 'flex',
           alignItems: 'center',
           gap: 10,
-          padding: 'calc(14px + env(safe-area-inset-top, 0px)) 14px 10px',
-          borderBottom: '1px solid var(--line)',
+          padding: 'calc(14px + env(safe-area-inset-top, 0px)) 14px 12px',
+          borderBottom: '1px solid var(--line-2)',
+          background: 'var(--glass)',
+          backdropFilter: 'blur(18px) saturate(160%)',
+          WebkitBackdropFilter: 'blur(18px) saturate(160%)',
+          position: 'sticky',
+          top: 0,
+          zIndex: 2,
         }}
       >
         {!isTab && (
@@ -556,7 +565,7 @@ export function Panel({
 export function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '18px 2px 8px' }}>
-      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+      <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--text-mute)', textTransform: 'uppercase', letterSpacing: 1.1 }}>
         {children}
       </span>
       {action}

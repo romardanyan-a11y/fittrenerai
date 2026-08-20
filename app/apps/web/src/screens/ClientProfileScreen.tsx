@@ -13,6 +13,8 @@ import { useBuilder } from '../store/builder.js';
 import { fmtRecoveryEta, fmtDateShort } from '../lib/dates.js';
 import { TrendChart } from '../components/TrendChart.js';
 import { Header } from '../components/Header.js';
+import { Icon, type IconName } from '../components/Icon.js';
+import { haptics } from '../platform/telegram.js';
 import { Card, Button, Pill, Segmented, SectionTitle } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
@@ -212,14 +214,14 @@ export function ClientProfileScreen() {
 
         {/* quick actions */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginTop: 12 }}>
-          <QuickAction icon="📅" label="Программа" onClick={() => show('program', { clientId: id })} />
-          <QuickAction icon="📝" label="Заметки" onClick={() => show('notes', { clientId: id })} />
-          <QuickAction icon="📸" label="Фото" onClick={() => show('photos', { clientId: id })} />
-          <QuickAction icon="📈" label="Прогресс" onClick={() => show('progress', { clientId: id })} />
-          <QuickAction icon="📏" label="Замеры" onClick={() => show('measure', { clientId: id })} />
-          <QuickAction icon="🍎" label="Питание" onClick={() => show('nutrition', { clientId: id })} />
-          <QuickAction icon="📄" label="Отчёт" onClick={() => show('progressReport', { clientId: id })} />
-          <QuickAction icon="🏗" label="Своя" onClick={() => { useBuilder.getState().start({ clientId: id }); show('builder'); }} />
+          <QuickAction icon="calendar" label="Программа" onClick={() => show('program', { clientId: id })} />
+          <QuickAction icon="note" label="Заметки" onClick={() => show('notes', { clientId: id })} />
+          <QuickAction icon="camera" label="Фото" onClick={() => show('photos', { clientId: id })} />
+          <QuickAction icon="chart" label="Прогресс" onClick={() => show('progress', { clientId: id })} />
+          <QuickAction icon="ruler" label="Замеры" onClick={() => show('measure', { clientId: id })} />
+          <QuickAction icon="apple" label="Питание" onClick={() => show('nutrition', { clientId: id })} />
+          <QuickAction icon="doc" label="Отчёт" onClick={() => show('progressReport', { clientId: id })} />
+          <QuickAction icon="blocks" label="Своя" onClick={() => { useBuilder.getState().start({ clientId: id }); show('builder'); }} />
         </div>
 
         {/* recent workouts */}
@@ -368,24 +370,36 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
   );
 }
 
-function QuickAction({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+function QuickAction({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
   return (
     <button
-      onClick={onClick}
+      onClick={() => { haptics.selection(); onClick(); }}
       style={{
         flex: 1,
-        padding: '12px 6px',
-        borderRadius: 13,
+        padding: '13px 6px 11px',
+        borderRadius: 'var(--r-md)',
         background: 'var(--surface)',
-        border: '1px solid var(--line)',
+        border: '1px solid var(--line-2)',
+        boxShadow: 'var(--card-shadow)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 4,
+        gap: 7,
+        transition: 'transform .1s ease',
       }}
+      onPointerDown={(e) => (e.currentTarget.style.transform = 'scale(0.96)')}
+      onPointerUp={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+      onPointerLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
     >
-      <span style={{ fontSize: 20 }}>{icon}</span>
-      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>{label}</span>
+      <span
+        style={{
+          width: 34, height: 34, borderRadius: 11, display: 'grid', placeItems: 'center',
+          background: 'var(--surface-2)', color: 'var(--volt)',
+        }}
+      >
+        <Icon name={icon} size={18} />
+      </span>
+      <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-dim)' }}>{label}</span>
     </button>
   );
 }

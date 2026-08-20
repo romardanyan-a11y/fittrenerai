@@ -1,49 +1,81 @@
-/* Design tokens — exact hex from README §Design Tokens. Dark is default. */
+/* Design tokens. Тёмная тема — основная (в ней приложение живёт в Telegram). */
 
 :root,
 :root[data-theme='dark'] {
-  --bg: #0c0d10;
-  --surface: #15171d;
-  --surface-2: #1b1e26;
-  --raised: #23262f;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-2: rgba(255, 255, 255, 0.05);
-  --text: #f3f5f8;
-  --text-dim: #aab0bd;
-  --text-mute: #6d7382;
-  --volt: #c8f135;
-  --volt-ink: #11140a;
-  --volt-soft: rgba(200, 241, 53, 0.14);
-  --ready: #39e08a;
-  --partial: #ffc24b;
-  --fatigued: #ff5e54;
-  --idle: #414754;
-  --shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
-  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.03);
+  /* Поверхности: холодный сине-серый ряд вместо нейтрально-серого — так карточки
+     читаются слоями даже без границ, как в Hevy/Whoop. */
+  --bg: #0a0b0f;
+  --bg-elev: #0f1116;
+  --surface: #14161d;
+  --surface-2: #1a1d26;
+  --raised: #21252f;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.04);
+  /* тонкий световой кант сверху карточки — даёт объём без тяжёлых теней */
+  --edge: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 
-  /* fonts */
+  --text: #f4f6f9;
+  --text-dim: #a8aebc;
+  --text-mute: #6b7180;
+
+  --volt: #ccff33;
+  --volt-2: #a3e635;
+  --volt-ink: #10140a;
+  --volt-soft: rgba(204, 255, 51, 0.13);
+  --volt-glow: 0 6px 22px rgba(204, 255, 51, 0.22);
+  --volt-grad: linear-gradient(135deg, #d9ff5c 0%, #a3e635 100%);
+
+  --ready: #34d98b;
+  --partial: #ffc24b;
+  --fatigued: #ff5f57;
+  --idle: #3a4050;
+
+  --shadow: 0 20px 48px rgba(0, 0, 0, 0.6);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), var(--edge);
+  --card-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.45), var(--edge);
+
+  /* стекло для липких панелей — фон просвечивает и размывается */
+  --glass: rgba(10, 11, 15, 0.72);
+
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 24px;
+
   --font-display: 'Unbounded', system-ui, sans-serif;
   --font-ui: 'Manrope', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 :root[data-theme='light'] {
-  --bg: #ece9e1;
+  --bg: #f2f1ec;
+  --bg-elev: #f7f6f2;
   --surface: #ffffff;
-  --surface-2: #f6f4ee;
+  --surface-2: #f4f3ee;
   --raised: #ffffff;
-  --line: rgba(15, 18, 26, 0.1);
-  --line-2: rgba(15, 18, 26, 0.06);
-  --text: #15181f;
-  --text-dim: #535a68;
-  --text-mute: #8c92a0;
-  --volt: #bbe40f;
-  --volt-ink: #15180a;
-  --volt-soft: rgba(150, 200, 0, 0.16);
-  --ready: #16b866;
-  --partial: #e08a00;
-  --fatigued: #e23b32;
-  --idle: #e1ddd2;
-  --shadow: 0 16px 40px rgba(40, 40, 70, 0.16);
-  --card-shadow: 0 1px 2px rgba(20, 24, 40, 0.05);
+  --line: rgba(15, 18, 26, 0.09);
+  --line-2: rgba(15, 18, 26, 0.05);
+  --edge: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+
+  --text: #12151c;
+  --text-dim: #4e5563;
+  --text-mute: #878d9b;
+
+  --volt: #a8d20a;
+  --volt-2: #8fbb06;
+  --volt-ink: #12160a;
+  --volt-soft: rgba(150, 200, 0, 0.15);
+  --volt-glow: 0 6px 20px rgba(150, 200, 0, 0.25);
+  --volt-grad: linear-gradient(135deg, #b6e015 0%, #8fbb06 100%);
+
+  --ready: #12a75c;
+  --partial: #d98200;
+  --fatigued: #d93a30;
+  --idle: #ddd9cf;
+
+  --shadow: 0 18px 44px rgba(40, 40, 70, 0.18);
+  --card-shadow: 0 1px 2px rgba(20, 24, 40, 0.06), var(--edge);
+  --card-shadow-hover: 0 10px 26px rgba(20, 24, 40, 0.1), var(--edge);
+
+  --glass: rgba(242, 241, 236, 0.78);
 }

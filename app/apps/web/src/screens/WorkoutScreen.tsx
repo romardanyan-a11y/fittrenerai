@@ -11,7 +11,8 @@ import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
 import { setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
 import { Header } from '../components/Header.js';
-import { Card, Button, Pill, Stepper, Ring, SectionTitle, Skeleton, EmptyState } from '../components/ui.js';
+import { Icon, type IconName } from '../components/Icon.js';
+import { Card, Button, Pill, Stepper, Ring, SectionTitle, Skeleton, EmptyState, ProgressBar } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwipeToDelete } from '../components/SwipeToDelete.js';
 
@@ -170,12 +171,19 @@ export function WorkoutScreen() {
       <Header back />
       <div className="screen" style={{ paddingBottom: rest.active ? 140 : 96 }}>
         {/* Session bar */}
-        <Card style={{ display: 'flex', padding: 12, marginBottom: 12 }}>
-          <Stat icon="⏱" label="время" value={formatClock(elapsedSec)} mono />
-          <Divider />
-          <Stat icon="✅" label="подходы" value={`${doneSets}/${totalSets}`} mono />
-          <Divider />
-          <Stat icon="🔥" label="ккал" value={String(kcal)} mono />
+        <Card style={{ padding: '14px 14px 12px', marginBottom: 14 }}>
+          <div style={{ display: 'flex' }}>
+            <Stat icon="timer" label="время" value={formatClock(elapsedSec)} />
+            <Divider />
+            <Stat icon="check" label="подходы" value={`${doneSets}/${totalSets}`} />
+            <Divider />
+            <Stat icon="flame" label="ккал" value={String(kcal)} />
+          </div>
+          {totalSets > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <ProgressBar value={doneSets} max={totalSets} />
+            </div>
+          )}
         </Card>
 
         {/* Exercise cards */}
@@ -241,7 +249,7 @@ export function WorkoutScreen() {
         </Button>
 
         {/* Text parser */}
-        <SectionTitle>✨ Разложить текстом</SectionTitle>
+        <SectionTitle>Разложить текстом</SectionTitle>
         <TextParser clientId={id} onApply={applyParsed} />
       </div>
 
@@ -321,8 +329,11 @@ export function WorkoutScreen() {
           maxWidth: 420,
           display: 'flex',
           gap: 8,
-          padding: 14,
-          background: 'linear-gradient(to top, var(--bg) 70%, transparent)',
+          padding: '12px 14px calc(12px + env(safe-area-inset-bottom, 0px))',
+          background: 'var(--glass)',
+          backdropFilter: 'blur(18px) saturate(160%)',
+          WebkitBackdropFilter: 'blur(18px) saturate(160%)',
+          borderTop: '1px solid var(--line-2)',
           zIndex: 45,
         }}
       >
@@ -331,14 +342,16 @@ export function WorkoutScreen() {
           style={{
             width: 52,
             minHeight: 52,
-            borderRadius: 12,
+            borderRadius: 'var(--r-md)',
             border: '1px solid var(--line)',
             background: 'var(--surface)',
-            fontSize: 20,
+            color: 'var(--text-dim)',
+            display: 'grid',
+            placeItems: 'center',
             flexShrink: 0,
           }}
         >
-          💬
+          <Icon name="note" size={20} />
         </button>
         <button
           title="Сохранить как шаблон"
@@ -363,14 +376,16 @@ export function WorkoutScreen() {
           style={{
             width: 52,
             minHeight: 52,
-            borderRadius: 12,
+            borderRadius: 'var(--r-md)',
             border: '1px solid var(--line)',
             background: 'var(--surface)',
-            fontSize: 20,
+            color: 'var(--text-dim)',
+            display: 'grid',
+            placeItems: 'center',
             flexShrink: 0,
           }}
         >
-          📋
+          <Icon name="doc" size={20} />
         </button>
         <Button
           full
@@ -414,20 +429,24 @@ export function WorkoutScreen() {
 }
 
 /* ------------------------------- Session-bar stat ------------------------------- */
-function Stat({ icon, label, value, mono }: { icon: string; label: string; value: string; mono?: boolean }) {
+function Stat({ icon, label, value }: { icon: IconName; label: string; value: string }) {
   return (
     <div style={{ flex: 1, textAlign: 'center' }}>
-      <div className={mono ? 'mono' : 'display'} style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.1 }}>
-        {value}
-      </div>
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 3 }}>
-        {icon} {label}
+      <div className="num" style={{ fontSize: 24, fontWeight: 800 }}>{value}</div>
+      <div
+        style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
+          fontSize: 11, color: 'var(--text-mute)', marginTop: 6,
+        }}
+      >
+        <Icon name={icon} size={13} />
+        {label}
       </div>
     </div>
   );
 }
 function Divider() {
-  return <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--line)', margin: '2px 0' }} />;
+  return <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--line-2)', margin: '4px 0' }} />;
 }
 
 /* ------------------------------- Exercise card ------------------------------- */
@@ -530,9 +549,10 @@ function ExerciseCard({
                   alignItems: 'center',
                   gap: 6,
                   padding: '6px 8px',
-                  borderRadius: 10,
-                  background: 'var(--surface-2)',
-                  border: '1px solid var(--line)',
+                  borderRadius: 'var(--r-sm)',
+                  background: s.done ? 'var(--volt-soft)' : 'var(--surface-2)',
+                  border: `1px solid ${s.done ? 'rgba(204,255,51,.28)' : 'var(--line-2)'}`,
+                  transition: 'background .2s ease, border-color .2s ease',
                   overflowX: 'auto', // safety net на очень узких экранах — ничего не обрезается
                 }}
               >
@@ -573,20 +593,22 @@ function ExerciseCard({
                 </button>
                 <button
                   onClick={() => onToggleDone(setId)}
+                  aria-label={s.done ? 'Отменить подход' : 'Отметить подход'}
                   style={{
                     width: 44,
                     height: 44,
-                    borderRadius: 10,
-                    border: s.done ? 'none' : '1px solid var(--line)',
-                    background: s.done ? 'var(--volt)' : 'var(--surface)',
+                    borderRadius: 999,
+                    display: 'grid',
+                    placeItems: 'center',
+                    border: s.done ? 'none' : '1.5px solid var(--line)',
+                    background: s.done ? 'var(--volt-grad)' : 'transparent',
                     color: s.done ? 'var(--volt-ink)' : 'var(--text-mute)',
-                    fontSize: 18,
-                    fontWeight: 800,
+                    boxShadow: s.done ? 'var(--volt-glow)' : 'none',
                     flexShrink: 0,
                     animation: s.done ? 'check-pop .25s ease' : undefined,
                   }}
                 >
-                  ✓
+                  <Icon name="check" size={19} strokeWidth={2.6} />
                 </button>
               </div>
             </SwipeToDelete>
@@ -597,13 +619,13 @@ function ExerciseCard({
       {/* footer */}
       <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
         <Button variant="ghost" onClick={onAddSet} style={{ flex: 1, minHeight: 38, fontSize: 13 }}>
-          ＋ Подход
+          <Icon name="plus" size={15} /> Подход
         </Button>
         <Button variant="ghost" onClick={onAttach} style={{ flex: 1, minHeight: 38, fontSize: 13 }}>
-          ⏺ Видео
+          <Icon name="video" size={15} /> Видео
         </Button>
         <Button variant="ghost" onClick={onTech} style={{ flex: 1, minHeight: 38, fontSize: 13 }}>
-          ▶ Техника
+          <Icon name="play" size={14} /> Техника
         </Button>
       </div>
       {canLinkPrev && (
