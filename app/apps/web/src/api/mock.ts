@@ -17,6 +17,9 @@ import { PROGRAM_TEMPLATES } from '@fit/shared/data';
 import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES } from '@fit/shared';
 
+/** Назначенные клиенту тренировки в мок-режиме (в памяти). */
+const assigned: Record<string, import('@fit/shared').AssignedWorkout[]> = {};
+
 /** Зоны замеров, настроенные тренером в мок-режиме (в памяти). */
 const measurementZones: Record<string, MeasurementZone[]> = {};
 
@@ -519,6 +522,36 @@ export const mockApi: Api = {
     workoutStartedAt[w.id] = Date.now();
     return w;
   },
+  /* ---- дистанционные тренировки (мок: в памяти) ---- */
+  async getAssignedWorkouts(clientId) {
+    await delay(80);
+    return (assigned[clientId] ?? []).map((a) => ({ ...a }));
+  },
+  async assignWorkout(clientId, opts) {
+    await delay(150);
+    const tpl = opts.templateId ? templates.find((t) => t.id === opts.templateId) : undefined;
+    const item = {
+      id: uid('aw'),
+      title: tpl?.title ?? 'Тренировка от тренера',
+      mode: 'online' as const,
+      scheduledAt: opts.scheduledAt ?? null,
+      exercisesCount: tpl?.exercises.length ?? 0,
+      setsCount: tpl?.exercises.reduce((n, e) => n + e.sets, 0) ?? 0,
+    };
+    assigned[clientId] = [...(assigned[clientId] ?? []), item];
+    return { id: item.id };
+  },
+  async startAssignedWorkout(workoutId) {
+    await delay(150);
+    for (const cid of Object.keys(assigned)) {
+      const item = (assigned[cid] ?? []).find((a) => a.id === workoutId);
+      if (!item) continue;
+      assigned[cid] = (assigned[cid] ?? []).filter((a) => a.id !== workoutId);
+      return this.startWorkout(cid, {});
+    }
+    throw new Error('WORKOUT_NOT_FOUND');
+  },
+
   async getWorkout(id) {
     await delay(80);
     const w = workouts[id];

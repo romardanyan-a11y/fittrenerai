@@ -249,6 +249,39 @@ async function clientTelegramId(clientId: string, tenantId: string): Promise<str
 /* ================================== routes ================================== */
 export function registerFeatures(app: FastifyInstance) {
   /* ------------------------------ workouts (live contract) ------------------------------ */
+  /** Назначенные, но не начатые тренировки клиента — «дистанционка» от тренера. */
+  app.get('/clients/:id/assigned', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const list = await prisma.workout.findMany({
+      where: { tenantId: c.tenantId, clientId: id, status: 'planned' },
+      orderBy: [{ scheduledAt: 'asc' }, { createdAt: 'asc' }],
+      take: 10,
+      include: { exercises: { include: { sets: true } } },
+    });
+    return ok(list.map((w) => ({
+      id: w.id,
+      title: w.title ?? 'Тренировка',
+      mode: w.mode,
+      scheduledAt: w.scheduledAt?.toISOString() ?? null,
+      exercisesCount: w.exercises.length,
+      setsCount: w.exercises.reduce((n, e) => n + e.sets.length, 0),
+    })));
+  });
+
+  /** Клиент начинает назначенную тренировку: planned → in_progress, время пошло у него. */
+  app.post('/workouts/:id/start', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const w = await prisma.workout.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    if (w.status === 'planned') {
+      await prisma.workout.update({ where: { id }, data: { status: 'in_progress', startedAt: new Date() } });
+    }
+    const full = await loadWorkout(id, c.tenantId);
+    return ok(workoutDto(full!));
+  });
+
   app.get('/workouts/:id', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };

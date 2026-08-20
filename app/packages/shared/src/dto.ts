@@ -426,3 +426,15 @@ export const GamificationSchema = z.object({
   myPlace: z.number().nullable(),
 });
 export type Gamification = z.infer<typeof GamificationSchema>;
+
+/* --------------------------- Назначенная тренировка -------------------------- */
+/** Тренировка, назначенная тренером клиенту: клиент ведёт её сам («дистанционка»). */
+export const AssignedWorkoutSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  mode: z.enum(['inperson', 'online']),
+  scheduledAt: z.string().nullable(),
+  exercisesCount: z.number(),
+  setsCount: z.number(),
+});
+export type AssignedWorkout = z.infer<typeof AssignedWorkoutSchema>;

@@ -136,7 +136,7 @@ export function WorkoutBuilderPanel() {
 
       <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
         <Button variant="surface" full disabled={saving} onClick={() => void save()}>
-          {saving ? 'Сохраняю…' : '💾 Сохранить'}
+          {saving ? 'Сохраняю…' : 'Сохранить'}
         </Button>
         <Button
           full
@@ -148,9 +148,32 @@ export function WorkoutBuilderPanel() {
             else toast('Шаблон сохранён — запустите его из карточки клиента');
           }}
         >
-          ▶ Начать
+          Начать
         </Button>
       </div>
+
+      {/* дистанционная тренировка: клиент выполнит сам, со своим таймером */}
+      {clientId && (
+        <Button
+          variant="surface"
+          full
+          style={{ marginTop: 8 }}
+          disabled={saving || exercises.length === 0}
+          onClick={async () => {
+            const id = await save();
+            if (!id) return;
+            try {
+              await api.assignWorkout(clientId, { templateId: id });
+              toast('Отправлено клиенту — он выполнит сам');
+              close();
+            } catch (err) {
+              toast(errorText(err, 'Не удалось отправить'));
+            }
+          }}
+        >
+          Отправить клиенту (онлайн)
+        </Button>
+      )}
     </Panel>
   );
 }

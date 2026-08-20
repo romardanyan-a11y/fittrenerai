@@ -32,6 +32,7 @@ export function ClientProfileScreen() {
   const { data: readinessHistory = [] } = useQuery({ queryKey: ['readiness-history', id], queryFn: () => api.getReadinessHistory(id) });
   const { data: constraints = [] } = useQuery({ queryKey: ['constraints', id], queryFn: () => api.getConstraints(id) });
   const { data: recent = [] } = useQuery({ queryKey: ['recent', id], queryFn: () => api.getRecentWorkouts(id) });
+  const { data: assigned = [] } = useQuery({ queryKey: ['assigned', id], queryFn: () => api.getAssignedWorkouts(id) });
   const { data: packages = [] } = useQuery({ queryKey: ['packages', id], queryFn: () => api.getPackages(id) });
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
   // тот же ключ, что и внутри CheckInStrip — react-query дедуплицирует запрос
@@ -223,6 +224,34 @@ export function ClientProfileScreen() {
           <QuickAction icon="doc" label="Отчёт" onClick={() => show('progressReport', { clientId: id })} />
           <QuickAction icon="blocks" label="Своя" onClick={() => { useBuilder.getState().start({ clientId: id }); show('builder'); }} />
         </div>
+
+        {/* назначено клиенту: он выполняет сам, тренеру таймер не нужен */}
+        {assigned.length > 0 && (
+          <>
+            <SectionTitle>Назначено клиенту</SectionTitle>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {assigned.map((a) => (
+                <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+                  <span
+                    style={{
+                      width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center',
+                      background: 'var(--volt-soft)', color: 'var(--volt)', flexShrink: 0,
+                    }}
+                  >
+                    <Icon name="play" size={16} />
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 14 }}>{a.title}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+                      {a.exercisesCount} упр. · {a.setsCount} подходов · ждёт клиента
+                    </div>
+                  </div>
+                  <Pill color="var(--volt)" bg="var(--volt-soft)">онлайн</Pill>
+                </Card>
+              ))}
+            </div>
+          </>
+        )}
 
         {/* recent workouts */}
         <SectionTitle>Последние тренировки</SectionTitle>

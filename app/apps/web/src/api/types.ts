@@ -1,6 +1,6 @@
 import type {
   Client, CreateClient, ClientConstraint, MuscleReadiness, WorkoutSummary, Workout,
-  BodyMeasurement, MeasurementZone, Gamification, NutritionDay, NutritionPlan, ProgressSeries, Plan, Subscription, Exercise, Session,
+  BodyMeasurement, MeasurementZone, Gamification, AssignedWorkout, NutritionDay, NutritionPlan, ProgressSeries, Plan, Subscription, Exercise, Session,
   ParsedWorkout, GeneratedWorkout, GeneratedPlan, GenerateWorkoutRequest,
   TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
   ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
@@ -82,6 +82,9 @@ export interface Api {
 
   /* workouts */
   startWorkout(clientId: string, opts?: StartWorkoutOpts): Promise<Workout>;
+  getAssignedWorkouts(clientId: string): Promise<AssignedWorkout[]>;
+  assignWorkout(clientId: string, opts: { templateId?: string; scheduledAt?: string }): Promise<{ id: string }>;
+  startAssignedWorkout(workoutId: string): Promise<Workout>;
   getWorkout(id: string): Promise<Workout>;
   addExerciseToWorkout(workoutId: string, exerciseId: string): Promise<Workout>;
   saveWorkout(workout: Workout): Promise<Workout>;

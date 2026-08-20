@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
+import { useWorkout } from '../store/workout.js';
+import { ARTICLES } from '@fit/shared/data';
 import { averageReadiness, readinessColor, daysUntilReadiness } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { Exercise, MuscleReadiness } from '@fit/shared';
@@ -11,7 +13,7 @@ import { useOverlay } from '../store/ui.js';
 import { fmtRelativeDay, fmtRecoveryEta } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
-import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState } from '../components/ui.js';
+import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ClientOnboardingScreen } from './ClientOnboardingScreen.js';
 
@@ -65,6 +67,7 @@ function ClientHomeInner() {
   const theme = useApp((s) => s.theme);
   const show = useOverlay((s) => s.show);
   const nav = useNavigate();
+  const toast = useApp((st) => st.toast);
 
   // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
@@ -80,6 +83,10 @@ function ClientHomeInner() {
   const { data: nutrition } = useQuery({
     queryKey: ['nutrition', clientId],
     queryFn: () => api.getNutrition(clientId),
+  });
+  const { data: assigned = [] } = useQuery({
+    queryKey: ['assigned', clientId],
+    queryFn: () => api.getAssignedWorkouts(clientId),
   });
   const { data: game } = useQuery({
     queryKey: ['gamification', clientId],
@@ -161,6 +168,43 @@ function ClientHomeInner() {
           <MuscleColumn title="Готовы" emoji="✅" rows={ready} empty="Пока никто не готов" theme={theme} />
           <MuscleColumn title="Ещё устали" emoji="😴" rows={tired} empty="Все отдохнули 🎉" theme={theme} showEta />
         </div>
+
+        {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
+        {assigned.length > 0 && (
+          <>
+            <SectionTitle>Тренировка от тренера</SectionTitle>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {assigned.map((a) => (
+                <Card key={a.id} accent="var(--volt)">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>{a.title}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+                        {a.exercisesCount} упр. · {a.setsCount} подходов
+                        {a.scheduledAt ? ` · на ${a.scheduledAt.slice(8, 10)}.${a.scheduledAt.slice(5, 7)}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    full
+                    style={{ marginTop: 12 }}
+                    onClick={async () => {
+                      try {
+                        const w = await api.startAssignedWorkout(a.id);
+                        useWorkout.getState().setWorkout(w);
+                        nav(`/clients/${clientId}/workout`);
+                      } catch {
+                        toast('Не удалось начать тренировку');
+                      }
+                    }}
+                  >
+                    Начать тренировку
+                  </Button>
+                </Card>
+              ))}
+            </div>
+          </>
+        )}
 
         {/* уровень, серия недель и мини-лига — ради возвращаемости, а не ради цифр */}
         {game && (
@@ -268,6 +312,30 @@ function ClientHomeInner() {
             </div>
           </>
         )}
+
+        {/* полезные материалы — короткие статьи вместо голосовых объяснений на бегу */}
+        <SectionTitle
+          action={
+            <button onClick={() => show('articles')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt)', background: 'none' }}>
+              Все
+            </button>
+          }
+        >
+          Полезное
+        </SectionTitle>
+        <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
+          {ARTICLES.slice(0, 4).map((a) => (
+            <Card
+              key={a.id}
+              onClick={() => show('articles', { articleId: a.id })}
+              style={{ width: 210, flexShrink: 0, padding: 13 }}
+            >
+              <Pill color="var(--volt)" bg="var(--volt-soft)">{a.category}</Pill>
+              <div style={{ fontWeight: 700, fontSize: 13.5, lineHeight: 1.32, marginTop: 8 }}>{a.title}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{a.minutes} мин чтения</div>
+            </Card>
+          ))}
+        </div>
 
         {/* coach message */}
         <SectionTitle>Заметки тренера</SectionTitle>

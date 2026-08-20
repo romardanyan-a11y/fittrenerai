@@ -316,6 +316,8 @@ model Workout {
   coachId     String
   title       String?
   status      String    @default("draft") // draft|planned|in_progress|completed|cancelled|skipped
+  /// inperson — тренер ведёт очно; online — назначена клиенту, он ведёт сам
+  mode        String    @default("inperson")
   scheduledAt DateTime?
   startedAt   DateTime?
   completedAt DateTime?
@@ -331,6 +333,7 @@ model Workout {
   exercises WorkoutExercise[]
 
   @@index([tenantId, clientId, completedAt])
+  @@index([tenantId, clientId, status])
 }
 
 model WorkoutExercise {

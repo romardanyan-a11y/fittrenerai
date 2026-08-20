@@ -597,6 +597,11 @@ app.post('/clients/:id/workouts', async (req) => {
     programWeek: z.number().int().min(1).max(8).optional(),
     programDay: z.number().int().min(1).max(7).optional(),
     repeatWorkoutId: z.string().max(64).optional(),
+    /** online — тренировка назначается клиенту, он ведёт её сам со своим таймером */
+    mode: z.enum(['inperson', 'online']).optional(),
+    /** true — только назначить (status=planned), не начинать сейчас */
+    assign: z.boolean().optional(),
+    scheduledAt: z.string().datetime().optional(),
   }).passthrough(), req.body);
   const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
   if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
@@ -638,10 +643,16 @@ app.post('/clients/:id/workouts', async (req) => {
     };
   }
 
+  // назначенная тренировка ждёт клиента: без startedAt, статус planned
+  const assign = body?.assign === true;
   const w = await prisma.workout.create({
     data: {
       tenantId: c.tenantId, clientId: id, coachId: coach.id,
-      title: prefill?.title ?? 'Новая тренировка', status: 'in_progress', startedAt: new Date(),
+      title: prefill?.title ?? 'Новая тренировка',
+      status: assign ? 'planned' : 'in_progress',
+      startedAt: assign ? null : new Date(),
+      scheduledAt: body?.scheduledAt ? new Date(body.scheduledAt) : null,
+      mode: body?.mode ?? (assign ? 'online' : 'inperson'),
       source: prefill?.source ?? 'manual',
     },
   });
@@ -666,7 +677,7 @@ app.post('/clients/:id/workouts', async (req) => {
     include: { exercises: { orderBy: { orderIndex: 'asc' }, include: { exercise: { include: { muscles: { include: { muscleGroup: true } }, media: true } }, sets: { orderBy: { setIndex: 'asc' } } } } },
   });
   return ok({
-    id: w.id, clientId: id, title: w.title, status: w.status,
+    id: w.id, clientId: id, title: w.title, status: w.status, mode: w.mode,
     startedAt: w.startedAt?.toISOString() ?? null, completedAt: null,
     exercises: (full?.exercises ?? []).map((we) => ({
       id: we.id, exerciseId: we.exerciseId, name: we.exercise.nameRu,
