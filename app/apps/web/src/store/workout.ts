@@ -54,6 +54,25 @@ function mapSet(ex: WorkoutExercise, setId: string, fn: (s: WorkoutSet) => Worko
   return { ...ex, sets: ex.sets.map((s) => (s.id === setId ? fn(s) : s)) };
 }
 
+/**
+ * Поставить значение подходу и протянуть его на следующие ещё не сделанные подходы,
+ * у которых было такое же значение. Так рабочий вес задаётся один раз, а вручную
+ * настроенные подходы (разминка, дроп-сет) не затираются.
+ */
+function spreadFrom(ex: WorkoutExercise, setId: string, field: 'weight' | 'reps', to: number): WorkoutExercise {
+  const i = ex.sets.findIndex((s) => s.id === setId);
+  if (i < 0) return ex;
+  const from = ex.sets[i]![field];
+  return {
+    ...ex,
+    sets: ex.sets.map((s, si) => {
+      if (si === i) return { ...s, [field]: to };
+      if (si > i && !s.done && s[field] === from) return { ...s, [field]: to };
+      return s;
+    }),
+  };
+}
+
 export const useWorkout = create<WorkoutState>((set, get) => ({
   workout: null,
   elapsedSec: 0,
@@ -63,27 +82,46 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
   setWorkout: (w) => set({ workout: w, elapsedSec: 0, rest: { active: false, left: 0, total: REST_DEFAULT } }),
   clear: () => set({ workout: null, elapsedSec: 0, rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {} }),
 
+  /**
+   * Вес подхода тянет за собой следующие: тренер выставляет рабочий вес один раз,
+   * а не крутит степпер заново на каждом подходе. Меняются только ещё не сделанные
+   * подходы, у которых вес такой же, как был у правленого — то есть индивидуально
+   * настроенные подходы (дроп-сеты, разминка) остаются как есть.
+   */
   stepSetWeight: (exId, setId, dir) => {
     const w = get().workout;
     if (!w) return;
-    set({ workout: mapExercise(w, exId, (ex) => mapSet(ex, setId, (s) => ({ ...s, weight: stepWeight(s.weight, dir) }))) });
+    set({
+      workout: mapExercise(w, exId, (ex) => {
+        const cur = ex.sets.find((s) => s.id === setId);
+        return cur ? spreadFrom(ex, setId, 'weight', stepWeight(cur.weight, dir)) : ex;
+      }),
+    });
   },
   stepSetReps: (exId, setId, dir) => {
     const w = get().workout;
     if (!w) return;
-    set({ workout: mapExercise(w, exId, (ex) => mapSet(ex, setId, (s) => ({ ...s, reps: stepReps(s.reps, dir) }))) });
+    set({
+      workout: mapExercise(w, exId, (ex) => {
+        const cur = ex.sets.find((s) => s.id === setId);
+        return cur ? spreadFrom(ex, setId, 'reps', stepReps(cur.reps, dir)) : ex;
+      }),
+    });
   },
+  // прямой ввод числа ведёт себя как степпер: значение тянется на следующие
+  // несделанные подходы с прежним весом/повторами (см. stepSetWeight)
   setSetWeight: (exId, setId, value) => {
     const w = get().workout;
     if (!w || !Number.isFinite(value) || value < 0) return;
     haptics.selection();
-    set({ workout: mapExercise(w, exId, (ex) => mapSet(ex, setId, (s) => ({ ...s, weight: Math.round(value * 10) / 10 }))) });
+    const to = Math.round(value * 10) / 10;
+    set({ workout: mapExercise(w, exId, (ex) => spreadFrom(ex, setId, 'weight', to)) });
   },
   setSetReps: (exId, setId, value) => {
     const w = get().workout;
     if (!w || !Number.isFinite(value) || value < 0) return;
     haptics.selection();
-    set({ workout: mapExercise(w, exId, (ex) => mapSet(ex, setId, (s) => ({ ...s, reps: Math.round(value) }))) });
+    set({ workout: mapExercise(w, exId, (ex) => spreadFrom(ex, setId, 'reps', Math.round(value))) });
   },
   cycleSetRpe: (exId, setId) => {
     const w = get().workout;

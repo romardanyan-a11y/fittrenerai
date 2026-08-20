@@ -101,19 +101,23 @@ select:focus-visible {
     transform: translateY(0);
   }
 }
+/* ВАЖНО: анимации появления НЕ управляют видимостью.
+   Если браузер подмораживает анимацию (свёрнутый webview, экономия батареи,
+   фоновая вкладка), элемент застывает на кадре 0% — панель с opacity: 0
+   остаётся невидимой, но продолжает ловить нажатия: экран под ней «не
+   реагирует на кнопки», а полупрозрачные слои выглядят как наслоения.
+   Поэтому двигаем только transform, а прозрачность не трогаем. */
 @keyframes panel-in {
   from {
     transform: translateY(16px);
-    opacity: 0;
   }
   to {
     transform: translateY(0);
-    opacity: 1;
   }
 }
 @keyframes fade-in {
   from {
-    opacity: 0;
+    opacity: 0.5;
   }
   to {
     opacity: 1;
@@ -131,7 +135,7 @@ select:focus-visible {
 }
 @keyframes pop-in {
   from {
-    opacity: 0;
+    opacity: 0.5;
     transform: scale(0.96);
   }
   to {
@@ -186,11 +190,9 @@ select:focus-visible {
 /* Появление экрана при переходе между роутами. */
 @keyframes screen-in {
   from {
-    opacity: 0;
     transform: translateY(6px);
   }
   to {
-    opacity: 1;
     transform: translateY(0);
   }
 }

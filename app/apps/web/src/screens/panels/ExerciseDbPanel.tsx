@@ -74,7 +74,15 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
   const [q, setQ] = useState('');
   const debouncedQ = useDebounced(q, 300);
   const [category, setCategory] = useState('');
-  const [added, setAdded] = useState<Record<string, boolean>>({});
+  const builderExercises = useBuilder((s) => s.exercises);
+  const groupExercises = useGroup((s) => s.exercises);
+  const workoutExercises = useWorkout((s) => s.workout?.exercises);
+  const addedIds = new Set<string>(
+    mode === 'pick' ? builderExercises.map((e) => e.exerciseId)
+    : mode === 'group' ? groupExercises.map((e) => e.exerciseId)
+    : mode === 'add' ? (workoutExercises ?? []).map((e) => e.exerciseId)
+    : [],
+  );
   // Показываем порциями: 200 карточек с анимированными гифками разом вешают webview
   // (и на телефоне съедают трафик) — остальное подгружаем по кнопке.
   const PAGE = 30;
@@ -107,13 +115,26 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
     : mode === 'group' ? 'тап — добавить всем участникам' : 'тап — добавить в тренировку';
 
   function onTap(ex: Exercise) {
+    // повторный тап по уже добавленному — убрать (промахнулся, передумал)
+    if (addedIds.has(ex.id)) {
+      if (mode === 'group') {
+        const g = useGroup.getState().exercises.find((e) => e.exerciseId === ex.id);
+        if (g) useGroup.getState().removeExercise(g.id);
+      } else if (mode === 'pick') {
+        const idx = useBuilder.getState().exercises.findIndex((e) => e.exerciseId === ex.id);
+        if (idx >= 0) useBuilder.getState().removeExercise(idx);
+      } else if (mode === 'add') {
+        const we = useWorkout.getState().workout?.exercises.find((e) => e.exerciseId === ex.id);
+        if (we) useWorkout.getState().removeExercise(we.id);
+      }
+      if (mode !== 'view') { toast(`${ex.nameRu} убрано`); return; }
+    }
     if (mode === 'group') {
       const scheme = STYLE_SCHEME.hypertrophy;
       useGroup.getState().addExercise({
         exerciseId: ex.id, name: ex.nameRu, mediaId: ex.mediaId ?? null,
         sets: scheme.sets, reps: scheme.reps, weight: BASE_WEIGHTS[ex.id] ?? 0,
       });
-      setAdded((p) => ({ ...p, [ex.id]: true }));
       toast(`${ex.nameRu} добавлено ✓`);
       return;
     }
@@ -128,7 +149,6 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
         reps: scheme.reps,
         weightKg: BASE_WEIGHTS[ex.id] ?? null,
       });
-      setAdded((p) => ({ ...p, [ex.id]: true }));
       toast(`${ex.nameRu} добавлено ✓`);
       return;
     }
@@ -151,7 +171,6 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
         })),
       };
       useWorkout.getState().addExercise(we);
-      setAdded((p) => ({ ...p, [ex.id]: true }));
       toast(`${ex.nameRu} добавлено ✓`);
     } else {
       show('tech', { exercise: ex });
@@ -207,7 +226,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         {exercises.slice(0, limit).map((ex) => {
           const hasMedia = Boolean(ex.mediaId);
-          const isAdded = Boolean(added[ex.id]);
+          const isAdded = addedIds.has(ex.id);
           const isFav = favoriteSet.has(ex.id);
           return (
             <Card
@@ -266,7 +285,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
               <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 3 }}>
                 {ex.primaryMuscles.map(muscleRu).join(', ')} · {equipmentRu(ex.equipment)}
               </div>
-              {mode === 'add' && (
+              {mode !== 'view' && (
                 <div
                   style={{
                     marginTop: 6, textAlign: 'center', padding: '5px 0', borderRadius: 8, fontSize: 12, fontWeight: 800,
@@ -275,7 +294,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                     border: isAdded ? 'none' : '1px solid var(--line)',
                   }}
                 >
-                  {isAdded ? '✓ Добавлено' : '＋ Добавить'}
+                  {isAdded ? '✓ Добавлено · тап убирает' : '＋ Добавить'}
                 </div>
               )}
             </Card>
