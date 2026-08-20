@@ -296,7 +296,7 @@ export function ClientProfileScreen() {
         {templates.length > 0 && (
           // Нативный select не умеет держать SVG в свёрнутом виде, поэтому подпись
           // пустая, а иконка лежит сверху — список шаблонов при этом остаётся родным.
-          <div style={{ position: 'relative', width: 56, flexShrink: 0 }}>
+          <div style={{ position: 'relative', width: 50, flexShrink: 0 }}>
             <select
               aria-label="Начать из шаблона"
               defaultValue=""
@@ -320,13 +320,14 @@ export function ClientProfileScreen() {
         <Button
           variant="surface"
           onClick={() => show('schedule', { clientId: id })}
-          style={{ minHeight: 52, width: 56, padding: 0, flexShrink: 0 }}
+          style={{ minHeight: 52, width: 50, padding: 0, flexShrink: 0 }}
         >
           <Icon name="calendar" size={20} />
         </Button>
         <Button
           full
-          style={{ minHeight: 52, fontSize: 15, gap: 7, whiteSpace: 'nowrap' }}
+          className="cta-tight"
+          style={{ minHeight: 52, fontSize: 15, gap: 7, padding: '0 10px' }}
           onClick={() => nav(`/clients/${id}/workout`)}
         >
           <Icon name="play" size={15} strokeWidth={2.2} />

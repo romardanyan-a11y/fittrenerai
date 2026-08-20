@@ -296,6 +296,28 @@ h1.display,
   pointer-events: none;
 }
 
+/* Главная кнопка в нижней панели: держим в одну строку, но на очень узких
+   экранах разрешаем перенос — лучше две строки, чем текст за краем. */
+.cta-tight {
+  white-space: nowrap;
+}
+@media (max-width: 359px) {
+  .cta-tight {
+    white-space: normal;
+  }
+}
+
+/* Ряд подхода в тренировке: в одну строку начиная с 360px. Ниже — переносим,
+   а не прячем: спрятанная кнопка «отметить подход» хуже двух строк. */
+.set-row {
+  flex-wrap: nowrap;
+}
+@media (max-width: 359px) {
+  .set-row {
+    flex-wrap: wrap;
+  }
+}
+
 /* Мягкое свечение под акцентными карточками (тариф, уровень) */
 .glow-volt {
   position: relative;
@@ -303,7 +325,9 @@ h1.display,
 .glow-volt::after {
   content: '';
   position: absolute;
-  inset: -40% -10% auto -10%;
+  /* по горизонтали свечение держим внутри карточки: вылет на -10% давал 36px
+     горизонтального переполнения, которое спасал только overflow-x у страницы */
+  inset: -40% 0 auto 0;
   height: 120%;
   background: radial-gradient(60% 60% at 50% 0%, var(--volt-soft), transparent 70%);
   pointer-events: none;

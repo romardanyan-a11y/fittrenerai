@@ -91,7 +91,8 @@ export function TabBar() {
           else nav('/clients');
         }}
         style={{
-          width: 62,
+          // 62px не хватало подписи «Тренировка» — обрезало на 3px
+          width: 68,
           flexShrink: 0,
           display: 'flex',
           flexDirection: 'column',
@@ -119,7 +120,7 @@ export function TabBar() {
         </span>
         <span
           className={active ? 'num' : undefined}
-          style={{ fontSize: active ? 11 : 10, fontWeight: 800, color: active ? 'var(--volt)' : 'var(--text-mute)' }}
+          style={{ fontSize: active ? 11 : 10, fontWeight: 800, whiteSpace: 'nowrap', color: active ? 'var(--volt)' : 'var(--text-mute)' }}
         >
           {active ? clock(elapsed) : 'Тренировка'}
         </span>

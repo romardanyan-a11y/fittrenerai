@@ -254,7 +254,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                 </button>
                 <TechniqueThumb
                   mediaId={ex.mediaId ?? null}
-                  size={140}
+                  fluid
                   radius={12}
                   // Раньше на каждой карточке горел вольтовый бейдж «▶ ТЕХНИКА» — техника
                   // есть почти у всех, и сетка превращалась в рябь. Теперь отмечаем только

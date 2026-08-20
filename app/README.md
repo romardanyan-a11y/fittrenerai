@@ -68,7 +68,15 @@ pnpm --filter @fit/web build     # apps/web/dist
 pnpm test            # юнит-тесты доменных алгоритмов (vitest)
 pnpm typecheck       # tsc по всем пакетам
 pnpm --filter @fit/web build   # production-сборка SPA
+
+# вёрстка: обходит экраны в браузере и ищет то, что вылезло за края
+# (нужен playwright: pnpm add -D playwright; и запущенный pnpm dev:web)
+pnpm dev:web &        # в соседнем терминале, MOCK-режим
+pnpm check:layout     # 320 / 360 / 390 / 420 px
 ```
+`check:layout` появился после того, как на экране тренировки кнопка «отметить
+подход» уезжала за правый край: такие вещи плохо ловятся глазами, особенно на
+ширинах, которых нет под рукой.
 
 ## Переменные окружения (`.env.example`)
 - `DATABASE_URL` — Postgres.

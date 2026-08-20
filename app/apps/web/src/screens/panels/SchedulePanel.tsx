@@ -112,7 +112,9 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
           ))}
         </ScrollRow>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 10 }}>
+        {/* auto-fill вместо жёстких 4 колонок: на узких экранах ряд сам
+            перестраивается в 3 колонки, а не вылезает за карточку */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(68px, 1fr))', gap: 6, marginTop: 10 }}>
           {TIME_SLOTS.map((t) => (
             <button
               key={t}
@@ -133,8 +135,8 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
         <details style={{ marginTop: 10 }}>
           <summary style={{ fontSize: 12, color: 'var(--text-mute)', cursor: 'pointer' }}>Другое время или название</summary>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <input type="date" value={date} min={todayStr()} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, flex: 1 }} />
-            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ ...inputStyle, width: 110 }} />
+            <input type="date" value={date} min={todayStr()} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
+            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ ...inputStyle, width: 104, flexShrink: 0 }} />
           </div>
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название (необязательно)" style={{ ...inputStyle, marginTop: 8 }} />
         </details>
@@ -211,8 +213,8 @@ function SessionCard({
       <Card style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>Перенести · {session.clientName}</div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, flex: 1 }} />
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ ...inputStyle, width: 110 }} />
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ ...inputStyle, width: 104, flexShrink: 0 }} />
         </div>
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название" style={inputStyle} />
         <div style={{ display: 'flex', gap: 8 }}>

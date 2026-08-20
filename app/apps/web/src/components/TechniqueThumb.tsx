@@ -13,6 +13,7 @@ export function TechniqueThumb({
   icon = 'dumbbell',
   badge,
   animate = false,
+  fluid = false,
 }: {
   mediaId: string | null | undefined;
   size?: number;
@@ -20,6 +21,9 @@ export function TechniqueThumb({
   icon?: IconName;
   badge?: React.ReactNode;
   animate?: boolean;
+  /** тянуться по ширине контейнера (квадрат) вместо фиксированных size×size —
+   *  в сетке каталога фиксированные 140px не влезали в колонку на узких экранах */
+  fluid?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -38,8 +42,9 @@ export function TechniqueThumb({
     <div
       style={{
         position: 'relative',
-        width: size,
-        height: size,
+        width: fluid ? '100%' : size,
+        height: fluid ? 'auto' : size,
+        aspectRatio: fluid ? '1 / 1' : undefined,
         borderRadius: radius,
         overflow: 'hidden',
         // белый фон только под загруженным кадром: пока гифка едет, белый квадрат

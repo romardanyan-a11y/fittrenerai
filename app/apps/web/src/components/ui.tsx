@@ -57,6 +57,7 @@ export function Button({
   variant = 'volt',
   full,
   style,
+  className,
   type = 'button',
   disabled,
 }: {
@@ -65,6 +66,7 @@ export function Button({
   variant?: 'volt' | 'ghost' | 'surface' | 'danger';
   full?: boolean;
   style?: React.CSSProperties;
+  className?: string;
   type?: 'button' | 'submit';
   disabled?: boolean;
 }) {
@@ -80,6 +82,7 @@ export function Button({
   return (
     <button
       type={type}
+      className={className}
       onClick={onClick ? (e) => { haptics.impact('light'); onClick(e); } : undefined}
       disabled={disabled}
       style={{
@@ -235,12 +238,23 @@ export function Stepper({
   width?: number;
   /** тап по числу — быстрый прямой ввод вместо N нажатий ±1 (например, 60→80 кг) */
   onTap?: () => void;
-  /** уже 36×44 вместо 44×44 — для плотных рядов (несколько степперов в строке), где
-   * полноразмерные кнопки физически не влезают (см. ряд подхода в тренировке) */
+  /** уже 30×44 вместо 44×44 — для плотных рядов (несколько степперов в строке), где
+   * полноразмерные кнопки физически не влезают (см. ряд подхода в тренировке).
+   * Высота остаётся 44: палец промахивается по вертикали, а не по горизонтали. */
   compact?: boolean;
 }) {
+  // В плотном ряду степпер тянется и сжимается: число забирает свободное место на
+  // широком экране и ужимается до пола на узком — так строка подхода остаётся
+  // в одну линию и на 360px, и на 420px, без обрезанных кнопок.
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 2 : 4 }}>
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: compact ? 2 : 4,
+        ...(compact ? { flex: '1 1 auto', minWidth: 0 } : null),
+      }}
+    >
       <StepBtn onClick={() => onStep(-1)} compact={compact}>−</StepBtn>
       {onTap ? (
         <button
@@ -248,7 +262,11 @@ export function Stepper({
           className="mono"
           style={{
             minWidth: width, minHeight: 44, textAlign: 'center', fontWeight: 700, fontSize: compact ? 14 : 15,
+            // у <button> есть собственный padding по умолчанию — в плотном ряду
+            // подхода эти лишние ~12px на каждый степпер и ломали ширину строки
+            padding: 0,
             background: 'none', border: 'none', color: 'inherit', borderBottom: '1px dashed var(--text-mute)',
+            ...(compact ? { flex: 1, minWidth: width } : null),
           }}
         >
           {format ? format(value) : value}
@@ -267,7 +285,7 @@ function StepBtn({ children, onClick, compact }: { children: React.ReactNode; on
     <button
       onClick={() => { haptics.selection(); onClick(); }}
       style={{
-        width: compact ? 36 : 44,
+        width: compact ? 30 : 44,
         height: 44,
         borderRadius: compact ? 10 : 12,
         background: 'var(--surface-2)',

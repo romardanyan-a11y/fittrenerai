@@ -1,0 +1,150 @@
+/**
+ * Проверка вёрстки: обходит экраны в браузере и ищет то, что вылезло за края.
+ *
+ * Зачем: именно так нашёлся баг, из-за которого на экране тренировки кнопка
+ * «отметить подход» уезжала за правый край — глазами по одному экрану это ловится
+ * плохо, особенно на ширинах, которых нет под рукой.
+ *
+ * Что считается проблемой:
+ *   viewport — элемент правым краем выходит за окно;
+ *   clipped  — у блока есть горизонтальное переполнение, но прокрутки нет,
+ *              то есть часть содержимого просто недоступна.
+ * Ряды, которые прокручиваются по горизонтали намеренно (чипы, дни), пропускаются.
+ *
+ * Запуск:
+ *   pnpm dev:web            # в соседнем терминале, MOCK-режим
+ *   node scripts/check-layout.mjs            # 320, 360, 390, 420
+ *   node scripts/check-layout.mjs 360        # только одна ширина
+ *
+ * Код возврата 1, если найдена хотя бы одна проблема — годится для CI.
+ */
+let chromium;
+for (const source of ['playwright', process.env.PLAYWRIGHT_MODULE].filter(Boolean)) {
+  try {
+    ({ chromium } = await import(source));
+    break;
+  } catch {
+    /* пробуем следующий источник */
+  }
+}
+if (!chromium) {
+  console.error(
+    'Нужен playwright. Проще всего: cd app && pnpm add -D playwright\n' +
+      'Если он стоит глобально — путь к модулю передайте через PLAYWRIGHT_MODULE,\n' +
+      'а путь к браузеру (если он не рядом) — через PLAYWRIGHT_CHROMIUM.',
+  );
+  process.exit(2);
+}
+
+const BASE = process.env.CHECK_LAYOUT_URL ?? 'http://127.0.0.1:5173';
+const WIDTHS = process.argv.slice(2).map(Number).filter(Boolean);
+const CHROME = process.env.PLAYWRIGHT_CHROMIUM ?? undefined;
+
+/** [маршрут, подпись кнопки, которую надо нажать после загрузки] */
+const SCREENS = [
+  ['/clients', null],
+  ['/schedule', null],
+  ['/library', null],
+  ['/profile', null],
+  ['/me', null],
+  ['/group-workout', null],
+  ['/clients/cl_anna', null],
+  ['/clients/cl_anna/workout', null],
+  ['/profile', 'Тариф и оплата'],
+  ['/profile', 'Мой бизнес'],
+  ['/profile', 'Рассылка клиентам'],
+  ['/profile', 'Пригласить клиента'],
+  ['/profile', 'Своя тренировка'],
+  ['/profile', 'Полезные материалы'],
+  ['/clients/cl_anna', 'Программа'],
+  ['/clients/cl_anna', 'Заметки'],
+  ['/clients/cl_anna', 'Фото'],
+  ['/clients/cl_anna', 'Прогресс'],
+  ['/clients/cl_anna', 'Замеры'],
+  ['/clients/cl_anna', 'Питание'],
+  ['/clients/cl_anna', 'Пакет'],
+];
+
+function detect(viewportWidth) {
+  const bad = [];
+  const seen = new Set();
+  const insideScroller = (el) => {
+    for (let n = el.parentElement; n; n = n.parentElement) {
+      const o = getComputedStyle(n).overflowX;
+      if (o === 'auto' || o === 'scroll') return true;
+    }
+    return false;
+  };
+  for (const el of document.querySelectorAll('body *')) {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    if (insideScroller(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+
+    if (r.right > viewportWidth + 1) {
+      const key = `v${el.tagName}${el.className}${Math.round(r.right)}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        bad.push({ why: 'viewport', tag: el.tagName, right: Math.round(r.right), text: (el.textContent || '').trim().slice(0, 40) });
+      }
+    }
+    if (el.scrollWidth - el.clientWidth > 2 && cs.overflowX !== 'auto' && cs.overflowX !== 'scroll') {
+      const key = `c${el.tagName}${Math.round(r.top)}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        bad.push({ why: 'clipped', tag: el.tagName, over: el.scrollWidth - el.clientWidth, text: (el.textContent || '').trim().slice(0, 40) });
+      }
+    }
+  }
+  return bad;
+}
+
+/** Панели открываются кликом по строке меню — ищем её по началу подписи. */
+function clickByLabel(label) {
+  const candidates = [...document.querySelectorAll('button, div[style], span')].filter(
+    (e) => e.textContent.trim().startsWith(label) && e.textContent.trim().length < label.length + 60,
+  );
+  const el = candidates.find((e) => e.tagName === 'BUTTON') ?? candidates[candidates.length - 1];
+  if (!el) return false;
+  el.click();
+  return true;
+}
+
+const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
+let total = 0;
+
+for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
+  let problems = 0;
+  const page = await (await browser.newContext({ viewport: { width, height: 844 } })).newPage();
+  page.on('pageerror', (e) => {
+    problems += 1;
+    console.log(`  ОШИБКА JS: ${e.message.slice(0, 140)}`);
+  });
+
+  for (const [route, label] of SCREENS) {
+    await page.goto(BASE + route, { waitUntil: 'networkidle' }).catch(() => {});
+    await page.waitForTimeout(850);
+    if (label) {
+      const opened = await page.evaluate(clickByLabel, label);
+      if (!opened) {
+        console.log(`${route} → ${label}: кнопка не найдена`);
+        continue;
+      }
+      await page.waitForTimeout(900);
+    }
+    const bad = await page.evaluate(detect, width);
+    if (bad.length) {
+      problems += bad.length;
+      console.log(`\n${width}px · ${route}${label ? ' → ' + label : ''}`);
+      for (const x of bad.slice(0, 6)) console.log('   ', JSON.stringify(x));
+    }
+  }
+  console.log(`${width}px: проблем ${problems}`);
+  total += problems;
+  await page.close();
+}
+
+await browser.close();
+console.log(total === 0 ? '\nВёрстка чистая на всех проверенных ширинах.' : `\nВсего проблем: ${total}`);
+process.exit(total === 0 ? 0 : 1);

@@ -314,6 +314,7 @@ export function WorkoutScreen() {
 
       {/* Bottom bar */}
       <div
+        className="tab-bar"
         style={{
           position: 'fixed',
           left: '50%',
@@ -324,17 +325,15 @@ export function WorkoutScreen() {
           display: 'flex',
           gap: 8,
           padding: '12px 14px calc(12px + env(safe-area-inset-bottom, 0px))',
-          background: 'var(--glass)',
-          backdropFilter: 'blur(18px) saturate(160%)',
-          WebkitBackdropFilter: 'blur(18px) saturate(160%)',
           borderTop: '1px solid var(--line-2)',
           zIndex: 45,
         }}
       >
         <button
           onClick={() => show('comments', { clientId: id })}
+          title="Заметки о клиенте"
           style={{
-            width: 52,
+            width: 48,
             minHeight: 52,
             borderRadius: 'var(--r-md)',
             border: '1px solid var(--line)',
@@ -368,7 +367,7 @@ export function WorkoutScreen() {
             }
           }}
           style={{
-            width: 52,
+            width: 48,
             minHeight: 52,
             borderRadius: 'var(--r-md)',
             border: '1px solid var(--line)',
@@ -379,12 +378,13 @@ export function WorkoutScreen() {
             flexShrink: 0,
           }}
         >
-          <Icon name="doc" size={20} />
+          <Icon name="blocks" size={20} />
         </button>
         <Button
           full
           disabled={completing}
-          style={{ minHeight: 52, fontSize: 16 }}
+          className="cta-tight"
+          style={{ minHeight: 52, fontSize: 15, padding: '0 10px' }}
           onClick={async () => {
             setCompleting(true);
             try {
@@ -537,17 +537,23 @@ function ExerciseCard({
           const setId = s.id ?? '';
           return (
             <SwipeToDelete key={setId || i} onDelete={() => onRemoveSet(setId)}>
+              {/* Раньше у ряда стоял overflowX: auto, и на 390px кнопка «отметить
+                  подход» уезжала за правый край — до неё приходилось скроллить
+                  вбок каждый подход. Теперь ряд помещается целиком начиная с 360px
+                  (ширина большинства телефонов), а на совсем узких экранах
+                  переносится на вторую строку — см. .set-row в global.css. */}
               <div
+                className="set-row"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 6,
+                  gap: 3,
                   padding: '6px 8px',
                   borderRadius: 'var(--r-sm)',
                   background: s.done ? 'var(--volt-soft)' : 'var(--surface-2)',
                   border: `1px solid ${s.done ? 'rgba(204,255,51,.28)' : 'var(--line-2)'}`,
                   transition: 'background .2s ease, border-color .2s ease',
-                  overflowX: 'auto', // safety net на очень узких экранах — ничего не обрезается
+                  rowGap: 6,
                 }}
               >
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', width: 14, flexShrink: 0 }}>
@@ -559,19 +565,20 @@ function ExerciseCard({
                   onStep={(dir) => onStepWeight(setId, dir)}
                   onTap={() => onEditWeight(setId, s.weight)}
                   format={(v) => `${v}кг`}
-                  width={38}
+                  width={34}
                 />
                 <Stepper
                   compact
                   value={s.reps}
                   onStep={(dir) => onStepReps(setId, dir)}
                   onTap={() => onEditReps(setId, s.reps)}
-                  width={22}
+                  width={18}
                 />
                 <button
                   onClick={() => onCycleRpe(setId)}
+                  title="Тяжесть подхода (RPE)"
                   style={{
-                    width: 44,
+                    width: 32,
                     height: 44,
                     borderRadius: 10,
                     border: '1px solid var(--line)',
@@ -591,6 +598,7 @@ function ExerciseCard({
                   style={{
                     width: 44,
                     height: 44,
+                    marginLeft: 'auto',
                     borderRadius: 999,
                     display: 'grid',
                     placeItems: 'center',
@@ -611,14 +619,16 @@ function ExerciseCard({
       </div>
 
       {/* footer */}
-      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-        <Button variant="ghost" onClick={onAddSet} style={{ flex: 1, minHeight: 38, fontSize: 13 }}>
+      {/* три кнопки в ряд: у Button свой боковой padding, из-за него на 360px
+          ряд не помещался — здесь он ужат, а сами кнопки могут сжиматься */}
+      <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+        <Button variant="ghost" onClick={onAddSet} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 13, padding: '0 8px', gap: 5 }}>
           <Icon name="plus" size={15} /> Подход
         </Button>
-        <Button variant="ghost" onClick={onAttach} style={{ flex: 1, minHeight: 38, fontSize: 13 }}>
+        <Button variant="ghost" onClick={onAttach} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 13, padding: '0 8px', gap: 5 }}>
           <Icon name="video" size={15} /> Видео
         </Button>
-        <Button variant="ghost" onClick={onTech} style={{ flex: 1, minHeight: 38, fontSize: 13 }}>
+        <Button variant="ghost" onClick={onTech} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 13, padding: '0 8px', gap: 5 }}>
           <Icon name="play" size={14} /> Техника
         </Button>
       </div>
@@ -709,6 +719,9 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
           placeholder="жим 60 на 8 три подхода"
           style={{
             flex: 1,
+            // без minWidth: 0 input не сжимается ниже своей «встроенной» ширины
+            // (~20 символов) и выталкивал кнопку «Разложить» за край экрана
+            minWidth: 0,
             minHeight: 44,
             padding: '0 12px',
             borderRadius: 12,
