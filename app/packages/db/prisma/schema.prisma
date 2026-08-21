@@ -319,6 +319,8 @@ model Workout {
   /// inperson — тренер ведёт очно; online — назначена клиенту, он ведёт сам
   mode        String    @default("inperson")
   scheduledAt DateTime?
+  /// когда клиенту ушло напоминание о старте — чтобы не прислать его дважды
+  reminderSentAt DateTime?
   startedAt   DateTime?
   completedAt DateTime?
   source      String? // manual | ai_generated | template | copied
@@ -334,6 +336,7 @@ model Workout {
 
   @@index([tenantId, clientId, completedAt])
   @@index([tenantId, clientId, status])
+  @@index([status, scheduledAt])
 }
 
 model WorkoutExercise {

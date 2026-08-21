@@ -73,6 +73,10 @@ pnpm --filter @fit/web build   # production-сборка SPA
 pnpm dev:web &        # в соседнем терминале, MOCK-режим
 pnpm check:layout     # вёрстка: что вылезло за края, на 320/360/390/420 px
 pnpm check:contrast   # контраст текста по WCAG, обе темы
+
+# напоминания — проверка на живой тестовой базе (не на боевой!)
+DATABASE_URL=postgresql://... pnpm --filter @fit/db exec prisma migrate deploy
+DATABASE_URL=postgresql://... pnpm --filter @fit/api exec tsx scripts/check-reminders.ts
 ```
 `check:layout` появился после того, как на экране тренировки кнопка «отметить
 подход» уезжала за правый край: такие вещи плохо ловятся глазами, особенно на
@@ -84,6 +88,13 @@ pnpm check:contrast   # контраст текста по WCAG, обе темы
 - `TELEGRAM_BOT_TOKEN` — для валидации `initData` подписи и уведомлений. Пусто в dev → демо-тренер.
 - `ANTHROPIC_API_KEY` — Claude. Пусто → детерминированный движок (тот же контракт structured JSON).
 - `VITE_API_MODE` — `mock` (по умолчанию) | `live`.
+- `REMINDERS_KEY` — общий секрет для `POST /reminders/run`. **Пусто → напоминания
+  выключены**, ручка отвечает 404 (не 401: наружу не видно, что она существует).
+  Тот же секрет кладётся в GitHub Secrets — оттуда раз в час приходит запрос,
+  см. `.github/workflows/reminders.yml`.
+- `REMINDERS_LEAD_MINUTES` — за сколько минут до старта напоминать (по умолчанию 120).
+- `APP_TIMEZONE` — пояс для подписи времени в напоминании (по умолчанию `Europe/Moscow`).
+  Отдельного пояса у тенанта нет, поэтому он один на всё приложение.
 
 ## Ключевые алгоритмы (1:1 со спекой, `packages/domain`)
 - **e1RM (Epley):** `weight × (1 + reps/30)` (+ Brzycki, predicted reps).
