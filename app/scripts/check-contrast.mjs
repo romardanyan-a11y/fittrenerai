@@ -35,6 +35,19 @@ if (!chromium) {
 
 const BASE = process.env.CHECK_LAYOUT_URL ?? 'http://127.0.0.1:5173';
 const CHROME = process.env.PLAYWRIGHT_CHROMIUM ?? undefined;
+
+/** Без запущенного dev-сервера проверка молча «проходила» — это ложное «чисто». */
+async function requireServer(base) {
+  try {
+    const res = await fetch(base, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw new Error(String(res.status));
+  } catch (e) {
+    console.error(`Не отвечает ${base} — запустите dev-сервер: pnpm dev:web`);
+    process.exit(2);
+  }
+}
+await requireServer(BASE);
+
 const THEMES = process.argv.slice(2).filter((a) => a === 'light' || a === 'dark');
 
 const ROUTES = [
