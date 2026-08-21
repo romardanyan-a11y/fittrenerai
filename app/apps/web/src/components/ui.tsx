@@ -95,9 +95,19 @@ export function Button({
         borderRadius: 'var(--r-md)',
         fontSize: 14,
         width: full ? '100%' : undefined,
-        opacity: disabled ? 0.5 : 1,
         transition: 'transform .08s ease, opacity .15s ease',
         ...variants[variant],
+        // Выключенная кнопка раньше была просто полупрозрачным вольтом — получался
+        // мутно-оливковый цвет, который читался как «сломалось», а не «пока нельзя».
+        // Гасим акцент целиком: нейтральная плашка и приглушённый текст.
+        ...(disabled
+          ? {
+              background: 'var(--surface-2)',
+              color: 'var(--text-mute)',
+              border: '1px solid var(--line)',
+              boxShadow: 'none',
+            }
+          : null),
         ...style,
       }}
       onPointerDown={(e) => (e.currentTarget.style.transform = 'scale(0.97)')}
