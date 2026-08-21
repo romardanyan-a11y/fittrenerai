@@ -374,7 +374,10 @@ export const WeeklyDigestSchema = z.object({
   prCount: z.number(),
   /** готовые инсайты для тренера, по убыванию важности */
   insights: z.array(z.object({
+    /** эмодзи остаётся ради совместимости со старым фронтом; UI рисует icon */
     emoji: z.string(),
+    /** ключ иконки из набора приложения */
+    icon: z.string().optional(),
     text: z.string(),
     clientId: z.string().nullable().optional(),
   })),

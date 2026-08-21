@@ -7,6 +7,7 @@ import { errorText } from '../../lib/errors.js';
 import { videoUrl } from '../../lib/media.js';
 import { useWorkout } from '../../store/workout.js';
 import { Sheet, Card, Button } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 /** Видео к подходу — форма/техника выполнения. Хранится в Telegram (как видео техники). */
 export function AttachVideoSheet() {
@@ -91,14 +92,20 @@ export function AttachVideoSheet() {
               onClick={() => remove(v.id)}
               style={{ marginTop: 8, color: 'var(--fatigued)' }}
             >
-              🗑 Удалить
+              <Icon name="trash" size={15} />
+              Удалить
             </Button>
           </Card>
         ))}
       </div>
 
       <Button full disabled={busy} onClick={() => inputRef.current?.click()}>
-        {busy ? 'Загружаю…' : '＋ Записать / загрузить видео'}
+        {busy ? 'Загружаю…' : (
+            <>
+              <Icon name="video" size={16} />
+              Записать / загрузить видео
+            </>
+          )}
       </Button>
       <input ref={inputRef} type="file" accept="video/*" capture="environment" onChange={onPick} style={{ display: 'none' }} />
     </Sheet>

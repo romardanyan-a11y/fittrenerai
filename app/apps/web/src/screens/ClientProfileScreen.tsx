@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
 import {
-  readinessColor, readinessStatus, readinessLabel, averageReadiness, daysUntilReadiness, projectReadiness,
+  readinessColor, readinessTextColor, readinessStatus, readinessLabel, averageReadiness, daysUntilReadiness, projectReadiness,
 } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { MuscleReadiness, MuscleSlug } from '@fit/shared';
@@ -15,7 +15,7 @@ import { TrendChart } from '../components/TrendChart.js';
 import { Header } from '../components/Header.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { haptics } from '../platform/telegram.js';
-import { Card, Button, Pill, Segmented, SectionTitle } from '../components/ui.js';
+import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 
@@ -82,16 +82,17 @@ export function ClientProfileScreen() {
           <div style={{ flex: 1 }}>
             <h1 className="display" style={{ fontSize: 21, fontWeight: 700, margin: 0 }}>{client.fullName}</h1>
             <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-              <Pill bg="var(--volt-soft)" color="var(--volt)">{client.primaryGoal ?? 'Цель не задана'}</Pill>
+              <Pill bg="var(--volt-soft)" color="var(--volt-text)">{client.primaryGoal ?? 'Цель не задана'}</Pill>
               <Pill>{levelRu(client.experienceLevel)}</Pill>
               {client.sex && <Pill>{client.sex === 'female' ? 'Жен' : 'Муж'}</Pill>}
             </div>
           </div>
           <button
             onClick={() => show('edit', { clientId: id })}
-            style={{ width: 40, height: 40, borderRadius: 11, border: '1px solid var(--line)', background: 'var(--surface)', fontSize: 17 }}
+            aria-label="Редактировать клиента"
+            style={{ width: 40, height: 40, borderRadius: 11, border: '1px solid var(--line)', background: 'var(--surface)', display: 'grid', placeItems: 'center', color: 'var(--text-dim)' }}
           >
-            ✎
+            <Icon name="edit" size={17} />
           </button>
         </div>
 
@@ -103,7 +104,9 @@ export function ClientProfileScreen() {
             border: pkgLeft != null && pkgLeft <= 2 ? '1px solid var(--fatigued)' : '1px solid var(--line)',
           }}
         >
-          <span style={{ fontSize: 22 }}>🎟</span>
+          <span style={{ color: 'var(--text-dim)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+            <Icon name="ticket" size={21} />
+          </span>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700, fontSize: 13 }}>
               {activePkg ? `Пакет: осталось ${pkgLeft} из ${activePkg.totalSessions}` : 'Пакет не продан'}
@@ -119,8 +122,8 @@ export function ClientProfileScreen() {
 
         {/* recovery card */}
         <Card>
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 12 }}>
-            <div>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 15 }}>Восстановление</div>
               <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
                 {previewDays === 0
@@ -130,8 +133,8 @@ export function ClientProfileScreen() {
                   : `прогноз через ${previewDays} дн — без новой нагрузки`}
               </div>
             </div>
-            <div style={{ textAlign: 'right' }}>
-              <div className="display" style={{ fontSize: 30, fontWeight: 800, color: readinessColor(previewAvg, theme), lineHeight: 1 }}>
+            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+              <div className="display" style={{ fontSize: 30, fontWeight: 800, color: readinessTextColor(previewAvg, theme), lineHeight: 1 }}>
                 {previewAvg ?? '—'}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
@@ -141,7 +144,7 @@ export function ClientProfileScreen() {
           </div>
 
           {/* слайдер времени — «покрутить» карту тела вперёд, не трогая реальные данные */}
-          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', marginBottom: 12, WebkitOverflowScrolling: 'touch' }}>
+          <ScrollRow gap={6} fadeTo="var(--surface)" style={{ marginBottom: 12 }}>
             {[0, 1, 2, 3, 5, 7].map((d) => (
               <button
                 key={d}
@@ -150,13 +153,13 @@ export function ClientProfileScreen() {
                   flexShrink: 0, minHeight: 30, padding: '6px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700,
                   border: previewDays === d ? '1.5px solid var(--volt)' : '1px solid var(--line)',
                   background: previewDays === d ? 'var(--volt-soft)' : 'var(--surface-2)',
-                  color: previewDays === d ? 'var(--volt)' : 'var(--text-mute)',
+                  color: previewDays === d ? 'var(--volt-text)' : 'var(--text-mute)',
                 }}
               >
                 {d === 0 ? 'Сегодня' : `+${d} дн`}
               </button>
             ))}
-          </div>
+          </ScrollRow>
 
           <Segmented
             value={recoveryView}
@@ -180,7 +183,10 @@ export function ClientProfileScreen() {
         {/* динамика готовности во времени — снимок после каждой тренировки */}
         {readinessHistory.length >= 2 && (
           <Card style={{ marginTop: 12 }}>
-            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>📈 Динамика восстановления</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 14, marginBottom: 2 }}>
+              <Icon name="chart" size={15} />
+              Динамика восстановления
+            </div>
             <div style={{ fontSize: 11, color: 'var(--text-mute)', marginBottom: 10 }}>
               общая готовность тела сразу после тренировок — интенсивная сессия проседает её сильнее
             </div>
@@ -200,13 +206,19 @@ export function ClientProfileScreen() {
         {/* AI hint */}
         <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)', marginTop: 12 }}>
           <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>{aiHint}</div>
-          <Button full onClick={() => show('ai', { clientId: id })}>✨ Сгенерировать тренировку</Button>
+          <Button full onClick={() => show('ai', { clientId: id })}>
+            <Icon name="sparkles" size={16} />
+            Сгенерировать тренировку
+          </Button>
         </Card>
 
         {/* constraints */}
         {constraints.length > 0 && (
           <Card accent="var(--fatigued)" style={{ marginTop: 12 }}>
-            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>⚠ Ограничения / травмы</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
+              <Icon name="warning" size={14} />
+              Ограничения / травмы
+            </div>
             {constraints.map((c) => (
               <div key={c.id} style={{ fontSize: 13, color: 'var(--text-dim)' }}>• {c.description}</div>
             ))}
@@ -235,7 +247,7 @@ export function ClientProfileScreen() {
                   <span
                     style={{
                       width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center',
-                      background: 'var(--volt-soft)', color: 'var(--volt)', flexShrink: 0,
+                      background: 'var(--volt-soft)', color: 'var(--volt-text)', flexShrink: 0,
                     }}
                   >
                     <Icon name="play" size={16} />
@@ -246,7 +258,7 @@ export function ClientProfileScreen() {
                       {a.exercisesCount} упр. · {a.setsCount} подходов · ждёт клиента
                     </div>
                   </div>
-                  <Pill color="var(--volt)" bg="var(--volt-soft)">онлайн</Pill>
+                  <Pill color="var(--volt-text)" bg="var(--volt-soft)">онлайн</Pill>
                 </Card>
               ))}
             </div>
@@ -258,7 +270,7 @@ export function ClientProfileScreen() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {recent.map((w) => (
             <Card key={w.id} onClick={() => show('past', { workout: w, clientId: id })} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-              <TechniqueThumb mediaId={null} icon={w.icon ?? '🏋'} size={42} />
+              <TechniqueThumb mediaId={null} size={42} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 14 }}>{w.title}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
@@ -269,9 +281,9 @@ export function ClientProfileScreen() {
               <button
                 title="Повторить эту тренировку"
                 onClick={(e) => { e.stopPropagation(); nav(`/clients/${id}/workout?repeat=${w.id}`); }}
-                style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', fontSize: 15, flexShrink: 0 }}
+                style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
               >
-                ↻
+                <Icon name="refresh" size={16} />
               </button>
             </Card>
           ))}
@@ -282,30 +294,44 @@ export function ClientProfileScreen() {
       {/* start CTA (+ optional template start) */}
       <div style={{ position: 'sticky', bottom: 0, padding: 14, background: 'linear-gradient(to top, var(--bg) 70%, transparent)', display: 'flex', gap: 8 }}>
         {templates.length > 0 && (
-          <select
-            aria-label="Начать из шаблона"
-            defaultValue=""
-            onChange={(e) => { if (e.target.value) nav(`/clients/${id}/workout?tpl=${e.target.value}`); }}
-            style={{
-              width: 56, minHeight: 52, borderRadius: 12, border: '1px solid var(--line)',
-              background: 'var(--surface)', color: 'var(--text)', fontSize: 18, textAlign: 'center', flexShrink: 0,
-            }}
-          >
-            <option value="" disabled>📋</option>
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>{t.title}</option>
-            ))}
-          </select>
+          // Нативный select не умеет держать SVG в свёрнутом виде, поэтому подпись
+          // пустая, а иконка лежит сверху — список шаблонов при этом остаётся родным.
+          <div style={{ position: 'relative', width: 50, flexShrink: 0 }}>
+            <select
+              aria-label="Начать из шаблона"
+              defaultValue=""
+              onChange={(e) => { if (e.target.value) nav(`/clients/${id}/workout?tpl=${e.target.value}`); }}
+              style={{
+                width: '100%', minHeight: 52, borderRadius: 12, border: '1px solid var(--line)',
+                background: 'var(--surface)', color: 'var(--text)', fontSize: 18, textAlign: 'center',
+                appearance: 'none', WebkitAppearance: 'none',
+              }}
+            >
+              <option value="" disabled />
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>{t.title}</option>
+              ))}
+            </select>
+            <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', color: 'var(--text-dim)' }}>
+              <Icon name="doc" size={20} />
+            </span>
+          </div>
         )}
         <Button
           variant="surface"
           onClick={() => show('schedule', { clientId: id })}
-          style={{ minHeight: 52, width: 56, padding: 0, fontSize: 20, flexShrink: 0 }}
+          style={{ minHeight: 52, width: 50, padding: 0, flexShrink: 0 }}
         >
-          🗓
+          <Icon name="calendar" size={20} />
         </Button>
-        <Button full style={{ minHeight: 52, fontSize: 16 }} onClick={() => nav(`/clients/${id}/workout`)}>
-          ▶ Начать тренировку
+        <Button
+          full
+          className="cta-tight"
+          style={{ minHeight: 52, fontSize: 15, gap: 7, padding: '0 10px' }}
+          onClick={() => nav(`/clients/${id}/workout`)}
+        >
+          <Icon name="play" size={15} strokeWidth={2.2} />
+          Начать тренировку
         </Button>
       </div>
     </>
@@ -345,7 +371,9 @@ function BestDayHint({ readiness }: { readiness: MuscleReadiness[] }) {
   const waiting = rest.filter((r) => r.eta > 0);
   return (
     <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
-      <span style={{ fontSize: 20 }}>📅</span>
+      <span style={{ color: 'var(--volt-text)', flexShrink: 0, display: 'grid', placeItems: 'center' }}>
+        <Icon name="target" size={19} />
+      </span>
       <div style={{ fontSize: 12, lineHeight: 1.5 }}>
         <span style={{ fontWeight: 700 }}>Сегодня лучше всего: {best!.label}</span>
         {waiting.length > 0 && (
@@ -389,7 +417,7 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
                 {score == null ? '—' : eta != null && eta > 0 ? `${readinessLabel(score)} · ${fmtRecoveryEta(eta)}` : readinessLabel(score)}
               </div>
             </div>
-            <span className="mono" style={{ fontWeight: 700, fontSize: 14, color: readinessColor(score, theme) }}>
+            <span className="mono" style={{ fontWeight: 700, fontSize: 14, color: readinessTextColor(score, theme) }}>
               {score ?? '—'}
             </span>
           </div>
@@ -423,7 +451,7 @@ function QuickAction({ icon, label, onClick }: { icon: IconName; label: string; 
       <span
         style={{
           width: 34, height: 34, borderRadius: 11, display: 'grid', placeItems: 'center',
-          background: 'var(--surface-2)', color: 'var(--volt)',
+          background: 'var(--surface-2)', color: 'var(--volt-text)',
         }}
       >
         <Icon name={icon} size={18} />
@@ -444,10 +472,10 @@ function levelRu(l: string | null): string {
 function CheckInStrip({ clientId }: { clientId: string }) {
   const { data } = useQuery({ queryKey: ['checkin-today', clientId], queryFn: () => api.getTodayCheckIn(clientId) });
   if (!data) return null;
-  const rows: { emoji: string; label: string; value: number }[] = [
-    { emoji: '😴', label: 'Сон', value: data.sleepQuality },
-    { emoji: '💪', label: 'Мышцы', value: data.soreness },
-    { emoji: '⚡', label: 'Энергия', value: data.energy },
+  const rows: { label: string; value: number }[] = [
+    { label: 'сон', value: data.sleepQuality },
+    { label: 'мышцы', value: data.soreness },
+    { label: 'энергия', value: data.energy },
   ];
   const low = rows.filter((r) => r.value <= 2);
   return (
@@ -455,12 +483,16 @@ function CheckInStrip({ clientId }: { clientId: string }) {
       <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-mute)', flexShrink: 0 }}>Сегодня:</span>
       <div style={{ display: 'flex', gap: 10, flex: 1 }}>
         {rows.map((r) => (
-          <span key={r.label} title={r.label} style={{ fontSize: 12, fontWeight: 700, color: r.value <= 2 ? 'var(--fatigued)' : 'var(--text-dim)' }}>
-            {r.emoji} {r.value}
+          <span
+            key={r.label}
+            style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4, fontSize: 12, color: r.value <= 2 ? 'var(--fatigued)' : 'var(--text-dim)' }}
+          >
+            {r.label}
+            <b className="mono" style={{ fontWeight: 800 }}>{r.value}</b>
           </span>
         ))}
       </div>
-      {low.length > 0 && <Pill color="var(--fatigued)" bg="var(--surface-2)">⚠ обратите внимание</Pill>}
+      {low.length > 0 && <Pill color="var(--fatigued)" bg="var(--surface-2)">обратите внимание</Pill>}
     </Card>
   );
 }

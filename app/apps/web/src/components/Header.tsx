@@ -66,7 +66,7 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
             F
           </span>
           <span className="display" style={{ fontWeight: 800, fontSize: 16, letterSpacing: -0.3 }}>
-            FitTrener<span style={{ color: 'var(--volt)' }}>AI</span>
+            FitTrener<span style={{ color: 'var(--volt-text)' }}>AI</span>
           </span>
         </div>
       )}

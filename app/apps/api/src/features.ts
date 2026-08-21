@@ -1167,7 +1167,7 @@ export function registerFeatures(app: FastifyInstance) {
       ws.reduce((t, w) => t + w.exercises.reduce((tt, e) =>
         tt + e.sets.filter((s) => s.completed).reduce((ttt, s) => ttt + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0), 0), 0);
 
-    const insights: { emoji: string; text: string; clientId?: string | null }[] = [];
+    const insights: { emoji: string; icon: string; text: string; clientId?: string | null }[] = [];
     // рекорды недели: лучший done-сет тренировки против истории ДО неё
     let prCount = 0;
     let topPr: { name: string; ex: string; e1: number; clientId: string } | null = null;
@@ -1184,8 +1184,8 @@ export function registerFeatures(app: FastifyInstance) {
         }
       }
     }
-    if (topPr) insights.push({ emoji: '🏆', text: `Рекорд недели: ${topPr.name} — ${topPr.ex}, e1RM ${topPr.e1} кг`, clientId: topPr.clientId });
-    if (prCount > 1) insights.push({ emoji: '📈', text: `Всего личных рекордов за неделю: ${prCount}` });
+    if (topPr) insights.push({ emoji: '🏆', icon: 'trophy', text: `Рекорд недели: ${topPr.name} — ${topPr.ex}, e1RM ${topPr.e1} кг`, clientId: topPr.clientId });
+    if (prCount > 1) insights.push({ emoji: '📈', icon: 'chart', text: `Всего личных рекордов за неделю: ${prCount}` });
 
     // застой: клиент с ≥3 тренировками за 3 недели и без единого PR за неделю
     const activeByClient = new Map<string, number>();
@@ -1195,7 +1195,7 @@ export function registerFeatures(app: FastifyInstance) {
       // клиент с 2+ тренировками на неделе, но без рекордов
       const cnt = activeByClient.get(w.clientId) ?? 0;
       if (cnt >= 2 && !prClientIds.has(w.clientId) && prCount >= 0) {
-        insights.push({ emoji: '🔁', text: `${w.client.fullName}: ${cnt} тренировки без рекордов — возможно, пора сменить схему`, clientId: w.clientId });
+        insights.push({ emoji: '🔁', icon: 'refresh', text: `${w.client.fullName}: ${cnt} тренировки без рекордов — возможно, пора сменить схему`, clientId: w.clientId });
         prClientIds.add(w.clientId); // не дублируем
       }
     }
@@ -1204,13 +1204,13 @@ export function registerFeatures(app: FastifyInstance) {
     const tonnagePrevKg = Math.round(tonnageOf(prev));
     if (tonnagePrevKg > 0) {
       const d = Math.round(((tonnageKg - tonnagePrevKg) / tonnagePrevKg) * 100);
-      if (Math.abs(d) >= 15) insights.push({ emoji: d > 0 ? '💪' : '📉', text: `Суммарный тоннаж ${d > 0 ? 'вырос' : 'упал'} на ${Math.abs(d)}% к прошлой неделе` });
+      if (Math.abs(d) >= 15) insights.push({ emoji: d > 0 ? '💪' : '📉', icon: d > 0 ? 'up' : 'down', text: `Суммарный тоннаж ${d > 0 ? 'вырос' : 'упал'} на ${Math.abs(d)}% к прошлой неделе` });
     }
 
     // недовосстановление: мышца всё ещё утомлена спустя время после сессии (не пост-сессионная усталость)
     const underRecovered = (await underRecoveredClients(c.tenantId))[0];
     if (underRecovered) {
-      insights.push({ emoji: '🥵', text: `${underRecovered.clientName}: мышцы не успевают восстанавливаться (${underRecovered.readiness}/100) — стоит добавить отдых`, clientId: underRecovered.clientId });
+      insights.push({ emoji: '🥵', icon: 'flame', text: `${underRecovered.clientName}: мышцы не успевают восстанавливаться (${underRecovered.readiness}/100) — стоит добавить отдых`, clientId: underRecovered.clientId });
     }
 
     return ok({

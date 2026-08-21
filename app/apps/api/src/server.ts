@@ -20,6 +20,7 @@ import { registerTelegram, attachClientByInvite, setupTelegramWebhook } from './
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFromUrl } from './features.js';
 import { registerMedia } from './media.js';
+import { registerReminders } from './reminders.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
@@ -811,6 +812,7 @@ registerTelegram(app);
 registerReferral(app);
 registerFeatures(app);
 await registerMedia(app);
+registerReminders(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));
 

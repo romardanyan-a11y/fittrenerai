@@ -11,7 +11,9 @@
     "db:generate": "pnpm --filter @fit/db generate",
     "db:migrate": "pnpm --filter @fit/db migrate",
     "db:seed": "pnpm --filter @fit/db seed",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "check:layout": "node scripts/check-layout.mjs",
+    "check:contrast": "node scripts/check-contrast.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

@@ -8,7 +8,8 @@ import { errorText } from '../../lib/errors.js';
 import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, SectionTitle, EmptyState } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 /** Фото-прогресс клиента «до/после»: сетка снимков + режим сравнения двух фото. */
 export function ProgressPhotosPanel() {
@@ -220,8 +221,9 @@ export function ProgressPhotosPanel() {
 
       <SectionTitle
         action={!compare ? (
-          <button onClick={() => fileRef.current?.click()} style={{ fontSize: 13, fontWeight: 700, color: 'var(--volt)', background: 'none', border: 'none' }}>
-            ＋ Добавить
+          <button onClick={() => fileRef.current?.click()} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 700, color: 'var(--volt-text)', background: 'none', border: 'none' }}>
+            <Icon name="plus" size={14} strokeWidth={2.4} />
+            Добавить
           </button>
         ) : undefined}
       >
@@ -229,13 +231,12 @@ export function ProgressPhotosPanel() {
       </SectionTitle>
 
       {photos.length === 0 && !isLoading && (
-        <Card style={{ textAlign: 'center', padding: 24, color: 'var(--text-mute)' }}>
-          <div style={{ fontSize: 30, marginBottom: 8 }}>📸</div>
-          <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-            Пока нет фото. Добавьте первый снимок — дальше их можно будет сравнивать «до/после».
-          </div>
-          <Button full style={{ marginTop: 14 }} onClick={() => fileRef.current?.click()}>＋ Добавить фото</Button>
-        </Card>
+        <EmptyState
+          icon="camera"
+          title="Пока нет фото"
+          description="Добавьте первый снимок — дальше их можно будет сравнивать «до/после»."
+          action={<Button full onClick={() => fileRef.current?.click()}>Добавить фото</Button>}
+        />
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
@@ -294,15 +295,17 @@ export function ProgressPhotosPanel() {
               <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
                 <button
                   onClick={(e) => { e.stopPropagation(); openEdit(viewer); }}
-                  style={{ padding: '10px 18px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#fff', fontWeight: 700, fontSize: 14 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 18px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#fff', fontWeight: 700, fontSize: 14 }}
                 >
-                  ✎ Изменить данные
+                  <Icon name="edit" size={15} />
+                  Изменить данные
                 </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); remove(viewer.id); setViewer(null); }}
                   style={{ padding: '10px 18px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#ff6b6b', fontWeight: 700, fontSize: 14 }}
                 >
-                  🗑 Удалить
+                  <Icon name="trash" size={14} />
+                  Удалить
                 </button>
               </div>
             </>

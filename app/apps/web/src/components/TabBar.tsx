@@ -53,7 +53,7 @@ export function TabBar() {
           gap: 4,
           borderRadius: 14,
           background: on ? 'var(--volt-soft)' : 'transparent',
-          color: on ? 'var(--volt)' : 'var(--text-mute)',
+          color: on ? 'var(--volt-text)' : 'var(--text-mute)',
           transition: 'background .18s ease, color .18s ease',
         }}
       >
@@ -65,6 +65,7 @@ export function TabBar() {
 
   return (
     <nav
+      className="tab-bar"
       style={{
         position: 'fixed',
         left: '50%',
@@ -76,9 +77,6 @@ export function TabBar() {
         alignItems: 'flex-end',
         gap: 2,
         padding: '8px 10px calc(8px + env(safe-area-inset-bottom, 0px))',
-        background: 'var(--glass)',
-        backdropFilter: 'blur(18px) saturate(160%)',
-        WebkitBackdropFilter: 'blur(18px) saturate(160%)',
         borderTop: '1px solid var(--line)',
         zIndex: 700,
       }}
@@ -93,7 +91,8 @@ export function TabBar() {
           else nav('/clients');
         }}
         style={{
-          width: 62,
+          // 62px не хватало подписи «Тренировка» — обрезало на 3px
+          width: 68,
           flexShrink: 0,
           display: 'flex',
           flexDirection: 'column',
@@ -121,7 +120,7 @@ export function TabBar() {
         </span>
         <span
           className={active ? 'num' : undefined}
-          style={{ fontSize: active ? 11 : 10, fontWeight: 800, color: active ? 'var(--volt)' : 'var(--text-mute)' }}
+          style={{ fontSize: active ? 11 : 10, fontWeight: 800, whiteSpace: 'nowrap', color: active ? 'var(--volt-text)' : 'var(--text-mute)' }}
         >
           {active ? clock(elapsed) : 'Тренировка'}
         </span>

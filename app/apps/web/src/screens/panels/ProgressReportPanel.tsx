@@ -6,6 +6,7 @@ import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
 import { Panel, Card, Button, Pill } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 /** Отчёт-картинка о прогрессе клиента: сводка для отправки/скриншота. */
 export function ProgressReportPanel() {
@@ -91,7 +92,10 @@ export function ProgressReportPanel() {
         {/* рекорды */}
         {records.length > 0 && (
           <div style={{ marginBottom: unlocked.length ? 12 : 0 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 6 }}>🏆 Личные рекорды</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 6 }}>
+                <Icon name="trophy" size={14} strokeWidth={2} />
+                Личные рекорды
+              </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {records.map((r, i) => (
                 <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
@@ -122,7 +126,10 @@ export function ProgressReportPanel() {
       <div style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', margin: '10px 0' }}>
         Сделайте скриншот карточки, чтобы отправить как изображение
       </div>
-      <Button full onClick={share}>✈ Поделиться сводкой</Button>
+      <Button full onClick={share}>
+        <Icon name="send" size={16} />
+        Поделиться сводкой
+      </Button>
     </Panel>
   );
 }

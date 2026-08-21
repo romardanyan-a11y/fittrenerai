@@ -6,6 +6,7 @@ import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Pill, SectionTitle } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 /** Продажа пакета тренировок «N занятий за X ₽» + история пакетов клиента. */
 const PRESETS = [
@@ -89,7 +90,8 @@ export function PackagePanel() {
               onClick={() => markSession(-1)}
               style={{ minHeight: 40, fontSize: 13 }}
             >
-              ↺ Отменить отметку
+              <Icon name="refresh" size={14} />
+              Отменить отметку
             </Button>
             <Button
               full
@@ -97,7 +99,8 @@ export function PackagePanel() {
               onClick={() => markSession(1)}
               style={{ minHeight: 40, fontSize: 13 }}
             >
-              ✓ Отметить занятие
+              <Icon name="check" size={16} strokeWidth={2.4} />
+          Отметить занятие
             </Button>
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
@@ -183,7 +186,8 @@ function ProgressBar({ used, total }: { used: number; total: number }) {
       </div>
       {left <= 2 && (
         <div style={{ fontSize: 11, color: 'var(--fatigued)', marginTop: 6, fontWeight: 700 }}>
-          ⚠ Пакет заканчивается — время предложить продление
+          <Icon name="warning" size={14} style={{ flexShrink: 0 }} />
+          Пакет заканчивается — время предложить продление
         </div>
       )}
     </div>

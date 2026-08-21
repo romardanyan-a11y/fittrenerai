@@ -259,11 +259,63 @@ h1.display,
   line-height: 1;
 }
 
-/* Липкая шапка экрана — стекло вместо глухой заливки */
+/* Липкая шапка экрана. Backdrop-filter в Telegram-webview поддержан не везде
+   (на части Android его просто нет) — поэтому подложка непрозрачная, а размытие
+   идёт бонусом там, где работает. Иначе карточки читались прямо сквозь шапку. */
 .app-header {
-  background: var(--glass) !important;
+  background: var(--bg) !important;
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+/* мягкий край вместо линейки: контент растворяется, уходя под шапку */
+.app-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 16px;
+  background: linear-gradient(to bottom, var(--bg), transparent);
+  pointer-events: none;
+}
+
+/* Нижние вкладки — та же логика: непрозрачная подложка + затухание над ней */
+.tab-bar {
+  background: var(--bg);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+.tab-bar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 20px;
+  background: linear-gradient(to top, var(--bg), transparent);
+  pointer-events: none;
+}
+
+/* Главная кнопка в нижней панели: держим в одну строку, но на очень узких
+   экранах разрешаем перенос — лучше две строки, чем текст за краем. */
+.cta-tight {
+  white-space: nowrap;
+}
+@media (max-width: 359px) {
+  .cta-tight {
+    white-space: normal;
+  }
+}
+
+/* Ряд подхода в тренировке: в одну строку начиная с 360px. Ниже — переносим,
+   а не прячем: спрятанная кнопка «отметить подход» хуже двух строк. */
+.set-row {
+  flex-wrap: nowrap;
+}
+@media (max-width: 359px) {
+  .set-row {
+    flex-wrap: wrap;
+  }
 }
 
 /* Мягкое свечение под акцентными карточками (тариф, уровень) */
@@ -273,7 +325,9 @@ h1.display,
 .glow-volt::after {
   content: '';
   position: absolute;
-  inset: -40% -10% auto -10%;
+  /* по горизонтали свечение держим внутри карточки: вылет на -10% давал 36px
+     горизонтального переполнения, которое спасал только overflow-x у страницы */
+  inset: -40% 0 auto 0;
   height: 120%;
   background: radial-gradient(60% 60% at 50% 0%, var(--volt-soft), transparent 70%);
   pointer-events: none;

@@ -5,6 +5,7 @@ import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, SectionTitle, Skeleton, TextField } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 const CONFIRM_THRESHOLD = 5; // рассылку от 5 получателей подтверждаем — случайный «выбрать всех» не должен уйти молча
 
@@ -130,15 +131,15 @@ export function BroadcastPanel() {
             <button
               onClick={() => removeTemplate(t.id)}
               aria-label="Удалить шаблон"
-              style={{ background: 'none', border: 'none', color: 'var(--text-mute)', fontSize: 13, padding: 0, lineHeight: 1 }}
+              style={{ background: 'none', border: 'none', color: 'var(--text-mute)', display: 'grid', placeItems: 'center', padding: 0, lineHeight: 1 }}
             >
-              ✕
+              <Icon name="close" size={15} strokeWidth={2.2} />
             </button>
           </span>
         ))}
         <button
           onClick={saveTemplate}
-          style={{ padding: '6px 10px', borderRadius: 999, background: 'none', border: '1px dashed var(--line)', color: 'var(--volt)', fontSize: 12, fontWeight: 700 }}
+          style={{ padding: '6px 10px', borderRadius: 999, background: 'none', border: '1px dashed var(--line)', color: 'var(--volt-text)', fontSize: 12, fontWeight: 700 }}
         >
           + Сохранить шаблон
         </button>
@@ -155,7 +156,7 @@ export function BroadcastPanel() {
 
       <SectionTitle
         action={filtered.length > 0 ? (
-          <button onClick={toggleAll} style={{ fontSize: 13, fontWeight: 700, color: 'var(--volt)', background: 'none', border: 'none' }}>
+          <button onClick={toggleAll} style={{ fontSize: 13, fontWeight: 700, color: 'var(--volt-text)', background: 'none', border: 'none' }}>
             {allSelected ? 'Снять всех' : 'Выбрать всех'}
           </button>
         ) : undefined}
@@ -181,10 +182,10 @@ export function BroadcastPanel() {
               >
                 <span style={{
                   width: 22, height: 22, borderRadius: 6, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: on ? 'var(--volt)' : 'var(--surface-2)', color: 'var(--volt-ink)', fontSize: 14, fontWeight: 800,
+                  background: on ? 'var(--volt)' : 'var(--surface-2)', color: 'var(--volt-ink)',
                   border: on ? 'none' : '1px solid var(--line)',
                 }}>
-                  {on ? '✓' : ''}
+                  {on && <Icon name="check" size={14} strokeWidth={2.6} />}
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 14 }}>{c.fullName}</div>
@@ -205,7 +206,12 @@ export function BroadcastPanel() {
         Сообщение придёт в Telegram только тем клиентам, кто зашёл в приложение по вашей ссылке-приглашению.
       </div>
       <Button full disabled={sending} onClick={send} style={{ minHeight: 50 }}>
-        {sending ? 'Отправляю…' : `✈ Отправить (${selected.size})`}
+        {sending ? 'Отправляю…' : (
+          <>
+            <Icon name="send" size={16} />
+            {`Отправить (${selected.size})`}
+          </>
+        )}
       </Button>
     </Panel>
   );

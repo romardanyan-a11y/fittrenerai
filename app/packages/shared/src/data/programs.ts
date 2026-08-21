@@ -16,7 +16,10 @@ export interface ProgramDayTpl {
 
 export interface ProgramTemplate {
   key: string;
+  /** остаётся для текстов в Telegram, где эмодзи уместны */
   emoji: string;
+  /** ключ иконки из набора приложения — им карточка рисуется в UI */
+  icon: string;
   title: string;
   description: string;
   /** для карточки выбора */
@@ -31,6 +34,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'fullbody_novice',
     emoji: '🌱',
+    icon: 'sparkles',
     title: 'Фулбоди для новичка',
     description: 'Всё тело за тренировку, база движений, мягкий вход. Идеально для первых 2–3 месяцев.',
     goal: 'Общая подготовка',
@@ -72,6 +76,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'ppl',
     emoji: '🔺',
+    icon: 'blocks',
     title: 'Push / Pull / Legs',
     description: 'Классический сплит: жимы, тяги, ноги. Баланс объёма и восстановления.',
     goal: 'Масса и рельеф',
@@ -116,6 +121,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'upper_lower',
     emoji: '⬆️',
+    icon: 'up',
     title: 'Верх / Низ',
     description: '4 дня: два верха, два низа. Оптимум частоты для роста после первого года.',
     goal: 'Масса',
@@ -169,6 +175,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'strength_5x5',
     emoji: '🏋️',
+    icon: 'dumbbell',
     title: 'Сила 5×5',
     description: 'Три базовых движения за тренировку, тяжёлые пятёрки. Рост силовых показателей.',
     goal: 'Сила',
@@ -207,6 +214,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'mass_4d',
     emoji: '💪',
+    icon: 'muscle',
     title: 'Набор массы — сплит',
     description: '4 дня по группам: грудь+трицепс, спина+бицепс, плечи, ноги. Много объёма.',
     goal: 'Масса',
@@ -262,6 +270,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'cut_3d',
     emoji: '🔥',
+    icon: 'flame',
     title: 'Похудение — сила + круги',
     description: 'Силовая база для мышц + многоповторные связки для расхода калорий.',
     goal: 'Похудение',
@@ -306,6 +315,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'tone_female',
     emoji: '✨',
+    icon: 'star',
     title: 'Рельеф и тонус',
     description: 'Акцент на низ и кор, умеренные веса, высокое качество движений.',
     goal: 'Рельеф',
@@ -349,6 +359,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'glutes_focus',
     emoji: '🍑',
+    icon: 'target',
     title: 'Акцент: ягодицы',
     description: 'Специализация на ягодичные с поддерживающим объёмом на всё остальное.',
     goal: 'Форма',
@@ -390,6 +401,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'home_db',
     emoji: '🏠',
+    icon: 'note',
     title: 'Дом: гантели',
     description: 'Полноценные тренировки дома с парой гантелей и ковриком.',
     goal: 'Форма дома',
@@ -431,6 +443,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'home_bw',
     emoji: '🧘',
+    icon: 'user',
     title: 'Дом: без оборудования',
     description: 'Только собственный вес. Для командировок, отпуска и старта с нуля.',
     goal: 'Форма дома',
@@ -472,6 +485,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'express_30',
     emoji: '⚡',
+    icon: 'timer',
     title: 'Экспресс 30 минут',
     description: 'Для занятых: одно базовое + одно вспомогательное + кор. Коротко и честно.',
     goal: 'Поддержание',
@@ -510,6 +524,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'healthy_back',
     emoji: '🪑',
+    icon: 'ruler',
     title: 'Здоровая спина / офис',
     description: 'Без осевой нагрузки на позвоночник: укрепляем спину, кор и осанку.',
     goal: 'Здоровье',
@@ -551,6 +566,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     key: 'athletic_base',
     emoji: '🏃',
+    icon: 'trophy',
     title: 'Атлетическая база',
     description: 'Сила + взрывной характер: для игровых видов и функциональной формы.',
     goal: 'Функционалка',

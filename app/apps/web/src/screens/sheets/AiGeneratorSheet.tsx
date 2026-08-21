@@ -9,6 +9,7 @@ import type {
   GenerateWorkoutRequest, GeneratedWorkout, GeneratedPlan, WorkoutExercise, TemplateExercise,
 } from '@fit/shared';
 import { Sheet, Card, Button, Chip, Segmented, Stepper, Pill } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 const rnd = () => Math.random().toString(36).slice(2, 8);
 const mediaOf = (exId: string) => EXERCISES.find((e) => e.id === exId)?.mediaId ?? null;
@@ -172,7 +173,7 @@ export function AiGeneratorSheet() {
   /* ------------------------------ thinking ------------------------------ */
   if (phase === 'thinking') {
     return (
-      <Sheet open onClose={close} title="✨ AI-генератор">
+      <Sheet open onClose={close} title="AI-генератор">
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, padding: '36px 0' }}>
           <div
             style={{
@@ -195,7 +196,7 @@ export function AiGeneratorSheet() {
   /* ------------------------------ result ------------------------------ */
   if (phase === 'result' && result) {
     return (
-      <Sheet open onClose={close} title="✨ Предложение AI">
+      <Sheet open onClose={close} title="Предложение AI">
         {isPlan(result) ? (
           <PlanResult
             plan={result}
@@ -225,9 +226,17 @@ export function AiGeneratorSheet() {
         )}
 
         <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <Button variant="surface" full onClick={generate} disabled={accepting}>↻ Ещё</Button>
+          <Button variant="surface" full onClick={generate} disabled={accepting}>
+            <Icon name="refresh" size={15} />
+            Ещё
+          </Button>
           <Button full onClick={accept} disabled={accepting}>
-            {accepting ? '…' : isPlan(result) ? '✓ Сохранить план' : '✓ Начать тренировку'}
+            {accepting ? '…' : (
+              <>
+                <Icon name={isPlan(result) ? 'check' : 'play'} size={15} strokeWidth={2.2} />
+                {isPlan(result) ? 'Сохранить план' : 'Начать тренировку'}
+              </>
+            )}
           </Button>
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, textAlign: 'center' }}>
@@ -239,7 +248,7 @@ export function AiGeneratorSheet() {
 
   /* ------------------------------ settings ------------------------------ */
   return (
-    <Sheet open onClose={close} title="✨ AI-генератор">
+    <Sheet open onClose={close} title="AI-генератор">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Field label="Режим">
           <Segmented<Mode>
@@ -309,7 +318,10 @@ export function AiGeneratorSheet() {
           />
         </Field>
 
-        <Button full onClick={generate} style={{ minHeight: 50, fontSize: 15 }}>✨ Сгенерировать</Button>
+        <Button full onClick={generate} style={{ minHeight: 50, fontSize: 15 }}>
+          <Icon name="sparkles" size={17} />
+          Сгенерировать
+        </Button>
         <div style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', marginTop: -6 }}>
           AI предлагает — решение за тренером.
         </div>
@@ -383,12 +395,12 @@ function WorkoutResult({
                   onClick={() => onDrop(ex.exerciseId)}
                   aria-label="удалить упражнение"
                   style={{
-                    width: 28, height: 28, borderRadius: 8, flexShrink: 0,
+                    width: 28, height: 28, borderRadius: 8, flexShrink: 0, display: 'grid', placeItems: 'center',
                     background: 'var(--surface-2)', border: '1px solid var(--line)',
-                    color: 'var(--text-mute)', fontSize: 14, lineHeight: 1,
+                    color: 'var(--text-mute)',
                   }}
                 >
-                  ✕
+                  <Icon name="close" size={15} strokeWidth={2.2} />
                 </button>
               </div>
 
@@ -396,7 +408,7 @@ function WorkoutResult({
 
               {ex.fatiguedNote && (
                 <div style={{ marginTop: 6 }}>
-                  <Pill bg="var(--fatigued)" color="#fff">⚠ {ex.fatiguedNote}</Pill>
+                  <Pill bg="var(--fatigued)" color="#fff">{ex.fatiguedNote}</Pill>
                 </div>
               )}
 
@@ -453,7 +465,7 @@ function PlanResult({
           return (
           <Card key={`${d.day}_${di}`} style={{ padding: 12, opacity: kept.length ? 1 : 0.5 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-              <Pill bg="var(--volt-soft)" color="var(--volt)">{d.day}</Pill>
+              <Pill bg="var(--volt-soft)" color="var(--volt-text)">{d.day}</Pill>
               <span style={{ fontWeight: 700, fontSize: 14 }}>{d.title}</span>
               <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-mute)' }}>
                 {kept.length ? `${kept.length} упр.` : 'день пропущен'}
@@ -493,12 +505,13 @@ function PlanResult({
                     <button
                       onClick={() => onToggleDrop(di, ex.exerciseId)}
                       style={{
-                        width: 28, height: 28, borderRadius: 8, flexShrink: 0, fontSize: 13,
+                        width: 28, height: 28, borderRadius: 8, flexShrink: 0, display: 'grid', placeItems: 'center',
                         border: '1px solid var(--line)', background: 'var(--surface-2)',
-                        color: isDropped ? 'var(--volt)' : 'var(--text-mute)',
+                        color: isDropped ? 'var(--volt-text)' : 'var(--text-mute)',
                       }}
+                      aria-label={isDropped ? 'Вернуть упражнение' : 'Убрать упражнение'}
                     >
-                      {isDropped ? '↺' : '✕'}
+                      <Icon name={isDropped ? 'refresh' : 'close'} size={14} strokeWidth={2.2} />
                     </button>
                   </div>
                 );

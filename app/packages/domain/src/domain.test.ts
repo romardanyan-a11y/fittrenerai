@@ -5,6 +5,7 @@ import {
   predictedReps,
   readinessHue,
   readinessColor,
+  readinessTextColor,
   readinessStatus,
   readinessLabel,
   averageReadiness,
@@ -66,10 +67,15 @@ describe('readiness colour/status', () => {
   });
   it('dark vs light colour string', () => {
     expect(readinessColor(70, 'dark')).toBe(`hsl(${readinessHue(70)} 72% 48%)`);
-    expect(readinessColor(70, 'light')).toBe(`hsl(${readinessHue(70)} 66% 43%)`);
+    expect(readinessColor(70, 'light')).toBe(`hsl(${readinessHue(70)} 66% 34%)`);
   });
   it('null score => idle', () => {
     expect(readinessColor(null, 'dark')).toBe('var(--idle)');
+  });
+  it('текстовый цвет темнее графического в светлой теме, а в тёмной совпадает', () => {
+    expect(readinessTextColor(70, 'light')).toBe(`hsl(${readinessHue(70)} 66% 27%)`);
+    expect(readinessTextColor(70, 'dark')).toBe(readinessColor(70, 'dark'));
+    expect(readinessTextColor(null, 'light')).toBe('var(--text-mute)');
   });
   it('status bands 75/40', () => {
     expect(readinessStatus(80)).toBe('ready');

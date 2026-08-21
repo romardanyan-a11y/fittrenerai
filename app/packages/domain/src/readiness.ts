@@ -13,8 +13,13 @@ export function readinessHue(score: number): number {
 }
 
 /**
- * Readiness colour. `score == null` => idle silhouette colour (var(--idle)).
- * Theme-aware saturation/lightness exactly per README.
+ * Цвет готовности для заливок и обводок: карта тела, сетка зон, кольцо.
+ * `score == null` => силуэт без данных (var(--idle)).
+ *
+ * В светлой теме шкала темнее, чем была: на белом фоне hsl(... 43%) давала
+ * контраст около 2:1, то есть кольцо готовности почти сливалось с карточкой.
+ * 34% — граница, на которой вся шкала (от красного до зелёного) держит 3:1,
+ * как и положено графике.
  */
 export function readinessColor(
   score: number | null | undefined,
@@ -24,7 +29,22 @@ export function readinessColor(
   const hue = readinessHue(score);
   return theme === 'dark'
     ? `hsl(${hue} 72% 48%)`
-    : `hsl(${hue} 66% 43%)`;
+    : `hsl(${hue} 66% 34%)`;
+}
+
+/**
+ * Тот же цвет, но для текста — числа готовности рядом с кольцом и в списках.
+ * Тексту нужно 4.5:1, а не 3:1, поэтому в светлой теме он ещё темнее.
+ */
+export function readinessTextColor(
+  score: number | null | undefined,
+  theme: 'dark' | 'light',
+): string {
+  if (score == null) return 'var(--text-mute)';
+  const hue = readinessHue(score);
+  return theme === 'dark'
+    ? `hsl(${hue} 72% 48%)`
+    : `hsl(${hue} 66% 27%)`;
 }
 
 /** Status bands per README: >=75 ready, >=40 partial, else fatigued. */

@@ -55,7 +55,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
                 padding: '14px 16px', borderRadius: 14, fontSize: 15, fontWeight: 700, textAlign: 'left',
                 border: goal === g ? '1.5px solid var(--volt)' : '1px solid var(--line)',
                 background: goal === g ? 'var(--volt-soft)' : 'var(--surface)',
-                color: goal === g ? 'var(--volt)' : 'var(--text)',
+                color: goal === g ? 'var(--volt-text)' : 'var(--text)',
               }}
             >
               {g}
