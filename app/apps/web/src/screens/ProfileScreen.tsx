@@ -49,7 +49,7 @@ export function ProfileScreen() {
               <span
                 style={{
                   width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--surface-2)', color: 'var(--volt)',
+                  background: 'var(--surface-2)', color: 'var(--volt-text)',
                 }}
               >
                 <Icon name={it.icon} size={18} />
@@ -109,7 +109,7 @@ export function ProfileScreen() {
           <span
             style={{
               width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center',
-              background: 'var(--surface-2)', color: 'var(--volt)',
+              background: 'var(--surface-2)', color: 'var(--volt-text)',
             }}
           >
             <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={18} />

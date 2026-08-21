@@ -57,7 +57,7 @@ export function ProgressPanel() {
                   <div style={{ fontSize: 13, fontWeight: 700 }}>{r.label}</div>
                   <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{r.date}</div>
                 </div>
-                <span className="mono display" style={{ fontSize: 17, fontWeight: 800, color: 'var(--volt)' }}>
+                <span className="mono display" style={{ fontSize: 17, fontWeight: 800, color: 'var(--volt-text)' }}>
                   {r.value}
                 </span>
               </Card>

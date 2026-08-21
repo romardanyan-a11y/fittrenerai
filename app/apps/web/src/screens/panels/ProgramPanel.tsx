@@ -128,7 +128,7 @@ export function ProgramPanel() {
                 <span
                   style={{
                     width: 38, height: 38, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center',
-                    background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--volt)',
+                    background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--volt-text)',
                   }}
                 >
                   <Icon name={t.icon as IconName} size={19} />

@@ -73,7 +73,7 @@ function InviteTab() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {STEPS.map((s, i) => (
           <Card key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-            <span style={{ width: 28, height: 28, borderRadius: 8, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14, background: 'var(--volt-soft)', color: 'var(--volt)', flexShrink: 0 }}>
+            <span style={{ width: 28, height: 28, borderRadius: 8, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14, background: 'var(--volt-soft)', color: 'var(--volt-text)', flexShrink: 0 }}>
               {i + 1}
             </span>
             <span style={{ fontSize: 13, lineHeight: 1.4 }}>{s}</span>

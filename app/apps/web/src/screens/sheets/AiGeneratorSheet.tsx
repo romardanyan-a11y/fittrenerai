@@ -465,7 +465,7 @@ function PlanResult({
           return (
           <Card key={`${d.day}_${di}`} style={{ padding: 12, opacity: kept.length ? 1 : 0.5 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-              <Pill bg="var(--volt-soft)" color="var(--volt)">{d.day}</Pill>
+              <Pill bg="var(--volt-soft)" color="var(--volt-text)">{d.day}</Pill>
               <span style={{ fontWeight: 700, fontSize: 14 }}>{d.title}</span>
               <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-mute)' }}>
                 {kept.length ? `${kept.length} упр.` : 'день пропущен'}
@@ -507,7 +507,7 @@ function PlanResult({
                       style={{
                         width: 28, height: 28, borderRadius: 8, flexShrink: 0, display: 'grid', placeItems: 'center',
                         border: '1px solid var(--line)', background: 'var(--surface-2)',
-                        color: isDropped ? 'var(--volt)' : 'var(--text-mute)',
+                        color: isDropped ? 'var(--volt-text)' : 'var(--text-mute)',
                       }}
                       aria-label={isDropped ? 'Вернуть упражнение' : 'Убрать упражнение'}
                     >

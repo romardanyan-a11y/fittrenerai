@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
 import { ARTICLES } from '@fit/shared/data';
-import { averageReadiness, readinessColor, daysUntilReadiness } from '@fit/domain';
+import { averageReadiness, readinessColor, readinessTextColor, daysUntilReadiness } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { Exercise, MuscleReadiness } from '@fit/shared';
 import type { DailyCheckIn } from '../api/types.js';
@@ -146,7 +146,7 @@ function ClientHomeInner() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <Ring value={avg ?? 0} max={100} size={108} stroke={11} color={readinessColor(avg, theme)}>
               <div>
-                <div className="display" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, color: readinessColor(avg, theme) }}>
+                <div className="display" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, color: readinessTextColor(avg, theme) }}>
                   {avg ?? '—'}
                 </div>
                 <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 2 }}>готовность</div>
@@ -266,7 +266,7 @@ function ClientHomeInner() {
                     >
                       <span
                         className="mono"
-                        style={{ width: 20, textAlign: 'center', fontWeight: 800, fontSize: 13, color: row.place <= 3 ? 'var(--volt)' : 'var(--text-mute)' }}
+                        style={{ width: 20, textAlign: 'center', fontWeight: 800, fontSize: 13, color: row.place <= 3 ? 'var(--volt-text)' : 'var(--text-mute)' }}
                       >
                         {row.place}
                       </span>
@@ -320,7 +320,7 @@ function ClientHomeInner() {
         {/* полезные материалы — короткие статьи вместо голосовых объяснений на бегу */}
         <SectionTitle
           action={
-            <button onClick={() => show('articles')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt)', background: 'none' }}>
+            <button onClick={() => show('articles')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt-text)', background: 'none' }}>
               Все
             </button>
           }
@@ -334,7 +334,7 @@ function ClientHomeInner() {
               onClick={() => show('articles', { articleId: a.id })}
               style={{ width: 210, flexShrink: 0, padding: 13 }}
             >
-              <Pill color="var(--volt)" bg="var(--volt-soft)">{a.category}</Pill>
+              <Pill color="var(--volt-text)" bg="var(--volt-soft)">{a.category}</Pill>
               <div style={{ fontWeight: 700, fontSize: 13.5, lineHeight: 1.32, marginTop: 8 }}>{a.title}</div>
               <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{a.minutes} мин чтения</div>
             </Card>
@@ -368,7 +368,7 @@ function ClientHomeInner() {
         <SectionTitle>Питание сегодня</SectionTitle>
         <Card onClick={() => show('nutrition', { clientId })}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <Ring value={nutrition?.consumedKcal ?? 0} max={nutrition?.targetKcal ?? 1} size={88} stroke={9} color="var(--volt)">
+            <Ring value={nutrition?.consumedKcal ?? 0} max={nutrition?.targetKcal ?? 1} size={88} stroke={9} color="var(--volt-text)">
               <div>
                 <div className="mono" style={{ fontSize: 18, fontWeight: 800, lineHeight: 1 }}>{kcalLeft}</div>
                 <div style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: 2 }}>осталось ккал</div>
@@ -377,7 +377,7 @@ function ClientHomeInner() {
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <MacroBar label="Белки" current={nutrition?.protein.current ?? 0} target={nutrition?.protein.target ?? 0} color="var(--ready)" />
               <MacroBar label="Жиры" current={nutrition?.fat.current ?? 0} target={nutrition?.fat.target ?? 0} color="var(--partial)" />
-              <MacroBar label="Углеводы" current={nutrition?.carbs.current ?? 0} target={nutrition?.carbs.target ?? 0} color="var(--volt)" />
+              <MacroBar label="Углеводы" current={nutrition?.carbs.current ?? 0} target={nutrition?.carbs.target ?? 0} color="var(--volt-text)" />
             </div>
           </div>
         </Card>
@@ -464,7 +464,7 @@ function MuscleColumn({
                   <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>восстановится {fmtRecoveryEta(eta)}</div>
                 )}
               </div>
-              <span className="mono" style={{ fontWeight: 700, fontSize: 13, color: readinessColor(r.score, theme) }}>
+              <span className="mono" style={{ fontWeight: 700, fontSize: 13, color: readinessTextColor(r.score, theme) }}>
                 {r.score}
               </span>
             </div>
@@ -561,7 +561,7 @@ function CheckInCard({ clientId }: { clientId: string }) {
                   flex: 1, minHeight: 40, borderRadius: 10, fontWeight: 800, fontSize: 14,
                   border: draft[f.key] === v ? '1.5px solid var(--volt)' : '1px solid var(--line)',
                   background: draft[f.key] === v ? 'var(--volt-soft)' : 'var(--surface-2)',
-                  color: draft[f.key] === v ? 'var(--volt)' : 'var(--text-mute)',
+                  color: draft[f.key] === v ? 'var(--volt-text)' : 'var(--text-mute)',
                 }}
               >
                 {v}

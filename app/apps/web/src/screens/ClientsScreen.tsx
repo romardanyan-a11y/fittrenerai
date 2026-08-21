@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
-import { readinessColor, readinessStatus } from '@fit/domain';
+import { readinessColor, readinessTextColor, readinessStatus } from '@fit/domain';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
@@ -146,7 +146,7 @@ export function ClientsScreen() {
                 >
                   <span
                     className="num"
-                    style={{ fontSize: 15, fontWeight: 800, color: readinessColor(c.avgReadiness, theme) }}
+                    style={{ fontSize: 15, fontWeight: 800, color: readinessTextColor(c.avgReadiness, theme) }}
                   >
                     {c.avgReadiness ?? '—'}
                   </span>
@@ -238,7 +238,7 @@ export function ClientsScreen() {
           <span
             style={{
               width: 38, height: 38, borderRadius: 12, display: 'grid', placeItems: 'center',
-              background: 'var(--volt-soft)', color: 'var(--volt)', flexShrink: 0,
+              background: 'var(--volt-soft)', color: 'var(--volt-text)', flexShrink: 0,
             }}
           >
             <Icon name="gift" size={19} />
@@ -251,7 +251,7 @@ export function ClientsScreen() {
           </div>
           {/* строка-ссылка как везде в приложении: шеврон вместо длинной подписи,
               иначе на 390px текст сжимался в узкую колонку и переносился по слогам */}
-          <span style={{ color: 'var(--volt)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+          <span style={{ color: 'var(--volt-text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
             <Icon name="chevron" size={16} strokeWidth={2.2} />
           </span>
         </Card>

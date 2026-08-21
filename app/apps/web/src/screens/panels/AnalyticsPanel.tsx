@@ -75,7 +75,7 @@ export function AnalyticsPanel() {
                     Тоннаж: <b>{(digest.tonnageKg / 1000).toFixed(1)} т</b>
                   </span>
                   {digest.prCount > 0 && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--volt)', fontWeight: 700 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--volt-text)', fontWeight: 700 }}>
                   <Icon name="trophy" size={13} strokeWidth={2} />
                   ×{digest.prCount}
                 </span>

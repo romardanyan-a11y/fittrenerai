@@ -94,7 +94,7 @@ export function NutritionPanel() {
 
       <SectionTitle>Б · Ж · У</SectionTitle>
       <Card style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <Macro label="Белки" cur={day.protein.current} target={day.protein.target} color="var(--volt)" />
+        <Macro label="Белки" cur={day.protein.current} target={day.protein.target} color="var(--volt-text)" />
         <Macro label="Жиры" cur={day.fat.current} target={day.fat.target} color="var(--partial)" />
         <Macro label="Углеводы" cur={day.carbs.current} target={day.carbs.target} color="var(--ready)" />
       </Card>
@@ -170,7 +170,7 @@ export function NutritionPanel() {
               <span className="mono display" style={{ fontSize: 18, fontWeight: 800 }}>{plan.targetKcal} ккал</span>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
-              <MacroPill label="Б" value={plan.protein} color="var(--volt)" />
+              <MacroPill label="Б" value={plan.protein} color="var(--volt-text)" />
               <MacroPill label="Ж" value={plan.fat} color="var(--partial)" />
               <MacroPill label="У" value={plan.carbs} color="var(--ready)" />
             </div>

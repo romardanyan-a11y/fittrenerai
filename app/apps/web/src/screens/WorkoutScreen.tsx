@@ -185,7 +185,7 @@ export function WorkoutScreen() {
             return (
               <div key={ex.id} style={{ marginTop: ss.groupedWithPrev ? -8 : 0 }}>
                 {ss.groupedWithPrev && (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 10, fontWeight: 700, color: 'var(--volt)', letterSpacing: 0.5, padding: '2px 0 4px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 10, fontWeight: 700, color: 'var(--volt-text)', letterSpacing: 0.5, padding: '2px 0 4px' }}>
                     <Icon name="chain" size={12} strokeWidth={2.2} />
                     СУПЕРСЕТ · без отдыха между
                   </div>
@@ -301,7 +301,7 @@ export function WorkoutScreen() {
                     flex: 1, minHeight: 32, borderRadius: 8, fontSize: 12, fontWeight: 700,
                     border: rest.total === sec ? '1px solid var(--volt)' : '1px solid var(--line)',
                     background: rest.total === sec ? 'var(--volt-soft)' : 'var(--surface)',
-                    color: rest.total === sec ? 'var(--volt)' : 'var(--text-mute)',
+                    color: rest.total === sec ? 'var(--volt-text)' : 'var(--text-mute)',
                   }}
                 >
                   {sec}с
@@ -639,7 +639,7 @@ function ExerciseCard({
             width: '100%', marginTop: 8, minHeight: 34, borderRadius: 10,
             border: `1px ${linkedWithPrev ? 'solid' : 'dashed'} ${linkedWithPrev ? 'var(--volt)' : 'var(--line)'}`,
             background: linkedWithPrev ? 'var(--volt-soft)' : 'transparent',
-            color: linkedWithPrev ? 'var(--volt)' : 'var(--text-mute)', fontWeight: 700, fontSize: 12,
+            color: linkedWithPrev ? 'var(--volt-text)' : 'var(--text-mute)', fontWeight: 700, fontSize: 12,
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -743,7 +743,7 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
               background: listening ? 'var(--volt-soft)' : 'var(--surface)',
               display: 'grid',
               placeItems: 'center',
-              color: listening ? 'var(--volt)' : 'var(--text-dim)',
+              color: listening ? 'var(--volt-text)' : 'var(--text-dim)',
               flexShrink: 0,
             }}
           >

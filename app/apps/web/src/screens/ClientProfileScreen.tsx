@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
 import {
-  readinessColor, readinessStatus, readinessLabel, averageReadiness, daysUntilReadiness, projectReadiness,
+  readinessColor, readinessTextColor, readinessStatus, readinessLabel, averageReadiness, daysUntilReadiness, projectReadiness,
 } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { MuscleReadiness, MuscleSlug } from '@fit/shared';
@@ -82,7 +82,7 @@ export function ClientProfileScreen() {
           <div style={{ flex: 1 }}>
             <h1 className="display" style={{ fontSize: 21, fontWeight: 700, margin: 0 }}>{client.fullName}</h1>
             <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-              <Pill bg="var(--volt-soft)" color="var(--volt)">{client.primaryGoal ?? 'Цель не задана'}</Pill>
+              <Pill bg="var(--volt-soft)" color="var(--volt-text)">{client.primaryGoal ?? 'Цель не задана'}</Pill>
               <Pill>{levelRu(client.experienceLevel)}</Pill>
               {client.sex && <Pill>{client.sex === 'female' ? 'Жен' : 'Муж'}</Pill>}
             </div>
@@ -134,7 +134,7 @@ export function ClientProfileScreen() {
               </div>
             </div>
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
-              <div className="display" style={{ fontSize: 30, fontWeight: 800, color: readinessColor(previewAvg, theme), lineHeight: 1 }}>
+              <div className="display" style={{ fontSize: 30, fontWeight: 800, color: readinessTextColor(previewAvg, theme), lineHeight: 1 }}>
                 {previewAvg ?? '—'}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
@@ -153,7 +153,7 @@ export function ClientProfileScreen() {
                   flexShrink: 0, minHeight: 30, padding: '6px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700,
                   border: previewDays === d ? '1.5px solid var(--volt)' : '1px solid var(--line)',
                   background: previewDays === d ? 'var(--volt-soft)' : 'var(--surface-2)',
-                  color: previewDays === d ? 'var(--volt)' : 'var(--text-mute)',
+                  color: previewDays === d ? 'var(--volt-text)' : 'var(--text-mute)',
                 }}
               >
                 {d === 0 ? 'Сегодня' : `+${d} дн`}
@@ -247,7 +247,7 @@ export function ClientProfileScreen() {
                   <span
                     style={{
                       width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center',
-                      background: 'var(--volt-soft)', color: 'var(--volt)', flexShrink: 0,
+                      background: 'var(--volt-soft)', color: 'var(--volt-text)', flexShrink: 0,
                     }}
                   >
                     <Icon name="play" size={16} />
@@ -258,7 +258,7 @@ export function ClientProfileScreen() {
                       {a.exercisesCount} упр. · {a.setsCount} подходов · ждёт клиента
                     </div>
                   </div>
-                  <Pill color="var(--volt)" bg="var(--volt-soft)">онлайн</Pill>
+                  <Pill color="var(--volt-text)" bg="var(--volt-soft)">онлайн</Pill>
                 </Card>
               ))}
             </div>
@@ -371,7 +371,7 @@ function BestDayHint({ readiness }: { readiness: MuscleReadiness[] }) {
   const waiting = rest.filter((r) => r.eta > 0);
   return (
     <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
-      <span style={{ color: 'var(--volt)', flexShrink: 0, display: 'grid', placeItems: 'center' }}>
+      <span style={{ color: 'var(--volt-text)', flexShrink: 0, display: 'grid', placeItems: 'center' }}>
         <Icon name="target" size={19} />
       </span>
       <div style={{ fontSize: 12, lineHeight: 1.5 }}>
@@ -417,7 +417,7 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
                 {score == null ? '—' : eta != null && eta > 0 ? `${readinessLabel(score)} · ${fmtRecoveryEta(eta)}` : readinessLabel(score)}
               </div>
             </div>
-            <span className="mono" style={{ fontWeight: 700, fontSize: 14, color: readinessColor(score, theme) }}>
+            <span className="mono" style={{ fontWeight: 700, fontSize: 14, color: readinessTextColor(score, theme) }}>
               {score ?? '—'}
             </span>
           </div>
@@ -451,7 +451,7 @@ function QuickAction({ icon, label, onClick }: { icon: IconName; label: string; 
       <span
         style={{
           width: 34, height: 34, borderRadius: 11, display: 'grid', placeItems: 'center',
-          background: 'var(--surface-2)', color: 'var(--volt)',
+          background: 'var(--surface-2)', color: 'var(--volt-text)',
         }}
       >
         <Icon name={icon} size={18} />

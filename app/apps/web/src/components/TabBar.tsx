@@ -53,7 +53,7 @@ export function TabBar() {
           gap: 4,
           borderRadius: 14,
           background: on ? 'var(--volt-soft)' : 'transparent',
-          color: on ? 'var(--volt)' : 'var(--text-mute)',
+          color: on ? 'var(--volt-text)' : 'var(--text-mute)',
           transition: 'background .18s ease, color .18s ease',
         }}
       >
@@ -120,7 +120,7 @@ export function TabBar() {
         </span>
         <span
           className={active ? 'num' : undefined}
-          style={{ fontSize: active ? 11 : 10, fontWeight: 800, whiteSpace: 'nowrap', color: active ? 'var(--volt)' : 'var(--text-mute)' }}
+          style={{ fontSize: active ? 11 : 10, fontWeight: 800, whiteSpace: 'nowrap', color: active ? 'var(--volt-text)' : 'var(--text-mute)' }}
         >
           {active ? clock(elapsed) : 'Тренировка'}
         </span>

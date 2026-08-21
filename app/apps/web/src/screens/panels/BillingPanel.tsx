@@ -98,7 +98,7 @@ function PlanCard({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: current ? 0 : 12 }}>
         {plan.features.map((f) => (
           <div key={f} style={{ fontSize: 13, color: 'var(--text-dim)', display: 'flex', gap: 8 }}>
-            <Icon name="check" size={14} strokeWidth={2.4} style={{ color: 'var(--volt)', marginTop: 2 }} />
+            <Icon name="check" size={14} strokeWidth={2.4} style={{ color: 'var(--volt-text)', marginTop: 2 }} />
             <span>{f}</span>
           </div>
         ))}

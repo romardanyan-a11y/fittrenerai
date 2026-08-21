@@ -106,7 +106,7 @@ export function TechniqueSheet() {
             <Card>
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 }}>
                 <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>Лучший подход (e1RM)</span>
-                <span className="mono display" style={{ fontSize: 22, fontWeight: 800, color: 'var(--volt)' }}>
+                <span className="mono display" style={{ fontSize: 22, fontWeight: 800, color: 'var(--volt-text)' }}>
                   {history.bestE1rm != null ? `${history.bestE1rm} кг` : '—'}
                 </span>
               </div>

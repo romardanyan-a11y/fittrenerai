@@ -8,7 +8,7 @@ import { useOverlay } from '../store/ui.js';
 import { useGroup } from '../store/group.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
-import { readinessColor, readinessStatus } from '@fit/domain';
+import { readinessColor, readinessTextColor, readinessStatus } from '@fit/domain';
 import { Card, Button, Chip, Pill, SectionTitle, Stepper, Avatar } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { Icon } from '../components/Icon.js';
@@ -79,7 +79,7 @@ export function GroupWorkoutScreen() {
                     </span>
                     <span
                       className="num"
-                      style={{ fontSize: 15, fontWeight: 800, flexShrink: 0, color: readinessColor(c.avgReadiness, theme) }}
+                      style={{ fontSize: 15, fontWeight: 800, flexShrink: 0, color: readinessTextColor(c.avgReadiness, theme) }}
                     >
                       {c.avgReadiness ?? '—'}
                     </span>
@@ -161,7 +161,7 @@ export function GroupWorkoutScreen() {
       <Header back title="Совместная" />
       <div className="screen" style={{ paddingBottom: 110 }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-          {members.map((m) => <Pill key={m.id} bg="var(--volt-soft)" color="var(--volt)">{m.name}</Pill>)}
+          {members.map((m) => <Pill key={m.id} bg="var(--volt-soft)" color="var(--volt-text)">{m.name}</Pill>)}
           <Pill>{totalDone}/{totalPlanned} отметок</Pill>
         </div>
 

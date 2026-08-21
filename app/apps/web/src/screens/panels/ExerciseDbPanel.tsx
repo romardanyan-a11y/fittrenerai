@@ -186,11 +186,11 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
       subtitle={subtitle}
       variant={asTab ? 'tab' : 'overlay'}
       right={mode === 'pick' ? (
-        <button onClick={() => show('builder')} style={{ fontSize: 13, fontWeight: 800, color: 'var(--volt)', background: 'none' }}>
+        <button onClick={() => show('builder')} style={{ fontSize: 13, fontWeight: 800, color: 'var(--volt-text)', background: 'none' }}>
           Готово
         </button>
       ) : mode === 'group' ? (
-        <button onClick={close} style={{ fontSize: 13, fontWeight: 800, color: 'var(--volt)', background: 'none' }}>
+        <button onClick={close} style={{ fontSize: 13, fontWeight: 800, color: 'var(--volt-text)', background: 'none' }}>
           Готово
         </button>
       ) : undefined}

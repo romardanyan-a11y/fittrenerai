@@ -139,7 +139,7 @@ export function BroadcastPanel() {
         ))}
         <button
           onClick={saveTemplate}
-          style={{ padding: '6px 10px', borderRadius: 999, background: 'none', border: '1px dashed var(--line)', color: 'var(--volt)', fontSize: 12, fontWeight: 700 }}
+          style={{ padding: '6px 10px', borderRadius: 999, background: 'none', border: '1px dashed var(--line)', color: 'var(--volt-text)', fontSize: 12, fontWeight: 700 }}
         >
           + Сохранить шаблон
         </button>
@@ -156,7 +156,7 @@ export function BroadcastPanel() {
 
       <SectionTitle
         action={filtered.length > 0 ? (
-          <button onClick={toggleAll} style={{ fontSize: 13, fontWeight: 700, color: 'var(--volt)', background: 'none', border: 'none' }}>
+          <button onClick={toggleAll} style={{ fontSize: 13, fontWeight: 700, color: 'var(--volt-text)', background: 'none', border: 'none' }}>
             {allSelected ? 'Снять всех' : 'Выбрать всех'}
           </button>
         ) : undefined}

@@ -44,7 +44,7 @@ export function RoleChoiceScreen() {
   return (
     <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: 24 }}>
       <div style={{ textAlign: 'center', marginBottom: 28 }}>
-        <div className="display" style={{ fontSize: 26, color: 'var(--volt)', fontWeight: 800 }}>FitTrenerAI</div>
+        <div className="display" style={{ fontSize: 26, color: 'var(--volt-text)', fontWeight: 800 }}>FitTrenerAI</div>
         <div style={{ color: 'var(--text-mute)', fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>
           {mode === 'choice' ? 'Как будете пользоваться приложением?' : 'Вставьте ссылку-приглашение от тренера'}
         </div>
@@ -53,7 +53,7 @@ export function RoleChoiceScreen() {
       {mode === 'choice' ? (
         <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 360, width: '100%', margin: '0 auto' }}>
           <button onClick={becomeCoach} disabled={busy} style={cardBtn} {...pressCard}>
-            <span style={{ color: 'var(--volt)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+            <span style={{ color: 'var(--volt-text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <Icon name="dumbbell" size={28} strokeWidth={2} />
             </span>
             <div style={{ textAlign: 'left', flex: 1 }}>
@@ -66,7 +66,7 @@ export function RoleChoiceScreen() {
           </button>
 
           <button onClick={() => setMode('invite')} disabled={busy} style={cardBtn} {...pressCard}>
-            <span style={{ color: 'var(--volt)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+            <span style={{ color: 'var(--volt-text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <Icon name="user" size={28} strokeWidth={2} />
             </span>
             <div style={{ textAlign: 'left', flex: 1 }}>

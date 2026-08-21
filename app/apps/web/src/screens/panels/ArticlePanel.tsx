@@ -39,7 +39,7 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
         {list.map((a) => (
           <Card key={a.id} onClick={() => setOpenId(a.id)} style={{ padding: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7 }}>
-              <Pill color="var(--volt)" bg="var(--volt-soft)">{a.category}</Pill>
+              <Pill color="var(--volt-text)" bg="var(--volt-soft)">{a.category}</Pill>
               <span style={{ fontSize: 11, color: 'var(--text-mute)' }}>{a.minutes} мин</span>
             </div>
             <div style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3, letterSpacing: '-0.01em' }}>{a.title}</div>
@@ -87,7 +87,7 @@ export function ArticleBody({ article, onBack }: { article: Article; onBack?: ()
             <ul key={i} style={{ margin: '4px 0 12px', paddingLeft: 0, listStyle: 'none' }}>
               {(b.items ?? []).map((it, j) => (
                 <li key={j} style={{ display: 'flex', gap: 9, marginBottom: 8, fontSize: 14, lineHeight: 1.55 }}>
-                  <span style={{ color: 'var(--volt)', flexShrink: 0, marginTop: 6 }}>
+                  <span style={{ color: 'var(--volt-text)', flexShrink: 0, marginTop: 6 }}>
                     <span style={{ display: 'block', width: 5, height: 5, borderRadius: 3, background: 'currentColor' }} />
                   </span>
                   <span style={{ color: 'var(--text-dim)' }}>{it}</span>
