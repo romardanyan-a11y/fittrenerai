@@ -40,16 +40,69 @@
       </div>
     </div>
     <script>
-      // Если через 12 секунд React так и не смонтировался — бандл не доехал.
-      // Молчать нельзя: пользователь смотрит в неподвижную заставку и не знает,
-      // ждать ему или закрывать.
+      // Если приложение не запустилось, надо не просто сказать «не вышло», а назвать
+      // причину. Иначе диагностика превращается в переписку вслепую: у пользователя
+      // нет консоли разработчика, а воспроизвести его сеть мы не можем.
+      //
+      // Ловим ошибки в фазе перехвата — так сюда попадают и сбои загрузки <script>
+      // и <link>, которые не всплывают наверх обычным способом.
+      var boot = { errors: [] };
+      addEventListener('error', function (e) {
+        var t = e.target;
+        boot.errors.push(t && t.src ? 'не загрузился ' + t.src : e.message || String(e));
+      }, true);
+      addEventListener('unhandledrejection', function (e) {
+        boot.errors.push('обещание: ' + ((e.reason && e.reason.message) || e.reason));
+      });
+
+      var mounted = function () { return !document.getElementById('boot'); };
+      var note = function () { return document.getElementById('boot-note'); };
+      var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+
+      // 8 секунд: скорее всего просто медленно. Успокаиваем, но не пугаем.
       setTimeout(function () {
-        var note = document.getElementById('boot-note');
-        if (!note || !document.getElementById('boot')) return;
-        note.innerHTML =
-          'Не получилось загрузить приложение.<br />Проверьте интернет и откройте заново.';
-        note.style.color = '#e6e6e6';
-      }, 12000);
+        if (mounted() || !note()) return;
+        note().innerHTML = 'Загружаем… связь медленная, ещё немного.';
+      }, 8000);
+
+      // 20 секунд: это уже не «медленно». Выясняем, что именно не доехало,
+      // и пишем прямо на экран — эти строки можно переслать одним скриншотом.
+      setTimeout(function () {
+        if (mounted() || !note()) return;
+        var el = note();
+        el.style.color = '#e6e6e6';
+        el.style.maxWidth = '300px';
+        el.style.fontFamily = 'ui-monospace, monospace';
+        el.style.textAlign = 'left';
+
+        var tag = document.querySelector('script[type="module"]');
+        var lines = ['Приложение не запустилось.'];
+        if (boot.errors.length) lines.push('', 'Ошибка: ' + esc(boot.errors[0]));
+        el.innerHTML = lines.concat(['', 'Проверяю файл приложения…']).join('<br />');
+
+        if (!tag || !tag.src) {
+          el.innerHTML = lines.concat(['', 'В странице нет ссылки на код — сборка битая.']).join('<br />');
+          return;
+        }
+        // Тот же адрес, что и у <script>. Ответ расскажет всё: 404 — файла нет;
+        // 200 с типом text/html — воркер подсунул index.html вместо кода (браузер
+        // такой «модуль» молча не выполняет); ошибка сети — не докачался.
+        fetch(tag.src, { cache: 'no-store' })
+          .then(function (r) {
+            return r.text().then(function (body) {
+              el.innerHTML = lines.concat([
+                '',
+                'код ответа: ' + r.status,
+                'тип: ' + (r.headers.get('content-type') || 'не указан'),
+                'размер: ' + body.length + ' симв.',
+                'начало: ' + esc(body.slice(0, 40)),
+              ]).join('<br />');
+            });
+          })
+          .catch(function (e) {
+            el.innerHTML = lines.concat(['', 'файл не скачался: ' + esc(e && e.message)]).join('<br />');
+          });
+      }, 20000);
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

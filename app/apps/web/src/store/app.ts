@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Session, Role } from '@fit/shared';
 import { syncTelegramChrome } from '../platform/telegram.js';
+import { storageGet, storageSet } from '../lib/storage.js';
 
 type Theme = 'dark' | 'light';
 
@@ -70,13 +71,13 @@ function applyThemeAttr(t: Theme) {
   syncTelegramChrome(t);
 }
 
-const storedTheme = (localStorage.getItem('fit-theme') as Theme) || 'dark';
+const storedTheme = (storageGet('fit-theme') as Theme) || 'dark';
 applyThemeAttr(storedTheme);
 
 export const useApp = create<AppState>((set, get) => ({
   theme: storedTheme,
   setTheme: (t) => {
-    localStorage.setItem('fit-theme', t);
+    storageSet('fit-theme', t);
     applyThemeAttr(t);
     set({ theme: t });
   },
