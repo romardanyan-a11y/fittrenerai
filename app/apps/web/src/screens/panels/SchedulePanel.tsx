@@ -101,7 +101,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
       {/* быстрая запись: день и время выбираются тапом, без возни с полями даты */}
       <Card>
         <SectionTitle>Записать на тренировку</SectionTitle>
-        <select value={clientId} onChange={(e) => setClientId(e.target.value)} style={inputStyle}>
+        <select className="select" value={clientId} onChange={(e) => setClientId(e.target.value)}>
           <option value="" disabled>Выберите клиента</option>
           {clients.map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
         </select>

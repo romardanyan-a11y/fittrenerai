@@ -269,6 +269,8 @@ h1.display,
   -webkit-backdrop-filter: blur(18px) saturate(160%);
 }
 /* мягкий край вместо линейки: контент растворяется, уходя под шапку */
+/* Та же история, что у .tab-bar::before: растушёвка — фон, а не наложение.
+   Без z-index она перекрывает всё, что выступает из шапки вниз. */
 .app-header::after {
   content: '';
   position: absolute;
@@ -278,6 +280,7 @@ h1.display,
   height: 16px;
   background: linear-gradient(to bottom, var(--bg), transparent);
   pointer-events: none;
+  z-index: -1;
 }
 
 /* Нижние вкладки — та же логика: непрозрачная подложка + затухание над ней */
@@ -286,6 +289,11 @@ h1.display,
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
 }
+/* Растушёвка над панелью — это ФОН, а не наложение.
+   z-index обязателен: псевдоэлемент позиционированный, а кнопки внутри панели —
+   нет, и по правилам отрисовки он ложится ПОВЕРХ них. Центральная кнопка
+   «Тренировка» приподнята и торчит над панелью на 8px — эти 8px градиент и
+   срезал. Видно было только когда кнопка яркая (идёт тренировка). */
 .tab-bar::before {
   content: '';
   position: absolute;
@@ -295,6 +303,7 @@ h1.display,
   height: 20px;
   background: linear-gradient(to top, var(--bg), transparent);
   pointer-events: none;
+  z-index: -1;
 }
 
 /* Главная кнопка в нижней панели: держим в одну строку, но на очень узких
@@ -341,4 +350,37 @@ h1.display,
   50% {
     box-shadow: 0 6px 30px rgba(204, 255, 51, 0.45);
   }
+}
+
+/* Выпадающий список.
+   Без appearance:none браузер рисует СВОЙ элемент со своими цветами и стрелкой —
+   в тёмной теме это серая системная плашка посреди приложения, чужая по виду.
+   Стрелку рисуем сами через фон, место под неё резервируем отступом справа.
+   Сам список остаётся родным: на телефоне это правильно, системный выбор
+   удобнее любого самодельного. */
+.select {
+  width: 100%;
+  padding: 11px 36px 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+  font-weight: 600;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23868d9c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+.select:focus-visible {
+  outline: 2px solid var(--volt);
+  outline-offset: 1px;
+}
+/* Список раскрывается системный, поэтому пункты красим отдельно — иначе на части
+   платформ они наследуют белый фон и текст пропадает. */
+.select option {
+  background: var(--surface);
+  color: var(--text);
 }
