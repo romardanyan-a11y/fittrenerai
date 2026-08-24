@@ -82,17 +82,19 @@ jobs:
           VITE_API_MODE: live
         run: pnpm --filter @fit/web build
 
+      # Без официального cloudflare/wrangler-action: он не находил wrangler
+      # (в проекте его нет в зависимостях) и пытался доустановить через
+      # `pnpm add` в корень воркспейса, а pnpm это запрещает без флага -w.
+      # `pnpm dlx` ставит зафиксированную версию во временную папку и запускает —
+      # ни зависимостей проекта, ни образа API это не трогает.
+      # Токен и аккаунт wrangler читает из окружения сам.
       - name: Выложить на Cloudflare
         if: steps.guard.outputs.ready == 'yes'
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           # нужен, только если у токена доступ к нескольким аккаунтам
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: app
-          # та же версия, на которой проект собирается локально
-          wranglerVersion: '4.125.0'
-          command: deploy
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm dlx wrangler@4.125.0 deploy
 
       - name: Готово
         if: steps.guard.outputs.ready == 'yes'
