@@ -1,0 +1,101 @@
+name: Выложить фронт
+
+# Деплой мини-аппа на Cloudflare Workers.
+#
+# Зачем через GitHub, а не с ноутбука: команда `wrangler deploy` требует, чтобы
+# у выполняющего была авторизация Cloudflare. Здесь она берётся из секрета
+# репозитория, поэтому выкладывать может кто угодно с правом запустить задачу —
+# и не нужно держать окружение на конкретной машине.
+#
+# API на Render уезжает сам при пуше в main, а фронт до этого приходилось
+# выкладывать руками — из-за чего он и отставал.
+#
+# ⚠️ Пока секрет CLOUDFLARE_API_TOKEN не задан, задача завершается без действий
+# и пишет об этом в лог. То есть до настройки ничего никуда не уедет.
+
+on:
+  workflow_dispatch: # кнопка «выложить сейчас»
+  push:
+    branches: [main]
+    # только когда менялся сам фронт или конфиг воркера — незачем передеплоивать
+    # при правках API или документации
+    paths:
+      - 'app/apps/web/**'
+      - 'app/packages/**'
+      - 'app/worker.js'
+      - 'app/wrangler.jsonc'
+      - '.github/workflows/deploy-web.yml'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Проверить секрет
+        id: guard
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "ready=no" >> "$GITHUB_OUTPUT"
+            echo "Секрет CLOUDFLARE_API_TOKEN не задан — деплой пропущен."
+            echo "Добавьте его в Settings → Secrets and variables → Actions."
+          else
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install
+        if: steps.guard.outputs.ready == 'yes'
+        run: pnpm install --frozen-lockfile
+
+      - name: Prisma generate
+        if: steps.guard.outputs.ready == 'yes'
+        run: pnpm db:generate
+
+      # Vite не проверяет типы при сборке, поэтому проверяем отдельно: выложить
+      # сломанный бандл хуже, чем не выложить вовсе.
+      - name: Typecheck
+        if: steps.guard.outputs.ready == 'yes'
+        run: pnpm typecheck
+
+      - name: Unit tests
+        if: steps.guard.outputs.ready == 'yes'
+        run: pnpm test
+
+      - name: Собрать фронт (live-режим)
+        if: steps.guard.outputs.ready == 'yes'
+        env:
+          VITE_API_MODE: live
+        run: pnpm --filter @fit/web build
+
+      - name: Выложить на Cloudflare
+        if: steps.guard.outputs.ready == 'yes'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # нужен, только если у токена доступ к нескольким аккаунтам
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: app
+          # та же версия, на которой проект собирается локально
+          wranglerVersion: '4.125.0'
+          command: deploy
+
+      - name: Готово
+        if: steps.guard.outputs.ready == 'yes'
+        run: |
+          echo "Мини-апп обновлён: https://fittrenerai1.romardanyan.workers.dev"
+          echo "Проверьте в Telegram: внизу должны быть вкладки Клиенты · Расписание · База · Я."

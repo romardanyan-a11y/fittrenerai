@@ -23,8 +23,10 @@
   Прод-БД сидится/мигрируется **вручную** (см. ниже). Схема применяется автоматически при деплое Render (`prisma migrate deploy`).
 - **Бот**: @FitTrenerAI_Bot, токен в `app/.env` (`TELEGRAM_BOT_TOKEN`). Вебхук →
   `https://fittrenerai-api.onrender.com/telegram/webhook`. Main Mini App включён (has_main_web_app=true).
-- **Деплой фронта**: `cd app && npx wrangler deploy` (wrangler залогинен как romardanyan@gmail.com,
-  минует медленную очередь Cloudflare-билдов). Деплой воркера = тот же `wrangler deploy`.
+- **Деплой фронта**: воркфлоу «Выложить фронт» (`.github/workflows/deploy-web.yml`) —
+  Actions → Run workflow, либо автоматически при пуше в `main`, если менялся фронт.
+  Нужен секрет `CLOUDFLARE_API_TOKEN` в GitHub Secrets; пока его нет, задача честно
+  пропускает деплой. Вручную с машины — по-прежнему `cd app && npx wrangler deploy`.
 
 ## Стек и структура (pnpm monorepo в `app/`)
 - `apps/web` — Vite React+TS SPA. Zustand (стор), TanStack Query, react-router.
@@ -51,7 +53,8 @@ pnpm dev:web                   # http://localhost:5173, MOCK-режим по у�
 Обе гоняются в CI отдельной задачей `ui`. Превью: `.claude/launch.json` в КОРНЕ репо (сервер `web`).
 
 ## Деплой-циклы (что куда)
-- Изменил **фронт** → `cd app && VITE_API_MODE=live pnpm --filter @fit/web build && npx wrangler deploy`.
+- Изменил **фронт** → само уедет при пуше в `main` (воркфлоу «Выложить фронт»).
+  Вручную: `cd app && VITE_API_MODE=live pnpm --filter @fit/web build && npx wrangler deploy`.
 - Изменил **API** → `git push` (Render сам пересоберёт, ~2-3 мин).
 - Изменил **схему БД** → создать миграцию, применить на прод: `DATABASE_URL=<neon> pnpm --filter @fit/db exec prisma migrate deploy`. Render тоже применит при деплое.
 - Изменил **данные каталога/сид** → прогнать сид на прод: `DATABASE_URL=<neon> pnpm db:seed` (5-10 мин, 1295 упр.).
@@ -114,9 +117,13 @@ Telegram кладёт код в `initData.start_param` → `POST /auth/telegram`
    разделён: `readinessColor` (заливки, 3:1) и `readinessTextColor` (числа, 4.5:1).
 
 ## Что НЕ доделано (по убыванию пользы)
-1. **Фронт не выложен.** Главный блокер: месяц работы лежит в коде, в Telegram у пользователя
-   старый интерфейс. API уезжает сам при пуше в `main`, фронт — только `cd app && npx wrangler
-   deploy`. Из ephemeral-окружения не сделать: wrangler там не залогинен, ключей нет.
+1. **Фронт не выложен — нужен один секрет.** Деплой собран как воркфлоу
+   `.github/workflows/deploy-web.yml`: проверяет типы и тесты, собирает в live-режиме и
+   выкладывает через `cloudflare/wrangler-action`. Пока `CLOUDFLARE_API_TOKEN` не задан
+   в GitHub Secrets, задача пропускает деплой и пишет об этом в лог.
+   ⚠️ Из ephemeral-окружения Claude выложить нельзя в принципе: сетевая политика режет
+   `api.cloudflare.com`, `dash.cloudflare.com` и сам домен воркера — токен там не поможет.
+   Наружу открыты только npm и GitHub.
 2. **Напоминания клиентам — код готов, нужны два секрета.** `POST /reminders/run`
    (`apps/api/src/reminders.ts`) + воркфлоу `.github/workflows/reminders.yml` раз в час.
    Пока `REMINDERS_KEY` не задан, ручка отвечает 404 — функция выключена. Чтобы включить:
