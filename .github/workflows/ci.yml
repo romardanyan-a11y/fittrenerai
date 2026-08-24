@@ -91,6 +91,12 @@ jobs:
           pnpm --filter @fit/web build
           node scripts/check-bundle.mjs
 
+      # Telegram Web открывает мини-апп в iframe с чужого домена — там браузер
+      # запрещает localStorage, и обращение к нему БРОСАЕТ. Приложение из-за
+      # этого не открывалось у реального пользователя, а все проверки молчали.
+      - name: Embedded (запуск в стороннем окне)
+        run: node scripts/check-embedded.mjs
+
       - name: Boot (без внешних зависимостей)
         run: node scripts/check-boot.mjs
 

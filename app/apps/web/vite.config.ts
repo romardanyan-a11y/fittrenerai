@@ -10,8 +10,17 @@ function exmediaTarget(path: string): string | null {
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
+/**
+ * Метка сборки, видимая в приложении. Раньше здесь была захардкоженная строка
+ * «build 08-20» — она врала (сборка новая, надпись старая) и потому была хуже,
+ * чем ничего: по ней нельзя было понять, доехала ли новая версия. Теперь дата
+ * подставляется в момент сборки.
+ */
+const BUILD = new Date().toISOString().slice(0, 16).replace('T', ' ');
+
 export default defineConfig({
   plugins: [react()],
+  define: { __BUILD__: JSON.stringify(BUILD) },
   build: {
     // По умолчанию Vite целится в es2020/safari14. Мини-апп открывают и со старых
     // телефонов, а webview там намертво привязан к версии системы. Синтаксис, который
