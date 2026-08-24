@@ -47,6 +47,42 @@
       // Ловим ошибки в фазе перехвата — так сюда попадают и сбои загрузки <script>
       // и <link>, которые не всплывают наверх обычным способом.
       var boot = { errors: [] };
+
+      // Снос старого service worker'а — ЗДЕСЬ, а не в main.tsx, и вот почему.
+      //
+      // Когда-то приложение регистрировало service worker с кэшем «сначала из кэша».
+      // Его убрали и добавили самолечение — размонтировать и почистить кэши. Но код
+      // самолечения лежал внутри бандла. А старый worker перехватывает запросы, в том
+      // числе за самим бандлом: имя файла после пересборки новое, в его кэше такого
+      // нет, и он отдаёт что угодно вместо кода. Модуль не выполняется — значит, и
+      // самолечение не выполняется. Замкнутый круг: чем новее сборка, тем вернее
+      // старый worker её не пустит, и починить это изнутри бандла нельзя в принципе.
+      //
+      // Инлайновый скрипт выполняется всегда, независимо от бандла. Отсюда круг рвётся.
+      (function () {
+        if (!('serviceWorker' in navigator)) return;
+        try {
+          // controller не пуст — страницу прямо сейчас обслуживает старый worker
+          var hijacked = Boolean(navigator.serviceWorker.controller);
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            if (!regs.length) return;
+            return Promise.all(regs.map(function (r) { return r.unregister(); })).then(function () {
+              try {
+                if (typeof caches !== 'undefined' && caches.keys) {
+                  caches.keys().then(function (keys) {
+                    keys.forEach(function (k) { caches.delete(k); });
+                  });
+                }
+              } catch (e) { /* кэши недоступны — и не надо */ }
+              // Перезагружаемся только если worker реально перехватывал эту страницу.
+              // Зациклиться нельзя: после снятия регистрации новая загрузка уже
+              // никем не обслуживается, hijacked будет false.
+              if (hijacked) location.reload();
+            });
+          }).catch(function () { /* не вышло — приложение попробует стартовать как есть */ });
+        } catch (e) { /* доступ к worker'ам запрещён — значит, и старого нет */ }
+      })();
+
       addEventListener('error', function (e) {
         var t = e.target;
         boot.errors.push(t && t.src ? 'не загрузился ' + t.src : e.message || String(e));
@@ -78,6 +114,16 @@
         var tag = document.querySelector('script[type="module"]');
         var lines = ['Приложение не запустилось.'];
         if (boot.errors.length) lines.push('', 'Ошибка: ' + esc(boot.errors[0]));
+
+        // Поддержку модулей проверяем явно: если движок их не понимает, <script
+        // type="module"> просто игнорируется — ни ошибки, ни загрузки, ни следа.
+        // Отличить это от «файл не доехал» иначе невозможно.
+        var modules = 'noModule' in document.createElement('script');
+        var sw = 'noSW';
+        try {
+          if (navigator.serviceWorker && navigator.serviceWorker.controller) sw = 'SW!';
+        } catch (e) { /* доступа нет — считаем, что worker'а нет */ }
+        lines.push('', 'модули: ' + (modules ? 'да' : 'НЕТ') + ' · ' + sw);
         el.innerHTML = lines.concat(['', 'Проверяю файл приложения…']).join('<br />');
 
         if (!tag || !tag.src) {
