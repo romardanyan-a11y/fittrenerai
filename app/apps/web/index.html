@@ -10,16 +10,47 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>FitTrenerAI</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!--
+      В <head> НЕТ ни одной внешней ссылки — и это не случайность.
+
+      Раньше здесь стояли <link> на fonts.googleapis.com и <script> на
+      telegram.org/js/telegram-web-app.js. Оба блокируют отрисовку: пока запрос
+      не завершится, браузер не показывает НИЧЕГО. Оба домена в России отвечают
+      через раз, и в webview Telegram это давало чёрное окно вместо приложения.
+
+      Шрифты теперь свои (src/theme/fonts.css), а SDK Telegram приезжает внутри
+      бандла пакетом @twa-dev/sdk — тем же самым файлом, что лежит на telegram.org.
+      Ничего не потеряли, зато старт больше ни от кого не зависит.
+    -->
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="margin: 0; background: #0c0d10">
+    <!--
+      Заставка нарисована прямо в HTML, инлайновыми стилями: она видна ещё до
+      загрузки бандла и CSS. React затирает её при монтировании. Пустого чёрного
+      экрана не должно быть ни секунды — даже если дальше всё сломается.
+    -->
+    <div id="root">
+      <div id="boot" style="min-height: 100vh; display: grid; place-items: center; font-family: system-ui, sans-serif">
+        <div style="text-align: center; padding: 24px">
+          <div style="font-size: 22px; font-weight: 800; color: #c8f135; letter-spacing: 0.02em">FitTrenerAI</div>
+          <div id="boot-note" style="margin-top: 12px; max-width: 260px; font-size: 12px; line-height: 1.5; color: #8a8a8a">
+            Загружаем…
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      // Если через 12 секунд React так и не смонтировался — бандл не доехал.
+      // Молчать нельзя: пользователь смотрит в неподвижную заставку и не знает,
+      // ждать ему или закрывать.
+      setTimeout(function () {
+        var note = document.getElementById('boot-note');
+        if (!note || !document.getElementById('boot')) return;
+        note.innerHTML =
+          'Не получилось загрузить приложение.<br />Проверьте интернет и откройте заново.';
+        note.style.color = '#e6e6e6';
+      }, 12000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -81,6 +81,12 @@ jobs:
           pnpm dev:web &
           npx --yes wait-on -t 90000 http://127.0.0.1:5173
 
+      # первым делом: не тянет ли старт что-то с чужих доменов. Именно из-за
+      # ссылок на fonts.googleapis.com и telegram.org в <head> мини-апп
+      # открывался чёрным окном — блокирующий запрос не даёт нарисовать ничего.
+      - name: Boot (без внешних зависимостей)
+        run: node scripts/check-boot.mjs
+
       - name: Layout (320/360/390/420)
         run: node scripts/check-layout.mjs
 
