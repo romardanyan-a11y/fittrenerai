@@ -82,6 +82,16 @@ jobs:
           VITE_API_MODE: live
         run: pnpm --filter @fit/web build
 
+      # Собранная версия обязана запускаться — проверяем ДО выкладки. Типы и тесты
+      # этого не ловят: приложение может собраться, пройти tsc и молча не стартовать
+      # (например, разъехался порядок кусков). Выложить такое хуже, чем не выложить.
+      - name: Проверить, что сборка запускается
+        if: steps.guard.outputs.ready == 'yes'
+        run: |
+          npm i -g playwright@1.56.1
+          npx --yes playwright@1.56.1 install --with-deps chromium
+          PLAYWRIGHT_MODULE="$(npm root -g)/playwright/index.mjs" node scripts/check-bundle.mjs
+
       # Без официального cloudflare/wrangler-action: он не находил wrangler
       # (в проекте его нет в зависимостях) и пытался доустановить через
       # `pnpm add` в корень воркспейса, а pnpm это запрещает без флага -w.

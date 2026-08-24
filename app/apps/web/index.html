@@ -83,17 +83,45 @@
         } catch (e) { /* доступ к worker'ам запрещён — значит, и старого нет */ }
       })();
 
+      var mounted = function () { return !document.getElementById('boot'); };
+      var note = function () { return document.getElementById('boot-note'); };
+      var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+
+      // Повтор загрузки кода приложения.
+      //
+      // Обрыв закачки — это не «часть не работает», а «приложение не открылось»:
+      // один незагрузившийся файл, и нет ничего. Браузер сам такое не повторяет,
+      // <script> молча остаётся невыполненным. По мобильной сети (тем более когда
+      // трафик фильтруется) обрывы — обычное дело, так что повтор нужен всегда.
+      //
+      // К адресу дописываем номер попытки: иначе браузер отдаст тот же оборванный
+      // ответ из своего кэша, и повтор будет бессмысленным.
+      var tries = 0;
+      function retryEntry(src) {
+        if (mounted() || tries >= 3) return;
+        tries += 1;
+        var clean = src.split('?')[0];
+        var el = document.createElement('script');
+        el.type = 'module';
+        el.src = clean + '?retry=' + tries;
+        document.body.appendChild(el);
+        if (note() && !mounted()) {
+          note().textContent = 'Связь оборвалась. Пробую ещё раз (' + tries + ' из 3)…';
+        }
+      }
+
       addEventListener('error', function (e) {
         var t = e.target;
-        boot.errors.push(t && t.src ? 'не загрузился ' + t.src : e.message || String(e));
+        var src = t && t.src;
+        boot.errors.push(src ? 'не загрузился ' + src : e.message || String(e));
+        // именно модуль приложения, а не картинка и не стиль
+        if (src && t.tagName === 'SCRIPT' && t.type === 'module') {
+          setTimeout(function () { retryEntry(src); }, 1200 * tries + 300);
+        }
       }, true);
       addEventListener('unhandledrejection', function (e) {
         boot.errors.push('обещание: ' + ((e.reason && e.reason.message) || e.reason));
       });
-
-      var mounted = function () { return !document.getElementById('boot'); };
-      var note = function () { return document.getElementById('boot-note'); };
-      var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
 
       // 8 секунд: скорее всего просто медленно. Успокаиваем, но не пугаем.
       setTimeout(function () {

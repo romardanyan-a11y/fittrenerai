@@ -13,6 +13,7 @@
     "db:seed": "pnpm --filter @fit/db seed",
     "typecheck": "pnpm -r typecheck",
     "check:boot": "node scripts/check-boot.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "check:layout": "node scripts/check-layout.mjs",
     "check:contrast": "node scripts/check-contrast.mjs"
   },
