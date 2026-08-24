@@ -18,8 +18,11 @@
 let chromium;
 for (const source of ['playwright', process.env.PLAYWRIGHT_MODULE].filter(Boolean)) {
   try {
-    ({ chromium } = await import(source));
-    break;
+    const mod = await import(source);
+    // при импорте по пути к файлу именованных экспортов нет — playwright отдаёт всё
+    // через default; раньше проверка из-за этого «не находила» установленный браузер
+    chromium = mod.chromium ?? mod.default?.chromium;
+    if (chromium) break;
   } catch {
     /* пробуем следующий источник */
   }

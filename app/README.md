@@ -71,6 +71,7 @@ pnpm --filter @fit/web build   # production-сборка SPA
 
 # браузерные проверки (нужен playwright: pnpm add -D playwright)
 pnpm dev:web &        # в соседнем терминале, MOCK-режим
+pnpm check:boot       # старт: нет ли в <head> ссылок на чужие домены
 pnpm check:layout     # вёрстка: что вылезло за края, на 320/360/390/420 px
 pnpm check:contrast   # контраст текста по WCAG, обе темы
 
@@ -82,6 +83,10 @@ DATABASE_URL=postgresql://... pnpm --filter @fit/api exec tsx scripts/check-remi
 подход» уезжала за правый край: такие вещи плохо ловятся глазами, особенно на
 ширинах, которых нет под рукой. `check:contrast` — после того, как в светлой
 теме нашлось 171 место ниже нормы (мелкий серый 2.9:1, акцент как текст 1.6:1).
+`check:boot` — после того, как мини-апп открылся чёрным окном: в `<head>` стояли
+`<link>` на fonts.googleapis.com и `<script>` на telegram.org, оба блокируют
+отрисовку, а в РФ отвечают через раз. Теперь шрифты свои, а SDK — из бандла;
+проверка падает, если кто-то снова добавит внешнюю ссылку в шапку.
 
 ## Переменные окружения (`.env.example`)
 - `DATABASE_URL` — Postgres.

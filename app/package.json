@@ -12,6 +12,7 @@
     "db:migrate": "pnpm --filter @fit/db migrate",
     "db:seed": "pnpm --filter @fit/db seed",
     "typecheck": "pnpm -r typecheck",
+    "check:boot": "node scripts/check-boot.mjs",
     "check:layout": "node scripts/check-layout.mjs",
     "check:contrast": "node scripts/check-contrast.mjs"
   },
