@@ -7,6 +7,7 @@ import { useBuilder } from '../store/builder.js';
 import { Header } from '../components/Header.js';
 import { Card, Pill, SectionTitle } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
+import { copyText } from '../lib/clipboard.js';
 import { useQueryClient } from '@tanstack/react-query';
 
 /** Вкладка «Я»: тариф, деньги, рост и настройки тренера в одном месте. */
@@ -120,6 +121,35 @@ export function ProfileScreen() {
           </div>
           <Pill>сменить</Pill>
         </Card>
+
+        {/* Свой Telegram-ID. Понадобился, когда нужно было включить режим «глазами
+            клиента»: он выдаётся по списку ID, а узнать свой было негде — приходилось
+            искать сторонних ботов. Заодно это первое, что спрашивают при разборе
+            проблемы с аккаунтом. */}
+        {session?.user.telegramUserId && (
+          <Card
+            onClick={() => {
+              copyText(session.user.telegramUserId!, toast, 'ID');
+            }}
+            style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 13 }}
+          >
+            <span
+              style={{
+                width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center',
+                background: 'var(--surface-2)', color: 'var(--text-mute)',
+              }}
+            >
+              <Icon name="copy" size={18} />
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>Мой Telegram-ID</div>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)', fontFamily: 'var(--font-mono)' }}>
+                {session.user.telegramUserId}
+              </div>
+            </div>
+            <Pill>копировать</Pill>
+          </Card>
+        )}
       </div>
     </>
   );

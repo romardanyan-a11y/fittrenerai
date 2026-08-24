@@ -102,6 +102,11 @@ localStorage, и обращение к нему БРОСАЕТ. Исключен
 - `TELEGRAM_BOT_TOKEN` — для валидации `initData` подписи и уведомлений. Пусто в dev → демо-тренер.
 - `ANTHROPIC_API_KEY` — Claude. Пусто → детерминированный движок (тот же контракт structured JSON).
 - `VITE_API_MODE` — `mock` (по умолчанию) | `live`.
+- `VITE_PREVIEW_TG_IDS` — кому показывать кнопку «Глазами клиента» (превью клиентского
+  вида): Telegram-ID через запятую. Пусто → не видит никто. В проде задаётся
+  **переменной** GitHub `PREVIEW_TG_IDS` (Settings → Secrets and variables → Actions →
+  вкладка Variables), не секретом: ID не тайна, а править его удобнее в переменных.
+  Свой ID тренер видит на вкладке «Я» — карточка «Мой Telegram-ID», нажатие копирует.
 - `CLOUDFLARE_API_TOKEN` — **только в GitHub Secrets**, не в `.env`. Им воркфлоу
   «Выложить фронт» деплоит мини-апп на Cloudflare Workers. Право: Workers Scripts → Edit.
   Если у токена доступ к нескольким аккаунтам, добавьте ещё `CLOUDFLARE_ACCOUNT_ID`.
