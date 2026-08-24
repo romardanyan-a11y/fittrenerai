@@ -12,6 +12,14 @@ const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    // По умолчанию Vite целится в es2020/safari14. Мини-апп открывают и со старых
+    // телефонов, а webview там намертво привязан к версии системы. Синтаксис, который
+    // движок не понимает, роняет ВЕСЬ модуль на разборе — не «часть не работает»,
+    // а приложение не стартует вовсе, молча. Опускаем планку: пара килобайт лишнего
+    // кода дешевле, чем неоткрывающееся приложение у части клиентов.
+    target: ['es2019', 'safari13', 'chrome80', 'firefox78'],
+  },
   resolve: {
     alias: {
       '@fit/domain': r('../../packages/domain/src/index.ts'),

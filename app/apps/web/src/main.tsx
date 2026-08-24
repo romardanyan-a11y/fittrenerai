@@ -39,20 +39,29 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
 initPlatform();
 // applyThemeAttr() в store/app.ts может выполниться раньше WebApp.ready() (порядок
 // импортов ES-модулей) — досинхронизируем хром Telegram явно после initPlatform().
-syncTelegramChrome(useApp.getState().theme);
+try {
+  syncTelegramChrome(useApp.getState().theme);
+} catch { /* не рушим старт из-за цвета шапки */ }
 
 // A Telegram Mini App must always run the latest build. An app-shell service worker
 // pinned stale bundles after redeploys (users stuck on an old, misconfigured version),
 // so we no longer register one — and we self-heal: unregister any previously installed
 // SW and wipe its caches so already-stuck clients recover on next open.
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations?.()
-    .then((regs) => regs.forEach((r) => r.unregister()))
-    .catch(() => undefined);
-}
-if (typeof caches !== 'undefined' && caches.keys) {
-  caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => undefined);
-}
+// try/catch, а не только проверка наличия: в webview, где запрещены данные сайтов,
+// эти вызовы бросают синхронно. Здесь верхний уровень модуля — исключение отсюда
+// убивает всё приложение до монтирования React, и пользователь видит только заставку.
+try {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations?.()
+      .then((regs) => regs.forEach((r) => r.unregister()))
+      .catch(() => undefined);
+  }
+} catch { /* хранилище воркеров недоступно — и не нужно */ }
+try {
+  if (typeof caches !== 'undefined' && caches.keys) {
+    caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => undefined);
+  }
+} catch { /* то же самое */ }
 
 // Молчаливо провалившийся запрос (например, пока Render просыпается) раньше просто
 // оставлял пустой экран. Показываем один тактичный тост, но не спамим при каскаде.
