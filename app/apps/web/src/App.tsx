@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useApp } from './store/app.js';
 import { useWorkout } from './store/workout.js';
@@ -9,15 +9,26 @@ import { ConfirmDialog } from './components/ConfirmDialog.js';
 import { PromptDialog } from './components/PromptDialog.js';
 import { OverlayHost } from './screens/OverlayHost.js';
 import { ClientsScreen } from './screens/ClientsScreen.js';
-import { ProfileScreen } from './screens/ProfileScreen.js';
-import { GroupWorkoutScreen } from './screens/GroupWorkoutScreen.js';
-import { SchedulePanel } from './screens/panels/SchedulePanel.js';
-import { ExerciseDbPanel } from './screens/panels/ExerciseDbPanel.js';
 import { TabBar } from './components/TabBar.js';
-import { ClientProfileScreen } from './screens/ClientProfileScreen.js';
-import { WorkoutScreen } from './screens/WorkoutScreen.js';
 import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
 import { RoleChoiceScreen } from './screens/RoleChoiceScreen.js';
+
+/**
+ * Экраны, на которые попадают не сразу, грузятся отдельными файлами по требованию.
+ *
+ * Смысл не в скорости ради скорости: пока код приложения не доехал ЦЕЛИКОМ, у
+ * пользователя не открывается ничего. Чем меньше нужно скачать для первого экрана,
+ * тем выше шанс, что на плохой связи приложение вообще запустится.
+ *
+ * Первые экраны (список клиентов у тренера, свой экран у клиента) оставлены в
+ * основном файле — иначе после входа был бы второй заход в сеть и ещё одна пауза.
+ */
+const GroupWorkoutScreen = lazy(() => import('./screens/GroupWorkoutScreen.js').then((m) => ({ default: m.GroupWorkoutScreen })));
+const SchedulePanel = lazy(() => import('./screens/panels/SchedulePanel.js').then((m) => ({ default: m.SchedulePanel })));
+const ExerciseDbPanel = lazy(() => import('./screens/panels/ExerciseDbPanel.js').then((m) => ({ default: m.ExerciseDbPanel })));
+const ClientProfileScreen = lazy(() => import('./screens/ClientProfileScreen.js').then((m) => ({ default: m.ClientProfileScreen })));
+const WorkoutScreen = lazy(() => import('./screens/WorkoutScreen.js').then((m) => ({ default: m.WorkoutScreen })));
+const ProfileScreen = lazy(() => import('./screens/ProfileScreen.js').then((m) => ({ default: m.ProfileScreen })));
 
 // Human-readable hints for the auth failure screen (никогда не молчим белым экраном).
 function authHint(code: string): string {
@@ -138,6 +149,7 @@ function AppRoutes() {
   const isClient = viewRole === 'client';
   return (
     <>
+      <Suspense fallback={<ScreenLoading />}>
       <Routes>
         <Route path="/" element={<Navigate to={isClient ? '/me' : '/clients'} replace />} />
         <Route path="/clients" element={<ClientsScreen />} />
@@ -151,10 +163,16 @@ function AppRoutes() {
         <Route path="/me" element={<ClientHomeScreen />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </Suspense>
       {/* у клиента свой единственный экран — вкладки только тренеру */}
       {!isClient && <TabBar />}
     </>
   );
+}
+
+/** Пока подгружается экран. Пусто, но не мигает: подписи тут были бы навязчивы. */
+function ScreenLoading() {
+  return <div className="screen" style={{ minHeight: '60vh' }} />;
 }
 
 function NotFound() {
