@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { haptics } from '../platform/telegram.js';
+import { Icon } from './Icon.js';
 
 const REVEAL_PX = 64; // ширина открывающейся кнопки удаления
 const COMMIT_PX = 140; // резкий свайп дальше этого — удаляем сразу (fling-to-delete)
@@ -50,12 +51,12 @@ export function SwipeToDelete({ onDelete, children }: { onDelete: () => void; ch
         onClick={() => { haptics.impact('medium'); onDelete(); }}
         style={{
           position: 'absolute', right: 0, top: 0, bottom: 0, width: REVEAL_PX,
-          background: 'var(--fatigued)', color: '#fff', fontSize: 18, fontWeight: 800,
+          background: 'var(--fatigued)', color: '#fff',
           border: 'none', display: revealed || dragX < 0 ? 'grid' : 'none', placeItems: 'center',
         }}
         aria-label="Удалить"
       >
-        🗑
+        <Icon name="trash" size={19} strokeWidth={2} />
       </button>
       <div
         onPointerDown={onDown}

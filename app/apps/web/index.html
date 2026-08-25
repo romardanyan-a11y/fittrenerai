@@ -10,16 +10,174 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>FitTrenerAI</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!--
+      В <head> НЕТ ни одной внешней ссылки — и это не случайность.
+
+      Раньше здесь стояли <link> на fonts.googleapis.com и <script> на
+      telegram.org/js/telegram-web-app.js. Оба блокируют отрисовку: пока запрос
+      не завершится, браузер не показывает НИЧЕГО. Оба домена в России отвечают
+      через раз, и в webview Telegram это давало чёрное окно вместо приложения.
+
+      Шрифты теперь свои (src/theme/fonts.css), а SDK Telegram приезжает внутри
+      бандла пакетом @twa-dev/sdk — тем же самым файлом, что лежит на telegram.org.
+      Ничего не потеряли, зато старт больше ни от кого не зависит.
+    -->
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="margin: 0; background: #0c0d10">
+    <!--
+      Заставка нарисована прямо в HTML, инлайновыми стилями: она видна ещё до
+      загрузки бандла и CSS. React затирает её при монтировании. Пустого чёрного
+      экрана не должно быть ни секунды — даже если дальше всё сломается.
+    -->
+    <div id="root">
+      <div id="boot" style="min-height: 100vh; display: grid; place-items: center; font-family: system-ui, sans-serif">
+        <div style="text-align: center; padding: 24px">
+          <div style="font-size: 22px; font-weight: 800; color: #c8f135; letter-spacing: 0.02em">FitTrenerAI</div>
+          <div id="boot-note" style="margin-top: 12px; max-width: 260px; font-size: 12px; line-height: 1.5; color: #8a8a8a">
+            Загружаем…
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      // Если приложение не запустилось, надо не просто сказать «не вышло», а назвать
+      // причину. Иначе диагностика превращается в переписку вслепую: у пользователя
+      // нет консоли разработчика, а воспроизвести его сеть мы не можем.
+      //
+      // Ловим ошибки в фазе перехвата — так сюда попадают и сбои загрузки <script>
+      // и <link>, которые не всплывают наверх обычным способом.
+      var boot = { errors: [] };
+
+      // Снос старого service worker'а — ЗДЕСЬ, а не в main.tsx, и вот почему.
+      //
+      // Когда-то приложение регистрировало service worker с кэшем «сначала из кэша».
+      // Его убрали и добавили самолечение — размонтировать и почистить кэши. Но код
+      // самолечения лежал внутри бандла. А старый worker перехватывает запросы, в том
+      // числе за самим бандлом: имя файла после пересборки новое, в его кэше такого
+      // нет, и он отдаёт что угодно вместо кода. Модуль не выполняется — значит, и
+      // самолечение не выполняется. Замкнутый круг: чем новее сборка, тем вернее
+      // старый worker её не пустит, и починить это изнутри бандла нельзя в принципе.
+      //
+      // Инлайновый скрипт выполняется всегда, независимо от бандла. Отсюда круг рвётся.
+      (function () {
+        if (!('serviceWorker' in navigator)) return;
+        try {
+          // controller не пуст — страницу прямо сейчас обслуживает старый worker
+          var hijacked = Boolean(navigator.serviceWorker.controller);
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            if (!regs.length) return;
+            return Promise.all(regs.map(function (r) { return r.unregister(); })).then(function () {
+              try {
+                if (typeof caches !== 'undefined' && caches.keys) {
+                  caches.keys().then(function (keys) {
+                    keys.forEach(function (k) { caches.delete(k); });
+                  });
+                }
+              } catch (e) { /* кэши недоступны — и не надо */ }
+              // Перезагружаемся только если worker реально перехватывал эту страницу.
+              // Зациклиться нельзя: после снятия регистрации новая загрузка уже
+              // никем не обслуживается, hijacked будет false.
+              if (hijacked) location.reload();
+            });
+          }).catch(function () { /* не вышло — приложение попробует стартовать как есть */ });
+        } catch (e) { /* доступ к worker'ам запрещён — значит, и старого нет */ }
+      })();
+
+      var mounted = function () { return !document.getElementById('boot'); };
+      var note = function () { return document.getElementById('boot-note'); };
+      var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+
+      // Повтор загрузки кода приложения.
+      //
+      // Обрыв закачки — это не «часть не работает», а «приложение не открылось»:
+      // один незагрузившийся файл, и нет ничего. Браузер сам такое не повторяет,
+      // <script> молча остаётся невыполненным. По мобильной сети (тем более когда
+      // трафик фильтруется) обрывы — обычное дело, так что повтор нужен всегда.
+      //
+      // К адресу дописываем номер попытки: иначе браузер отдаст тот же оборванный
+      // ответ из своего кэша, и повтор будет бессмысленным.
+      var tries = 0;
+      function retryEntry(src) {
+        if (mounted() || tries >= 3) return;
+        tries += 1;
+        var clean = src.split('?')[0];
+        var el = document.createElement('script');
+        el.type = 'module';
+        el.src = clean + '?retry=' + tries;
+        document.body.appendChild(el);
+        if (note() && !mounted()) {
+          note().textContent = 'Связь оборвалась. Пробую ещё раз (' + tries + ' из 3)…';
+        }
+      }
+
+      addEventListener('error', function (e) {
+        var t = e.target;
+        var src = t && t.src;
+        boot.errors.push(src ? 'не загрузился ' + src : e.message || String(e));
+        // именно модуль приложения, а не картинка и не стиль
+        if (src && t.tagName === 'SCRIPT' && t.type === 'module') {
+          setTimeout(function () { retryEntry(src); }, 1200 * tries + 300);
+        }
+      }, true);
+      addEventListener('unhandledrejection', function (e) {
+        boot.errors.push('обещание: ' + ((e.reason && e.reason.message) || e.reason));
+      });
+
+      // 8 секунд: скорее всего просто медленно. Успокаиваем, но не пугаем.
+      setTimeout(function () {
+        if (mounted() || !note()) return;
+        note().innerHTML = 'Загружаем… связь медленная, ещё немного.';
+      }, 8000);
+
+      // 20 секунд: это уже не «медленно». Выясняем, что именно не доехало,
+      // и пишем прямо на экран — эти строки можно переслать одним скриншотом.
+      setTimeout(function () {
+        if (mounted() || !note()) return;
+        var el = note();
+        el.style.color = '#e6e6e6';
+        el.style.maxWidth = '300px';
+        el.style.fontFamily = 'ui-monospace, monospace';
+        el.style.textAlign = 'left';
+
+        var tag = document.querySelector('script[type="module"]');
+        var lines = ['Приложение не запустилось.'];
+        if (boot.errors.length) lines.push('', 'Ошибка: ' + esc(boot.errors[0]));
+
+        // Поддержку модулей проверяем явно: если движок их не понимает, <script
+        // type="module"> просто игнорируется — ни ошибки, ни загрузки, ни следа.
+        // Отличить это от «файл не доехал» иначе невозможно.
+        var modules = 'noModule' in document.createElement('script');
+        var sw = 'noSW';
+        try {
+          if (navigator.serviceWorker && navigator.serviceWorker.controller) sw = 'SW!';
+        } catch (e) { /* доступа нет — считаем, что worker'а нет */ }
+        lines.push('', 'модули: ' + (modules ? 'да' : 'НЕТ') + ' · ' + sw);
+        el.innerHTML = lines.concat(['', 'Проверяю файл приложения…']).join('<br />');
+
+        if (!tag || !tag.src) {
+          el.innerHTML = lines.concat(['', 'В странице нет ссылки на код — сборка битая.']).join('<br />');
+          return;
+        }
+        // Тот же адрес, что и у <script>. Ответ расскажет всё: 404 — файла нет;
+        // 200 с типом text/html — воркер подсунул index.html вместо кода (браузер
+        // такой «модуль» молча не выполняет); ошибка сети — не докачался.
+        fetch(tag.src, { cache: 'no-store' })
+          .then(function (r) {
+            return r.text().then(function (body) {
+              el.innerHTML = lines.concat([
+                '',
+                'код ответа: ' + r.status,
+                'тип: ' + (r.headers.get('content-type') || 'не указан'),
+                'размер: ' + body.length + ' симв.',
+                'начало: ' + esc(body.slice(0, 40)),
+              ]).join('<br />');
+            });
+          })
+          .catch(function (e) {
+            el.innerHTML = lines.concat(['', 'файл не скачался: ' + esc(e && e.message)]).join('<br />');
+          });
+      }, 20000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

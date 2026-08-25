@@ -71,3 +71,13 @@ export const BASE_WEIGHTS: Record<string, number> = {
   ex_tricep_pushdown: 25, ex_french_press: 25, ex_dips: 0, ex_plank: 0, ex_crunch: 0,
   ex_hanging_leg_raise: 0, ex_pallof: 15, ex_side_plank: 0,
 };
+
+/**
+ * Слаги «ядра» каталога — упражнений, отобранных руками (список выше).
+ * Нужны для порядка выдачи: см. sortForCatalog в @fit/domain. Сверяем по slug,
+ * а не по id: slug стабилен между этим файлом и базой.
+ */
+export const CORE_EXERCISE_SLUGS: ReadonlySet<string> = new Set(EXERCISES.map((e) => e.slug));
+
+/** Готовая проверка «это ядро?» — чтобы места вызова не собирали Set каждый раз. */
+export const isCoreExercise = (slug: string): boolean => CORE_EXERCISE_SLUGS.has(slug);

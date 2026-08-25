@@ -11,7 +11,10 @@ export type IconName =
   | 'users' | 'calendar' | 'dumbbell' | 'user' | 'chart' | 'gift' | 'megaphone'
   | 'link' | 'card' | 'plus' | 'chevron' | 'camera' | 'note' | 'ruler' | 'apple'
   | 'doc' | 'play' | 'edit' | 'trash' | 'check' | 'flame' | 'trophy' | 'sparkles'
-  | 'timer' | 'target' | 'blocks' | 'search' | 'video' | 'sun' | 'moon' | 'back';
+  | 'timer' | 'target' | 'blocks' | 'search' | 'video' | 'sun' | 'moon' | 'back'
+  | 'sleep' | 'muscle' | 'bolt' | 'ticket' | 'scale' | 'star'
+  | 'send' | 'refresh' | 'close' | 'mic' | 'warning' | 'money' | 'pin'
+  | 'book' | 'chain' | 'news' | 'up' | 'down' | 'copy';
 
 const PATHS: Record<IconName, React.ReactNode> = {
   users: <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" /><path d="M16 5.6a3.2 3.2 0 0 1 0 6.2" /><path d="M17.5 14.8c2 .6 3.5 2.4 3.5 4.7" /></>,
@@ -45,6 +48,32 @@ const PATHS: Record<IconName, React.ReactNode> = {
   video: <><rect x="3" y="6" width="12.5" height="12" rx="3" /><path d="M15.5 10.5l5.5-3v9l-5.5-3z" /></>,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" /></>,
   moon: <><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" /></>,
+  // Сон и мышцы рисуем крупными формами: эти иконки стоят в подписях 12-14px,
+  // и любая мелкая деталь там превращается в кашу.
+  sleep: <><path d="M19.5 14.8A8 8 0 0 1 9.2 4.5a8 8 0 1 0 10.3 10.3z" /></>,
+  // Согнутая рука. На 13-14px читается условно, поэтому стоит только рядом со
+  // словом «Мышцы» — там, где смысл несёт подпись, а иконка держит ритм строки.
+  muscle: <><path d="M2.6 17.4v-3a3.4 3.4 0 0 1 3.4-3.4h5c1.4 0 2.4-1 2.4-2.4V5.8a2.4 2.4 0 0 1 4.8 0v3.4a8.6 8.6 0 0 1-2.5 6.1l-1.6 1.6a4 4 0 0 1-2.8 1.2H6a3.4 3.4 0 0 1-3.4-3.4z" /><path d="M6.4 14.2c2.4 1.4 5.2 1.4 7.6 0" /></>,
+  bolt: <><path d="M13.2 3.5L6 13.2h4.7l-.9 7.3L17 10.8h-4.7z" /></>,
+  // абонемент: билет с насечкой
+  ticket: <><path d="M3.5 8.2a1.7 1.7 0 0 1 1.7-1.7h13.6a1.7 1.7 0 0 1 1.7 1.7v2a2.2 2.2 0 0 0 0 3.6v2a1.7 1.7 0 0 1-1.7 1.7H5.2a1.7 1.7 0 0 1-1.7-1.7v-2a2.2 2.2 0 0 0 0-3.6z" /><path d="M14 7.5v2M14 14.5v2" /></>,
+  // вес тела: рычажные весы
+  scale: <><path d="M12 4.6v15M8 19.6h8M4 8h16" /><path d="M4 8l-2.6 5.4a3 3 0 0 0 5.2 0z" /><path d="M20 8l-2.6 5.4a3 3 0 0 0 5.2 0z" /><circle cx="12" cy="4.6" r="1.4" /></>,
+  // избранное: заливка включается через style={{ fill: 'currentColor' }}
+  star: <><path d="M12 3.8l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 10l5.9-.9z" /></>,
+  send: <><path d="M20.5 3.5L10.8 13.2" /><path d="M20.5 3.5l-6.2 17-3.5-7.3-7.3-3.5z" /></>,
+  refresh: <><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20.5 3.5v4.2h-4.2" /></>,
+  close: <><path d="M6 6l12 12M18 6L6 18" /></>,
+  mic: <><rect x="9" y="2.8" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.2M8.5 21.2h7" /></>,
+  warning: <><path d="M12 4.2l8.5 15H3.5z" /><path d="M12 10v4M12 16.8v.2" /></>,
+  money: <><rect x="2.8" y="6" width="18.4" height="12" rx="3" /><circle cx="12" cy="12" r="2.8" /><path d="M6.2 9.5v5M17.8 9.5v5" /></>,
+  pin: <><path d="M12 21s6.5-6.2 6.5-11a6.5 6.5 0 1 0-13 0C5.5 14.8 12 21 12 21z" /><circle cx="12" cy="10" r="2.4" /></>,
+  book: <><path d="M4 5.2A1.7 1.7 0 0 1 5.7 3.5H19v14.8H5.7A1.7 1.7 0 0 0 4 20z" /><path d="M4 5.2v14.8" /><path d="M8 8h7M8 11.5h5" /></>,
+  chain: <><path d="M9.5 14.5l5-5" /><path d="M11.5 6.5l1.6-1.6a3.6 3.6 0 0 1 5.1 5.1l-1.6 1.6" /><path d="M12.5 17.5l-1.6 1.6a3.6 3.6 0 0 1-5.1-5.1l1.6-1.6" /></>,
+  copy: <><rect x="8.5" y="8.5" width="12" height="12" rx="2.6" /><path d="M15.5 5.5v-.6a1.4 1.4 0 0 0-1.4-1.4H4.9a1.4 1.4 0 0 0-1.4 1.4v9.2a1.4 1.4 0 0 0 1.4 1.4h.6" /></>,
+  news: <><rect x="3" y="5.5" width="14.5" height="13" rx="2.2" /><path d="M17.5 9h2A1.5 1.5 0 0 1 21 10.5v6a2 2 0 0 1-2 2" /><path d="M6 9h8M6 12.5h8M6 16h5" /></>,
+  up: <><path d="M12 19V6M6 11.5L12 5.5l6 6" /></>,
+  down: <><path d="M12 5v13M6 12.5l6 6 6-6" /></>,
 };
 
 export function Icon({

@@ -41,3 +41,67 @@ jobs:
 
       - name: Build API image
         run: docker build -f Dockerfile.api -t fittrenerai-api .
+
+  # Браузерные проверки интерфейса: гоняются на MOCK-режиме, без БД и токенов.
+  # Ловят то, что не видно в типах и тестах — обрезанные кнопки и нечитаемый текст.
+  ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Prisma generate
+        run: pnpm db:generate
+
+      # playwright ставим точечно в этой задаче: держать его в зависимостях
+      # проекта — значит качать браузеры при каждой локальной установке
+      - name: Install playwright
+        run: |
+          npm i -g playwright@1.56.1
+          npx --yes playwright@1.56.1 install --with-deps chromium
+          echo "PLAYWRIGHT_MODULE=$(npm root -g)/playwright/index.mjs" >> "$GITHUB_ENV"
+
+      - name: Start dev server (mock)
+        run: |
+          pnpm dev:web &
+          npx --yes wait-on -t 90000 http://127.0.0.1:5173
+
+      # первым делом: не тянет ли старт что-то с чужих доменов. Именно из-за
+      # ссылок на fonts.googleapis.com и telegram.org в <head> мини-апп
+      # открывался чёрным окном — блокирующий запрос не даёт нарисовать ничего.
+      # СОБРАННАЯ версия, а не dev-сервер: разъехавшийся порядок кусков виден
+      # только здесь. В dev всё зелено, а у пользователя заставка навсегда.
+      - name: Bundle (собранная версия запускается)
+        run: |
+          pnpm --filter @fit/web build
+          node scripts/check-bundle.mjs
+
+      # Telegram Web открывает мини-апп в iframe с чужого домена — там браузер
+      # запрещает localStorage, и обращение к нему БРОСАЕТ. Приложение из-за
+      # этого не открывалось у реального пользователя, а все проверки молчали.
+      - name: Embedded (запуск в стороннем окне)
+        run: node scripts/check-embedded.mjs
+
+      - name: Boot (без внешних зависимостей)
+        run: node scripts/check-boot.mjs
+
+      - name: Layout (320/360/390/420)
+        run: node scripts/check-layout.mjs
+
+      - name: Contrast (both themes)
+        run: node scripts/check-contrast.mjs

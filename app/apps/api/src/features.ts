@@ -297,6 +297,41 @@ export function registerFeatures(app: FastifyInstance) {
     })));
   });
 
+  /**
+   * Идёт ли прямо сейчас тренировка у этого клиента.
+   *
+   * Зачем: тренер начинает тренировку у себя, а клиент об этом не знает —
+   * у него на экране по-прежнему «тренировка на сегодня», как будто ничего не
+   * происходит. При этом оба стоят рядом в зале и смотрят в разные приложения.
+   *
+   * Почему опрос раз в несколько секунд, а не постоянное соединение: на
+   * бесплатном тарифе Render инстанс засыпает и рвёт долгие соединения, а
+   * webview Telegram переживает сворачивание приложения хуже, чем обычная
+   * вкладка. Короткий опрос переживает и сон сервера, и сворачивание — а
+   * задержка в несколько секунд для тренировки в зале незаметна.
+   */
+  app.get('/me/active-workout', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const client = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } });
+    if (!client) return ok(null);
+    const w = await prisma.workout.findFirst({
+      where: { tenantId: c.tenantId, clientId: client.id, status: 'in_progress' },
+      orderBy: { startedAt: 'desc' },
+      include: { exercises: { include: { sets: true } } },
+    });
+    if (!w) return ok(null);
+    const sets = w.exercises.flatMap((e) => e.sets);
+    return ok({
+      id: w.id,
+      clientId: client.id,
+      title: w.title ?? 'Тренировка',
+      startedAt: w.startedAt?.toISOString() ?? null,
+      exercisesCount: w.exercises.length,
+      setsDone: sets.filter((s) => s.completed).length,
+      setsTotal: sets.length,
+    });
+  });
+
   /** Клиент начинает назначенную тренировку: planned → in_progress, время пошло у него. */
   app.post('/workouts/:id/start', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
@@ -763,6 +798,7 @@ export function registerFeatures(app: FastifyInstance) {
       data: {
         tenantId: c.tenantId, clientId: id,
         totalSessions: body.totalSessions, priceRub: Math.round(body.priceRub), note: body.note ?? null,
+        autoDeduct: body.autoDeduct ?? true,
       },
     });
     return ok(packageDto(p));
@@ -984,6 +1020,7 @@ export function registerFeatures(app: FastifyInstance) {
     const updated = await prisma.client.update({ where: { id: client.id }, data });
     return ok({
       id: updated.id, fullName: updated.fullName, sex: updated.sex,
+      birthDate: updated.birthDate ? updated.birthDate.toISOString().slice(0, 10) : null,
       currentWeightKg: updated.currentWeightKg ? Number(updated.currentWeightKg) : null,
       experienceLevel: updated.experienceLevel, primaryGoal: updated.primaryGoal,
       environment: updated.environment, status: updated.status,
@@ -997,6 +1034,8 @@ export function registerFeatures(app: FastifyInstance) {
     if (!client) return fail('CLIENT_NOT_FOUND', 'нет клиентской карточки в этом тенанте');
     return ok({
       id: client.id, fullName: client.fullName, sex: client.sex,
+      // без даты рождения анкета не подставляла возраст и спрашивала его заново
+      birthDate: client.birthDate ? client.birthDate.toISOString().slice(0, 10) : null,
       currentWeightKg: client.currentWeightKg ? Number(client.currentWeightKg) : null,
       experienceLevel: client.experienceLevel, primaryGoal: client.primaryGoal,
       environment: client.environment, status: client.status,
@@ -1195,7 +1234,7 @@ export function registerFeatures(app: FastifyInstance) {
       ws.reduce((t, w) => t + w.exercises.reduce((tt, e) =>
         tt + e.sets.filter((s) => s.completed).reduce((ttt, s) => ttt + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0), 0), 0);
 
-    const insights: { emoji: string; text: string; clientId?: string | null }[] = [];
+    const insights: { emoji: string; icon: string; text: string; clientId?: string | null }[] = [];
     // рекорды недели: лучший done-сет тренировки против истории ДО неё
     let prCount = 0;
     let topPr: { name: string; ex: string; e1: number; clientId: string } | null = null;
@@ -1212,8 +1251,8 @@ export function registerFeatures(app: FastifyInstance) {
         }
       }
     }
-    if (topPr) insights.push({ emoji: '🏆', text: `Рекорд недели: ${topPr.name} — ${topPr.ex}, e1RM ${topPr.e1} кг`, clientId: topPr.clientId });
-    if (prCount > 1) insights.push({ emoji: '📈', text: `Всего личных рекордов за неделю: ${prCount}` });
+    if (topPr) insights.push({ emoji: '🏆', icon: 'trophy', text: `Рекорд недели: ${topPr.name} — ${topPr.ex}, e1RM ${topPr.e1} кг`, clientId: topPr.clientId });
+    if (prCount > 1) insights.push({ emoji: '📈', icon: 'chart', text: `Всего личных рекордов за неделю: ${prCount}` });
 
     // застой: клиент с ≥3 тренировками за 3 недели и без единого PR за неделю
     const activeByClient = new Map<string, number>();
@@ -1223,7 +1262,7 @@ export function registerFeatures(app: FastifyInstance) {
       // клиент с 2+ тренировками на неделе, но без рекордов
       const cnt = activeByClient.get(w.clientId) ?? 0;
       if (cnt >= 2 && !prClientIds.has(w.clientId) && prCount >= 0) {
-        insights.push({ emoji: '🔁', text: `${w.client.fullName}: ${cnt} тренировки без рекордов — возможно, пора сменить схему`, clientId: w.clientId });
+        insights.push({ emoji: '🔁', icon: 'refresh', text: `${w.client.fullName}: ${cnt} тренировки без рекордов — возможно, пора сменить схему`, clientId: w.clientId });
         prClientIds.add(w.clientId); // не дублируем
       }
     }
@@ -1232,13 +1271,13 @@ export function registerFeatures(app: FastifyInstance) {
     const tonnagePrevKg = Math.round(tonnageOf(prev));
     if (tonnagePrevKg > 0) {
       const d = Math.round(((tonnageKg - tonnagePrevKg) / tonnagePrevKg) * 100);
-      if (Math.abs(d) >= 15) insights.push({ emoji: d > 0 ? '💪' : '📉', text: `Суммарный тоннаж ${d > 0 ? 'вырос' : 'упал'} на ${Math.abs(d)}% к прошлой неделе` });
+      if (Math.abs(d) >= 15) insights.push({ emoji: d > 0 ? '💪' : '📉', icon: d > 0 ? 'up' : 'down', text: `Суммарный тоннаж ${d > 0 ? 'вырос' : 'упал'} на ${Math.abs(d)}% к прошлой неделе` });
     }
 
     // недовосстановление: мышца всё ещё утомлена спустя время после сессии (не пост-сессионная усталость)
     const underRecovered = (await underRecoveredClients(c.tenantId))[0];
     if (underRecovered) {
-      insights.push({ emoji: '🥵', text: `${underRecovered.clientName}: мышцы не успевают восстанавливаться (${underRecovered.readiness}/100) — стоит добавить отдых`, clientId: underRecovered.clientId });
+      insights.push({ emoji: '🥵', icon: 'flame', text: `${underRecovered.clientName}: мышцы не успевают восстанавливаться (${underRecovered.readiness}/100) — стоит добавить отдых`, clientId: underRecovered.clientId });
     }
 
     return ok({
@@ -1343,11 +1382,12 @@ function programDto(p: { id: string; clientId: string; templateKey: string; titl
 
 function packageDto(p: {
   id: string; clientId: string; totalSessions: number; usedSessions: number;
-  priceRub: number; status: string; purchasedAt: Date; note: string | null;
+  priceRub: number; status: string; autoDeduct: boolean; purchasedAt: Date; note: string | null;
 }) {
   return {
     id: p.id, clientId: p.clientId, totalSessions: p.totalSessions, usedSessions: p.usedSessions,
-    priceRub: p.priceRub, status: p.status, purchasedAt: p.purchasedAt.toISOString().slice(0, 10),
+    priceRub: p.priceRub, status: p.status, autoDeduct: p.autoDeduct,
+    purchasedAt: p.purchasedAt.toISOString().slice(0, 10),
     note: p.note,
   };
 }
@@ -1365,8 +1405,13 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     const client = await prisma.client.findFirst({ where: { id: w.clientId, tenantId }, include: { user: true } });
     if (!client) return null;
 
-    // 1) burn a package session
-    const pkg = await prisma.clientPackage.findFirst({ where: { tenantId, clientId: w.clientId, status: 'active' } });
+    // 1) burn a package session — только если тренер этого хочет.
+    // Пакет не всегда означает «тренировка в приложении»: часть занятий ведут
+    // офлайн и отмечают руками, а бывают пакеты консультаций. Раньше списание
+    // было безусловным, и такие пакеты худели сами по себе.
+    const pkg = await prisma.clientPackage.findFirst({
+      where: { tenantId, clientId: w.clientId, status: 'active', autoDeduct: true },
+    });
     if (pkg) {
       const used = pkg.usedSessions + 1;
       await prisma.clientPackage.update({

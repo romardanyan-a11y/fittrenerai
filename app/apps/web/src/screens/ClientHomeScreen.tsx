@@ -4,19 +4,29 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
 import { ARTICLES } from '@fit/shared/data';
-import { averageReadiness, readinessColor, daysUntilReadiness } from '@fit/domain';
+import { averageReadiness, readinessColor, readinessTextColor, daysUntilReadiness } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { Exercise, MuscleReadiness } from '@fit/shared';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp } from '../store/app.js';
-import { useOverlay } from '../store/ui.js';
+import { useOverlay, type Overlay } from '../store/ui.js';
 import { fmtRelativeDay, fmtRecoveryEta } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
 import { StateRings } from '../components/StateRings.js';
-import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill } from '../components/ui.js';
+import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill, ScrollRow } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
-import { ClientOnboardingScreen } from './ClientOnboardingScreen.js';
+import { Icon, type IconName } from '../components/Icon.js';
+import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
+import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
+
+/** Разделы клиента о самом себе. Панели те же, что у тренера, — просто со своим id. */
+const MY_DATA: Array<{ panel: Overlay; icon: IconName; title: string; hint: string }> = [
+  { panel: 'progress', icon: 'chart', title: 'Динамика', hint: 'веса и объём' },
+  { panel: 'measure', icon: 'scale', title: 'Замеры', hint: 'вес и обхваты' },
+  { panel: 'photos', icon: 'camera', title: 'Фото', hint: 'как меняется тело' },
+  { panel: 'notes', icon: 'book', title: 'Заметки', hint: 'журнал тренера' },
+];
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -58,7 +68,7 @@ export function ClientHomeScreen() {
   // пока карточка грузится — ничего не мигаем (иначе мелькнёт домашний экран перед опеннингом)
   if (isLoading) return null;
   // реальный клиент (me != null) с незаполненным ключевым — опеннинг. В превью тренера me == null.
-  if (!onboarded && me != null && (!me.primaryGoal || !me.experienceLevel || !me.environment)) {
+  if (!onboarded && me != null && needsOnboarding(me)) {
     return <ClientOnboardingScreen client={me} onDone={() => setOnboarded(true)} />;
   }
   return <ClientHomeInner />;
@@ -106,6 +116,22 @@ function ClientHomeInner() {
     queryFn: () => api.getNotes(clientId),
   });
   // тот же ключ, что и внутри CheckInCard — react-query дедуплицирует запрос
+  /**
+   * Идёт ли тренировка прямо сейчас. Опрашиваем раз в 8 секунд, пока экран открыт.
+   *
+   * Тренер начинает тренировку у себя — клиент об этом не узнавал: у него
+   * по-прежнему висело «тренировка на сегодня», хотя они стоят рядом в зале.
+   * Постоянное соединение здесь хуже: на бесплатном хостинге сервер засыпает и
+   * рвёт его, а webview Telegram переживает сворачивание приложения хуже обычной
+   * вкладки. Опрос переживает и то, и другое, а задержка в секунды в зале незаметна.
+   */
+  const { data: activeWorkout } = useQuery({
+    queryKey: ['my-active-workout'],
+    queryFn: () => api.getMyActiveWorkout(),
+    refetchInterval: 8000,
+    refetchOnWindowFocus: true,
+  });
+
   const { data: todayCheckin } = useQuery({
     queryKey: ['checkin-today', clientId],
     queryFn: () => api.getTodayCheckIn(clientId),
@@ -141,12 +167,46 @@ function ClientHomeInner() {
           <Avatar name={clientName} size={46} dot={readinessColor(avg, theme)} />
         </div>
 
+        {/* Идёт тренировка — самое важное, что сейчас можно показать, поэтому
+            выше кольца готовности. Появляется сама, без действий клиента. */}
+        {activeWorkout && (
+          <Card
+            accent="var(--volt)"
+            onClick={() => nav(`/clients/${activeWorkout.clientId}/workout`)}
+            style={{ marginBottom: 12 }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span
+                style={{
+                  width: 44, height: 44, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: 'var(--volt-grad)', color: 'var(--volt-ink)',
+                  animation: 'pulse-volt 2.4s ease-in-out infinite',
+                }}
+              >
+                <Icon name="play" size={20} strokeWidth={2} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 800, fontSize: 15 }}>Идёт тренировка</div>
+                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                  {activeWorkout.title} · подходов {activeWorkout.setsDone} из {activeWorkout.setsTotal}
+                </div>
+              </div>
+              <Icon name="chevron" size={18} color="var(--text-mute)" />
+            </div>
+            {activeWorkout.setsTotal > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <ProgressBar value={activeWorkout.setsDone} max={activeWorkout.setsTotal} />
+              </div>
+            )}
+          </Card>
+        )}
+
         {/* overall readiness ring */}
         <Card>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <Ring value={avg ?? 0} max={100} size={108} stroke={11} color={readinessColor(avg, theme)}>
               <div>
-                <div className="display" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, color: readinessColor(avg, theme) }}>
+                <div className="display" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, color: readinessTextColor(avg, theme) }}>
                   {avg ?? '—'}
                 </div>
                 <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 2 }}>готовность</div>
@@ -169,10 +229,20 @@ function ClientHomeInner() {
           <CheckInCard clientId={clientId} />
         </div>
 
+        {/* Карта восстановления — то же, что видит тренер.
+            Раньше клиенту доставались только два списка «готовы / устали», а
+            картинки с телом не было вовсе: попасть в неё из своего экрана было
+            неоткуда. Списки отвечают «какие мышцы», карта — «где они». */}
+        <SectionTitle icon="muscle">Восстановление по мышцам</SectionTitle>
+        <Card>
+          <MuscleMap readiness={readiness} sex={me?.sex ?? null} theme={theme} />
+          <ReadinessLegend />
+        </Card>
+
         {/* ready / tired columns */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
-          <MuscleColumn title="Готовы" emoji="✅" rows={ready} empty="Пока никто не готов" theme={theme} />
-          <MuscleColumn title="Ещё устали" emoji="😴" rows={tired} empty="Все отдохнули 🎉" theme={theme} showEta />
+          <MuscleColumn title="Готовы" icon="check" rows={ready} empty="Пока никто не готов" theme={theme} />
+          <MuscleColumn title="Ещё устали" icon="sleep" rows={tired} empty="Все отдохнули" theme={theme} showEta />
         </div>
 
         {/* текущая программа: клиент должен видеть, по чему он занимается и где находится */}
@@ -256,7 +326,7 @@ function ClientHomeInner() {
         {/* уровень, серия недель и мини-лига — ради возвращаемости, а не ради цифр */}
         {game && (
           <>
-            <SectionTitle>🎮 Уровень</SectionTitle>
+            <SectionTitle>Уровень</SectionTitle>
             <Card>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div
@@ -275,7 +345,10 @@ function ClientHomeInner() {
                 </div>
                 {game.streakWeeks > 0 && (
                   <div style={{ textAlign: 'center', flexShrink: 0 }}>
-                    <div className="display" style={{ fontSize: 20, fontWeight: 800 }}>🔥 {game.streakWeeks}</div>
+                    <div className="display" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 20, fontWeight: 800 }}>
+                      <Icon name="flame" size={17} strokeWidth={2} style={{ color: 'var(--partial)' }} />
+                      {game.streakWeeks}
+                    </div>
                     <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>
                       {game.streakWeeks === 1 ? 'неделя' : game.streakWeeks < 5 ? 'недели' : 'недель'} подряд
                     </div>
@@ -294,8 +367,8 @@ function ClientHomeInner() {
 
             {game.league.length > 1 && (
               <>
-                <SectionTitle>
-                  🏆 Лига недели
+                <SectionTitle icon="trophy">
+                  Лига недели
                   {game.myPlace ? <span style={{ fontWeight: 400, textTransform: 'none' }}> · вы {game.myPlace}-й</span> : null}
                 </SectionTitle>
                 <Card style={{ padding: 10 }}>
@@ -309,7 +382,7 @@ function ClientHomeInner() {
                     >
                       <span
                         className="mono"
-                        style={{ width: 20, textAlign: 'center', fontWeight: 800, fontSize: 13, color: row.place <= 3 ? 'var(--volt)' : 'var(--text-mute)' }}
+                        style={{ width: 20, textAlign: 'center', fontWeight: 800, fontSize: 13, color: row.place <= 3 ? 'var(--volt-text)' : 'var(--text-mute)' }}
                       >
                         {row.place}
                       </span>
@@ -333,8 +406,8 @@ function ClientHomeInner() {
         {/* achievements */}
         {achievements.length > 0 && (
           <>
-            <SectionTitle>🏅 Достижения</SectionTitle>
-            <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, WebkitOverflowScrolling: 'touch' }}>
+            <SectionTitle icon="trophy">Достижения</SectionTitle>
+            <ScrollRow gap={8}>
               {[...achievements].sort((a, b) => Number(b.unlocked) - Number(a.unlocked)).map((a) => (
                 <div
                   key={a.key}
@@ -356,30 +429,59 @@ function ClientHomeInner() {
                   )}
                 </div>
               ))}
-            </div>
+            </ScrollRow>
           </>
         )}
 
         {/* полезные материалы — короткие статьи вместо голосовых объяснений на бегу */}
         <SectionTitle
           action={
-            <button onClick={() => show('articles')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt)', background: 'none' }}>
+            <button onClick={() => show('articles')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt-text)', background: 'none' }}>
               Все
             </button>
           }
         >
           Полезное
         </SectionTitle>
-        <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
+        <ScrollRow gap={10}>
           {ARTICLES.slice(0, 4).map((a) => (
             <Card
               key={a.id}
               onClick={() => show('articles', { articleId: a.id })}
               style={{ width: 210, flexShrink: 0, padding: 13 }}
             >
-              <Pill color="var(--volt)" bg="var(--volt-soft)">{a.category}</Pill>
+              <Pill color="var(--volt-text)" bg="var(--volt-soft)">{a.category}</Pill>
               <div style={{ fontWeight: 700, fontSize: 13.5, lineHeight: 1.32, marginTop: 8 }}>{a.title}</div>
               <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{a.minutes} мин чтения</div>
+            </Card>
+          ))}
+        </ScrollRow>
+
+        {/* Свои данные.
+            Клиент видел только то, что ему показывали: готовность, питание,
+            программу. Прогресс, замеры и фото существовали лишь в кабинете
+            тренера — хотя это данные о самом клиенте. Открываем их ему.
+            Доступ к чужим данным закрыт на сервере (см. хук в apps/api/src/server.ts). */}
+        <SectionTitle icon="chart">Мои данные</SectionTitle>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          {MY_DATA.map((it) => (
+            <Card
+              key={it.panel}
+              onClick={() => show(it.panel, { clientId })}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12 }}
+            >
+              <span
+                style={{
+                  width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: 'var(--surface-2)', color: 'var(--volt-text)',
+                }}
+              >
+                <Icon name={it.icon} size={17} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>{it.title}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{it.hint}</div>
+              </div>
             </Card>
           ))}
         </div>
@@ -411,7 +513,7 @@ function ClientHomeInner() {
         <SectionTitle>Питание сегодня</SectionTitle>
         <Card onClick={() => show('nutrition', { clientId })}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <Ring value={nutrition?.consumedKcal ?? 0} max={nutrition?.targetKcal ?? 1} size={88} stroke={9} color="var(--volt)">
+            <Ring value={nutrition?.consumedKcal ?? 0} max={nutrition?.targetKcal ?? 1} size={88} stroke={9} color="var(--volt-text)">
               <div>
                 <div className="mono" style={{ fontSize: 18, fontWeight: 800, lineHeight: 1 }}>{kcalLeft}</div>
                 <div style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: 2 }}>осталось ккал</div>
@@ -420,7 +522,7 @@ function ClientHomeInner() {
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <MacroBar label="Белки" current={nutrition?.protein.current ?? 0} target={nutrition?.protein.target ?? 0} color="var(--ready)" />
               <MacroBar label="Жиры" current={nutrition?.fat.current ?? 0} target={nutrition?.fat.target ?? 0} color="var(--partial)" />
-              <MacroBar label="Углеводы" current={nutrition?.carbs.current ?? 0} target={nutrition?.carbs.target ?? 0} color="var(--volt)" />
+              <MacroBar label="Углеводы" current={nutrition?.carbs.current ?? 0} target={nutrition?.carbs.target ?? 0} color="var(--volt-text)" />
             </div>
           </div>
         </Card>
@@ -452,7 +554,8 @@ function ClientHomeInner() {
               })}
             </div>
             <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => nav(`/clients/${clientId}/workout?pw=1&pd=${todayIdx + 1}`)}>
-              ▶ Начать тренировку
+              <Icon name="play" size={15} strokeWidth={2.2} />
+              Начать тренировку
             </Button>
             <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
               Проведи тренировку сам — тренер увидит результат и рекорды.
@@ -460,10 +563,10 @@ function ClientHomeInner() {
           </>
         ) : (
           <EmptyState
-            icon="📋"
+            icon="dumbbell"
             title="Программа ещё не назначена"
             description="Тренер составит для тебя план — он появится здесь. А пока можно начать свободную тренировку."
-            action={<Button full onClick={() => nav(`/clients/${clientId}/workout`)}>▶ Начать тренировку</Button>}
+            action={<Button full onClick={() => nav(`/clients/${clientId}/workout`)}>Начать тренировку</Button>}
           />
         )}
       </div>
@@ -473,14 +576,14 @@ function ClientHomeInner() {
 
 function MuscleColumn({
   title,
-  emoji,
+  icon,
   rows,
   empty,
   theme,
   showEta,
 }: {
   title: string;
-  emoji: string;
+  icon: IconName;
   rows: Array<MuscleReadiness & { score: number }>;
   empty: string;
   theme: 'dark' | 'light';
@@ -489,8 +592,9 @@ function MuscleColumn({
   const mult = rows[0]?.recoveryMultiplier ?? 1;
   return (
     <Card style={{ padding: 12 }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 8 }}>
-        {emoji} {title}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 8 }}>
+        <Icon name={icon} size={14} strokeWidth={2} />
+        {title}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {rows.map((r) => {
@@ -505,7 +609,7 @@ function MuscleColumn({
                   <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>восстановится {fmtRecoveryEta(eta)}</div>
                 )}
               </div>
-              <span className="mono" style={{ fontWeight: 700, fontSize: 13, color: readinessColor(r.score, theme) }}>
+              <span className="mono" style={{ fontWeight: 700, fontSize: 13, color: readinessTextColor(r.score, theme) }}>
                 {r.score}
               </span>
             </div>
@@ -531,10 +635,10 @@ function MacroBar({ label, current, target, color }: { label: string; current: n
   );
 }
 
-const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; emoji: string; lowHint: string; highHint: string }[] = [
-  { key: 'sleepQuality', label: 'Сон', emoji: '😴', lowHint: 'плохо спал', highHint: 'выспался' },
-  { key: 'soreness', label: 'Мышцы', emoji: '💪', lowHint: 'сильно болят', highHint: 'свежие' },
-  { key: 'energy', label: 'Энергия', emoji: '⚡', lowHint: 'нет сил', highHint: 'полно сил' },
+const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; icon: IconName; lowHint: string; highHint: string }[] = [
+  { key: 'sleepQuality', label: 'Сон', icon: 'sleep', lowHint: 'плохо спал', highHint: 'выспался' },
+  { key: 'soreness', label: 'Мышцы', icon: 'muscle', lowHint: 'сильно болят', highHint: 'свежие' },
+  { key: 'energy', label: 'Энергия', icon: 'bolt', lowHint: 'нет сил', highHint: 'полно сил' },
 ];
 
 /** Быстрое ежедневное самочувствие (сон/боль/энергия) — тренер видит это отдельно от готовности по нагрузке. */
@@ -568,11 +672,13 @@ function CheckInCard({ clientId }: { clientId: string }) {
   if (existing && !editing) {
     return (
       <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }} onClick={() => { setDraft(existing); setEditing(true); }}>
-        <span style={{ fontSize: 22 }}>✅</span>
+        <span style={{ color: 'var(--ready)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+          <Icon name="check" size={22} strokeWidth={2.4} />
+        </span>
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 13 }}>Самочувствие отмечено на сегодня</div>
           <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-            {CHECKIN_FIELDS.map((f) => `${f.emoji}${existing[f.key]}`).join('  ')} · тап — изменить
+            {CHECKIN_FIELDS.map((f) => `${f.label} ${existing[f.key]}`).join(' · ')} · тап — изменить
           </div>
         </div>
       </Card>
@@ -585,7 +691,10 @@ function CheckInCard({ clientId }: { clientId: string }) {
       {CHECKIN_FIELDS.map((f) => (
         <div key={f.key} style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>
-            <span>{f.emoji} {f.label}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Icon name={f.icon} size={14} strokeWidth={2} />
+              {f.label}
+            </span>
             <span style={{ color: 'var(--text-mute)' }}>{draft[f.key] <= 2 ? f.lowHint : draft[f.key] >= 4 ? f.highHint : ''}</span>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -597,7 +706,7 @@ function CheckInCard({ clientId }: { clientId: string }) {
                   flex: 1, minHeight: 40, borderRadius: 10, fontWeight: 800, fontSize: 14,
                   border: draft[f.key] === v ? '1.5px solid var(--volt)' : '1px solid var(--line)',
                   background: draft[f.key] === v ? 'var(--volt-soft)' : 'var(--surface-2)',
-                  color: draft[f.key] === v ? 'var(--volt)' : 'var(--text-mute)',
+                  color: draft[f.key] === v ? 'var(--volt-text)' : 'var(--text-mute)',
                 }}
               >
                 {v}

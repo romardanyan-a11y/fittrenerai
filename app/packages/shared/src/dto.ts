@@ -261,6 +261,8 @@ export const TrainingPackageSchema = z.object({
   usedSessions: z.number().int().min(0),
   priceRub: z.number().min(0),
   status: z.enum(['active', 'exhausted', 'archived']),
+  /** Списывать занятие само при завершении тренировки в приложении. */
+  autoDeduct: z.boolean(),
   purchasedAt: z.string(),
   note: z.string().nullable().optional(),
 });
@@ -269,6 +271,8 @@ export type TrainingPackage = z.infer<typeof TrainingPackageSchema>;
 export const CreatePackageSchema = z.object({
   totalSessions: z.number().int().min(1).max(200),
   priceRub: z.number().min(0).max(1_000_000),
+  /** По умолчанию списываем сами — так работало раньше и так удобнее большинству. */
+  autoDeduct: z.boolean().optional(),
   note: z.string().max(200).optional(),
 });
 export type CreatePackage = z.infer<typeof CreatePackageSchema>;
@@ -376,7 +380,10 @@ export const WeeklyDigestSchema = z.object({
   prCount: z.number(),
   /** готовые инсайты для тренера, по убыванию важности */
   insights: z.array(z.object({
+    /** эмодзи остаётся ради совместимости со старым фронтом; UI рисует icon */
     emoji: z.string(),
+    /** ключ иконки из набора приложения */
+    icon: z.string().optional(),
     text: z.string(),
     clientId: z.string().nullable().optional(),
   })),

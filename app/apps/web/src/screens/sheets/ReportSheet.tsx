@@ -3,6 +3,7 @@ import type { WorkoutReport, MuscleReadiness } from '@fit/shared';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram, haptics } from '../../platform/telegram.js';
 import { Panel, Card, Pill, Button, SectionTitle } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 import { MuscleMap } from '../../components/MuscleMap.js';
 import { useApp } from '../../store/app.js';
 
@@ -81,7 +82,10 @@ export function ReportSheet() {
       {/* PRs */}
       {report.prs.length > 0 && (
         <Card style={{ border: '1px solid var(--volt)', background: 'var(--volt-soft)', marginBottom: 12 }}>
-          <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>🏆 Личные рекорды</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
+            <Icon name="trophy" size={15} />
+            Личные рекорды
+          </div>
           {report.prs.map((p, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
               <span style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>{p.exercise}</span>
@@ -97,7 +101,7 @@ export function ReportSheet() {
       {/* streak */}
       {report.streakWeeks > 1 && (
         <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, padding: 12 }}>
-          <span style={{ fontSize: 26 }}>🔥</span>
+          <span style={{ color: 'var(--partial)', display: 'grid', placeItems: 'center' }}><Icon name="flame" size={24} /></span>
           <div>
             <div style={{ fontWeight: 800, fontSize: 15 }}>{report.streakWeeks} нед. подряд</div>
             <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>серия не прерывается — так держать</div>
@@ -121,7 +125,7 @@ export function ReportSheet() {
 
       {report.recovery && (
         <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, padding: 12 }}>
-          <span style={{ fontSize: 24 }}>🔄</span>
+          <span style={{ color: 'var(--ready)', display: 'grid', placeItems: 'center' }}><Icon name="refresh" size={22} /></span>
           <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5 }}>
             {report.recovery.replace(/^🔄\s*/, '')}
           </div>
@@ -145,7 +149,8 @@ export function ReportSheet() {
         style={{ marginTop: 10 }}
         onClick={() => shareToTelegram('https://t.me/FitTrenerAI_Bot', `${report.text}\n\n— записано в FitTrenerAI`)}
       >
-        ✈ Поделиться результатом
+        <Icon name="send" size={16} />
+        Поделиться результатом
       </Button>
     </Panel>
   );

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { useApp } from './store/app.js';
 import { useWorkout } from './store/workout.js';
 import { api } from './api/index.js';
@@ -9,15 +10,27 @@ import { ConfirmDialog } from './components/ConfirmDialog.js';
 import { PromptDialog } from './components/PromptDialog.js';
 import { OverlayHost } from './screens/OverlayHost.js';
 import { ClientsScreen } from './screens/ClientsScreen.js';
-import { ProfileScreen } from './screens/ProfileScreen.js';
-import { GroupWorkoutScreen } from './screens/GroupWorkoutScreen.js';
-import { SchedulePanel } from './screens/panels/SchedulePanel.js';
-import { ExerciseDbPanel } from './screens/panels/ExerciseDbPanel.js';
 import { TabBar } from './components/TabBar.js';
-import { ClientProfileScreen } from './screens/ClientProfileScreen.js';
-import { WorkoutScreen } from './screens/WorkoutScreen.js';
 import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
 import { RoleChoiceScreen } from './screens/RoleChoiceScreen.js';
+import { needsOnboarding } from './screens/ClientOnboardingScreen.js';
+
+/**
+ * Экраны, на которые попадают не сразу, грузятся отдельными файлами по требованию.
+ *
+ * Смысл не в скорости ради скорости: пока код приложения не доехал ЦЕЛИКОМ, у
+ * пользователя не открывается ничего. Чем меньше нужно скачать для первого экрана,
+ * тем выше шанс, что на плохой связи приложение вообще запустится.
+ *
+ * Первые экраны (список клиентов у тренера, свой экран у клиента) оставлены в
+ * основном файле — иначе после входа был бы второй заход в сеть и ещё одна пауза.
+ */
+const GroupWorkoutScreen = lazy(() => import('./screens/GroupWorkoutScreen.js').then((m) => ({ default: m.GroupWorkoutScreen })));
+const SchedulePanel = lazy(() => import('./screens/panels/SchedulePanel.js').then((m) => ({ default: m.SchedulePanel })));
+const ExerciseDbPanel = lazy(() => import('./screens/panels/ExerciseDbPanel.js').then((m) => ({ default: m.ExerciseDbPanel })));
+const ClientProfileScreen = lazy(() => import('./screens/ClientProfileScreen.js').then((m) => ({ default: m.ClientProfileScreen })));
+const WorkoutScreen = lazy(() => import('./screens/WorkoutScreen.js').then((m) => ({ default: m.WorkoutScreen })));
+const ProfileScreen = lazy(() => import('./screens/ProfileScreen.js').then((m) => ({ default: m.ProfileScreen })));
 
 // Human-readable hints for the auth failure screen (никогда не молчим белым экраном).
 function authHint(code: string): string {
@@ -66,7 +79,7 @@ export function App() {
     return (
       <div className="app-frame" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', padding: 24 }}>
         <div style={{ textAlign: 'center', maxWidth: 320 }}>
-          <div className="display" style={{ fontSize: 22, color: 'var(--volt)', marginBottom: 10 }}>FitTrenerAI</div>
+          <div className="display" style={{ fontSize: 22, color: 'var(--volt-text)', marginBottom: 10 }}>FitTrenerAI</div>
           <div style={{ color: 'var(--text)', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Не удалось войти</div>
           <div style={{ color: 'var(--text-mute)', fontSize: 13, lineHeight: 1.5, marginBottom: 18 }}>{authHint(authErr)}</div>
           <button
@@ -85,7 +98,7 @@ export function App() {
     return (
       <div className="app-frame" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh' }}>
         <div style={{ textAlign: 'center' }}>
-          <div className="display" style={{ fontSize: 22, color: 'var(--volt)' }}>FitTrenerAI…</div>
+          <div className="display" style={{ fontSize: 22, color: 'var(--volt-text)' }}>FitTrenerAI…</div>
           {slow && (
             <div style={{ color: 'var(--text-mute)', fontSize: 12, marginTop: 12, maxWidth: 260, lineHeight: 1.5 }}>
               Сервер просыпается — на бесплатном хостинге это занимает до минуты. Не закрывай 🙌
@@ -136,8 +149,12 @@ function WorkoutClock() {
 function AppRoutes() {
   const viewRole = useApp((s) => s.viewRole);
   const isClient = viewRole === 'client';
+  // тот же запрос, что и на экране клиента — react-query отдаёт его из кэша
+  const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: isClient });
+  const onboarding = isClient && needsOnboarding(me);
   return (
     <>
+      <Suspense fallback={<ScreenLoading />}>
       <Routes>
         <Route path="/" element={<Navigate to={isClient ? '/me' : '/clients'} replace />} />
         <Route path="/clients" element={<ClientsScreen />} />
@@ -151,10 +168,19 @@ function AppRoutes() {
         <Route path="/me" element={<ClientHomeScreen />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
-      {/* у клиента свой единственный экран — вкладки только тренеру */}
-      {!isClient && <TabBar />}
+      </Suspense>
+      {/* Вкладки теперь у обоих, просто разные. Раньше у клиента их не было
+          совсем — один экран без навигации, из которого некуда деться.
+          Во время анкеты их не показываем: иначе её можно пропустить тапом
+          по «Базе», а без ответов расчёты остаются общими для всех. */}
+      {!onboarding && <TabBar forClient={isClient} />}
     </>
   );
+}
+
+/** Пока подгружается экран. Пусто, но не мигает: подписи тут были бы навязчивы. */
+function ScreenLoading() {
+  return <div className="screen" style={{ minHeight: '60vh' }} />;
 }
 
 function NotFound() {
@@ -163,7 +189,7 @@ function NotFound() {
     <div className="screen" style={{ display: 'grid', placeItems: 'center' }}>
       <div style={{ textAlign: 'center' }}>
         <p style={{ color: 'var(--text-mute)' }}>Экран не найден</p>
-        <button onClick={() => nav('/')} style={{ color: 'var(--volt)' }}>На главную</button>
+        <button onClick={() => nav('/')} style={{ color: 'var(--volt-text)' }}>На главную</button>
       </div>
     </div>
   );

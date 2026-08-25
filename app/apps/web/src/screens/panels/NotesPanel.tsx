@@ -6,6 +6,7 @@ import { fmtDateTime } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 /** Лента заметок тренера о клиенте: датированный журнал вместо одного поля. */
 export function NotesPanel() {
@@ -76,7 +77,12 @@ export function NotesPanel() {
           }}
         />
         <Button full disabled={saving || !text.trim()} onClick={add} style={{ marginTop: 10 }}>
-          {saving ? '…' : '＋ Добавить заметку'}
+          {saving ? '…' : (
+            <>
+              <Icon name="plus" size={15} strokeWidth={2.2} />
+              Добавить заметку
+            </>
+          )}
         </Button>
       </Card>
 
@@ -88,9 +94,9 @@ export function NotesPanel() {
               <button
                 onClick={(e) => { e.stopPropagation(); remove(n.id); }}
                 title="Удалить"
-                style={{ width: 30, height: 30, color: 'var(--text-mute)', fontSize: 15, flexShrink: 0, background: 'none', border: 'none' }}
+                style={{ width: 30, height: 30, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
               >
-                ✕
+                <Icon name="close" size={15} strokeWidth={2.2} />
               </button>
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{fmtDateTime(n.createdAt)} · тап — изменить</div>

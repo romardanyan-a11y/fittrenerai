@@ -1,6 +1,6 @@
 import type { Api } from './types.js';
 import {
-  EXERCISES, BASE_WEIGHTS, EXERCISE_ALIASES, PLANS, MUSCLE_GROUPS,
+  EXERCISES, BASE_WEIGHTS, EXERCISE_ALIASES, PLANS, MUSCLE_GROUPS, isCoreExercise,
   DEMO_CLIENTS, DEMO_CONSTRAINTS, DEMO_RECENT, DEMO_MEASUREMENTS, DEMO_NUTRITION,
   DEMO_PROGRESS, buildReadiness, DEMO_READINESS,
 } from '@fit/shared/data';
@@ -11,7 +11,7 @@ import type {
 } from '@fit/shared';
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
-  buildProgram, buildAchievements, xpTotal, levelFromXp,
+  buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, type StrengthProfile,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES } from '@fit/shared/data';
 import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone } from '@fit/shared';
@@ -65,8 +65,8 @@ const favoriteExerciseIds = new Set<string>();
 
 /* ---- training packages (demo: у Анны заканчивается — тёплый повод продлить) ---- */
 const packages: TrainingPackage[] = [
-  { id: 'pkg_anna', clientId: 'cl_anna', totalSessions: 10, usedSessions: 8, priceRub: 25000, status: 'active', purchasedAt: '2026-06-05', note: null },
-  { id: 'pkg_mikhail', clientId: 'cl_mikhail', totalSessions: 10, usedSessions: 3, priceRub: 25000, status: 'active', purchasedAt: '2026-06-20', note: null },
+  { id: 'pkg_anna', clientId: 'cl_anna', totalSessions: 10, usedSessions: 8, priceRub: 25000, status: 'active', autoDeduct: true, purchasedAt: '2026-06-05', note: null },
+  { id: 'pkg_mikhail', clientId: 'cl_mikhail', totalSessions: 10, usedSessions: 3, priceRub: 25000, status: 'active', autoDeduct: true, purchasedAt: '2026-06-20', note: null },
 ];
 
 /* ---- monthly client programs ---- */
@@ -251,7 +251,7 @@ const muscleNameRu = (slug: string) => MUSCLE_GROUPS.find((m) => m.slug === slug
 const styleNameRu = (s: GenerateWorkoutRequest['style']) =>
   s === 'strength' ? 'Сила' : s === 'endurance' ? 'Выносливость' : 'Гипертрофия';
 
-function generate(req: GenerateWorkoutRequest, readiness: MuscleReadiness[]): GeneratedWorkout {
+function generate(req: GenerateWorkoutRequest, readiness: MuscleReadiness[], profile?: StrengthProfile): GeneratedWorkout {
   const scheme = STYLE_SCHEME[req.style];
   const styleRu = styleNameRu(req.style);
   const readinessMap = new Map(readiness.map((r) => [r.muscle, r.score]));
@@ -280,7 +280,7 @@ function generate(req: GenerateWorkoutRequest, readiness: MuscleReadiness[]): Ge
     const readinessScore = readinessMap.get(primary) ?? null;
     const sets = setsForExercise(req.style, readinessScore);
     const base = BASE_WEIGHTS[ex.id] ?? 20;
-    const weight = base > 0 ? suggestWeight(base, req.style, req.intensity) : null;
+    const weight = base > 0 ? suggestWeight(base, req.style, req.intensity, profile) : null;
     const fatigued = readinessScore != null && readinessScore < 45;
     if (fatigued) warnings.push(`${ex.nameRu}: целевая мышца утомлена (${readinessScore}) — снижен объём.`);
     return {
@@ -432,11 +432,12 @@ export const mockApi: Api = {
   async searchExercises(q?: string, category?: string) {
     await delay(120);
     const query = (q ?? '').trim().toLowerCase();
-    return EXERCISES.filter((e) => {
+    // тот же порядок, что на сервере: сперва ядро каталога и то, у чего есть превью
+    return sortForCatalog(EXERCISES.filter((e) => {
       const okCat = !category || category === 'Все' || e.category === category;
       const okQ = !query || e.nameRu.toLowerCase().includes(query) || e.nameEn.toLowerCase().includes(query);
       return okCat && okQ;
-    });
+    }), isCoreExercise);
   },
   async getFavoriteExerciseIds() {
     await delay(60);
@@ -734,7 +735,14 @@ export const mockApi: Api = {
   async generateWorkout(req) {
     await delay(900); // simulate "thinking"
     const readiness = buildReadiness(req.clientId);
-    return req.mode === 'week' ? generatePlan(req, readiness) : generate(req, readiness);
+    // анкета влияет на веса так же, как на сервере — иначе в разработке видно не то, что у людей
+    const cl = clients.find((c) => c.id === req.clientId);
+    const profile: StrengthProfile = {
+      bodyWeightKg: cl?.currentWeightKg ?? null,
+      sex: cl?.sex ?? null,
+      level: cl?.experienceLevel ?? null,
+    };
+    return req.mode === 'week' ? generatePlan(req, readiness) : generate(req, readiness, profile);
   },
 
   async getPlans() {
@@ -792,7 +800,7 @@ export const mockApi: Api = {
     for (const p of packages) if (p.clientId === clientId && p.status === 'active') p.status = 'archived';
     const pkg: TrainingPackage = {
       id: uid('pkg'), clientId, totalSessions: input.totalSessions, usedSessions: 0,
-      priceRub: input.priceRub, status: 'active',
+      priceRub: input.priceRub, status: 'active', autoDeduct: input.autoDeduct ?? true,
       purchasedAt: new Date().toISOString().slice(0, 10), note: input.note ?? null,
     };
     packages.unshift(pkg);
@@ -1016,11 +1024,17 @@ export const mockApi: Api = {
     await delay(60);
     return { name: 'Илья Тренер' };
   },
+  async getMyActiveWorkout() {
+    await delay(60);
+    // в мок-режиме «идущая» тренировка живёт в памяти стора, отдельного состояния нет
+    return null;
+  },
   async updateMyClient(patch) {
     await delay(150);
     const cl = clients.find((c) => c.id === 'cl_anna');
     if (!cl) throw new Error('CLIENT_NOT_FOUND');
     if (patch.sex !== undefined) cl.sex = patch.sex;
+    if (patch.birthDate !== undefined) cl.birthDate = patch.birthDate;
     if (patch.currentWeightKg !== undefined) cl.currentWeightKg = patch.currentWeightKg;
     if (patch.experienceLevel !== undefined) cl.experienceLevel = patch.experienceLevel;
     if (patch.primaryGoal !== undefined) cl.primaryGoal = patch.primaryGoal;
@@ -1107,10 +1121,10 @@ export const mockApi: Api = {
       workouts: 7, workoutsPrev: 5,
       tonnageKg: 21_450, tonnagePrevKg: 17_800, prCount: 3,
       insights: [
-        { emoji: '🏆', text: 'Рекорд недели: Михаил Орлов — Жим лёжа, e1RM 96 кг', clientId: 'cl_mikhail' },
-        { emoji: '📈', text: 'Всего личных рекордов за неделю: 3' },
-        { emoji: '🔁', text: 'Анна Соколова: 2 тренировки без рекордов — возможно, пора сменить схему', clientId: 'cl_anna' },
-        { emoji: '💪', text: 'Суммарный тоннаж вырос на 21% к прошлой неделе' },
+        { emoji: '🏆', icon: 'trophy', text: 'Рекорд недели: Михаил Орлов — Жим лёжа, e1RM 96 кг', clientId: 'cl_mikhail' },
+        { emoji: '📈', icon: 'chart', text: 'Всего личных рекордов за неделю: 3' },
+        { emoji: '🔁', icon: 'refresh', text: 'Анна Соколова: 2 тренировки без рекордов — возможно, пора сменить схему', clientId: 'cl_anna' },
+        { emoji: '💪', icon: 'up', text: 'Суммарный тоннаж вырос на 21% к прошлой неделе' },
       ],
     };
   },

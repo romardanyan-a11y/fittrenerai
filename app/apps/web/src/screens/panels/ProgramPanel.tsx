@@ -9,6 +9,7 @@ import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Pill, SectionTitle } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
+import { Icon, type IconName } from '../../components/Icon.js';
 
 /**
  * Месячная программа: тренер выбирает шаблон → движок подстраивает под клиента
@@ -92,7 +93,9 @@ export function ProgramPanel() {
     return (
       <Panel open onClose={close} title="Программа" subtitle="4 недели · прогрессия по неделям">
         <Card style={{ textAlign: 'center', padding: 24, color: 'var(--text-mute)' }}>
-          <div style={{ fontSize: 30, marginBottom: 8 }}>⚠️</div>
+          <div style={{ display: 'grid', placeItems: 'center', marginBottom: 8, color: 'var(--partial)' }}>
+            <Icon name="warning" size={28} />
+          </div>
           <div style={{ fontSize: 13, lineHeight: 1.5 }}>Не удалось загрузить программу. Проверьте соединение и откройте панель ещё раз.</div>
         </Card>
       </Panel>
@@ -122,7 +125,14 @@ export function ProgramPanel() {
           {sorted.map((t) => (
             <Card key={t.key} style={{ padding: 14, opacity: fits(t) ? 1 : 0.55 }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                <span style={{ fontSize: 26 }}>{t.emoji}</span>
+                <span
+                  style={{
+                    width: 38, height: 38, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center',
+                    background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--volt-text)',
+                  }}
+                >
+                  <Icon name={t.icon as IconName} size={19} />
+                </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 800, fontSize: 15 }}>{t.title}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>{t.description}</div>
@@ -151,7 +161,7 @@ export function ProgramPanel() {
 
   /* ---------- просмотр плана ---------- */
   return (
-    <Panel open onClose={close} title={program ? `📅 ${program.title}` : 'Программа'} subtitle="4 недели · прогрессия по неделям">
+    <Panel open onClose={close} title={program ? program.title : 'Программа'} subtitle="4 недели · прогрессия по неделям">
       {isLoading && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: 8 }}>Загрузка…</div>}
       {program && (
         <>
@@ -190,16 +200,23 @@ export function ProgramPanel() {
 
           <SectionTitle>Управление</SectionTitle>
           <Button full onClick={sendToClient} disabled={sending} style={{ marginBottom: 8 }}>
-            {sending ? '…' : '✈ Отправить клиенту в Telegram'}
+            {sending ? '…' : (
+            <>
+              <Icon name="send" size={15} />
+              Отправить клиенту в Telegram
+            </>
+          )}
           </Button>
           <Button variant="surface" full onClick={() => setPicking(true)} style={{ marginBottom: 8 }}>
-            🔄 Выбрать другую программу
+            <Icon name="refresh" size={15} />
+          Выбрать другую программу
           </Button>
           <Button variant="surface" full onClick={remove} style={{ color: 'var(--fatigued)' }}>
-            🗑 Удалить программу
+            <Icon name="trash" size={15} />
+            Удалить программу
           </Button>
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
-            Разверни день и нажми ✎, чтобы поправить название, сеты/повторы/вес или убрать упражнение прямо здесь.
+            Разверни день и нажми карандаш, чтобы поправить название, сеты/повторы/вес или убрать упражнение прямо здесь.
             Чтобы добавить упражнение из базы (1300+) — запусти день как тренировку.
           </div>
         </>
@@ -252,7 +269,9 @@ function DayCard({ day, onStart, onSave }: { day: ProgramDay; onStart: () => voi
               <NumBox label="сет" value={ex.sets} min={1} max={12} onChange={(v) => patchEx(i, { sets: v })} />
               <NumBox label="повт" value={ex.reps} min={1} max={50} onChange={(v) => patchEx(i, { reps: v })} />
               <NumBox label="кг" value={ex.weightKg ?? 0} min={0} max={500} step={2.5} onChange={(v) => patchEx(i, { weightKg: v || null })} />
-              <button onClick={() => removeEx(i)} aria-label="Убрать" style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--fatigued)', fontSize: 13 }}>✕</button>
+              <button onClick={() => removeEx(i)} aria-label="Убрать" style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--fatigued)', display: 'grid', placeItems: 'center' }}>
+                <Icon name="close" size={14} strokeWidth={2.2} />
+              </button>
             </div>
           ))}
           {draft.exercises.length === 0 && (
@@ -276,10 +295,22 @@ function DayCard({ day, onStart, onSave }: { day: ProgramDay; onStart: () => voi
             {day.focus.join(' · ')} · {day.exercises.length} упражнений
           </div>
         </div>
-        <span style={{ color: 'var(--text-mute)', fontSize: 12 }}>{open ? '▲' : '▼'}</span>
-        <button onClick={startEdit} aria-label="Редактировать день" style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 14, flexShrink: 0 }}>✎</button>
-        <Button onClick={(e?: unknown) => { (e as React.MouseEvent)?.stopPropagation?.(); onStart(); }} style={{ minHeight: 36, padding: '0 14px', fontSize: 13 }}>
-          ▶
+        <span style={{ color: 'var(--text-mute)', display: 'grid', placeItems: 'center', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .18s ease' }}>
+          <Icon name="chevron" size={14} strokeWidth={2.2} />
+        </span>
+        <button
+          onClick={startEdit}
+          aria-label="Редактировать день"
+          style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
+        >
+          <Icon name="edit" size={15} />
+        </button>
+        <Button
+          onClick={(e?: unknown) => { (e as React.MouseEvent)?.stopPropagation?.(); onStart(); }}
+          aria-label="Начать день"
+          style={{ minHeight: 36, padding: '0 14px' }}
+        >
+          <Icon name="play" size={14} strokeWidth={2.4} />
         </Button>
       </div>
       {open && (

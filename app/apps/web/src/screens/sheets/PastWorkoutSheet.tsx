@@ -5,6 +5,7 @@ import type { WorkoutSummary } from '@fit/shared';
 import { Sheet, Card, Pill, Button } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { useOverlay } from '../../store/ui.js';
+import { Icon } from '../../components/Icon.js';
 
 /** A6 — Разбор прошлой тренировки: реальные упражнения и подходы этой сессии. */
 export function PastWorkoutSheet() {
@@ -31,7 +32,7 @@ export function PastWorkoutSheet() {
     <Sheet open onClose={close} title={workout.title}>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: -4, marginBottom: 14 }}>
         <Pill>{workout.setsCount} подходов</Pill>
-        <Pill bg="var(--volt-soft)" color="var(--volt)">{workout.tonnage} т</Pill>
+        <Pill bg="var(--volt-soft)" color="var(--volt-text)">{workout.tonnage} т</Pill>
         <Pill>{workout.daysAgo} дн назад</Pill>
       </div>
 
@@ -49,7 +50,7 @@ export function PastWorkoutSheet() {
           const repsLabel = doneSets.length ? doneSets.map((s) => s.reps).join('/') : '—';
           return (
             <Card key={ex.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-              <TechniqueThumb mediaId={ex.mediaId} icon="🏋" size={42} />
+              <TechniqueThumb mediaId={ex.mediaId} size={42} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 14 }}>{ex.name}</div>
                 <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>
@@ -74,7 +75,8 @@ export function PastWorkoutSheet() {
           style={{ marginTop: 14 }}
           onClick={() => { close(); nav(`/clients/${clientId}/workout?edit=${workout.id}`); }}
         >
-          ✎ Редактировать тренировку
+          <Icon name="edit" size={15} />
+          Редактировать тренировку
         </Button>
       )}
       <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, textAlign: 'center' }}>

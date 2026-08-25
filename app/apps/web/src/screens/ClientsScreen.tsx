@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
-import { readinessColor, readinessStatus } from '@fit/domain';
+import { readinessColor, readinessTextColor, readinessStatus } from '@fit/domain';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
-import { Avatar, Card, Chip, Ring } from '../components/ui.js';
+import { Avatar, Card, Chip, Ring, SearchField, ScrollRow, EmptyState } from '../components/ui.js';
 
 type SortBy = 'recent' | 'name' | 'readiness';
 const SORT_OPTIONS: { key: SortBy; label: string }[] = [
@@ -55,7 +55,7 @@ export function ClientsScreen() {
         </h1>
         <p style={{ color: 'var(--text-mute)', fontSize: 13, margin: '0 0 16px' }}>
           {activeCount} активных · сегодня {todayWorkouts} {todayWorkouts === 1 ? 'тренировка' : 'тренировки'}
-          <span style={{ opacity: 0.35, marginLeft: 8, fontSize: 10 }}>build 08-20</span>
+          <span style={{ opacity: 0.35, marginLeft: 8, fontSize: 10 }}>{__BUILD__}</span>
         </p>
 
         {/* tariff banner */}
@@ -100,28 +100,14 @@ export function ClientsScreen() {
         )}
 
         {/* search (каталог, расписание и аналитика переехали в нижние вкладки) */}
-        <div
-          style={{
-            display: 'flex', alignItems: 'center', gap: 9, marginBottom: 14,
-            height: 46, borderRadius: 'var(--r-md)', padding: '0 13px',
-            background: 'var(--surface)', border: '1px solid var(--line-2)', boxShadow: 'var(--card-shadow)',
-          }}
-        >
-          <Icon name="search" size={17} color="var(--text-mute)" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Поиск клиента"
-            style={{ flex: 1, height: '100%', background: 'none', border: 'none', fontSize: 14, outline: 'none' }}
-          />
-        </div>
+        <SearchField value={search} onChange={setSearch} placeholder="Поиск клиента" style={{ marginBottom: 14 }} />
 
         {clients.length > 1 && (
-          <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto', paddingBottom: 2 }}>
+          <ScrollRow gap={6} style={{ marginBottom: 12 }}>
             {SORT_OPTIONS.map((o) => (
               <Chip key={o.key} label={o.label} active={sortBy === o.key} onClick={() => setSortBy(o.key)} />
             ))}
-          </div>
+          </ScrollRow>
         )}
 
         {/* client cards */}
@@ -160,7 +146,7 @@ export function ClientsScreen() {
                 >
                   <span
                     className="num"
-                    style={{ fontSize: 15, fontWeight: 800, color: readinessColor(c.avgReadiness, theme) }}
+                    style={{ fontSize: 15, fontWeight: 800, color: readinessTextColor(c.avgReadiness, theme) }}
                   >
                     {c.avgReadiness ?? '—'}
                   </span>
@@ -169,26 +155,15 @@ export function ClientsScreen() {
             );
           })}
           {!isLoading && clients.length === 0 && (
-            <Card style={{ textAlign: 'center', padding: 28, color: 'var(--text-mute)' }}>
-              <div style={{ display: 'grid', placeItems: 'center', marginBottom: 12 }}>
-                <span
-                  style={{
-                    width: 52, height: 52, borderRadius: 16, display: 'grid', placeItems: 'center',
-                    background: 'var(--surface-2)', color: 'var(--text-mute)',
-                  }}
-                >
-                  <Icon name={search ? 'search' : 'users'} size={24} />
-                </span>
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>
-                {search ? 'Никого не нашлось' : 'Пока нет клиентов'}
-              </div>
-              <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-                {search
+            <EmptyState
+              icon={search ? 'search' : 'users'}
+              title={search ? 'Никого не нашлось' : 'Пока нет клиентов'}
+              description={
+                search
                   ? 'Попробуйте другой запрос или очистите поиск.'
-                  : 'Добавьте первого клиента — по ссылке-приглашению или вручную. Дальше можно вести тренировки и прогресс.'}
-              </div>
-            </Card>
+                  : 'Добавьте первого клиента — по ссылке-приглашению или вручную. Дальше можно вести тренировки и прогресс.'
+              }
+            />
           )}
         </div>
 
@@ -263,18 +238,22 @@ export function ClientsScreen() {
           <span
             style={{
               width: 38, height: 38, borderRadius: 12, display: 'grid', placeItems: 'center',
-              background: 'var(--volt-soft)', color: 'var(--volt)', flexShrink: 0,
+              background: 'var(--volt-soft)', color: 'var(--volt-text)', flexShrink: 0,
             }}
           >
             <Icon name="gift" size={19} />
           </span>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700, fontSize: 13 }}>Приведи тренера — получи месяц Pro</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: 13 }}>Приведи тренера — месяц Pro</div>
             <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-              Поделитесь ссылкой с коллегой и получите бесплатный месяц
+              поделитесь ссылкой с коллегой — бесплатный месяц обоим
             </div>
           </div>
-          <span style={{ color: 'var(--volt)', fontWeight: 700, fontSize: 13 }}>Пригласить ›</span>
+          {/* строка-ссылка как везде в приложении: шеврон вместо длинной подписи,
+              иначе на 390px текст сжимался в узкую колонку и переносился по слогам */}
+          <span style={{ color: 'var(--volt-text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+            <Icon name="chevron" size={16} strokeWidth={2.2} />
+          </span>
         </Card>
       </div>
     </>

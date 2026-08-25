@@ -68,13 +68,61 @@ pnpm --filter @fit/web build     # apps/web/dist
 pnpm test            # юнит-тесты доменных алгоритмов (vitest)
 pnpm typecheck       # tsc по всем пакетам
 pnpm --filter @fit/web build   # production-сборка SPA
+
+# браузерные проверки (нужен playwright: pnpm add -D playwright)
+pnpm dev:web &        # в соседнем терминале, MOCK-режим
+pnpm check:boot       # старт: нет ли в <head> ссылок на чужие домены
+pnpm check:bundle     # СОБРАННАЯ версия запускается (dev-сервер не нужен)
+pnpm check:embedded   # запуск в чужом iframe с запретом хранилищ — как Telegram Web
+pnpm check:layout     # вёрстка: что вылезло за края, на 320/360/390/420 px
+pnpm check:contrast   # контраст текста по WCAG, обе темы
+
+# изоляция клиентов — проверка на живой тестовой базе (не на боевой!)
+DATABASE_URL=postgresql://... pnpm --filter @fit/db exec prisma migrate deploy
+DATABASE_URL=postgresql://... pnpm check:access
+DATABASE_URL=postgresql://... pnpm check:packages   # пакеты: любое число занятий, способ списания
+DATABASE_URL=postgresql://... pnpm check:live       # тренер начал тренировку — клиент видит
+
+# напоминания — проверка на живой тестовой базе (не на боевой!)
+DATABASE_URL=postgresql://... pnpm --filter @fit/db exec prisma migrate deploy
+DATABASE_URL=postgresql://... pnpm --filter @fit/api exec tsx scripts/check-reminders.ts
 ```
+`check:layout` появился после того, как на экране тренировки кнопка «отметить
+подход» уезжала за правый край: такие вещи плохо ловятся глазами, особенно на
+ширинах, которых нет под рукой. `check:contrast` — после того, как в светлой
+теме нашлось 171 место ниже нормы (мелкий серый 2.9:1, акцент как текст 1.6:1).
+`check:embedded` — после дня, потраченного на чёрный экран у живого пользователя:
+Telegram Web открывает мини-апп в iframe с чужого домена, браузер запрещает там
+localStorage, и обращение к нему БРОСАЕТ. Исключение на верхнем уровне модуля
+убивало приложение до монтирования React. Ни dev-режим, ни обычная загрузка
+страницы этого не воспроизводят. `check:bundle` — после того, как разрезание бандла на куски уронило приложение
+с «Cannot read properties of undefined (reading createContext)»: в dev-режиме
+всё было зелено, потому что там код не режется. Он же проверяет, что приложение
+переживает обрыв закачки. `check:boot` — после того, как мини-апп открылся чёрным окном: в `<head>` стояли
+`<link>` на fonts.googleapis.com и `<script>` на telegram.org, оба блокируют
+отрисовку, а в РФ отвечают через раз. Теперь шрифты свои, а SDK — из бандла;
+проверка падает, если кто-то снова добавит внешнюю ссылку в шапку.
 
 ## Переменные окружения (`.env.example`)
 - `DATABASE_URL` — Postgres.
 - `TELEGRAM_BOT_TOKEN` — для валидации `initData` подписи и уведомлений. Пусто в dev → демо-тренер.
 - `ANTHROPIC_API_KEY` — Claude. Пусто → детерминированный движок (тот же контракт structured JSON).
 - `VITE_API_MODE` — `mock` (по умолчанию) | `live`.
+- `VITE_PREVIEW_TG_IDS` — кому показывать кнопку «Глазами клиента» (превью клиентского
+  вида): Telegram-ID через запятую. Пусто → не видит никто. В проде задаётся
+  **переменной** GitHub `PREVIEW_TG_IDS` (Settings → Secrets and variables → Actions →
+  вкладка Variables), не секретом: ID не тайна, а править его удобнее в переменных.
+  Свой ID тренер видит на вкладке «Я» — карточка «Мой Telegram-ID», нажатие копирует.
+- `CLOUDFLARE_API_TOKEN` — **только в GitHub Secrets**, не в `.env`. Им воркфлоу
+  «Выложить фронт» деплоит мини-апп на Cloudflare Workers. Право: Workers Scripts → Edit.
+  Если у токена доступ к нескольким аккаунтам, добавьте ещё `CLOUDFLARE_ACCOUNT_ID`.
+- `REMINDERS_KEY` — общий секрет для `POST /reminders/run`. **Пусто → напоминания
+  выключены**, ручка отвечает 404 (не 401: наружу не видно, что она существует).
+  Тот же секрет кладётся в GitHub Secrets — оттуда раз в час приходит запрос,
+  см. `.github/workflows/reminders.yml`.
+- `REMINDERS_LEAD_MINUTES` — за сколько минут до старта напоминать (по умолчанию 120).
+- `APP_TIMEZONE` — пояс для подписи времени в напоминании (по умолчанию `Europe/Moscow`).
+  Отдельного пояса у тенанта нет, поэтому он один на всё приложение.
 
 ## Ключевые алгоритмы (1:1 со спекой, `packages/domain`)
 - **e1RM (Epley):** `weight × (1 + reps/30)` (+ Brzycki, predicted reps).

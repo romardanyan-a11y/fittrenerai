@@ -4,10 +4,10 @@ import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
-  readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier,
+  readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier, sortForCatalog,
   nutritionTargets, goalFromText,
 } from '@fit/domain';
-import { BASE_WEIGHTS, EXERCISE_ALIASES } from '@fit/shared/data';
+import { BASE_WEIGHTS, EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, type MeasurementZone, type MuscleReadiness, type MuscleSlug } from '@fit/shared';
 import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.js';
 import {
@@ -20,6 +20,7 @@ import { registerTelegram, attachClientByInvite, setupTelegramWebhook } from './
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFromUrl } from './features.js';
 import { registerMedia } from './media.js';
+import { registerReminders } from './reminders.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
@@ -57,6 +58,40 @@ function parseBody<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S>
   return r.success ? r.data : null;
 }
 const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
+
+/* ---- Клиент видит только СВОИ данные ---------------------------------------
+ *
+ * Все ручки /clients/:id/* проверяли только тенант. Клиент состоит в тенанте
+ * своего тренера — значит, подставив чужой id, он прочитал бы замеры, фото,
+ * заметки и прогресс других клиентов этого же тренера. Тенант защищает от чужих
+ * тренеров, но не от соседа по залу.
+ *
+ * Заслон один на все маршруты, а не проверка в каждом обработчике: их 34, и
+ * забыть в одном — вопрос времени. Новые маршруты закрыты автоматически.
+ *
+ * Тренеров (owner/coach) хук не трогает: у них доступ ко всем клиентам тенанта
+ * законный, и лишнего запроса в базу на каждый вызов не появляется.
+ */
+app.addHook('preHandler', async (req, reply) => {
+  const path = req.url.split('?')[0]!;
+  if (!path.startsWith('/clients')) return;
+  const c = await ctx(req);
+  if (!c || c.role !== 'client') return;
+
+  const own = await prisma.client.findFirst({
+    where: { tenantId: c.tenantId, userId: c.userId },
+    select: { id: true },
+  });
+
+  // список клиентов тенанта — это весь список тренера; клиенту его видеть незачем
+  if (path === '/clients' || path === '/clients/') {
+    return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к списку клиентов'));
+  }
+  const requested = path.split('/')[2];
+  if (!own || own.id !== requested) {
+    return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к данным другого клиента'));
+  }
+});
 
 /* =============================== AUTH =============================== */
 const AUTH_RATE = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
@@ -517,16 +552,35 @@ app.get('/exercises/search', async (req) => {
   // Фильтр по категории идёт в SQL: раньше брались 200 произвольных упражнений из 1295
   // и только потом фильтровались в памяти — вкладки категорий выглядели пустыми.
   const slugs = category && category !== 'Все' ? CATEGORY_SLUGS[category] : undefined;
-  const exs = await prisma.exercise.findMany({
-    where: {
-      ...(q ? { OR: [{ nameRu: { contains: q, mode: 'insensitive' } }, { nameEn: { contains: q, mode: 'insensitive' } }] } : {}),
-      ...(slugs ? { muscles: { some: { involvement: 'primary', muscleGroup: { slug: { in: slugs } } } } } : {}),
-    },
-    include: { muscles: { include: { muscleGroup: true } }, media: true },
-    orderBy: { nameRu: 'asc' }, // стабильный порядок: без него выборка «прыгает» между запросами
-    take: 200,
+  const where = {
+    ...(q ? { OR: [{ nameRu: { contains: q, mode: 'insensitive' as const } }, { nameEn: { contains: q, mode: 'insensitive' as const } }] } : {}),
+    ...(slugs ? { muscles: { some: { involvement: 'primary', muscleGroup: { slug: { in: slugs } } } } } : {}),
+  };
+  const include = { muscles: { include: { muscleGroup: true } }, media: true };
+
+  // Раньше здесь был один запрос с take: 200 и сортировкой по имени. На 1295
+  // упражнениях это значит: в каталог попадали только первые 200 ПО АЛФАВИТУ, а всё
+  // остальное было недостижимо иначе как поиском. При этом упражнения с показанной
+  // техникой рассыпаны по всему алфавиту — наверху их почти не было.
+  //
+  // Поэтому два запроса: сперва те, у кого вообще есть медиа, затем добор остальными.
+  // Так упражнения с превью гарантированно попадают в выдачу, где бы они ни стояли
+  // в алфавите, а не «если повезло с буквой».
+  const TAKE = 200;
+  const withMedia = await prisma.exercise.findMany({
+    where: { ...where, media: { some: {} } },
+    include,
+    orderBy: { nameRu: 'asc' },
+    take: TAKE,
   });
-  const mapped = exs.map((e) => ({
+  const rest = withMedia.length >= TAKE ? [] : await prisma.exercise.findMany({
+    where: { ...where, media: { none: {} } },
+    include,
+    orderBy: { nameRu: 'asc' },
+    take: TAKE - withMedia.length,
+  });
+
+  const mapped = [...withMedia, ...rest].map((e) => ({
     id: e.id, slug: e.slug, nameRu: e.nameRu, nameEn: e.nameEn, movementType: e.movementType,
     equipment: e.equipment,
     primaryMuscles: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
@@ -535,7 +589,12 @@ app.get('/exercises/search', async (req) => {
     mediaId: mediaIdFromUrl(e.media[0]?.externalUrl),
     techniqueRu: e.media[0]?.description ?? null,
   }));
-  return ok(category && category !== 'Все' ? mapped.filter((m) => m.category === category) : mapped);
+
+  // Наличие строки media ещё не значит, что превью покажется: кадры берём только из
+  // public-domain базы, и без пары в ней mediaId выходит null. Поэтому окончательный
+  // порядок считаем уже по mediaId — по тому, что пользователь реально увидит.
+  const filtered = category && category !== 'Все' ? mapped.filter((m) => m.category === category) : mapped;
+  return ok(sortForCatalog(filtered, isCoreExercise));
 });
 
 // избранные упражнения тренера (общий список на тенант — коллеги в студии видят одно и то же)
@@ -764,10 +823,24 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
     secondaryMuscles: [] as string[], category: '', mediaId: null,
     baseWeight: BASE_WEIGHTS[e.id] ?? 20,
   })) as never[];
+  // Анкета клиента идёт в генератор: без неё женщине 52 кг и мужчине 95 кг
+  // предлагался одинаковый жим из общей таблицы. Свежий вес берём из последнего
+  // замера, если он есть, — там он актуальнее, чем поле в карточке.
+  const lastWeighIn = await prisma.bodyMeasurement.findFirst({
+    where: { tenantId: c.tenantId, clientId: body.clientId, weightKg: { not: null } },
+    orderBy: { measuredAt: 'desc' },
+    select: { weightKg: true },
+  });
+  const profile = {
+    bodyWeightKg: Number(lastWeighIn?.weightKg ?? client.currentWeightKg ?? 0) || null,
+    sex: client.sex,
+    level: client.experienceLevel,
+  };
+
   const meta: import('./ai.js').AiCallMeta = {};
   const result = body.mode === 'week'
-    ? generateDeterministic({ ...body, mode: 'single' }, readiness, candidates) // simple: single-day engine; week composition lives in UI/mock
-    : await generateAI(body, readiness, candidates, meta);
+    ? generateDeterministic({ ...body, mode: 'single' }, readiness, candidates, profile) // simple: single-day engine; week composition lives in UI/mock
+    : await generateAI(body, readiness, candidates, meta, profile);
   await prisma.aiRequest.create({
     data: {
       tenantId: c.tenantId, clientId: body.clientId, type: 'generate_workout', status: 'ok',
@@ -811,6 +884,7 @@ registerTelegram(app);
 registerReferral(app);
 registerFeatures(app);
 await registerMedia(app);
+registerReminders(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));
 
