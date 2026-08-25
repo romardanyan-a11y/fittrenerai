@@ -9,7 +9,7 @@ import {
   type ParsedWorkout, type GeneratedWorkout, type NutritionPlan,
   type GenerateWorkoutRequest, type MuscleReadiness, type Exercise,
 } from '@fit/shared';
-import { suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, type NutritionTargets } from '@fit/domain';
+import { suggestWeight, personalizeBaseWeight, exerciseCount, setsForExercise, STYLE_SCHEME, type NutritionTargets, type StrengthProfile } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 
 const muscleRu = (slug: string) => MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
@@ -72,6 +72,8 @@ export function generateDeterministic(
   req: GenerateWorkoutRequest,
   readiness: MuscleReadiness[],
   candidates: (Exercise & { baseWeight: number })[],
+  /** Анкета клиента: вес тела, пол, уровень. Без неё веса остаются табличными. */
+  profile?: StrengthProfile,
 ): GeneratedWorkout {
   const scheme = STYLE_SCHEME[req.style];
   const rMap = new Map(readiness.map((r) => [r.muscle, r.score]));
@@ -82,7 +84,7 @@ export function generateDeterministic(
     const primary = ex.primaryMuscles[0]!;
     const score = rMap.get(primary) ?? null;
     const sets = setsForExercise(req.style, score);
-    const weight = ex.baseWeight > 0 ? suggestWeight(ex.baseWeight, req.style, req.intensity) : null;
+    const weight = ex.baseWeight > 0 ? suggestWeight(ex.baseWeight, req.style, req.intensity, profile) : null;
     const fatigued = score != null && score < 45;
     if (fatigued) warnings.push(`${ex.nameRu}: ${muscleRu(primary)} утомлена (${score}) — снижен объём.`);
     return {
@@ -201,10 +203,12 @@ export async function generateAI(
   readiness: MuscleReadiness[],
   candidates: (Exercise & { baseWeight: number })[],
   meta: AiCallMeta = {},
+  /** Анкета клиента: вес тела, пол, уровень. Влияет на предлагаемые веса. */
+  profile?: StrengthProfile,
 ): Promise<GeneratedWorkout> {
   if (!client) {
     meta.fallback = 'no_key';
-    return generateDeterministic(req, readiness, candidates);
+    return generateDeterministic(req, readiness, candidates, profile);
   }
   try {
     const sys = `Ты — ассистент персонального тренера. Составь безопасную практичную тренировку, используя ТОЛЬКО упражнения из списка кандидатов (не выдумывай id).
@@ -212,7 +216,7 @@ export async function generateAI(
 Учитывай восстановление мышц: при readiness<40 избегай тяжёлой прямой нагрузки. Возвращай строго валидный JSON по схеме. Без медицинских заявлений.`;
     const res = await client.messages.create({
       model: MODEL_GEN, max_tokens: 3000, system: sys,
-      messages: [{ role: 'user', content: JSON.stringify({ request: req, readiness, candidates: candidates.map((c) => ({ id: c.id, name: c.nameRu, muscles: c.primaryMuscles, baseWeight: c.baseWeight })) }) }],
+      messages: [{ role: 'user', content: JSON.stringify({ request: req, readiness, candidates: candidates.map((c) => ({ id: c.id, name: c.nameRu, muscles: c.primaryMuscles, baseWeight: personalizeBaseWeight(c.baseWeight, profile ?? {}) })) }) }],
     });
     meta.model = MODEL_GEN;
     meta.usage = { inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens };
@@ -223,6 +227,6 @@ export async function generateAI(
   } catch (e) {
     console.error('[ai] generateAI failed, falling back to deterministic:', e instanceof Error ? e.message : e);
     meta.fallback = 'error';
-    return generateDeterministic(req, readiness, candidates); // graceful fallback
+    return generateDeterministic(req, readiness, candidates, profile); // graceful fallback
   }
 }
