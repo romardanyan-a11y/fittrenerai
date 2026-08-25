@@ -27,6 +27,9 @@ import {
   xpTotal,
   levelFromXp,
   streakWeeks,
+  platesFor,
+  nearestAchievable,
+  warmupLadder,
   decayConstant,
   daysUntilReadiness,
   projectReadiness,
@@ -373,5 +376,52 @@ describe('gamification', () => {
     const now = new Date('2026-08-20T12:00:00Z');
     const d = (daysAgo: number) => new Date(now.getTime() - daysAgo * 86_400_000);
     expect(streakWeeks([d(8), d(15)], now)).toBe(2);
+  });
+});
+
+describe('блины и разминка', () => {
+  it('подбирает блины на сторону и считает фактический вес', () => {
+    const r = platesFor(100, 20);
+    // жадный подбор от тяжёлых: 25+15 на сторону вместо 20+15+5 — меньше блинов вешать
+    expect(r.perSide).toEqual([25, 15]);
+    expect(r.total).toBe(100);
+    expect(r.approximate).toBe(false);
+  });
+  it('87.5 набирается точно', () => {
+    const r = platesFor(87.5, 20);
+    expect(r.total).toBe(87.5);
+    expect(r.perSide.reduce((a, b) => a + b, 0)).toBeCloseTo(33.75, 5);
+  });
+  it('честно помечает недостижимый вес', () => {
+    const r = platesFor(88, 20);
+    expect(r.approximate).toBe(true);
+    expect(r.total).toBeLessThan(88);
+  });
+  it('пустой гриф — без блинов', () => {
+    expect(platesFor(20, 20).perSide).toEqual([]);
+  });
+  it('ближайшие достижимые веса — снизу и сверху', () => {
+    const n = nearestAchievable(88, 20);
+    expect(n.down).toBe(87.5);
+    expect(n.up).toBe(90);
+  });
+  it('лесенка разминки растёт по весу и падает по повторам', () => {
+    const l = warmupLadder(100, 20);
+    expect(l.length).toBeGreaterThanOrEqual(3);
+    expect(l[0]!.weightKg).toBe(20);
+    for (let i = 1; i < l.length; i++) {
+      expect(l[i]!.weightKg).toBeGreaterThan(l[i - 1]!.weightKg);
+      expect(l[i]!.reps).toBeLessThanOrEqual(l[i - 1]!.reps);
+    }
+    expect(l[l.length - 1]!.weightKg).toBeLessThan(100);
+  });
+  it('разминка не нужна, если рабочий вес не тяжелее грифа', () => {
+    expect(warmupLadder(20, 20)).toEqual([]);
+    expect(warmupLadder(15, 20)).toEqual([]);
+  });
+  it('все ступени разминки — достижимые веса', () => {
+    for (const s of warmupLadder(122.5, 20)) {
+      expect(platesFor(s.weightKg, 20).approximate).toBe(false);
+    }
   });
 });

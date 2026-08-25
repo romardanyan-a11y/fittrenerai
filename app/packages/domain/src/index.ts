@@ -9,3 +9,4 @@ export * from './fatigue.js';
 export * from './program-engine.js';
 export * from './achievements.js';
 export * from './gamification.js';
+export * from './equipment.js';

@@ -36,6 +36,8 @@ interface WorkoutState {
   addExercise: (ex: WorkoutExercise) => void;
   removeExercise: (exId: string) => void;
   attachMedia: (setId: string) => void;
+  /** добавить разминочные подходы перед рабочими (лесенка из калькулятора блинов) */
+  prependWarmup: (exId: string, sets: Array<{ weight: number; reps: number }>) => void;
   /** связать упражнение с предыдущим в суперсет (или разорвать, если уже связаны) */
   toggleSupersetWithPrev: (exId: string) => void;
 
@@ -173,6 +175,23 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
             restStartedAtMs: Date.now(),
           });
     }
+  },
+  prependWarmup: (exId, warm) => {
+    const w = get().workout;
+    if (!w || warm.length === 0) return;
+    set({
+      workout: mapExercise(w, exId, (ex) => {
+        const rnd = () => Math.random().toString(36).slice(2, 8);
+        // разминочные помечаем setType — модель усталости считает их в 0.4 силы
+        const warmSets = warm.map((s, i) => ({
+          id: `set_${rnd()}`, setIndex: i + 1, weight: s.weight, reps: s.reps,
+          rpe: null, done: false, setType: 'warmup' as const,
+        }));
+        const rest = ex.sets.map((s, i) => ({ ...s, setIndex: warmSets.length + i + 1 }));
+        return { ...ex, sets: [...warmSets, ...rest] };
+      }),
+    });
+    haptics.selection();
   },
   addSet: (exId) => {
     const w = get().workout;

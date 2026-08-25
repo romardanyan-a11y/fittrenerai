@@ -215,6 +215,15 @@ export function WorkoutScreen() {
                     const v = await prompt({ title: 'Вес, кг', defaultValue: String(current), inputMode: 'decimal', confirmLabel: 'Готово' });
                     if (v != null) setSetWeight(ex.id, setId, Number(v.replace(',', '.')));
                   }}
+                  onPlates={(setId, current) => {
+                    const idx = ex.sets.findIndex((s) => s.id === setId);
+                    show('plates', {
+                      exerciseId: ex.exerciseId,
+                      exId: ex.id,
+                      weight: current,
+                      prevWeight: idx > 0 ? ex.sets[idx - 1]?.weight ?? null : ex.prev?.weight ?? null,
+                    });
+                  }}
                   onEditReps={async (setId, current) => {
                     const v = await prompt({ title: 'Повторы', defaultValue: String(current), inputMode: 'numeric', confirmLabel: 'Готово' });
                     if (v != null) setSetReps(ex.id, setId, Number(v.replace(',', '.')));
@@ -495,6 +504,7 @@ function ExerciseCard({
   onStepWeight,
   onStepReps,
   onEditWeight,
+  onPlates,
   onEditReps,
   onCycleRpe,
   onToggleDone,
@@ -515,6 +525,7 @@ function ExerciseCard({
   onStepWeight: (setId: string, dir: 1 | -1) => void;
   onStepReps: (setId: string, dir: 1 | -1) => void;
   onEditWeight: (setId: string, current: number) => void;
+  onPlates: (setId: string, current: number) => void;
   onEditReps: (setId: string, current: number) => void;
   onCycleRpe: (setId: string) => void;
   onToggleDone: (setId: string) => void;
@@ -593,6 +604,16 @@ function ExerciseCard({
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', width: 14, flexShrink: 0 }}>
                   {s.setIndex || i + 1}
                 </span>
+                <button
+                  onClick={() => onPlates(setId, s.weight)}
+                  aria-label="Калькулятор блинов"
+                  style={{
+                    width: 30, height: 44, borderRadius: 9, flexShrink: 0, display: 'grid', placeItems: 'center',
+                    background: 'none', color: 'var(--text-mute)',
+                  }}
+                >
+                  <Icon name="dumbbell" size={16} />
+                </button>
                 <Stepper
                   compact
                   value={s.weight}

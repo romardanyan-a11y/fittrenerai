@@ -4,7 +4,7 @@ export type Overlay =
   | 'progress' | 'measure' | 'nutrition' | 'edit' | 'invite' | 'billing' | 'db'
   | 'tech' | 'attach' | 'comments' | 'past' | 'ai'
   | 'package' | 'analytics' | 'report' | 'program' | 'notes' | 'referral' | 'photos'
-  | 'schedule' | 'progressReport' | 'broadcast' | 'builder' | 'articles';
+  | 'schedule' | 'progressReport' | 'broadcast' | 'builder' | 'articles' | 'plates';
 
 interface OverlayState {
   open: Overlay | null;
