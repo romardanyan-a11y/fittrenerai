@@ -9,14 +9,23 @@ import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { Exercise, MuscleReadiness } from '@fit/shared';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp } from '../store/app.js';
-import { useOverlay } from '../store/ui.js';
+import { useOverlay, type Overlay } from '../store/ui.js';
 import { fmtRelativeDay, fmtRecoveryEta } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill, ScrollRow } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../components/Icon.js';
+import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen } from './ClientOnboardingScreen.js';
+
+/** Разделы клиента о самом себе. Панели те же, что у тренера, — просто со своим id. */
+const MY_DATA: Array<{ panel: Overlay; icon: IconName; title: string; hint: string }> = [
+  { panel: 'progress', icon: 'chart', title: 'Динамика', hint: 'веса и объём' },
+  { panel: 'measure', icon: 'scale', title: 'Замеры', hint: 'вес и обхваты' },
+  { panel: 'photos', icon: 'camera', title: 'Фото', hint: 'как меняется тело' },
+  { panel: 'notes', icon: 'book', title: 'Заметки', hint: 'журнал тренера' },
+];
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -163,6 +172,16 @@ function ClientHomeInner() {
         <div style={{ marginTop: 12 }}>
           <CheckInCard clientId={clientId} />
         </div>
+
+        {/* Карта восстановления — то же, что видит тренер.
+            Раньше клиенту доставались только два списка «готовы / устали», а
+            картинки с телом не было вовсе: попасть в неё из своего экрана было
+            неоткуда. Списки отвечают «какие мышцы», карта — «где они». */}
+        <SectionTitle icon="muscle">Восстановление по мышцам</SectionTitle>
+        <Card>
+          <MuscleMap readiness={readiness} sex={me?.sex ?? null} theme={theme} />
+          <ReadinessLegend />
+        </Card>
 
         {/* ready / tired columns */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
@@ -340,6 +359,35 @@ function ClientHomeInner() {
             </Card>
           ))}
         </ScrollRow>
+
+        {/* Свои данные.
+            Клиент видел только то, что ему показывали: готовность, питание,
+            программу. Прогресс, замеры и фото существовали лишь в кабинете
+            тренера — хотя это данные о самом клиенте. Открываем их ему.
+            Доступ к чужим данным закрыт на сервере (см. хук в apps/api/src/server.ts). */}
+        <SectionTitle icon="chart">Мои данные</SectionTitle>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          {MY_DATA.map((it) => (
+            <Card
+              key={it.panel}
+              onClick={() => show(it.panel, { clientId })}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12 }}
+            >
+              <span
+                style={{
+                  width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: 'var(--surface-2)', color: 'var(--volt-text)',
+                }}
+              >
+                <Icon name={it.icon} size={17} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>{it.title}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{it.hint}</div>
+              </div>
+            </Card>
+          ))}
+        </div>
 
         {/* coach message */}
         <SectionTitle>Заметки тренера</SectionTitle>

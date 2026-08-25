@@ -59,6 +59,40 @@ function parseBody<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S>
 }
 const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
 
+/* ---- Клиент видит только СВОИ данные ---------------------------------------
+ *
+ * Все ручки /clients/:id/* проверяли только тенант. Клиент состоит в тенанте
+ * своего тренера — значит, подставив чужой id, он прочитал бы замеры, фото,
+ * заметки и прогресс других клиентов этого же тренера. Тенант защищает от чужих
+ * тренеров, но не от соседа по залу.
+ *
+ * Заслон один на все маршруты, а не проверка в каждом обработчике: их 34, и
+ * забыть в одном — вопрос времени. Новые маршруты закрыты автоматически.
+ *
+ * Тренеров (owner/coach) хук не трогает: у них доступ ко всем клиентам тенанта
+ * законный, и лишнего запроса в базу на каждый вызов не появляется.
+ */
+app.addHook('preHandler', async (req, reply) => {
+  const path = req.url.split('?')[0]!;
+  if (!path.startsWith('/clients')) return;
+  const c = await ctx(req);
+  if (!c || c.role !== 'client') return;
+
+  const own = await prisma.client.findFirst({
+    where: { tenantId: c.tenantId, userId: c.userId },
+    select: { id: true },
+  });
+
+  // список клиентов тенанта — это весь список тренера; клиенту его видеть незачем
+  if (path === '/clients' || path === '/clients/') {
+    return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к списку клиентов'));
+  }
+  const requested = path.split('/')[2];
+  if (!own || own.id !== requested) {
+    return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к данным другого клиента'));
+  }
+});
+
 /* =============================== AUTH =============================== */
 const AUTH_RATE = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
 
