@@ -735,6 +735,7 @@ export function registerFeatures(app: FastifyInstance) {
       data: {
         tenantId: c.tenantId, clientId: id,
         totalSessions: body.totalSessions, priceRub: Math.round(body.priceRub), note: body.note ?? null,
+        autoDeduct: body.autoDeduct ?? true,
       },
     });
     return ok(packageDto(p));
@@ -1318,11 +1319,12 @@ function programDto(p: { id: string; clientId: string; templateKey: string; titl
 
 function packageDto(p: {
   id: string; clientId: string; totalSessions: number; usedSessions: number;
-  priceRub: number; status: string; purchasedAt: Date; note: string | null;
+  priceRub: number; status: string; autoDeduct: boolean; purchasedAt: Date; note: string | null;
 }) {
   return {
     id: p.id, clientId: p.clientId, totalSessions: p.totalSessions, usedSessions: p.usedSessions,
-    priceRub: p.priceRub, status: p.status, purchasedAt: p.purchasedAt.toISOString().slice(0, 10),
+    priceRub: p.priceRub, status: p.status, autoDeduct: p.autoDeduct,
+    purchasedAt: p.purchasedAt.toISOString().slice(0, 10),
     note: p.note,
   };
 }
@@ -1340,8 +1342,13 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     const client = await prisma.client.findFirst({ where: { id: w.clientId, tenantId }, include: { user: true } });
     if (!client) return null;
 
-    // 1) burn a package session
-    const pkg = await prisma.clientPackage.findFirst({ where: { tenantId, clientId: w.clientId, status: 'active' } });
+    // 1) burn a package session — только если тренер этого хочет.
+    // Пакет не всегда означает «тренировка в приложении»: часть занятий ведут
+    // офлайн и отмечают руками, а бывают пакеты консультаций. Раньше списание
+    // было безусловным, и такие пакеты худели сами по себе.
+    const pkg = await prisma.clientPackage.findFirst({
+      where: { tenantId, clientId: w.clientId, status: 'active', autoDeduct: true },
+    });
     if (pkg) {
       const used = pkg.usedSessions + 1;
       await prisma.clientPackage.update({

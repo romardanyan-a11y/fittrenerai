@@ -80,6 +80,7 @@ pnpm check:contrast   # контраст текста по WCAG, обе темы
 # изоляция клиентов — проверка на живой тестовой базе (не на боевой!)
 DATABASE_URL=postgresql://... pnpm --filter @fit/db exec prisma migrate deploy
 DATABASE_URL=postgresql://... pnpm check:access
+DATABASE_URL=postgresql://... pnpm check:packages   # пакеты: любое число занятий, способ списания
 
 # напоминания — проверка на живой тестовой базе (не на боевой!)
 DATABASE_URL=postgresql://... pnpm --filter @fit/db exec prisma migrate deploy

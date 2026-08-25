@@ -65,8 +65,8 @@ const favoriteExerciseIds = new Set<string>();
 
 /* ---- training packages (demo: у Анны заканчивается — тёплый повод продлить) ---- */
 const packages: TrainingPackage[] = [
-  { id: 'pkg_anna', clientId: 'cl_anna', totalSessions: 10, usedSessions: 8, priceRub: 25000, status: 'active', purchasedAt: '2026-06-05', note: null },
-  { id: 'pkg_mikhail', clientId: 'cl_mikhail', totalSessions: 10, usedSessions: 3, priceRub: 25000, status: 'active', purchasedAt: '2026-06-20', note: null },
+  { id: 'pkg_anna', clientId: 'cl_anna', totalSessions: 10, usedSessions: 8, priceRub: 25000, status: 'active', autoDeduct: true, purchasedAt: '2026-06-05', note: null },
+  { id: 'pkg_mikhail', clientId: 'cl_mikhail', totalSessions: 10, usedSessions: 3, priceRub: 25000, status: 'active', autoDeduct: true, purchasedAt: '2026-06-20', note: null },
 ];
 
 /* ---- monthly client programs ---- */
@@ -786,7 +786,7 @@ export const mockApi: Api = {
     for (const p of packages) if (p.clientId === clientId && p.status === 'active') p.status = 'archived';
     const pkg: TrainingPackage = {
       id: uid('pkg'), clientId, totalSessions: input.totalSessions, usedSessions: 0,
-      priceRub: input.priceRub, status: 'active',
+      priceRub: input.priceRub, status: 'active', autoDeduct: input.autoDeduct ?? true,
       purchasedAt: new Date().toISOString().slice(0, 10), note: input.note ?? null,
     };
     packages.unshift(pkg);
