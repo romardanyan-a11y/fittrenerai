@@ -823,10 +823,24 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
     secondaryMuscles: [] as string[], category: '', mediaId: null,
     baseWeight: BASE_WEIGHTS[e.id] ?? 20,
   })) as never[];
+  // Анкета клиента идёт в генератор: без неё женщине 52 кг и мужчине 95 кг
+  // предлагался одинаковый жим из общей таблицы. Свежий вес берём из последнего
+  // замера, если он есть, — там он актуальнее, чем поле в карточке.
+  const lastWeighIn = await prisma.bodyMeasurement.findFirst({
+    where: { tenantId: c.tenantId, clientId: body.clientId, weightKg: { not: null } },
+    orderBy: { measuredAt: 'desc' },
+    select: { weightKg: true },
+  });
+  const profile = {
+    bodyWeightKg: Number(lastWeighIn?.weightKg ?? client.currentWeightKg ?? 0) || null,
+    sex: client.sex,
+    level: client.experienceLevel,
+  };
+
   const meta: import('./ai.js').AiCallMeta = {};
   const result = body.mode === 'week'
-    ? generateDeterministic({ ...body, mode: 'single' }, readiness, candidates) // simple: single-day engine; week composition lives in UI/mock
-    : await generateAI(body, readiness, candidates, meta);
+    ? generateDeterministic({ ...body, mode: 'single' }, readiness, candidates, profile) // simple: single-day engine; week composition lives in UI/mock
+    : await generateAI(body, readiness, candidates, meta, profile);
   await prisma.aiRequest.create({
     data: {
       tenantId: c.tenantId, clientId: body.clientId, type: 'generate_workout', status: 'ok',

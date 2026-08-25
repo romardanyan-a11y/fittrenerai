@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  personalizeBaseWeight,
   sortForCatalog,
   catalogRank,
   e1rmEpley,
@@ -419,5 +420,65 @@ describe('порядок каталога упражнений', () => {
     const input = [ex('zzz', 'Ябеда'), ex('bench_press', 'Жим лёжа', 'M')];
     sortForCatalog(input, core);
     expect(input.map((e) => e.nameRu)).toEqual(['Ябеда', 'Жим лёжа']);
+  });
+});
+
+describe('личный стартовый вес', () => {
+  it('без анкеты возвращает табличный вес — старое поведение не меняется', () => {
+    expect(personalizeBaseWeight(60, {})).toBe(60);
+    expect(suggestWeight(60, 'hypertrophy', 'medium')).toBe(60);
+  });
+
+  it('упражнение со своим весом остаётся нулём', () => {
+    expect(personalizeBaseWeight(0, { bodyWeightKg: 95, sex: 'male' })).toBe(0);
+  });
+
+  it('человек тяжелее эталона получает больше, легче — меньше', () => {
+    const heavy = personalizeBaseWeight(60, { bodyWeightKg: 100 });
+    const light = personalizeBaseWeight(60, { bodyWeightKg: 55 });
+    expect(heavy).toBeGreaterThan(60);
+    expect(light).toBeLessThan(60);
+  });
+
+  it('сила растёт медленнее веса тела: вдвое тяжелее — далеко не вдвое сильнее', () => {
+    const at80 = personalizeBaseWeight(60, { bodyWeightKg: 80 });
+    const at160 = personalizeBaseWeight(60, { bodyWeightKg: 160 });
+    expect(at160 / at80).toBeLessThan(1.6); // линейный рост дал бы 2.0
+    expect(at160 / at80).toBeGreaterThan(1.2);
+  });
+
+  it('женщине при том же весе предлагается меньше, чем мужчине', () => {
+    const w = personalizeBaseWeight(60, { bodyWeightKg: 70, sex: 'female' });
+    const m = personalizeBaseWeight(60, { bodyWeightKg: 70, sex: 'male' });
+    expect(w).toBeLessThan(m);
+  });
+
+  it('уровень двигает вес в обе стороны', () => {
+    const beginner = personalizeBaseWeight(60, { bodyWeightKg: 80, level: 'beginner' });
+    const middle = personalizeBaseWeight(60, { bodyWeightKg: 80, level: 'intermediate' });
+    const advanced = personalizeBaseWeight(60, { bodyWeightKg: 80, level: 'advanced' });
+    expect(beginner).toBeLessThan(middle);
+    expect(advanced).toBeGreaterThan(middle);
+  });
+
+  it('нелепые данные в анкете не дают нелепых рекомендаций', () => {
+    for (const bw of [1, 30, 400]) {
+      const w = personalizeBaseWeight(60, { bodyWeightKg: bw, sex: 'female', level: 'beginner' });
+      expect(w).toBeGreaterThanOrEqual(60 * 0.35);
+      expect(w).toBeLessThanOrEqual(60 * 1.6);
+    }
+  });
+
+  it('итоговый вес всё так же кратен 2.5 кг', () => {
+    const w = suggestWeight(60, 'strength', 'heavy', { bodyWeightKg: 63, sex: 'female', level: 'beginner' });
+    expect(w % 2.5).toBe(0);
+  });
+
+  it('новичок 52 кг и опытный 95 кг получают РАЗНЫЕ веса — ради этого всё и делалось', () => {
+    const her = suggestWeight(60, 'hypertrophy', 'medium', { bodyWeightKg: 52, sex: 'female', level: 'beginner' });
+    const him = suggestWeight(60, 'hypertrophy', 'medium', { bodyWeightKg: 95, sex: 'male', level: 'advanced' });
+    expect(her).toBeLessThan(him);
+    expect(her).toBeLessThan(40);
+    expect(him).toBeGreaterThan(60);
   });
 });

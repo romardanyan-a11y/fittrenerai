@@ -17,7 +17,7 @@ import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
-import { ClientOnboardingScreen } from './ClientOnboardingScreen.js';
+import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
 
 /** Разделы клиента о самом себе. Панели те же, что у тренера, — просто со своим id. */
 const MY_DATA: Array<{ panel: Overlay; icon: IconName; title: string; hint: string }> = [
@@ -67,7 +67,7 @@ export function ClientHomeScreen() {
   // пока карточка грузится — ничего не мигаем (иначе мелькнёт домашний экран перед опеннингом)
   if (isLoading) return null;
   // реальный клиент (me != null) с незаполненным ключевым — опеннинг. В превью тренера me == null.
-  if (!onboarded && me != null && (!me.primaryGoal || !me.experienceLevel || !me.environment)) {
+  if (!onboarded && me != null && needsOnboarding(me)) {
     return <ClientOnboardingScreen client={me} onDone={() => setOnboarded(true)} />;
   }
   return <ClientHomeInner />;

@@ -11,7 +11,7 @@ import type {
 } from '@fit/shared';
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
-  buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog,
+  buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, type StrengthProfile,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES } from '@fit/shared/data';
 import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone } from '@fit/shared';
@@ -251,7 +251,7 @@ const muscleNameRu = (slug: string) => MUSCLE_GROUPS.find((m) => m.slug === slug
 const styleNameRu = (s: GenerateWorkoutRequest['style']) =>
   s === 'strength' ? 'Сила' : s === 'endurance' ? 'Выносливость' : 'Гипертрофия';
 
-function generate(req: GenerateWorkoutRequest, readiness: MuscleReadiness[]): GeneratedWorkout {
+function generate(req: GenerateWorkoutRequest, readiness: MuscleReadiness[], profile?: StrengthProfile): GeneratedWorkout {
   const scheme = STYLE_SCHEME[req.style];
   const styleRu = styleNameRu(req.style);
   const readinessMap = new Map(readiness.map((r) => [r.muscle, r.score]));
@@ -280,7 +280,7 @@ function generate(req: GenerateWorkoutRequest, readiness: MuscleReadiness[]): Ge
     const readinessScore = readinessMap.get(primary) ?? null;
     const sets = setsForExercise(req.style, readinessScore);
     const base = BASE_WEIGHTS[ex.id] ?? 20;
-    const weight = base > 0 ? suggestWeight(base, req.style, req.intensity) : null;
+    const weight = base > 0 ? suggestWeight(base, req.style, req.intensity, profile) : null;
     const fatigued = readinessScore != null && readinessScore < 45;
     if (fatigued) warnings.push(`${ex.nameRu}: целевая мышца утомлена (${readinessScore}) — снижен объём.`);
     return {
@@ -721,7 +721,14 @@ export const mockApi: Api = {
   async generateWorkout(req) {
     await delay(900); // simulate "thinking"
     const readiness = buildReadiness(req.clientId);
-    return req.mode === 'week' ? generatePlan(req, readiness) : generate(req, readiness);
+    // анкета влияет на веса так же, как на сервере — иначе в разработке видно не то, что у людей
+    const cl = clients.find((c) => c.id === req.clientId);
+    const profile: StrengthProfile = {
+      bodyWeightKg: cl?.currentWeightKg ?? null,
+      sex: cl?.sex ?? null,
+      level: cl?.experienceLevel ?? null,
+    };
+    return req.mode === 'week' ? generatePlan(req, readiness) : generate(req, readiness, profile);
   },
 
   async getPlans() {
@@ -1008,6 +1015,7 @@ export const mockApi: Api = {
     const cl = clients.find((c) => c.id === 'cl_anna');
     if (!cl) throw new Error('CLIENT_NOT_FOUND');
     if (patch.sex !== undefined) cl.sex = patch.sex;
+    if (patch.birthDate !== undefined) cl.birthDate = patch.birthDate;
     if (patch.currentWeightKg !== undefined) cl.currentWeightKg = patch.currentWeightKg;
     if (patch.experienceLevel !== undefined) cl.experienceLevel = patch.experienceLevel;
     if (patch.primaryGoal !== undefined) cl.primaryGoal = patch.primaryGoal;

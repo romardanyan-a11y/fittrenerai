@@ -1,5 +1,6 @@
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { useApp } from './store/app.js';
 import { useWorkout } from './store/workout.js';
 import { api } from './api/index.js';
@@ -12,6 +13,7 @@ import { ClientsScreen } from './screens/ClientsScreen.js';
 import { TabBar } from './components/TabBar.js';
 import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
 import { RoleChoiceScreen } from './screens/RoleChoiceScreen.js';
+import { needsOnboarding } from './screens/ClientOnboardingScreen.js';
 
 /**
  * Экраны, на которые попадают не сразу, грузятся отдельными файлами по требованию.
@@ -147,6 +149,9 @@ function WorkoutClock() {
 function AppRoutes() {
   const viewRole = useApp((s) => s.viewRole);
   const isClient = viewRole === 'client';
+  // тот же запрос, что и на экране клиента — react-query отдаёт его из кэша
+  const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: isClient });
+  const onboarding = isClient && needsOnboarding(me);
   return (
     <>
       <Suspense fallback={<ScreenLoading />}>
@@ -165,8 +170,10 @@ function AppRoutes() {
       </Routes>
       </Suspense>
       {/* Вкладки теперь у обоих, просто разные. Раньше у клиента их не было
-          совсем — один экран без навигации, из которого некуда деться. */}
-      <TabBar forClient={isClient} />
+          совсем — один экран без навигации, из которого некуда деться.
+          Во время анкеты их не показываем: иначе её можно пропустить тапом
+          по «Базе», а без ответов расчёты остаются общими для всех. */}
+      {!onboarding && <TabBar forClient={isClient} />}
     </>
   );
 }

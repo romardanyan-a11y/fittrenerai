@@ -956,6 +956,7 @@ export function registerFeatures(app: FastifyInstance) {
     const updated = await prisma.client.update({ where: { id: client.id }, data });
     return ok({
       id: updated.id, fullName: updated.fullName, sex: updated.sex,
+      birthDate: updated.birthDate ? updated.birthDate.toISOString().slice(0, 10) : null,
       currentWeightKg: updated.currentWeightKg ? Number(updated.currentWeightKg) : null,
       experienceLevel: updated.experienceLevel, primaryGoal: updated.primaryGoal,
       environment: updated.environment, status: updated.status,
@@ -969,6 +970,8 @@ export function registerFeatures(app: FastifyInstance) {
     if (!client) return fail('CLIENT_NOT_FOUND', 'нет клиентской карточки в этом тенанте');
     return ok({
       id: client.id, fullName: client.fullName, sex: client.sex,
+      // без даты рождения анкета не подставляла возраст и спрашивала его заново
+      birthDate: client.birthDate ? client.birthDate.toISOString().slice(0, 10) : null,
       currentWeightKg: client.currentWeightKg ? Number(client.currentWeightKg) : null,
       experienceLevel: client.experienceLevel, primaryGoal: client.primaryGoal,
       environment: client.environment, status: client.status,
