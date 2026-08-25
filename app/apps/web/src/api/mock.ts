@@ -1,6 +1,6 @@
 import type { Api } from './types.js';
 import {
-  EXERCISES, BASE_WEIGHTS, EXERCISE_ALIASES, PLANS, MUSCLE_GROUPS,
+  EXERCISES, BASE_WEIGHTS, EXERCISE_ALIASES, PLANS, MUSCLE_GROUPS, isCoreExercise,
   DEMO_CLIENTS, DEMO_CONSTRAINTS, DEMO_RECENT, DEMO_MEASUREMENTS, DEMO_NUTRITION,
   DEMO_PROGRESS, buildReadiness, DEMO_READINESS,
 } from '@fit/shared/data';
@@ -11,7 +11,7 @@ import type {
 } from '@fit/shared';
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
-  buildProgram, buildAchievements, xpTotal, levelFromXp,
+  buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES } from '@fit/shared/data';
 import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone } from '@fit/shared';
@@ -432,11 +432,12 @@ export const mockApi: Api = {
   async searchExercises(q?: string, category?: string) {
     await delay(120);
     const query = (q ?? '').trim().toLowerCase();
-    return EXERCISES.filter((e) => {
+    // тот же порядок, что на сервере: сперва ядро каталога и то, у чего есть превью
+    return sortForCatalog(EXERCISES.filter((e) => {
       const okCat = !category || category === 'Все' || e.category === category;
       const okQ = !query || e.nameRu.toLowerCase().includes(query) || e.nameEn.toLowerCase().includes(query);
       return okCat && okQ;
-    });
+    }), isCoreExercise);
   },
   async getFavoriteExerciseIds() {
     await delay(60);
