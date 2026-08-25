@@ -14,6 +14,7 @@ import { fmtRecoveryEta, fmtDateShort } from '../lib/dates.js';
 import { TrendChart } from '../components/TrendChart.js';
 import { Header } from '../components/Header.js';
 import { Icon, type IconName } from '../components/Icon.js';
+import { TodayAdvice } from '../components/TodayAdvice.js';
 import { haptics } from '../platform/telegram.js';
 import { Card, Button, Pill, Segmented, SectionTitle } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
@@ -193,7 +194,6 @@ export function ClientProfileScreen() {
         )}
 
         {/* подсказка — какой тип тренировки сегодня даст лучшую нагрузку по восстановлению */}
-        <BestDayHint readiness={readiness} />
 
         {/* самочувствие сегодня — субъективный сигнал от клиента, отдельно от готовности по нагрузке */}
         <CheckInStrip clientId={id} />
@@ -213,6 +213,14 @@ export function ClientProfileScreen() {
             ))}
           </Card>
         )}
+
+        {/* что тренировать сегодня: по восстановлению и недобору объёма за неделю */}
+        <div style={{ marginTop: 12 }}>
+          <TodayAdvice
+            clientId={id}
+            onPick={(splitKey) => show('ai', { clientId: id, focusSplit: splitKey })}
+          />
+        </div>
 
         {/* quick actions */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginTop: 12 }}>
@@ -337,52 +345,6 @@ export function ClientProfileScreen() {
         </Button>
       </div>
     </>
-  );
-}
-
-/** Классические сплиты — используются только для подсказки «какой тип тренировки сегодня». */
-const MUSCLE_CATEGORIES: Array<{ key: string; label: string; slugs: MuscleSlug[] }> = [
-  { key: 'legs', label: 'Ноги', slugs: ['quads', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors'] },
-  { key: 'push', label: 'Жим (грудь/плечи/трицепс)', slugs: ['chest', 'shoulders', 'front_delts', 'side_delts', 'triceps'] },
-  { key: 'pull', label: 'Тяга (спина/бицепс)', slugs: ['back', 'lats', 'traps', 'rear_delts', 'biceps', 'forearms'] },
-  { key: 'core', label: 'Кор', slugs: ['abs', 'obliques', 'lower_back'] },
-];
-
-/** Для каждого сплита — «узкое место»: сколько дней до готовности его самой утомлённой мышцы. */
-function bestDaySuggestion(readiness: MuscleReadiness[]) {
-  const bySlug = new Map(readiness.map((r) => [r.muscle, r.score]));
-  const mult = readiness[0]?.recoveryMultiplier ?? 1;
-  return MUSCLE_CATEGORIES.map((cat) => {
-    let maxEta = 0;
-    let known = false;
-    for (const slug of cat.slugs) {
-      const score = bySlug.get(slug);
-      if (score == null) continue;
-      known = true;
-      maxEta = Math.max(maxEta, daysUntilReadiness(slug, score, 75, mult) ?? 0);
-    }
-    return known ? { key: cat.key, label: cat.label, eta: maxEta } : null;
-  }).filter((r): r is { key: string; label: string; eta: number } => r != null)
-    .sort((a, b) => a.eta - b.eta);
-}
-
-function BestDayHint({ readiness }: { readiness: MuscleReadiness[] }) {
-  const rows = bestDaySuggestion(readiness);
-  if (rows.length < 2) return null; // нет данных хотя бы по двум сплитам — подсказка бесполезна
-  const [best, ...rest] = rows;
-  const waiting = rest.filter((r) => r.eta > 0);
-  return (
-    <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
-      <span style={{ fontSize: 20 }}>📅</span>
-      <div style={{ fontSize: 12, lineHeight: 1.5 }}>
-        <span style={{ fontWeight: 700 }}>Сегодня лучше всего: {best!.label}</span>
-        {waiting.length > 0 && (
-          <span style={{ color: 'var(--text-mute)' }}>
-            {' '}· {waiting.map((r) => `${r.label} — ${fmtRecoveryEta(r.eta)}`).join(', ')}
-          </span>
-        )}
-      </div>
-    </Card>
   );
 }
 

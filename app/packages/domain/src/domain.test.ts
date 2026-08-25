@@ -27,6 +27,7 @@ import {
   xpTotal,
   levelFromXp,
   streakWeeks,
+  adviseSplit,
   platesFor,
   nearestAchievable,
   warmupLadder,
@@ -423,5 +424,48 @@ describe('блины и разминка', () => {
     for (const s of warmupLadder(122.5, 20)) {
       expect(platesFor(s.weightKg, 20).approximate).toBe(false);
     }
+  });
+});
+
+describe('подсказка что тренировать', () => {
+  const week = { chest: 10, triceps: 6, quads: 1 };
+  it('выбирает восстановившиеся группы', () => {
+    const a = adviseSplit({
+      readiness: { chest: 20, triceps: 25, quads: 90, hamstrings: 88, glutes: 92 },
+      weekLoad: week,
+    });
+    expect(a?.split.key).toBe('legs');
+    expect(a?.readinessScore).toBeGreaterThan(80);
+  });
+  it('предупреждает, какие группы сегодня трогать не стоит', () => {
+    const a = adviseSplit({
+      readiness: { chest: 15, shoulders: 20, triceps: 18, quads: 95 },
+      weekLoad: week,
+    });
+    expect(a?.avoid.join(' ')).toContain('Жим');
+  });
+  it('при равной готовности выигрывает недобранный объём', () => {
+    // готовность задаём ВСЕМ группам, иначе группа без данных считается свежей
+    const same = 80;
+    const a = adviseSplit({
+      readiness: {
+        chest: same, shoulders: same, front_delts: same, side_delts: same, triceps: same,
+        back: same, lats: same, traps: same, rear_delts: same, biceps: same,
+        quads: same, hamstrings: same, glutes: same, calves: same,
+        abs: same, obliques: same, lower_back: same,
+      },
+      // кору тоже даём объём — иначе выиграет он как совсем нетронутый, и это правильно
+      weekLoad: { chest: 30, shoulders: 10, triceps: 10, back: 20, lats: 15, quads: 1, abs: 12, lower_back: 8 },
+    });
+    expect(a?.split.key).toBe('legs');
+  });
+  it('группа без данных о готовности считается свежей, но не переоценивается', () => {
+    const a = adviseSplit({ readiness: { chest: 90, shoulders: 90, triceps: 90 }, weekLoad: {} });
+    // 85 «по умолчанию» у остальных против 90 у жима — жим и должен выиграть
+    expect(a?.split.key).toBe('push');
+  });
+  it('объясняет решение словами', () => {
+    const a = adviseSplit({ readiness: { quads: 90 }, weekLoad: { chest: 20 } });
+    expect(a?.reason.length).toBeGreaterThan(10);
   });
 });
