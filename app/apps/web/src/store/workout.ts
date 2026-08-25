@@ -16,6 +16,8 @@ interface WorkoutState {
   startedAtMs: number | null;
   /** момент окончания отдыха — источник правды для таймера отдыха */
   restEndsAtMs: number | null;
+  /** когда отдых начался — чтобы смена пресета меняла длительность, а не сбрасывала отсчёт */
+  restStartedAtMs: number | null;
   rest: RestTimer;
   attachedMedia: Record<string, boolean>; // setId -> has media
 
@@ -82,15 +84,16 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
   elapsedSec: 0,
   startedAtMs: null,
   restEndsAtMs: null,
+  restStartedAtMs: null,
   rest: { active: false, left: 0, total: REST_DEFAULT },
   attachedMedia: {},
 
   setWorkout: (w) => set({
     workout: w, elapsedSec: 0, startedAtMs: Date.now(),
-    rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null,
+    rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null, restStartedAtMs: null,
   }),
   clear: () => set({
-    workout: null, elapsedSec: 0, startedAtMs: null, restEndsAtMs: null,
+    workout: null, elapsedSec: 0, startedAtMs: null, restEndsAtMs: null, restStartedAtMs: null,
     rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {},
   }),
 
@@ -167,6 +170,7 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
         : {
             rest: { active: true, left: REST_DEFAULT, total: REST_DEFAULT },
             restEndsAtMs: Date.now() + REST_DEFAULT * 1000,
+            restStartedAtMs: Date.now(),
           });
     }
   },
@@ -260,6 +264,7 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
         haptics.success();
         patch.rest = { active: false, left: 0, total: st.rest.total };
         patch.restEndsAtMs = null;
+        patch.restStartedAtMs = null;
       } else if (left !== st.rest.left) {
         patch.rest = { ...st.rest, left };
       }
@@ -270,9 +275,23 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
     rest: { ...st.rest, active: true, left: st.rest.left + sec },
     restEndsAtMs: (st.restEndsAtMs ?? Date.now()) + sec * 1000,
   })),
+  /**
+   * Пресет меняет длительность текущего отдыха, а не начинает его заново:
+   * раньше переключение «120с → 90с» посреди отдыха сбрасывало отсчёт, и
+   * пауза выходила длиннее, чем оба варианта.
+   */
   setRestPreset: (sec) => {
     haptics.selection();
-    set({ rest: { active: true, left: sec, total: sec }, restEndsAtMs: Date.now() + sec * 1000 });
+    const st = get();
+    const startedAt = st.restStartedAtMs ?? Date.now();
+    const endsAt = startedAt + sec * 1000;
+    const left = Math.ceil((endsAt - Date.now()) / 1000);
+    if (left <= 0) {
+      // новая длительность уже прошла — отдых закончен
+      set({ rest: { active: false, left: 0, total: sec }, restEndsAtMs: null, restStartedAtMs: null });
+      return;
+    }
+    set({ rest: { active: true, left, total: sec }, restEndsAtMs: endsAt, restStartedAtMs: startedAt });
   },
-  skipRest: () => set((st) => ({ rest: { ...st.rest, active: false, left: 0 }, restEndsAtMs: null })),
+  skipRest: () => set((st) => ({ rest: { ...st.rest, active: false, left: 0 }, restEndsAtMs: null, restStartedAtMs: null })),
 }));

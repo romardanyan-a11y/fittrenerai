@@ -41,6 +41,8 @@ export function WorkoutScreen() {
   const prompt = useApp((s) => s.prompt);
   const confirm = useApp((s) => s.confirm);
   const [completing, setCompleting] = useState(false);
+  // док сам сворачивается через несколько секунд: время видно, но подходы не закрыты
+  const [restCollapsed, setRestCollapsed] = useState(false);
 
   const workout = useWorkout((s) => s.workout);
   const elapsedSec = useWorkout((s) => s.elapsedSec);
@@ -78,6 +80,15 @@ export function WorkoutScreen() {
       cancelled = true;
     };
   }, [id, templateId, programWeek, programDay, repeatWorkoutId, editWorkoutId, toast]);
+
+  // Док разворачивается на старте отдыха (выбрать пресет, добавить 15с) и сам
+  // сворачивается через 6 секунд — дальше он только закрывал бы подходы.
+  useEffect(() => {
+    if (!rest.active) { setRestCollapsed(false); return; }
+    setRestCollapsed(false);
+    const t = setTimeout(() => setRestCollapsed(true), 6000);
+    return () => clearTimeout(t);
+  }, [rest.active, rest.total]);
 
   // Прогресс тренировки хранится только локально (стор) до «Завершить» — случайный
   // свайп вниз или закрытие мини-аппа посреди тренировки унёс бы всё без следа.
@@ -161,7 +172,7 @@ export function WorkoutScreen() {
   return (
     <>
       <Header back />
-      <div className="screen" style={{ paddingBottom: rest.active ? 140 : 96 }}>
+      <div className="screen" style={{ paddingBottom: rest.active ? (restCollapsed ? 150 : 232) : 96 }}>
         {/* Session bar */}
         <Card style={{ padding: '14px 14px 12px', marginBottom: 14 }}>
           <div style={{ display: 'flex' }}>
@@ -245,7 +256,7 @@ export function WorkoutScreen() {
         <TextParser clientId={id} onApply={applyParsed} />
       </div>
 
-      {/* Rest timer dock */}
+      {/* Таймер отдыха: сворачивается в узкую полоску, чтобы не закрывать подходы */}
       {rest.active && (
         <div
           style={{
@@ -264,12 +275,34 @@ export function WorkoutScreen() {
             style={{
               display: 'flex',
               flexDirection: 'column',
-              gap: 10,
-              padding: 12,
-              background: 'var(--raised)',
-              border: `1px solid ${rest.left <= 5 ? 'var(--fatigued)' : 'var(--volt)'}`,
+              gap: restCollapsed ? 0 : 10,
+              padding: restCollapsed ? '8px 10px' : 12,
+              background: 'var(--glass)',
+              backdropFilter: 'blur(18px) saturate(160%)',
+              WebkitBackdropFilter: 'blur(18px) saturate(160%)',
+              border: `1px solid ${rest.left <= 5 ? 'var(--fatigued)' : 'rgba(204,255,51,.35)'}`,
+              boxShadow: 'var(--shadow)',
             }}
           >
+            {restCollapsed ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Ring value={rest.left} max={rest.total} size={34} stroke={4} color={rest.left <= 5 ? 'var(--fatigued)' : 'var(--volt)'}>
+                  <span className="mono" style={{ fontSize: 10, fontWeight: 800 }}>{formatClock(rest.left)}</span>
+                </Ring>
+                <span style={{ flex: 1, fontSize: 12, color: 'var(--text-mute)' }}>Отдых идёт</span>
+                <Button variant="ghost" onClick={skipRest} style={{ minHeight: 32, padding: '0 10px', fontSize: 12 }}>
+                  Пропустить
+                </Button>
+                <button
+                  onClick={() => setRestCollapsed(false)}
+                  aria-label="Развернуть таймер"
+                  style={{ width: 32, height: 32, borderRadius: 9, display: 'grid', placeItems: 'center', color: 'var(--text-mute)', background: 'none' }}
+                >
+                  <Icon name="chevron" size={15} style={{ transform: 'rotate(-90deg)' }} />
+                </button>
+              </div>
+            ) : (
+            <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
               <Ring value={rest.left} max={rest.total} size={56} stroke={6} color={rest.left <= 5 ? 'var(--fatigued)' : 'var(--volt)'}>
                 <span
@@ -289,6 +322,13 @@ export function WorkoutScreen() {
               <Button variant="ghost" onClick={skipRest} style={{ minHeight: 38, padding: '0 12px' }}>
                 Пропустить
               </Button>
+              <button
+                onClick={() => setRestCollapsed(true)}
+                aria-label="Свернуть таймер"
+                style={{ width: 32, height: 32, borderRadius: 9, display: 'grid', placeItems: 'center', color: 'var(--text-mute)', background: 'none', flexShrink: 0 }}
+              >
+                <Icon name="chevron" size={15} style={{ transform: 'rotate(90deg)' }} />
+              </button>
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
               {REST_PRESETS.map((sec) => (
@@ -306,6 +346,8 @@ export function WorkoutScreen() {
                 </button>
               ))}
             </div>
+            </>
+            )}
           </Card>
         </div>
       )}

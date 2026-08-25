@@ -305,6 +305,8 @@ export const WorkoutReportSchema = z.object({
   streakWeeks: z.number(),
   /** прогноз восстановления нагруженных мышц («грудь восстановится к четвергу») */
   recovery: z.string().nullable().optional(),
+  /** готовность мышц СРАЗУ после тренировки — для карты тела в отчёте */
+  muscles: z.array(MuscleReadinessSchema).optional(),
   sentToTelegram: z.boolean(),
   text: z.string(),
 });

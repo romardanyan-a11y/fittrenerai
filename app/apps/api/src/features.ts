@@ -4,9 +4,10 @@ import { prisma } from '@fit/db';
 import {
   e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText,
   computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
-  xpTotal, levelFromXp, streakWeeks, startOfWeek,
+  xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP } from '@fit/shared/data';
+import type { MuscleSlug } from '@fit/shared';
 import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek,
@@ -1377,6 +1378,39 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
 
     const age = client.birthDate ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000)) : null;
     const recovery = recoveryForecast(w.exercises, age, client.experienceLevel);
+    // карта тела в отчёте: готовность мышц сразу после этой тренировки
+    const postSets = w.exercises.flatMap((we) =>
+      we.sets.filter((st) => st.completed).map((st) => ({
+        contributions: Object.fromEntries(
+          we.exercise.muscles.map((m) => [m.muscleGroup.slug, Number(m.contribution)]),
+        ),
+        rpe: st.rpe != null ? Number(st.rpe) : null,
+        setType: st.setType,
+        daysSince: 0,
+        reps: st.actualReps ?? st.plannedReps ?? null,
+      })),
+    );
+    /**
+     * Карта показывает НАГРУЗКУ этой тренировки, а не остаточную готовность:
+     * после двух лёгких подходов готовность почти не падает, и карта осталась бы
+     * зелёной, хотя мышцы работали. Считаем долю работы на мышцу и нормируем на
+     * самую нагруженную — она станет красной, нетронутые останутся серыми.
+     */
+    const loadByMuscle = new Map<string, number>();
+    for (const st of postSets) {
+      const effort = rpeFactor(st.rpe) * volumeFactor(st.reps);
+      for (const [slug, contribution] of Object.entries(st.contributions)) {
+        loadByMuscle.set(slug, (loadByMuscle.get(slug) ?? 0) + contribution * effort);
+      }
+    }
+    const maxLoad = Math.max(0, ...loadByMuscle.values());
+    const allGroups = await prisma.muscleGroup.findMany();
+    const muscles = allGroups.map((g) => {
+      const load = loadByMuscle.get(g.slug) ?? 0;
+      // нетронутая мышца — null (серый силуэт), нагруженная — тем «краснее», чем больше доля
+      const score = load <= 0 || maxLoad <= 0 ? null : Math.round(100 - (load / maxLoad) * 100);
+      return { muscle: g.slug as MuscleSlug, score, status: readinessStatus(score) };
+    });
 
     const lines = [
       `💪 Тренировка «${w.title ?? 'Без названия'}» завершена!`,
@@ -1397,6 +1431,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     }
 
     return {
+      muscles,
       workoutId: w.id, clientName: client.fullName, title: w.title ?? 'Тренировка',
       doneSets: doneSets.length, totalSets, tonnageKg: Math.round(tonnage),
       calories, durationMinutes: durationMin, prs, streakWeeks: streak,

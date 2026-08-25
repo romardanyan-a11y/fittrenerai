@@ -627,6 +627,13 @@ export const mockApi: Api = {
       `🔥 Серия: ${report.streakWeeks} нед. подряд`,
       pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions)} из ${pkg.totalSessions} занятий` : '',
     ].filter(Boolean).join('\n');
+    // демо-карта нагрузки: мышцы упражнений тренировки краснеют, остальные серые
+    const loaded = new Set(w.exercises.flatMap((e) => e.muscles));
+    report.muscles = MUSCLE_GROUPS.map((g) => ({
+      muscle: g.slug,
+      score: loaded.has(g.slug) ? 15 : null,
+      status: loaded.has(g.slug) ? ('fatigued' as const) : null,
+    }));
     return { ok: true as const, report };
   },
 

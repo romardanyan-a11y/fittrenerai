@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { WorkoutReport } from '@fit/shared';
+import type { WorkoutReport, MuscleReadiness } from '@fit/shared';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram, haptics } from '../../platform/telegram.js';
-import { Panel, Card, Pill, Button } from '../../components/ui.js';
+import { Panel, Card, Pill, Button, SectionTitle } from '../../components/ui.js';
+import { MuscleMap } from '../../components/MuscleMap.js';
+import { useApp } from '../../store/app.js';
 
 /** Считает от 0 до target за ~600мс — момент гордости в отчёте заслуживает small анимации, не мгновенного скачка. */
 function useCountUp(target: number, durationMs = 600): number {
@@ -52,7 +54,18 @@ export function ReportSheet() {
   const { ctx, close } = useOverlay();
   const report = ctx.report as WorkoutReport | undefined;
   if (!report) return null;
+  const theme = useApp((st) => st.theme);
   if (report.prs.length > 0) haptics.success();
+
+  // «До» — все мышцы свежие; через полсекунды подставляем реальные значения,
+  // и заливка на карте перетекает в красный (у фигур transition на fill).
+  const fresh: MuscleReadiness[] = (report.muscles ?? []).map((m) => ({ ...m, score: 100, status: 'ready' }));
+  const [shown, setShown] = useState<MuscleReadiness[]>(fresh);
+  useEffect(() => {
+    if (!report.muscles?.length) return;
+    const t = setTimeout(() => setShown(report.muscles!), 500);
+    return () => clearTimeout(t);
+  }, [report.muscles]);
 
   return (
     <Panel open onClose={close} title="Тренировка завершена 💪" subtitle="отчёт клиенту">
@@ -93,6 +106,19 @@ export function ReportSheet() {
       )}
 
       {/* прогноз восстановления нагруженных мышц */}
+      {/* карта тела: сначала «как было», затем плавно краснеют мышцы, которые забили */}
+      {report.muscles && report.muscles.length > 0 && (
+        <>
+          <SectionTitle>Что забили</SectionTitle>
+          <Card style={{ padding: '10px 8px' }}>
+            <MuscleMap readiness={shown} sex={null} theme={theme} />
+            <div style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10 }}>
+              красное — нагружено сильнее всего, зелёное — свежее
+            </div>
+          </Card>
+        </>
+      )}
+
       {report.recovery && (
         <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, padding: 12 }}>
           <span style={{ fontSize: 24 }}>🔄</span>
