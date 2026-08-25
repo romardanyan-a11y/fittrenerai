@@ -33,6 +33,7 @@ export function ClientProfileScreen() {
   const { data: constraints = [] } = useQuery({ queryKey: ['constraints', id], queryFn: () => api.getConstraints(id) });
   const { data: recent = [] } = useQuery({ queryKey: ['recent', id], queryFn: () => api.getRecentWorkouts(id) });
   const { data: assigned = [] } = useQuery({ queryKey: ['assigned', id], queryFn: () => api.getAssignedWorkouts(id) });
+  const { data: program } = useQuery({ queryKey: ['program', id], queryFn: () => api.getProgram(id) });
   const { data: packages = [] } = useQuery({ queryKey: ['packages', id], queryFn: () => api.getPackages(id) });
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
   // тот же ключ, что и внутри CheckInStrip — react-query дедуплицирует запрос
@@ -224,6 +225,33 @@ export function ClientProfileScreen() {
           <QuickAction icon="doc" label="Отчёт" onClick={() => show('progressReport', { clientId: id })} />
           <QuickAction icon="blocks" label="Своя" onClick={() => { useBuilder.getState().start({ clientId: id }); show('builder'); }} />
         </div>
+
+        {/* текущая программа: видно и тренеру, и клиенту — по чему занимаемся */}
+        <Card
+          onClick={() => show('program', { clientId: id })}
+          className={program ? 'glow-volt' : undefined}
+          style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, padding: 13 }}
+        >
+          <span
+            style={{
+              width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center',
+              background: 'var(--surface-2)', color: 'var(--volt)', flexShrink: 0,
+            }}
+          >
+            <Icon name="calendar" size={18} />
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>
+              {program ? program.title : 'Программа не выбрана'}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+              {program
+                ? `${program.weeks.length} нед. · клиент видит её у себя`
+                : 'выберите программу — она появится у клиента'}
+            </div>
+          </div>
+          <Icon name="chevron" size={16} color="var(--text-mute)" />
+        </Card>
 
         {/* назначено клиенту: он выполняет сам, тренеру таймер не нужен */}
         {assigned.length > 0 && (

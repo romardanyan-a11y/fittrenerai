@@ -169,6 +169,47 @@ function ClientHomeInner() {
           <MuscleColumn title="Ещё устали" emoji="😴" rows={tired} empty="Все отдохнули 🎉" theme={theme} showEta />
         </div>
 
+        {/* текущая программа: клиент должен видеть, по чему он занимается и где находится */}
+        {program && (
+          <>
+            <SectionTitle>Моя программа</SectionTitle>
+            <Card className="glow-volt">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' }}>{program.title}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
+                    неделя 1 из {program.weeks.length} · {program.weeks[0]?.days.length ?? 0} тренировок в неделю
+                  </div>
+                </div>
+                <Pill color="var(--volt)" bg="var(--volt-soft)">от тренера</Pill>
+              </div>
+              <div style={{ display: 'flex', gap: 5, marginTop: 12 }}>
+                {(program.weeks[0]?.days ?? []).map((d, i) => {
+                  const isToday = todayDay ? d.title === todayDay.title : false;
+                  return (
+                    <div
+                      key={`${d.title}-${i}`}
+                      title={d.title}
+                      style={{
+                        flex: 1, height: 34, borderRadius: 9, display: 'grid', placeItems: 'center',
+                        fontSize: 11, fontWeight: 800,
+                        background: isToday ? 'var(--volt)' : 'var(--surface-2)',
+                        color: isToday ? 'var(--volt-ink)' : 'var(--text-mute)',
+                        border: isToday ? 'none' : '1px solid var(--line)',
+                      }}
+                    >
+                      {i + 1}
+                    </div>
+                  );
+                })}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
+                {todayDay ? `Сегодня: ${todayDay.title}` : 'Сегодня отдых — следующая тренировка по плану'}
+              </div>
+            </Card>
+          </>
+        )}
+
         {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
         {assigned.length > 0 && (
           <>

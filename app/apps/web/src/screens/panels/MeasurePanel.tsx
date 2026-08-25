@@ -7,7 +7,9 @@ import { errorText } from '../../lib/errors.js';
 import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
+import { photoUrl } from '../../lib/media.js';
 import { Panel, Card, Button, Stepper, SectionTitle } from '../../components/ui.js';
+import { Icon } from '../../components/Icon.js';
 import { TrendChart } from '../../components/TrendChart.js';
 import { SwipeToDelete } from '../../components/SwipeToDelete.js';
 
@@ -37,6 +39,7 @@ type Form = Record<string, number>;
 
 export function MeasurePanel() {
   const { ctx, close } = useOverlay();
+  const show = useOverlay((st) => st.show);
   const clientId = ctx.clientId as string;
   const toast = useApp((s) => s.toast);
   const qc = useQueryClient();
@@ -44,11 +47,17 @@ export function MeasurePanel() {
   const [form, setForm] = useState<Form>({});
   const [saving, setSaving] = useState(false);
   const [editingZones, setEditingZones] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const seeded = useRef(false);
 
   const { data: history = [] } = useQuery({
     queryKey: ['measurements', clientId],
     queryFn: () => api.getMeasurements(clientId),
+  });
+  const { data: photos = [] } = useQuery({
+    queryKey: ['progress-photos', clientId],
+    queryFn: () => api.getProgressPhotos(clientId),
   });
   const { data: zones = DEFAULT_MEASUREMENT_ZONES } = useQuery({
     queryKey: ['measurement-zones', clientId],
@@ -106,6 +115,8 @@ export function MeasurePanel() {
       } as never);
       await qc.invalidateQueries({ queryKey: ['measurements', clientId] });
       toast('Замер сохранён ✓');
+      // фото и замер — про одно и то же: предлагаем снять сразу, пока клиент рядом
+      photoInputRef.current?.click();
     } catch (e) {
       toast(errorText(e, 'Не удалось сохранить замер'));
     } finally {
@@ -123,8 +134,25 @@ export function MeasurePanel() {
     }
   }
 
+  async function onPickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoUploading(true);
+    try {
+      await api.uploadProgressPhoto(clientId, file);
+      await qc.invalidateQueries({ queryKey: ['progress-photos', clientId] });
+      toast('Фото добавлено к прогрессу ✓');
+    } catch (err) {
+      toast(errorText(err, 'Не удалось загрузить фото'));
+    } finally {
+      setPhotoUploading(false);
+    }
+  }
+
   return (
     <Panel open onClose={close} title="Замеры тела" subtitle="новый замер + история">
+      <input ref={photoInputRef} type="file" accept="image/*" capture="environment" hidden onChange={onPickPhoto} />
       <Card>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
           <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
@@ -158,12 +186,58 @@ export function MeasurePanel() {
                 </div>
               ))}
             </div>
-            <Button full disabled={saving} style={{ marginTop: 14 }} onClick={save}>
-              {saving ? 'Сохраняю…' : 'Сохранить замер'}
-            </Button>
+            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+              <Button
+                variant="surface"
+                disabled={photoUploading}
+                onClick={() => photoInputRef.current?.click()}
+                style={{ width: 52, padding: 0 }}
+                aria-label="Добавить фото"
+              >
+                <Icon name="camera" size={19} />
+              </Button>
+              <Button full disabled={saving} onClick={save}>
+                {saving ? 'Сохраняю…' : 'Сохранить замер'}
+              </Button>
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, textAlign: 'center' }}>
+              После сохранения предложим сделать фото — так замер и снимок будут за одну дату
+            </div>
           </>
         )}
       </Card>
+
+      {photos.length > 0 && (
+        <>
+          <SectionTitle
+            action={
+              <button
+                onClick={() => show('photos', { clientId })}
+                style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt)', background: 'none' }}
+              >
+                Все фото
+              </button>
+            }
+          >
+            Фото прогресса
+          </SectionTitle>
+          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+            {photos.slice(-8).reverse().map((p) => (
+              <img
+                key={p.id}
+                src={photoUrl(p.fileId)}
+                alt={p.takenAt.slice(0, 10)}
+                loading="lazy"
+                onClick={() => show('photos', { clientId })}
+                style={{
+                  width: 72, height: 92, objectFit: 'cover', borderRadius: 10,
+                  border: '1px solid var(--line)', flexShrink: 0, display: 'block',
+                }}
+              />
+            ))}
+          </div>
+        </>
+      )}
 
       <SectionTitle>Динамика</SectionTitle>
       <MeasureTrends history={history} zones={zones} />
