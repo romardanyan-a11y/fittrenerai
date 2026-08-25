@@ -13,6 +13,7 @@ import { useOverlay } from '../store/ui.js';
 import { fmtRelativeDay, fmtRecoveryEta } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
+import { StateRings } from '../components/StateRings.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ClientOnboardingScreen } from './ClientOnboardingScreen.js';
@@ -157,6 +158,11 @@ function ClientHomeInner() {
             </div>
           </div>
         </Card>
+
+        {/* состояние дня: объективное восстановление + субъективный чек-ин */}
+        <div style={{ marginTop: 12 }}>
+          <StateRings clientId={clientId} />
+        </div>
 
         {/* самочувствие сегодня — субъективный сигнал для тренера, отдельно от готовности по нагрузке */}
         <div style={{ marginTop: 12 }}>
