@@ -1010,6 +1010,11 @@ export const mockApi: Api = {
     await delay(60);
     return { name: 'Илья Тренер' };
   },
+  async getMyActiveWorkout() {
+    await delay(60);
+    // в мок-режиме «идущая» тренировка живёт в памяти стора, отдельного состояния нет
+    return null;
+  },
   async updateMyClient(patch) {
     await delay(150);
     const cl = clients.find((c) => c.id === 'cl_anna');

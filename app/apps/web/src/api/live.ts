@@ -163,6 +163,7 @@ export const liveApi: Api = {
     try { return await req('/me/coach'); } catch { return null; }
   },
   updateMyClient: (patch) => req('/me/client', { method: 'PATCH', body: JSON.stringify(patch) }),
+  getMyActiveWorkout: () => req('/me/active-workout'),
 
   getExerciseVideo: (id) => req(`/exercises/${id}/video`),
   uploadExerciseVideo: async (id, file) => {

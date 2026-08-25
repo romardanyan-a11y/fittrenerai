@@ -115,6 +115,22 @@ function ClientHomeInner() {
     queryFn: () => api.getNotes(clientId),
   });
   // тот же ключ, что и внутри CheckInCard — react-query дедуплицирует запрос
+  /**
+   * Идёт ли тренировка прямо сейчас. Опрашиваем раз в 8 секунд, пока экран открыт.
+   *
+   * Тренер начинает тренировку у себя — клиент об этом не узнавал: у него
+   * по-прежнему висело «тренировка на сегодня», хотя они стоят рядом в зале.
+   * Постоянное соединение здесь хуже: на бесплатном хостинге сервер засыпает и
+   * рвёт его, а webview Telegram переживает сворачивание приложения хуже обычной
+   * вкладки. Опрос переживает и то, и другое, а задержка в секунды в зале незаметна.
+   */
+  const { data: activeWorkout } = useQuery({
+    queryKey: ['my-active-workout'],
+    queryFn: () => api.getMyActiveWorkout(),
+    refetchInterval: 8000,
+    refetchOnWindowFocus: true,
+  });
+
   const { data: todayCheckin } = useQuery({
     queryKey: ['checkin-today', clientId],
     queryFn: () => api.getTodayCheckIn(clientId),
@@ -149,6 +165,40 @@ function ClientHomeInner() {
           </div>
           <Avatar name={clientName} size={46} dot={readinessColor(avg, theme)} />
         </div>
+
+        {/* Идёт тренировка — самое важное, что сейчас можно показать, поэтому
+            выше кольца готовности. Появляется сама, без действий клиента. */}
+        {activeWorkout && (
+          <Card
+            accent="var(--volt)"
+            onClick={() => nav(`/clients/${activeWorkout.clientId}/workout`)}
+            style={{ marginBottom: 12 }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span
+                style={{
+                  width: 44, height: 44, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: 'var(--volt-grad)', color: 'var(--volt-ink)',
+                  animation: 'pulse-volt 2.4s ease-in-out infinite',
+                }}
+              >
+                <Icon name="play" size={20} strokeWidth={2} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 800, fontSize: 15 }}>Идёт тренировка</div>
+                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                  {activeWorkout.title} · подходов {activeWorkout.setsDone} из {activeWorkout.setsTotal}
+                </div>
+              </div>
+              <Icon name="chevron" size={18} color="var(--text-mute)" />
+            </div>
+            {activeWorkout.setsTotal > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <ProgressBar value={activeWorkout.setsDone} max={activeWorkout.setsTotal} />
+              </div>
+            )}
+          </Card>
+        )}
 
         {/* overall readiness ring */}
         <Card>
