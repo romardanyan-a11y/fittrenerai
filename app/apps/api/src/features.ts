@@ -5,6 +5,7 @@ import {
   e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText,
   computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
+  SET_TYPE_FACTOR,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
@@ -250,6 +251,32 @@ async function clientTelegramId(clientId: string, tenantId: string): Promise<str
 /* ================================== routes ================================== */
 export function registerFeatures(app: FastifyInstance) {
   /* ------------------------------ workouts (live contract) ------------------------------ */
+  /** Недельная нагрузка по мышцам: сколько работы пришлось на каждую группу за 7 дней. */
+  app.get('/clients/:id/muscle-week', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const since = new Date(Date.now() - 7 * 86_400_000);
+    const workouts = await prisma.workout.findMany({
+      where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: since } },
+      include: { exercises: { include: { exercise: { include: { muscles: { include: { muscleGroup: true } } } }, sets: true } } },
+    });
+    const load: Record<string, number> = {};
+    for (const w of workouts) {
+      for (const we of w.exercises) {
+        for (const st of we.sets) {
+          if (!st.completed) continue;
+          const effort = rpeFactor(st.rpe != null ? Number(st.rpe) : null)
+            * volumeFactor(st.actualReps ?? st.plannedReps ?? null)
+            * (SET_TYPE_FACTOR[st.setType] ?? 1);
+          for (const m of we.exercise.muscles) {
+            load[m.muscleGroup.slug] = (load[m.muscleGroup.slug] ?? 0) + Number(m.contribution) * effort;
+          }
+        }
+      }
+    }
+    return ok(Object.fromEntries(Object.entries(load).map(([k, v]) => [k, Math.round(v * 100) / 100])));
+  });
+
   /** Назначенные, но не начатые тренировки клиента — «дистанционка» от тренера. */
   app.get('/clients/:id/assigned', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');

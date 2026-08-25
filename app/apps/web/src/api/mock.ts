@@ -522,6 +522,13 @@ export const mockApi: Api = {
     workoutStartedAt[w.id] = Date.now();
     return w;
   },
+  async getMuscleWeek(clientId) {
+    await delay(80);
+    // демо-распределение недели: то, что чаще всего в демо-тренировках
+    const base: Record<string, number> = { chest: 8, triceps: 5, lats: 6, biceps: 3, quads: 7, glutes: 4, shoulders: 3 };
+    return clientId === 'cl_anna' ? base : { ...base, chest: 3, quads: 9 };
+  },
+
   /* ---- дистанционные тренировки (мок: в памяти) ---- */
   async getAssignedWorkouts(clientId) {
     await delay(80);

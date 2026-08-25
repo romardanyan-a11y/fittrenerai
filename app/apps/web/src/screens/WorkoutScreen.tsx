@@ -11,6 +11,7 @@ import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
 import { setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
 import { Header } from '../components/Header.js';
+import { LoadHeatmap } from '../components/LoadHeatmap.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { Card, Button, Pill, Stepper, Ring, SectionTitle, Skeleton, EmptyState, ProgressBar } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
@@ -41,6 +42,10 @@ export function WorkoutScreen() {
   const prompt = useApp((s) => s.prompt);
   const confirm = useApp((s) => s.confirm);
   const [completing, setCompleting] = useState(false);
+  const { data: weekLoad } = useQuery({
+    queryKey: ['muscle-week', id],
+    queryFn: () => api.getMuscleWeek(id),
+  });
   // док сам сворачивается через несколько секунд: время видно, но подходы не закрыты
   const [restCollapsed, setRestCollapsed] = useState(false);
 
@@ -188,6 +193,11 @@ export function WorkoutScreen() {
             </div>
           )}
         </Card>
+
+        {/* живая карта нагрузки: краснеет по мере отметок, вкладка «Неделя» — распределение */}
+        <div style={{ marginBottom: 14 }}>
+          <LoadHeatmap workout={workout} weekLoad={weekLoad} />
+        </div>
 
         {/* Exercise cards */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -535,6 +545,10 @@ function ExerciseCard({
   onAttach: () => void;
   onTech: () => void;
 }) {
+  const activeSetIndex = (() => {
+    const idx = ex.sets.findIndex((s) => !s.done);
+    return idx < 0 ? ex.sets.length - 1 : idx;
+  })();
   const delta = computeDelta(ex.prev ?? null, ex.sets);
   const deltaColor =
     delta == null
@@ -586,6 +600,10 @@ function ExerciseCard({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {ex.sets.map((s, i) => {
           const setId = s.id ?? '';
+          // Логирование в два тапа: полный набор кнопок — только у текущего подхода,
+          // остальные показывают значения компактно (тап по числу правит вручную).
+          // Так на экране вместо трёх десятков кнопок остаётся одна очевидная — «✓».
+          const isActive = i === activeSetIndex;
           return (
             <SwipeToDelete key={setId || i} onDelete={() => onRemoveSet(setId)}>
               <div
@@ -604,48 +622,74 @@ function ExerciseCard({
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', width: 14, flexShrink: 0 }}>
                   {s.setIndex || i + 1}
                 </span>
-                <button
-                  onClick={() => onPlates(setId, s.weight)}
-                  aria-label="Калькулятор блинов"
-                  style={{
-                    width: 30, height: 44, borderRadius: 9, flexShrink: 0, display: 'grid', placeItems: 'center',
-                    background: 'none', color: 'var(--text-mute)',
-                  }}
-                >
-                  <Icon name="dumbbell" size={16} />
-                </button>
-                <Stepper
-                  compact
-                  value={s.weight}
-                  onStep={(dir) => onStepWeight(setId, dir)}
-                  onTap={() => onEditWeight(setId, s.weight)}
-                  format={(v) => `${v}кг`}
-                  width={38}
-                />
-                <Stepper
-                  compact
-                  value={s.reps}
-                  onStep={(dir) => onStepReps(setId, dir)}
-                  onTap={() => onEditReps(setId, s.reps)}
-                  width={22}
-                />
-                <button
-                  onClick={() => onCycleRpe(setId)}
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 10,
-                    border: '1px solid var(--line)',
-                    background: 'var(--surface)',
-                    color: rpeColor(s.rpe),
-                    fontWeight: 700,
-                    fontSize: 14,
-                    flexShrink: 0,
-                  }}
-                  className="mono"
-                >
-                  {s.rpe ?? '—'}
-                </button>
+                {isActive && (
+                  <button
+                    onClick={() => onPlates(setId, s.weight)}
+                    aria-label="Калькулятор блинов"
+                    style={{
+                      width: 30, height: 44, borderRadius: 9, flexShrink: 0, display: 'grid', placeItems: 'center',
+                      background: 'none', color: 'var(--text-mute)',
+                    }}
+                  >
+                    <Icon name="dumbbell" size={16} />
+                  </button>
+                )}
+                {isActive ? (
+                  <>
+                    <Stepper
+                      compact
+                      value={s.weight}
+                      onStep={(dir) => onStepWeight(setId, dir)}
+                      onTap={() => onEditWeight(setId, s.weight)}
+                      format={(v) => `${v}кг`}
+                      width={38}
+                    />
+                    <Stepper
+                      compact
+                      value={s.reps}
+                      onStep={(dir) => onStepReps(setId, dir)}
+                      onTap={() => onEditReps(setId, s.reps)}
+                      width={22}
+                    />
+                    <button
+                      onClick={() => onCycleRpe(setId)}
+                      style={{
+                        width: 44, height: 44, borderRadius: 10,
+                        border: '1px solid var(--line)', background: 'var(--surface)',
+                        color: rpeColor(s.rpe), fontWeight: 700, fontSize: 14, flexShrink: 0,
+                      }}
+                      className="mono"
+                    >
+                      {s.rpe ?? '—'}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {/* спокойная строка: значения читаются, тап по ним правит вручную */}
+                    <button
+                      onClick={() => onEditWeight(setId, s.weight)}
+                      className="mono"
+                      style={{ minHeight: 40, padding: '0 8px', fontSize: 14, fontWeight: 700, color: 'var(--text)', background: 'none' }}
+                    >
+                      {s.weight} кг
+                    </button>
+                    <span style={{ color: 'var(--text-mute)', fontSize: 12 }}>×</span>
+                    <button
+                      onClick={() => onEditReps(setId, s.reps)}
+                      className="mono"
+                      style={{ minHeight: 40, padding: '0 6px', fontSize: 14, fontWeight: 700, color: 'var(--text)', background: 'none' }}
+                    >
+                      {s.reps}
+                    </button>
+                    <button
+                      onClick={() => onCycleRpe(setId)}
+                      className="mono"
+                      style={{ minHeight: 40, padding: '0 8px', marginLeft: 'auto', fontSize: 13, fontWeight: 700, color: rpeColor(s.rpe), background: 'none' }}
+                    >
+                      {s.rpe ?? ''}
+                    </button>
+                  </>
+                )}
                 <button
                   onClick={() => onToggleDone(setId)}
                   aria-label={s.done ? 'Отменить подход' : 'Отметить подход'}

@@ -82,6 +82,7 @@ export interface Api {
 
   /* workouts */
   startWorkout(clientId: string, opts?: StartWorkoutOpts): Promise<Workout>;
+  getMuscleWeek(clientId: string): Promise<Record<string, number>>;
   getAssignedWorkouts(clientId: string): Promise<AssignedWorkout[]>;
   assignWorkout(clientId: string, opts: { templateId?: string; scheduledAt?: string }): Promise<{ id: string }>;
   startAssignedWorkout(workoutId: string): Promise<Workout>;

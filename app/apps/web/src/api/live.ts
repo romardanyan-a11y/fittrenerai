@@ -114,6 +114,7 @@ export const liveApi: Api = {
 
   startWorkout: (clientId, opts) =>
     req(`/clients/${clientId}/workouts`, { method: 'POST', body: JSON.stringify({ start: true, ...opts }) }),
+  getMuscleWeek: (clientId) => req(`/clients/${clientId}/muscle-week`),
   getAssignedWorkouts: (clientId) => req(`/clients/${clientId}/assigned`),
   assignWorkout: (clientId, opts) =>
     req(`/clients/${clientId}/workouts`, { method: 'POST', body: JSON.stringify({ assign: true, mode: 'online', ...opts }) }),
