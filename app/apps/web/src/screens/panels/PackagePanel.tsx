@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
@@ -5,10 +6,16 @@ import { errorText } from '../../lib/errors.js';
 import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Pill, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Pill, SectionTitle, Segmented } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
-/** Продажа пакета тренировок «N занятий за X ₽» + история пакетов клиента. */
+/**
+ * Продажа пакета тренировок «N занятий за X ₽» + история пакетов клиента.
+ *
+ * Пресеты — быстрый путь, а не единственный: число занятий вводится любое.
+ * Раньше выбрать можно было только 5, 10 или 20, и пакет на 8 или 12 занятий
+ * продать было нечем, хотя сервер их принимал всегда.
+ */
 const PRESETS = [
   { sessions: 5, price: 14000 },
   { sessions: 10, price: 25000 },
@@ -24,6 +31,7 @@ export function PackagePanel() {
 
   const [sessions, setSessions] = useState(10);
   const [price, setPrice] = useState(25000);
+  const [autoDeduct, setAutoDeduct] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const { data: history = [] } = useQuery({
@@ -46,7 +54,7 @@ export function PackagePanel() {
     }
     setSaving(true);
     try {
-      await api.addPackage(clientId, { totalSessions: sessions, priceRub: price });
+      await api.addPackage(clientId, { totalSessions: sessions, priceRub: price, autoDeduct });
       await qc.invalidateQueries({ queryKey: ['packages', clientId] });
       toast(`Пакет ${sessions} занятий продан ✓`);
     } catch (e) {
@@ -127,18 +135,45 @@ export function PackagePanel() {
             </button>
           ))}
         </div>
+        <label style={{ fontSize: 12, color: 'var(--text-dim)' }}>Занятий в пакете</label>
+        <input
+          type="number"
+          min={1}
+          max={200}
+          value={sessions}
+          onChange={(e) => setSessions(Math.min(200, Math.max(1, Math.round(Number(e.target.value)) || 1)))}
+          style={numberInput}
+          className="mono"
+        />
+
         <label style={{ fontSize: 12, color: 'var(--text-dim)' }}>Цена пакета, ₽</label>
         <input
           type="number"
           value={price}
           onChange={(e) => setPrice(Math.max(0, Number(e.target.value)))}
-          style={{
-            width: '100%', minHeight: 44, margin: '6px 0 12px', padding: '0 12px',
-            borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface)',
-            color: 'var(--text)', fontSize: 15,
-          }}
+          style={numberInput}
           className="mono"
         />
+
+        {/* Как списывать занятия. Раньше выбора не было: пакет всегда худел сам
+            при завершении тренировки в приложении. Тренерам, которые ведут часть
+            занятий офлайн или продают пакет консультаций, это ломало учёт. */}
+        <label style={{ fontSize: 12, color: 'var(--text-dim)' }}>Списывать занятия</label>
+        <div style={{ margin: '6px 0 12px' }}>
+          <Segmented<'auto' | 'manual'>
+            value={autoDeduct ? 'auto' : 'manual'}
+            onChange={(v) => setAutoDeduct(v === 'auto')}
+            options={[
+              { value: 'auto', label: 'Автоматически' },
+              { value: 'manual', label: 'Вручную' },
+            ]}
+          />
+          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
+            {autoDeduct
+              ? 'Занятие спишется само, когда вы завершите тренировку в приложении.'
+              : 'Пакет не будет меняться сам — отмечайте занятия кнопкой «Отметить занятие».'}
+          </div>
+        </div>
         <Button full onClick={sell} disabled={saving || sessions < 1}>
           {saving ? '…' : `Продать ${sessions} занятий за ${price.toLocaleString('ru-RU')} ₽`}
         </Button>
@@ -193,3 +228,9 @@ function ProgressBar({ used, total }: { used: number; total: number }) {
     </div>
   );
 }
+
+const numberInput: React.CSSProperties = {
+  width: '100%', minHeight: 44, margin: '6px 0 12px', padding: '0 12px',
+  borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface)',
+  color: 'var(--text)', fontSize: 15,
+};
