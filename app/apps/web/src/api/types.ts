@@ -6,6 +6,16 @@ import type {
   ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
 } from '@fit/shared';
 
+export interface ActiveWorkout {
+  id: string;
+  clientId: string;
+  title: string;
+  startedAt: string | null;
+  exercisesCount: number;
+  setsDone: number;
+  setsTotal: number;
+}
+
 export interface BroadcastTemplate {
   id: string;
   title: string;
@@ -83,6 +93,8 @@ export interface Api {
   /* workouts */
   startWorkout(clientId: string, opts?: StartWorkoutOpts): Promise<Workout>;
   getAssignedWorkouts(clientId: string): Promise<AssignedWorkout[]>;
+  /** Идёт ли прямо сейчас тренировка у этого клиента (её мог начать тренер). */
+  getMyActiveWorkout(): Promise<ActiveWorkout | null>;
   assignWorkout(clientId: string, opts: { templateId?: string; scheduledAt?: string }): Promise<{ id: string }>;
   startAssignedWorkout(workoutId: string): Promise<Workout>;
   getWorkout(id: string): Promise<Workout>;

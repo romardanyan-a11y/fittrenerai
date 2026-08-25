@@ -269,6 +269,41 @@ export function registerFeatures(app: FastifyInstance) {
     })));
   });
 
+  /**
+   * Идёт ли прямо сейчас тренировка у этого клиента.
+   *
+   * Зачем: тренер начинает тренировку у себя, а клиент об этом не знает —
+   * у него на экране по-прежнему «тренировка на сегодня», как будто ничего не
+   * происходит. При этом оба стоят рядом в зале и смотрят в разные приложения.
+   *
+   * Почему опрос раз в несколько секунд, а не постоянное соединение: на
+   * бесплатном тарифе Render инстанс засыпает и рвёт долгие соединения, а
+   * webview Telegram переживает сворачивание приложения хуже, чем обычная
+   * вкладка. Короткий опрос переживает и сон сервера, и сворачивание — а
+   * задержка в несколько секунд для тренировки в зале незаметна.
+   */
+  app.get('/me/active-workout', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const client = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } });
+    if (!client) return ok(null);
+    const w = await prisma.workout.findFirst({
+      where: { tenantId: c.tenantId, clientId: client.id, status: 'in_progress' },
+      orderBy: { startedAt: 'desc' },
+      include: { exercises: { include: { sets: true } } },
+    });
+    if (!w) return ok(null);
+    const sets = w.exercises.flatMap((e) => e.sets);
+    return ok({
+      id: w.id,
+      clientId: client.id,
+      title: w.title ?? 'Тренировка',
+      startedAt: w.startedAt?.toISOString() ?? null,
+      exercisesCount: w.exercises.length,
+      setsDone: sets.filter((s) => s.completed).length,
+      setsTotal: sets.length,
+    });
+  });
+
   /** Клиент начинает назначенную тренировку: planned → in_progress, время пошло у него. */
   app.post('/workouts/:id/start', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');

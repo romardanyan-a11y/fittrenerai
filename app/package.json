@@ -17,6 +17,7 @@
     "check:embedded": "node scripts/check-embedded.mjs",
     "check:access": "pnpm --filter @fit/api exec tsx scripts/check-client-access.ts",
     "check:packages": "pnpm --filter @fit/api exec tsx scripts/check-packages.ts",
+    "check:live": "pnpm --filter @fit/api exec tsx scripts/check-live-workout.ts",
     "check:layout": "node scripts/check-layout.mjs",
     "check:contrast": "node scripts/check-contrast.mjs"
   },
