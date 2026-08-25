@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  sortForCatalog,
+  catalogRank,
   e1rmEpley,
   e1rmBrzycki,
   predictedReps,
@@ -379,5 +381,43 @@ describe('gamification', () => {
     const now = new Date('2026-08-20T12:00:00Z');
     const d = (daysAgo: number) => new Date(now.getTime() - daysAgo * 86_400_000);
     expect(streakWeeks([d(8), d(15)], now)).toBe(2);
+  });
+});
+
+describe('порядок каталога упражнений', () => {
+  const core = (slug: string) => ['bench_press', 'squat', 'lunge'].includes(slug);
+  const ex = (slug: string, nameRu: string, mediaId: string | null = null) => ({ slug, nameRu, mediaId });
+
+  it('ядро с превью выше ядра без превью', () => {
+    expect(catalogRank(ex('squat', 'Приседания', 'Squat'), core))
+      .toBeLessThan(catalogRank(ex('lunge', 'Выпады'), core));
+  });
+
+  it('любое ядро выше не-ядра, даже если у того есть превью', () => {
+    expect(catalogRank(ex('lunge', 'Выпады'), core))
+      .toBeLessThan(catalogRank(ex('pinky_ext', 'Разгибание мизинца', 'Pinky'), core));
+  });
+
+  it('среди не-ядра превью поднимает наверх', () => {
+    expect(catalogRank(ex('a', 'А', 'Media'), core)).toBeLessThan(catalogRank(ex('b', 'Б'), core));
+  });
+
+  it('внутри одного ранга — по алфавиту, а не как пришло', () => {
+    const out = sortForCatalog([ex('squat', 'Приседания', 'M'), ex('bench_press', 'Жим лёжа', 'M')], core);
+    expect(out.map((e) => e.nameRu)).toEqual(['Жим лёжа', 'Приседания']);
+  });
+
+  it('раскладывает вперемешку поданный список по четырём рангам', () => {
+    const out = sortForCatalog(
+      [ex('zzz', 'Ябеда'), ex('bench_press', 'Жим лёжа', 'M'), ex('aaa', 'Абв', 'M'), ex('lunge', 'Выпады')],
+      core,
+    );
+    expect(out.map((e) => e.nameRu)).toEqual(['Жим лёжа', 'Выпады', 'Абв', 'Ябеда']);
+  });
+
+  it('не трогает исходный массив', () => {
+    const input = [ex('zzz', 'Ябеда'), ex('bench_press', 'Жим лёжа', 'M')];
+    sortForCatalog(input, core);
+    expect(input.map((e) => e.nameRu)).toEqual(['Ябеда', 'Жим лёжа']);
   });
 });

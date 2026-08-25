@@ -665,6 +665,15 @@ function getSpeechRecognition(): (new () => SpeechRecognitionLike) | null {
   return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as (new () => SpeechRecognitionLike) | null;
 }
 
+/** Мы во вложенном окне? Так работает Telegram Web — и там нет доступа к микрофону. */
+function inFrame(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true; // доступ к window.top запрещён — значит, точно во вложенном окне
+  }
+}
+
 function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: ParsedWorkout) => void }) {
   const [text, setText] = useState('');
   const [parsed, setParsed] = useState<ParsedWorkout | null>(null);
@@ -704,7 +713,18 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
       if (said) setText((t) => (t ? `${t}, ${said}` : said));
     };
     rec.onend = () => setListening(false);
-    rec.onerror = () => { setListening(false); toast('Микрофон недоступен'); };
+    rec.onerror = () => {
+      setListening(false);
+      // «Микрофон недоступен» — правда, но бесполезная: непонятно, что делать.
+      // Самая частая причина именно такая: Telegram в браузере открывает мини-апп
+      // во вложенном окне и не выдаёт ему разрешение на микрофон. Выдать его может
+      // только Telegram — с нашей стороны это не чинится, зато чинится сменой клиента.
+      toast(
+        inFrame()
+          ? 'Telegram в браузере не пускает к микрофону. Откройте приложение Telegram на телефоне — там надиктовка работает.'
+          : 'Микрофон недоступен: проверьте разрешение для браузера.',
+      );
+    };
     recRef.current = rec;
     setListening(true);
     rec.start();

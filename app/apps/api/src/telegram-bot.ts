@@ -172,6 +172,18 @@ export function registerTelegram(app: FastifyInstance) {
       if (param && from?.id) {
         // привязываем клиента СРАЗУ — тренер видит его ещё до открытия Mini App
         const attached = await attachClientByInvite(param, String(from.id), from.first_name ?? 'Клиент');
+        if (!attached && param.startsWith('inv_')) {
+          // Раньше сюда проваливались в общее «Откройте приложение из меню бота» — то же
+          // самое, что видит человек вообще без приглашения. Из меню приложение
+          // открывается БЕЗ кода, поэтому клиента спрашивали «вы тренер или клиент»,
+          // хотя он пришёл по ссылке тренера. Отличить одно от другого было нельзя —
+          // ни клиенту, ни тренеру, ни по логам.
+          await tgCall('sendMessage', {
+            chat_id: msg.chat?.id,
+            text: 'Ссылка-приглашение не сработала: она устарела или повреждена.\n\nПопросите тренера прислать новую — по ней вы привяжетесь автоматически, ничего выбирать не придётся.',
+          });
+          return ok({ handled: 'invite-failed' });
+        }
         if (attached) {
           const tenant = await prisma.tenant.findUnique({ where: { id: attached.tenantId } });
           await tgCall('sendMessage', {
@@ -199,10 +211,46 @@ export function registerTelegram(app: FastifyInstance) {
         });
         return ok({ handled: 'referral' });
       }
-      await tgCall('sendMessage', {
-        chat_id: msg.chat?.id,
-        text: 'Добро пожаловать в FitTrenerAI! Откройте приложение из меню бота.',
-      });
+      // /start без кода. Такое бывает чаще, чем кажется: Telegram передаёт код только
+      // при первом запуске бота ПО ССЫЛКЕ. Если человек уже запускал бота раньше и
+      // просто нажал «Начать» ещё раз — код не придёт, и мы про приглашение не узнаем.
+      //
+      // Раньше здесь была одна фраза на все случаи: «Откройте приложение из меню бота».
+      // Для уже привязанного клиента это лишний шаг, а для непривязанного — тупик:
+      // из меню приложение открывается без кода и спрашивает роль.
+      // Поэтому отвечаем по-разному и всегда даём кнопку, открывающую приложение.
+      const openBtn = { inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', web_app: { url: APP_URL } }]] };
+      const known = from?.id
+        ? await prisma.user.findUnique({
+            where: { telegramUserId: String(from.id) },
+            include: { memberships: true },
+          })
+        : null;
+      const roles = known?.memberships.map((m) => m.role) ?? [];
+
+      if (roles.includes('client')) {
+        await tgCall('sendMessage', {
+          chat_id: msg.chat?.id,
+          text: 'С возвращением! Ваш тренер уже подключён — открывайте приложение.',
+          reply_markup: openBtn,
+        });
+      } else if (roles.length) {
+        await tgCall('sendMessage', {
+          chat_id: msg.chat?.id,
+          text: 'С возвращением! Открывайте кабинет.',
+          reply_markup: openBtn,
+        });
+      } else {
+        await tgCall('sendMessage', {
+          chat_id: msg.chat?.id,
+          text:
+            'Добро пожаловать в FitTrenerAI 💪\n\n' +
+            'Если вас пригласил тренер — откройте ЕГО ссылку ещё раз, прямо из переписки. ' +
+            'По ней вы привяжетесь автоматически, ничего выбирать не придётся.\n\n' +
+            'Если вы сами тренер — открывайте приложение и заводите клиентов.',
+          reply_markup: openBtn,
+        });
+      }
       return ok({ handled: 'start' });
     }
     if (msg?.successful_payment) {
