@@ -77,6 +77,10 @@ pnpm check:embedded   # запуск в чужом iframe с запретом х
 pnpm check:layout     # вёрстка: что вылезло за края, на 320/360/390/420 px
 pnpm check:contrast   # контраст текста по WCAG, обе темы
 
+# изоляция клиентов — проверка на живой тестовой базе (не на боевой!)
+DATABASE_URL=postgresql://... pnpm --filter @fit/db exec prisma migrate deploy
+DATABASE_URL=postgresql://... pnpm check:access
+
 # напоминания — проверка на живой тестовой базе (не на боевой!)
 DATABASE_URL=postgresql://... pnpm --filter @fit/db exec prisma migrate deploy
 DATABASE_URL=postgresql://... pnpm --filter @fit/api exec tsx scripts/check-reminders.ts
