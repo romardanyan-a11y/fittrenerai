@@ -6,6 +6,10 @@
      читаются слоями даже без границ, как в Hevy/Whoop. */
   --bg: #0a0b0f;
   --bg-elev: #0f1116;
+  /* Глубина сверху: экран не выглядит плоской заливкой, но и не пестрит */
+  --bg-grad: radial-gradient(130% 55% at 50% 0%, #14161d 0%, #0a0b0f 58%);
+  /* Едва заметный акцентный подсвет за шапкой — «электричество» в фоне */
+  --bg-accent: radial-gradient(80% 30% at 50% 0%, rgba(204, 255, 51, 0.05), transparent 70%);
   --surface: #14161d;
   --surface-2: #1a1d26;
   --raised: #21252f;
@@ -87,6 +91,8 @@
 :root[data-theme='light'] {
   --bg: #f2f1ec;
   --bg-elev: #f7f6f2;
+  --bg-grad: radial-gradient(130% 55% at 50% 0%, #fbfaf6 0%, #f2f1ec 58%);
+  --bg-accent: radial-gradient(80% 30% at 50% 0%, rgba(150, 200, 0, 0.07), transparent 70%);
   --surface: #ffffff;
   --surface-2: #f4f3ee;
   --raised: #ffffff;

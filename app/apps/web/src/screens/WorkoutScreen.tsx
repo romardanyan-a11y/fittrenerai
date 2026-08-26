@@ -488,11 +488,12 @@ export function WorkoutScreen() {
 function Stat({ icon, label, value }: { icon: IconName; label: string; value: string }) {
   return (
     <div style={{ flex: 1, textAlign: 'center' }}>
-      <div className="num" style={{ fontSize: 24, fontWeight: 800 }}>{value}</div>
+      {/* главное число сессии крупное: в зале на него смотрят с вытянутой руки */}
+      <div className="num" style={{ fontSize: 'var(--t-hero)', fontWeight: 800 }}>{value}</div>
       <div
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
-          fontSize: 11, color: 'var(--text-mute)', marginTop: 6,
+          fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8,
         }}
       >
         <Icon name={icon} size={13} />
@@ -563,7 +564,7 @@ function ExerciseCard({
           : 'var(--text-dim)';
 
   return (
-    <Card style={{ padding: 12, borderLeft: grouped ? '3px solid var(--volt)' : undefined }}>
+    <Card style={{ padding: 'var(--s-3)', borderLeft: grouped ? '3px solid var(--volt)' : undefined }}>
       {/* header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
         <button onClick={onThumb} style={{ padding: 0, background: 'none', border: 'none', position: 'relative' }}>
@@ -575,8 +576,8 @@ function ExerciseCard({
           )}
         </button>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 14 }}>{ex.name}</div>
-          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 2 }}>
+          <div style={{ fontWeight: 700, fontSize: 'var(--t-lg)', letterSpacing: 'var(--tr-snug)' }}>{ex.name}</div>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
             {ex.muscles.length > 0 ? ex.muscles.map(muscleName).join(' · ') : '—'}
           </div>
         </div>

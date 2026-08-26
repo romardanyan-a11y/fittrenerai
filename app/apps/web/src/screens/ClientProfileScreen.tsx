@@ -246,10 +246,11 @@ export function ClientProfileScreen() {
         {/* самочувствие сегодня — субъективный сигнал от клиента, отдельно от готовности по нагрузке */}
         <CheckInStrip clientId={id} />
 
-        {/* AI hint */}
-        <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)', marginTop: 12 }}>
-          <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>{aiHint}</div>
-          <Button full onClick={() => show('ai', { clientId: id })}>
+        {/* Подсказка AI — обычная карточка: раньше блок был залит акцентом и
+            спорил с главной кнопкой экрана. Акцент оставлен действию, не тексту. */}
+        <Card style={{ marginTop: 'var(--s-3)' }}>
+          <div style={{ fontSize: 'var(--t-sm)', lineHeight: 1.5, marginBottom: 'var(--s-3)', color: 'var(--text-dim)' }}>{aiHint}</div>
+          <Button variant="surface" full onClick={() => show('ai', { clientId: id })}>
             <Icon name="sparkles" size={16} />
             Сгенерировать тренировку
           </Button>
@@ -326,9 +327,9 @@ export function ClientProfileScreen() {
 
         {/* recent workouts */}
         <SectionTitle>Последние тренировки</SectionTitle>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {recent.map((w) => (
-            <Card key={w.id} onClick={() => show('past', { workout: w, clientId: id })} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+        <ListCard>
+          {recent.map((w, i) => (
+            <ListRow key={w.id} first={i === 0} onClick={() => show('past', { workout: w, clientId: id })}>
               <TechniqueThumb mediaId={null} size={42} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 14 }}>{w.title}</div>
@@ -344,10 +345,14 @@ export function ClientProfileScreen() {
               >
                 <Icon name="refresh" size={16} />
               </button>
-            </Card>
+            </ListRow>
           ))}
-          {recent.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Пока нет тренировок.</div>}
-        </div>
+          {recent.length === 0 && (
+            <ListRow first>
+              <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>Пока нет тренировок.</span>
+            </ListRow>
+          )}
+        </ListCard>
       </div>
 
       {/* start CTA (+ optional template start) */}

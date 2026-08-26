@@ -52,12 +52,25 @@ select {
 }
 
 /* App frame: phone-sized on desktop, full-bleed on mobile/Telegram */
+.app-frame::before {
+  /* подсвет за шапкой: отдельным слоем, чтобы не мешал прокрутке и кликам */
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 260px;
+  background: var(--bg-accent);
+  pointer-events: none;
+  z-index: 0;
+}
+
 .app-frame {
   width: 100%;
   max-width: 420px;
   margin: 0 auto;
   min-height: 100%;
-  background: var(--bg);
+  background: var(--bg-grad);
   position: relative;
   display: flex;
   flex-direction: column;
