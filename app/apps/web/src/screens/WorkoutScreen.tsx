@@ -194,11 +194,6 @@ export function WorkoutScreen() {
           )}
         </Card>
 
-        {/* живая карта нагрузки: краснеет по мере отметок, вкладка «Неделя» — распределение */}
-        <div style={{ marginBottom: 14 }}>
-          <LoadHeatmap workout={workout} weekLoad={weekLoad} />
-        </div>
-
         {/* Exercise cards */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {workout.exercises.map((ex, i) => {
@@ -271,6 +266,12 @@ export function WorkoutScreen() {
           <Icon name="plus" size={16} strokeWidth={2.2} />
           Добавить упражнение из базы
         </Button>
+
+        {workout.exercises.length > 0 && (
+          <div style={{ marginTop: 14 }}>
+            <LoadHeatmap workout={workout} weekLoad={weekLoad} />
+          </div>
+        )}
 
         {/* Text parser */}
         <SectionTitle>Разложить текстом</SectionTitle>
