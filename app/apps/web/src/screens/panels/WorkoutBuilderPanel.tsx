@@ -6,7 +6,7 @@ import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { useBuilder } from '../../store/builder.js';
 import { errorText } from '../../lib/errors.js';
-import { Panel, Card, Button, Stepper, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Stepper, SectionTitle, EmptyState } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon } from '../../components/Icon.js';
 
@@ -72,14 +72,11 @@ export function WorkoutBuilderPanel() {
 
       <SectionTitle>Упражнения</SectionTitle>
       {exercises.length === 0 && (
-        <Card style={{ textAlign: 'center', padding: '22px 14px' }}>
-          <div style={{ display: 'grid', placeItems: 'center', marginBottom: 8, color: 'var(--text-mute)' }}>
-            <Icon name="blocks" size={26} />
-          </div>
-          <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
-            Пока пусто. Добавьте упражнения из базы — подходы, повторы и вес задаются тут же.
-          </div>
-        </Card>
+        <EmptyState
+          icon="blocks"
+          title="Тренировка пустая"
+          description="Добавьте упражнения из базы — подходы, повторы и вес задаются тут же."
+        />
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

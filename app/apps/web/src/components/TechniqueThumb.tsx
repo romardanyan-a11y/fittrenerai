@@ -14,6 +14,7 @@ export function TechniqueThumb({
   badge,
   animate = false,
   fluid = false,
+  label,
 }: {
   mediaId: string | null | undefined;
   size?: number;
@@ -21,6 +22,9 @@ export function TechniqueThumb({
   icon?: IconName;
   badge?: React.ReactNode;
   animate?: boolean;
+  /** подпись под иконкой, когда кадра нет: у трёх четвертей каталога медиа нет,
+   *  и пустая плитка без подписи читается как поломка, а не как «фото нет» */
+  label?: string;
   /** тянуться по ширине контейнера (квадрат) вместо фиксированных size×size —
    *  в сетке каталога фиксированные 140px не влезали в колонку на узких экранах */
   fluid?: boolean;
@@ -49,7 +53,12 @@ export function TechniqueThumb({
         overflow: 'hidden',
         // белый фон только под загруженным кадром: пока гифка едет, белый квадрат
         // читается как «упражнение не отображается» — держим иконку на фоне приложения
-        background: showImg && loaded ? '#fff' : 'var(--surface-2)',
+        background: showImg && loaded
+          ? '#fff'
+          // без кадра карточка выглядела пустой (а таких три четверти каталога):
+          // рисуем плитку с мягким градиентом — сетка читается как оформленная,
+          // а не как «картинки не загрузились»
+          : 'radial-gradient(120% 100% at 50% 0%, var(--raised), var(--surface-2))',
         border: '1px solid var(--line)',
         display: 'grid',
         placeItems: 'center',
@@ -81,8 +90,13 @@ export function TechniqueThumb({
         </>
       ) : null}
       {(!showImg || !loaded) && (
-        <span style={{ color: 'var(--text-mute)', opacity: 0.7, display: 'grid', placeItems: 'center' }}>
-          <Icon name={icon} size={Math.round(size * 0.42)} />
+        <span style={{ color: 'var(--text-mute)', opacity: 0.75, display: 'grid', placeItems: 'center', gap: 6, padding: '0 6px' }}>
+          <Icon name={icon} size={Math.round(size * 0.34)} strokeWidth={1.5} />
+          {label && (
+            <span style={{ fontSize: Math.max(9, Math.round(size * 0.085)), fontWeight: 700, textAlign: 'center', lineHeight: 1.15 }}>
+              {label}
+            </span>
+          )}
         </span>
       )}
       {badge}

@@ -9,7 +9,7 @@ import { useGroup } from '../store/group.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
 import { readinessColor, readinessTextColor, readinessStatus } from '@fit/domain';
-import { Card, Button, Chip, Pill, SectionTitle, Stepper, Avatar } from '../components/ui.js';
+import { Card, Button, Chip, Pill, SectionTitle, Stepper, Avatar, EmptyState } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { Icon } from '../components/Icon.js';
 
@@ -238,14 +238,11 @@ export function GroupWorkoutScreen() {
           ))}
 
           {exercises.length === 0 && (
-            <Card style={{ textAlign: 'center', padding: '22px 14px' }}>
-              <div style={{ display: 'grid', placeItems: 'center', marginBottom: 8, color: 'var(--text-mute)' }}>
-                <Icon name="users" size={26} />
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
-                Добавьте упражнения — план один на всех, отметки у каждого свои.
-              </div>
-            </Card>
+            <EmptyState
+              icon="users"
+              title="План пустой"
+              description="Добавьте упражнения — план один на всех, отметки у каждого свои."
+            />
           )}
         </div>
 
