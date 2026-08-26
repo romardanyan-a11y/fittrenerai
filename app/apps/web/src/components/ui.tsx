@@ -796,3 +796,85 @@ export function TextArea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
   const { style, ...rest } = props;
   return <textarea {...rest} style={{ ...textFieldStyle, resize: 'vertical', minHeight: 74, ...style }} />;
 }
+
+/* ------------------------------- Список строк ------------------------------- */
+/**
+ * Контейнер-список: строки внутри одной поверхности, разделённые волосяной
+ * линией. До этого каждый элемент был отдельной карточкой, и экран превращался
+ * в стопку одинаковых прямоугольников — именно это читается как «наверстали
+ * из компонентов», а не спроектировали. Список даёт ритм: одна поверхность,
+ * внутри — плотные строки.
+ */
+export function ListCard({ children, style, className }: { children: React.ReactNode; style?: React.CSSProperties; className?: string }) {
+  return (
+    <div
+      className={className}
+      style={{
+        background: 'var(--surface)',
+        border: '1px solid var(--line-2)',
+        boxShadow: 'var(--card-shadow)',
+        borderRadius: 'var(--r-lg)',
+        overflow: 'hidden',
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Строка списка: тап по всей строке, разделитель между соседями. */
+export function ListRow({
+  children,
+  onClick,
+  first,
+  style,
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  /** первая строка — без верхней линии */
+  first?: boolean;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <div
+      onClick={onClick ? () => { haptics.selection(); onClick(); } : undefined}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 'var(--s-3)',
+        padding: 'var(--s-3) var(--s-4)',
+        borderTop: first ? 'none' : '1px solid var(--line-2)',
+        cursor: onClick ? 'pointer' : 'default',
+        transition: 'background .15s ease',
+        ...style,
+      }}
+      onPointerDown={onClick ? (e) => (e.currentTarget.style.background = 'var(--surface-2)') : undefined}
+      onPointerUp={onClick ? (e) => (e.currentTarget.style.background = 'transparent') : undefined}
+      onPointerLeave={onClick ? (e) => (e.currentTarget.style.background = 'transparent') : undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
+/* ------------------------------- Заголовок экрана ------------------------------- */
+/** Крупный заголовок с подписью — один на экран, задаёт вертикальный ритм. */
+export function ScreenTitle({ title, subtitle, right }: { title: string; subtitle?: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--s-3)', margin: '2px 0 var(--s-4)' }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <h1
+          className="display"
+          style={{ margin: 0, fontSize: 'var(--t-display)', fontWeight: 'var(--w-black)' as unknown as number, letterSpacing: 'var(--tr-tight)', lineHeight: 1.05 }}
+        >
+          {title}
+        </h1>
+        {subtitle && (
+          <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 6 }}>{subtitle}</div>
+        )}
+      </div>
+      {right}
+    </div>
+  );
+}
