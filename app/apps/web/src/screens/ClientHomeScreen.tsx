@@ -450,7 +450,7 @@ function ClientHomeInner() {
               onClick={() => show('articles', { articleId: a.id })}
               style={{ width: 210, flexShrink: 0, padding: 13 }}
             >
-              <Pill color="var(--volt-text)" bg="var(--volt-soft)">{a.category}</Pill>
+              <Pill color={a.category === 'Питание' ? 'var(--ready)' : a.category === 'Восстановление' ? 'var(--partial)' : a.category === 'Мотивация' ? 'var(--fatigued)' : 'var(--volt-text)'}>{a.category}</Pill>
               <div style={{ fontWeight: 700, fontSize: 13.5, lineHeight: 1.32, marginTop: 8 }}>{a.title}</div>
               <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{a.minutes} мин чтения</div>
             </Card>

@@ -1,8 +1,17 @@
 import { useState } from 'react';
 import { ARTICLES, ARTICLE_CATEGORIES, type Article } from '@fit/shared/data';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Chip, Pill } from '../../components/ui.js';
+import { Panel, Card, Chip, Pill, ScrollRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
+
+/** Свой цвет на тему: одинаковые плашки превращали список в однотонную ленту. */
+const CATEGORY_COLOR: Record<string, string> = {
+  'Тренировки': 'var(--volt-text)',
+  'Питание': 'var(--ready)',
+  'Восстановление': 'var(--partial)',
+  'Мотивация': 'var(--fatigued)',
+};
+const categoryTint = (c: string) => CATEGORY_COLOR[c] ?? 'var(--volt)';
 
 /** Библиотека материалов: список с фильтром по теме и читалка статьи. */
 export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
@@ -28,18 +37,18 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
   const list = category ? ARTICLES.filter((a) => a.category === category) : ARTICLES;
   return (
     <Panel open onClose={close} title="Полезное" subtitle="короткие материалы для клиентов" variant={asTab ? 'tab' : 'overlay'}>
-      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginBottom: 12 }}>
+      <ScrollRow style={{ marginBottom: 12 }}>
         <Chip label="Все" active={category === ''} onClick={() => setCategory('')} />
         {ARTICLE_CATEGORIES.map((c) => (
           <Chip key={c} label={c} active={category === c} onClick={() => setCategory(c)} />
         ))}
-      </div>
+      </ScrollRow>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {list.map((a) => (
-          <Card key={a.id} onClick={() => setOpenId(a.id)} style={{ padding: 14 }}>
+          <Card key={a.id} onClick={() => setOpenId(a.id)} accent={categoryTint(a.category)} style={{ padding: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7 }}>
-              <Pill color="var(--volt-text)" bg="var(--volt-soft)">{a.category}</Pill>
+              <Pill color={categoryTint(a.category)}>{a.category}</Pill>
               <span style={{ fontSize: 11, color: 'var(--text-mute)' }}>{a.minutes} мин</span>
             </div>
             <div style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3, letterSpacing: '-0.01em' }}>{a.title}</div>
