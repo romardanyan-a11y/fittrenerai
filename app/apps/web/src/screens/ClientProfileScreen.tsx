@@ -16,7 +16,7 @@ import { Header } from '../components/Header.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { TodayAdvice } from '../components/TodayAdvice.js';
 import { haptics } from '../platform/telegram.js';
-import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow } from '../components/ui.js';
+import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow, Ring, ListCard, ListRow } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 
@@ -79,20 +79,39 @@ export function ClientProfileScreen() {
     <>
       <Header back />
       <div className="screen stagger-in">
-        {/* hero */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-          <div style={{ flex: 1 }}>
-            <h1 className="display" style={{ fontSize: 21, fontWeight: 700, margin: 0 }}>{client.fullName}</h1>
-            <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-              <Pill bg="var(--volt-soft)" color="var(--volt-text)">{client.primaryGoal ?? 'Цель не задана'}</Pill>
-              <Pill>{levelRu(client.experienceLevel)}</Pill>
-              {client.sex && <Pill>{client.sex === 'female' ? 'Жен' : 'Муж'}</Pill>}
+        {/* Герой экрана: кто это и в каком он состоянии — одним взглядом.
+            Раньше имя было отдельной строкой, а готовность — третьей карточкой
+            ниже, и взгляду не за что было зацепиться при входе. */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s-4)', margin: '2px 0 var(--s-5)' }}>
+          <Ring
+            value={avg ?? 0}
+            size={78}
+            stroke={6}
+            color={readinessColor(avg, theme)}
+            track="var(--surface-2)"
+          >
+            <div style={{ textAlign: 'center' }}>
+              <div className="num" style={{ fontSize: 'var(--t-xl)', fontWeight: 800, color: readinessTextColor(avg, theme) }}>
+                {avg ?? '—'}
+              </div>
+              <div style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: -2 }}>готов.</div>
+            </div>
+          </Ring>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1
+              className="display"
+              style={{ fontSize: 'var(--t-display)', fontWeight: 800, margin: 0, letterSpacing: 'var(--tr-tight)', lineHeight: 1.05 }}
+            >
+              {client.fullName}
+            </h1>
+            <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 6 }}>
+              {[client.primaryGoal ?? 'цель не задана', levelRu(client.experienceLevel)].join(' · ')}
             </div>
           </div>
           <button
             onClick={() => show('edit', { clientId: id })}
             aria-label="Редактировать клиента"
-            style={{ width: 40, height: 40, borderRadius: 11, border: '1px solid var(--line)', background: 'var(--surface)', display: 'grid', placeItems: 'center', color: 'var(--text-dim)' }}
+            style={{ width: 40, height: 40, borderRadius: 'var(--r-md)', border: '1px solid var(--line-2)', background: 'var(--surface)', display: 'grid', placeItems: 'center', color: 'var(--text-dim)', flexShrink: 0 }}
           >
             <Icon name="edit" size={17} />
           </button>
@@ -121,6 +140,29 @@ export function ClientProfileScreen() {
           </div>
           <span style={{ color: 'var(--text-mute)', fontWeight: 700 }}>›</span>
         </Card>
+
+        {/* что тренировать сегодня: по восстановлению и недобору объёма за неделю */}
+        <div style={{ marginTop: 12 }}>
+          <TodayAdvice
+            clientId={id}
+            onPick={(splitKey) => show('ai', { clientId: id, focusSplit: splitKey })}
+          />
+        </div>
+
+        {/* Быстрые действия — плитки внутри ОДНОЙ поверхности: восемь отдельных
+            карточек с тенями превращали экран в мозаику */}
+        <ListCard style={{ marginTop: 'var(--s-3)', padding: 'var(--s-1)' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 2 }}>
+          <QuickAction icon="calendar" label="Программа" onClick={() => show('program', { clientId: id })} />
+          <QuickAction icon="note" label="Заметки" onClick={() => show('notes', { clientId: id })} />
+          <QuickAction icon="camera" label="Фото" onClick={() => show('photos', { clientId: id })} />
+          <QuickAction icon="chart" label="Прогресс" onClick={() => show('progress', { clientId: id })} />
+          <QuickAction icon="ruler" label="Замеры" onClick={() => show('measure', { clientId: id })} />
+          <QuickAction icon="apple" label="Питание" onClick={() => show('nutrition', { clientId: id })} />
+          <QuickAction icon="doc" label="Отчёт" onClick={() => show('progressReport', { clientId: id })} />
+          <QuickAction icon="blocks" label="Своя" onClick={() => { useBuilder.getState().start({ clientId: id }); show('builder'); }} />
+        </div>
+        </ListCard>
 
         {/* recovery card */}
         <Card>
@@ -226,25 +268,6 @@ export function ClientProfileScreen() {
           </Card>
         )}
 
-        {/* что тренировать сегодня: по восстановлению и недобору объёма за неделю */}
-        <div style={{ marginTop: 12 }}>
-          <TodayAdvice
-            clientId={id}
-            onPick={(splitKey) => show('ai', { clientId: id, focusSplit: splitKey })}
-          />
-        </div>
-
-        {/* quick actions */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginTop: 12 }}>
-          <QuickAction icon="calendar" label="Программа" onClick={() => show('program', { clientId: id })} />
-          <QuickAction icon="note" label="Заметки" onClick={() => show('notes', { clientId: id })} />
-          <QuickAction icon="camera" label="Фото" onClick={() => show('photos', { clientId: id })} />
-          <QuickAction icon="chart" label="Прогресс" onClick={() => show('progress', { clientId: id })} />
-          <QuickAction icon="ruler" label="Замеры" onClick={() => show('measure', { clientId: id })} />
-          <QuickAction icon="apple" label="Питание" onClick={() => show('nutrition', { clientId: id })} />
-          <QuickAction icon="doc" label="Отчёт" onClick={() => show('progressReport', { clientId: id })} />
-          <QuickAction icon="blocks" label="Своя" onClick={() => { useBuilder.getState().start({ clientId: id }); show('builder'); }} />
-        </div>
 
         {/* текущая программа: видно и тренеру, и клиенту — по чему занимаемся */}
         <Card
@@ -421,11 +444,10 @@ function QuickAction({ icon, label, onClick }: { icon: IconName; label: string; 
       onClick={() => { haptics.selection(); onClick(); }}
       style={{
         flex: 1,
-        padding: '13px 6px 11px',
-        borderRadius: 'var(--r-md)',
-        background: 'var(--surface)',
-        border: '1px solid var(--line-2)',
-        boxShadow: 'var(--card-shadow)',
+        padding: '14px 6px 12px',
+        // плитка внутри общей поверхности: своей рамки и тени у неё нет,
+        // иначе восемь действий превращаются в восемь отдельных карточек
+        background: 'transparent',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
