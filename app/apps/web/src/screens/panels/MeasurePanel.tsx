@@ -8,7 +8,7 @@ import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { photoUrl } from '../../lib/media.js';
-import { Panel, Card, Button, Stepper, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Stepper, SectionTitle, ListCard, ListRow } from '../../components/ui.js';
 import { TrendChart } from '../../components/TrendChart.js';
 import { SwipeToDelete } from '../../components/SwipeToDelete.js';
 import { Icon, type IconName } from '../../components/Icon.js';
@@ -246,14 +246,16 @@ export function MeasurePanel() {
       <MeasureTrends history={history} zones={zones} />
 
       <SectionTitle>История <span style={{ fontWeight: 400, textTransform: 'none', fontSize: 11, color: 'var(--text-mute)' }}>· свайп влево — удалить</span></SectionTitle>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <ListCard>
         {history.map((m, i) => (
-          <MeasureRow key={m.id} m={m} prev={history[i + 1]} zones={zones} onDelete={() => removeMeasurement(m.id)} />
+          <MeasureRow key={m.id} m={m} prev={history[i + 1]} zones={zones} first={i === 0} onDelete={() => removeMeasurement(m.id)} />
         ))}
         {history.length === 0 && (
-          <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Замеров пока нет.</div>
+          <ListRow first>
+            <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>Замеров пока нет.</span>
+          </ListRow>
         )}
-      </div>
+      </ListCard>
     </Panel>
   );
 }
@@ -307,7 +309,7 @@ function MeasureTrends({ history, zones }: { history: BodyMeasurement[]; zones: 
 }
 
 
-function MeasureRow({ m, prev, zones, onDelete }: { m: BodyMeasurement; prev: BodyMeasurement | undefined; zones: MeasurementZone[]; onDelete: () => void }) {
+function MeasureRow({ m, prev, zones, first, onDelete }: { m: BodyMeasurement; prev: BodyMeasurement | undefined; zones: MeasurementZone[]; first?: boolean; onDelete: () => void }) {
   const w = m.weightKg;
   const pw = prev?.weightKg ?? null;
   const delta = w != null && pw != null ? Math.round((w - pw) * 10) / 10 : null;
@@ -318,7 +320,7 @@ function MeasureRow({ m, prev, zones, onDelete }: { m: BodyMeasurement; prev: Bo
 
   return (
     <SwipeToDelete onDelete={onDelete}>
-    <Card style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+    <ListRow first={first}>
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 13, fontWeight: 700 }}>{fmtDateShort(m.measuredAt)}</div>
         <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
@@ -336,7 +338,7 @@ function MeasureRow({ m, prev, zones, onDelete }: { m: BodyMeasurement; prev: Bo
         </div>
         <div className="mono" style={{ fontSize: 12, fontWeight: 700, color: deltaColor }}>{deltaText} кг</div>
       </div>
-    </Card>
+    </ListRow>
     </SwipeToDelete>
   );
 }
