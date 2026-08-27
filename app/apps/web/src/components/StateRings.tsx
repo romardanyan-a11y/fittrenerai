@@ -13,7 +13,7 @@ import { readinessColor } from '@fit/domain';
  * Здесь субъективная половина картины: то, чего не знает ни одна модель нагрузки
  * и ни один браслет — как человек себя чувствует сегодня.
  */
-export function StateRings({ clientId }: { clientId: string }) {
+export function StateRings({ clientId, bare }: { clientId: string; bare?: boolean }) {
   const theme = useApp((s) => s.theme);
   const { data: checkin } = useQuery({
     queryKey: ['checkin-today', clientId],
@@ -28,10 +28,7 @@ export function StateRings({ clientId }: { clientId: string }) {
     { label: 'Энергия', value: scale(checkin?.energy), icon: 'bolt' },
   ];
 
-  return (
-    <>
-      <SectionTitle>Самочувствие сегодня</SectionTitle>
-      <Card style={{ padding: '14px 10px' }}>
+  const rings = (
       <div style={{ display: 'flex', justifyContent: 'space-around', gap: 4 }}>
         {items.map((it) => (
           <div key={it.label} style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
@@ -55,12 +52,15 @@ export function StateRings({ clientId }: { clientId: string }) {
           </div>
         ))}
       </div>
-      {!checkin && (
-        <div style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10 }}>
-          Отметьте самочувствие ниже — кольца заполнятся
-        </div>
-      )}
-      </Card>
+  );
+
+  // bare — кольца встают внутрь чужой карточки (чек-ина): два соседних блока
+  // про одно и то же выглядели как повтор
+  if (bare) return rings;
+  return (
+    <>
+      <SectionTitle>Самочувствие сегодня</SectionTitle>
+      <Card style={{ padding: '14px 10px' }}>{rings}</Card>
     </>
   );
 }

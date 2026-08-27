@@ -62,6 +62,12 @@ function readinessBlurb(avg: number | null, checkin?: DailyCheckIn | null): stri
  * Отдельный компонент, чтобы не нарушать правила хуков (условный ранний return до
  * остальных хуков внутренностей был бы багом).
  */
+/** Иконка достижения по ключу: эмодзи-бейджи выглядели как заглушки. */
+const ACHIEVEMENT_ICON: Record<string, IconName> = {
+  first: 'target', w5: 'flame', w25: 'sparkles', w100: 'trophy',
+  t10: 'blocks', t100: 'chart', streak4: 'bolt', pr: 'trophy', early: 'sun',
+};
+
 export function ClientHomeScreen() {
   const [onboarded, setOnboarded] = useState(false);
   const { data: me, isLoading } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
@@ -219,10 +225,48 @@ function ClientHomeInner() {
           </div>
         </Card>
 
-        {/* состояние дня: объективное восстановление + субъективный чек-ин */}
-        <div style={{ marginTop: 12 }}>
-          <StateRings clientId={clientId} />
-        </div>
+        {/* today's workout — из реальной программы клиента, если она есть */}
+        <SectionTitle>{todayDay ? `Сегодня: ${todayDay.title}` : 'Тренировка на сегодня'}</SectionTitle>
+        {todayDay ? (
+          <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {todayDay.exercises.map((ex, i) => {
+                const exercise: Exercise = {
+                  id: ex.exerciseId, slug: ex.exerciseId, nameRu: ex.name, nameEn: ex.name,
+                  movementType: null, equipment: [], primaryMuscles: [], secondaryMuscles: [],
+                  category: '', mediaId: ex.mediaId ?? null,
+                };
+                return (
+                  <Card key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+                    <button onClick={() => show('tech', { exercise })} style={{ padding: 0, background: 'transparent', border: 'none', lineHeight: 0 }} title="Эталон техники">
+                      <TechniqueThumb mediaId={ex.mediaId ?? null} size={48} />
+                    </button>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
+                      <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
+                        {ex.sets}×{ex.reps}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+            <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => nav(`/clients/${clientId}/workout?pw=1&pd=${todayIdx + 1}`)}>
+              <Icon name="play" size={15} strokeWidth={2.2} />
+              Начать тренировку
+            </Button>
+            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
+              Проведи тренировку сам — тренер увидит результат и рекорды.
+            </div>
+          </>
+        ) : (
+          <EmptyState
+            icon="dumbbell"
+            title="Программа ещё не назначена"
+            description="Тренер составит для тебя план — он появится здесь. А пока можно начать свободную тренировку."
+            action={<Button full onClick={() => nav(`/clients/${clientId}/workout`)}>Начать тренировку</Button>}
+          />
+        )}
 
         {/* самочувствие сегодня — субъективный сигнал для тренера, отдельно от готовности по нагрузке */}
         <div style={{ marginTop: 12 }}>
@@ -419,7 +463,15 @@ function ClientHomeInner() {
                     opacity: a.unlocked ? 1 : 0.55,
                   }}
                 >
-                  <div style={{ fontSize: 24, filter: a.unlocked ? 'none' : 'grayscale(1)' }}>{a.emoji}</div>
+                  <span
+                    style={{
+                      width: 34, height: 34, margin: '0 auto', borderRadius: 999, display: 'grid', placeItems: 'center',
+                      background: a.unlocked ? 'var(--volt-soft)' : 'var(--surface-2)',
+                      color: a.unlocked ? 'var(--volt-text)' : 'var(--text-mute)',
+                    }}
+                  >
+                    <Icon name={ACHIEVEMENT_ICON[a.key] ?? 'trophy'} size={17} />
+                  </span>
                   <div style={{ fontSize: 11, fontWeight: 700, marginTop: 4, lineHeight: 1.25 }}>{a.title}</div>
                   {!a.unlocked && a.progress && (
                     <div className="mono" style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: 3 }}>
@@ -527,48 +579,6 @@ function ClientHomeInner() {
           </div>
         </Card>
 
-        {/* today's workout — из реальной программы клиента, если она есть */}
-        <SectionTitle>{todayDay ? `Сегодня: ${todayDay.title}` : 'Тренировка на сегодня'}</SectionTitle>
-        {todayDay ? (
-          <>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {todayDay.exercises.map((ex, i) => {
-                const exercise: Exercise = {
-                  id: ex.exerciseId, slug: ex.exerciseId, nameRu: ex.name, nameEn: ex.name,
-                  movementType: null, equipment: [], primaryMuscles: [], secondaryMuscles: [],
-                  category: '', mediaId: ex.mediaId ?? null,
-                };
-                return (
-                  <Card key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-                    <button onClick={() => show('tech', { exercise })} style={{ padding: 0, background: 'transparent', border: 'none', lineHeight: 0 }} title="Эталон техники">
-                      <TechniqueThumb mediaId={ex.mediaId ?? null} size={48} />
-                    </button>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
-                      <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
-                        {ex.sets}×{ex.reps}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
-                      </div>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-            <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => nav(`/clients/${clientId}/workout?pw=1&pd=${todayIdx + 1}`)}>
-              <Icon name="play" size={15} strokeWidth={2.2} />
-              Начать тренировку
-            </Button>
-            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
-              Проведи тренировку сам — тренер увидит результат и рекорды.
-            </div>
-          </>
-        ) : (
-          <EmptyState
-            icon="dumbbell"
-            title="Программа ещё не назначена"
-            description="Тренер составит для тебя план — он появится здесь. А пока можно начать свободную тренировку."
-            action={<Button full onClick={() => nav(`/clients/${clientId}/workout`)}>Начать тренировку</Button>}
-          />
-        )}
       </div>
     </>
   );
@@ -687,7 +697,10 @@ function CheckInCard({ clientId }: { clientId: string }) {
 
   return (
     <Card>
-      <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>Как ты сегодня?</div>
+      {/* кольца самочувствия — шапка этой же карточки: раньше они жили
+          отдельным блоком выше и читались как повтор */}
+      <StateRings clientId={clientId} bare />
+      <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', margin: '14px 0 10px' }}>Как ты сегодня?</div>
       {CHECKIN_FIELDS.map((f) => (
         <div key={f.key} style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>

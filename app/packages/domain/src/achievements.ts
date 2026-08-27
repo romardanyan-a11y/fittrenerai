@@ -17,6 +17,7 @@ export interface AchievementFacts {
 
 export interface AchievementItem {
   key: string;
+  /** эмодзи оставлен для текстовых сообщений в Telegram, в интерфейсе — иконка по key */
   emoji: string;
   title: string;
   description: string;
