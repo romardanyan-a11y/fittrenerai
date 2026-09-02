@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Segmented, SectionTitle, EmptyState } from '../../components/ui.js';
+import { Panel, Card, Segmented, SectionTitle, EmptyState, ListCard, ListRow } from '../../components/ui.js';
 import { TrendChart } from '../../components/TrendChart.js';
 
 export function ProgressPanel() {
@@ -50,19 +50,22 @@ export function ProgressPanel() {
       {active.records.length > 0 && (
         <>
           <SectionTitle icon="trophy">Личные рекорды</SectionTitle>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {active.records.map((r) => (
-              <Card key={`${r.label}-${r.date}`} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>{r.label}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{r.date}</div>
+          {/* Рекорды были стопкой отдельных карточек, и значение кричало сильнее
+              названия упражнения. Один список, одна ступень акцента: подсвечено
+              только число — оно и есть рекорд. */}
+          <ListCard>
+            {active.records.map((r, i) => (
+              <ListRow key={`${r.label}-${r.date}`} first={i === 0}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 'var(--t-md)', fontWeight: 700 }}>{r.label}</div>
+                  <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>{r.date}</div>
                 </div>
-                <span className="mono display" style={{ fontSize: 17, fontWeight: 800, color: 'var(--volt-text)' }}>
+                <span className="mono" style={{ fontSize: 'var(--t-lg)', fontWeight: 800, color: 'var(--volt-text)', flexShrink: 0 }}>
                   {r.value}
                 </span>
-              </Card>
+              </ListRow>
             ))}
-          </div>
+          </ListCard>
         </>
       )}
     </Panel>

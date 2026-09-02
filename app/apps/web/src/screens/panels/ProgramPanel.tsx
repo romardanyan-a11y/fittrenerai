@@ -7,7 +7,7 @@ import type { ClientProgram, ProgramDay, ProgramExercise } from '@fit/shared';
 import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Pill, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 
@@ -114,47 +114,65 @@ export function ProgramPanel() {
             ← Вернуться к текущей программе
           </Button>
         )}
-        <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)', padding: 12, marginBottom: 12 }}>
-          <div style={{ fontSize: 12, lineHeight: 1.5 }}>
-            Подстройка из карточки клиента: <b>{levelRu(client?.experienceLevel ?? null)}</b>
-            {client?.sex ? ` · ${client.sex === 'female' ? 'жен' : 'муж'}` : ''} · {envRu(env)}.
-            Веса и повторы растут 3 недели, 4-я — разгрузка. Всё можно править.
-          </div>
-        </Card>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {sorted.map((t) => (
-            <Card key={t.key} style={{ padding: 14, opacity: fits(t) ? 1 : 0.55 }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                <span
-                  style={{
-                    width: 38, height: 38, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center',
-                    background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--volt-text)',
-                  }}
-                >
-                  <Icon name={t.icon as IconName} size={19} />
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, fontSize: 15 }}>{t.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>{t.description}</div>
-                  <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-                    <Pill bg="var(--surface-2)">{t.daysPerWeek}×/нед</Pill>
-                    <Pill bg="var(--surface-2)">{t.goal}</Pill>
-                    <Pill bg="var(--surface-2)">{envRu(t.environment)}</Pill>
-                  </div>
+        {/* Подсказка про подстройку была карточкой в акцентной рамке и спорила
+            за внимание с самим выбором. Здесь выбирают программу, а не читают
+            пояснение — значит пояснение должно быть тихим. */}
+        <div
+          style={{
+            fontSize: 'var(--t-sm)', lineHeight: 1.5, color: 'var(--text-dim)',
+            background: 'var(--surface-2)', border: '1px solid var(--line)',
+            borderRadius: 'var(--r-md)', padding: '10px var(--s-3)', marginBottom: 'var(--s-3)',
+          }}
+        >
+          Подстройка из карточки клиента: <b style={{ color: 'var(--text)' }}>{levelRu(client?.experienceLevel ?? null)}</b>
+          {client?.sex ? ` · ${client.sex === 'female' ? 'жен' : 'муж'}` : ''} · {envRu(env)}.
+          Веса и повторы растут 3 недели, 4-я — разгрузка. Всё можно править.
+        </div>
+
+        {/* Раньше у каждого шаблона была своя большая кнопка «Выбрать» — пять
+            одинаковых кнопок подряд, из них одна ярко-зелёная. Читать было нечего:
+            кнопка перекрикивала название. Теперь выбор — это тап по строке.
+            Неподходящие по месту занятий больше не гасятся до 0.55: гашение
+            читалось как «недоступно», хотя выбрать их можно. Вместо этого
+            подходящие помечены словом. */}
+        <ListCard>
+          {sorted.map((t, i) => (
+            <ListRow
+              key={t.key}
+              first={i === 0}
+              onClick={() => { if (generating == null) void generate(t.key); }}
+              // описание занимает две-три строки, и по центру ряда значок повисал
+              // отдельно от названия — прижимаем к верху, к заголовку
+              style={{ alignItems: 'flex-start' }}
+            >
+              <span
+                style={{
+                  width: 36, height: 36, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
+                }}
+              >
+                <Icon name={t.icon as IconName} size={18} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                  <span style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{t.title}</span>
+                  {fits(t) && (
+                    <span style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--volt-text)' }}>подходит</span>
+                  )}
+                </div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+                  {t.description}
+                </div>
+                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 4 }}>
+                  {t.daysPerWeek}×/нед · {t.goal} · {envRu(t.environment)}
                 </div>
               </div>
-              <Button
-                full
-                variant={fits(t) ? undefined : 'surface'}
-                disabled={generating != null}
-                onClick={() => generate(t.key)}
-                style={{ marginTop: 12, minHeight: 42 }}
-              >
-                {generating === t.key ? 'Генерирую…' : 'Выбрать'}
-              </Button>
-            </Card>
+              <span style={{ flexShrink: 0, color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700, marginTop: 9 }}>
+                {generating === t.key ? 'генерирую…' : <Icon name="chevron" size={16} />}
+              </span>
+            </ListRow>
           ))}
-        </div>
+        </ListCard>
       </Panel>
     );
   }
@@ -305,13 +323,20 @@ function DayCard({ day, onStart, onSave }: { day: ProgramDay; onStart: () => voi
         >
           <Icon name="edit" size={15} />
         </button>
-        <Button
-          onClick={(e?: unknown) => { (e as React.MouseEvent)?.stopPropagation?.(); onStart(); }}
-          aria-label="Начать день"
-          style={{ minHeight: 36, padding: '0 14px' }}
+        {/* Кнопка дня была залитой акцентной — на экране их выходило три подряд
+            плюс зелёная «Отправить клиенту». Четыре одинаково громких пятна, и
+            выбирать не помогает ни одно: дни различаются названием, а не цветом.
+            Оставляем акцент только значку, заливку — одной главной кнопке внизу. */}
+        <button
+          onClick={(e) => { e.stopPropagation(); onStart(); }}
+          aria-label={`Начать день «${day.title}»`}
+          style={{
+            width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center',
+            border: '1px solid var(--volt)', background: 'var(--volt-soft)', color: 'var(--volt-text)',
+          }}
         >
-          <Icon name="play" size={14} strokeWidth={2.4} />
-        </Button>
+          <Icon name="play" size={15} strokeWidth={2.4} />
+        </button>
       </div>
       {open && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
