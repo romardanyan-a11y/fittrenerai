@@ -6,7 +6,7 @@ import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
 import { Panel, Card, Button, Pill } from '../../components/ui.js';
-import { Icon } from '../../components/Icon.js';
+import { Icon, ACHIEVEMENT_ICON } from '../../components/Icon.js';
 
 /** Отчёт-картинка о прогрессе клиента: сводка для отправки/скриншота. */
 export function ProgressReportPanel() {
@@ -107,11 +107,22 @@ export function ProgressReportPanel() {
           </div>
         )}
 
-        {/* достижения */}
+        {/* Достижения. Были эмодзи-бейджи: на карточке, которую тренер отправляет
+            клиенту, они выглядели заглушками и рисовались по-разному на разных
+            телефонах. Тот же набор иконок, что и на домашнем экране клиента. */}
         {unlocked.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {unlocked.slice(0, 6).map((a) => (
-              <span key={a.key} title={a.title} style={{ fontSize: 20 }}>{a.emoji}</span>
+              <span
+                key={a.key}
+                title={a.title}
+                style={{
+                  width: 30, height: 30, borderRadius: 9, display: 'grid', placeItems: 'center',
+                  background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
+                }}
+              >
+                <Icon name={ACHIEVEMENT_ICON[a.key] ?? 'trophy'} size={16} />
+              </span>
             ))}
           </div>
         )}

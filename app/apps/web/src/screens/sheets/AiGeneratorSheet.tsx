@@ -112,7 +112,7 @@ export function AiGeneratorSheet() {
     setAccepting(true);
     try {
       if (isPlan(result)) {
-        // недельный план → сохраняем каждый день как шаблон (быстрый старт из 📋 на профиле)
+        // недельный план → сохраняем каждый день как шаблон (список — «Мои тренировки» на вкладке «Я»)
         let saved = 0;
         for (const [di, day] of result.days.entries()) {
           const exercises: TemplateExercise[] = day.exercises
@@ -126,7 +126,9 @@ export function AiGeneratorSheet() {
             }));
           if (exercises.length) { await api.saveTemplate(`${day.title}`, exercises); saved += 1; }
         }
-        toast(`Сохранено шаблонов: ${saved} — старт из 📋 у клиента`);
+        // Раньше тост звал «стартовать из 📋» — такой иконки в интерфейсе больше
+        // нет, и подсказка отправляла искать несуществующее.
+        toast(`Сохранено шаблонов: ${saved} — они в разделе «Мои тренировки»`);
         close();
       } else {
         // одиночная тренировка → создаём и СРАЗУ открываем, заполнив упражнениями

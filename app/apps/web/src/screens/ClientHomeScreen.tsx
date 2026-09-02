@@ -16,7 +16,7 @@ import { Header } from '../components/Header.js';
 import { StateRings } from '../components/StateRings.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill, ScrollRow } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
-import { Icon, type IconName } from '../components/Icon.js';
+import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
 
@@ -62,11 +62,6 @@ function readinessBlurb(avg: number | null, checkin?: DailyCheckIn | null): stri
  * Отдельный компонент, чтобы не нарушать правила хуков (условный ранний return до
  * остальных хуков внутренностей был бы багом).
  */
-/** Иконка достижения по ключу: эмодзи-бейджи выглядели как заглушки. */
-const ACHIEVEMENT_ICON: Record<string, IconName> = {
-  first: 'target', w5: 'flame', w25: 'sparkles', w100: 'trophy',
-  t10: 'blocks', t100: 'chart', streak4: 'bolt', pr: 'trophy', early: 'sun',
-};
 
 export function ClientHomeScreen() {
   const [onboarded, setOnboarded] = useState(false);

@@ -69,7 +69,10 @@ export function ReportSheet() {
   }, [report.muscles]);
 
   return (
-    <Panel open onClose={close} title="Тренировка завершена 💪" subtitle="отчёт клиенту">
+    /* Эмодзи в заголовке экрана — единственный такой на всё приложение;
+       остальные заголовки набраны шрифтом. Радость тут и так есть: конфетти
+       на рекорде. */
+    <Panel open onClose={close} title="Тренировка завершена" subtitle="отчёт клиенту">
       {report.prs.length > 0 && <Confetti />}
       {/* KPI row */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
