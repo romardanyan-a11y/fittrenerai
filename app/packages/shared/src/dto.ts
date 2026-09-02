@@ -450,3 +450,42 @@ export const AssignedWorkoutSchema = z.object({
   setsCount: z.number(),
 });
 export type AssignedWorkout = z.infer<typeof AssignedWorkoutSchema>;
+
+/* ------------------------------ Разбор тренировки ---------------------------- */
+/**
+ * Разбор тренировки: то, ради чего таблицу копировали в чат с ИИ.
+ *
+ * `source` обязателен и показывается в интерфейсе: тренер должен знать, читает
+ * он ответ модели или вывод встроенных правил. Правила работают всегда — без
+ * ключа, без интернета в подвальном зале; модель добавляется поверх них.
+ */
+export const WorkoutAnalysisSchema = z.object({
+  headline: z.string().max(300),
+  progress: z.array(z.object({
+    exercise: z.string().max(120),
+    trend: z.enum(['up', 'flat', 'down', 'new']),
+    comment: z.string().max(300),
+  })).max(30),
+  observations: z.array(z.string().max(400)).max(8),
+  nextSession: z.array(z.string().max(400)).max(8),
+  watch: z.array(z.string().max(400)).max(10),
+  source: z.enum(['ai', 'rules']),
+});
+export type WorkoutAnalysis = z.infer<typeof WorkoutAnalysisSchema>;
+
+/** Снимок тренировки для разбора: экран отдаёт то, что видит тренер сейчас. */
+export const AnalyzeWorkoutRequestSchema = z.object({
+  title: z.string().max(200).nullable().optional(),
+  exercises: z.array(z.object({
+    exerciseId: z.string().max(64),
+    name: z.string().max(120),
+    sets: z.array(z.object({
+      weight: z.number().min(0).max(1000),
+      reps: z.number().int().min(0).max(200),
+      rpe: z.number().min(1).max(10).nullable().optional(),
+      done: z.boolean().default(false),
+      note: z.string().max(280).nullable().optional(),
+    })).max(20),
+  })).max(30),
+});
+export type AnalyzeWorkoutRequest = z.infer<typeof AnalyzeWorkoutRequestSchema>;

@@ -4,6 +4,7 @@ import type {
   ParsedWorkout, GeneratedWorkout, GeneratedPlan, GenerateWorkoutRequest,
   TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
   ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
+  WorkoutAnalysis, AnalyzeWorkoutRequest,
 } from '@fit/shared';
 
 export interface ActiveWorkout {
@@ -86,6 +87,7 @@ export interface Api {
   getFavoriteExerciseIds(): Promise<string[]>;
   setFavoriteExercise(exerciseId: string, favorite: boolean): Promise<void>;
   getExercise(exerciseId: string): Promise<Exercise>;
+  analyzeWorkout(clientId: string, snapshot: AnalyzeWorkoutRequest): Promise<WorkoutAnalysis>;
   getExerciseHistory(exerciseId: string, clientId: string): Promise<{
     timesPerformed: number; bestE1rm: number | null; lastPerformances: { date: string; weight: number; reps: number; e1rm: number }[];
   }>;

@@ -5,11 +5,11 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import {
-  ParsedWorkoutSchema, GeneratedWorkoutSchema, NutritionPlanSchema,
-  type ParsedWorkout, type GeneratedWorkout, type NutritionPlan,
+  ParsedWorkoutSchema, GeneratedWorkoutSchema, NutritionPlanSchema, WorkoutAnalysisSchema,
+  type ParsedWorkout, type GeneratedWorkout, type NutritionPlan, type WorkoutAnalysis,
   type GenerateWorkoutRequest, type MuscleReadiness, type Exercise,
 } from '@fit/shared';
-import { suggestWeight, personalizeBaseWeight, exerciseCount, setsForExercise, STYLE_SCHEME, type NutritionTargets, type StrengthProfile } from '@fit/domain';
+import { suggestWeight, personalizeBaseWeight, exerciseCount, setsForExercise, STYLE_SCHEME, analyzeWorkout, type AnalysisContext, type NutritionTargets, type StrengthProfile } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 
 const muscleRu = (slug: string) => MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
@@ -228,5 +228,67 @@ export async function generateAI(
     console.error('[ai] generateAI failed, falling back to deterministic:', e instanceof Error ? e.message : e);
     meta.fallback = 'error';
     return generateDeterministic(req, readiness, candidates, profile); // graceful fallback
+  }
+}
+
+/* ------------------------------ разбор тренировки ---------------------------- */
+/**
+ * Разбор тренировки: то, ради чего тренеры копируют таблицу в чат с ИИ.
+ *
+ * Устроено как «правила снизу, модель сверху». Правила (analyzeWorkout в domain)
+ * считают всё по числам: тренд по расчётному 1ПМ, тоннаж, средний RPE, заметки,
+ * недельный перекос. Модель получает УЖЕ ПОСЧИТАННЫЙ разбор и переписывает его
+ * человеческим языком, добавляя связи, которых арифметика не видит.
+ *
+ * Почему не отдать модели сырые числа: она бы считала прогресс сама и ошибалась
+ * бы в арифметике — а тренер по этим цифрам ставит вес. Пусть считает код,
+ * а формулирует модель.
+ *
+ * Ответ всегда помечен source: тренер должен видеть, чьи это слова.
+ */
+export async function analyzeWorkoutAI(
+  ctx: AnalysisContext,
+  meta: AiCallMeta = {},
+): Promise<WorkoutAnalysis> {
+  const rules = analyzeWorkout(ctx);
+  if (!client) {
+    meta.fallback = 'no_key';
+    return { ...rules, source: 'rules' };
+  }
+  try {
+    const sys = `Ты — ассистент персонального тренера (RU-first). Тебе дают УЖЕ ПОСЧИТАННЫЙ разбор тренировки и её данные.
+Твоя работа — переписать разбор живым языком тренера и добавить связи, которые видны из данных, но не выражены цифрами.
+ЖЁСТКИЕ ПРАВИЛА:
+— Не пересчитывай числа и не меняй их: веса, повторы, тоннаж, RPE и тренды бери из входных данных как есть.
+— Не выдумывай упражнений, которых нет в списке, и не добавляй фактов, которых нет во входных данных.
+— Никаких медицинских диагнозов и назначений. Про боль — только «показаться специалисту».
+— Без похвалы ради похвалы: каждое утверждение должно опираться на данные.
+— Массив progress оставь ровно таким же по составу упражнений и trend; менять можно только comment.
+— nextSession: до 5 конкретных рекомендаций с весами. watch: то, что требует внимания (заметки, ограничения).
+Возвращай ТОЛЬКО валидный JSON по схеме:
+{headline, progress:[{exercise,trend,comment}], observations:[...], nextSession:[...], watch:[...]}`;
+    const res = await client.messages.create({
+      model: MODEL_GEN, max_tokens: 1600, system: sys,
+      messages: [{ role: 'user', content: JSON.stringify({ данные: ctx, посчитано: rules }) }],
+    });
+    meta.model = MODEL_GEN;
+    meta.usage = { inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens };
+    meta.fallback = 'none';
+    const txt = res.content.find((c) => c.type === 'text');
+    const json = JSON.parse((txt && 'text' in txt ? txt.text : '{}').replace(/```json|```/g, ''));
+    const parsed = WorkoutAnalysisSchema.parse({ ...json, source: 'ai' });
+    // Тренды считает код, а не модель: она может переписать их «по ощущению»,
+    // а тренер по ним решает, добавлять ли вес.
+    return {
+      ...parsed,
+      progress: rules.progress.map((p) => ({
+        ...p,
+        comment: parsed.progress.find((x) => x.exercise === p.exercise)?.comment ?? p.comment,
+      })),
+    };
+  } catch (e) {
+    console.error('[ai] analyzeWorkoutAI failed, falling back to rules:', e instanceof Error ? e.message : e);
+    meta.fallback = 'error';
+    return { ...rules, source: 'rules' };
   }
 }

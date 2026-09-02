@@ -208,6 +208,25 @@ export function WorkoutScreen() {
     copyText(text, toast, 'Таблица');
   }
 
+  /** Разбор считается по снимку экрана, а не по базе: посреди тренировки
+   *  несохранённые подходы живут только в сторе, а разбор нужен именно тогда. */
+  function openAnalysis() {
+    const w = workout!;
+    show('analysis', {
+      clientId: id,
+      snapshot: {
+        title: w.title,
+        exercises: w.exercises.map((ex) => ({
+          exerciseId: ex.exerciseId,
+          name: ex.name,
+          sets: ex.sets.map((st) => ({
+            weight: st.weight, reps: st.reps, rpe: st.rpe, done: st.done, note: st.note ?? null,
+          })),
+        })),
+      },
+    });
+  }
+
   async function confirmRemoveExercise(exId: string) {
     const ex = workout!.exercises.find((e) => e.id === exId);
     if (!ex) return;
@@ -354,10 +373,16 @@ export function WorkoutScreen() {
         </Button>
 
         {workout.exercises.length > 0 && (
-          <Button variant="ghost" full style={{ marginTop: 8 }} onClick={copyAsTable}>
-            <Icon name="note" size={15} strokeWidth={2} />
-            Скопировать как таблицу
-          </Button>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <Button variant="surface" onClick={openAnalysis} style={{ flex: 1, minWidth: 0 }}>
+              <Icon name="sparkles" size={15} strokeWidth={2} />
+              Разобрать
+            </Button>
+            <Button variant="ghost" onClick={copyAsTable} style={{ flex: 1, minWidth: 0 }}>
+              <Icon name="note" size={15} strokeWidth={2} />
+              Скопировать
+            </Button>
+          </div>
         )}
 
         {workout.exercises.length > 0 && (

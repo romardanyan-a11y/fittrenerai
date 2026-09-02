@@ -5,16 +5,18 @@ import {
   e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText,
   computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
-  SET_TYPE_FACTOR,
+  SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import {
-  CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema,
+  CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema, AnalyzeWorkoutRequestSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek,
 } from '@fit/shared';
 import { ok, fail, ctx } from './http.js';
 import { tgCall } from './telegram-bot.js';
+import { analyzeWorkoutAI } from './ai.js';
+import { checkAndCountUsage } from './entitlements.js';
 
 /**
  * Growth features (LAUNCH_PLAN §4): training packages, program templates,
@@ -284,6 +286,95 @@ export function registerFeatures(app: FastifyInstance) {
       }
     }
     return ok(Object.fromEntries(Object.entries(load).map(([k, v]) => [k, Math.round(v * 100) / 100])));
+  });
+
+  /**
+   * Разбор тренировки — то, ради чего таблицу копировали в чат с ИИ.
+   *
+   * Снимок тренировки приходит с экрана, а не читается из базы: разбор нужен и
+   * посреди занятия, когда несохранённые подходы живут только в сторе. Всё
+   * остальное — историю по упражнениям, ограничения клиента, недельный перекос —
+   * сервер добирает сам. Именно этого контекста нет у чата с ИИ, и ради него
+   * разбор имеет смысл делать внутри приложения.
+   *
+   * Без ключа модели и без тарифа Pro ручка не падает, а возвращает разбор по
+   * правилам с пометкой source: 'rules'. Отказать здесь значило бы вернуть
+   * тренера обратно в буфер обмена.
+   */
+  app.post('/clients/:id/workout-analysis', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(AnalyzeWorkoutRequestSchema, req.body);
+    if (!body) return BAD();
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+
+    const exercises = await Promise.all(body.exercises.map(async (ex) => {
+      const prev = await prevBest(c.tenantId, id, ex.exerciseId, new Date());
+      const sessions = await prisma.workout.count({
+        where: {
+          tenantId: c.tenantId, clientId: id, status: 'completed',
+          exercises: { some: { exerciseId: ex.exerciseId } },
+        },
+      });
+      return {
+        name: ex.name,
+        sets: ex.sets.map((st) => ({ weight: st.weight, reps: st.reps, rpe: st.rpe ?? null, done: st.done, note: st.note ?? null })),
+        prevBestE1rm: prev ? prev.e1rm : null,
+        timesPerformed: sessions,
+      };
+    }));
+
+    const constraints = await prisma.clientConstraint.findMany({
+      where: { tenantId: c.tenantId, clientId: id, active: true }, take: 10,
+    });
+
+    // недельный перекос: та же арифметика, что в /muscle-week, но долями от суммы
+    const since = new Date(Date.now() - 7 * 86_400_000);
+    const weekWorkouts = await prisma.workout.findMany({
+      where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: since } },
+      include: { exercises: { include: { exercise: { include: { muscles: { include: { muscleGroup: true } } } }, sets: true } } },
+    });
+    const load: Record<string, number> = {};
+    for (const w of weekWorkouts) {
+      for (const we of w.exercises) {
+        for (const st of we.sets) {
+          if (!st.completed) continue;
+          const effort = rpeFactor(st.rpe != null ? Number(st.rpe) : null)
+            * volumeFactor(st.actualReps ?? st.plannedReps ?? null)
+            * (SET_TYPE_FACTOR[st.setType] ?? 1);
+          for (const m of we.exercise.muscles) {
+            load[m.muscleGroup.slug] = (load[m.muscleGroup.slug] ?? 0) + Number(m.contribution) * effort;
+          }
+        }
+      }
+    }
+    const total = Object.values(load).reduce((a, b) => a + b, 0);
+    const weekLoad = total > 0
+      ? MUSCLE_GROUPS.map((g) => ({ muscle: g.nameRu, share: (load[g.slug] ?? 0) / total }))
+      : [];
+
+    const analysisCtx = {
+      exercises,
+      goal: client.primaryGoal ?? null,
+      constraints: constraints.map((x) => x.description),
+      weekLoad,
+    };
+
+    // Модель — только если тариф её даёт и лимит не выбран. Иначе правила:
+    // разбор без ключа лучше, чем отказ с предложением обновить план.
+    const usage = await checkAndCountUsage(c.tenantId, 'ai_nutrition_plan_count', 'ai_workout_generation_monthly_limit');
+    if (!usage.allowed) return ok({ ...analyzeWorkoutRules(analysisCtx), source: 'rules' as const });
+
+    const meta: import('./ai.js').AiCallMeta = {};
+    const analysis = await analyzeWorkoutAI(analysisCtx, meta);
+    await prisma.aiRequest.create({
+      data: {
+        tenantId: c.tenantId, clientId: id, type: 'workout_analysis', status: 'ok',
+        model: meta.model ?? `rules(${meta.fallback ?? 'none'})`, tokenUsage: meta.usage ?? undefined,
+      },
+    });
+    return ok(analysis);
   });
 
   /** Назначенные, но не начатые тренировки клиента — «дистанционка» от тренера. */

@@ -105,6 +105,8 @@ export const liveApi: Api = {
     return req(`/exercises/search?${p.toString()}`);
   },
   getExercise: (id) => req(`/exercises/${id}`),
+  analyzeWorkout: (clientId, snapshot) =>
+    req(`/clients/${clientId}/workout-analysis`, { method: 'POST', body: JSON.stringify(snapshot) }),
   getExerciseHistory: (exerciseId, clientId) =>
     req(`/exercises/${exerciseId}/history?clientId=${clientId}`),
   getFavoriteExerciseIds: () => req('/exercises/favorites'),

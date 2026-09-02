@@ -11,7 +11,7 @@ import type {
 } from '@fit/shared';
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
-  buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, type StrengthProfile,
+  buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES } from '@fit/shared/data';
 import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone } from '@fit/shared';
@@ -452,6 +452,21 @@ export const mockApi: Api = {
     const e = EXERCISES.find((x) => x.id === exerciseId);
     if (!e) throw new Error('EXERCISE_NOT_FOUND');
     return e;
+  },
+
+  async analyzeWorkout(_clientId, snapshot) {
+    await delay(400);
+    // мок гоняет те же правила, что и сервер без ключа модели — так в мок-режиме
+    // видно ровно то, что увидит тренер на бесплатном тарифе
+    const rules = analyzeWorkout({
+      exercises: snapshot.exercises.map((ex) => ({
+        name: ex.name,
+        sets: ex.sets.map((s) => ({ weight: s.weight, reps: s.reps, rpe: s.rpe ?? null, done: s.done, note: s.note ?? null })),
+        prevBestE1rm: BASE_WEIGHTS[ex.exerciseId] ? e1rm(BASE_WEIGHTS[ex.exerciseId]!, 8) : null,
+        timesPerformed: 4,
+      })),
+    });
+    return { ...rules, source: 'rules' as const };
   },
 
   async getExerciseHistory(exerciseId, _clientId) {

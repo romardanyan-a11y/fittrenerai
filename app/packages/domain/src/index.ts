@@ -13,3 +13,4 @@ export * from './gamification.js';
 export * from './equipment.js';
 export * from './advisor.js';
 export * from './export.js';
+export * from './analysis.js';

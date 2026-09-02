@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import type { AnalysisExercise, AnalysisSet } from './analysis.js';
 import {
+  analyzeWorkout,
+  pluralRu,
   workoutToTsv,
   workoutTotals,
   personalizeBaseWeight,
@@ -630,5 +633,98 @@ describe('выгрузка тренировки текстом', () => {
   it('тоннаж считается только по отмеченным подходам', () => {
     // 60×10 + 62.5×8 = 1100; третий подход не отмечен и в тоннаж не идёт
     expect(workoutTotals(workout)).toEqual({ sets: 4, doneSets: 3, tonnage: 1760 });
+  });
+});
+
+describe('разбор тренировки правилами', () => {
+  const ex = (
+    name: string,
+    sets: AnalysisSet[],
+    prevBestE1rm: number | null,
+    timesPerformed: number,
+  ): AnalysisExercise => ({ name, sets, prevBestE1rm, timesPerformed });
+
+  it('рост определяется по расчётному максимуму, а не по весу на штанге', () => {
+    // 65×10 (≈86.7) прогрессивнее, чем прошлые 70×5 (≈81.7) — вес на штанге меньше,
+    // а расчётный максимум выше. Разрыв 6% — заведомо больше порога шума в 2%.
+    const a = analyzeWorkout({ exercises: [ex('Жим лёжа', [{ weight: 65, reps: 10, rpe: 8, done: true }], 81.7, 3)] });
+    expect(a.progress[0]?.trend).toBe('up');
+    expect(a.progress[0]?.comment).toContain('вырос');
+  });
+
+  it('разница меньше 2% — это шум, а не прогресс', () => {
+    const a = analyzeWorkout({ exercises: [ex('Присед', [{ weight: 100, reps: 5, rpe: 8, done: true }], 116, 5)] });
+    expect(a.progress[0]?.trend).toBe('flat');
+  });
+
+  it('упражнение без истории помечается как первое, а не как провал', () => {
+    const a = analyzeWorkout({ exercises: [ex('Тяга', [{ weight: 50, reps: 10, done: true }], null, 0)] });
+    expect(a.progress[0]?.trend).toBe('new');
+    expect(a.progress[0]?.comment).toContain('первый заход');
+  });
+
+  it('лёгкий RPE даёт совет прибавить, предельный — оставить вес', () => {
+    const a = analyzeWorkout({
+      exercises: [
+        ex('Жим лёжа', [{ weight: 60, reps: 10, rpe: 7, done: true }], 78, 4),
+        ex('Присед', [{ weight: 100, reps: 5, rpe: 10, done: true }], 115, 4),
+      ],
+    });
+    expect(a.nextSession.some((s) => s.includes('Жим лёжа') && s.includes('прибавить'))).toBe(true);
+    expect(a.nextSession.some((s) => s.includes('Присед') && s.includes('оставьте'))).toBe(true);
+  });
+
+  it('просадка перебивает совет по RPE: сначала вернуть прошлый вес', () => {
+    const a = analyzeWorkout({ exercises: [ex('Жим лёжа', [{ weight: 55, reps: 8, rpe: 7, done: true }], 80, 6)] });
+    expect(a.progress[0]?.trend).toBe('down');
+    expect(a.nextSession[0]).toContain('вес не добавлять');
+  });
+
+  it('заметки подходов и ограничения клиента попадают в «на что смотреть»', () => {
+    const a = analyzeWorkout({
+      exercises: [ex('Жим лёжа', [{ weight: 60, reps: 10, done: true, note: 'левое плечо щёлкает' }], 78, 4)],
+      constraints: ['Грыжа L4-L5 — без осевой нагрузки'],
+    });
+    expect(a.watch[0]).toContain('левое плечо щёлкает');
+    expect(a.watch[1]).toContain('Грыжа');
+  });
+
+  it('неотмеченные подходы не идут в тоннаж и попадают в наблюдения', () => {
+    const a = analyzeWorkout({
+      exercises: [ex('Жим лёжа', [
+        { weight: 60, reps: 10, done: true },
+        { weight: 60, reps: 10, done: false },
+      ], 78, 4)],
+    });
+    expect(a.headline).toContain('1 подход из 2');
+    expect(a.headline).toContain('600 кг');
+    expect(a.observations.some((o) => o.includes('Не отмечено 1 подход'))).toBe(true);
+  });
+
+  it('пустая тренировка не выдумывает выводов', () => {
+    const a = analyzeWorkout({ exercises: [ex('Жим лёжа', [{ weight: 60, reps: 10, done: false }], 78, 4)] });
+    expect(a.headline).toContain('ещё не начата');
+    expect(a.nextSession).toHaveLength(0);
+  });
+
+  it('недельная карта: перегруженная группа и нетронутые', () => {
+    const a = analyzeWorkout({
+      exercises: [ex('Жим лёжа', [{ weight: 60, reps: 10, rpe: 8, done: true }], 78, 4)],
+      weekLoad: [
+        { muscle: 'Грудь', share: 0.45 },
+        { muscle: 'Спина', share: 0.35 },
+        { muscle: 'Ноги', share: 0.2 },
+        { muscle: 'Икры', share: 0 },
+      ],
+    });
+    expect(a.observations.some((o) => o.includes('Грудь') && o.includes('45%'))).toBe(true);
+    expect(a.observations.some((o) => o.includes('почти не работали') && o.includes('Икры'))).toBe(true);
+  });
+
+  it('склонение подходов', () => {
+    expect(pluralRu(1, 'подход', 'подхода', 'подходов')).toBe('1 подход');
+    expect(pluralRu(3, 'подход', 'подхода', 'подходов')).toBe('3 подхода');
+    expect(pluralRu(11, 'подход', 'подхода', 'подходов')).toBe('11 подходов');
+    expect(pluralRu(21, 'подход', 'подхода', 'подходов')).toBe('21 подход');
   });
 });
