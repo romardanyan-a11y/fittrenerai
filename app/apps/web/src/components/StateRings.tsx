@@ -29,7 +29,10 @@ export function StateRings({ clientId }: { clientId: string }) {
   const scale = (v: number | null | undefined) => (v == null ? null : Math.round(((v - 1) / 4) * 100));
 
   const items: Array<{ label: string; value: number | null; hint: string }> = [
-    { label: 'Восстановление', value: recovery, hint: 'по нагрузке тренировок' },
+    // «Готовность», а не «Восстановление»: во-первых, так эта метрика называется
+    // во всём остальном приложении, во-вторых, длинное слово не влезало в колонку
+    // из четырёх и ломалось посередине («Восстановл/ение»).
+    { label: 'Готовность', value: recovery, hint: 'по нагрузке' },
     { label: 'Сон', value: scale(checkin?.sleepQuality), hint: 'по чек-ину' },
     { label: 'Мышцы', value: scale(checkin?.soreness), hint: 'по чек-ину' },
     { label: 'Энергия', value: scale(checkin?.energy), hint: 'по чек-ину' },
@@ -56,7 +59,11 @@ export function StateRings({ clientId }: { clientId: string }) {
                 </span>
               </Ring>
             </div>
-            <div style={{ fontSize: 10.5, fontWeight: 700, marginTop: 7, lineHeight: 1.2 }}>{it.label}</div>
+            {/* Колонок четыре, значит на 320px каждая ~70px, а «Восстановление» —
+                одно длинное слово шире неё. Без переноса оно просто обрезалось.
+                overflowWrap: anywhere ломает слово в любом месте: некрасиво, но
+                прочитать можно, а обрезанное — нет. */}
+            <div style={{ fontSize: 10.5, fontWeight: 700, marginTop: 7, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{it.label}</div>
             <div style={{ fontSize: 9.5, color: 'var(--text-mute)', marginTop: 2 }}>{it.hint}</div>
           </div>
         ))}
