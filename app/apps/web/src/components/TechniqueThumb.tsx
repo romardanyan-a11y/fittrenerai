@@ -15,6 +15,7 @@ export function TechniqueThumb({
   animate = false,
   fluid = false,
   label,
+  bordered = true,
 }: {
   mediaId: string | null | undefined;
   size?: number;
@@ -28,6 +29,9 @@ export function TechniqueThumb({
   /** тянуться по ширине контейнера (квадрат) вместо фиксированных size×size —
    *  в сетке каталога фиксированные 140px не влезали в колонку на узких экранах */
   fluid?: boolean;
+  /** своя рамка не нужна, когда кадр упирается в края карточки: получалась
+   *  рамка в рамке, и сетка каталога выглядела рябой */
+  bordered?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -63,7 +67,7 @@ export function TechniqueThumb({
           // рисуем плитку с мягким градиентом — сетка читается как оформленная,
           // а не как «картинки не загрузились»
           : 'radial-gradient(120% 100% at 50% 0%, var(--raised), var(--surface-2))',
-        border: '1px solid var(--line)',
+        border: bordered ? '1px solid var(--line)' : 'none',
         display: 'grid',
         placeItems: 'center',
         flexShrink: 0,

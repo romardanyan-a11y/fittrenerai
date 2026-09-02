@@ -165,6 +165,7 @@ function SheetExercise({
     const idx = ex.sets.findIndex((s) => !s.done);
     return idx < 0 ? -1 : idx;
   })();
+  const active = activeIndex >= 0 ? ex.sets[activeIndex] : undefined;
 
   return (
     <div style={{ borderTop: first ? 'none' : '1px solid var(--line)' }}>
@@ -195,6 +196,18 @@ function SheetExercise({
             <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>первый раз</div>
           )}
         </button>
+        {/* Калькулятор блинов переехал сюда из строки подхода: гриф запоминается
+            на упражнение, а не на подход, и в строке эта кнопка съедала ширину,
+            из-за которой ряд переносился на вторую строку на 375px. */}
+        {active && (
+          <button
+            onClick={() => onPlates(ex.id, active.id ?? '', active.weight)}
+            aria-label="Калькулятор блинов"
+            style={{ width: 28, height: 28, borderRadius: 8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+          >
+            <Icon name="dumbbell" size={15} />
+          </button>
+        )}
         <button
           onClick={() => onRemoveExercise(ex.id)}
           aria-label={`Убрать ${ex.name}`}
@@ -216,7 +229,6 @@ function SheetExercise({
           onCycleRpe={onCycleRpe}
           onToggleDone={onToggleDone}
           onRemoveSet={onRemoveSet}
-          onPlates={onPlates}
           onEditNote={onEditNote}
         />
       ))}
@@ -247,7 +259,6 @@ function SheetSetRow({
   onCycleRpe,
   onToggleDone,
   onRemoveSet,
-  onPlates,
   onEditNote,
 }: {
   ex: WorkoutExercise;
@@ -259,7 +270,6 @@ function SheetSetRow({
   onCycleRpe: (exId: string, setId: string) => void;
   onToggleDone: (exId: string, setId: string) => void;
   onRemoveSet: (exId: string, setId: string) => void;
-  onPlates: (exId: string, setId: string, current: number) => void;
   onEditNote: (exId: string, setId: string, current: string) => void;
 }) {
   const setId = s.id ?? '';

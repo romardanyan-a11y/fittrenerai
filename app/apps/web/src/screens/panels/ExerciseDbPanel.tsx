@@ -220,7 +220,10 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
               key={ex.id}
               onClick={() => onTap(ex)}
               style={{
-                padding: 10,
+                // Кадр упирается в края карточки: раньше вокруг него было 10px поля
+                // и своя рамка — рамка в рамке, и сетка выглядела рябой.
+                padding: 0,
+                overflow: 'hidden',
                 border: isAdded ? '1.5px solid var(--volt)' : '1px solid var(--line)',
                 // карточки в ряду разной длины по названию — тянем на всю высоту ряда,
                 // тогда плашка «Добавить» у соседей стоит на одной линии
@@ -229,7 +232,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                 flexDirection: 'column',
               }}
             >
-              <div style={{ position: 'relative', marginBottom: 8 }}>
+              <div style={{ position: 'relative' }}>
                 <button
                   onClick={(e) => toggleFavorite(e, ex.id)}
                   title={isFav ? 'Убрать из избранного' : 'В избранное'}
@@ -259,7 +262,8 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                   // размер коробки в fluid-режиме задаёт колонка, а size остаётся
                   // подсказкой для запасной иконки, когда картинка не загрузилась
                   size={130}
-                  radius={12}
+                  radius={0}
+                  bordered={false}
                   // Раньше на каждой карточке горел вольтовый бейдж «▶ ТЕХНИКА» — техника
                   // есть почти у всех, и сетка превращалась в рябь. Теперь отмечаем только
                   // исключение: у упражнения нет видео.
@@ -285,14 +289,21 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                   }
                 />
               </div>
-              <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.25 }}>{ex.nameRu}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 3 }}>
-                {ex.primaryMuscles.map(muscleRu).join(', ')} · {equipmentRu(ex.equipment)}
+              <div style={{ padding: '9px var(--s-3) var(--s-3)' }}>
+                <div style={{ fontSize: 'var(--t-md)', fontWeight: 700, lineHeight: 1.25 }}>{ex.nameRu}</div>
+                {/* Одна строка: раньше подпись переносилась на вторую у половины
+                    карточек, и ряд превращался в лесенку разной высоты. Но резать
+                    многоточием то, что сами же и написали, — плохой размен: в сетке
+                    показываем ТОЛЬКО главную мышцу и снаряд, они помещаются целиком.
+                    Полный список мышц есть в карточке техники, куда ведёт тап. */}
+                <div className="cat-meta" style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
+                  {muscleRu(ex.primaryMuscles[0])} · {equipmentRu(ex.equipment)}
+                </div>
               </div>
               {mode !== 'view' && (
                 <div
                   style={{
-                    marginTop: 'auto', paddingTop: 6,
+                    marginTop: 'auto', padding: '0 var(--s-3) var(--s-3)',
                   }}
                 >
                   <div

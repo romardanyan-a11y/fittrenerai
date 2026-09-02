@@ -673,6 +673,7 @@ function ExerciseCard({
     const idx = ex.sets.findIndex((s) => !s.done);
     return idx < 0 ? ex.sets.length - 1 : idx;
   })();
+  const activeSet = ex.sets[activeSetIndex];
   const delta = computeDelta(ex.prev ?? null, ex.sets);
   const deltaColor =
     delta == null
@@ -711,6 +712,19 @@ function ExerciseCard({
             </div>
           )}
         </div>
+        {/* Калькулятор блинов переехал из строки подхода в шапку: гриф запоминается
+            на упражнение, а не на подход, а в строке эта кнопка отнимала ширину,
+            из-за которой ряд переносился на вторую строку уже на 375px — на самой
+            ходовой ширине телефона. */}
+        {activeSet && (
+          <button
+            onClick={() => onPlates(activeSet.id ?? '', activeSet.weight)}
+            title="Калькулятор блинов"
+            style={{ width: 32, height: 32, borderRadius: 9, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+          >
+            <Icon name="dumbbell" size={16} />
+          </button>
+        )}
         <button
           onClick={onRemoveExercise}
           title="Убрать упражнение"
@@ -752,18 +766,6 @@ function ExerciseCard({
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', width: 14, flexShrink: 0 }}>
                   {s.setIndex || i + 1}
                 </span>
-                {isActive && (
-                  <button
-                    onClick={() => onPlates(setId, s.weight)}
-                    aria-label="Калькулятор блинов"
-                    style={{
-                      width: 28, height: 44, borderRadius: 9, flexShrink: 0, display: 'grid', placeItems: 'center',
-                      background: 'none', color: 'var(--text-mute)',
-                    }}
-                  >
-                    <Icon name="dumbbell" size={16} />
-                  </button>
-                )}
                 {isActive ? (
                   <>
                     <Stepper
