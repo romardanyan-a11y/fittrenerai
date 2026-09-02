@@ -5,7 +5,7 @@ import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField } from '../../components/ui.js';
+import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField, ListCard, ListRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
 export function NutritionPanel() {
@@ -100,27 +100,31 @@ export function NutritionPanel() {
       </Card>
 
       <SectionTitle>Приёмы пищи</SectionTitle>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {day.meals.map((meal) => (
-          <Card key={meal.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>{meal.name}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{meal.time}</div>
-            </div>
-            <span className="mono" style={{ fontSize: 14, fontWeight: 700 }}>{meal.kcal} ккал</span>
-            <button
-              onClick={() => removeMeal(meal.id)}
-              title="Удалить"
-              style={{ width: 30, height: 30, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
-            >
-              <Icon name="close" size={15} strokeWidth={2.2} />
-            </button>
-          </Card>
-        ))}
-        {day.meals.length === 0 && !adding && (
-          <EmptyState icon="apple" title="Записей пока нет" description="Добавьте первый приём пищи вручную или сгенерируйте план ниже." />
-        )}
-      </div>
+      {/* Дневник приёмов пищи — список, а не стопка карточек: читают его подряд
+          и сравнивают калории столбиком. */}
+      {day.meals.length > 0 && (
+        <ListCard>
+          {day.meals.map((meal, i) => (
+            <ListRow key={meal.id} first={i === 0}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 'var(--t-md)', fontWeight: 700 }}>{meal.name}</div>
+                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>{meal.time}</div>
+              </div>
+              <span className="mono" style={{ fontSize: 'var(--t-md)', fontWeight: 700, flexShrink: 0 }}>{meal.kcal} ккал</span>
+              <button
+                onClick={() => removeMeal(meal.id)}
+                title="Удалить"
+                style={{ width: 28, height: 28, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+              >
+                <Icon name="close" size={15} strokeWidth={2.2} />
+              </button>
+            </ListRow>
+          ))}
+        </ListCard>
+      )}
+      {day.meals.length === 0 && !adding && (
+        <EmptyState icon="apple" title="Записей пока нет" description="Добавьте первый приём пищи вручную или сгенерируйте план ниже." />
+      )}
 
       {adding ? (
         <Card style={{ marginTop: 10 }}>
