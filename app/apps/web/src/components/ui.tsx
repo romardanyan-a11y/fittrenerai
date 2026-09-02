@@ -836,6 +836,7 @@ export function ListRow({
   first?: boolean;
   style?: React.CSSProperties;
 }) {
+  const ownBackground = (style?.background as string | undefined) ?? 'transparent';
   return (
     <div
       onClick={onClick ? () => { haptics.selection(); onClick(); } : undefined}
@@ -849,9 +850,13 @@ export function ListRow({
         transition: 'background .15s ease',
         ...style,
       }}
+      /* Подсветка нажатия возвращает СВОЙ фон строки, а не 'transparent'.
+         Раньше отпускание пальца затирало фон, заданный через style — строка
+         с собственной заливкой (например, выбранный получатель рассылки) после
+         первого же тапа становилась прозрачной и выглядела невыбранной. */
       onPointerDown={onClick ? (e) => (e.currentTarget.style.background = 'var(--surface-2)') : undefined}
-      onPointerUp={onClick ? (e) => (e.currentTarget.style.background = 'transparent') : undefined}
-      onPointerLeave={onClick ? (e) => (e.currentTarget.style.background = 'transparent') : undefined}
+      onPointerUp={onClick ? (e) => (e.currentTarget.style.background = ownBackground) : undefined}
+      onPointerLeave={onClick ? (e) => (e.currentTarget.style.background = ownBackground) : undefined}
     >
       {children}
     </div>

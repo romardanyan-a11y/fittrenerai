@@ -4,7 +4,7 @@ import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, SectionTitle, Skeleton, TextField } from '../../components/ui.js';
+import { Panel, Card, Button, SectionTitle, Skeleton, TextField, ListCard, ListRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
 const CONFIRM_THRESHOLD = 5; // рассылку от 5 получателей подтверждаем — случайный «выбрать всех» не должен уйти молча
@@ -170,15 +170,20 @@ export function BroadcastPanel() {
         </div>
       )}
 
+      {/* Список получателей был стопкой карточек, у выбранных загоралась ещё и
+          акцентная рамка вокруг всей карточки. Отметка — это галочка; рамка
+          вокруг строки добавляла второй сигнал о том же и рябила при выборе
+          нескольких. Один список, выделение — заливкой строки. */}
       {!isLoading && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {filtered.map((c) => {
+        <ListCard>
+          {filtered.map((c, i) => {
             const on = selected.has(c.id);
             return (
-              <Card
+              <ListRow
                 key={c.id}
+                first={i === 0}
                 onClick={() => toggle(c.id)}
-                style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, border: `1px solid ${on ? 'var(--volt)' : 'var(--line)'}` }}
+                style={{ background: on ? 'var(--volt-soft)' : undefined }}
               >
                 <span style={{
                   width: 22, height: 22, borderRadius: 6, flexShrink: 0, display: 'grid', placeItems: 'center',
@@ -188,24 +193,28 @@ export function BroadcastPanel() {
                   {on && <Icon name="check" size={14} strokeWidth={2.6} />}
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>{c.fullName}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{c.primaryGoal ?? '—'}</div>
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{c.fullName}</div>
+                  <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{c.primaryGoal ?? '—'}</div>
                 </div>
-              </Card>
+              </ListRow>
             );
           })}
           {filtered.length === 0 && (
-            <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>
-              {search ? 'Никого не нашлось.' : 'Нет клиентов для рассылки.'}
-            </div>
+            <ListRow first>
+              <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>
+                {search ? 'Никого не нашлось.' : 'Нет клиентов для рассылки.'}
+              </span>
+            </ListRow>
           )}
-        </div>
+        </ListCard>
       )}
 
       <div style={{ fontSize: 11, color: 'var(--text-mute)', margin: '12px 0', lineHeight: 1.5 }}>
         Сообщение придёт в Telegram только тем клиентам, кто зашёл в приложение по вашей ссылке-приглашению.
       </div>
-      <Button full disabled={sending} onClick={send} style={{ minHeight: 50 }}>
+      {/* Пока никто не выбран, отправлять нечего — кнопка гаснет. Раньше она
+          горела зелёным при «Отправить (0)» и обещала действие, которого нет. */}
+      <Button full disabled={sending || selected.size === 0} onClick={send} style={{ minHeight: 50 }}>
         {sending ? 'Отправляю…' : (
           <>
             <Icon name="send" size={16} />
