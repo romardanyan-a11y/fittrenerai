@@ -5,7 +5,7 @@ import { errorText } from '../../lib/errors.js';
 import { fmtDateTime } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button } from '../../components/ui.js';
+import { Panel, Card, Button, ListCard, ListRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
 /** Лента заметок тренера о клиенте: датированный журнал вместо одного поля. */
@@ -86,27 +86,40 @@ export function NotesPanel() {
         </Button>
       </Card>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-        {notes.map((n) => (
-          <Card key={n.id} onClick={() => edit(n.id, n.text)} style={{ padding: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-              <div style={{ fontSize: 13, lineHeight: 1.5, flex: 1 }}>{n.text}</div>
+      {/* Заметки были стопкой отдельных карточек с тенями — журнал наблюдений
+          читается как список, а не как набор плиток. */}
+      <div style={{ marginTop: 12 }}>
+        <ListCard>
+          {notes.map((n, i) => (
+            <ListRow
+              key={n.id}
+              first={i === 0}
+              onClick={() => edit(n.id, n.text)}
+              style={{ alignItems: 'flex-start' }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 'var(--t-md)', lineHeight: 1.45 }}>{n.text}</div>
+                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5 }}>
+                  {fmtDateTime(n.createdAt)} · тап — изменить
+                </div>
+              </div>
               <button
                 onClick={(e) => { e.stopPropagation(); remove(n.id); }}
                 title="Удалить"
-                style={{ width: 30, height: 30, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+                style={{ width: 28, height: 28, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
               >
                 <Icon name="close" size={15} strokeWidth={2.2} />
               </button>
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{fmtDateTime(n.createdAt)} · тап — изменить</div>
-          </Card>
-        ))}
-        {notes.length === 0 && (
-          <div style={{ fontSize: 13, color: 'var(--text-mute)', textAlign: 'center', padding: 12 }}>
-            Пока нет заметок. Записывайте наблюдения — они помогут вести клиента.
-          </div>
-        )}
+            </ListRow>
+          ))}
+          {notes.length === 0 && (
+            <ListRow first>
+              <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>
+                Пока нет заметок. Записывайте наблюдения — они помогут вести клиента.
+              </span>
+            </ListRow>
+          )}
+        </ListCard>
       </div>
     </Panel>
   );

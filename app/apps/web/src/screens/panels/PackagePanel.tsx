@@ -76,42 +76,50 @@ export function PackagePanel() {
 
   return (
     <Panel open onClose={close} title="Пакет тренировок" subtitle="занятия и продления">
+      {/* Карточка текущего пакета была в акцентной рамке с подсветкой — и внутри
+          неё жила красная строка «пакет заканчивается». Рамка говорила «всё
+          хорошо», текст — «пора продлевать»; два сигнала спорили. Рамку убрали:
+          состояние показывают полоса и предупреждение, а зелёным на экране
+          остаются только кнопки-действия. */}
       {active && (
-        <Card style={{ marginBottom: 12, border: '1px solid var(--volt)', background: 'var(--volt-soft)' }}>
+        <Card style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>Текущий пакет</div>
-              <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Текущий пакет</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>
                 куплен {fmtDateShort(active.purchasedAt)} · {active.priceRub.toLocaleString('ru-RU')} ₽
               </div>
             </div>
-            <div className="display" style={{ fontSize: 26, fontWeight: 800 }}>
+            <div className="display" style={{ fontSize: 'var(--t-xl)', fontWeight: 800, flexShrink: 0 }}>
               {active.totalSessions - active.usedSessions}
-              <span style={{ fontSize: 13, color: 'var(--text-mute)', fontWeight: 600 }}> из {active.totalSessions}</span>
+              <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 600 }}> из {active.totalSessions}</span>
             </div>
           </div>
           <ProgressBar used={active.usedSessions} total={active.totalSessions} />
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            {/* «Отменить отметку» в половину ширины не помещалось и ломалось на две
+                строки. Отмена — редкое действие: ей хватает значка с коротким словом,
+                а ширину забирает то, что нажимают каждое занятие. */}
             <Button
-              variant="surface" full
+              variant="surface"
               disabled={active.usedSessions <= 0}
               onClick={() => markSession(-1)}
-              style={{ minHeight: 40, fontSize: 13 }}
+              style={{ minHeight: 40, fontSize: 'var(--t-sm)', padding: '0 12px', flexShrink: 0 }}
             >
               <Icon name="refresh" size={14} />
-              Отменить отметку
+              Отменить
             </Button>
             <Button
               full
               disabled={active.usedSessions >= active.totalSessions}
               onClick={() => markSession(1)}
-              style={{ minHeight: 40, fontSize: 13 }}
+              style={{ minHeight: 40, fontSize: 'var(--t-sm)', minWidth: 0 }}
             >
               <Icon name="check" size={16} strokeWidth={2.4} />
-          Отметить занятие
+              Отметить занятие
             </Button>
           </div>
-          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.4 }}>
             Для занятий вне приложения — обычно пакет списывается сам при завершении тренировки.
           </div>
         </Card>

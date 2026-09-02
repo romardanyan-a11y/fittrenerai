@@ -219,8 +219,10 @@ export function ProgressPhotosPanel() {
         </Card>
       )}
 
+      {/* Пока снимков нет, «Добавить» живёт только в пустом состоянии: две кнопки
+          с одним и тем же действием на пустом экране — это не забота, а шум. */}
       <SectionTitle
-        action={!compare ? (
+        action={!compare && photos.length > 0 ? (
           <button onClick={() => fileRef.current?.click()} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 700, color: 'var(--volt-text)', background: 'none', border: 'none' }}>
             <Icon name="plus" size={14} strokeWidth={2.4} />
             Добавить
