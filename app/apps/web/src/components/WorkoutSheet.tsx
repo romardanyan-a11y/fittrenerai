@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import type { WorkoutExercise } from '@fit/shared';
+import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { api } from '../api/index.js';
 import { rpeColor } from '@fit/domain';
 import { Icon } from './Icon.js';
 import { SwipeToDelete } from './SwipeToDelete.js';
+import { useLongPress } from '../lib/longPress.js';
 
 /**
  * «Лист» — вся тренировка одной таблицей.
@@ -37,6 +38,7 @@ export function WorkoutSheet({
   onRemoveExercise,
   onOpenExercise,
   onPlates,
+  onEditNote,
 }: {
   exercises: WorkoutExercise[];
   clientId: string;
@@ -49,6 +51,7 @@ export function WorkoutSheet({
   onRemoveExercise: (exId: string) => void;
   onOpenExercise: (ex: WorkoutExercise) => void;
   onPlates: (exId: string, setId: string, current: number) => void;
+  onEditNote: (exId: string, setId: string, current: string) => void;
 }) {
   return (
     <div
@@ -84,6 +87,9 @@ export function WorkoutSheet({
         <span style={{ width: W_DONE, flexShrink: 0 }} />
       </div>
 
+      {/* Подсказка про долгий тап: жест невидим, а заметка на строке — половина
+          того, зачем тренеры сидят в таблице. Одна строка внизу дешевле, чем
+          функция, о которой никто не узнает. */}
       {exercises.map((ex, i) => (
         <SheetExercise
           key={ex.id}
@@ -99,8 +105,20 @@ export function WorkoutSheet({
           onRemoveExercise={onRemoveExercise}
           onOpenExercise={onOpenExercise}
           onPlates={onPlates}
+          onEditNote={onEditNote}
         />
       ))}
+      <div
+        style={{
+          padding: '7px var(--s-3) 9px',
+          borderTop: '1px solid var(--line)',
+          background: 'var(--surface-2)',
+          color: 'var(--text-mute)',
+          fontSize: 'var(--t-xs)',
+        }}
+      >
+        долгий тап по подходу — заметка · свайп влево — удалить
+      </div>
     </div>
   );
 }
@@ -118,6 +136,7 @@ function SheetExercise({
   onRemoveExercise,
   onOpenExercise,
   onPlates,
+  onEditNote,
 }: {
   ex: WorkoutExercise;
   clientId: string;
@@ -131,6 +150,7 @@ function SheetExercise({
   onRemoveExercise: (exId: string) => void;
   onOpenExercise: (ex: WorkoutExercise) => void;
   onPlates: (exId: string, setId: string, current: number) => void;
+  onEditNote: (exId: string, setId: string, current: string) => void;
 }) {
   // История по упражнению — то, ради чего лист и затевался: решение о весе
   // принимается по прошлым тренировкам, и они должны быть на том же экране.
@@ -184,79 +204,22 @@ function SheetExercise({
         </button>
       </div>
 
-      {ex.sets.map((s, i) => {
-        const setId = s.id ?? '';
-        const active = i === activeIndex;
-        return (
-          <SwipeToDelete key={setId || i} onDelete={() => onRemoveSet(ex.id, setId)}>
-            <div
-              className="sheet-row"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '0 var(--s-3)',
-                minHeight: 38,
-                background: s.done ? 'var(--volt-soft)' : 'transparent',
-                // текущий подход подсвечен слева — глазу есть за что зацепиться
-                // в столбце одинаковых строк, но он не кричит цветом на всю строку
-                boxShadow: active && !s.done ? 'inset 3px 0 0 var(--volt)' : undefined,
-                transition: 'background .2s ease',
-              }}
-            >
-              <span className="mono" style={{ width: W_INDEX, flexShrink: 0, fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>
-                {s.setIndex || i + 1}
-              </span>
-              <button
-                onClick={() => onEditWeight(ex.id, setId, s.weight)}
-                onContextMenu={(e) => { e.preventDefault(); onPlates(ex.id, setId, s.weight); }}
-                className="mono"
-                style={{
-                  flex: 1, textAlign: 'right', minHeight: 38, padding: '0 2px', background: 'none', border: 'none',
-                  fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)',
-                }}
-              >
-                {s.weight}
-              </button>
-              <span style={{ width: 14, textAlign: 'center', color: 'var(--text-mute)', fontSize: 12 }}>×</span>
-              <button
-                onClick={() => onEditReps(ex.id, setId, s.reps)}
-                className="mono"
-                style={{
-                  width: 42, textAlign: 'left', minHeight: 38, padding: '0 2px', background: 'none', border: 'none',
-                  fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)',
-                }}
-              >
-                {s.reps}
-              </button>
-              <button
-                onClick={() => onCycleRpe(ex.id, setId)}
-                aria-label="Тяжесть подхода (RPE)"
-                className="mono"
-                style={{
-                  width: W_RPE, minHeight: 38, background: 'none', border: 'none',
-                  fontSize: 13, fontWeight: 700, color: rpeColor(s.rpe),
-                }}
-              >
-                {s.rpe ?? '—'}
-              </button>
-              <button
-                onClick={() => onToggleDone(ex.id, setId)}
-                aria-label={s.done ? 'Отменить подход' : 'Отметить подход'}
-                style={{
-                  width: W_DONE, height: 30, flexShrink: 0, borderRadius: 9,
-                  display: 'grid', placeItems: 'center',
-                  border: `1px solid ${s.done ? 'var(--volt)' : 'var(--line-2)'}`,
-                  background: s.done ? 'var(--volt)' : 'var(--surface-2)',
-                  color: s.done ? 'var(--volt-ink)' : 'var(--text-mute)',
-                }}
-              >
-                <Icon name="check" size={15} strokeWidth={2.6} />
-              </button>
-            </div>
-          </SwipeToDelete>
-        );
-      })}
+      {ex.sets.map((s, i) => (
+        <SheetSetRow
+          key={s.id || i}
+          ex={ex}
+          s={s}
+          i={i}
+          active={i === activeIndex}
+          onEditWeight={onEditWeight}
+          onEditReps={onEditReps}
+          onCycleRpe={onCycleRpe}
+          onToggleDone={onToggleDone}
+          onRemoveSet={onRemoveSet}
+          onPlates={onPlates}
+          onEditNote={onEditNote}
+        />
+      ))}
 
       <button
         onClick={() => onAddSet(ex.id)}
@@ -270,5 +233,126 @@ function SheetExercise({
         подход
       </button>
     </div>
+  );
+}
+
+
+function SheetSetRow({
+  ex,
+  s,
+  i,
+  active,
+  onEditWeight,
+  onEditReps,
+  onCycleRpe,
+  onToggleDone,
+  onRemoveSet,
+  onPlates,
+  onEditNote,
+}: {
+  ex: WorkoutExercise;
+  s: WorkoutSet;
+  i: number;
+  active: boolean;
+  onEditWeight: (exId: string, setId: string, current: number) => void;
+  onEditReps: (exId: string, setId: string, current: number) => void;
+  onCycleRpe: (exId: string, setId: string) => void;
+  onToggleDone: (exId: string, setId: string) => void;
+  onRemoveSet: (exId: string, setId: string) => void;
+  onPlates: (exId: string, setId: string, current: number) => void;
+  onEditNote: (exId: string, setId: string, current: string) => void;
+}) {
+  const setId = s.id ?? '';
+  // Долгий тап по строке — заметка. Свободный комментарий на любой строке —
+  // ровно то, чем гугл-таблица берёт: «левое плечо щёлкает», «последний в раскачку».
+  const lp = useLongPress(() => onEditNote(ex.id, setId, s.note ?? ''));
+
+  return (
+    <SwipeToDelete onDelete={() => onRemoveSet(ex.id, setId)}>
+      <div
+        {...lp.handlers}
+        // после долгого тапа палец отпускается на кнопке под ним — клик надо
+        // проглотить, иначе заметка открывалась бы вместе с правкой веса
+        onClickCapture={(e) => { if (lp.consumeFired()) { e.preventDefault(); e.stopPropagation(); } }}
+        className="sheet-row"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          padding: '0 var(--s-3)',
+          minHeight: 38,
+          background: s.done ? 'var(--volt-soft)' : 'transparent',
+          // текущий подход подсвечен слева — глазу есть за что зацепиться
+          // в столбце одинаковых строк, но он не кричит цветом на всю строку
+          boxShadow: active && !s.done ? 'inset 3px 0 0 var(--volt)' : undefined,
+          transition: 'background .2s ease',
+        }}
+      >
+        <span className="mono" style={{ width: W_INDEX, flexShrink: 0, fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>
+          {s.setIndex || i + 1}
+        </span>
+        <button
+          onClick={() => onEditWeight(ex.id, setId, s.weight)}
+          className="mono"
+          style={{
+            flex: 1, textAlign: 'right', minHeight: 38, padding: '0 2px', background: 'none', border: 'none',
+            fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)',
+          }}
+        >
+          {s.weight}
+        </button>
+        <span style={{ width: 14, textAlign: 'center', color: 'var(--text-mute)', fontSize: 12 }}>×</span>
+        <button
+          onClick={() => onEditReps(ex.id, setId, s.reps)}
+          className="mono"
+          style={{
+            width: 42, textAlign: 'left', minHeight: 38, padding: '0 2px', background: 'none', border: 'none',
+            fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)',
+          }}
+        >
+          {s.reps}
+        </button>
+        <button
+          onClick={() => onCycleRpe(ex.id, setId)}
+          aria-label="Тяжесть подхода (RPE)"
+          className="mono"
+          style={{
+            width: W_RPE, minHeight: 38, background: 'none', border: 'none',
+            fontSize: 13, fontWeight: 700, color: rpeColor(s.rpe),
+          }}
+        >
+          {s.rpe ?? '—'}
+        </button>
+        <button
+          onClick={() => onToggleDone(ex.id, setId)}
+          aria-label={s.done ? 'Отменить подход' : 'Отметить подход'}
+          style={{
+            width: W_DONE, height: 30, flexShrink: 0, borderRadius: 9,
+            display: 'grid', placeItems: 'center',
+            border: `1px solid ${s.done ? 'var(--volt)' : 'var(--line-2)'}`,
+            background: s.done ? 'var(--volt)' : 'var(--surface-2)',
+            color: s.done ? 'var(--volt-ink)' : 'var(--text-mute)',
+          }}
+        >
+          <Icon name="check" size={15} strokeWidth={2.6} />
+        </button>
+      </div>
+      {s.note && (
+        // Заметка живёт отдельной строкой под подходом: втискивать её в ряд
+        // значило бы обрезать до пары слов, а смысл заметки как раз в словах.
+        <button
+          onClick={() => onEditNote(ex.id, setId, s.note ?? '')}
+          style={{
+            display: 'flex', alignItems: 'flex-start', gap: 6, width: '100%', textAlign: 'left',
+            padding: `2px var(--s-3) 6px ${W_INDEX + 6}px`,
+            background: 'none', border: 'none', color: 'var(--text-mute)',
+            fontSize: 'var(--t-xs)', lineHeight: 1.35,
+          }}
+        >
+          <Icon name="note" size={12} strokeWidth={1.8} />
+          <span style={{ flex: 1, minWidth: 0 }}>{s.note}</span>
+        </button>
+      )}
+    </SwipeToDelete>
   );
 }

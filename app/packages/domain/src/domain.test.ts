@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  workoutToTsv,
+  workoutTotals,
   personalizeBaseWeight,
   sortForCatalog,
   catalogRank,
@@ -574,5 +576,59 @@ describe('личный стартовый вес', () => {
     expect(her).toBeLessThan(him);
     expect(her).toBeLessThan(40);
     expect(him).toBeGreaterThan(60);
+  });
+});
+
+describe('выгрузка тренировки текстом', () => {
+  const workout = {
+    clientName: 'Анна Соколова',
+    title: 'Верх тела',
+    date: new Date(2026, 8, 2),
+    exercises: [
+      {
+        name: 'Жим лёжа',
+        sets: [
+          { setIndex: 1, weight: 60, reps: 10, rpe: 8, done: true, note: null },
+          { setIndex: 2, weight: 62.5, reps: 8, rpe: 9, done: true, note: 'левое плечо щёлкает' },
+          { setIndex: 3, weight: 62.5, reps: 8, rpe: null, done: false, note: null },
+        ],
+      },
+      { name: 'Тяга верхнего блока', sets: [{ setIndex: 1, weight: 55, reps: 12, rpe: 7, done: true }] },
+    ],
+  };
+
+  it('первая строка — кто, что и когда; вторая — заголовки столбцов', () => {
+    const [head, cols] = workoutToTsv(workout).split('\n');
+    expect(head).toBe('Анна Соколова · Верх тела · 02.09.2026');
+    expect(cols?.split('\t')).toEqual(['Упражнение', '№', 'Вес', 'Повторы', 'RPE', 'Отмечен', 'Заметка']);
+  });
+
+  it('строка на подход, название упражнения повторяется — иначе не отсортировать в таблице', () => {
+    const rows = workoutToTsv(workout).split('\n').slice(2);
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toBe('Жим лёжа\t1\t60\t10\t8\tда\t');
+    expect(rows[1]).toBe('Жим лёжа\t2\t62.5\t8\t9\tда\tлевое плечо щёлкает');
+    expect(rows[2]).toBe('Жим лёжа\t3\t62.5\t8\t\tнет\t');
+    expect(rows[3]).toBe('Тяга верхнего блока\t1\t55\t12\t7\tда\t');
+  });
+
+  it('перевод строки внутри заметки не ломает столбцы', () => {
+    const tsv = workoutToTsv({
+      exercises: [{ name: 'Присед', sets: [{ setIndex: 1, weight: 80, reps: 5, note: 'колено\nболит\tсбоку' }] }],
+    });
+    const rows = tsv.split('\n');
+    expect(rows).toHaveLength(2); // заголовок столбцов + одна строка подхода
+    expect(rows[1]?.split('\t')).toHaveLength(7);
+    expect(rows[1]).toContain('колено болит сбоку');
+  });
+
+  it('шапка не пишется, если про тренировку ничего не известно', () => {
+    const tsv = workoutToTsv({ exercises: [{ name: 'Присед', sets: [{ setIndex: 1, weight: 80, reps: 5 }] }] });
+    expect(tsv.split('\n')[0]).toBe('Упражнение\t№\tВес\tПовторы\tRPE\tОтмечен\tЗаметка');
+  });
+
+  it('тоннаж считается только по отмеченным подходам', () => {
+    // 60×10 + 62.5×8 = 1100; третий подход не отмечен и в тоннаж не идёт
+    expect(workoutTotals(workout)).toEqual({ sets: 4, doneSets: 3, tonnage: 1760 });
   });
 });

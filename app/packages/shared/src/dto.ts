@@ -116,6 +116,9 @@ export const WorkoutSetSchema = z.object({
   rpe: z.number().nullable(),
   done: z.boolean().default(false),
   hasMedia: z.boolean().optional(),
+  /** заметка к подходу: «левое плечо щёлкает», «последний в раскачку».
+   *  Свободный комментарий — то, чем таблица берёт и чего не было в приложении. */
+  note: z.string().max(280).nullable().optional(),
 });
 export type WorkoutSet = z.infer<typeof WorkoutSetSchema>;
 

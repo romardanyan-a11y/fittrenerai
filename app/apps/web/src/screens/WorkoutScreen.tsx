@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
-import { computeDelta, caloriesBurned, formatClock, rpeColor } from '@fit/domain';
+import { computeDelta, caloriesBurned, formatClock, rpeColor, workoutToTsv, workoutTotals } from '@fit/domain';
 import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
@@ -10,6 +10,7 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
 import { setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
+import { copyText } from '../lib/clipboard.js';
 import { Header } from '../components/Header.js';
 import { LoadHeatmap } from '../components/LoadHeatmap.js';
 import { WorkoutSheet } from '../components/WorkoutSheet.js';
@@ -67,6 +68,7 @@ export function WorkoutScreen() {
   const setSetWeight = useWorkout((s) => s.setSetWeight);
   const setSetReps = useWorkout((s) => s.setSetReps);
   const cycleSetRpe = useWorkout((s) => s.cycleSetRpe);
+  const setSetNote = useWorkout((s) => s.setSetNote);
   const toggleSetDone = useWorkout((s) => s.toggleSetDone);
   const addSet = useWorkout((s) => s.addSet);
   const removeSet = useWorkout((s) => s.removeSet);
@@ -175,6 +177,37 @@ export function WorkoutScreen() {
       prevWeight: idx > 0 ? ex.sets[idx - 1]?.weight ?? null : ex.prev?.weight ?? null,
     });
   }
+  async function editNote(exId: string, setId: string, current: string) {
+    const v = await prompt({
+      title: 'Заметка к подходу',
+      message: 'Например: «левое плечо щёлкает» или «последний в раскачку». Пустое поле стирает заметку.',
+      defaultValue: current,
+      confirmLabel: 'Сохранить',
+    });
+    if (v != null) setSetNote(exId, setId, v);
+  }
+  /** Тренировка в буфер как таблица: вставляется в гугл-таблицу столбцами,
+   *  в ИИ и в переписку — читаемым текстом. Пока данные заперты внутри
+   *  приложения, оно проигрывает таблице, даже будучи умнее. */
+  function copyAsTable() {
+    const w = workout!;
+    const payload = {
+      title: w.title,
+      clientName: client?.fullName ?? null,
+      date: w.startedAt ? new Date(w.startedAt) : new Date(),
+      exercises: w.exercises.map((ex) => ({
+        name: ex.name,
+        sets: ex.sets.map((st, i) => ({
+          setIndex: st.setIndex || i + 1,
+          weight: st.weight, reps: st.reps, rpe: st.rpe, done: st.done, note: st.note,
+        })),
+      })),
+    };
+    const t = workoutTotals(payload);
+    const text = `${workoutToTsv(payload)}\n\nПодходов отмечено: ${t.doneSets} из ${t.sets} · тоннаж ${t.tonnage} кг`;
+    copyText(text, toast, 'Таблица');
+  }
+
   async function confirmRemoveExercise(exId: string) {
     const ex = workout!.exercises.find((e) => e.id === exId);
     if (!ex) return;
@@ -258,6 +291,7 @@ export function WorkoutScreen() {
             onRemoveExercise={confirmRemoveExercise}
             onOpenExercise={(ex) => show('tech', { exercise: ex, clientId: id })}
             onPlates={openPlates}
+            onEditNote={editNote}
           />
         )}
 
@@ -297,6 +331,7 @@ export function WorkoutScreen() {
                     show('attach', { setId: lastSet?.id, exId: ex.id });
                   }}
                   onTech={() => show('tech', { exercise: ex })}
+                  onEditNote={(setId, current) => editNote(ex.id, setId, current)}
                 />
               </div>
             );
@@ -317,6 +352,13 @@ export function WorkoutScreen() {
           <Icon name="plus" size={16} strokeWidth={2.2} />
           Добавить упражнение из базы
         </Button>
+
+        {workout.exercises.length > 0 && (
+          <Button variant="ghost" full style={{ marginTop: 8 }} onClick={copyAsTable}>
+            <Icon name="note" size={15} strokeWidth={2} />
+            Скопировать как таблицу
+          </Button>
+        )}
 
         {workout.exercises.length > 0 && (
           <div style={{ marginTop: 14 }}>
@@ -578,6 +620,7 @@ function ExerciseCard({
   onRemoveExercise,
   onAttach,
   onTech,
+  onEditNote,
 }: {
   ex: WorkoutExercise;
   clientId: string;
@@ -599,6 +642,7 @@ function ExerciseCard({
   onRemoveExercise: () => void;
   onAttach: () => void;
   onTech: () => void;
+  onEditNote: (setId: string, current: string) => void;
 }) {
   const activeSetIndex = (() => {
     const idx = ex.sets.findIndex((s) => !s.done);
@@ -774,6 +818,21 @@ function ExerciseCard({
                   <Icon name="check" size={19} strokeWidth={2.6} />
                 </button>
               </div>
+              {/* Заметка видна в обоих видах, хотя пишется в листе: невидимая
+                  в карточках запись читалась бы как потерянная. */}
+              {s.note && (
+                <button
+                  onClick={() => onEditNote(setId, s.note ?? '')}
+                  style={{
+                    display: 'flex', alignItems: 'flex-start', gap: 6, width: '100%', textAlign: 'left',
+                    padding: '4px 8px 2px 22px', background: 'none', border: 'none',
+                    color: 'var(--text-mute)', fontSize: 'var(--t-xs)', lineHeight: 1.35,
+                  }}
+                >
+                  <Icon name="note" size={12} strokeWidth={1.8} />
+                  <span style={{ flex: 1, minWidth: 0 }}>{s.note}</span>
+                </button>
+              )}
             </SwipeToDelete>
           );
         })}

@@ -202,6 +202,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
         rpe: s.rpe != null ? Number(s.rpe) : null,
         done: s.completed,
         hasMedia: s.media.length > 0,
+        note: s.notes ?? null,
       })),
     })),
   };
@@ -401,6 +402,7 @@ export function registerFeatures(app: FastifyInstance) {
     reps: z.number().int().min(0).max(200),
     rpe: z.number().min(1).max(10).nullable().optional(),
     done: z.boolean().default(false),
+    note: z.string().max(280).nullable().optional(),
   });
   const SaveWorkoutSchema = z.object({
     title: z.string().max(200).nullable().optional(),
@@ -467,6 +469,7 @@ export function registerFeatures(app: FastifyInstance) {
             plannedWeightKg: s.weight, plannedReps: s.reps,
             actualWeightKg: s.weight, actualReps: s.reps,
             rpe: s.rpe ?? null, completed: s.done,
+            notes: s.note ?? null,
           };
           if (s.id != null && existingSetIds.has(s.id)) {
             await tx.workoutSet.update({ where: { id: s.id }, data });
