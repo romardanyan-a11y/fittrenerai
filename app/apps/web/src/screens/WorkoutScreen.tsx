@@ -12,8 +12,9 @@ import { useWorkout } from '../store/workout.js';
 import { setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
 import { Header } from '../components/Header.js';
 import { LoadHeatmap } from '../components/LoadHeatmap.js';
+import { WorkoutSheet } from '../components/WorkoutSheet.js';
 import { Icon, type IconName } from '../components/Icon.js';
-import { Card, Button, Pill, Stepper, Ring, SectionTitle, Skeleton, EmptyState, ProgressBar } from '../components/ui.js';
+import { Card, Button, Pill, Stepper, Ring, SectionTitle, Skeleton, EmptyState, ProgressBar, Segmented } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwipeToDelete } from '../components/SwipeToDelete.js';
 
@@ -48,6 +49,14 @@ export function WorkoutScreen() {
   });
   // док сам сворачивается через несколько секунд: время видно, но подходы не закрыты
   const [restCollapsed, setRestCollapsed] = useState(false);
+  // Вид тренировки: «лист» (таблица) по умолчанию — ради него всё и затевалось,
+  // карточки остаются для тех, кому важнее крупные кнопки и фото техники.
+  const [view, setView] = useState<'sheet' | 'cards'>(() =>
+    (localStorage.getItem('fit.workout.view') === 'cards' ? 'cards' : 'sheet'));
+  const changeView = (v: 'sheet' | 'cards') => {
+    setView(v);
+    try { localStorage.setItem('fit.workout.view', v); } catch { /* приватный режим */ }
+  };
 
   const workout = useWorkout((s) => s.workout);
   const elapsedSec = useWorkout((s) => s.elapsedSec);
@@ -144,6 +153,35 @@ export function WorkoutScreen() {
     });
   })();
 
+  /* Действия над подходом живут здесь, а не внутри карточки: их делят два вида
+     тренировки — карточки и лист, и разъехавшееся поведение в них было бы худшим
+     из возможных багов (тренер видит одно, записывается другое). */
+  async function editWeight(exId: string, setId: string, current: number) {
+    const v = await prompt({ title: 'Вес, кг', defaultValue: String(current), inputMode: 'decimal', confirmLabel: 'Готово' });
+    if (v != null) setSetWeight(exId, setId, Number(v.replace(',', '.')));
+  }
+  async function editReps(exId: string, setId: string, current: number) {
+    const v = await prompt({ title: 'Повторы', defaultValue: String(current), inputMode: 'numeric', confirmLabel: 'Готово' });
+    if (v != null) setSetReps(exId, setId, Number(v.replace(',', '.')));
+  }
+  function openPlates(exId: string, setId: string, current: number) {
+    const ex = workout!.exercises.find((e) => e.id === exId);
+    if (!ex) return;
+    const idx = ex.sets.findIndex((st) => st.id === setId);
+    show('plates', {
+      exerciseId: ex.exerciseId,
+      exId,
+      weight: current,
+      prevWeight: idx > 0 ? ex.sets[idx - 1]?.weight ?? null : ex.prev?.weight ?? null,
+    });
+  }
+  async function confirmRemoveExercise(exId: string) {
+    const ex = workout!.exercises.find((e) => e.id === exId);
+    if (!ex) return;
+    const okToRemove = await confirm({ title: `Убрать «${ex.name}»?`, message: 'Упражнение и все его подходы будут удалены из тренировки.' });
+    if (okToRemove) removeExercise(exId);
+  }
+
   function applyParsed(parsed: ParsedWorkout) {
     const baseOrder = useWorkout.getState().workout?.exercises.length ?? 0;
     let added = 0;
@@ -194,8 +232,37 @@ export function WorkoutScreen() {
           )}
         </Card>
 
+        {/* Переключатель вида. Лист плотнее и держит историю рядом с числами,
+            карточки крупнее и показывают фото техники — выбор за тренером,
+            запоминается между тренировками. */}
+        {workout.exercises.length > 0 && (
+          <div style={{ marginBottom: 10 }}>
+            <Segmented
+              options={[{ value: 'sheet', label: 'Лист' }, { value: 'cards', label: 'Карточки' }]}
+              value={view}
+              onChange={changeView}
+            />
+          </div>
+        )}
+
+        {view === 'sheet' && workout.exercises.length > 0 && (
+          <WorkoutSheet
+            exercises={workout.exercises}
+            clientId={id}
+            onEditWeight={editWeight}
+            onEditReps={editReps}
+            onCycleRpe={(exId, setId) => cycleSetRpe(exId, setId)}
+            onToggleDone={(exId, setId) => toggleSetDone(exId, setId)}
+            onAddSet={(exId) => addSet(exId)}
+            onRemoveSet={(exId, setId) => removeSet(exId, setId)}
+            onRemoveExercise={confirmRemoveExercise}
+            onOpenExercise={(ex) => show('tech', { exercise: ex, clientId: id })}
+            onPlates={openPlates}
+          />
+        )}
+
         {/* Exercise cards */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: view === 'cards' ? 'flex' : 'none', flexDirection: 'column', gap: 12 }}>
           {workout.exercises.map((ex, i) => {
             const ss = supersetInfo[i]!;
             return (
@@ -217,31 +284,14 @@ export function WorkoutScreen() {
                   onThumb={() => show('tech', { exercise: ex, clientId: id })}
                   onStepWeight={(setId, dir) => stepSetWeight(ex.id, setId, dir)}
                   onStepReps={(setId, dir) => stepSetReps(ex.id, setId, dir)}
-                  onEditWeight={async (setId, current) => {
-                    const v = await prompt({ title: 'Вес, кг', defaultValue: String(current), inputMode: 'decimal', confirmLabel: 'Готово' });
-                    if (v != null) setSetWeight(ex.id, setId, Number(v.replace(',', '.')));
-                  }}
-                  onPlates={(setId, current) => {
-                    const idx = ex.sets.findIndex((s) => s.id === setId);
-                    show('plates', {
-                      exerciseId: ex.exerciseId,
-                      exId: ex.id,
-                      weight: current,
-                      prevWeight: idx > 0 ? ex.sets[idx - 1]?.weight ?? null : ex.prev?.weight ?? null,
-                    });
-                  }}
-                  onEditReps={async (setId, current) => {
-                    const v = await prompt({ title: 'Повторы', defaultValue: String(current), inputMode: 'numeric', confirmLabel: 'Готово' });
-                    if (v != null) setSetReps(ex.id, setId, Number(v.replace(',', '.')));
-                  }}
+                  onEditWeight={(setId, current) => editWeight(ex.id, setId, current)}
+                  onPlates={(setId, current) => openPlates(ex.id, setId, current)}
+                  onEditReps={(setId, current) => editReps(ex.id, setId, current)}
                   onCycleRpe={(setId) => cycleSetRpe(ex.id, setId)}
                   onToggleDone={(setId) => toggleSetDone(ex.id, setId)}
                   onAddSet={() => addSet(ex.id)}
                   onRemoveSet={(setId) => removeSet(ex.id, setId)}
-                  onRemoveExercise={async () => {
-                    const ok = await confirm({ title: `Убрать «${ex.name}»?`, message: 'Упражнение и все его подходы будут удалены из тренировки.' });
-                    if (ok) removeExercise(ex.id);
-                  }}
+                  onRemoveExercise={() => confirmRemoveExercise(ex.id)}
                   onAttach={() => {
                     const lastSet = ex.sets[ex.sets.length - 1];
                     show('attach', { setId: lastSet?.id, exId: ex.id });
@@ -251,10 +301,11 @@ export function WorkoutScreen() {
               </div>
             );
           })}
-          {workout.exercises.length === 0 && (
-            <EmptyState icon="dumbbell" title="Пока нет упражнений" description="Добавьте из базы или разложите текстом ниже." />
-          )}
         </div>
+
+        {workout.exercises.length === 0 && (
+          <EmptyState icon="dumbbell" title="Пока нет упражнений" description="Добавьте из базы или разложите текстом ниже." />
+        )}
 
         {/* Add from DB */}
         <Button

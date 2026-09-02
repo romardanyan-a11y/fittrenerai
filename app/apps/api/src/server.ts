@@ -637,13 +637,59 @@ app.delete('/exercises/:id/favorite', async (req) => {
   return ok({ ok: true });
 });
 
+/**
+ * История упражнения у клиента: по одному лучшему подходу на тренировку.
+ *
+ * До этого ручка отдавала выдуманные числа (base, base-2.5 с датами «20.06»),
+ * не заглядывая в базу вообще. Тренер видел их в карточке техники и в полоске
+ * истории — и принимал по ним решения о весе. Хуже выдуманных данных в трекере
+ * ничего нет, поэтому теперь считаем по-настоящему.
+ *
+ * Лучший подход выбираем по расчётному 1ПМ, а не по весу: 60×10 прогрессивнее,
+ * чем 70×3, и полоска истории должна показывать именно это.
+ */
 app.get('/exercises/:id/history', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
-  const base = BASE_WEIGHTS[id] ?? 20;
-  const last = [{ date: '20.06', weight: base, reps: 8 }, { date: '13.06', weight: Math.max(0, base - 2.5), reps: 8 }];
+  const { clientId } = req.query as { clientId?: string };
+  if (!clientId) return ok({ timesPerformed: 0, bestE1rm: null, lastPerformances: [] });
+
+  const rows = await prisma.workoutSet.findMany({
+    where: {
+      tenantId: c.tenantId, completed: true,
+      workoutExercise: { exerciseId: id, workout: { clientId, status: 'completed' } },
+    },
+    select: {
+      actualWeightKg: true, plannedWeightKg: true, actualReps: true, plannedReps: true,
+      workoutExercise: { select: { workoutId: true, workout: { select: { completedAt: true } } } },
+    },
+    // с запасом: 12 тренировок по 5 подходов перекрывают и объёмные программы
+    orderBy: { createdAt: 'desc' },
+    take: 300,
+  });
+
+  type Best = { date: Date; weight: number; reps: number; e1rm: number };
+  const bySession = new Map<string, Best>();
+  for (const s of rows) {
+    const w = Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0);
+    const r = s.actualReps ?? s.plannedReps ?? 0;
+    if (w <= 0 || r <= 0) continue;
+    const key = s.workoutExercise.workoutId;
+    const date = s.workoutExercise.workout.completedAt;
+    if (!date) continue;
+    const v = e1rm(w, r);
+    const cur = bySession.get(key);
+    if (!cur || v > cur.e1rm) bySession.set(key, { date, weight: w, reps: r, e1rm: v });
+  }
+
+  const sessions = [...bySession.values()].sort((a, b) => b.date.getTime() - a.date.getTime());
+  const dd = (d: Date) => `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
   return ok({
-    timesPerformed: 4, bestE1rm: base > 0 ? Math.round(e1rm(base, 8)) : null,
-    lastPerformances: last.map((l) => ({ ...l, e1rm: Math.round(e1rm(l.weight, l.reps)) })),
+    timesPerformed: sessions.length,
+    bestE1rm: sessions.length > 0 ? Math.round(Math.max(...sessions.map((s) => s.e1rm))) : null,
+    lastPerformances: sessions.slice(0, 6).map((s) => ({
+      date: dd(s.date), weight: s.weight, reps: s.reps, e1rm: Math.round(s.e1rm),
+    })),
   });
 });
 
