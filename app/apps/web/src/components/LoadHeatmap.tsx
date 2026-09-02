@@ -73,7 +73,8 @@ export function LoadHeatmap({
                 minHeight: 30, padding: '0 10px', borderRadius: 9, fontSize: 11.5, fontWeight: 700,
                 border: `1px solid ${mode === m ? 'var(--volt)' : 'var(--line)'}`,
                 background: mode === m ? 'var(--volt-soft)' : 'transparent',
-                color: mode === m ? 'var(--volt)' : 'var(--text-mute)',
+                // --volt как ТЕКСТ в светлой теме даёт 1.77:1 — для текста есть --volt-text
+                color: mode === m ? 'var(--volt-text)' : 'var(--text-mute)',
               }}
             >
               {m === 'session' ? 'Сейчас' : 'Неделя'}

@@ -47,7 +47,10 @@ export function StateRings({ clientId, bare }: { clientId: string; bare?: boolea
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 7 }}>
               <Icon name={it.icon} size={12} color="var(--text-mute)" />
-              <span style={{ fontSize: 11, fontWeight: 700 }}>{it.label}</span>
+              {/* Колонок три, на 320px каждая ~90px. Подписи короткие и влезают,
+                  но overflowWrap оставлен страховкой: обрезанное слово хуже
+                  сломанного (грабля из #17, где «Восстановление» резалось). */}
+              <span style={{ fontSize: 11, fontWeight: 700, overflowWrap: 'anywhere' }}>{it.label}</span>
             </div>
           </div>
         ))}
