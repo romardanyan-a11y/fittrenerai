@@ -9,10 +9,20 @@
  * клиентов в РФ режется DPI, из-за чего техника не открывалась.
  */
 
+/**
+ * Кадр «похожего движения»: своей пары в PD-базе у упражнения нет, показываем
+ * вариацию того же движения. API помечает такие id префиксом «~», интерфейс
+ * подписывает плитку — иначе получилось бы, что мы выдаём чужую технику за свою.
+ */
+export function isSimilarMedia(mediaId: string | null | undefined): boolean {
+  return !!mediaId && mediaId.startsWith('~');
+}
+
 /** Кадры техники: [старт, финиш] — чередуем, получается «живое» превью. */
 export function frameUrls(mediaId: string | null | undefined): string[] {
   if (!mediaId) return [];
-  return [`/exmedia/frame/${encodeURIComponent(mediaId)}/0`, `/exmedia/frame/${encodeURIComponent(mediaId)}/1`];
+  const id = mediaId.startsWith('~') ? mediaId.slice(1) : mediaId;
+  return [`/exmedia/frame/${encodeURIComponent(id)}/0`, `/exmedia/frame/${encodeURIComponent(id)}/1`];
 }
 
 /** Лёгкое статичное превью для сеток и списков — первый кадр. */

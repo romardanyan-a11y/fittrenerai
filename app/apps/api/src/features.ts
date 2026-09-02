@@ -7,7 +7,7 @@ import {
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
   SET_TYPE_FACTOR,
 } from '@fit/domain';
-import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP } from '@fit/shared/data';
+import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema,
@@ -35,7 +35,15 @@ import { tgCall } from './telegram-bot.js';
 export function mediaIdFromUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   const gif = url.match(/\/media\/([A-Za-z0-9]+)\.gif/);
-  if (gif) return PD_MEDIA_MAP[gif[1]!] ?? null;
+  if (gif) {
+    const exact = PD_MEDIA_MAP[gif[1]!];
+    if (exact) return exact;
+    // Вариация уже сопоставленного движения: кадр не свой, поэтому уходит с
+    // префиксом «~» — интерфейс подпишет его «похожее». Молча выдавать чужую
+    // технику за свою нельзя, а показывать вариацию честно — полезно.
+    const similar = PD_SIMILAR_MAP[gif[1]!];
+    return similar ? `~${similar}` : null;
+  }
   return url.match(/\/exercises\/([^/]+)\//)?.[1] ?? null;
 }
 

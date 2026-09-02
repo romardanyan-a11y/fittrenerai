@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { frameUrls, thumbUrl } from '../lib/media.js';
+import { frameUrls, thumbUrl, isSimilarMedia } from '../lib/media.js';
 import { Icon, type IconName } from './Icon.js';
 
 /**
@@ -35,6 +35,10 @@ export function TechniqueThumb({
   // по умолчанию — лёгкое статичное превью; анимацию просим явно (animate)
   const urls = animate ? frameUrls(mediaId) : [thumbUrl(mediaId)].filter((u): u is string => !!u);
   const showImg = urls.length > 0 && !failed;
+  // Кадр не от этого упражнения, а от его вариации — подписываем. Молчать нельзя:
+  // тренер по картинке ставит технику. На плитках мельче 64px подпись не читается,
+  // поэтому там её нет — зато она есть везде, где на технику реально смотрят.
+  const similar = isSimilarMedia(mediaId) && showImg && loaded && (fluid || size >= 64);
 
   useEffect(() => {
     if (!animate || !showImg || urls.length < 2) return;
@@ -97,6 +101,25 @@ export function TechniqueThumb({
               {label}
             </span>
           )}
+        </span>
+      )}
+      {similar && (
+        <span
+          style={{
+            position: 'absolute',
+            left: 6,
+            bottom: 6,
+            padding: '2px 6px',
+            borderRadius: 6,
+            fontSize: 9.5,
+            fontWeight: 700,
+            letterSpacing: '0.02em',
+            color: '#fff',
+            background: 'rgba(0,0,0,.62)',
+            pointerEvents: 'none',
+          }}
+        >
+          похожее
         </span>
       )}
       {badge}
