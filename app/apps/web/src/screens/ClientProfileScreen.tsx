@@ -85,7 +85,7 @@ export function ClientProfileScreen() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s-4)', margin: '2px 0 var(--s-5)' }}>
           <Ring
             value={avg ?? 0}
-            size={78}
+            size={68}
             stroke={6}
             color={readinessColor(avg, theme)}
             track="var(--surface-2)"
@@ -100,7 +100,9 @@ export function ClientProfileScreen() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <h1
               className="display"
-              style={{ fontSize: 'var(--t-display)', fontWeight: 800, margin: 0, letterSpacing: 'var(--tr-tight)', lineHeight: 1.05 }}
+              /* overflowWrap — страховка: имя может оказаться длиннее любого расчёта
+                 («Константинопольская»), а сломанное слово читается, обрезанное нет. */
+              style={{ fontSize: 'var(--t-display)', fontWeight: 800, margin: 0, letterSpacing: 'var(--tr-tight)', lineHeight: 1.05, overflowWrap: 'anywhere' }}
             >
               {client.fullName}
             </h1>

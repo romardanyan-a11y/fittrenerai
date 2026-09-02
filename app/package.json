@@ -22,6 +22,7 @@
     "check:contrast": "node scripts/check-contrast.mjs"
   },
   "devDependencies": {
+    "playwright": "^1.62.1",
     "typescript": "^5.9.3"
   },
   "packageManager": "pnpm@11.4.0"
