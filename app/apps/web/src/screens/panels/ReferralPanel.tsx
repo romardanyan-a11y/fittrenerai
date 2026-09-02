@@ -4,7 +4,7 @@ import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
 import { copyLink } from '../../lib/clipboard.js';
-import { Panel, Card, Button, Pill, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
 const STEPS = [
@@ -85,16 +85,26 @@ export function ReferralPanel() {
       </div>
 
       <SectionTitle>Как это работает</SectionTitle>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {/* Три карточки с тремя акцентными номерами превращались в четвёртое
+          зелёное пятно на экране, где уже есть баннер награды и кнопка.
+          Нумерованный список — это список; номера нейтральные. */}
+      <ListCard>
         {STEPS.map((s, i) => (
-          <Card key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-            <span style={{ width: 28, height: 28, borderRadius: 8, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14, background: 'var(--volt-soft)', color: 'var(--volt-text)', flexShrink: 0 }}>
+          <ListRow key={i} first={i === 0} style={{ alignItems: 'flex-start' }}>
+            <span
+              className="mono"
+              style={{
+                width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center',
+                fontWeight: 800, fontSize: 'var(--t-sm)', flexShrink: 0,
+                background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
+              }}
+            >
               {i + 1}
             </span>
-            <span style={{ fontSize: 13, lineHeight: 1.4 }}>{s}</span>
-          </Card>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-sm)', lineHeight: 1.45 }}>{s}</span>
+          </ListRow>
         ))}
-      </div>
+      </ListCard>
 
       <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 12, lineHeight: 1.5 }}>
         Месяц Pro продлевает вашу текущую подписку и не понижает тариф. Награда начисляется один раз за каждого нового тренера.

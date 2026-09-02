@@ -8,7 +8,7 @@ import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
 import { copyLink } from '../../lib/clipboard.js';
-import { Panel, Card, Button, Segmented, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Segmented, SectionTitle, ListCard, ListRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
 const STEPS = [
@@ -87,16 +87,26 @@ function InviteTab() {
       </div>
 
       <SectionTitle>Как это работает</SectionTitle>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {/* Инструкция была тремя карточками с тремя акцентными номерами. Это
+          нумерованный список, а не три отдельные сущности: одна поверхность,
+          номера нейтральные — акцент на экране уже занят кнопкой «Отправить». */}
+      <ListCard>
         {STEPS.map((s, i) => (
-          <Card key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-            <span style={{ width: 28, height: 28, borderRadius: 8, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14, background: 'var(--volt-soft)', color: 'var(--volt-text)', flexShrink: 0 }}>
+          <ListRow key={i} first={i === 0} style={{ alignItems: 'flex-start' }}>
+            <span
+              className="mono"
+              style={{
+                width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center',
+                fontWeight: 800, fontSize: 'var(--t-sm)', flexShrink: 0,
+                background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
+              }}
+            >
               {i + 1}
             </span>
-            <span style={{ fontSize: 13, lineHeight: 1.4 }}>{s}</span>
-          </Card>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-sm)', lineHeight: 1.45 }}>{s}</span>
+          </ListRow>
         ))}
-      </div>
+      </ListCard>
     </>
   );
 }
