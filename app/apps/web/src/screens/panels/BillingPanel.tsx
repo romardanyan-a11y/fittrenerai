@@ -43,6 +43,8 @@ export function BillingPanel() {
     }
   }
 
+  const currentPrice = plans.find((p) => p.code === sub?.planCode)?.priceMonthlyRub ?? null;
+
   return (
     <Panel open onClose={close} title="Тарифы" subtitle="оплата через YooKassa">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -52,6 +54,10 @@ export function BillingPanel() {
             key={plan.code}
             plan={plan}
             current={sub?.planCode === plan.code}
+            // Тариф дешевле текущего — это понижение. Кнопка на нём остаётся,
+            // но перестаёт быть залитой: иначе самым громким пятном на экране
+            // оказывался призыв уйти на меньший план.
+            downgrade={currentPrice != null && plan.priceMonthlyRub < currentPrice}
             busy={subscribing === plan.code}
             disabled={subscribing != null}
             onSubscribe={() => subscribe(plan.code)}
@@ -69,9 +75,9 @@ export function BillingPanel() {
 }
 
 function PlanCard({
-  plan, current, busy, disabled, onSubscribe,
+  plan, current, downgrade, busy, disabled, onSubscribe,
 }: {
-  plan: Plan; current: boolean; busy: boolean; disabled: boolean; onSubscribe: () => void;
+  plan: Plan; current: boolean; downgrade: boolean; busy: boolean; disabled: boolean; onSubscribe: () => void;
 }) {
   const free = plan.priceMonthlyRub === 0;
   return (
@@ -105,8 +111,8 @@ function PlanCard({
       </div>
 
       {!current && (
-        <Button full onClick={onSubscribe} disabled={disabled}>
-          {busy ? 'Оформляю…' : 'Оформить'}
+        <Button full variant={downgrade ? 'surface' : undefined} onClick={onSubscribe} disabled={disabled}>
+          {busy ? 'Оформляю…' : downgrade ? 'Перейти на этот' : 'Оформить'}
         </Button>
       )}
     </Card>

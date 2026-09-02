@@ -105,7 +105,11 @@ export function AnalyticsPanel() {
           <SectionTitle icon="money">Пора продлить пакет</SectionTitle>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {a.expiringPackages.map((p) => (
-              <Card key={p.clientId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, border: '1px solid var(--volt)' }}>
+              /* Рамка была акцентной — и вместе с зелёной кнопкой «Продлить» внутри
+                 получалось два одинаково громких сигнала об одном и том же. Ниже,
+                 в «Риске ухода», карточка нейтральная: блоки делают одно и то же и
+                 должны выглядеть одинаково, а срочность показывает кнопка. */
+              <Card key={p.clientId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 700, fontSize: 14 }}>{p.clientName}</div>
                   <div style={{ fontSize: 12, color: p.left === 0 ? 'var(--fatigued)' : 'var(--text-dim)' }}>

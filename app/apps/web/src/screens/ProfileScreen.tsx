@@ -5,7 +5,7 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useBuilder } from '../store/builder.js';
 import { Header } from '../components/Header.js';
-import { Card, Pill, SectionTitle } from '../components/ui.js';
+import { Card, Pill, SectionTitle, ListCard, ListRow } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { copyText } from '../lib/clipboard.js';
 import { useQueryClient } from '@tanstack/react-query';
@@ -44,37 +44,40 @@ export function ProfileScreen() {
           {sub?.currentPeriodEnd ? ` · продление ${sub.currentPeriodEnd}` : ''}
         </p>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {items.map((it) => (
-            <Card key={it.title} onClick={it.onClick} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 13 }}>
+        {/* Меню было стопкой из семи отдельных карточек с семью зелёными значками —
+            ёлка, на которой ничего не выделено. Это список разделов: одна
+            поверхность, значки нейтральные, акцент на экране не тратится. */}
+        <ListCard>
+          {items.map((it, i) => (
+            <ListRow key={it.title} first={i === 0} onClick={it.onClick}>
               <span
                 style={{
-                  width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--surface-2)', color: 'var(--volt-text)',
+                  width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
                 }}
               >
-                <Icon name={it.icon} size={18} />
+                <Icon name={it.icon} size={17} />
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 14 }}>{it.title}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{it.hint}</div>
+                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{it.title}</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{it.hint}</div>
               </div>
               <Icon name="chevron" size={16} color="var(--text-mute)" />
-            </Card>
+            </ListRow>
           ))}
-        </div>
+        </ListCard>
 
         {templates.length > 0 && (
           <>
             <SectionTitle>Мои тренировки</SectionTitle>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {templates.map((t) => (
-                <Card key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12 }}>
+            <ListCard>
+              {templates.map((t, ti) => (
+                <ListRow key={t.id} first={ti === 0}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {t.title}
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+                    <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
                       {t.exercises.length} упр. · {t.exercises.reduce((a, e) => a + e.sets, 0)} подходов
                     </div>
                   </div>
@@ -99,57 +102,56 @@ export function ProfileScreen() {
                   >
                     <Icon name="trash" size={15} />
                   </button>
-                </Card>
+                </ListRow>
               ))}
-            </div>
+            </ListCard>
           </>
         )}
 
-        <SectionTitle>Оформление</SectionTitle>
-        <Card onClick={toggleTheme} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 13 }}>
-          <span
-            style={{
-              width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center',
-              background: 'var(--surface-2)', color: 'var(--volt-text)',
-            }}
-          >
-            <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={18} />
-          </span>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>Тема</div>
-            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{theme === 'dark' ? 'тёмная' : 'светлая'}</div>
-          </div>
-          <Pill>сменить</Pill>
-        </Card>
-
-        {/* Свой Telegram-ID. Понадобился, когда нужно было включить режим «глазами
-            клиента»: он выдаётся по списку ID, а узнать свой было негде — приходилось
-            искать сторонних ботов. Заодно это первое, что спрашивают при разборе
-            проблемы с аккаунтом. */}
-        {session?.user.telegramUserId && (
-          <Card
-            onClick={() => {
-              copyText(session.user.telegramUserId!, toast, 'ID');
-            }}
-            style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 13 }}
-          >
+        <SectionTitle>Настройки</SectionTitle>
+        <ListCard>
+          <ListRow first onClick={toggleTheme}>
             <span
               style={{
-                width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center',
-                background: 'var(--surface-2)', color: 'var(--text-mute)',
+                width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
+                background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
               }}
             >
-              <Icon name="copy" size={18} />
+              <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={17} />
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>Мой Telegram-ID</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', fontFamily: 'var(--font-mono)' }}>
-                {session.user.telegramUserId}
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Тема</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
+                {theme === 'dark' ? 'тёмная' : 'светлая'}
               </div>
             </div>
-            <Pill>копировать</Pill>
-          </Card>
-        )}
+            <Pill>сменить</Pill>
+          </ListRow>
+
+          {/* Свой Telegram-ID. Понадобился, когда нужно было включить режим «глазами
+              клиента»: он выдаётся по списку ID, а узнать свой было негде — приходилось
+              искать сторонних ботов. Заодно это первое, что спрашивают при разборе
+              проблемы с аккаунтом. */}
+          {session?.user.telegramUserId && (
+            <ListRow onClick={() => copyText(session.user.telegramUserId!, toast, 'ID')}>
+              <span
+                style={{
+                  width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
+                }}
+              >
+                <Icon name="copy" size={17} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Мой Telegram-ID</div>
+                <div className="mono" style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
+                  {session.user.telegramUserId}
+                </div>
+              </div>
+              <Pill>копировать</Pill>
+            </ListRow>
+          )}
+        </ListCard>
       </div>
     </>
   );
