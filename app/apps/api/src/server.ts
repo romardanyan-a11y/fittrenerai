@@ -8,7 +8,7 @@ import {
   nutritionTargets, goalFromText,
 } from '@fit/domain';
 import { BASE_WEIGHTS, EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
-import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
+import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
 import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
@@ -442,6 +442,37 @@ app.get('/clients/:id/constraints', async (req) => {
   const { id } = req.params as { id: string };
   const list = await prisma.clientConstraint.findMany({ where: { tenantId: c.tenantId, clientId: id, active: true } });
   return ok(list.map((x) => ({ id: x.id, type: x.type, bodyPart: x.bodyPart, description: x.description, severity: x.severity, active: x.active })));
+});
+
+// травмы/нелюбимые упражнения — пишет и мастер месячной программы (Ф2.2), и
+// экран «Ограничения» тренера напрямую; до сих пор был только список (GET).
+app.post('/clients/:id/constraints', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { id } = req.params as { id: string };
+  const body = parseBody(z.object({
+    type: z.enum(CONSTRAINT_TYPES),
+    bodyPart: z.string().max(60).nullable().optional(),
+    description: z.string().min(1).max(300),
+    severity: z.string().max(30).nullable().optional(),
+  }), req.body);
+  if (!body) return BAD();
+  const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+  if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+  const row = await prisma.clientConstraint.create({
+    data: {
+      tenantId: c.tenantId, clientId: id, type: body.type,
+      bodyPart: body.bodyPart ?? null, description: body.description, severity: body.severity ?? null,
+    },
+  });
+  return ok({ id: row.id, type: row.type, bodyPart: row.bodyPart, description: row.description, severity: row.severity, active: row.active });
+});
+
+// мягкое удаление (active:false), а не DELETE-строка — история ограничений видна тренеру
+app.delete('/constraints/:constraintId', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { constraintId } = req.params as { constraintId: string };
+  await prisma.clientConstraint.updateMany({ where: { id: constraintId, tenantId: c.tenantId }, data: { active: false } });
+  return ok({ ok: true });
 });
 
 app.get('/clients/:id/readiness', async (req) => {

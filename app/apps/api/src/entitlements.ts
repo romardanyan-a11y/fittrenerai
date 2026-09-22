@@ -47,12 +47,16 @@ function monthWindow(now = new Date()) {
  * Atomically check a monthly metric against its entitlement and, if under limit,
  * increment the counter. Returns whether the action is allowed.
  * limitKey defaults: -1 / null entitlement value → unlimited.
+ * `count` — increment by more than 1 in one call (e.g. a month-program generation
+ * counts as 4 workout generations, WORKPLAN Ф2.2 п.5) — atomic in one upsert,
+ * instead of racing 4 separate check+increment calls against the same counter.
  */
 export async function checkAndCountUsage(
   tenantId: string,
   metric: string,
   limitKey: string,
   now = new Date(),
+  count = 1,
 ): Promise<{ allowed: boolean; used: number; limit: number }> {
   const limit = await entitlement(tenantId, limitKey, -1);
   const { start, end } = monthWindow(now);
@@ -63,12 +67,12 @@ export async function checkAndCountUsage(
   const used = existing?.value ?? 0;
 
   // limit < 0 => unlimited
-  if (limit >= 0 && used >= limit) return { allowed: false, used, limit };
+  if (limit >= 0 && used + count > limit) return { allowed: false, used, limit };
 
   await prisma.usageCounter.upsert({
     where: { tenantId_periodStart_metric: { tenantId, periodStart: start, metric } },
-    update: { value: { increment: 1 } },
-    create: { tenantId, periodStart: start, periodEnd: end, metric, value: 1 },
+    update: { value: { increment: count } },
+    create: { tenantId, periodStart: start, periodEnd: end, metric, value: count },
   });
-  return { allowed: true, used: used + 1, limit };
+  return { allowed: true, used: used + count, limit };
 }

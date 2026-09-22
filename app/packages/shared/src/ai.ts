@@ -89,3 +89,49 @@ export const GenerateWorkoutRequestSchema = z.object({
   note: z.string().optional(),
 });
 export type GenerateWorkoutRequest = z.infer<typeof GenerateWorkoutRequestSchema>;
+
+/* --------------------------- месячная программа (Ф2.2) --------------------------- */
+/**
+ * Ответы мастера MonthWizardSheet — только то, что НЕ предзаполняется из карточки
+ * клиента (цель/опыт/место уже есть в Client, травмы — в ClientConstraint).
+ */
+export const ProgramQuestionnaireSchema = z.object({
+  daysPerWeek: z.number().min(1).max(7),
+  minutesPerSession: z.number().min(20).max(150),
+  equipment: z.array(z.string()).default([]),
+  favoriteExerciseIds: z.array(z.string()).max(5).default([]),
+  avoidExerciseIds: z.array(z.string()).max(5).default([]),
+  note: z.string().max(500).optional(),
+});
+export type ProgramQuestionnaire = z.infer<typeof ProgramQuestionnaireSchema>;
+
+/**
+ * То, что просим у модели: вес — %% от базового (или RPE), не кг — модель не знает
+ * персональных множителей клиента, их считает personalizeBaseWeight на сервере.
+ */
+export const ProgramAIExerciseSchema = z.object({
+  exerciseId: z.string(),
+  scheme: z.enum(['strength', 'hyper', 'endurance', 'core']),
+  sets: z.number().int().min(1).max(8),
+  reps: z.number().int().min(1).max(30),
+  percentOfBase: z.number().min(30).max(120).nullable(),
+  targetRpe: z.number().min(4).max(10).nullable(),
+  note: z.string(),
+});
+export const ProgramAIDaySchema = z.object({
+  title: z.string(),
+  focus: z.array(z.string()),
+  exercises: z.array(ProgramAIExerciseSchema),
+});
+export const ProgramAIWeekSchema = z.object({
+  week: z.number().int().min(1).max(4),
+  label: z.string(),
+  days: z.array(ProgramAIDaySchema),
+});
+export const ProgramPlanSchema = z.object({
+  title: z.string(),
+  explanation: z.string(),
+  weeks: z.array(ProgramAIWeekSchema),
+  warnings: z.array(z.string()),
+});
+export type ProgramPlanAI = z.infer<typeof ProgramPlanSchema>;
