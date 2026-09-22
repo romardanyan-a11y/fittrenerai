@@ -43,7 +43,14 @@ export function WorkoutScreen() {
   const toast = useApp((s) => s.toast);
   const prompt = useApp((s) => s.prompt);
   const confirm = useApp((s) => s.confirm);
+  const viewRole = useApp((s) => s.viewRole);
   const [completing, setCompleting] = useState(false);
+  // Экран клиента `/clients/:id` не входит в таб-роуты (нет ID вкладки) — нижняя
+  // навигация после completeWorkout молча исчезала бы, и вернуться на список
+  // можно было только кнопкой «назад», которая вела обратно в завершённую
+  // тренировку (жалоба: «после тренировки не получается сразу выйти на главный
+  // экран»). Идём сразу на список/домой, а не на карточку клиента.
+  const homeRoute = viewRole === 'client' ? '/me' : '/clients';
   const { data: weekLoad } = useQuery({
     queryKey: ['muscle-week', id],
     queryFn: () => api.getMuscleWeek(id),
@@ -574,7 +581,7 @@ export function WorkoutScreen() {
                 // НЕ запускаем complete повторно (не жжём занятие пакета, не шлём отчёт заново)
                 if (current) await api.saveWorkout(current);
                 useWorkout.getState().clear();
-                nav(`/clients/${id}`);
+                nav(homeRoute, { replace: true });
                 toast('Изменения сохранены ✓');
                 return;
               }
@@ -582,7 +589,7 @@ export function WorkoutScreen() {
               if (current) await api.saveWorkout(current);
               const res = await api.completeWorkout(workout.id);
               useWorkout.getState().clear();
-              nav(`/clients/${id}`);
+              nav(homeRoute, { replace: true });
               if (res.report) {
                 show('report', { report: res.report });
               } else {
