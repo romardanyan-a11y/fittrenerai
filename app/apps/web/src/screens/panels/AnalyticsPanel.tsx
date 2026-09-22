@@ -177,6 +177,34 @@ export function AnalyticsPanel() {
               </div>
             </>
           )}
+
+          {/* посещаемость просела к прошлому месяцу — не «пропуск» в смысле отменённой
+              записи (такого статуса нет), а явное падение темпа занятий */}
+          {a.attendanceDrops && a.attendanceDrops.length > 0 && (
+            <>
+              <SectionTitle icon="calendar">Посещаемость просела</SectionTitle>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {a.attendanceDrops.map((c) => (
+                  <Card key={c.clientId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>{c.clientName}</div>
+                      <div style={{ fontSize: 12, color: 'var(--fatigued)' }}>
+                        {c.sessionsThisMonth} в этом месяце · было {c.sessionsPrevMonth}
+                      </div>
+                    </div>
+                    <Button
+                      variant="surface"
+                      disabled={nudged.has(c.clientId)}
+                      onClick={() => nudge(c.clientId, c.clientName)}
+                      style={{ minHeight: 38, padding: '0 14px', fontSize: 13 }}
+                    >
+                      {nudged.has(c.clientId) ? 'Отправлено' : 'Напомнить'}
+                    </Button>
+                  </Card>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
     </Panel>

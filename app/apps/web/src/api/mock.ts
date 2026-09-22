@@ -1208,6 +1208,9 @@ export const mockApi: Api = {
       overtrainingRisk: clients
         .filter((c) => c.id === 'cl_mikhail') // demo: Михаил недовосстановлен
         .map((c) => ({ clientId: c.id, clientName: c.fullName, readiness: 34 })),
+      attendanceDrops: clients
+        .filter((c) => c.id === 'cl_dmitry') // demo: у Дмитрия и посещаемость просела
+        .map((c) => ({ clientId: c.id, clientName: c.fullName, sessionsThisMonth: 1, sessionsPrevMonth: 5 })),
     };
   },
   async nudgeClient(_clientId, _text) {

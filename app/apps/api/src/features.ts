@@ -1422,7 +1422,9 @@ export function registerFeatures(app: FastifyInstance) {
       prisma.workout.count({ where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: prevStart, lt: monthStart } } }),
       prisma.client.findMany({
         where: { tenantId: c.tenantId, status: 'active' },
-        include: { workouts: { where: { status: 'completed' }, orderBy: { completedAt: 'desc' }, take: 1 } },
+        // за два месяца сразу — из этого же набора считаем и «давно не виделись»,
+        // и посещаемость по месяцам, второй запрос не нужен
+        include: { workouts: { where: { status: 'completed', completedAt: { gte: prevStart } }, orderBy: { completedAt: 'desc' }, select: { completedAt: true } } },
       }),
     ]);
 
@@ -1442,6 +1444,22 @@ export function registerFeatures(app: FastifyInstance) {
     // недовосстановление: текущая (спроецированная) готовность самой нагруженной мышцы < 40
     const overtrainingRisk = await underRecoveredClients(c.tenantId);
 
+    // посещаемость: тренировок в этом/прошлом месяце по каждому активному клиенту.
+    // «Пропуск» тут — не отменённая запись (такого статуса нет, см. HANDOFF), а
+    // явный провал темпа: было занятие в прошлом месяце, а в этом — заметно меньше.
+    // В первые 2 недели месяца сравнение нечестное (просто мало дней прошло) —
+    // список тогда пустой, а не ложная тревога всем сразу первого числа.
+    const dayOfMonth = now.getUTCDate();
+    const attendance = dayOfMonth < 14 ? [] : clients
+      .map((cl) => {
+        const thisMonth = cl.workouts.filter((w) => w.completedAt && w.completedAt >= monthStart).length;
+        const prevMonth = cl.workouts.filter((w) => w.completedAt && w.completedAt < monthStart).length;
+        return { clientId: cl.id, clientName: cl.fullName, sessionsThisMonth: thisMonth, sessionsPrevMonth: prevMonth };
+      })
+      // тише, чем в прошлом месяце, минимум на 2 занятия — то и держим «панелью», остальное шум
+      .filter((a) => a.sessionsPrevMonth - a.sessionsThisMonth >= 2)
+      .sort((a, b) => (b.sessionsPrevMonth - b.sessionsThisMonth) - (a.sessionsPrevMonth - a.sessionsThisMonth));
+
     return ok({
       periodLabel: now.toISOString().slice(0, 7),
       revenueRub: pkgsThisMonth.reduce((t, p) => t + p.priceRub, 0),
@@ -1451,6 +1469,7 @@ export function registerFeatures(app: FastifyInstance) {
       expiringPackages: expiring,
       atRiskClients: atRisk,
       overtrainingRisk,
+      attendanceDrops: attendance,
     });
   });
 

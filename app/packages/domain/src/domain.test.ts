@@ -44,6 +44,7 @@ import {
   daysUntilReadiness,
   projectReadiness,
   recoveryMultiplier,
+  suggestDeload,
 } from './index.js';
 
 describe('e1RM', () => {
@@ -315,6 +316,26 @@ describe('fatigue engine', () => {
     expect(projectReadiness('chest', 55, 0)).toBe(55);
     expect(projectReadiness('chest', 55, 3)).toBeGreaterThan(55);
     expect(projectReadiness('chest', 55, 30)).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('авто-разгрузка', () => {
+  it('падение готовности 3 недели подряд + перегруз объёма => предложить разгрузку', () => {
+    const s = suggestDeload({ weeklyReadiness: [70, 55, 40], overMuscleCount: 3 });
+    expect(s).not.toBeNull();
+    expect(s!.reason).toMatch(/третью неделю подряд/);
+  });
+  it('готовность падает, но объём в норме => не предлагать', () => {
+    expect(suggestDeload({ weeklyReadiness: [70, 55, 40], overMuscleCount: 1 })).toBeNull();
+  });
+  it('объём выше нормы, но готовность растёт => не предлагать', () => {
+    expect(suggestDeload({ weeklyReadiness: [40, 55, 70], overMuscleCount: 3 })).toBeNull();
+  });
+  it('готовность не монотонно падает (просела и отскочила) => не предлагать', () => {
+    expect(suggestDeload({ weeklyReadiness: [70, 40, 55], overMuscleCount: 3 })).toBeNull();
+  });
+  it('недостаточно данных (NaN — пустая неделя) => не предлагать', () => {
+    expect(suggestDeload({ weeklyReadiness: [70, NaN, 40], overMuscleCount: 3 })).toBeNull();
   });
 });
 

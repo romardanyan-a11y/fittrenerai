@@ -1,8 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
-import { adviseSplit } from '@fit/domain';
+import { adviseSplit, suggestDeload } from '@fit/domain';
+import { VOLUME_LANDMARKS } from '@fit/shared/data';
 import { api } from '../api/index.js';
 import { Card, Button, Pill } from './ui.js';
 import { Icon } from './Icon.js';
+
+/** 3 недельных средних из ежедневных точек истории — от старой к текущей. Пустая
+ *  неделя (нет тренировок) => NaN, suggestDeload сам откажется от вывода на NaN. */
+function weeklyReadinessBuckets(history: { date: string; avg: number }[]): [number, number, number] {
+  const buckets: number[][] = [[], [], []];
+  const now = Date.now();
+  for (const h of history) {
+    const daysAgo = Math.floor((now - new Date(h.date).getTime()) / 86_400_000);
+    if (daysAgo < 0 || daysAgo >= 21) continue;
+    const weekIdx = 2 - Math.floor(daysAgo / 7); // 0-6 дней назад → индекс 2 (текущая), 14-20 → индекс 0
+    buckets[weekIdx]!.push(h.avg);
+  }
+  return buckets.map((b) => (b.length ? b.reduce((a, c) => a + c, 0) / b.length : NaN)) as [number, number, number];
+}
 
 /**
  * «Что тренировать сегодня» — подсказка по восстановлению и недельному объёму.
@@ -20,6 +35,10 @@ export function TodayAdvice({ clientId, onPick }: { clientId: string; onPick?: (
     queryKey: ['muscle-week', clientId],
     queryFn: () => api.getMuscleWeek(clientId),
   });
+  const { data: readinessHistory = [] } = useQuery({
+    queryKey: ['readiness-history', clientId],
+    queryFn: () => api.getReadinessHistory(clientId),
+  });
 
   if (readiness.length === 0) return null;
   const advice = adviseSplit({
@@ -27,6 +46,18 @@ export function TodayAdvice({ clientId, onPick }: { clientId: string; onPick?: (
     weekLoad: weekLoad?.load ?? {},
   });
   if (!advice) return null;
+
+  // Авто-разгрузка: готовность падает 3 недели подряд И объём выше нормы сразу
+  // у нескольких мышц — один из двух признаков сам по себе ни о чём не говорит.
+  const overMuscleCount = Object.entries(weekLoad?.sets ?? {})
+    .filter(([slug, count]) => {
+      const lm = VOLUME_LANDMARKS[slug as keyof typeof VOLUME_LANDMARKS];
+      return lm && count > lm.mavHigh;
+    }).length;
+  const deload = suggestDeload({
+    weeklyReadiness: weeklyReadinessBuckets(readinessHistory),
+    overMuscleCount,
+  });
 
   const tone = advice.readinessScore >= 75 ? 'var(--ready)' : advice.readinessScore >= 45 ? 'var(--partial)' : 'var(--fatigued)';
 
@@ -67,6 +98,15 @@ export function TodayAdvice({ clientId, onPick }: { clientId: string; onPick?: (
         <Button full variant="surface" style={{ marginTop: 12 }} onClick={() => onPick(advice.split.key)}>
           <Icon name="sparkles" size={16} /> Собрать тренировку на эти группы
         </Button>
+      )}
+
+      {deload && (
+        <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line-2)', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+          <Icon name="sleep" size={15} style={{ color: 'var(--fatigued)', flexShrink: 0, marginTop: 1 }} />
+          <span style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+            {deload.reason.charAt(0).toUpperCase() + deload.reason.slice(1)} — например, вполовину меньше подходов на этот раз.
+          </span>
+        </div>
       )}
     </Card>
   );

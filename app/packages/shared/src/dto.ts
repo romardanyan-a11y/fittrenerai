@@ -432,6 +432,10 @@ export const CoachAnalyticsSchema = z.object({
   overtrainingRisk: z.array(z.object({
     clientId: z.string(), clientName: z.string(), readiness: z.number(),
   })).optional(),
+  /** посещаемость просела минимум на 2 занятия к прошлому месяцу (первые 2 недели месяца — пусто, сравнение ещё нечестное) */
+  attendanceDrops: z.array(z.object({
+    clientId: z.string(), clientName: z.string(), sessionsThisMonth: z.number(), sessionsPrevMonth: z.number(),
+  })).optional(),
 });
 export type CoachAnalytics = z.infer<typeof CoachAnalyticsSchema>;
 

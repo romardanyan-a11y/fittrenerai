@@ -157,6 +157,31 @@ export function fatigueStatusBand(score: number): ReadinessStatus {
   return 'ready';
 }
 
+export interface DeloadSignal {
+  /** средняя готовность по неделям, от старой к текущей — ровно 3 значения */
+  weeklyReadiness: [number, number, number];
+  /** сколько мышц на этой неделе выше своего рабочего диапазона (MAV-high) */
+  overMuscleCount: number;
+}
+
+/**
+ * Предложение разгрузочной недели: готовность падает третью неделю подряд
+ * («год назад упал разок» — не повод, а вот три недели без разворота — уже
+ * тенденция) И объём выше нормы сразу у нескольких мышц. Только одного из
+ * двух признаков мало — готовность падает и от недосыпа/стресса без всякой
+ * перегрузки, а объём разово выше нормы — нормальная тяжёлая неделя.
+ */
+export function suggestDeload(input: DeloadSignal): { reason: string } | null {
+  const [w0, w1, w2] = input.weeklyReadiness;
+  if ([w0, w1, w2].some((v) => Number.isNaN(v))) return null;
+  const declining = w0 > w1 && w1 > w2;
+  const volumeHigh = input.overMuscleCount >= 2;
+  if (!declining || !volumeHigh) return null;
+  return {
+    reason: `готовность снижается третью неделю подряд, а объём выше нормы сразу у ${input.overMuscleCount} групп мышц — похоже, накопилась усталость. Стоит облегчить неделю`,
+  };
+}
+
 /**
  * Прогноз готовности через `daysForward` дней вперёд без новой нагрузки —
  * зеркало daysUntilReadiness, для слайдера времени на карте тела («как будет
