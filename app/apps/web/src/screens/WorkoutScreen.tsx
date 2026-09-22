@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
-import { computeDelta, caloriesBurned, formatClock, rpeColor, workoutToTsv, workoutTotals } from '@fit/domain';
+import { computeDelta, caloriesBurned, formatClock, rpeColor, workoutToTsv, workoutTotals, roundToPlate } from '@fit/domain';
 import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
@@ -45,6 +45,13 @@ export function WorkoutScreen() {
   const confirm = useApp((s) => s.confirm);
   const viewRole = useApp((s) => s.viewRole);
   const [completing, setCompleting] = useState(false);
+  // Тренировка и так вся локальная до «Завершить» (см. store/workout.ts) — отметки
+  // подходов уже не боятся обрыва связи. Единственный момент, где связь реально
+  // нужна, — сама отправка на сервер. Раньше неудача там означала «нажми ещё раз
+  // сам, когда вспомнишь»: тост пропадал через пару секунд, а связь в зале может
+  // вернуться не сразу. Теперь неудачную отправку помним и повторяем сами по
+  // событию 'online' — без повторного нажатия.
+  const [sendFailed, setSendFailed] = useState(false);
   // Экран клиента `/clients/:id` не входит в таб-роуты (нет ID вкладки) — нижняя
   // навигация после completeWorkout молча исчезала бы, и вернуться на список
   // можно было только кнопкой «назад», которая вела обратно в завершённую
@@ -123,6 +130,50 @@ export function WorkoutScreen() {
       setVerticalSwipesEnabled(true);
     };
   }, []);
+
+  async function finishOrSave() {
+    const current = useWorkout.getState().workout;
+    if (!current || completing) return;
+    setCompleting(true);
+    try {
+      if (editWorkoutId) {
+        // режим правки завершённой тренировки: только сохраняем изменения,
+        // НЕ запускаем complete повторно (не жжём занятие пакета, не шлём отчёт заново)
+        await api.saveWorkout(current);
+        setSendFailed(false);
+        useWorkout.getState().clear();
+        nav(homeRoute, { replace: true });
+        toast('Изменения сохранены ✓');
+        return;
+      }
+      // persist current set state first — the workout store is local-only
+      await api.saveWorkout(current);
+      const res = await api.completeWorkout(current.id);
+      setSendFailed(false);
+      useWorkout.getState().clear();
+      nav(homeRoute, { replace: true });
+      if (res.report) {
+        show('report', { report: res.report });
+      } else {
+        toast('Тренировка сохранена 💪');
+      }
+    } catch {
+      setSendFailed(true);
+      toast(editWorkoutId ? 'Нет связи — повторим сами' : 'Нет связи — повторим сами');
+    } finally {
+      setCompleting(false);
+    }
+  }
+
+  // Автоповтор при возврате сети — без этого пришлось бы самому вспомнить нажать
+  // «Завершить» ещё раз; тренировка тем временем цела в сторе, не в очереди на сервер.
+  useEffect(() => {
+    if (!sendFailed) return;
+    const onOnline = () => void finishOrSave();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendFailed]);
 
   if (!workout) {
     return (
@@ -572,39 +623,30 @@ export function WorkoutScreen() {
           disabled={completing}
           className="cta-tight"
           style={{ minHeight: 52, fontSize: 15, padding: '0 10px' }}
-          onClick={async () => {
-            setCompleting(true);
-            try {
-              const current = useWorkout.getState().workout;
-              if (editWorkoutId) {
-                // режим правки завершённой тренировки: только сохраняем изменения,
-                // НЕ запускаем complete повторно (не жжём занятие пакета, не шлём отчёт заново)
-                if (current) await api.saveWorkout(current);
-                useWorkout.getState().clear();
-                nav(homeRoute, { replace: true });
-                toast('Изменения сохранены ✓');
-                return;
-              }
-              // persist current set state first — the workout store is local-only
-              if (current) await api.saveWorkout(current);
-              const res = await api.completeWorkout(workout.id);
-              useWorkout.getState().clear();
-              nav(homeRoute, { replace: true });
-              if (res.report) {
-                show('report', { report: res.report });
-              } else {
-                toast('Тренировка сохранена 💪');
-              }
-            } catch {
-              toast(editWorkoutId ? 'Не удалось сохранить — проверьте соединение' : 'Не удалось завершить — проверьте соединение');
-            } finally {
-              setCompleting(false);
-            }
-          }}
+          onClick={() => void finishOrSave()}
         >
-          {completing ? 'Сохраняем…' : editWorkoutId ? 'Сохранить изменения' : 'Завершить тренировку'}
+          {completing ? 'Сохраняем…' : sendFailed ? 'Повторить отправку' : editWorkoutId ? 'Сохранить изменения' : 'Завершить тренировку'}
         </Button>
       </div>
+      {sendFailed && (
+        <div
+          style={{
+            position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 76,
+            width: '100%', maxWidth: 396, padding: '0 14px', zIndex: 750,
+          }}
+        >
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 12,
+            background: 'var(--surface)', border: '1px solid var(--fatigued)', boxShadow: 'var(--card-shadow)',
+          }}
+          >
+            <Icon name="warning" size={16} style={{ color: 'var(--fatigued)', flexShrink: 0 }} />
+            <span style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.4 }}>
+              Нет связи — тренировка у вас на экране, ничего не потеряно. Отправим сами, как только сеть вернётся.
+            </span>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -751,8 +793,23 @@ function ExerciseCard({
           // остальные показывают значения компактно (тап по числу правит вручную).
           // Так на экране вместо трёх десятков кнопок остаётся одна очевидная — «✓».
           const isActive = i === activeSetIndex;
+          // «В прошлый раз» — подсказка веса именно у текущего подхода, а не у
+          // каждой строки: во всех остальных она просто повторялась бы без пользы.
+          // Прогрессия — небольшая, +2.5%, округлённая до шага блина: не рецепт
+          // тренировки, а лёгкий толчок «в прошлый раз было X — попробуй чуть больше».
+          const showPrevHint = isActive && !s.done && ex.prev;
+          const suggestedWeight = ex.prev ? roundToPlate(ex.prev.weight * 1.025) : null;
           return (
-            <SwipeToDelete key={setId || i} onDelete={() => onRemoveSet(setId)}>
+            <Fragment key={setId || i}>
+              {/* вне SwipeToDelete: иначе подсказка свайпалась бы и удалялась вместе со строкой */}
+              {showPrevHint && ex.prev && (
+                <div style={{ fontSize: 11, color: 'var(--text-mute)', padding: '0 8px', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <Icon name="refresh" size={11} style={{ opacity: 0.6 }} />
+                  было {ex.prev.weight}×{ex.prev.reps}
+                  {suggestedWeight != null && suggestedWeight > ex.prev.weight && ` · попробуй ${suggestedWeight}кг`}
+                </div>
+              )}
+            <SwipeToDelete onDelete={() => onRemoveSet(setId)}>
               {/* Раньше у ряда стоял overflowX: auto, и на 390px кнопка «отметить
                   подход» уезжала за правый край — до неё приходилось скроллить
                   вбок каждый подход. Теперь ряд помещается целиком начиная с 360px
@@ -870,6 +927,7 @@ function ExerciseCard({
                 </button>
               )}
             </SwipeToDelete>
+            </Fragment>
           );
         })}
       </div>
