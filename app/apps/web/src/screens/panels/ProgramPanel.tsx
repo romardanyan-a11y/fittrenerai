@@ -17,7 +17,7 @@ import { Icon, type IconName } from '../../components/Icon.js';
  * как тренировка (там тренер свободно правит).
  */
 export function ProgramPanel() {
-  const { ctx, close } = useOverlay();
+  const { ctx, close, show } = useOverlay();
   const clientId = ctx.clientId as string;
   const nav = useNavigate();
   const toast = useApp((s) => s.toast);
@@ -114,6 +114,10 @@ export function ProgramPanel() {
             ← Вернуться к текущей программе
           </Button>
         )}
+        <Button full onClick={() => show('monthWizard', { clientId })} style={{ marginBottom: 12 }}>
+          <Icon name="sparkles" size={16} />
+          Составить с ИИ
+        </Button>
         {/* Подсказка про подстройку была карточкой в акцентной рамке и спорила
             за внимание с самим выбором. Здесь выбирают программу, а не читают
             пояснение — значит пояснение должно быть тихим. */}
@@ -224,6 +228,10 @@ export function ProgramPanel() {
               Отправить клиенту в Telegram
             </>
           )}
+          </Button>
+          <Button variant="surface" full onClick={() => show('monthWizard', { clientId })} style={{ marginBottom: 8 }}>
+            <Icon name="sparkles" size={15} />
+            Составить с ИИ заново
           </Button>
           <Button variant="surface" full onClick={() => setPicking(true)} style={{ marginBottom: 8 }}>
             <Icon name="refresh" size={15} />

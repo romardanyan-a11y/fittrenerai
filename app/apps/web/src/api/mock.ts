@@ -419,6 +419,18 @@ export const mockApi: Api = {
     await delay(80);
     return constraints[clientId] ?? [];
   },
+  async createConstraint(clientId, input) {
+    await delay(150);
+    const row = { id: uid('con'), active: true, bodyPart: null, severity: null, ...input };
+    constraints[clientId] = [...(constraints[clientId] ?? []), row];
+    return row;
+  },
+  async deleteConstraint(constraintId) {
+    await delay(60);
+    for (const cid of Object.keys(constraints)) {
+      constraints[cid] = (constraints[cid] ?? []).filter((c) => c.id !== constraintId);
+    }
+  },
   async getReadiness(clientId) {
     await delay(120);
     return buildReadiness(clientId);
@@ -1111,6 +1123,17 @@ export const mockApi: Api = {
   async createProgram(clientId, templateKey) {
     await delay(400); // «генерация»
     const p = makeProgram(clientId, templateKey);
+    programs[clientId] = p;
+    return p;
+  },
+  async generateProgram(clientId, questionnaire) {
+    await delay(900); // мок не ходит в ИИ — имитирует более долгую генерацию по анкете
+    const client = clients.find((c) => c.id === clientId);
+    const env = client?.environment === 'studio' ? 'gym' : (client?.environment ?? 'gym');
+    const tpl = PROGRAM_TEMPLATES.find((t) => (t.environment === 'any' || t.environment === env) && t.daysPerWeek === questionnaire.daysPerWeek)
+      ?? PROGRAM_TEMPLATES.find((t) => t.environment === 'any' || t.environment === env)
+      ?? PROGRAM_TEMPLATES[0]!;
+    const p = makeProgram(clientId, tpl.key);
     programs[clientId] = p;
     return p;
   },

@@ -4,7 +4,7 @@ import type {
   ParsedWorkout, GeneratedWorkout, GeneratedPlan, GenerateWorkoutRequest,
   TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
   ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
-  WorkoutAnalysis, AnalyzeWorkoutRequest,
+  WorkoutAnalysis, AnalyzeWorkoutRequest, ProgramQuestionnaire, ConstraintType,
 } from '@fit/shared';
 
 export interface ActiveWorkout {
@@ -78,6 +78,8 @@ export interface Api {
   createClient(input: CreateClient): Promise<Client>;
   updateClient(id: string, patch: Partial<Client>): Promise<Client>;
   getConstraints(clientId: string): Promise<ClientConstraint[]>;
+  createConstraint(clientId: string, input: { type: ConstraintType; bodyPart?: string | null; description: string; severity?: string | null }): Promise<ClientConstraint>;
+  deleteConstraint(constraintId: string): Promise<void>;
   getReadiness(clientId: string): Promise<MuscleReadiness[]>;
   getReadinessHistory(clientId: string): Promise<{ date: string; avg: number }[]>;
   getRecentWorkouts(clientId: string): Promise<WorkoutSummary[]>;
@@ -187,6 +189,8 @@ export interface Api {
   /* monthly client program («выбрал → получил месяц») */
   getProgram(clientId: string): Promise<ClientProgram | null>;
   createProgram(clientId: string, templateKey: string): Promise<ClientProgram>;
+  /** Месяц с ИИ по анкете (Ф2.2) — вместо шаблона. */
+  generateProgram(clientId: string, questionnaire: ProgramQuestionnaire): Promise<ClientProgram>;
   updateProgram(clientId: string, weeks: ProgramWeek[]): Promise<ClientProgram>;
   deleteProgram(clientId: string): Promise<void>;
 

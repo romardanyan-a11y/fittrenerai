@@ -94,6 +94,8 @@ export const liveApi: Api = {
   createClient: (input) => req('/clients', { method: 'POST', body: JSON.stringify(input) }),
   updateClient: (id, patch) => req(`/clients/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   getConstraints: (id) => req(`/clients/${id}/constraints`),
+  createConstraint: (id, input) => req(`/clients/${id}/constraints`, { method: 'POST', body: JSON.stringify(input) }),
+  deleteConstraint: async (constraintId) => { await req(`/constraints/${constraintId}`, { method: 'DELETE' }); },
   getReadiness: (id) => req(`/clients/${id}/readiness`),
   getReadinessHistory: (id) => req(`/clients/${id}/readiness-history`),
   getRecentWorkouts: (id) => req(`/clients/${id}/workouts?recent=1`),
@@ -281,6 +283,8 @@ export const liveApi: Api = {
   getProgram: (clientId) => req(`/clients/${clientId}/program`),
   createProgram: (clientId, templateKey) =>
     req(`/clients/${clientId}/program`, { method: 'POST', body: JSON.stringify({ templateKey }) }),
+  generateProgram: (clientId, questionnaire) =>
+    req(`/clients/${clientId}/program/generate`, { method: 'POST', body: JSON.stringify(questionnaire) }),
   updateProgram: (clientId, weeks) =>
     req(`/clients/${clientId}/program`, { method: 'PATCH', body: JSON.stringify({ weeks }) }),
   deleteProgram: async (clientId) => { await req(`/clients/${clientId}/program`, { method: 'DELETE' }); },
