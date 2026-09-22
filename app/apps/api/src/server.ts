@@ -787,6 +787,7 @@ app.post('/clients/:id/workouts', async (req) => {
     exercises: (full?.exercises ?? []).map((we) => ({
       id: we.id, exerciseId: we.exerciseId, name: we.exercise.nameRu,
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
+      muscleLoad: we.exercise.muscles.map((m) => ({ slug: m.muscleGroup.slug, contribution: Number(m.contribution) })),
       mediaId: mediaIdFromUrl(we.exercise.media[0]?.externalUrl),
       orderIndex: we.orderIndex, supersetGroup: we.supersetGroup, prev: null,
       sets: we.sets.map((s) => ({

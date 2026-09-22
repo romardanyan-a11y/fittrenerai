@@ -32,9 +32,15 @@ export function LoadHeatmap({
       const done = ex.sets.filter((s) => s.done);
       if (done.length === 0) continue;
       const effort = done.reduce((a, s) => a + rpeFactor(s.rpe ?? null) * volumeFactor(s.reps), 0);
-      // вклад упражнения делим между его мышцами: первичные тянут больше
-      const primary = ex.muscles ?? [];
-      for (const m of primary) acc[m] = (acc[m] ?? 0) + effort;
+      // Честная разбивка: жим лёжа — это не только грудь, но и трицепс с передней
+      // дельтой, просто в разной мере (см. @fit/shared/data/muscle-splits). Раньше
+      // весь effort прибавлялся КАЖДОЙ первичной мышце поровну и без учёта секонд.
+      if (ex.muscleLoad && ex.muscleLoad.length > 0) {
+        for (const m of ex.muscleLoad) acc[m.slug] = (acc[m.slug] ?? 0) + effort * m.contribution;
+      } else {
+        // старые сохранённые тренировки без muscleLoad — прежнее поведение
+        for (const m of ex.muscles ?? []) acc[m] = (acc[m] ?? 0) + effort;
+      }
     }
     return acc;
   }, [workout]);

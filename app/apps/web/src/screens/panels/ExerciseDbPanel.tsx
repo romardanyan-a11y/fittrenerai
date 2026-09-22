@@ -2,7 +2,7 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
-import { MUSCLE_GROUPS, BASE_WEIGHTS } from '@fit/shared/data';
+import { MUSCLE_GROUPS, BASE_WEIGHTS, resolveMuscleSplit } from '@fit/shared/data';
 import { STYLE_SCHEME } from '@fit/domain';
 import type { Exercise, Equipment, MuscleSlug, WorkoutExercise } from '@fit/shared';
 import { useApp } from '../../store/app.js';
@@ -164,6 +164,10 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
         exerciseId: ex.id,
         name: ex.nameRu,
         muscles: ex.primaryMuscles,
+        // тот же resolveMuscleSplit, что на сервере при сидинге каталога — тут
+        // упражнение локальное (добавлено прямо в сторе), взять готовую долю неоткуда
+        muscleLoad: Object.entries(resolveMuscleSplit(ex.nameEn, ex.primaryMuscles, ex.secondaryMuscles))
+          .map(([slug, contribution]) => ({ slug: slug as MuscleSlug, contribution })),
         mediaId: ex.mediaId ?? null,
         orderIndex: (useWorkout.getState().workout?.exercises.length ?? 0) + 1,
         prev: null,

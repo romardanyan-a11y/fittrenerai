@@ -4,6 +4,7 @@ import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
 import type { Exercise, WorkoutExercise } from '@fit/shared';
+import { resolveMuscleSplit, MUSCLE_GROUPS } from '@fit/shared/data';
 import { frameUrls, videoUrl } from '../../lib/media.js';
 import { Sheet, Card, Button, Pill } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
@@ -78,6 +79,9 @@ export function TechniqueSheet() {
         </Card>
       )}
 
+      {/* честная разбивка нагрузки: жим лёжа — не только грудь */}
+      <MuscleLoadCard exercise={exercise} />
+
       {/* моё видео техники (загруженное тренером) */}
       <CoachVideo exerciseId={exercise.id} fileId={customVideo?.fileId ?? null} />
 
@@ -137,6 +141,40 @@ export function TechniqueSheet() {
         </>
       )}
     </Sheet>
+  );
+}
+
+/**
+ * «Кто работает»: жим лёжа — это не только грудь, ещё трицепс и передняя дельта,
+ * просто в разной мере. Раньше карточка упражнения показывала только первичную
+ * мышцу — тренеру было не видно, что на самом деле забивает подход.
+ */
+function MuscleLoadCard({ exercise }: { exercise: Exercise }) {
+  const split = resolveMuscleSplit(exercise.nameEn, exercise.primaryMuscles, exercise.secondaryMuscles);
+  const entries = Object.entries(split).sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) return null;
+  return (
+    <Card style={{ marginTop: 10, padding: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
+        <Icon name="target" size={15} />
+        Кто работает
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {entries.map(([slug, share]) => (
+          <div key={slug} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 12.5, color: 'var(--text-dim)', minWidth: 108 }}>
+              {MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug}
+            </span>
+            <span style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
+              <span style={{ display: 'block', height: '100%', width: `${Math.round(share * 100)}%`, background: 'var(--volt-grad)' }} />
+            </span>
+            <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-mute)', minWidth: 32, textAlign: 'right' }}>
+              {Math.round(share * 100)}%
+            </span>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 

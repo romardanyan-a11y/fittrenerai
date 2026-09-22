@@ -127,6 +127,13 @@ export const WorkoutExerciseSchema = z.object({
   exerciseId: z.string(),
   name: z.string(),
   muscles: z.array(z.enum(MUSCLE_SLUGS)),
+  /**
+   * Честная разбивка нагрузки (жим лёжа — не только грудь, ещё трицепс и
+   * передняя дельта, просто меньше). `muscles` выше остаётся как есть — просто
+   * список для подписи в шапке карточки; вес для карты нагрузки — здесь.
+   * Опционально: у старых сохранённых тренировок его нет.
+   */
+  muscleLoad: z.array(z.object({ slug: z.enum(MUSCLE_SLUGS), contribution: z.number() })).optional(),
   mediaId: z.string().nullable().optional(),
   orderIndex: z.number(),
   /** метка суперсета: упражнения с одинаковой меткой выполняются связкой */

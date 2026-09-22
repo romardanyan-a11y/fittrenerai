@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import {
   MUSCLE_GROUPS, EXERCISES, EXERCISE_ALIASES, PLANS,
-  DEMO_CLIENTS, DEMO_CONSTRAINTS, DEMO_READINESS,
+  DEMO_CLIENTS, DEMO_CONSTRAINTS, DEMO_READINESS, resolveMuscleSplit,
 } from '@fit/shared/data';
 import { fatigueStatusBand } from '@fit/domain';
 import { translateName, MUSCLE_MAP, EQUIPMENT_MAP } from './translate.js';
@@ -43,6 +43,30 @@ const XDB_EQUIPMENT: Record<string, string> = {
   'stationary bike': 'cardio_machine', 'stepmill machine': 'cardio_machine', tire: 'bodyweight',
 };
 
+/**
+ * Пишет ExerciseMuscle честной разбивкой (см. @fit/shared/data/muscle-splits) вместо
+ * плоских 1.0 у первичных / 0.5 у вторичных. Порядок — по убыванию доли: от него
+ * зависит categoryOf() на API (смотрит на primaryMuscles[0]), поэтому самая
+ * нагруженная мышца всегда идёт первой и involvement='primary'.
+ */
+async function writeMuscleLinks(
+  exerciseId: string,
+  nameEn: string,
+  primary: string[],
+  secondary: string[],
+  muscleBySlug: Map<string, { id: string; slug: string }>,
+) {
+  await prisma.exerciseMuscle.deleteMany({ where: { exerciseId } });
+  const split = resolveMuscleSplit(nameEn, primary, secondary);
+  const entries = Object.entries(split).sort((a, b) => b[1] - a[1]);
+  for (const [i, [slug, contribution]] of entries.entries()) {
+    const mg = muscleBySlug.get(slug);
+    if (!mg) continue;
+    const involvement = i === 0 || contribution >= 0.3 ? 'primary' : 'secondary';
+    await prisma.exerciseMuscle.create({ data: { exerciseId, muscleGroupId: mg.id, involvement, contribution } });
+  }
+}
+
 interface XdbExercise {
   id: string;
   name: string;
@@ -68,7 +92,7 @@ async function seedFullCatalog(muscleBySlug: Map<string, { id: string; slug: str
     const primarySlug = XDB_MUSCLE[fx.target];
     if (!primarySlug) continue; // кардио и пр. без целевой мышцы — мимо движка
     const nameRu = translateName(fx.name);
-    const secondary = [...new Set(fx.secondary.map((m) => XDB_MUSCLE[m]).filter(Boolean))]
+    const secondary = [...new Set(fx.secondary.map((m) => XDB_MUSCLE[m]).filter((s): s is string => Boolean(s)))]
       .filter((s) => s !== primarySlug);
 
     const xid = `xdb_${fx.id}`;
@@ -83,13 +107,7 @@ async function seedFullCatalog(muscleBySlug: Map<string, { id: string; slug: str
       },
     });
 
-    await prisma.exerciseMuscle.deleteMany({ where: { exerciseId: created.id } });
-    const mg = muscleBySlug.get(primarySlug);
-    if (mg) await prisma.exerciseMuscle.create({ data: { exerciseId: created.id, muscleGroupId: mg.id, involvement: 'primary', contribution: 1.0 } });
-    for (const slug of secondary) {
-      const sg = muscleBySlug.get(slug);
-      if (sg) await prisma.exerciseMuscle.create({ data: { exerciseId: created.id, muscleGroupId: sg.id, involvement: 'secondary', contribution: 0.5 } });
-    }
+    await writeMuscleLinks(created.id, fx.name, [primarySlug], secondary, muscleBySlug);
 
     // алиасы для текстового парсера: RU + EN в нижнем регистре
     await prisma.exerciseAlias.deleteMany({ where: { exerciseId: created.id } });
@@ -145,15 +163,7 @@ async function main() {
     });
 
     // muscle links
-    await prisma.exerciseMuscle.deleteMany({ where: { exerciseId: created.id } });
-    for (const slug of ex.primaryMuscles) {
-      const mg = muscleBySlug.get(slug);
-      if (mg) await prisma.exerciseMuscle.create({ data: { exerciseId: created.id, muscleGroupId: mg.id, involvement: 'primary', contribution: 1.0 } });
-    }
-    for (const slug of ex.secondaryMuscles) {
-      const mg = muscleBySlug.get(slug);
-      if (mg) await prisma.exerciseMuscle.create({ data: { exerciseId: created.id, muscleGroupId: mg.id, involvement: 'secondary', contribution: 0.5 } });
-    }
+    await writeMuscleLinks(created.id, ex.nameEn, ex.primaryMuscles, ex.secondaryMuscles, muscleBySlug);
 
     // aliases
     await prisma.exerciseAlias.deleteMany({ where: { exerciseId: created.id } });

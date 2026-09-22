@@ -7,13 +7,13 @@ import {
 import type {
   Client, ClientConstraint, Workout, WorkoutExercise, BodyMeasurement, Exercise,
   MuscleReadiness, GenerateWorkoutRequest, GeneratedWorkout, GeneratedPlan, ParsedWorkout, Session,
-  TrainingPackage, WorkoutTemplate, WorkoutReport,
+  TrainingPackage, WorkoutTemplate, WorkoutReport, MuscleSlug,
 } from '@fit/shared';
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
 } from '@fit/domain';
-import { PROGRAM_TEMPLATES } from '@fit/shared/data';
+import { PROGRAM_TEMPLATES, resolveMuscleSplit } from '@fit/shared/data';
 import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES } from '@fit/shared';
 
@@ -167,6 +167,8 @@ function makeWorkoutExercise(ex: Exercise, order: number, scheme = STYLE_SCHEME.
     exerciseId: ex.id,
     name: ex.nameRu,
     muscles: ex.primaryMuscles,
+    muscleLoad: Object.entries(resolveMuscleSplit(ex.nameEn, ex.primaryMuscles, ex.secondaryMuscles))
+      .map(([slug, contribution]) => ({ slug: slug as MuscleSlug, contribution })),
     mediaId: ex.mediaId ?? null,
     orderIndex: order,
     prev: base > 0 ? { weight: prevWeight, reps: scheme.reps } : null,
