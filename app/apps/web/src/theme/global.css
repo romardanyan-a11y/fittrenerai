@@ -165,6 +165,23 @@ select:focus-visible {
     background-position: 0 50%;
   }
 }
+/* Нажатие на центральную кнопку «+» в нижней навигации: раньше тап по ней просто
+   мгновенно перекидывал на вкладку «Клиенты» без всякой обратной связи — жалоба
+   «хочу анимацию на плюсике, а то просто перекидывает». */
+@keyframes plus-press {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  40% {
+    transform: scale(0.86) rotate(60deg);
+  }
+  70% {
+    transform: scale(1.12) rotate(100deg);
+  }
+  100% {
+    transform: scale(1) rotate(90deg);
+  }
+}
 @keyframes check-pop {
   0% {
     transform: scale(0.7);

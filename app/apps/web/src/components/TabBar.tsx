@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { haptics } from '../platform/telegram.js';
 import { useWorkout } from '../store/workout.js';
@@ -44,6 +45,9 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   const { pathname } = useLocation();
   const workout = useWorkout((s) => s.workout);
   const elapsed = useWorkout((s) => s.elapsedSec);
+  // Перезапускает CSS-анимацию нажатия через key: без активной тренировки тап по
+  // «+» раньше сразу перекидывал на «Клиенты» без всякой обратной связи.
+  const [pressBump, setPressBump] = useState(0);
   if (!isTabRoute(pathname)) return null;
 
   const active = !!workout;
@@ -104,9 +108,12 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
         onClick={() => {
           haptics.impact('medium');
           if (workout) nav(`/clients/${workout.clientId}/workout`);
-          // без активной тренировки тренеру нужен список клиентов (с кого начать),
-          // а клиенту — его собственный экран: чужих тренировок он не начинает
-          else nav(forClient ? '/me' : '/clients');
+          else {
+            setPressBump((b) => b + 1);
+            // без активной тренировки тренеру нужен список клиентов (с кого начать),
+            // а клиенту — его собственный экран: чужих тренировок он не начинает
+            nav(forClient ? '/me' : '/clients');
+          }
         }}
         style={{
           // 62px не хватало подписи «Тренировка» — обрезало на 3px
@@ -121,6 +128,7 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
         }}
       >
         <span
+          key={active ? 'active' : pressBump}
           style={{
             width: 54,
             height: 54,
@@ -131,7 +139,7 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
             color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
             border: active ? 'none' : '1px solid var(--line)',
             boxShadow: active ? 'var(--volt-glow)' : 'var(--card-shadow)',
-            animation: active ? 'pulse-volt 2.4s ease-in-out infinite' : undefined,
+            animation: active ? 'pulse-volt 2.4s ease-in-out infinite' : 'plus-press .32s ease',
           }}
         >
           <Icon name={active ? 'play' : 'plus'} size={active ? 22 : 24} strokeWidth={2} />
