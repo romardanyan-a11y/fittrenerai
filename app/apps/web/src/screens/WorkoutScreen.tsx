@@ -280,7 +280,7 @@ export function WorkoutScreen() {
           <div style={{ display: 'flex' }}>
             <Stat icon="timer" label="время" value={formatClock(elapsedSec)} />
             <Divider />
-            <Stat icon="check" label="подходы" value={`${doneSets}/${totalSets}`} />
+            <Stat icon="check" label="подходы" value={`${doneSets}/${totalSets}`} pop />
             <Divider />
             <Stat icon="flame" label="ккал" value={String(kcal)} />
           </div>
@@ -610,11 +610,13 @@ export function WorkoutScreen() {
 }
 
 /* ------------------------------- Session-bar stat ------------------------------- */
-function Stat({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+function Stat({ icon, label, value, pop }: { icon: IconName; label: string; value: string; pop?: boolean }) {
   return (
     <div style={{ flex: 1, textAlign: 'center' }}>
-      {/* главное число сессии крупное: в зале на него смотрят с вытянутой руки */}
-      <div className="num" style={{ fontSize: 'var(--t-hero)', fontWeight: 800 }}>{value}</div>
+      {/* главное число сессии крупное: в зале на него смотрят с вытянутой руки.
+          pop — только для чисел, что меняются дискретным действием (отметил
+          подход), а не тикают сами по себе (время, ккал зависят от elapsedSec) */}
+      <div key={pop ? value : undefined} className="num" style={{ fontSize: 'var(--t-hero)', fontWeight: 800, animation: pop ? 'count-pop .3s ease' : undefined }}>{value}</div>
       <div
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,

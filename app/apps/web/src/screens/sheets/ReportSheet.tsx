@@ -56,7 +56,12 @@ export function ReportSheet() {
   const report = ctx.report as WorkoutReport | undefined;
   if (!report) return null;
   const theme = useApp((st) => st.theme);
-  if (report.prs.length > 0) haptics.success();
+  // раньше стояло прямо в теле компонента — срабатывало на КАЖДЫЙ ре-рендер
+  // (любое обновление где-то выше по дереву), а не один раз при открытии отчёта
+  useEffect(() => {
+    if (report.prs.length > 0) haptics.success();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // «До» — все мышцы свежие; через полсекунды подставляем реальные значения,
   // и заливка на карте перетекает в красный (у фигур transition на fill).

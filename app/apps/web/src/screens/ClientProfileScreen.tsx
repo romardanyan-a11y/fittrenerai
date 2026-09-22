@@ -91,7 +91,11 @@ export function ClientProfileScreen() {
             track="var(--surface-2)"
           >
             <div style={{ textAlign: 'center' }}>
-              <div className="num" style={{ fontSize: 'var(--t-xl)', fontWeight: 800, color: readinessTextColor(avg, theme) }}>
+              <div
+                key={avg ?? 'none'}
+                className="num"
+                style={{ fontSize: 'var(--t-xl)', fontWeight: 800, color: readinessTextColor(avg, theme), animation: 'count-pop .3s ease' }}
+              >
                 {avg ?? '—'}
               </div>
               <div style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: -2 }}>готов.</div>
