@@ -24,7 +24,7 @@ function useDebounced(value: string, delayMs: number): string {
   return debounced;
 }
 
-type Mode = 'view' | 'add' | 'pick' | 'group';
+type Mode = 'view' | 'add' | 'pick' | 'group' | 'replace';
 
 const CATEGORIES: { key: string; label: string }[] = [
   { key: '', label: 'Все' },
@@ -71,10 +71,14 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
 
   const mode = (ctx.mode as Mode | undefined) ?? 'view';
   const workoutId = ctx.workoutId as string | undefined;
+  const replaceExerciseId = ctx.replaceExerciseId as string | undefined;
+  const replaceCategory = ctx.replaceCategory as string | undefined;
 
   const [q, setQ] = useState('');
   const debouncedQ = useDebounced(q, 300);
-  const [category, setCategory] = useState('');
+  // при замене сразу фильтруем на категорию заменяемого — так похожие варианты видно
+  // без лишнего тапа, но выбор остаётся за тренером, не автоматический топ-3
+  const [category, setCategory] = useState(mode === 'replace' ? (replaceCategory ?? '') : '');
   const builderExercises = useBuilder((s) => s.exercises);
   const groupExercises = useGroup((s) => s.exercises);
   const workoutExercises = useWorkout((s) => s.workout?.exercises);
@@ -82,6 +86,9 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
     mode === 'pick' ? builderExercises.map((e) => e.exerciseId)
     : mode === 'group' ? groupExercises.map((e) => e.exerciseId)
     : mode === 'add' ? (workoutExercises ?? []).map((e) => e.exerciseId)
+    // при замене само заменяемое не считаем «уже добавленным» — иначе тап по нему
+    // читался бы как «убрать», а не как «оставить как есть»
+    : mode === 'replace' ? (workoutExercises ?? []).filter((e) => e.id !== replaceExerciseId).map((e) => e.exerciseId)
     : [],
   );
   // Показываем порциями: 200 карточек с анимированными гифками разом вешают webview
@@ -110,14 +117,18 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
     }
   }
 
-  const title = mode === 'view' ? 'База упражнений' : 'Добавить упражнение';
+  const title = mode === 'view' ? 'База упражнений' : mode === 'replace' ? 'Заменить упражнение' : 'Добавить упражнение';
   const subtitle = mode === 'view' ? 'тап — техника выполнения'
     : mode === 'pick' ? 'тап — добавить в конструктор'
-    : mode === 'group' ? 'тап — добавить всем участникам' : 'тап — добавить в тренировку';
+    : mode === 'group' ? 'тап — добавить всем участникам'
+    : mode === 'replace' ? 'тап — заменить, подходы и вес сохранятся' : 'тап — добавить в тренировку';
 
   function onTap(ex: Exercise) {
-    // повторный тап по уже добавленному — убрать (промахнулся, передумал)
-    if (addedIds.has(ex.id)) {
+    // повторный тап по уже добавленному — убрать (промахнулся, передумал).
+    // При замене это ветка не подходит: тап по уже занятому кем-то другим
+    // упражнению должен всё равно предложить заменить именно ИМ, а не молча
+    // тыкнуться в чужое «убрать» без всякого эффекта.
+    if (addedIds.has(ex.id) && mode !== 'replace') {
       if (mode === 'group') {
         const g = useGroup.getState().exercises.find((e) => e.exerciseId === ex.id);
         if (g) useGroup.getState().removeExercise(g.id);
@@ -177,9 +188,31 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
       };
       useWorkout.getState().addExercise(we);
       toast(`${ex.nameRu} добавлено ✓`);
-    } else {
-      show('tech', { exercise: ex });
+      return;
     }
+    if (mode === 'replace' && replaceExerciseId) {
+      // тот же снаряд/подходы, что уже настроены, — меняем только само упражнение,
+      // а не заставляем тренера заново вбивать вес и число подходов
+      const old = useWorkout.getState().workout?.exercises.find((e) => e.id === replaceExerciseId);
+      const we: WorkoutExercise = {
+        id: replaceExerciseId,
+        exerciseId: ex.id,
+        name: ex.nameRu,
+        muscles: ex.primaryMuscles,
+        muscleLoad: Object.entries(resolveMuscleSplit(ex.nameEn, ex.primaryMuscles, ex.secondaryMuscles))
+          .map(([slug, contribution]) => ({ slug: slug as MuscleSlug, contribution })),
+        mediaId: ex.mediaId ?? null,
+        orderIndex: old?.orderIndex ?? 1,
+        supersetGroup: old?.supersetGroup ?? null,
+        prev: null,
+        sets: old?.sets.map((s) => ({ ...s, done: false })) ?? [],
+      };
+      useWorkout.getState().replaceExercise(replaceExerciseId, we);
+      toast(`Заменено на «${ex.nameRu}» ✓`);
+      close();
+      return;
+    }
+    show('tech', { exercise: ex });
   }
 
   return (

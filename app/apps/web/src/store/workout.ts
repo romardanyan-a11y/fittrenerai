@@ -37,6 +37,8 @@ interface WorkoutState {
   removeSet: (exId: string, setId: string) => void;
   addExercise: (ex: WorkoutExercise) => void;
   removeExercise: (exId: string) => void;
+  /** заменить упражнение на месте — та же позиция в списке, не в конец */
+  replaceExercise: (oldExId: string, newEx: WorkoutExercise) => void;
   attachMedia: (setId: string) => void;
   /** добавить разминочные подходы перед рабочими (лесенка из калькулятора блинов) */
   prependWarmup: (exId: string, sets: Array<{ weight: number; reps: number }>) => void;
@@ -245,6 +247,16 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
     const w = get().workout;
     if (!w) return;
     set({ workout: { ...w, exercises: w.exercises.filter((e) => e.id !== exId) } });
+  },
+  replaceExercise: (oldExId, newEx) => {
+    const w = get().workout;
+    if (!w) return;
+    set({
+      workout: {
+        ...w,
+        exercises: w.exercises.map((e) => (e.id === oldExId ? { ...newEx, orderIndex: e.orderIndex } : e)),
+      },
+    });
   },
   toggleSupersetWithPrev: (exId) => {
     const w = get().workout;

@@ -403,6 +403,7 @@ export function WorkoutScreen() {
                   onAddSet={() => addSet(ex.id)}
                   onRemoveSet={(setId) => removeSet(ex.id, setId)}
                   onRemoveExercise={() => confirmRemoveExercise(ex.id)}
+                  onReplace={() => show('db', { mode: 'replace', replaceExerciseId: ex.id, workoutId: workout.id })}
                   onAttach={() => {
                     const lastSet = ex.sets[ex.sets.length - 1];
                     show('attach', { setId: lastSet?.id, exId: ex.id });
@@ -694,6 +695,7 @@ function ExerciseCard({
   onAddSet,
   onRemoveSet,
   onRemoveExercise,
+  onReplace,
   onAttach,
   onTech,
   onEditNote,
@@ -716,6 +718,7 @@ function ExerciseCard({
   onAddSet: () => void;
   onRemoveSet: (setId: string) => void;
   onRemoveExercise: () => void;
+  onReplace: () => void;
   onAttach: () => void;
   onTech: () => void;
   onEditNote: (setId: string, current: string) => void;
@@ -776,6 +779,13 @@ function ExerciseCard({
             <Icon name="dumbbell" size={16} />
           </button>
         )}
+        <button
+          onClick={onReplace}
+          title="Заменить упражнение"
+          style={{ width: 32, height: 32, borderRadius: 9, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+        >
+          <Icon name="refresh" size={15} strokeWidth={2} />
+        </button>
         <button
           onClick={onRemoveExercise}
           title="Убрать упражнение"
