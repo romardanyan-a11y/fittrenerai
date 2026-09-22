@@ -28,3 +28,11 @@ services:
         sync: false # тот же URL фронта
       - key: ANTHROPIC_API_KEY
         sync: false # опционально: пусто → детерминированный AI-фолбэк
+      - key: ANTHROPIC_BASE_URL
+        sync: false # provod.ai: https://api.provod.ai (БЕЗ /v1 — SDK сам дописывает /v1/messages). Пусто → официальный api.anthropic.com
+      - key: AI_MODEL
+        value: gemini-2.5-flash # генерация (тренировка/неделя/месяц/питание) — в разы дешевле opus-5/sonnet-5, проверено вживую
+      - key: AI_MODEL_PARSE
+        value: gemini-2.5-flash # парсинг текста в подходы; Haiku в каталоге provod.ai нет
+      - key: EXERCISE_MEDIA_BASE_URL
+        sync: false # опционально: свой бакет с видео техники (Ф4.3). Пусто → медиа-сид пропускается
