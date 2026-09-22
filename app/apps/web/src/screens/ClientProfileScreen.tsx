@@ -154,7 +154,11 @@ export function ClientProfileScreen() {
         {/* Быстрые действия — плитки внутри ОДНОЙ поверхности: восемь отдельных
             карточек с тенями превращали экран в мозаику */}
         <ListCard style={{ marginTop: 'var(--s-3)', padding: 'var(--s-1)' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 2 }}>
+        {/* minmax(0,1fr), а не 1fr: без него колонка не может сжаться уже своего
+            содержимого («Программа» как одно неразрывное слово) — на узких экранах
+            это раздувало ряд и подписи наезжали друг на друга под overflow:hidden
+            карточки (жалоба: «блок программа наехало всё друг на друга») */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 2 }}>
           <QuickAction icon="calendar" label="Программа" onClick={() => show('program', { clientId: id })} />
           <QuickAction icon="note" label="Заметки" onClick={() => show('notes', { clientId: id })} />
           <QuickAction icon="camera" label="Фото" onClick={() => show('photos', { clientId: id })} />
@@ -450,8 +454,12 @@ function QuickAction({ icon, label, onClick }: { icon: IconName; label: string; 
     <button
       onClick={() => { haptics.selection(); onClick(); }}
       style={{
+        // minWidth: 0 — без него кнопка держит ширину своего содержимого и
+        // не сжимается вместе с колонкой grid'а на узких экранах (та же ловушка,
+        // что с полем ввода: см. HANDOFF)
         flex: 1,
-        padding: '14px 6px 12px',
+        minWidth: 0,
+        padding: '14px 2px 12px',
         // плитка внутри общей поверхности: своей рамки и тени у неё нет,
         // иначе восемь действий превращаются в восемь отдельных карточек
         background: 'transparent',
@@ -473,7 +481,7 @@ function QuickAction({ icon, label, onClick }: { icon: IconName; label: string; 
       >
         <Icon name={icon} size={18} />
       </span>
-      <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-dim)' }}>{label}</span>
+      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', overflowWrap: 'anywhere' }}>{label}</span>
     </button>
   );
 }

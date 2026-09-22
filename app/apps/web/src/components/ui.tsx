@@ -576,7 +576,9 @@ export function Panel({
           <Icon name={closeIcon} size={22} strokeWidth={2} />
         </button>
         )}
-        <div style={{ flex: 1 }}>
+        {/* без minWidth: 0 длинный заголовок на узком экране раздувал flex-элемент
+            и наезжал на кнопку закрытия/right — классическая ловушка (см. HANDOFF) */}
+        <div style={{ flex: 1, minWidth: 0 }}>
           <h2 className="display" style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
             {title}
           </h2>
