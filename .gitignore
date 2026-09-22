@@ -25,6 +25,9 @@ Thumbs.db
 .idea/
 *.swp
 
+# Claude Code local settings
+.claude/settings.local.json
+
 # Prisma local db
 app/packages/db/prisma/migrations/dev.db*
 *.tsbuildinfo
