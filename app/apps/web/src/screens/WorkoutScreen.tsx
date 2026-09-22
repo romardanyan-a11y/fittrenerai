@@ -91,6 +91,8 @@ export function WorkoutScreen() {
   const addRest = useWorkout((s) => s.addRest);
   const setRestPreset = useWorkout((s) => s.setRestPreset);
   const skipRest = useWorkout((s) => s.skipRest);
+  const restNotifyEnabled = useWorkout((s) => s.restNotifyEnabled);
+  const toggleRestNotify = useWorkout((s) => s.toggleRestNotify);
   const toggleSupersetWithPrev = useWorkout((s) => s.toggleSupersetWithPrev);
 
   const { data: client } = useQuery({ queryKey: ['client', id], queryFn: () => api.getClient(id) });
@@ -545,6 +547,18 @@ export function WorkoutScreen() {
                 </button>
               ))}
             </div>
+            {/* WebApp не даёт push — если свернуть приложение, единственный способ
+                узнать, что отдых кончился, это сообщение от бота (Ф4.4.8) */}
+            <button
+              onClick={toggleRestNotify}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6, background: 'none', alignSelf: 'flex-start',
+                color: restNotifyEnabled ? 'var(--volt-text)' : 'var(--text-mute)', fontSize: 11.5, fontWeight: 600,
+              }}
+            >
+              <Icon name="bell" size={13} />
+              {restNotifyEnabled ? 'Напишем в Telegram, если свернёшь' : 'Уведомить в Telegram, если свернёшь'}
+            </button>
             </>
             )}
           </Card>

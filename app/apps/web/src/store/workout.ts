@@ -1,7 +1,10 @@
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Workout, WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { stepWeight, stepReps, cycleRpe } from '@fit/domain';
 import { haptics } from '../platform/telegram.js';
+import { api } from '../api/index.js';
+import { storageGet, storageSet, storageRemove } from '../lib/storage.js';
 
 interface RestTimer {
   active: boolean;
@@ -20,6 +23,8 @@ interface WorkoutState {
   restStartedAtMs: number | null;
   rest: RestTimer;
   attachedMedia: Record<string, boolean>; // setId -> has media
+  /** если включено — когда отдых заканчивается со свёрнутым приложением, бот шлёт сообщение в Telegram */
+  restNotifyEnabled: boolean;
 
   setWorkout: (w: Workout) => void;
   clear: () => void;
@@ -51,6 +56,7 @@ interface WorkoutState {
   /** выставить точную длительность отдыха (пресет) вместо накопления +N */
   setRestPreset: (sec: number) => void;
   skipRest: () => void;
+  toggleRestNotify: () => void;
 }
 
 const REST_DEFAULT = 120;
@@ -85,7 +91,15 @@ function spreadFrom(ex: WorkoutExercise, setId: string, field: 'weight' | 'reps'
   };
 }
 
-export const useWorkout = create<WorkoutState>((set, get) => ({
+/**
+ * Тренировка живёт только в памяти, пока не нажато «Завершить» — но плохой wifi в
+ * зале роняет вкладку/webview посреди сессии, а не только запрос (Ф4.4.2). Черновик
+ * персистится в localStorage (через безопасную обёртку lib/storage.ts — в некоторых
+ * webview сам доступ к свойству кидает исключение) и при старте store подхватывается
+ * автоматически: WorkoutScreen уже не запускает тренировку заново, если она уже есть
+ * в сторе (см. `if (useWorkout.getState().workout) return;`).
+ */
+export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   workout: null,
   elapsedSec: 0,
   startedAtMs: null,
@@ -93,6 +107,7 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
   restStartedAtMs: null,
   rest: { active: false, left: 0, total: REST_DEFAULT },
   attachedMedia: {},
+  restNotifyEnabled: false,
 
   setWorkout: (w) => set({
     workout: w, elapsedSec: 0, startedAtMs: Date.now(),
@@ -305,6 +320,11 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
         patch.rest = { active: false, left: 0, total: st.rest.total };
         patch.restEndsAtMs = null;
         patch.restStartedAtMs = null;
+        // свёрнутое приложение — вибрации и звука не видно, а push Telegram Mini
+        // App не даёт: единственный способ достучаться — сообщение от бота
+        if (st.restNotifyEnabled && typeof document !== 'undefined' && document.hidden) {
+          api.notifyRestOver().catch(() => {});
+        }
       } else if (left !== st.rest.left) {
         patch.rest = { ...st.rest, left };
       }
@@ -334,4 +354,22 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
     set({ rest: { active: true, left, total: sec }, restEndsAtMs: endsAt, restStartedAtMs: startedAt });
   },
   skipRest: () => set((st) => ({ rest: { ...st.rest, active: false, left: 0 }, restEndsAtMs: null, restStartedAtMs: null })),
+  toggleRestNotify: () => { haptics.selection(); set((st) => ({ restNotifyEnabled: !st.restNotifyEnabled })); },
+}), {
+  name: 'fit.workout.draft',
+  storage: createJSONStorage(() => ({
+    getItem: storageGet,
+    setItem: storageSet,
+    removeItem: storageRemove,
+  })),
+  partialize: (st) => ({
+    workout: st.workout,
+    elapsedSec: st.elapsedSec,
+    startedAtMs: st.startedAtMs,
+    restEndsAtMs: st.restEndsAtMs,
+    restStartedAtMs: st.restStartedAtMs,
+    rest: st.rest,
+    attachedMedia: st.attachedMedia,
+    restNotifyEnabled: st.restNotifyEnabled,
+  }),
 }));

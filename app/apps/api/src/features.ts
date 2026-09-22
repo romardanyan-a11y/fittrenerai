@@ -1487,6 +1487,16 @@ export function registerFeatures(app: FastifyInstance) {
     const result = await tgCall('sendMessage', { chat_id: tgId, text });
     return ok({ sent: !('skipped' in (result as object)) });
   });
+
+  // Таймер отдыха закончился, пока мини-апп свёрнут (Ф4.4.8) — push Telegram
+  // Mini App не даёт, поэтому напоминание идёт сообщением от бота в свой чат.
+  app.post('/me/rest-notify', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const user = await prisma.user.findUnique({ where: { id: c.userId } });
+    if (!user?.telegramUserId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
+    const result = await tgCall('sendMessage', { chat_id: user.telegramUserId, text: '⏱ Отдых закончен — продолжай тренировку 💪' });
+    return ok({ sent: !('skipped' in (result as object)) });
+  });
 }
 
 /** Дополняем план именами/медиа из кураторского каталога (там же живут BASE_WEIGHTS). */

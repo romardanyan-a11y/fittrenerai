@@ -146,6 +146,9 @@ export interface Api {
   /** Открытка с результатом тренировки (канвас на клиенте) → в свой Telegram через sendPhoto. */
   shareReportCard(image: Blob, caption?: string): Promise<{ sent: boolean }>;
 
+  /** Таймер отдыха закончился, пока приложение свёрнуто — просим бота напомнить в чат. */
+  notifyRestOver(): Promise<{ sent: boolean }>;
+
   /* ежедневное самочувствие клиента (сон/боль/энергия) — отдельно от вычисляемой готовности */
   getTodayCheckIn(clientId: string): Promise<DailyCheckIn | null>;
   submitCheckIn(clientId: string, input: DailyCheckIn): Promise<void>;

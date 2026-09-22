@@ -913,6 +913,10 @@ export const mockApi: Api = {
     await delay(400);
     return { sent: true };
   },
+  async notifyRestOver() {
+    await delay(200);
+    return { sent: true };
+  },
 
   async getTodayCheckIn(clientId) {
     await delay(60);

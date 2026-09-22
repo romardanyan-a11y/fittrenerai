@@ -222,6 +222,7 @@ export const liveApi: Api = {
     if (body.error) throw new Error(body.error.code);
     return body.data as { sent: boolean };
   },
+  notifyRestOver: () => req('/me/rest-notify', { method: 'POST' }),
 
   getTodayCheckIn: (clientId) => req(`/clients/${clientId}/checkin/today`),
   submitCheckIn: (clientId, input) => req(`/clients/${clientId}/checkin`, { method: 'POST', body: JSON.stringify(input) }),

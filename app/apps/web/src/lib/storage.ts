@@ -41,3 +41,12 @@ export function storageSet(key: string, value: string): void {
     /* например, переполнена квота — в памяти значение уже лежит */
   }
 }
+
+export function storageRemove(key: string): void {
+  memory.delete(key);
+  try {
+    ls()?.removeItem(key);
+  } catch {
+    /* недоступно — в памяти уже удалено */
+  }
+}
