@@ -183,6 +183,33 @@ export const liveApi: Api = {
   },
   deleteExerciseVideo: async (id) => { await req(`/exercises/${id}/video`, { method: 'DELETE' }); },
 
+  uploadMyAvatar: async (file) => {
+    const form = new FormData();
+    form.append('photo', file);
+    const res = await fetch(`${BASE}/me/avatar`, {
+      method: 'POST', body: form,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      signal: reqTimeout(),
+    });
+    const body = (await res.json()) as ApiEnvelope<{ fileId: string }>;
+    if (body.error) throw new Error(body.error.code);
+    return body.data as { fileId: string };
+  },
+  deleteMyAvatar: async () => { await req('/me/avatar', { method: 'DELETE' }); },
+  uploadClientAvatar: async (clientId, file) => {
+    const form = new FormData();
+    form.append('photo', file);
+    const res = await fetch(`${BASE}/clients/${clientId}/avatar`, {
+      method: 'POST', body: form,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      signal: reqTimeout(),
+    });
+    const body = (await res.json()) as ApiEnvelope<{ fileId: string }>;
+    if (body.error) throw new Error(body.error.code);
+    return body.data as { fileId: string };
+  },
+  deleteClientAvatar: async (clientId) => { await req(`/clients/${clientId}/avatar`, { method: 'DELETE' }); },
+
   getTodayCheckIn: (clientId) => req(`/clients/${clientId}/checkin/today`),
   submitCheckIn: (clientId, input) => req(`/clients/${clientId}/checkin`, { method: 'POST', body: JSON.stringify(input) }),
   getRecentCheckIns: (clientId) => req(`/clients/${clientId}/checkin/recent`),

@@ -16,6 +16,7 @@ import { Header } from '../components/Header.js';
 import { StateRings } from '../components/StateRings.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill, ScrollRow } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
+import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
@@ -165,7 +166,7 @@ function ClientHomeInner() {
               {coach?.name ? `Тренер: ${coach.name}` : 'Моя программа на сегодня'}
             </div>
           </div>
-          <Avatar name={clientName} size={46} dot={readinessColor(avg, theme)} />
+          <Avatar name={clientName} size={46} src={me?.avatarFileId ? photoUrl(me.avatarFileId) : null} dot={readinessColor(avg, theme)} />
         </div>
 
         {/* Идёт тренировка — самое важное, что сейчас можно показать, поэтому
@@ -537,7 +538,7 @@ function ClientHomeInner() {
         <SectionTitle>Заметки тренера</SectionTitle>
         <Card accent="var(--volt)" onClick={() => show('comments', { clientId })}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Avatar name="Тренер" size={36} />
+            <Avatar name="Тренер" size={36} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
             <div style={{ flex: 1, minWidth: 0 }}>
               {lastNote ? (
                 <>

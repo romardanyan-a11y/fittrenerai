@@ -103,6 +103,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   let tgId: string | null = null;
   let displayName = 'Тренер';
   let startParam: string | undefined;
+  let photoUrl: string | undefined;
   let isDevFallback = false;
 
   if (initData && BOT_TOKEN) {
@@ -111,6 +112,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
     tgId = u.id;
     displayName = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || 'Тренер';
     startParam = u.startParam;
+    photoUrl = u.photoUrl;
   } else if (DEV) {
     tgId = '100200300'; // dev fallback → demo coach
     displayName = 'Илья Тренер';
@@ -127,7 +129,10 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   let user = await prisma.user.findUnique({ where: { telegramUserId: tgId } });
   const isNewUser = !user;
   if (!user) {
-    user = await prisma.user.create({ data: { telegramUserId: tgId, displayName } });
+    user = await prisma.user.create({ data: { telegramUserId: tgId, displayName, telegramPhotoUrl: photoUrl ?? null } });
+  } else if (photoUrl && photoUrl !== user.telegramPhotoUrl) {
+    // фото профиля могло смениться с прошлого входа — держим свежим
+    user = await prisma.user.update({ where: { id: user.id }, data: { telegramPhotoUrl: photoUrl } });
   }
   // приоритет owner/coach: тенант тренера теперь заводится только осознанно (через выбор
   // роли/become-coach/реферал), поэтому если он есть — человек прежде всего тренер и должен
@@ -158,7 +163,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
     // гость: пользователь заведён, но тенанта/роли ещё нет — фронт покажет выбор «тренер / жду приглашения»
     const token = await issueToken({ userId: user.id, tenantId: '', role: 'guest' });
     return ok({
-      user: { id: user.id, displayName: user.displayName ?? displayName, telegramUserId: tgId },
+      user: { id: user.id, displayName: user.displayName ?? displayName, telegramUserId: tgId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
       tenant: { id: '', name: '', type: 'guest' },
       role: 'guest',
       sessionToken: token,
@@ -172,7 +177,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   }
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
-    user: { id: user.id, displayName: user.displayName ?? displayName, telegramUserId: tgId },
+    user: { id: user.id, displayName: user.displayName ?? displayName, telegramUserId: tgId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role,
     sessionToken: token,
@@ -203,7 +208,7 @@ app.post('/auth/become-coach', AUTH_RATE, async (req) => {
   });
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
-    user: { id: user.id, displayName: user.displayName ?? 'Тренер', telegramUserId: user.telegramUserId },
+    user: { id: user.id, displayName: user.displayName ?? 'Тренер', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role, sessionToken: token,
   });
@@ -224,7 +229,7 @@ app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
   if (!membership) return fail('INVALID_INVITE', 'not attached');
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
-    user: { id: user.id, displayName: user.displayName ?? 'Клиент', telegramUserId: user.telegramUserId },
+    user: { id: user.id, displayName: user.displayName ?? 'Клиент', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role, sessionToken: token,
   });
@@ -243,7 +248,7 @@ app.post('/auth/register', AUTH_RATE, async (req) => {
   if (!r.ok) return fail(r.error, 'Email уже занят');
   const token = await issueToken({ userId: r.user.id, tenantId: r.tenant.id, role: r.role });
   return ok({
-    user: { id: r.user.id, displayName: r.user.displayName ?? email, telegramUserId: null },
+    user: { id: r.user.id, displayName: r.user.displayName ?? email, telegramUserId: null, avatarFileId: null, telegramPhotoUrl: null },
     tenant: { id: r.tenant.id, name: r.tenant.name, type: r.tenant.type },
     role: r.role, sessionToken: token,
   });
@@ -257,7 +262,7 @@ app.post('/auth/login', AUTH_RATE, async (req) => {
   if (!r.ok) return fail(r.error, 'Неверные учётные данные');
   const token = await issueToken({ userId: r.user.id, tenantId: r.tenant.id, role: r.role });
   return ok({
-    user: { id: r.user.id, displayName: r.user.displayName ?? email, telegramUserId: r.user.telegramUserId },
+    user: { id: r.user.id, displayName: r.user.displayName ?? email, telegramUserId: r.user.telegramUserId, avatarFileId: null, telegramPhotoUrl: null },
     tenant: { id: r.tenant.id, name: r.tenant.name, type: r.tenant.type },
     role: r.role, sessionToken: token,
   });
@@ -351,7 +356,7 @@ async function readinessDto(tenantId: string, clientId: string): Promise<MuscleR
   });
 }
 
-async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; currentWeightKg: unknown; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string }) {
+async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; currentWeightKg: unknown; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null }) {
   const live = await computeLiveReadiness(tenantId, c.id);
   const avg = averageReadiness(Object.values(live.scores));
   return {
@@ -359,6 +364,7 @@ async function clientDto(tenantId: string, c: { id: string; fullName: string; se
     currentWeightKg: c.currentWeightKg ? Number(c.currentWeightKg) : null,
     experienceLevel: c.experienceLevel, primaryGoal: c.primaryGoal, environment: c.environment,
     status: c.status, avgReadiness: avg, lastVisit: '', todayWorkouts: 0,
+    avatarFileId: c.avatarFileId ?? null,
   };
 }
 

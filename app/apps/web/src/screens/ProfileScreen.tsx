@@ -1,13 +1,16 @@
 import type React from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useBuilder } from '../store/builder.js';
 import { Header } from '../components/Header.js';
-import { Card, Pill, SectionTitle, ListCard, ListRow } from '../components/ui.js';
+import { Card, Pill, SectionTitle, ListCard, ListRow, Avatar, Button } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { copyText } from '../lib/clipboard.js';
+import { errorText } from '../lib/errors.js';
+import { photoUrl } from '../lib/media.js';
 import { useQueryClient } from '@tanstack/react-query';
 
 /** Вкладка «Я»: тариф, деньги, рост и настройки тренера в одном месте. */
@@ -21,6 +24,37 @@ export function ProfileScreen() {
   const qc = useQueryClient();
   const confirm = useApp((s) => s.confirm);
   const toast = useApp((s) => s.toast);
+  const setSession = useApp((s) => s.setSession);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  async function onPickAvatar(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !session) return;
+    if (file.size > 20 * 1024 * 1024) { toast('Фото больше 20 МБ'); return; }
+    setAvatarBusy(true);
+    try {
+      const { fileId } = await api.uploadMyAvatar(file);
+      setSession({ ...session, user: { ...session.user, avatarFileId: fileId } });
+      toast('Фото обновлено ✓');
+    } catch (err) {
+      toast(errorText(err, 'Не удалось загрузить фото'));
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function removeAvatar() {
+    if (!session) return;
+    setAvatarBusy(true);
+    try {
+      await api.deleteMyAvatar();
+      setSession({ ...session, user: { ...session.user, avatarFileId: null } });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
 
   const items: Array<{ icon: IconName; title: string; hint: string; onClick: () => void }> = [
     { icon: 'card', title: 'Тариф и оплата', hint: sub ? `${sub.planCode.toUpperCase()} · ${sub.currentClients}/${sub.maxClients} клиентов` : 'план и лимиты', onClick: () => show('billing') },
@@ -36,13 +70,36 @@ export function ProfileScreen() {
     <>
       <Header />
       <div className="screen" style={{ paddingBottom: 96 }}>
-        <h1 className="display" style={{ fontSize: 26, fontWeight: 800, margin: '4px 0 2px' }}>
-          {session?.user.displayName ?? 'Тренер'}
-        </h1>
-        <p style={{ color: 'var(--text-mute)', fontSize: 13, margin: '0 0 14px' }}>
-          {sub ? `Тариф ${sub.planCode.toUpperCase()}` : 'Личный кабинет'}
-          {sub?.currentPeriodEnd ? ` · продление ${sub.currentPeriodEnd}` : ''}
-        </p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '4px 0 14px' }}>
+          <Avatar
+            name={session?.user.displayName ?? 'Тренер'}
+            size={56}
+            src={session?.user.avatarFileId ? photoUrl(session.user.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
+          />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1 className="display" style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
+              {session?.user.displayName ?? 'Тренер'}
+            </h1>
+            <p style={{ color: 'var(--text-mute)', fontSize: 12.5, margin: '2px 0 0' }}>
+              {sub ? `Тариф ${sub.planCode.toUpperCase()}` : 'Личный кабинет'}
+              {sub?.currentPeriodEnd ? ` · продление ${sub.currentPeriodEnd}` : ''}
+            </p>
+          </div>
+          <Button variant="surface" disabled={avatarBusy} onClick={() => avatarInputRef.current?.click()} style={{ minHeight: 32, padding: '0 10px', fontSize: 11.5, flexShrink: 0 }}>
+            {avatarBusy ? '…' : session?.user.avatarFileId ? 'Сменить' : 'Фото'}
+          </Button>
+          {session?.user.avatarFileId && (
+            <button
+              onClick={removeAvatar}
+              disabled={avatarBusy}
+              title="Убрать фото"
+              style={{ width: 32, height: 32, borderRadius: 9, color: 'var(--fatigued)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+            >
+              <Icon name="trash" size={15} />
+            </button>
+          )}
+          <input ref={avatarInputRef} type="file" accept="image/*" onChange={onPickAvatar} style={{ display: 'none' }} />
+        </div>
 
         {/* Меню было стопкой из семи отдельных карточек с семью зелёными значками —
             ёлка, на которой ничего не выделено. Это список разделов: одна

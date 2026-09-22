@@ -82,6 +82,7 @@ const programs: Record<string, ClientProgram> = {};
 
 /* ---- кастомные видео (мок: object URL) ---- */
 const customVideos: Record<string, string> = {};
+let myAvatar: string | null = null;
 
 /* ---- фото-прогресс (мок: object URL загруженного файла) ---- */
 const progressPhotos: Record<string, import('./types.js').ProgressPhoto[]> = {};
@@ -882,6 +883,30 @@ export const mockApi: Api = {
     delete customVideos[exerciseId];
   },
 
+  /* ---- аватарки (в моке — object URL загруженного файла, как и видео техники) ---- */
+  async uploadMyAvatar(file) {
+    await delay(250);
+    myAvatar = URL.createObjectURL(file);
+    return { fileId: myAvatar };
+  },
+  async deleteMyAvatar() {
+    await delay(60);
+    myAvatar = null;
+  },
+  async uploadClientAvatar(clientId, file) {
+    await delay(250);
+    const cl = clients.find((c) => c.id === clientId);
+    if (!cl) throw new Error('CLIENT_NOT_FOUND');
+    const u = URL.createObjectURL(file);
+    cl.avatarFileId = u;
+    return { fileId: u };
+  },
+  async deleteClientAvatar(clientId) {
+    await delay(60);
+    const cl = clients.find((c) => c.id === clientId);
+    if (cl) cl.avatarFileId = null;
+  },
+
   async getTodayCheckIn(clientId) {
     await delay(60);
     const row = (checkIns[clientId] ?? []).find((r) => r.date === todayKey());
@@ -1047,7 +1072,7 @@ export const mockApi: Api = {
   },
   async getMyCoach() {
     await delay(60);
-    return { name: 'Илья Тренер' };
+    return { name: 'Илья Тренер', avatarFileId: myAvatar, telegramPhotoUrl: null };
   },
   async getMyActiveWorkout() {
     await delay(60);

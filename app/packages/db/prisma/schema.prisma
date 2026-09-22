@@ -32,6 +32,10 @@ model User {
   displayName      String?
   telegramUserId   String?  @unique
   telegramUsername String?
+  /// photo_url из initData — бесплатный аватар «из коробки» для тех, у кого открытое фото в Telegram
+  telegramPhotoUrl String?
+  /// своя аватарка: file_id в Telegram (тот же путь, что фото прогресса), перекрывает telegramPhotoUrl
+  avatarFileId     String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -103,6 +107,9 @@ model Client {
   environment     String? // home | studio | gym
   notes           String?
   status          String   @default("active")
+  /// аватар клиента: file_id в Telegram (sendPhoto). Тренер может поставить сам,
+  /// клиент со своим Telegram-аккаунтом — тоже (см. User.avatarFileId для его логина).
+  avatarFileId    String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

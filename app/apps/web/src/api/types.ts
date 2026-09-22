@@ -119,7 +119,7 @@ export interface Api {
 
   /* «мой профиль» для вошедшего клиента (role=client) */
   getMyClient(): Promise<Client | null>;
-  getMyCoach(): Promise<{ name: string | null } | null>;
+  getMyCoach(): Promise<{ name: string | null; avatarFileId?: string | null; telegramPhotoUrl?: string | null } | null>;
   /** клиент заполняет/правит свою карточку в опеннинге */
   updateMyClient(patch: {
     sex?: 'male' | 'female' | null;
@@ -135,6 +135,12 @@ export interface Api {
   getExerciseVideo(exerciseId: string): Promise<{ fileId: string } | null>;
   uploadExerciseVideo(exerciseId: string, file: File): Promise<{ fileId: string }>;
   deleteExerciseVideo(exerciseId: string): Promise<void>;
+
+  /* аватарки: своя (тренер/клиент со своим Telegram-логином) и клиента (ставит тренер) */
+  uploadMyAvatar(file: File): Promise<{ fileId: string }>;
+  deleteMyAvatar(): Promise<void>;
+  uploadClientAvatar(clientId: string, file: File): Promise<{ fileId: string }>;
+  deleteClientAvatar(clientId: string): Promise<void>;
 
   /* ежедневное самочувствие клиента (сон/боль/энергия) — отдельно от вычисляемой готовности */
   getTodayCheckIn(clientId: string): Promise<DailyCheckIn | null>;

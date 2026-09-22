@@ -20,6 +20,10 @@ export const SessionSchema = z.object({
     id: z.string(),
     displayName: z.string(),
     telegramUserId: z.string().nullable().optional(),
+    /** своя загруженная фотка — приоритетнее telegramPhotoUrl */
+    avatarFileId: z.string().nullable().optional(),
+    /** photo_url из initData, готовая внешняя ссылка (не file_id) */
+    telegramPhotoUrl: z.string().nullable().optional(),
   }),
   tenant: z.object({ id: z.string(), name: z.string(), type: z.string() }),
   role: z.enum(ROLES),
@@ -64,6 +68,8 @@ export const ClientSchema = z.object({
   avgReadiness: z.number().nullable().optional(),
   lastVisit: z.string().nullable().optional(),
   todayWorkouts: z.number().optional(),
+  /** file_id в Telegram — картинка строится через lib/media.ts photoUrl() */
+  avatarFileId: z.string().nullable().optional(),
 });
 export type Client = z.infer<typeof ClientSchema>;
 

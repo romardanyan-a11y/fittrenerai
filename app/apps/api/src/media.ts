@@ -214,6 +214,109 @@ export async function registerMedia(app: FastifyInstance) {
     return ok({ ok: true });
   });
 
+  /* -------------------------------- Аватарки -------------------------------- */
+  // Тот же паттерн, что фото прогресса: sendPhoto → file_id, отдаётся /media/:fileId.
+
+  // свой аватар (тренер или клиент со своим Telegram-логином)
+  app.post('/me/avatar', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
+
+    const user = await prisma.user.findUnique({ where: { id: c.userId } });
+    const chatId = MEDIA_CHAT_ID ?? user?.telegramUserId;
+    if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
+
+    const file = await req.file();
+    if (!file) return fail('NO_FILE', 'файл не передан');
+    let buf: Buffer;
+    try {
+      buf = await file.toBuffer();
+    } catch {
+      return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
+    }
+    if (file.file.truncated) return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
+
+    const form = new FormData();
+    form.append('chat_id', chatId);
+    form.append('caption', `Аватар · ${user?.displayName ?? 'пользователь'}`);
+    form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/jpeg' }), file.filename || 'avatar.jpg');
+    const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const data = (await res.json()) as {
+      ok: boolean;
+      result?: { photo?: { file_id: string }[]; document?: { file_id: string } };
+    };
+    const sizes = data.result?.photo;
+    const media = (sizes && sizes.length ? sizes[sizes.length - 1] : undefined) ?? data.result?.document;
+    if (!data.ok || !media) {
+      app.log.error({ data }, 'sendPhoto (avatar) failed');
+      return fail('UPLOAD_FAILED', 'Telegram не принял фото');
+    }
+    await prisma.user.update({ where: { id: c.userId }, data: { avatarFileId: media.file_id } });
+    // клиент меняет себе — держим в синхроне и Client.avatarFileId, иначе на своей же
+    // домашней вкладке (которая показывает Client, не User) фото не появится
+    if (c.role === 'client') {
+      await prisma.client.updateMany({ where: { tenantId: c.tenantId, userId: c.userId }, data: { avatarFileId: media.file_id } });
+    }
+    return ok({ fileId: media.file_id });
+  });
+
+  app.delete('/me/avatar', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') {
+      await prisma.client.updateMany({ where: { tenantId: c.tenantId, userId: c.userId }, data: { avatarFileId: null } });
+    }
+    await prisma.user.update({ where: { id: c.userId }, data: { avatarFileId: null } });
+    return ok({ ok: true });
+  });
+
+  // аватар клиента — ставит тренер (или сам клиент себе, доступ те же правила, что и на остальные /clients/:id/*)
+  app.post('/clients/:id/avatar', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
+    const { id } = req.params as { id: string };
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+
+    const user = await prisma.user.findUnique({ where: { id: c.userId } });
+    const chatId = MEDIA_CHAT_ID ?? user?.telegramUserId;
+    if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
+
+    const file = await req.file();
+    if (!file) return fail('NO_FILE', 'файл не передан');
+    let buf: Buffer;
+    try {
+      buf = await file.toBuffer();
+    } catch {
+      return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
+    }
+    if (file.file.truncated) return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
+
+    const form = new FormData();
+    form.append('chat_id', chatId);
+    form.append('caption', `Аватар · ${client.fullName}`);
+    form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/jpeg' }), file.filename || 'avatar.jpg');
+    const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const data = (await res.json()) as {
+      ok: boolean;
+      result?: { photo?: { file_id: string }[]; document?: { file_id: string } };
+    };
+    const sizes = data.result?.photo;
+    const media = (sizes && sizes.length ? sizes[sizes.length - 1] : undefined) ?? data.result?.document;
+    if (!data.ok || !media) {
+      app.log.error({ data }, 'sendPhoto (client avatar) failed');
+      return fail('UPLOAD_FAILED', 'Telegram не принял фото');
+    }
+    await prisma.client.update({ where: { id }, data: { avatarFileId: media.file_id } });
+    return ok({ fileId: media.file_id });
+  });
+
+  app.delete('/clients/:id/avatar', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    await prisma.client.updateMany({ where: { id, tenantId: c.tenantId }, data: { avatarFileId: null } });
+    return ok({ ok: true });
+  });
+
   /* -------------------- Видео к конкретному подходу тренировки -------------------- */
   // Хранилище — тот же Telegram-паттерн; отдача через /media/:fileId.
 

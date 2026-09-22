@@ -9,6 +9,7 @@ import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
 import { Avatar, Card, Chip, Ring, SearchField, ScrollRow, EmptyState, ListCard, ListRow, ScreenTitle, Button } from '../components/ui.js';
+import { photoUrl } from '../lib/media.js';
 
 type SortBy = 'recent' | 'name' | 'readiness';
 const SORT_OPTIONS: { key: SortBy; label: string }[] = [
@@ -119,7 +120,7 @@ export function ClientsScreen() {
             const st = readinessStatus(c.avgReadiness);
             return (
               <ListRow key={c.id} first={i === 0} onClick={() => nav(`/clients/${c.id}`)}>
-                <Avatar name={c.fullName} dot={st ? STATUS_DOT[st] : 'var(--idle)'} />
+                <Avatar name={c.fullName} src={c.avatarFileId ? photoUrl(c.avatarFileId) : null} dot={st ? STATUS_DOT[st] : 'var(--idle)'} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 'var(--t-lg)', fontWeight: 700, letterSpacing: 'var(--tr-snug)' }}>{c.fullName}</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>

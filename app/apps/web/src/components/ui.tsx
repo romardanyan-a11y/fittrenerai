@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { haptics, backButton, isTelegram } from '../platform/telegram.js';
 import { Icon, type IconName } from './Icon.js';
 
@@ -369,26 +369,36 @@ const GRADIENTS = [
   ['#5b8def', '#9b6dff'],
   ['#39e08a', '#5b8def'],
 ];
-export function Avatar({ name, size = 44, dot }: { name: string; size?: number; dot?: string }) {
+export function Avatar({ name, size = 44, dot, src }: { name: string; size?: number; dot?: string; src?: string | null }) {
+  const [failed, setFailed] = useState(false);
   const initials = name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   const g = GRADIENTS[name.charCodeAt(0) % GRADIENTS.length]!;
   return (
     <div style={{ position: 'relative', width: size, height: size }}>
-      <div
-        style={{
-          width: size,
-          height: size,
-          borderRadius: size * 0.36,
-          background: `linear-gradient(135deg, ${g[0]}, ${g[1]})`,
-          display: 'grid',
-          placeItems: 'center',
-          color: '#0c0d10',
-          fontWeight: 800,
-          fontSize: size * 0.36,
-        }}
-      >
-        {initials}
-      </div>
+      {src && !failed ? (
+        <img
+          src={src}
+          alt={name}
+          onError={() => setFailed(true)}
+          style={{ width: size, height: size, borderRadius: size * 0.36, objectFit: 'cover', display: 'block' }}
+        />
+      ) : (
+        <div
+          style={{
+            width: size,
+            height: size,
+            borderRadius: size * 0.36,
+            background: `linear-gradient(135deg, ${g[0]}, ${g[1]})`,
+            display: 'grid',
+            placeItems: 'center',
+            color: '#0c0d10',
+            fontWeight: 800,
+            fontSize: size * 0.36,
+          }}
+        >
+          {initials}
+        </div>
+      )}
       {dot && (
         <span
           style={{

@@ -1094,7 +1094,11 @@ export function registerFeatures(app: FastifyInstance) {
     const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId }, include: { user: true } });
     const tenant = await prisma.tenant.findUnique({ where: { id: c.tenantId }, select: { name: true } });
     const name = coach?.user?.displayName ?? tenant?.name ?? null;
-    return ok({ name });
+    return ok({
+      name,
+      avatarFileId: coach?.user?.avatarFileId ?? null,
+      telegramPhotoUrl: coach?.user?.telegramPhotoUrl ?? null,
+    });
   });
 
   // Клиент заполняет/правит СВОЮ карточку (опенинг-опросник) — только свою, по userId.
@@ -1128,6 +1132,7 @@ export function registerFeatures(app: FastifyInstance) {
       experienceLevel: updated.experienceLevel, primaryGoal: updated.primaryGoal,
       environment: updated.environment, status: updated.status,
       avgReadiness: null, lastVisit: '', todayWorkouts: 0,
+      avatarFileId: updated.avatarFileId,
     });
   });
 
@@ -1143,6 +1148,7 @@ export function registerFeatures(app: FastifyInstance) {
       experienceLevel: client.experienceLevel, primaryGoal: client.primaryGoal,
       environment: client.environment, status: client.status,
       avgReadiness: null, lastVisit: '', todayWorkouts: 0,
+      avatarFileId: client.avatarFileId,
     });
   });
 

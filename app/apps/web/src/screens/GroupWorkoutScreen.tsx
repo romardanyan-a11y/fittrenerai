@@ -11,6 +11,7 @@ import { Header } from '../components/Header.js';
 import { readinessColor, readinessTextColor, readinessStatus } from '@fit/domain';
 import { Card, Button, Chip, Pill, SectionTitle, Stepper, Avatar, EmptyState } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
+import { photoUrl } from '../lib/media.js';
 import { Icon } from '../components/Icon.js';
 
 const rnd = () => Math.random().toString(36).slice(2, 8);
@@ -71,7 +72,7 @@ export function GroupWorkoutScreen() {
                       background: on ? 'var(--volt-soft)' : 'var(--surface)', textAlign: 'left', width: '100%',
                     }}
                   >
-                    <Avatar name={c.fullName} size={38} dot={st ? STATUS_DOT[st] : 'var(--idle)'} />
+                    <Avatar name={c.fullName} size={38} src={c.avatarFileId ? photoUrl(c.avatarFileId) : null} dot={st ? STATUS_DOT[st] : 'var(--idle)'} />
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: 'block', fontSize: 14, fontWeight: 700 }}>{c.fullName}</span>
                       <span style={{ display: 'block', fontSize: 11, color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

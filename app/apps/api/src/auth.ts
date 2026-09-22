@@ -11,6 +11,8 @@ export interface TelegramUser {
   lastName?: string;
   /** t.me/<bot>/app?startapp=XXX → Telegram кладёт XXX сюда (инвайт-код клиента) */
   startParam?: string;
+  /** есть только у пользователей с открытым фото профиля — бесплатный аватар «из коробки» */
+  photoUrl?: string;
 }
 
 export function validateInitData(initData: string, botToken: string): TelegramUser | null {
@@ -37,6 +39,7 @@ export function validateInitData(initData: string, botToken: string): TelegramUs
       firstName: user.first_name,
       lastName: user.last_name,
       startParam: params.get('start_param') ?? undefined,
+      photoUrl: typeof user.photo_url === 'string' ? user.photo_url : undefined,
     };
   } catch {
     return null;
