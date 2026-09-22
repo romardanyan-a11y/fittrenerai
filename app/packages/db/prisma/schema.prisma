@@ -296,6 +296,9 @@ model ExerciseTechniqueMedia {
   status           String   @default("published")
   title            String?
   description      String?
+  /// Структурированная техника: {steps, mistakes, tips, breathing?}. description
+  /// выше остаётся как есть (легаси-текст, фолбэк там, где techniqueJson нет).
+  techniqueJson    Json?
   externalUrl      String?
   telegramChatId   String?
   telegramMessageId Int?

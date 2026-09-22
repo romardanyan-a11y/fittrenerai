@@ -13,7 +13,15 @@ import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
 } from '@fit/domain';
-import { PROGRAM_TEMPLATES, resolveMuscleSplit } from '@fit/shared/data';
+import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
+
+/** В БД техника хранится строкой ExerciseTechniqueMedia — тут её нет, подставляем то же,
+ *  чем сид наполняет прод, чтобы демо-режим не расходился с реальными данными. */
+function withTechnique(e: Exercise): Exercise {
+  const t = CURATED_TECHNIQUE[e.id];
+  if (!t) return e;
+  return { ...e, techniqueRu: t.steps.join(' '), techniqueJson: t };
+}
 import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES } from '@fit/shared';
 
@@ -439,7 +447,7 @@ export const mockApi: Api = {
       const okCat = !category || category === 'Все' || e.category === category;
       const okQ = !query || e.nameRu.toLowerCase().includes(query) || e.nameEn.toLowerCase().includes(query);
       return okCat && okQ;
-    }), isCoreExercise);
+    }).map(withTechnique), isCoreExercise);
   },
   async getFavoriteExerciseIds() {
     await delay(60);
@@ -453,7 +461,7 @@ export const mockApi: Api = {
     await delay(80);
     const e = EXERCISES.find((x) => x.id === exerciseId);
     if (!e) throw new Error('EXERCISE_NOT_FOUND');
-    return e;
+    return withTechnique(e);
   },
 
   async analyzeWorkout(_clientId, snapshot) {

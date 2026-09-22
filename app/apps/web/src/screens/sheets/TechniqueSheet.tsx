@@ -85,8 +85,37 @@ export function TechniqueSheet() {
       {/* моё видео техники (загруженное тренером) */}
       <CoachVideo exerciseId={exercise.id} fileId={customVideo?.fileId ?? null} />
 
-      {/* русская техника выполнения (из каталога) */}
-      {exercise.techniqueRu && (
+      {/* русская техника выполнения (из каталога): нумерованные шаги — где есть
+          структура (techniqueJson), иначе легаси-текст-полотно как раньше */}
+      {exercise.techniqueJson ? (
+        <Card style={{ marginTop: 10, padding: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
+            <Icon name="book" size={15} />
+            Как выполнять
+          </div>
+          <ol style={{ margin: 0, padding: '0 0 0 18px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {exercise.techniqueJson.steps.map((step, i) => (
+              <li key={i} style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>{step}</li>
+            ))}
+          </ol>
+          {exercise.techniqueJson.mistakes && exercise.techniqueJson.mistakes.length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--fatigued)', marginBottom: 5 }}>Частые ошибки</div>
+              <ul style={{ margin: 0, padding: '0 0 0 18px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {exercise.techniqueJson.mistakes.map((m, i) => (
+                  <li key={i} style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{m}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {exercise.techniqueJson.tips && exercise.techniqueJson.tips.length > 0 && (
+            <div style={{ marginTop: 10, display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+              <Icon name="sparkles" size={14} strokeWidth={1.9} style={{ color: 'var(--volt-text)', marginTop: 1, flexShrink: 0 }} />
+              <span style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{exercise.techniqueJson.tips.join(' ')}</span>
+            </div>
+          )}
+        </Card>
+      ) : exercise.techniqueRu && (
         <Card style={{ marginTop: 10, padding: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 6 }}>
                 <Icon name="book" size={15} />

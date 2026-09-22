@@ -6,16 +6,21 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type Prisma } from '@prisma/client';
 import {
   MUSCLE_GROUPS, EXERCISES, EXERCISE_ALIASES, PLANS,
-  DEMO_CLIENTS, DEMO_CONSTRAINTS, DEMO_READINESS, resolveMuscleSplit,
+  DEMO_CLIENTS, DEMO_CONSTRAINTS, DEMO_READINESS, resolveMuscleSplit, CURATED_TECHNIQUE,
 } from '@fit/shared/data';
 import { fatigueStatusBand } from '@fit/domain';
 import { translateName, MUSCLE_MAP, EQUIPMENT_MAP } from './translate.js';
 
 const prisma = new PrismaClient();
 const HERE = dirname(fileURLToPath(import.meta.url));
+
+/** Текст-полотно → шаги по предложениям. Датасет пишет их аккуратно («. » — граница). */
+function splitSteps(text: string): string[] {
+  return text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter((s) => s.length > 0);
+}
 
 // Гифки: зеркало ExerciseDB-медиа (файлы закоммичены в bootstrapping-lab/exercisedb-api).
 // ⚠ правовой статус медиа спорный — для белого продакшна замените на свой бакет.
@@ -120,7 +125,10 @@ async function seedFullCatalog(muscleBySlug: Map<string, { id: string; slug: str
       data: {
         exerciseId: created.id, source: 'dataset', status: 'published', isPrimary: true,
         externalUrl: `${MEDIA_BASE}/${fx.media_id}.gif`,
-        description: fx.instructions_ru || null, // RU-техника выполнения
+        description: fx.instructions_ru || null, // RU-техника выполнения (легаси-полотно)
+        techniqueJson: fx.instructions_ru
+          ? ({ steps: splitSteps(fx.instructions_ru) } as unknown as Prisma.InputJsonValue)
+          : undefined,
         storageProvider: 'telegram_only', mimeType: 'image/gif',
       },
     });
@@ -171,14 +179,21 @@ async function main() {
       await prisma.exerciseAlias.create({ data: { exerciseId: created.id, alias, language: 'ru' } });
     }
 
-    // technique media: mediaId 'g:<id>' → гифка с MEDIA_BASE (см. ⚠ о правах выше)
+    // technique media: mediaId 'g:<id>' → гифка с MEDIA_BASE (см. ⚠ о правах выше).
+    // Курированные 40 раньше вообще не получали строку techniqueJson, если их mediaId
+    // не начинался с 'g:' (сейчас так у всех 40 — это плоские id free-exercise-db,
+    // не гифки) — у них не было техники вообще. Теперь пишем строку всегда, когда
+    // есть текст техники (CURATED_TECHNIQUE), даже без картинки.
     await prisma.exerciseTechniqueMedia.deleteMany({ where: { exerciseId: created.id } });
-    if (ex.mediaId?.startsWith('g:')) {
+    const technique = CURATED_TECHNIQUE[ex.id];
+    if (ex.mediaId?.startsWith('g:') || technique) {
       await prisma.exerciseTechniqueMedia.create({
         data: {
           exerciseId: created.id, source: 'dataset', status: 'published', isPrimary: true,
-          externalUrl: `${MEDIA_BASE}/${ex.mediaId.slice(2)}.gif`,
-          storageProvider: 'telegram_only', mimeType: 'image/gif',
+          externalUrl: ex.mediaId?.startsWith('g:') ? `${MEDIA_BASE}/${ex.mediaId.slice(2)}.gif` : null,
+          description: technique ? technique.steps.join(' ') : null,
+          techniqueJson: technique ? (technique as unknown as Prisma.InputJsonValue) : undefined,
+          storageProvider: 'telegram_only', mimeType: ex.mediaId?.startsWith('g:') ? 'image/gif' : null,
         },
       });
     }

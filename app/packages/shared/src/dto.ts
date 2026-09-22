@@ -102,8 +102,15 @@ export const ExerciseSchema = z.object({
   category: z.string(),
   /** technique media id reference (GIF) or null */
   mediaId: z.string().nullable().optional(),
-  /** русское описание техники выполнения (из каталога) */
+  /** русское описание техники выполнения (из каталога) — легаси-полотно, фолбэк */
   techniqueRu: z.string().nullable().optional(),
+  /** та же техника структурой: шаги, частые ошибки, совет. Есть не у всех — фолбэк на techniqueRu */
+  techniqueJson: z.object({
+    steps: z.array(z.string()),
+    mistakes: z.array(z.string()).optional(),
+    tips: z.array(z.string()).optional(),
+    breathing: z.string().optional(),
+  }).nullable().optional(),
 });
 export type Exercise = z.infer<typeof ExerciseSchema>;
 

@@ -8,7 +8,7 @@ import {
   nutritionTargets, goalFromText,
 } from '@fit/domain';
 import { BASE_WEIGHTS, EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
-import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, type MeasurementZone, type MuscleReadiness, type MuscleSlug } from '@fit/shared';
+import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
 import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateNutritionAI, aiLive,
@@ -588,6 +588,7 @@ app.get('/exercises/search', async (req) => {
     category: categoryOf(e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug)),
     mediaId: mediaIdFromUrl(e.media[0]?.externalUrl),
     techniqueRu: e.media[0]?.description ?? null,
+    techniqueJson: (e.media[0]?.techniqueJson as Exercise['techniqueJson']) ?? null,
   }));
 
   // Наличие строки media ещё не значит, что превью покажется: кадры берём только из
@@ -613,6 +614,7 @@ app.get('/exercises/:id', async (req) => {
     category: categoryOf(primary),
     mediaId: mediaIdFromUrl(e.media[0]?.externalUrl),
     techniqueRu: e.media[0]?.description ?? null,
+    techniqueJson: (e.media[0]?.techniqueJson as Exercise['techniqueJson']) ?? null,
   });
 });
 
