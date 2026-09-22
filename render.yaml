@@ -31,7 +31,13 @@ services:
       - key: ANTHROPIC_BASE_URL
         sync: false # provod.ai: https://api.provod.ai (БЕЗ /v1 — SDK сам дописывает /v1/messages). Пусто → официальный api.anthropic.com
       - key: AI_MODEL
-        value: gemini-2.5-flash # генерация (тренировка/неделя/месяц/питание) — в разы дешевле opus-5/sonnet-5, проверено вживую
+        # генерация (тренировка/неделя/месяц/питание). gemini-2.5-flash проверена вживую
+        # и работает надёжно (см. HANDOFF.md п.22); gemini-3-flash-preview — следующее
+        # поколение той же линейки, дороже примерно на 20%, но НЕ проверена вживую
+        # (connectivity до provod.ai была недоступна на момент переключения) — владелец
+        # выбрал её сознательно, не дожидаясь проверки. Если в проде поведение хуже —
+        # откатить на gemini-2.5-flash здесь и в кабинете Render.
+        value: gemini-3-flash-preview
       - key: AI_MODEL_PARSE
         value: gemini-2.5-flash # парсинг текста в подходы; Haiku в каталоге provod.ai нет
       - key: EXERCISE_MEDIA_BASE_URL
