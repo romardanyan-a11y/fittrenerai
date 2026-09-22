@@ -317,6 +317,49 @@ export async function registerMedia(app: FastifyInstance) {
     return ok({ ok: true });
   });
 
+  /* ---------------- Открытка с результатом тренировки (Ф4.4.7) ---------------- */
+  // Канвас рисуется на клиенте; сервер только пересылает готовую картинку в
+  // Telegram через sendPhoto — тот же паттерн, что аватар. Личная открытка, поэтому
+  // всегда в собственный чат пользователя, а не в общий MEDIA_CHAT_ID-склад.
+  app.post('/me/report-card', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
+
+    const user = await prisma.user.findUnique({ where: { id: c.userId } });
+    const chatId = user?.telegramUserId;
+    if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
+
+    const file = await req.file();
+    if (!file) return fail('NO_FILE', 'файл не передан');
+    let buf: Buffer;
+    try {
+      buf = await file.toBuffer();
+    } catch {
+      return fail('FILE_TOO_LARGE', 'картинка больше 20 МБ');
+    }
+    if (file.file.truncated) return fail('FILE_TOO_LARGE', 'картинка больше 20 МБ');
+
+    const q = req.query as { caption?: string };
+    const caption = typeof q.caption === 'string' && q.caption.trim() ? q.caption.trim().slice(0, 1024) : 'Результат тренировки · FitTrenerAI';
+
+    const form = new FormData();
+    form.append('chat_id', chatId);
+    form.append('caption', caption);
+    form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/png' }), file.filename || 'report.png');
+    const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const data = (await res.json()) as {
+      ok: boolean;
+      result?: { photo?: { file_id: string }[]; document?: { file_id: string } };
+    };
+    const sizes = data.result?.photo;
+    const media = (sizes && sizes.length ? sizes[sizes.length - 1] : undefined) ?? data.result?.document;
+    if (!data.ok || !media) {
+      app.log.error({ data }, 'sendPhoto (report card) failed');
+      return fail('UPLOAD_FAILED', 'Telegram не принял картинку');
+    }
+    return ok({ sent: true });
+  });
+
   /* -------------------- Видео к конкретному подходу тренировки -------------------- */
   // Хранилище — тот же Telegram-паттерн; отдача через /media/:fileId.
 

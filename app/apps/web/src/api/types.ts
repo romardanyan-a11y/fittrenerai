@@ -143,6 +143,9 @@ export interface Api {
   uploadClientAvatar(clientId: string, file: File): Promise<{ fileId: string }>;
   deleteClientAvatar(clientId: string): Promise<void>;
 
+  /** Открытка с результатом тренировки (канвас на клиенте) → в свой Telegram через sendPhoto. */
+  shareReportCard(image: Blob, caption?: string): Promise<{ sent: boolean }>;
+
   /* ежедневное самочувствие клиента (сон/боль/энергия) — отдельно от вычисляемой готовности */
   getTodayCheckIn(clientId: string): Promise<DailyCheckIn | null>;
   submitCheckIn(clientId: string, input: DailyCheckIn): Promise<void>;

@@ -97,6 +97,11 @@ function ClientHomeInner() {
     queryKey: ['nutrition', clientId],
     queryFn: () => api.getNutrition(clientId),
   });
+  const { data: recent = [] } = useQuery({
+    queryKey: ['recent', clientId],
+    queryFn: () => api.getRecentWorkouts(clientId),
+  });
+  const lastWorkout = recent[0];
   const { data: assigned = [] } = useQuery({
     queryKey: ['assigned', clientId],
     queryFn: () => api.getAssignedWorkouts(clientId),
@@ -260,7 +265,21 @@ function ClientHomeInner() {
             icon="dumbbell"
             title="Программа ещё не назначена"
             description="Тренер составит для тебя план — он появится здесь. А пока можно начать свободную тренировку."
-            action={<Button full onClick={() => nav(`/clients/${clientId}/workout`)}>Начать тренировку</Button>}
+            action={
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <Button full onClick={() => nav(`/clients/${clientId}/workout`)}>Начать тренировку</Button>
+                {lastWorkout && (
+                  <Button
+                    full
+                    variant="surface"
+                    onClick={() => nav(`/clients/${clientId}/workout?repeat=${lastWorkout.id}`)}
+                  >
+                    <Icon name="refresh" size={15} />
+                    Повторить «{lastWorkout.title}»
+                  </Button>
+                )}
+              </div>
+            }
           />
         )}
 

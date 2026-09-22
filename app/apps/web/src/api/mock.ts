@@ -909,6 +909,10 @@ export const mockApi: Api = {
     const cl = clients.find((c) => c.id === clientId);
     if (cl) cl.avatarFileId = null;
   },
+  async shareReportCard() {
+    await delay(400);
+    return { sent: true };
+  },
 
   async getTodayCheckIn(clientId) {
     await delay(60);

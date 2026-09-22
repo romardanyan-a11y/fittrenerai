@@ -6,6 +6,8 @@ import { Panel, Card, Pill, Button, SectionTitle } from '../../components/ui.js'
 import { Icon } from '../../components/Icon.js';
 import { MuscleMap } from '../../components/MuscleMap.js';
 import { useApp } from '../../store/app.js';
+import { api } from '../../api/index.js';
+import { renderReportCard } from '../../lib/reportCard.js';
 
 /** Считает от 0 до target за ~600мс — момент гордости в отчёте заслуживает small анимации, не мгновенного скачка. */
 function useCountUp(target: number, durationMs = 600): number {
@@ -55,7 +57,22 @@ export function ReportSheet() {
   const { ctx, close } = useOverlay();
   const report = ctx.report as WorkoutReport | undefined;
   if (!report) return null;
+  const rep: WorkoutReport = report;
   const theme = useApp((st) => st.theme);
+  const toast = useApp((s) => s.toast);
+  const [sendingCard, setSendingCard] = useState(false);
+  async function sendCard() {
+    setSendingCard(true);
+    try {
+      const blob = await renderReportCard(rep);
+      const r = await api.shareReportCard(blob, rep.text.slice(0, 200));
+      toast(r.sent ? 'Открытка отправлена вам в Telegram ✓' : 'Не удалось отправить');
+    } catch (e) {
+      toast(e instanceof Error && e.message === 'NO_TELEGRAM' ? 'Подключите Telegram, чтобы получить открытку' : 'Не удалось отправить');
+    } finally {
+      setSendingCard(false);
+    }
+  }
   // раньше стояло прямо в теле компонента — срабатывало на КАЖДЫЙ ре-рендер
   // (любое обновление где-то выше по дереву), а не один раз при открытии отчёта
   useEffect(() => {
@@ -159,6 +176,18 @@ export function ReportSheet() {
       >
         <Icon name="send" size={16} />
         Поделиться результатом
+      </Button>
+
+      {/* карточка-картинка: канвас на клиенте → sendPhoto себе в Telegram (Ф4.4.7) */}
+      <Button
+        full
+        variant="surface"
+        style={{ marginTop: 8 }}
+        disabled={sendingCard}
+        onClick={sendCard}
+      >
+        <Icon name="camera" size={16} />
+        {sendingCard ? 'Отправляем…' : 'Открытка с результатом в Telegram'}
       </Button>
     </Panel>
   );
