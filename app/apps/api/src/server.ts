@@ -11,7 +11,7 @@ import { BASE_WEIGHTS, EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data
 import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
 import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.js';
 import {
-  parseTextAI, generateAI, generateDeterministic, generateNutritionAI, aiLive,
+  parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
 } from './ai.js';
 import { ok, fail, ctx } from './http.js';
 import { checkAndCountUsage, planForTenant } from './entitlements.js';
@@ -840,6 +840,14 @@ app.post('/workouts/:id/complete', async (req) => {
 /* =============================== AI =============================== */
 const AI_RATE = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }; // AI costs real money
 
+// Клиент с environment='home' не держит штангу и тренажёры дома — кандидатов для
+// генератора фильтруем по этому списку (обе таксономии equipment в базе: куратские
+// 40 упражнений и импортированные exercisedb.json, см. HANDOFF.md).
+const HOME_EQUIPMENT = [
+  'bodyweight', 'body weight', 'dumbbells', 'dumbbell', 'band', 'resistance band',
+  'kettlebell', 'medicine ball', 'stability ball', 'roller', 'wheel roller', 'pull_up_bar',
+];
+
 app.post('/ai/parse-workout-text', AI_RATE, async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const body = parseBody(z.object({ clientId: z.string().min(1).max(64), text: z.string().min(1).max(4000) }), req.body);
@@ -871,13 +879,33 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
   const usage = await checkAndCountUsage(c.tenantId, 'ai_workout_gen_count', 'ai_workout_generation_monthly_limit');
   if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-генерации исчерпан (${usage.limit}/мес). Обновите тариф.`);
   const readiness = await readinessDto(c.tenantId, body.clientId);
-  const exs = await prisma.exercise.findMany({ include: { muscles: { include: { muscleGroup: true } } }, take: 60 });
-  const candidates = exs.map((e) => ({
-    id: e.id, slug: e.slug, nameRu: e.nameRu, nameEn: e.nameEn, movementType: e.movementType, equipment: e.equipment,
-    primaryMuscles: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
-    secondaryMuscles: [] as string[], category: '', mediaId: null,
-    baseWeight: BASE_WEIGHTS[e.id] ?? 20,
-  })) as never[];
+
+  // Ограничения клиента — до промпта, не после (WORKPLAN Ф2.1 п.5): avoid_exercise
+  // вырезает конкретные упражнения из кандидатов ЗАРАНЕЕ, чтобы модель физически не
+  // могла их выбрать (не полагаемся только на то, что она послушает текст промпта).
+  // injury по bodyPart так строго не отфильтровать (нет надёжной карты «часть тела →
+  // упражнения») — он уходит в промпт текстом, тем же путём, что уже в analyzeWorkoutAI.
+  const constraints = await prisma.clientConstraint.findMany({ where: { tenantId: c.tenantId, clientId: body.clientId, active: true } });
+  const avoidTerms = constraints.filter((x) => x.type === 'avoid_exercise').map((x) => x.description.toLowerCase().trim()).filter(Boolean);
+  const constraintTexts = constraints.map((x) => `${x.type === 'injury' ? 'травма' : x.type === 'avoid_exercise' ? 'не делать' : 'ограничение'}${x.bodyPart ? ` (${x.bodyPart})` : ''}: ${x.description}`);
+
+  // Дома нет штанги/тренажёров — без фильтра модель предложила бы жим штанги на кухне.
+  // Берём с запасом (фильтр по equipment режет пул), а не только 60, как раньше.
+  const home = client.environment === 'home';
+  const exs = await prisma.exercise.findMany({
+    where: home ? { equipment: { hasSome: HOME_EQUIPMENT } } : undefined,
+    include: { muscles: { include: { muscleGroup: true } } },
+    take: home ? 150 : 60,
+  });
+  const candidates = exs
+    .map((e) => ({
+      id: e.id, slug: e.slug, nameRu: e.nameRu, nameEn: e.nameEn, movementType: e.movementType, equipment: e.equipment,
+      primaryMuscles: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
+      secondaryMuscles: [] as string[], category: '', mediaId: null,
+      baseWeight: BASE_WEIGHTS[e.id] ?? 20,
+    }))
+    .filter((e) => !avoidTerms.some((t) => e.nameRu.toLowerCase().includes(t) || t.includes(e.nameRu.toLowerCase()))) as never[];
+
   // Анкета клиента идёт в генератор: без неё женщине 52 кг и мужчине 95 кг
   // предлагался одинаковый жим из общей таблицы. Свежий вес берём из последнего
   // замера, если он есть, — там он актуальнее, чем поле в карточке.
@@ -892,14 +920,35 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
     level: client.experienceLevel,
   };
 
+  // последние 3 тренировки — чтобы генератор не предлагал то же самое подряд
+  const recent = await prisma.workout.findMany({
+    where: { tenantId: c.tenantId, clientId: body.clientId, status: 'completed' },
+    orderBy: { completedAt: 'desc' }, take: 3,
+    include: { exercises: { include: { exercise: true, sets: true } } },
+  });
+  const clientCtx: GenerateContext = {
+    goal: client.primaryGoal,
+    environment: client.environment,
+    constraints: constraintTexts,
+    recentWorkouts: recent.map((w) => ({
+      title: w.title ?? 'Тренировка',
+      exercises: w.exercises.map((we) => {
+        const best = we.sets.filter((s) => s.completed).sort((a, b) => Number(b.actualWeightKg ?? 0) - Number(a.actualWeightKg ?? 0))[0];
+        const wt = best?.actualWeightKg ?? best?.plannedWeightKg;
+        const reps = best?.actualReps ?? best?.plannedReps;
+        return wt != null && reps != null ? `${we.exercise.nameRu} ${wt}×${reps}` : we.exercise.nameRu;
+      }),
+    })),
+  };
+
   const meta: import('./ai.js').AiCallMeta = {};
   const result = body.mode === 'week'
-    ? generateDeterministic({ ...body, mode: 'single' }, readiness, candidates, profile) // simple: single-day engine; week composition lives in UI/mock
-    : await generateAI(body, readiness, candidates, meta, profile);
+    ? await generateWeekAI(body, readiness, candidates, meta, profile, clientCtx)
+    : await generateAI(body, readiness, candidates, meta, profile, clientCtx);
   await prisma.aiRequest.create({
     data: {
       tenantId: c.tenantId, clientId: body.clientId, type: 'generate_workout', status: 'ok',
-      model: meta.model ?? `deterministic(${meta.fallback ?? 'week'})`, tokenUsage: meta.usage ?? undefined,
+      model: meta.model ?? `deterministic(${meta.fallback ?? 'no_key'})`, tokenUsage: meta.usage ?? undefined,
     },
   });
   return ok(result);

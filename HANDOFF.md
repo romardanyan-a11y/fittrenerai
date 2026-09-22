@@ -190,11 +190,33 @@ Telegram кладёт код в `initData.start_param` → `POST /auth/telegram`
      `401 invalid x-api-key`. Поэтому при заданном `ANTHROPIC_BASE_URL` клиент в
      `ai.ts` создаётся через `authToken` (Bearer), а не через `apiKey` (x-api-key);
      без базового URL (реальный Anthropic) — наоборот, `apiKey` как раньше.
-   - Каталог provod.ai без `Haiku`: везде, где он был бы к месту, стоит `claude-sonnet-5`.
-   - `thinking: {type:'adaptive'}` работает через прокси, а вот `output_config.format`
-     (структурированный вывод) — не факт: `effort` в нём ломает запрос на этой модели
-     (`unsupported_parameter_value: reasoning_effort`). Пока не используется, парсинг
-     JSON из текста (со срезанием ```-ограждений) как был.
+   - Каталог provod.ai без `Haiku`: везде, где он был бы к месту, стоит дешёвая не-Claude
+     модель (см. ниже), а не `claude-sonnet-5`.
+   - `thinking: {type:'adaptive'}` работает через прокси. `output_config.format`
+     (структурированный вывод) — тоже работает, но **без** `effort` в этом блоке: он
+     ломает запрос на этой модели (`unsupported_parameter_value: reasoning_effort`).
+     Используется для сложных вложенных схем (`generateAI`/`generateWeekAI` —
+     `GENERATED_WORKOUT_JSON_SCHEMA`/`GENERATED_PLAN_JSON_SCHEMA` в `ai.ts`, ручные
+     константы, а не сгенерированные из Zod — `zodOutputFormat()` из SDK требует Zod v4,
+     монорепо на v3). Без структурированного вывода на сложных схемах модель то
+     добавляла пояснение до/после JSON вопреки прямому запрету, то придумывала свою
+     форму ответа вместо заданной — с `output_config.format` это стало невозможно.
+   - **Дешёвые не-Claude модели каталога (Gemini, DeepSeek, GLM и т.д.) недоступны через
+     родной `/v1/messages`** — прокси отвечает `unsupported_parameter_combination`. Они
+     работают ТОЛЬКО через OpenAI-совместимый `/v1/chat/completions` на том же
+     `ANTHROPIC_BASE_URL` (`system`/`user` в массиве `messages`, `response_format:
+     {type:'json_schema', json_schema:{name,strict,schema}}` вместо `output_config`).
+     `ai.ts` сам выбирает транспорт по префиксу модели (`claude-*` → SDK, иначе →
+     `fetch` на `/v1/chat/completions`) — см. `isClaudeModel`/`callClaudeRaw`/
+     `callChatCompletionsRaw`. По умолчанию генерация и парсинг идут на
+     `gemini-2.5-flash` — в 4-10 раз дешевле `sonnet-5`/`opus-5` и в живых тестах
+     надёжнее соблюдала и структуру JSON, и жёсткие ограничения (травмы/avoid_exercise),
+     чем `sonnet-5` на свободном тексте. `deepseek-v4-flash` в том же тесте
+     проигнорировал имя поля из строгой схемы — не бери его для structured output без
+     повторной проверки.
+   - Claude ЧЕРЕЗ `/v1/chat/completions` тоже отвечает (проверено), но на порядок
+     медленнее (>2 мин на тривиальный запрос против секунд через `/v1/messages`) —
+     поэтому Claude остаётся на родном транспорте, а не на едином.
 
 ## Что НЕ доделано (по убыванию пользы)
 1. ~~Фронт не выложен~~ — **выложен.** Воркфлоу `.github/workflows/deploy-web.yml`
