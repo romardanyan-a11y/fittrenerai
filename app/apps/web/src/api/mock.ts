@@ -552,8 +552,11 @@ export const mockApi: Api = {
   async getMuscleWeek(clientId) {
     await delay(80);
     // демо-распределение недели: то, что чаще всего в демо-тренировках
-    const base: Record<string, number> = { chest: 8, triceps: 5, lats: 6, biceps: 3, quads: 7, glutes: 4, shoulders: 3 };
-    return clientId === 'cl_anna' ? base : { ...base, chest: 3, quads: 9 };
+    const load: Record<string, number> = { chest: 8, triceps: 5, lats: 6, biceps: 3, quads: 7, glutes: 4, shoulders: 3 };
+    const sets: Record<string, number> = { chest: 11, triceps: 9, lats: 13, biceps: 8, quads: 10, glutes: 6, shoulders: 5 };
+    return clientId === 'cl_anna'
+      ? { load, sets }
+      : { load: { ...load, chest: 3, quads: 9 }, sets: { ...sets, chest: 4, quads: 16 } };
   },
 
   /* ---- дистанционные тренировки (мок: в памяти) ---- */

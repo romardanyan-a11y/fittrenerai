@@ -9,3 +9,4 @@ export * from './pd-similar-map.js';
 export * from './articles.js';
 export * from './muscle-splits.js';
 export * from './curated-technique.js';
+export * from './volume-landmarks.js';

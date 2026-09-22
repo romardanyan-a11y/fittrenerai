@@ -94,7 +94,8 @@ export interface Api {
 
   /* workouts */
   startWorkout(clientId: string, opts?: StartWorkoutOpts): Promise<Workout>;
-  getMuscleWeek(clientId: string): Promise<Record<string, number>>;
+  /** load — условные единицы для тепловой карты, sets — «эффективные подходы» (с contribution) для MEV/MAV/MRV */
+  getMuscleWeek(clientId: string): Promise<{ load: Record<string, number>; sets: Record<string, number> }>;
   getAssignedWorkouts(clientId: string): Promise<AssignedWorkout[]>;
   /** Идёт ли прямо сейчас тренировка у этого клиента (её мог начать тренер). */
   getMyActiveWorkout(): Promise<ActiveWorkout | null>;

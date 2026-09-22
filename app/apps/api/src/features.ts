@@ -263,7 +263,12 @@ async function clientTelegramId(clientId: string, tenantId: string): Promise<str
 /* ================================== routes ================================== */
 export function registerFeatures(app: FastifyInstance) {
   /* ------------------------------ workouts (live contract) ------------------------------ */
-  /** Недельная нагрузка по мышцам: сколько работы пришлось на каждую группу за 7 дней. */
+  /**
+   * Недельная нагрузка по мышцам: сколько работы пришлось на каждую группу за 7
+   * дней (load — условные единицы для тепловой карты) и сколько «эффективных
+   * подходов» (sets — с учётом честной доли contribution, не «упражнение = подход
+   * всем участвующим мышцам») — для сверки с ориентирами MEV/MAV/MRV.
+   */
   app.get('/clients/:id/muscle-week', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
@@ -273,6 +278,7 @@ export function registerFeatures(app: FastifyInstance) {
       include: { exercises: { include: { exercise: { include: { muscles: { include: { muscleGroup: true } } } }, sets: true } } },
     });
     const load: Record<string, number> = {};
+    const sets: Record<string, number> = {};
     for (const w of workouts) {
       for (const we of w.exercises) {
         for (const st of we.sets) {
@@ -281,12 +287,17 @@ export function registerFeatures(app: FastifyInstance) {
             * volumeFactor(st.actualReps ?? st.plannedReps ?? null)
             * (SET_TYPE_FACTOR[st.setType] ?? 1);
           for (const m of we.exercise.muscles) {
-            load[m.muscleGroup.slug] = (load[m.muscleGroup.slug] ?? 0) + Number(m.contribution) * effort;
+            const contribution = Number(m.contribution);
+            load[m.muscleGroup.slug] = (load[m.muscleGroup.slug] ?? 0) + contribution * effort;
+            sets[m.muscleGroup.slug] = (sets[m.muscleGroup.slug] ?? 0) + contribution;
           }
         }
       }
     }
-    return ok(Object.fromEntries(Object.entries(load).map(([k, v]) => [k, Math.round(v * 100) / 100])));
+    return ok({
+      load: Object.fromEntries(Object.entries(load).map(([k, v]) => [k, Math.round(v * 100) / 100])),
+      sets: Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, Math.round(v * 100) / 100])),
+    });
   });
 
   /**

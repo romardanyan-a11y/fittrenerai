@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { MuscleReadiness, MuscleSlug, Workout } from '@fit/shared';
-import { MUSCLE_GROUPS } from '@fit/shared/data';
+import { MUSCLE_GROUPS, VOLUME_LANDMARKS, volumeLabel } from '@fit/shared/data';
 import { rpeFactor, volumeFactor } from '@fit/domain';
 import { useApp } from '../store/app.js';
 import { MuscleMap } from './MuscleMap.js';
@@ -19,8 +19,8 @@ export function LoadHeatmap({
   weekLoad,
 }: {
   workout: Workout | null;
-  /** нагрузка за неделю: slug → условные единицы работы */
-  weekLoad?: Record<string, number> | null;
+  /** load — условные единицы для карты, sets — «эффективные подходы» для MEV/MAV/MRV */
+  weekLoad?: { load: Record<string, number>; sets: Record<string, number> } | null;
 }) {
   const theme = useApp((s) => s.theme);
   const [mode, setMode] = useState<'session' | 'week'>('session');
@@ -45,7 +45,7 @@ export function LoadHeatmap({
     return acc;
   }, [workout]);
 
-  const source = mode === 'session' ? sessionLoad : (weekLoad ?? {});
+  const source = mode === 'session' ? sessionLoad : (weekLoad?.load ?? {});
   const max = Math.max(0, ...Object.values(source));
   const readiness: MuscleReadiness[] = MUSCLE_GROUPS.map((g) => {
     const load = source[g.slug] ?? 0;
@@ -98,30 +98,82 @@ export function LoadHeatmap({
       ) : (
         <>
           <MuscleMap readiness={readiness} sex={null} theme={theme} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 10 }}>
-            {top.map((t) => (
-              <div key={t.name} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 12, color: 'var(--text-dim)', minWidth: 84 }}>{t.name}</span>
-                <span
-                  style={{
-                    flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden',
-                  }}
-                >
+          {mode === 'week' ? (
+            <VolumeLandmarks sets={weekLoad?.sets ?? {}} />
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 10 }}>
+              {top.map((t) => (
+                <div key={t.name} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-dim)', minWidth: 84 }}>{t.name}</span>
                   <span
                     style={{
-                      display: 'block', height: '100%', width: `${t.share}%`,
-                      background: 'var(--volt-grad)', transition: 'width .4s ease',
+                      flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden',
                     }}
-                  />
-                </span>
-                <span className="mono" style={{ fontSize: 11, color: 'var(--text-mute)', minWidth: 32, textAlign: 'right' }}>
-                  {t.share}%
-                </span>
-              </div>
-            ))}
-          </div>
+                  >
+                    <span
+                      style={{
+                        display: 'block', height: '100%', width: `${t.share}%`,
+                        background: 'var(--volt-grad)', transition: 'width .4s ease',
+                      }}
+                    />
+                  </span>
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--text-mute)', minWidth: 32, textAlign: 'right' }}>
+                    {t.share}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </>
       )}
     </Card>
+  );
+}
+
+/**
+ * Ориентиры объёма (MEV/MAV/MRV) — только те мышцы, где вообще есть подходы за
+ * неделю: показывать «0 из 20» по каждой из 20 групп было бы шумом, а не подсказкой.
+ * Топ-6 по объёму хватает, чтобы увидеть явный перекос, не растягивая карточку.
+ */
+function VolumeLandmarks({ sets }: { sets: Record<string, number> }) {
+  const rows = Object.entries(sets)
+    .filter(([, v]) => v > 0.05)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6);
+  if (rows.length === 0) return null;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 10 }}>
+      {rows.map(([slug, count]) => {
+        const lm = VOLUME_LANDMARKS[slug as keyof typeof VOLUME_LANDMARKS];
+        const name = MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
+        // шкала до 1.3×MRV — если объёма нет в таблице, просто без цветной зоны
+        const scaleMax = lm ? lm.mrv * 1.3 : Math.max(count, 1);
+        const pct = (v: number) => Math.min(100, (v / scaleMax) * 100);
+        const barColor = !lm ? 'var(--text-mute)'
+          : count < lm.mev ? 'var(--fatigued)'
+          : count > lm.mrv ? 'var(--fatigued)'
+          : 'var(--ready)';
+        return (
+          <div key={slug}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 3 }}>
+              <span style={{ fontSize: 12, color: 'var(--text-dim)', flex: 1, minWidth: 0 }}>{name}</span>
+              <span className="mono" style={{ fontSize: 11, color: 'var(--text-mute)' }}>{volumeLabel(count, slug)}</span>
+            </div>
+            <div style={{ position: 'relative', height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
+              {/* зона MEV..MRV — «норма» на всю шкалу, значение поверх — где мы реально */}
+              {lm && (
+                <span
+                  style={{
+                    position: 'absolute', left: `${pct(lm.mev)}%`, width: `${pct(lm.mrv) - pct(lm.mev)}%`,
+                    top: 0, bottom: 0, background: 'var(--volt-soft)',
+                  }}
+                />
+              )}
+              <span style={{ display: 'block', height: '100%', width: `${pct(count)}%`, background: barColor, transition: 'width .4s ease' }} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }

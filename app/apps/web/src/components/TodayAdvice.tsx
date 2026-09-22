@@ -16,7 +16,7 @@ export function TodayAdvice({ clientId, onPick }: { clientId: string; onPick?: (
     queryKey: ['readiness', clientId],
     queryFn: () => api.getReadiness(clientId),
   });
-  const { data: weekLoad = {} } = useQuery({
+  const { data: weekLoad } = useQuery({
     queryKey: ['muscle-week', clientId],
     queryFn: () => api.getMuscleWeek(clientId),
   });
@@ -24,7 +24,7 @@ export function TodayAdvice({ clientId, onPick }: { clientId: string; onPick?: (
   if (readiness.length === 0) return null;
   const advice = adviseSplit({
     readiness: Object.fromEntries(readiness.map((r) => [r.muscle, r.score])),
-    weekLoad,
+    weekLoad: weekLoad?.load ?? {},
   });
   if (!advice) return null;
 
