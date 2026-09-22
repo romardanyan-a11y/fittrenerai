@@ -18,7 +18,7 @@ import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, setupTelegramWebhook } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
-import { registerFeatures, onWorkoutCompleted, mediaIdFromUrl } from './features.js';
+import { registerFeatures, onWorkoutCompleted, mediaIdFromMedia } from './features.js';
 import { registerMedia } from './media.js';
 import { registerReminders } from './reminders.js';
 
@@ -592,7 +592,7 @@ app.get('/exercises/search', async (req) => {
     primaryMuscles: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
     secondaryMuscles: e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
     category: categoryOf(e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug)),
-    mediaId: mediaIdFromUrl(e.media[0]?.externalUrl),
+    mediaId: mediaIdFromMedia(e.media[0]),
     techniqueRu: e.media[0]?.description ?? null,
     techniqueJson: (e.media[0]?.techniqueJson as Exercise['techniqueJson']) ?? null,
   }));
@@ -618,7 +618,7 @@ app.get('/exercises/:id', async (req) => {
     equipment: e.equipment, primaryMuscles: primary,
     secondaryMuscles: e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
     category: categoryOf(primary),
-    mediaId: mediaIdFromUrl(e.media[0]?.externalUrl),
+    mediaId: mediaIdFromMedia(e.media[0]),
     techniqueRu: e.media[0]?.description ?? null,
     techniqueJson: (e.media[0]?.techniqueJson as Exercise['techniqueJson']) ?? null,
   });
@@ -796,7 +796,7 @@ app.post('/clients/:id/workouts', async (req) => {
       id: we.id, exerciseId: we.exerciseId, name: we.exercise.nameRu,
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
       muscleLoad: we.exercise.muscles.map((m) => ({ slug: m.muscleGroup.slug, contribution: Number(m.contribution) })),
-      mediaId: mediaIdFromUrl(we.exercise.media[0]?.externalUrl),
+      mediaId: mediaIdFromMedia(we.exercise.media[0]),
       orderIndex: we.orderIndex, supersetGroup: we.supersetGroup, prev: null,
       sets: we.sets.map((s) => ({
         id: s.id, setIndex: s.setIndex,

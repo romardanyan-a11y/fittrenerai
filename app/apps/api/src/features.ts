@@ -49,6 +49,25 @@ export function mediaIdFromUrl(url: string | null | undefined): string | null {
   return url.match(/\/exercises\/([^/]+)\//)?.[1] ?? null;
 }
 
+interface MediaRow {
+  externalUrl?: string | null;
+  storageProvider?: string | null;
+  storageKey?: string | null;
+}
+
+/**
+ * mediaId с учётом своего бакета (Ф4.3): если у строки медиа задан storageProvider +
+ * storageKey (своя съёмка или ИИ-видео, залитые через packages/db/scripts/import-media.ts),
+ * это в приоритете над public-domain кадрами — отдаём 'v:<id>' (видео через /exmedia/v/<id>).
+ */
+export function mediaIdFromMedia(media: MediaRow | null | undefined): string | null {
+  if (media?.storageProvider && media.storageKey) {
+    const base = media.storageKey.replace(/\.[^./]+$/, '');
+    return `v:${base}`;
+  }
+  return mediaIdFromUrl(media?.externalUrl);
+}
+
 const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | null => {
   const r = schema.safeParse(body ?? {});
   return r.success ? r.data : null;
@@ -193,7 +212,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
       name: we.exercise.nameRu,
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
       muscleLoad: we.exercise.muscles.map((m) => ({ slug: m.muscleGroup.slug, contribution: Number(m.contribution) })),
-      mediaId: mediaIdFromUrl(we.exercise.media[0]?.externalUrl),
+      mediaId: mediaIdFromMedia(we.exercise.media[0]),
       orderIndex: we.orderIndex,
       supersetGroup: we.supersetGroup,
       prev: null as { weight: number; reps: number } | null, // filled below where needed

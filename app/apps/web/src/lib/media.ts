@@ -18,9 +18,25 @@ export function isSimilarMedia(mediaId: string | null | undefined): boolean {
   return !!mediaId && mediaId.startsWith('~');
 }
 
+/**
+ * Вид медиа техники по mediaId: видео из своего бакета ('v:<id>' — своя съёмка
+ * или ИИ-генерация, залитые через packages/db/scripts/import-media.ts) или пара
+ * PD-кадров (как раньше). См. WORKPLAN Ф4.3 — код общий для любого источника видео.
+ */
+export type MediaKind = 'video' | 'frames' | null;
+export function mediaKind(mediaId: string | null | undefined): MediaKind {
+  if (!mediaId) return null;
+  return mediaId.startsWith('v:') ? 'video' : 'frames';
+}
+
+/** URL видео техники (свой бакет через воркер /exmedia/v/<id>, кэш на краю 30 дней). */
+export function videoTechniqueUrl(mediaId: string | null | undefined): string | null {
+  return mediaId?.startsWith('v:') ? `/exmedia/v/${encodeURIComponent(mediaId.slice(2))}` : null;
+}
+
 /** Кадры техники: [старт, финиш] — чередуем, получается «живое» превью. */
 export function frameUrls(mediaId: string | null | undefined): string[] {
-  if (!mediaId) return [];
+  if (!mediaId || mediaKind(mediaId) !== 'frames') return [];
   const id = mediaId.startsWith('~') ? mediaId.slice(1) : mediaId;
   return [`/exmedia/frame/${encodeURIComponent(id)}/0`, `/exmedia/frame/${encodeURIComponent(id)}/1`];
 }

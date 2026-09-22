@@ -5,7 +5,7 @@ import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
 import type { Exercise, WorkoutExercise } from '@fit/shared';
 import { resolveMuscleSplit, MUSCLE_GROUPS } from '@fit/shared/data';
-import { frameUrls, videoUrl } from '../../lib/media.js';
+import { frameUrls, videoUrl, mediaKind, videoTechniqueUrl } from '../../lib/media.js';
 import { Sheet, Card, Button, Pill } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
@@ -59,13 +59,18 @@ export function TechniqueSheet() {
     );
   }
 
-  const urls = frameUrls(exercise.mediaId);
+  // видео (своя съёмка / ИИ-генерация из своего бакета) в приоритете над PD-кадрами
+  const heroVideoSrc = mediaKind(exercise.mediaId) === 'video' ? videoTechniqueUrl(exercise.mediaId) : null;
+  const urls = heroVideoSrc ? [] : frameUrls(exercise.mediaId);
   const showGif = urls.length > 0 && !imgFailed;
+  const showVideo = !!heroVideoSrc && !imgFailed;
 
   return (
     <Sheet open onClose={close} title={exercise.nameRu}>
-      {/* media: два кадра техники (старт/финиш), «живое» чередование */}
-      {showGif ? (
+      {/* media: видео из своего бакета, иначе два кадра техники (старт/финиш) */}
+      {showVideo ? (
+        <TechniqueHeroVideo src={heroVideoSrc!} onFail={() => setImgFailed(true)} />
+      ) : showGif ? (
         <TechniqueHero urls={urls} alt={exercise.nameRu} onFail={() => setImgFailed(true)} />
       ) : (
         <Card style={{ textAlign: 'center', padding: 24 }}>
@@ -236,6 +241,24 @@ function TechniqueHero({ urls, alt, onFail }: { urls: string[]; alt: string; onF
           {frame === 0 ? 'старт' : 'финиш'}
         </span>
       )}
+    </div>
+  );
+}
+
+/** Эталонное видео техники из своего бакета (Ф4.3): петля, беззвучно. */
+function TechniqueHeroVideo({ src, onFail }: { src: string; onFail: () => void }) {
+  return (
+    <div style={{ position: 'relative', width: '100%', height: 280, borderRadius: 16, border: '1px solid var(--line)', background: '#000', overflow: 'hidden' }}>
+      <video
+        src={src}
+        muted
+        loop
+        playsInline
+        autoPlay
+        preload="metadata"
+        onError={onFail}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
+      />
     </div>
   );
 }

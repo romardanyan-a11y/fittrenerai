@@ -21,16 +21,23 @@ export default {
     // /exmedia/frame/<id>/<n> → кадр старт/финиш из free-exercise-db (public domain).
     // Анимации exercisedb (© Gym Visual) больше не проксируем: без купленной
     // лицензии мы не имеем права их раздавать.
+    // /exmedia/v/<id> → своё видео (съёмка или ИИ-генерация) из своего бакета
+    // (EXERCISE_MEDIA_BASE_URL, см. packages/db/scripts/import-media.ts) — кэш дольше,
+    // чем у кадров, потому что своё видео не меняется после заливки.
     if (url.pathname.startsWith('/exmedia/')) {
       const p = url.pathname.split('/').filter(Boolean); // ['exmedia', kind, id, (n)]
       let target = null;
+      let cacheTtl = 604800; // 7 дней
       if (p[1] === 'frame' && p[2] && p[3] != null) {
         target = `https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/${p[2]}/${p[3]}.jpg`;
+      } else if (p[1] === 'v' && p[2] && env.EXERCISE_MEDIA_BASE_URL) {
+        target = `${env.EXERCISE_MEDIA_BASE_URL}/${p[2]}.mp4`;
+        cacheTtl = 2592000; // 30 дней
       }
       if (!target) return new Response('not found', { status: 404 });
-      const upstream = await fetch(target, { cf: { cacheEverything: true, cacheTtl: 604800 } });
+      const upstream = await fetch(target, { cf: { cacheEverything: true, cacheTtl } });
       const headers = new Headers(upstream.headers);
-      headers.set('Cache-Control', 'public, max-age=604800, immutable');
+      headers.set('Cache-Control', `public, max-age=${cacheTtl}, immutable`);
       headers.set('Access-Control-Allow-Origin', '*');
       return new Response(upstream.body, { status: upstream.status, headers });
     }

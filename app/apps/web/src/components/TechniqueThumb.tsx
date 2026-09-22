@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { frameUrls, thumbUrl, isSimilarMedia } from '../lib/media.js';
+import { frameUrls, thumbUrl, isSimilarMedia, mediaKind, videoTechniqueUrl } from '../lib/media.js';
 import { Icon, type IconName } from './Icon.js';
 
 /**
@@ -36,9 +36,12 @@ export function TechniqueThumb({
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [frame, setFrame] = useState(0);
+  // видео (своя съёмка / ИИ-генерация из своего бакета) — в приоритете над PD-кадрами
+  const videoSrc = mediaKind(mediaId) === 'video' ? videoTechniqueUrl(mediaId) : null;
   // по умолчанию — лёгкое статичное превью; анимацию просим явно (animate)
-  const urls = animate ? frameUrls(mediaId) : [thumbUrl(mediaId)].filter((u): u is string => !!u);
+  const urls = videoSrc ? [] : animate ? frameUrls(mediaId) : [thumbUrl(mediaId)].filter((u): u is string => !!u);
   const showImg = urls.length > 0 && !failed;
+  const showVideo = !!videoSrc && !failed;
   // Кадр не от этого упражнения, а от его вариации — подписываем. Молчать нельзя:
   // тренер по картинке ставит технику. На плитках мельче 64px подпись не читается,
   // поэтому там её нет — зато она есть везде, где на технику реально смотрят.
@@ -61,7 +64,7 @@ export function TechniqueThumb({
         overflow: 'hidden',
         // белый фон только под загруженным кадром: пока гифка едет, белый квадрат
         // читается как «упражнение не отображается» — держим иконку на фоне приложения
-        background: showImg && loaded
+        background: (showImg || showVideo) && loaded
           ? '#fff'
           // без кадра карточка выглядела пустой (а таких три четверти каталога):
           // рисуем плитку с мягким градиентом — сетка читается как оформленная,
@@ -73,7 +76,19 @@ export function TechniqueThumb({
         flexShrink: 0,
       }}
     >
-      {showImg ? (
+      {showVideo ? (
+        <video
+          src={videoSrc!}
+          muted
+          loop
+          playsInline
+          autoPlay
+          preload="metadata"
+          onLoadedData={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+        />
+      ) : showImg ? (
         <>
           {/* оба кадра в DOM (прогреты), переключаем видимость — без мигания */}
           {urls.map((u, i) => (
@@ -97,7 +112,7 @@ export function TechniqueThumb({
           ))}
         </>
       ) : null}
-      {(!showImg || !loaded) && (
+      {((!showImg && !showVideo) || !loaded) && (
         <span style={{ color: 'var(--text-mute)', opacity: 0.75, display: 'grid', placeItems: 'center', gap: 6, padding: '0 6px' }}>
           <Icon name={icon} size={Math.round(size * 0.34)} strokeWidth={1.5} />
           {label && (
