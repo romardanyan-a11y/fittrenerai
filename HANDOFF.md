@@ -179,6 +179,22 @@ Telegram кладёт код в `initData.start_param` → `POST /auth/telegram`
    Раньше там была захардкоженная строка `build 08-20` — она врала и потому была хуже,
    чем ничего: по ней нельзя было понять, доехала ли новая версия. По этой метке
    проверяйте деплой в первую очередь.
+22. **ИИ идёт через provod.ai (RU-прокси Anthropic Messages API), не напрямую в
+   `api.anthropic.com`** — это заодно снимает проблему доступа к официальному API с
+   российских IP при переезде на VPS в РФ (прокси сам в РФ-биллинге, работает откуда
+   угодно). Две грабли на подключении:
+   - `ANTHROPIC_BASE_URL=https://api.provod.ai` — **без** `/v1` на конце: SDK сам
+     дописывает `/v1/messages`, а с `/v1` в базовом URL получается `/v1/v1/messages` → 404.
+   - Официальный SDK по умолчанию шлёт ключ в заголовке `x-api-key` (родной для
+     `api.anthropic.com`), а provod.ai ждёт обычный `Authorization: Bearer` — иначе
+     `401 invalid x-api-key`. Поэтому при заданном `ANTHROPIC_BASE_URL` клиент в
+     `ai.ts` создаётся через `authToken` (Bearer), а не через `apiKey` (x-api-key);
+     без базового URL (реальный Anthropic) — наоборот, `apiKey` как раньше.
+   - Каталог provod.ai без `Haiku`: везде, где он был бы к месту, стоит `claude-sonnet-5`.
+   - `thinking: {type:'adaptive'}` работает через прокси, а вот `output_config.format`
+     (структурированный вывод) — не факт: `effort` в нём ломает запрос на этой модели
+     (`unsupported_parameter_value: reasoning_effort`). Пока не используется, парсинг
+     JSON из текста (со срезанием ```-ограждений) как был.
 
 ## Что НЕ доделано (по убыванию пользы)
 1. ~~Фронт не выложен~~ — **выложен.** Воркфлоу `.github/workflows/deploy-web.yml`
