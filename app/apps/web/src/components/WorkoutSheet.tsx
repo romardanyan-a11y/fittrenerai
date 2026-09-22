@@ -233,17 +233,37 @@ function SheetExercise({
         />
       ))}
 
-      <button
-        onClick={() => onAddSet(ex.id)}
-        style={{
-          display: 'flex', alignItems: 'center', gap: 6, width: '100%',
-          padding: '7px var(--s-3) var(--s-3)', background: 'none', border: 'none',
-          color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700,
-        }}
-      >
-        <Icon name="plus" size={13} strokeWidth={2.4} />
-        подход
-      </button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '7px var(--s-3) var(--s-3)' }}>
+        <button
+          onClick={() => onAddSet(ex.id)}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            background: 'none', border: 'none',
+            color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700,
+          }}
+        >
+          <Icon name="plus" size={13} strokeWidth={2.4} />
+          подход
+        </button>
+        {/* видимая убавка — раньше единственный способ был свайп влево, который
+            никто не находил (см. HANDOFF, «нельзя уменьшить количество») */}
+        {ex.sets.length > 1 && (
+          <button
+            onClick={() => {
+              const last = ex.sets[ex.sets.length - 1];
+              if (last) onRemoveSet(ex.id, last.id ?? '');
+            }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6, marginLeft: 4,
+              background: 'none', border: 'none',
+              color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700,
+            }}
+          >
+            <Icon name="minus" size={13} strokeWidth={2.4} />
+            убрать
+          </button>
+        )}
+      </div>
     </div>
   );
 }

@@ -869,9 +869,29 @@ function ExerciseCard({
       {/* три кнопки в ряд: у Button свой боковой padding, из-за него на 360px
           ряд не помещался — здесь он ужат, а сами кнопки могут сжиматься */}
       <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
-        <Button variant="ghost" onClick={onAddSet} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 13, padding: '0 8px', gap: 5 }}>
-          <Icon name="plus" size={15} /> Подход
-        </Button>
+        <div style={{ display: 'flex', gap: 4, flex: 1.4, minWidth: 0 }}>
+          {/* видимая убавка подхода — раньше единственный способ был свайп влево,
+              который никто не находил (см. HANDOFF, «нельзя уменьшить количество») */}
+          <button
+            onClick={() => {
+              const last = ex.sets[ex.sets.length - 1];
+              if (last) onRemoveSet(last.id ?? '');
+            }}
+            disabled={ex.sets.length <= 1}
+            title="Убрать последний подход"
+            style={{
+              width: 38, minHeight: 38, borderRadius: 'var(--r-sm)', flexShrink: 0,
+              border: '1px solid var(--line)', background: 'var(--surface-2)',
+              color: 'var(--text-mute)', display: 'grid', placeItems: 'center',
+              opacity: ex.sets.length <= 1 ? 0.4 : 1,
+            }}
+          >
+            <Icon name="minus" size={15} />
+          </button>
+          <Button variant="ghost" onClick={onAddSet} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 13, padding: '0 8px', gap: 5 }}>
+            <Icon name="plus" size={15} /> Подход
+          </Button>
+        </div>
         <Button variant="ghost" onClick={onAttach} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 13, padding: '0 8px', gap: 5 }}>
           <Icon name="video" size={15} /> Видео
         </Button>

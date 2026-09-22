@@ -14,7 +14,7 @@ export type IconName =
   | 'timer' | 'target' | 'blocks' | 'search' | 'video' | 'sun' | 'moon' | 'back'
   | 'sleep' | 'muscle' | 'bolt' | 'ticket' | 'scale' | 'star'
   | 'send' | 'refresh' | 'close' | 'mic' | 'warning' | 'money' | 'pin'
-  | 'book' | 'chain' | 'news' | 'up' | 'down' | 'copy';
+  | 'book' | 'chain' | 'news' | 'up' | 'down' | 'copy' | 'minus';
 
 const PATHS: Record<IconName, React.ReactNode> = {
   users: <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" /><path d="M16 5.6a3.2 3.2 0 0 1 0 6.2" /><path d="M17.5 14.8c2 .6 3.5 2.4 3.5 4.7" /></>,
@@ -74,6 +74,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   news: <><rect x="3" y="5.5" width="14.5" height="13" rx="2.2" /><path d="M17.5 9h2A1.5 1.5 0 0 1 21 10.5v6a2 2 0 0 1-2 2" /><path d="M6 9h8M6 12.5h8M6 16h5" /></>,
   up: <><path d="M12 19V6M6 11.5L12 5.5l6 6" /></>,
   down: <><path d="M12 5v13M6 12.5l6 6 6-6" /></>,
+  minus: <><path d="M5.5 12h13" /></>,
 };
 
 export function Icon({
