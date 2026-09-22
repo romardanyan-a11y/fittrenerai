@@ -38,6 +38,7 @@ export function GroupWorkoutScreen() {
   const stepSet = useGroup((s) => s.stepSet);
   const toggleDone = useGroup((s) => s.toggleDone);
   const toggleAll = useGroup((s) => s.toggleAll);
+  const copyToAll = useGroup((s) => s.copyToAll);
   const removeExercise = useGroup((s) => s.removeExercise);
   const clear = useGroup((s) => s.clear);
   const [finishing, setFinishing] = useState(false);
@@ -134,7 +135,7 @@ export function GroupWorkoutScreen() {
           orderIndex: i + 1,
           prev: null,
           sets: e.sets.map((s, si) => ({
-            id: `set_${rnd()}`, setIndex: si + 1, weight: s.weight, reps: s.reps,
+            id: `set_${rnd()}`, setIndex: si + 1, weight: s.weight[m.id] ?? 0, reps: s.reps[m.id] ?? 0,
             rpe: null, done: Boolean(s.done[m.id]),
           })),
         }));
@@ -179,49 +180,83 @@ export function GroupWorkoutScreen() {
                 </button>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {/* Вес и повторы — у каждого участника свои: раньше было общее число на
+                  подход, и послабее приходилось либо перегружаться, либо тянуть
+                  напарника вниз. «Копировать» переносит значение одного всем
+                  остальным — частый случай: общая разминка одним весом. */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {e.sets.map((s, si) => {
                   const allDone = members.every((m) => s.done[m.id]);
                   return (
-                    <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <span className="mono" style={{ fontSize: 11, color: 'var(--text-mute)', width: 14 }}>{si + 1}</span>
-                      <Stepper value={s.weight} width={48} compact format={(v) => `${v}кг`} onStep={(d) => stepSet(e.id, s.id, 'weight', d)} />
-                      <Stepper value={s.reps} width={26} compact onStep={(d) => stepSet(e.id, s.id, 'reps', d)} />
-                      <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
-                        {members.map((m) => {
-                          const on = Boolean(s.done[m.id]);
-                          return (
-                            <button
-                              key={m.id}
-                              onClick={() => toggleDone(e.id, s.id, m.id)}
-                              title={m.name}
-                              style={{
-                                width: 34, height: 34, borderRadius: 10, fontSize: 11, fontWeight: 800,
-                                border: `1px solid ${on ? 'transparent' : 'var(--line)'}`,
-                                background: on ? 'var(--volt)' : 'var(--surface-2)',
-                                color: on ? 'var(--volt-ink)' : 'var(--text-mute)',
-                              }}
-                            >
-                              {initials(m.name)}
-                            </button>
-                          );
-                        })}
+                    <div key={s.id} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span className="mono" style={{ fontSize: 11, color: 'var(--text-mute)' }}>Подход {si + 1}</span>
                         <button
                           onClick={() => toggleAll(e.id, s.id)}
                           title="Отметить всем"
                           style={{
-                            width: 34, height: 34, borderRadius: 10, fontSize: 14,
+                            marginLeft: 'auto', width: 28, height: 28, borderRadius: 9, fontSize: 12,
                             border: `1px solid ${allDone ? 'transparent' : 'var(--line)'}`,
                             background: allDone ? 'var(--ready)' : 'var(--surface-2)',
                             color: allDone ? '#0b0f06' : 'var(--text-dim)',
+                            display: 'grid', placeItems: 'center',
                           }}
                         >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', marginLeft: -3 }}>
-                            <Icon name="check" size={13} strokeWidth={2.6} />
-                            <Icon name="check" size={13} strokeWidth={2.6} style={{ marginLeft: -5 }} />
-                          </span>
+                          <Icon name="check" size={13} strokeWidth={2.6} />
                         </button>
                       </div>
+                      {members.map((m) => {
+                        const on = Boolean(s.done[m.id]);
+                        return (
+                          <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                            <span
+                              title={m.name}
+                              style={{
+                                width: 26, height: 26, borderRadius: 8, fontSize: 10, fontWeight: 800,
+                                display: 'grid', placeItems: 'center', flexShrink: 0,
+                                background: 'var(--surface-2)', color: 'var(--text-mute)',
+                              }}
+                            >
+                              {initials(m.name)}
+                            </span>
+                            <Stepper
+                              value={s.weight[m.id] ?? 0}
+                              width={44}
+                              compact
+                              format={(v) => `${v}кг`}
+                              onStep={(d) => stepSet(e.id, s.id, m.id, 'weight', d)}
+                            />
+                            <Stepper
+                              value={s.reps[m.id] ?? 0}
+                              width={24}
+                              compact
+                              onStep={(d) => stepSet(e.id, s.id, m.id, 'reps', d)}
+                            />
+                            {members.length > 1 && (
+                              <button
+                                onClick={() => copyToAll(e.id, s.id, m.id)}
+                                title="Скопировать этот вес и повторы всем"
+                                style={{ width: 26, height: 26, borderRadius: 8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+                              >
+                                <Icon name="copy" size={13} strokeWidth={1.9} />
+                              </button>
+                            )}
+                            <button
+                              onClick={() => toggleDone(e.id, s.id, m.id)}
+                              title={on ? 'Отменить подход' : 'Отметить подход'}
+                              style={{
+                                width: 28, height: 28, marginLeft: 'auto', borderRadius: 9, flexShrink: 0,
+                                border: `1px solid ${on ? 'transparent' : 'var(--line)'}`,
+                                background: on ? 'var(--volt)' : 'var(--surface-2)',
+                                color: on ? 'var(--volt-ink)' : 'var(--text-mute)',
+                                display: 'grid', placeItems: 'center',
+                              }}
+                            >
+                              <Icon name="check" size={13} strokeWidth={2.6} />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   );
                 })}
