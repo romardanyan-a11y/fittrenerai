@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { api } from '../api/index.js';
@@ -5,6 +6,8 @@ import { rpeColor } from '@fit/domain';
 import { Icon } from './Icon.js';
 import { SwipeToDelete } from './SwipeToDelete.js';
 import { useLongPress } from '../lib/longPress.js';
+import { useRisingEdge } from '../lib/motion.js';
+import { haptics } from '../platform/telegram.js';
 
 /**
  * «Лист» — вся тренировка одной таблицей.
@@ -166,6 +169,11 @@ function SheetExercise({
     return idx < 0 ? -1 : idx;
   })();
   const active = activeIndex >= 0 ? ex.sets[activeIndex] : undefined;
+  // Упражнение закрыто целиком — маленький праздник: значок у названия и
+  // «успешный» хаптик. Только в момент закрытия, не при каждом открытии листа.
+  const allDone = ex.sets.length > 0 && ex.sets.every((st) => st.done);
+  const finished = useRisingEdge(allDone);
+  useEffect(() => { if (finished) haptics.success(); }, [finished]);
 
   return (
     <div style={{ borderTop: first ? 'none' : '1px solid var(--line)' }}>
@@ -182,7 +190,22 @@ function SheetExercise({
           onClick={() => onOpenExercise(ex)}
           style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none', padding: 0 }}
         >
-          <div style={{ fontSize: 'var(--t-md)', fontWeight: 700, letterSpacing: 'var(--tr-snug)' }}>{ex.name}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--t-md)', fontWeight: 700, letterSpacing: 'var(--tr-snug)' }}>
+            <span style={{ minWidth: 0 }}>{ex.name}</span>
+            {allDone && (
+              <span
+                key={finished}
+                aria-label="Упражнение выполнено"
+                style={{
+                  width: 18, height: 18, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: 'var(--volt)', color: 'var(--volt-ink)',
+                  animation: finished ? 'badge-pop .5s var(--ease-spring)' : undefined,
+                }}
+              >
+                <Icon name="check" size={12} strokeWidth={3} />
+              </span>
+            )}
+          </div>
           {past.length > 0 ? (
             // Полоска прошлых тренировок: свежая слева. Это замена походу в лист
             // техники — раньше, чтобы вспомнить прошлый вес, надо было уйти с экрана.
@@ -296,6 +319,8 @@ function SheetSetRow({
   // Долгий тап по строке — заметка. Свободный комментарий на любой строке —
   // ровно то, чем гугл-таблица берёт: «левое плечо щёлкает», «последний в раскачку».
   const lp = useLongPress(() => onEditNote(ex.id, setId, s.note ?? ''));
+  // счётчик «только что отметили» — ключ для анимаций отметки
+  const celebrate = useRisingEdge(s.done);
 
   return (
     <SwipeToDelete onDelete={() => onRemoveSet(ex.id, setId)}>
@@ -315,9 +340,13 @@ function SheetSetRow({
           // текущий подход подсвечен слева — глазу есть за что зацепиться
           // в столбце одинаковых строк, но он не кричит цветом на всю строку
           boxShadow: active && !s.done ? 'inset 3px 0 0 var(--volt)' : undefined,
-          transition: 'background .2s ease',
+          transition: 'background .25s ease, box-shadow .25s ease',
+          position: 'relative',
+          isolation: 'isolate',
         }}
       >
+        {/* световая волна от галочки к началу строки — глаз сам уходит к следующему подходу */}
+        {s.done && celebrate > 0 && <span key={celebrate} aria-hidden className="done-sweep" />}
         <span className="mono" style={{ width: W_INDEX, flexShrink: 0, fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>
           {s.setIndex || i + 1}
         </span>
@@ -326,7 +355,7 @@ function SheetSetRow({
           className="mono"
           style={{
             flex: 1, textAlign: 'right', minHeight: 38, padding: '0 2px', background: 'none', border: 'none',
-            fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)',
+            fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
           }}
         >
           {s.weight}
@@ -337,7 +366,7 @@ function SheetSetRow({
           className="mono"
           style={{
             width: 42, textAlign: 'left', minHeight: 38, padding: '0 2px', background: 'none', border: 'none',
-            fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)',
+            fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
           }}
         >
           {s.reps}
@@ -354,14 +383,18 @@ function SheetSetRow({
           {s.rpe ?? '—'}
         </button>
         <button
+          key={`done-${celebrate}`}
           onClick={() => onToggleDone(ex.id, setId)}
           aria-label={s.done ? 'Отменить подход' : 'Отметить подход'}
           style={{
+            position: 'relative',
             width: W_DONE, height: 30, flexShrink: 0, borderRadius: 9,
             display: 'grid', placeItems: 'center',
             border: `1px solid ${s.done ? 'var(--volt)' : 'var(--line-2)'}`,
             background: s.done ? 'var(--volt)' : 'var(--surface-2)',
             color: s.done ? 'var(--volt-ink)' : 'var(--text-mute)',
+            transition: 'background .2s ease, border-color .2s ease, color .2s ease',
+            animation: s.done && celebrate > 0 ? 'check-pop .4s var(--ease-spring), done-ring .6s ease-out' : undefined,
           }}
         >
           <Icon name="check" size={15} strokeWidth={2.6} />

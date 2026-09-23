@@ -1,6 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { haptics, backButton, isTelegram } from '../platform/telegram.js';
+import { useOverlay } from '../store/ui.js';
+import { useCountUp, useMountedFlag } from '../lib/motion.js';
 import { Icon, type IconName } from './Icon.js';
+
+/* ------------------------------- Нажатие ------------------------------- */
+/**
+ * Отклик на палец: вниз — быстро, обратно — с пружинкой. Раньше и туда, и обратно
+ * было одинаковое линейное .08s, и кнопка «отщёлкивалась», а не отпружинивала.
+ * Пишем прямо в DOM, без setState: это 60 кадров, а не перерисовка React.
+ */
+export function pressHandlers<T extends HTMLElement>(scale = 0.97) {
+  const down = (e: React.PointerEvent<T>) => {
+    e.currentTarget.style.transition = 'transform .08s ease';
+    e.currentTarget.style.transform = `scale(${scale})`;
+  };
+  const up = (e: React.PointerEvent<T>) => {
+    e.currentTarget.style.transition = 'transform .42s var(--ease-spring)';
+    e.currentTarget.style.transform = 'scale(1)';
+  };
+  return { onPointerDown: down, onPointerUp: up, onPointerLeave: up, onPointerCancel: up };
+}
 
 /* ------------------------------- Card ------------------------------- */
 export function Card({
@@ -18,13 +38,7 @@ export function Card({
   accent?: string;
 }) {
   // тактильный отклик только у кликабельных карточек (лёгкое «вдавливание» под палец)
-  const press = onClick
-    ? {
-        onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => (e.currentTarget.style.transform = 'scale(0.985)'),
-        onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => (e.currentTarget.style.transform = 'scale(1)'),
-        onPointerLeave: (e: React.PointerEvent<HTMLDivElement>) => (e.currentTarget.style.transform = 'scale(1)'),
-      }
-    : {};
+  const press = onClick ? pressHandlers<HTMLDivElement>(0.985) : {};
   return (
     <div
       className={className}
@@ -79,10 +93,13 @@ export function Button({
     surface: { background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' },
     danger: { background: 'var(--fatigued)', color: '#fff', fontWeight: 700 },
   };
+  // блик пробегает только по главной (вольтовой) кнопке — у второстепенных он
+  // спорил бы с ней за внимание
+  const cls = [variant === 'volt' && !disabled ? 'btn-volt' : '', className ?? ''].filter(Boolean).join(' ') || undefined;
   return (
     <button
       type={type}
-      className={className}
+      className={cls}
       onClick={onClick ? (e) => { haptics.impact('light'); onClick(e); } : undefined}
       disabled={disabled}
       style={{
@@ -110,9 +127,7 @@ export function Button({
           : null),
         ...style,
       }}
-      onPointerDown={(e) => (e.currentTarget.style.transform = 'scale(0.97)')}
-      onPointerUp={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-      onPointerLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+      {...pressHandlers<HTMLButtonElement>(0.96)}
     >
       {children}
     </button>
@@ -174,11 +189,10 @@ export function Chip({
         borderColor: active ? 'transparent' : 'var(--line)',
         background: active ? 'var(--volt)' : 'var(--surface)',
         color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
-        transition: 'transform .08s ease',
+        // цвет перетекает, а не щёлкает: выбранный чип «загорается»
+        transition: 'transform .08s ease, background .22s ease, color .22s ease, border-color .22s ease',
       }}
-      onPointerDown={(e) => (e.currentTarget.style.transform = 'scale(0.96)')}
-      onPointerUp={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-      onPointerLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+      {...pressHandlers<HTMLButtonElement>(0.94)}
     >
       {label}
     </button>
@@ -195,17 +209,38 @@ export function Segmented<T extends string>({
   value: T;
   onChange: (v: T) => void;
 }) {
+  // Подложка выбранного пункта — одна, и она ездит между пунктами. Раньше фон
+  // просто перепрыгивал: переключатель выглядел как две отдельные кнопки.
+  const found = options.findIndex((o) => o.value === value);
+  const idx = Math.max(0, found);
+  const n = Math.max(1, options.length);
   return (
     <div
       style={{
+        position: 'relative',
         display: 'flex',
-        gap: 2,
         padding: 3,
         background: 'var(--surface-2)',
         borderRadius: 11,
         border: '1px solid var(--line)',
       }}
     >
+      <span
+        aria-hidden
+        style={{
+          position: 'absolute',
+          top: 3,
+          bottom: 3,
+          left: 3,
+          width: `calc((100% - 6px) / ${n})`,
+          borderRadius: 8,
+          background: 'var(--raised)',
+          boxShadow: 'var(--card-shadow)',
+          transform: `translateX(${idx * 100}%)`,
+          opacity: found < 0 ? 0 : 1,
+          transition: 'transform .34s var(--ease-spring)',
+        }}
+      />
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -213,16 +248,17 @@ export function Segmented<T extends string>({
             key={o.value}
             onClick={() => { if (!active) haptics.selection(); onChange(o.value); }}
             style={{
+              position: 'relative',
               flex: 1,
+              minWidth: 0,
               minHeight: 38,
               padding: '8px 6px',
               borderRadius: 8,
               fontSize: 13,
               fontWeight: 700,
-              background: active ? 'var(--raised)' : 'transparent',
+              background: 'transparent',
               color: active ? 'var(--text)' : 'var(--text-mute)',
-              boxShadow: active ? 'var(--card-shadow)' : 'none',
-              transition: 'background .15s ease, color .15s ease',
+              transition: 'color .2s ease',
             }}
           >
             {o.label}
@@ -308,9 +344,7 @@ function StepBtn({ children, onClick, compact }: { children: React.ReactNode; on
         flexShrink: 0,
         transition: 'transform .08s ease',
       }}
-      onPointerDown={(e) => (e.currentTarget.style.transform = 'scale(0.92)')}
-      onPointerUp={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-      onPointerLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+      {...pressHandlers<HTMLButtonElement>(0.9)}
     >
       {children}
     </button>
@@ -326,6 +360,7 @@ export function Ring({
   color = 'var(--volt)',
   track = 'var(--surface-2)',
   children,
+  style,
 }: {
   value: number;
   max?: number;
@@ -334,12 +369,18 @@ export function Ring({
   color?: string;
   track?: string;
   children?: React.ReactNode;
+  style?: React.CSSProperties;
 }) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const pct = Math.max(0, Math.min(1, value / max));
+  // Кольцо заливается при появлении, а не возникает сразу полным: это главный
+  // «живой» элемент экрана (готовность, таймер отдыха), и он должен читаться
+  // как измерение, а не как картинка.
+  const mounted = useMountedFlag();
+  const shown = mounted ? pct : 0;
   return (
-    <div style={{ position: 'relative', width: size, height: size }}>
+    <div style={{ position: 'relative', width: size, height: size, ...style }}>
       <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
         <circle
@@ -351,8 +392,8 @@ export function Ring({
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={c}
-          strokeDashoffset={c * (1 - pct)}
-          style={{ transition: 'stroke-dashoffset .5s ease' }}
+          strokeDashoffset={c * (1 - shown)}
+          style={{ transition: 'stroke-dashoffset .9s var(--ease-out), stroke .3s ease' }}
         />
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center' }}>
@@ -360,6 +401,11 @@ export function Ring({
       </div>
     </div>
   );
+}
+
+/** Число, которое «накручивается» до значения при появлении и при смене. */
+export function CountUp({ value, durationMs }: { value: number; durationMs?: number }) {
+  return <>{useCountUp(value, durationMs)}</>;
 }
 
 /* ------------------------------- Avatar ------------------------------- */
@@ -432,6 +478,8 @@ export function Sheet({
   const [dragY, setDragY] = React.useState(0);
   const dragging = React.useRef(false);
   const startY = React.useRef(0);
+  // все шторки живут в OverlayHost — закрытие там отложено на время анимации ухода
+  const closing = useOverlay((s) => s.closing);
 
   useEffect(() => {
     if (open) {
@@ -456,7 +504,9 @@ export function Sheet({
   function onDragEnd() {
     if (!dragging.current) return;
     dragging.current = false;
-    if (dragY > 90) onClose();
+    // отпущенная ниже порога шторка уезжает с того места, где её бросили, —
+    // сброс dragY здесь дёрнул бы её обратно вверх перед уходом
+    if (dragY > 90) { onClose(); return; }
     setDragY(0);
   }
 
@@ -472,7 +522,8 @@ export function Sheet({
         display: 'flex',
         alignItems: 'flex-end',
         justifyContent: 'center',
-        animation: 'fade-in .18s ease',
+        animation: closing ? 'fade-out .2s var(--ease-in) forwards' : 'fade-in .18s ease',
+        pointerEvents: closing ? 'none' : undefined,
       }}
     >
       <div
@@ -487,7 +538,7 @@ export function Sheet({
           border: '1px solid var(--line)',
           boxShadow: 'var(--shadow)',
           padding: '10px 16px calc(28px + env(safe-area-inset-bottom, 0px))',
-          animation: 'sheet-in .26s cubic-bezier(.2,.8,.2,1)',
+          animation: closing ? 'sheet-out .2s var(--ease-in) forwards' : 'sheet-in .34s var(--ease-out)',
           transform: dragY ? `translateY(${dragY}px)` : undefined,
           transition: dragging.current ? 'none' : 'transform .2s ease',
         }}
@@ -535,6 +586,8 @@ export function Panel({
   variant?: 'overlay' | 'tab';
 }) {
   const isTab = variant === 'tab';
+  // корневая вкладка не закрывается — флаг ухода относится к оверлею поверх неё
+  const closing = useOverlay((s) => s.closing) && !isTab;
   // В Telegram — нативная кнопка «назад» закрывает панель вместо своей стрелки.
   // У корневой вкладки закрывать нечего, поэтому кнопку не трогаем.
   useEffect(() => {
@@ -559,7 +612,8 @@ export function Panel({
         background: 'var(--bg)',
         display: 'flex',
         flexDirection: 'column',
-        animation: isTab ? undefined : 'panel-in .22s cubic-bezier(.2,.8,.2,1)',
+        animation: isTab ? undefined : closing ? 'panel-out .2s var(--ease-in) forwards' : 'panel-in .3s var(--ease-out)',
+        pointerEvents: closing ? 'none' : undefined,
       }}
     >
       <header
@@ -638,10 +692,11 @@ export function SectionTitle({
 }
 
 export function ProgressBar({ value, max, color = 'var(--volt)' }: { value: number; max: number; color?: string }) {
-  const pct = Math.max(0, Math.min(1, value / max)) * 100;
+  const mounted = useMountedFlag();
+  const pct = mounted ? Math.max(0, Math.min(1, value / max)) * 100 : 0;
   return (
     <div style={{ height: 8, borderRadius: 4, background: 'var(--surface-2)', overflow: 'hidden' }}>
-      <div style={{ width: `${pct}%`, height: '100%', background: color, transition: 'width .4s ease' }} />
+      <div style={{ width: `${pct}%`, height: '100%', borderRadius: 4, background: color, transition: 'width .7s var(--ease-out)' }} />
     </div>
   );
 }
@@ -704,7 +759,9 @@ export function EmptyState({
           color: 'var(--text-dim)',
         }}
       >
-        <Icon name={icon} size={24} />
+        <span className="float-soft" style={{ display: 'grid', placeItems: 'center' }}>
+          <Icon name={icon} size={24} />
+        </span>
       </div>
       <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginBottom: description ? 4 : 0 }}>{title}</div>
       {description && <div style={{ fontSize: 13, lineHeight: 1.5 }}>{description}</div>}

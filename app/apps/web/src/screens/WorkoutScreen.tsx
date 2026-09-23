@@ -9,7 +9,7 @@ import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
-import { setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
+import { haptics, setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
 import { copyText } from '../lib/clipboard.js';
 import { Header } from '../components/Header.js';
 import { LoadHeatmap } from '../components/LoadHeatmap.js';
@@ -18,6 +18,7 @@ import { Icon, type IconName } from '../components/Icon.js';
 import { Card, Button, Pill, Stepper, Ring, SectionTitle, Skeleton, EmptyState, ProgressBar, Segmented } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwipeToDelete } from '../components/SwipeToDelete.js';
+import { useRisingEdge } from '../lib/motion.js';
 
 const DEFAULT_BODY_KG = 80;
 const REST_PRESETS = [60, 90, 120, 180];
@@ -176,6 +177,17 @@ export function WorkoutScreen() {
     return () => window.removeEventListener('online', onOnline);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendFailed]);
+
+  // Все подходы отмечены — кнопка «Завершить» начинает мягко пульсировать и
+  // появляется подсказка: самое время закрыть тренировку и отправить отчёт.
+  const setsNow = workout ? workout.exercises.flatMap((e) => e.sets) : [];
+  const everyDone = setsNow.length > 0 && setsNow.every((st) => st.done);
+  const allDoneEdge = useRisingEdge(everyDone);
+  useEffect(() => {
+    if (!allDoneEdge || editWorkoutId) return;
+    haptics.success();
+    toast('Все подходы сделаны — можно завершать 🎉');
+  }, [allDoneEdge, editWorkoutId, toast]);
 
   if (!workout) {
     return (
@@ -469,7 +481,9 @@ export function WorkoutScreen() {
             maxWidth: 420,
             padding: '0 14px',
             zIndex: 40,
-            animation: 'panel-in .2s cubic-bezier(.2,.8,.2,1)',
+            // своя анимация, а не panel-in: та перезаписывала transform целиком,
+            // и док на время появления съезжал вправо на полширины
+            animation: 'dock-in .42s var(--ease-spring)',
           }}
         >
           <Card
@@ -637,7 +651,10 @@ export function WorkoutScreen() {
           full
           disabled={completing}
           className="cta-tight"
-          style={{ minHeight: 52, fontSize: 15, padding: '0 10px' }}
+          style={{
+            minHeight: 52, fontSize: 15, padding: '0 10px',
+            animation: everyDone && !completing && !editWorkoutId ? 'pulse-volt 2.4s ease-in-out infinite' : undefined,
+          }}
           onClick={() => void finishOrSave()}
         >
           {completing ? 'Сохраняем…' : sendFailed ? 'Повторить отправку' : editWorkoutId ? 'Сохранить изменения' : 'Завершить тренировку'}
@@ -851,6 +868,8 @@ function ExerciseCard({
                   border: `1px solid ${s.done ? 'rgba(204,255,51,.28)' : 'var(--line-2)'}`,
                   transition: 'background .2s ease, border-color .2s ease',
                   rowGap: 6,
+                  position: 'relative',
+                  isolation: 'isolate',
                 }}
               >
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', width: 14, flexShrink: 0 }}>
@@ -914,26 +933,7 @@ function ExerciseCard({
                     </button>
                   </>
                 )}
-                <button
-                  onClick={() => onToggleDone(setId)}
-                  aria-label={s.done ? 'Отменить подход' : 'Отметить подход'}
-                  style={{
-                    width: 44,
-                    height: 44,
-                    marginLeft: 'auto',
-                    borderRadius: 999,
-                    display: 'grid',
-                    placeItems: 'center',
-                    border: s.done ? 'none' : '1.5px solid var(--line)',
-                    background: s.done ? 'var(--volt-grad)' : 'transparent',
-                    color: s.done ? 'var(--volt-ink)' : 'var(--text-mute)',
-                    boxShadow: s.done ? 'var(--volt-glow)' : 'none',
-                    flexShrink: 0,
-                    animation: s.done ? 'check-pop .25s ease' : undefined,
-                  }}
-                >
-                  <Icon name="check" size={19} strokeWidth={2.6} />
-                </button>
+                <DoneCheck done={s.done} onToggle={() => onToggleDone(setId)} />
               </div>
               {/* Заметка видна в обоих видах, хотя пишется в листе: невидимая
                   в карточках запись читалась бы как потерянная. */}
@@ -1007,6 +1007,42 @@ function ExerciseCard({
         </button>
       )}
     </Card>
+  );
+}
+
+/* ------------------------------- Отметка подхода (карточки) ------------------------------- */
+/**
+ * Круглая галочка подхода. Анимация — только в момент отметки (useRisingEdge),
+ * а не у всех уже сделанных подходов при каждом открытии экрана. Волна
+ * .done-sweep ложится в строку-родителя (у неё position: relative).
+ */
+function DoneCheck({ done, onToggle }: { done: boolean; onToggle: () => void }) {
+  const celebrate = useRisingEdge(done);
+  return (
+    <>
+      {done && celebrate > 0 && <span key={celebrate} aria-hidden className="done-sweep" />}
+      <button
+        key={`done-${celebrate}`}
+        onClick={onToggle}
+        aria-label={done ? 'Отменить подход' : 'Отметить подход'}
+        style={{
+          width: 44,
+          height: 44,
+          marginLeft: 'auto',
+          borderRadius: 999,
+          display: 'grid',
+          placeItems: 'center',
+          border: done ? 'none' : '1.5px solid var(--line)',
+          background: done ? 'var(--volt-grad)' : 'transparent',
+          color: done ? 'var(--volt-ink)' : 'var(--text-mute)',
+          boxShadow: done ? 'var(--volt-glow)' : 'none',
+          flexShrink: 0,
+          animation: done && celebrate > 0 ? 'check-pop .4s var(--ease-spring), done-ring .6s ease-out' : undefined,
+        }}
+      >
+        <Icon name="check" size={19} strokeWidth={2.6} />
+      </button>
+    </>
   );
 }
 

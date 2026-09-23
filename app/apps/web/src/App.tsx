@@ -146,9 +146,43 @@ function WorkoutClock() {
   return null;
 }
 
+/**
+ * Экраны второго шага подтягиваются заранее, когда приложение уже открылось и
+ * простаивает. Старт от этого не тяжелеет (грузим после первого экрана), а
+ * переход в карточку клиента или тренировку больше не упирается в сеть —
+ * и анимации перехода есть что показать, а не пустой экран загрузки.
+ */
+function usePreloadScreens(isClient: boolean) {
+  useEffect(() => {
+    const load = () => {
+      const jobs: Array<() => Promise<unknown>> = isClient
+        ? [() => import('./screens/panels/ExerciseDbPanel.js'), () => import('./screens/WorkoutScreen.js')]
+        : [
+            () => import('./screens/ClientProfileScreen.js'),
+            () => import('./screens/WorkoutScreen.js'),
+            () => import('./screens/panels/SchedulePanel.js'),
+            () => import('./screens/panels/ExerciseDbPanel.js'),
+            () => import('./screens/ProfileScreen.js'),
+          ];
+      // по одному: на слабой связи параллельные загрузки мешали бы тому, что
+      // пользователь открывает прямо сейчас
+      void jobs.reduce<Promise<unknown>>((p, job) => p.then(job).catch(() => undefined), Promise.resolve());
+    };
+    // requestIdleCallback нет в Safari — там просто откладываем на пару секунд
+    const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
+    const idle = typeof w.requestIdleCallback === 'function';
+    const handle = idle ? w.requestIdleCallback!(load, { timeout: 4000 }) : window.setTimeout(load, 2500);
+    return () => {
+      if (idle) w.cancelIdleCallback?.(handle);
+      else clearTimeout(handle);
+    };
+  }, [isClient]);
+}
+
 function AppRoutes() {
   const viewRole = useApp((s) => s.viewRole);
   const isClient = viewRole === 'client';
+  usePreloadScreens(isClient);
   // тот же запрос, что и на экране клиента — react-query отдаёт его из кэша
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: isClient });
   const onboarding = isClient && needsOnboarding(me);

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
 import { ARTICLES } from '@fit/shared/data';
@@ -10,11 +9,12 @@ import type { Exercise, MuscleReadiness } from '@fit/shared';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp } from '../store/app.js';
 import { useOverlay, type Overlay } from '../store/ui.js';
+import { useTransitionNav } from '../lib/transitions.js';
 import { fmtRelativeDay, fmtRecoveryEta } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
 import { StateRings } from '../components/StateRings.js';
-import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill, ScrollRow } from '../components/ui.js';
+import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill, ScrollRow, CountUp } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
@@ -79,7 +79,7 @@ export function ClientHomeScreen() {
 function ClientHomeInner() {
   const theme = useApp((s) => s.theme);
   const show = useOverlay((s) => s.show);
-  const nav = useNavigate();
+  const go = useTransitionNav();
   const toast = useApp((st) => st.toast);
 
   // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
@@ -179,7 +179,7 @@ function ClientHomeInner() {
         {activeWorkout && (
           <Card
             accent="var(--volt)"
-            onClick={() => nav(`/clients/${activeWorkout.clientId}/workout`)}
+            onClick={() => go(`/clients/${activeWorkout.clientId}/workout`)}
             style={{ marginBottom: 12 }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -214,7 +214,7 @@ function ClientHomeInner() {
             <Ring value={avg ?? 0} max={100} size={108} stroke={11} color={readinessColor(avg, theme)}>
               <div>
                 <div className="display" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, color: readinessTextColor(avg, theme) }}>
-                  {avg ?? '—'}
+                  {avg != null ? <CountUp value={avg} durationMs={900} /> : '—'}
                 </div>
                 <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 2 }}>готовность</div>
               </div>
@@ -252,7 +252,7 @@ function ClientHomeInner() {
                 );
               })}
             </div>
-            <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => nav(`/clients/${clientId}/workout?pw=1&pd=${todayIdx + 1}`)}>
+            <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => go(`/clients/${clientId}/workout?pw=1&pd=${todayIdx + 1}`)}>
               <Icon name="play" size={15} strokeWidth={2.2} />
               Начать тренировку
             </Button>
@@ -267,12 +267,12 @@ function ClientHomeInner() {
             description="Тренер составит для тебя план — он появится здесь. А пока можно начать свободную тренировку."
             action={
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <Button full onClick={() => nav(`/clients/${clientId}/workout`)}>Начать тренировку</Button>
+                <Button full onClick={() => go(`/clients/${clientId}/workout`)}>Начать тренировку</Button>
                 {lastWorkout && (
                   <Button
                     full
                     variant="surface"
-                    onClick={() => nav(`/clients/${clientId}/workout?repeat=${lastWorkout.id}`)}
+                    onClick={() => go(`/clients/${clientId}/workout?repeat=${lastWorkout.id}`)}
                   >
                     <Icon name="refresh" size={15} />
                     Повторить «{lastWorkout.title}»
@@ -368,7 +368,7 @@ function ClientHomeInner() {
                       try {
                         const w = await api.startAssignedWorkout(a.id);
                         useWorkout.getState().setWorkout(w);
-                        nav(`/clients/${clientId}/workout`);
+                        go(`/clients/${clientId}/workout`);
                       } catch {
                         toast('Не удалось начать тренировку');
                       }

@@ -228,11 +228,14 @@ select:focus-visible {
   }
 }
 
-/* Каскадное появление элементов списка/секций — «премиальный» вход по очереди. */
+/* Каскадное появление элементов списка/секций — «премиальный» вход по очереди.
+   Прозрачность стартует не с нуля, а с 0.4 — то же правило, что у panel-in:
+   подмороженная на первом кадре анимация не должна оставлять невидимый, но
+   нажимаемый блок. Бледный — да, пропавший — нет. */
 @keyframes rise-in {
   from {
-    opacity: 0;
-    transform: translateY(10px);
+    opacity: 0.4;
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -434,4 +437,256 @@ h1.display,
 .select option {
   background: var(--surface);
   color: var(--text);
+}
+
+/* ───────────────────────────── Движение ─────────────────────────────
+   Всё ниже — анимации ухода и «моментов». Общие правила:
+   • появление двигает transform, прозрачность не опускаем ниже ~0.4
+     (см. комментарий у panel-in — подмороженный кадр не должен прятать кнопки);
+   • уход может гасить прозрачность до нуля — видимость там держит таймер
+     в store/ui.ts, а не конец анимации;
+   • всё гасится prefers-reduced-motion (блок выше). */
+
+/* Уход шторки: без `from` — стартует с текущего положения, то есть
+   после свайпа вниз шторка доезжает оттуда, где её отпустил палец. */
+@keyframes sheet-out {
+  to {
+    transform: translateY(105%);
+  }
+}
+@keyframes panel-out {
+  to {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+/* Тост выезжает снизу с лёгким перелётом — заметно, но не дёргано */
+@keyframes toast-in {
+  from {
+    opacity: 0.5;
+    transform: translateY(14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Нижние вкладки: подложка активной вкладки «надувается», иконка подпрыгивает */
+@keyframes tab-pill-in {
+  from {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes icon-bounce {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-4px) scale(1.12);
+  }
+  70% {
+    transform: translateY(1px) scale(0.97);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ── Отметка подхода: главный жест приложения, 20–30 раз за тренировку ──
+   Кнопка «вспыхивает» кольцом, по строке проходит световая волна от галочки
+   к началу строки — глаз сам ведёт к следующему подходу. */
+@keyframes done-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(204, 255, 51, 0.65);
+  }
+  100% {
+    box-shadow: 0 0 0 9px rgba(204, 255, 51, 0);
+  }
+}
+@keyframes row-sweep {
+  from {
+    transform: translateX(110%);
+  }
+  to {
+    transform: translateX(-110%);
+  }
+}
+.done-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, var(--volt-soft) 35%, rgba(204, 255, 51, 0.28) 50%, var(--volt-soft) 65%, transparent 100%);
+  animation: row-sweep 0.6s var(--ease-out) 1 both;
+  /* под цифрами, над фоном строки (у строки isolation: isolate) */
+  z-index: -1;
+}
+/* Значок «упражнение готово» — выскакивает с перелётом */
+@keyframes badge-pop {
+  0% {
+    transform: scale(0.5) rotate(-20deg);
+  }
+  60% {
+    transform: scale(1.18) rotate(6deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+
+/* Док таймера отдыха пружинит снизу */
+@keyframes dock-in {
+  from {
+    transform: translateX(-50%) translateY(26px) scale(0.96);
+  }
+  to {
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+/* Блик по главной кнопке — один проход после появления: взгляд сам находит
+   главное действие экрана. Подмороженный кадр оставляет блик за краем кнопки,
+   то есть невидимым — безопасно. */
+.btn-volt {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.btn-volt::after {
+  content: '';
+  position: absolute;
+  /* блик едет фоном внутри кнопки, а не сдвигом элемента: сдвинутый за край
+     псевдоэлемент раздувал прокручиваемую ширину кнопки, и check:layout
+     справедливо считал это обрезанным содержимым */
+  inset: 0;
+  background: linear-gradient(100deg, transparent 40%, rgba(255, 255, 255, 0.5) 50%, transparent 60%) no-repeat;
+  background-size: 250% 100%;
+  background-position: 100% 0;
+  animation: sheen 1.1s var(--ease-out) 0.35s 1 both;
+  pointer-events: none;
+  z-index: -1;
+}
+.btn-volt:disabled::after {
+  display: none;
+}
+@keyframes sheen {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* Иконка пустого состояния медленно «дышит» — экран не выглядит застывшим */
+@keyframes float-soft {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.float-soft {
+  animation: float-soft 3.6s ease-in-out infinite;
+}
+
+/* ── Переходы между экранами (View Transitions API) ──
+   Есть в Chrome/Android-webview и Safari 18+; где нет — работает прежний
+   screen-in. Схема «общая ось»: старый экран уходит с небольшим сдвигом
+   и гаснет, новый приезжает с другой стороны. Шапка и нижние вкладки
+   вынесены в свои слои — они не ездят вместе со страницей. */
+.app-header {
+  view-transition-name: app-header;
+}
+.tab-bar {
+  view-transition-name: tab-bar;
+}
+/* В смене темы всё должно быть одним слоем — иначе круг раскрытия не
+   захватил бы шапку и вкладки, и они просто мигнули бы отдельно. */
+:root[data-vt='theme'] .app-header,
+:root[data-vt='theme'] .tab-bar {
+  view-transition-name: none;
+}
+::view-transition-group(*) {
+  animation-duration: 0.34s;
+  animation-timing-function: var(--ease-out);
+}
+:root[data-vt='forward']::view-transition-old(root) {
+  animation: vt-out-left 0.26s var(--ease-in) both;
+}
+:root[data-vt='forward']::view-transition-new(root) {
+  animation: vt-in-right 0.34s var(--ease-out) 0.06s both;
+}
+:root[data-vt='back']::view-transition-old(root) {
+  animation: vt-out-right 0.26s var(--ease-in) both;
+}
+:root[data-vt='back']::view-transition-new(root) {
+  animation: vt-in-left 0.34s var(--ease-out) 0.06s both;
+}
+:root[data-vt='tab']::view-transition-old(root) {
+  animation: vt-fade-out 0.16s var(--ease-in) both;
+}
+:root[data-vt='tab']::view-transition-new(root) {
+  animation: vt-rise-in 0.3s var(--ease-out) 0.04s both;
+}
+:root[data-vt='theme']::view-transition-old(root),
+:root[data-vt='theme']::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+@keyframes vt-out-left {
+  to {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+}
+@keyframes vt-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(44px);
+  }
+}
+@keyframes vt-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+}
+@keyframes vt-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-44px);
+  }
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Иконка темы: солнце/луна докручивается на место при смене */
+@keyframes theme-icon-in {
+  from {
+    transform: rotate(-90deg) scale(0.6);
+  }
+  to {
+    transform: rotate(0) scale(1);
+  }
 }

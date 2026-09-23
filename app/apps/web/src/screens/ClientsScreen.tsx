@@ -1,15 +1,15 @@
 import type React from 'react';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { readinessColor, readinessTextColor, readinessStatus } from '@fit/domain';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
-import { Avatar, Card, Chip, Ring, SearchField, ScrollRow, EmptyState, ListCard, ListRow, ScreenTitle, Button } from '../components/ui.js';
+import { Avatar, Card, Chip, Ring, SearchField, ScrollRow, EmptyState, ListCard, ListRow, ScreenTitle, Button, CountUp } from '../components/ui.js';
 import { photoUrl } from '../lib/media.js';
+import { useTransitionNav, vtName } from '../lib/transitions.js';
 
 type SortBy = 'recent' | 'name' | 'readiness';
 const SORT_OPTIONS: { key: SortBy; label: string }[] = [
@@ -25,7 +25,7 @@ const STATUS_DOT: Record<string, string> = {
 };
 
 export function ClientsScreen() {
-  const nav = useNavigate();
+  const go = useTransitionNav();
   const theme = useApp((s) => s.theme);
   const show = useOverlay((s) => s.show);
   const [search, setSearch] = useState('');
@@ -119,10 +119,11 @@ export function ClientsScreen() {
           {sortedClients.map((c, i) => {
             const st = readinessStatus(c.avgReadiness);
             return (
-              <ListRow key={c.id} first={i === 0} onClick={() => nav(`/clients/${c.id}`)}>
+              <ListRow key={c.id} first={i === 0} onClick={() => go(`/clients/${c.id}`)}>
                 <Avatar name={c.fullName} src={c.avatarFileId ? photoUrl(c.avatarFileId) : null} dot={st ? STATUS_DOT[st] : 'var(--idle)'} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 'var(--t-lg)', fontWeight: 700, letterSpacing: 'var(--tr-snug)' }}>{c.fullName}</div>
+                  {/* имя и кольцо перелетают в шапку профиля (lib/transitions.ts) */}
+                  <div style={{ fontSize: 'var(--t-lg)', fontWeight: 700, letterSpacing: 'var(--tr-snug)', viewTransitionName: vtName('name', c.id), width: 'fit-content', maxWidth: '100%' }}>{c.fullName}</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
                     {[c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                   </div>
@@ -134,12 +135,13 @@ export function ClientsScreen() {
                   stroke={4}
                   color={readinessColor(c.avgReadiness, theme)}
                   track="var(--surface-2)"
+                  style={{ viewTransitionName: vtName('ring', c.id) }}
                 >
                   <span
                     className="num"
                     style={{ fontSize: 15, fontWeight: 800, color: readinessTextColor(c.avgReadiness, theme) }}
                   >
-                    {c.avgReadiness ?? '—'}
+                    {c.avgReadiness != null ? <CountUp value={c.avgReadiness} /> : '—'}
                   </span>
                 </Ring>
               </ListRow>
@@ -170,7 +172,7 @@ export function ClientsScreen() {
         {clients.length > 0 && (
           <div style={{ display: 'flex', gap: 'var(--s-2)', marginTop: 'var(--s-2)' }}>
             {clients.length > 1 && (
-              <button onClick={() => nav('/group-workout')} style={secondaryAction}>
+              <button onClick={() => go('/group-workout')} style={secondaryAction}>
                 <Icon name="users" size={16} />
                 Совместная
               </button>
