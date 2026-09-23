@@ -8,6 +8,21 @@
 const API_ORIGIN = 'https://fittrenerai-api.onrender.com';
 
 export default {
+  /**
+   * Будильник уведомлений бота: раз в час (cron в wrangler.jsonc) дёргаем API,
+   * а оно само решает, что пора отправить — напоминание за пару часов до
+   * тренировки, «Приду / Перенести» вечером накануне, утренний план тренеру.
+   * Render на бесплатном тарифе спит и просыпается до минуты — воркер
+   * дождётся (у cron-вызова лимит по времени — минуты, а не миллисекунды).
+   */
+  async scheduled(_event, _env, ctx) {
+    ctx.waitUntil(
+      fetch(API_ORIGIN + '/cron/tick', { method: 'POST', signal: AbortSignal.timeout(120000) })
+        .then((r) => r.text())
+        .catch(() => undefined),
+    );
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     // всё /api/* (включая /api/media/* — воспроизведение видео) проксируем на Render,

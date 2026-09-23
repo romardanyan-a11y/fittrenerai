@@ -61,6 +61,28 @@ export interface ScheduledSession {
   clientName: string;
   title: string;
   scheduledAt: string; // ISO
+  /** ответ клиента на напоминание накануне: «Приду» / «Перенести» (бот) */
+  clientResponse?: 'confirmed' | 'reschedule' | null;
+}
+
+/** Настройки тренера: утренний план в Telegram и реквизиты для счетов. */
+export interface CoachSettings {
+  morningPlan: boolean;
+  paymentDetails: string | null;
+}
+
+/** Счёт клиенту за пакет, отправленный в Telegram (оплата переводом, подтверждает тренер). */
+export interface PackageInvoice {
+  id: string;
+  clientId: string;
+  totalSessions: number;
+  priceRub: number;
+  note: string | null;
+  /** sent — у клиента; claimed — клиент нажал «Я оплатил»; paid — тренер подтвердил; cancelled */
+  status: 'sent' | 'claimed' | 'paid' | 'cancelled';
+  createdAt: string;
+  claimedAt: string | null;
+  paidAt: string | null;
 }
 
 /** Single contract for the data layer. `mock` (in-browser) and `live` (Fastify) both implement it. */
@@ -113,6 +135,17 @@ export interface Api {
   addPackage(clientId: string, input: CreatePackage): Promise<TrainingPackage>;
   /** ручная отметка занятия: dir=1 — засчитать, dir=-1 — отменить последнюю отметку */
   markPackageSession(packageId: string, dir: 1 | -1): Promise<TrainingPackage>;
+
+  /* счёт клиенту в Telegram → «Я оплатил» → тренер подтверждает → пакет */
+  getInvoices(clientId: string): Promise<PackageInvoice[]>;
+  createInvoice(clientId: string, input: { totalSessions: number; priceRub: number; note?: string }): Promise<PackageInvoice>;
+  confirmInvoice(invoiceId: string): Promise<PackageInvoice>;
+  cancelInvoice(invoiceId: string): Promise<PackageInvoice>;
+
+  /* настройки тренера (утренний план, реквизиты) и подписка на календарь */
+  getCoachSettings(): Promise<CoachSettings>;
+  updateCoachSettings(patch: Partial<CoachSettings>): Promise<CoachSettings>;
+  getCalendarLink(): Promise<{ url: string; webcalUrl: string }>;
 
   /* program templates */
   getTemplates(): Promise<WorkoutTemplate[]>;

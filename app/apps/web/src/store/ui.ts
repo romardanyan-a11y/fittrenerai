@@ -1,22 +1,57 @@
 import { create } from 'zustand';
+import { prefersReducedMotion } from '../lib/motion.js';
 
 export type Overlay =
   | 'progress' | 'measure' | 'nutrition' | 'edit' | 'invite' | 'billing' | 'db'
   | 'tech' | 'attach' | 'comments' | 'past' | 'ai'
   | 'package' | 'analytics' | 'report' | 'program' | 'notes' | 'referral' | 'photos'
   | 'schedule' | 'progressReport' | 'broadcast' | 'builder' | 'articles' | 'plates'
-  | 'analysis' | 'monthWizard';
+  | 'analysis' | 'monthWizard' | 'quickStart' | 'calendar';
 
 interface OverlayState {
   open: Overlay | null;
   ctx: Record<string, unknown>;
+  /**
+   * Панель уже закрыта, но ещё на экране — играет анимация ухода. Раньше панели и
+   * шторки пропадали мгновенно: открывались плавно, а закрывались рывком, и
+   * интерфейс ощущался «недоделанным» именно на выходе.
+   */
+  closing: boolean;
   show: (o: Overlay, ctx?: Record<string, unknown>) => void;
   close: () => void;
+  /** Закрыть без анимации ухода — когда сама навигация анимирует смену экрана
+   *  (lib/transitions.ts) и уезжающая шторка поверх перехода была бы лишней. */
+  closeNow: () => void;
 }
 
-export const useOverlay = create<OverlayState>((set) => ({
+/** Длительность анимации ухода — синхронно с sheet-out/panel-out в global.css. */
+export const OVERLAY_EXIT_MS = 200;
+let closeTimer: ReturnType<typeof setTimeout> | null = null;
+
+export const useOverlay = create<OverlayState>((set, get) => ({
   open: null,
   ctx: {},
-  show: (o, ctx = {}) => set({ open: o, ctx }),
-  close: () => set({ open: null, ctx: {} }),
+  closing: false,
+  show: (o, ctx = {}) => {
+    // «закрыть и сразу открыть другое» (например, из каталога в технику) —
+    // отложенное закрытие не должно захлопнуть новую панель
+    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+    set({ open: o, ctx, closing: false });
+  },
+  close: () => {
+    const st = get();
+    if (!st.open || st.closing) return;
+    if (prefersReducedMotion()) { set({ open: null, ctx: {}, closing: false }); return; }
+    // Видимость держит таймер, а не конец анимации: если webview подморозит
+    // анимацию, панель всё равно уйдёт и не останется ловить нажатия (HANDOFF).
+    set({ closing: true });
+    closeTimer = setTimeout(() => {
+      closeTimer = null;
+      set({ open: null, ctx: {}, closing: false });
+    }, OVERLAY_EXIT_MS);
+  },
+  closeNow: () => {
+    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+    set({ open: null, ctx: {}, closing: false });
+  },
 }));

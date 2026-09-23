@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Workout, WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { stepWeight, stepReps, cycleRpe } from '@fit/domain';
 import { haptics } from '../platform/telegram.js';
+import { useApp } from './app.js';
 import { api } from '../api/index.js';
 import { storageGet, storageSet, storageRemove } from '../lib/storage.js';
 
@@ -316,7 +317,12 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     if (st.rest.active && st.restEndsAtMs) {
       const left = Math.ceil((st.restEndsAtMs - now) / 1000);
       if (left <= 0) {
+        // Конец отдыха должен чувствоваться рукой, телефон часто лежит на скамье
+        // экраном вниз: «успех» и два плотных толчка следом, плюс тост на экране.
         haptics.success();
+        setTimeout(() => haptics.impact('heavy'), 220);
+        setTimeout(() => haptics.impact('heavy'), 420);
+        if (typeof document === 'undefined' || !document.hidden) useApp.getState().toast('Отдых окончен — следующий подход 💪');
         patch.rest = { active: false, left: 0, total: st.rest.total };
         patch.restEndsAtMs = null;
         patch.restStartedAtMs = null;

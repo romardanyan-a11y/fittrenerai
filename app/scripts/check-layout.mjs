@@ -56,7 +56,7 @@ async function requireServer(base) {
 await requireServer(BASE);
 
 
-/** [маршрут, подпись кнопки, которую надо нажать после загрузки] */
+/** [маршрут, подписи кнопок, которые надо нажать по очереди после загрузки] */
 const SCREENS = [
   ['/clients', null],
   ['/schedule', null],
@@ -77,7 +77,15 @@ const SCREENS = [
   ['/clients/cl_anna', 'Фото'],
   ['/clients/cl_anna', 'Прогресс'],
   ['/clients/cl_anna', 'Замеры'],
-  ['/clients/cl_anna', 'Питание'],
+  ['/clients/cl_anna', 'Ещё', 'Питание'],
+  ['/clients/cl_anna', 'Ещё', 'Отчёт о прогрессе'],
+  ['/clients/cl_anna', 'Ещё'],
+  ['/clients/cl_anna/workout', 'Ещё'],
+  ['/clients/cl_anna/workout', 'Текстом'],
+  ['/clients', 'Тренировка'],
+  ['/profile', 'Календарь телефона'],
+  // последним: режим зала запоминается и дальше открывался бы на экране тренировки сам
+  ['/clients/cl_anna/workout', 'Режим зала'],
   ['/clients/cl_anna', 'Пакет'],
 ];
 
@@ -116,8 +124,13 @@ function detect(viewportWidth) {
   return bad;
 }
 
-/** Панели открываются кликом по строке меню — ищем её по началу подписи. */
+/** Панели открываются кликом по строке меню — ищем её по aria-label или началу подписи. */
 function clickByLabel(label) {
+  const byAria = document.querySelector(`[aria-label="${label}"]`);
+  if (byAria) {
+    byAria.click();
+    return true;
+  }
   const candidates = [...document.querySelectorAll('button, div[style], span')].filter(
     (e) => e.textContent.trim().startsWith(label) && e.textContent.trim().length < label.length + 60,
   );
@@ -138,17 +151,22 @@ for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
     console.log(`  ОШИБКА JS: ${e.message.slice(0, 140)}`);
   });
 
-  for (const [route, label] of SCREENS) {
+  for (const [route, ...labels] of SCREENS) {
     await page.goto(BASE + route, { waitUntil: 'networkidle' }).catch(() => {});
     await page.waitForTimeout(850);
-    if (label) {
+    let missing = null;
+    for (const label of labels.filter(Boolean)) {
       const opened = await page.evaluate(clickByLabel, label);
-      if (!opened) {
-        console.log(`${route} → ${label}: кнопка не найдена`);
-        continue;
-      }
+      if (!opened) { missing = label; break; }
       await page.waitForTimeout(900);
     }
+    // ненайденная кнопка — тоже проблема: иначе экран молча выпадает из проверки
+    if (missing) {
+      problems += 1;
+      console.log(`${route} → ${labels.join(' → ')}: кнопка «${missing}» не найдена`);
+      continue;
+    }
+    const label = labels.filter(Boolean).join(' → ');
     const bad = await page.evaluate(detect, width);
     if (bad.length) {
       problems += bad.length;

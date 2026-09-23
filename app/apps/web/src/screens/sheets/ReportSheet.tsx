@@ -8,23 +8,7 @@ import { MuscleMap } from '../../components/MuscleMap.js';
 import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
 import { renderReportCard } from '../../lib/reportCard.js';
-
-/** Считает от 0 до target за ~600мс — момент гордости в отчёте заслуживает small анимации, не мгновенного скачка. */
-function useCountUp(target: number, durationMs = 600): number {
-  const [value, setValue] = useState(0);
-  useEffect(() => {
-    let raf: number;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / durationMs);
-      setValue(Math.round(target * (1 - (1 - t) * (1 - t)))); // ease-out
-      if (t < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, durationMs]);
-  return value;
-}
+import { useCountUp } from '../../lib/motion.js';
 
 /** Разовый салют при личных рекордах — чистый CSS, без зависимостей. */
 function Confetti() {

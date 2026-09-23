@@ -106,8 +106,22 @@ function nutritionDay(clientId: string): import('@fit/shared').NutritionDay {
   return nutritionState[clientId]!;
 }
 
-/* ---- расписание (мок: in-memory planned-сессии) ---- */
-const schedule: import('./types.js').ScheduledSession[] = [];
+/* ---- расписание (мок: in-memory planned-сессии) ----
+   Две записи на сегодня — чтобы в демо был виден блок «Сегодня» на главной,
+   шторка «Кого тренируем?» и отметки ответов клиентов («Приду / Перенести»). */
+function todayAt(hours: number): string {
+  const d = new Date();
+  d.setHours(Math.min(23, Math.max(d.getHours() + hours, 8)), 0, 0, 0);
+  return d.toISOString();
+}
+const schedule: import('./types.js').ScheduledSession[] = [
+  { id: 'sch_demo1', clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Верх тела', scheduledAt: todayAt(1), clientResponse: 'confirmed' },
+  { id: 'sch_demo2', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Тренировка', scheduledAt: todayAt(3), clientResponse: null },
+];
+let coachSettings: import('./types.js').CoachSettings = { morningPlan: true, paymentDetails: null };
+/** запись расписания → тренировка, которая из неё началась (идемпотентный старт) */
+const startedSessions = new Map<string, Promise<Workout>>();
+const invoices: import('./types.js').PackageInvoice[] = [];
 let broadcastTemplates: import('./types.js').BroadcastTemplate[] = [
   { id: 'bt_demo1', title: 'Напоминание об оплате', text: 'Привет! Напоминаю, что пора продлить абонемент 🙌 Пиши, если удобно оплатить на этой неделе.' },
   { id: 'bt_demo2', title: 'Перенос тренировки', text: 'Друзья, завтра тренировки переносятся на час позже. Спасибо за понимание! 💪' },
@@ -591,6 +605,19 @@ export const mockApi: Api = {
     return { id: item.id };
   },
   async startAssignedWorkout(workoutId) {
+    // запись из расписания: уходит из списка и становится тренировкой (как в live).
+    // Повторный и даже одновременный вызов отдаёт ту же тренировку — как сервер
+    // (planned → in_progress один раз). Поэтому обещание запоминается сразу, до
+    // первого await: двойной эффект React в dev иначе падал бы «не найдено».
+    const already = startedSessions.get(workoutId);
+    if (already) return already;
+    const booked = schedule.findIndex((x) => x.id === workoutId);
+    if (booked >= 0) {
+      const [sess] = schedule.splice(booked, 1);
+      const started = delay(150).then(() => this.startWorkout(sess!.clientId, {}));
+      startedSessions.set(workoutId, started);
+      return started;
+    }
     await delay(150);
     for (const cid of Object.keys(assigned)) {
       const item = (assigned[cid] ?? []).find((a) => a.id === workoutId);
@@ -857,6 +884,65 @@ export const mockApi: Api = {
     return pkg;
   },
 
+  /* ---- счета (мок): «клиент» сам отмечает оплату через пару секунд, чтобы в демо
+     был виден весь путь — счёт ушёл → клиент сообщил → подтвердить ---- */
+  async getInvoices(clientId) {
+    await delay(80);
+    return invoices.filter((i) => i.clientId === clientId);
+  },
+  async createInvoice(clientId, input) {
+    await delay(200);
+    if (!coachSettings.paymentDetails) throw new Error('NO_PAYMENT_DETAILS');
+    const inv: import('./types.js').PackageInvoice = {
+      id: uid('inv'), clientId, totalSessions: input.totalSessions, priceRub: input.priceRub,
+      note: input.note ?? null, status: 'sent', createdAt: new Date().toISOString(), claimedAt: null, paidAt: null,
+    };
+    invoices.unshift(inv);
+    setTimeout(() => {
+      if (inv.status === 'sent') { inv.status = 'claimed'; inv.claimedAt = new Date().toISOString(); }
+    }, 2500);
+    return { ...inv };
+  },
+  async confirmInvoice(invoiceId) {
+    await delay(150);
+    const inv = invoices.find((i) => i.id === invoiceId);
+    if (!inv) throw new Error('INVOICE_NOT_FOUND');
+    if (inv.status === 'cancelled') throw new Error('INVOICE_CANCELLED');
+    if (inv.status !== 'paid') {
+      await mockApi.addPackage(inv.clientId, { totalSessions: inv.totalSessions, priceRub: inv.priceRub, note: inv.note ?? 'оплачен по счёту' });
+      inv.status = 'paid';
+      inv.paidAt = new Date().toISOString();
+    }
+    return { ...inv };
+  },
+  async cancelInvoice(invoiceId) {
+    await delay(100);
+    const inv = invoices.find((i) => i.id === invoiceId);
+    if (!inv) throw new Error('INVOICE_NOT_FOUND');
+    if (inv.status === 'paid') throw new Error('INVOICE_PAID');
+    inv.status = 'cancelled';
+    return { ...inv };
+  },
+
+  async getCoachSettings() {
+    await delay(60);
+    return { ...coachSettings };
+  },
+  async updateCoachSettings(patch) {
+    await delay(100);
+    coachSettings = {
+      ...coachSettings,
+      ...patch,
+      ...(patch.paymentDetails !== undefined ? { paymentDetails: patch.paymentDetails?.trim() || null } : {}),
+    };
+    return { ...coachSettings };
+  },
+  async getCalendarLink() {
+    await delay(60);
+    const url = 'https://fittrenerai1.romardanyan.workers.dev/api/calendar/demo.ics';
+    return { url, webcalUrl: url.replace(/^https?:\/\//, 'webcal://') };
+  },
+
   /* ---- program templates ---- */
   async getTemplates() {
     await delay(80);
@@ -1027,7 +1113,10 @@ export const mockApi: Api = {
     await delay(120);
     const s = schedule.find((x) => x.id === workoutId);
     if (!s) throw new Error('SESSION_NOT_FOUND');
-    if (input.scheduledAt !== undefined) s.scheduledAt = input.scheduledAt;
+    if (input.scheduledAt !== undefined && input.scheduledAt !== s.scheduledAt) {
+      s.scheduledAt = input.scheduledAt;
+      s.clientResponse = null; // новое время — клиента спросят заново
+    }
     if (input.title !== undefined) s.title = input.title.trim() || 'Тренировка';
     return { ...s };
   },

@@ -9,6 +9,8 @@ import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Chip, SectionTitle, EmptyState, ScrollRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
+import { ResponseBadge } from '../../components/ResponseBadge.js';
+import { sessionRoute } from '../../lib/startSession.js';
 
 
 /** Слоты времени под реальный график тренера: утро, день, вечер. */
@@ -40,7 +42,7 @@ function pickedDayLabel(value: string): string {
 
 /** Лёгкое расписание: планирование сессий (без напоминаний по времени). */
 export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
-  const { ctx, close } = useOverlay();
+  const { ctx, close, show } = useOverlay();
   const nav = useNavigate();
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
@@ -152,7 +154,18 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
       </Card>
 
       {/* upcoming */}
-      <SectionTitle>Ближайшие</SectionTitle>
+      <SectionTitle
+        action={
+          <button
+            onClick={() => show('calendar')}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 32, padding: 0, background: 'none', border: 'none', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700 }}
+          >
+            <Icon name="calendar" size={13} /> в календарь телефона
+          </button>
+        }
+      >
+        Ближайшие
+      </SectionTitle>
       {sessions.length === 0 && (
         <EmptyState
           icon="calendar"
@@ -168,7 +181,11 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
               <SessionCard
                 key={s.id}
                 session={s}
-                onStart={() => { close(); nav(`/clients/${s.clientId}/workout`); }}
+                onStart={async () => {
+                  // тренировка начинается из самой записи — она уходит из расписания
+                  const to = await sessionRoute(s.clientId, s.id);
+                  if (to) { close(); nav(to); }
+                }}
                 onCancel={() => cancel(s.id)}
                 onReschedule={(iso, t) => reschedule(s.id, iso, t)}
               />
@@ -218,45 +235,49 @@ function SessionCard({
         </div>
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название" style={inputStyle} />
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button variant="surface" full disabled={saving} onClick={() => setEditing(false)}>Отмена</Button>
+          <Button variant="surface" full disabled={saving} onClick={() => setEditing(false)}>Назад</Button>
           <Button full disabled={saving} onClick={save}>{saving ? '…' : 'Сохранить'}</Button>
         </div>
+        {/* отмена сессии живёт здесь, а не отдельной кнопкой в карточке: в ряду
+            из трёх кнопок имени клиента оставалось ~70px, и оно обрезалось */}
+        <Button variant="ghost" full disabled={saving} onClick={onCancel} style={{ color: 'var(--fatigued)' }}>
+          <Icon name="close" size={14} strokeWidth={2.2} /> Отменить сессию
+        </Button>
       </Card>
     );
   }
 
   return (
-    <Card style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-      <div style={{ textAlign: 'center', minWidth: 44 }}>
+    <Card style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12 }}>
+      <div style={{ textAlign: 'center', minWidth: 46, flexShrink: 0 }}>
         <div className="display" style={{ fontSize: 16, fontWeight: 800, lineHeight: 1 }}>{fmtTime(session.scheduledAt)}</div>
       </div>
       <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--line)' }} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{session.clientName}</div>
-        <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{session.title}</div>
+        <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{session.clientName}</div>
+        <div style={{ fontSize: 12, color: 'var(--text-mute)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 }}>
+          <span style={{ overflowWrap: 'anywhere' }}>{session.title}</span>
+          {/* ответ на напоминание бота накануне: видно, кого ждать, а кому звонить */}
+          {session.clientResponse && <ResponseBadge response={session.clientResponse} />}
+        </div>
       </div>
       <button
         onClick={onStart}
-        style={{ padding: '8px 12px', borderRadius: 10, border: 'none', background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 700, fontSize: 13 }}
+        aria-label="Начать"
+        style={{ padding: '8px 12px', borderRadius: 10, border: 'none', background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 700, fontSize: 13, flexShrink: 0 }}
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           <Icon name="play" size={13} strokeWidth={2.4} />
-          Начать
+          {/* на самых узких экранах — только значок: иначе имени клиента не хватало места */}
+          <span className="hide-narrow">Начать</span>
         </span>
       </button>
       <button
         onClick={() => setEditing(true)}
-        title="Перенести"
+        aria-label="Перенести или отменить"
         style={{ width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
       >
         <Icon name="edit" size={15} />
-      </button>
-      <button
-        onClick={onCancel}
-        title="Отменить"
-        style={{ width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
-      >
-        <Icon name="close" size={15} strokeWidth={2.2} />
       </button>
     </Card>
   );

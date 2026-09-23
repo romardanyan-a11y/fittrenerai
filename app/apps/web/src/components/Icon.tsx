@@ -14,7 +14,8 @@ export type IconName =
   | 'timer' | 'target' | 'blocks' | 'search' | 'video' | 'sun' | 'moon' | 'back'
   | 'sleep' | 'muscle' | 'bolt' | 'ticket' | 'scale' | 'star'
   | 'send' | 'refresh' | 'close' | 'mic' | 'warning' | 'money' | 'pin'
-  | 'book' | 'chain' | 'news' | 'up' | 'down' | 'copy' | 'minus' | 'bell';
+  | 'book' | 'chain' | 'news' | 'up' | 'down' | 'copy' | 'minus' | 'bell'
+  | 'more' | 'expand';
 
 const PATHS: Record<IconName, React.ReactNode> = {
   users: <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" /><path d="M16 5.6a3.2 3.2 0 0 1 0 6.2" /><path d="M17.5 14.8c2 .6 3.5 2.4 3.5 4.7" /></>,
@@ -76,6 +77,8 @@ const PATHS: Record<IconName, React.ReactNode> = {
   down: <><path d="M12 5v13M6 12.5l6 6 6-6" /></>,
   minus: <><path d="M5.5 12h13" /></>,
   bell: <><path d="M6 9a6 6 0 0 1 12 0c0 4 1.4 5.4 2 6H4c.6-.6 2-2 2-6Z" /><path d="M10 19.5a2 2 0 0 0 4 0" /></>,
+  more: <><circle cx="5.5" cy="12" r="1.35" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.35" fill="currentColor" stroke="none" /><circle cx="18.5" cy="12" r="1.35" fill="currentColor" stroke="none" /></>,
+  expand: <><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" /></>,
 };
 
 export function Icon({

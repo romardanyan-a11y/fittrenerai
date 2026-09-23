@@ -14,3 +14,4 @@ export * from './equipment.js';
 export * from './advisor.js';
 export * from './export.js';
 export * from './analysis.js';
+export * from './gym.js';

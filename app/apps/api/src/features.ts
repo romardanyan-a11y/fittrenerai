@@ -15,6 +15,7 @@ import {
 } from '@fit/shared';
 import { ok, fail, ctx } from './http.js';
 import { tgCall } from './telegram-bot.js';
+import { sellPackage } from './invoices.js';
 import { analyzeWorkoutAI, generateProgramAI, type GenerateContext } from './ai.js';
 import { checkAndCountUsage } from './entitlements.js';
 
@@ -615,18 +616,28 @@ export function registerFeatures(app: FastifyInstance) {
   });
 
   /* ------------------------------ расписание (planned) ------------------------------ */
-  // Лёгкое планирование сессий поверх Workout.scheduledAt (без cron-напоминаний).
+  // Лёгкое планирование сессий поверх Workout.scheduledAt; напоминания и ответы
+  // клиентов («Приду / Перенести») — в reminders.ts.
   app.get('/schedule', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+    // клиент состоит в тенанте тренера — без этого фильтра он видел бы записи всех
+    // клиентов своего тренера (имена и время), а не только свои
+    let ownClientId: string | undefined;
+    if (c.role === 'client') {
+      const own = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId }, select: { id: true } });
+      if (!own) return ok([]);
+      ownClientId = own.id;
+    }
     const list = await prisma.workout.findMany({
-      where: { tenantId: c.tenantId, status: 'planned', scheduledAt: { gte: startOfToday } },
+      where: { tenantId: c.tenantId, status: 'planned', scheduledAt: { gte: startOfToday }, ...(ownClientId ? { clientId: ownClientId } : {}) },
       orderBy: { scheduledAt: 'asc' }, take: 100,
       include: { client: { select: { fullName: true } } },
     });
     return ok(list.map((w) => ({
       id: w.id, clientId: w.clientId, clientName: w.client.fullName,
       title: w.title ?? 'Тренировка', scheduledAt: w.scheduledAt?.toISOString() ?? null,
+      clientResponse: w.clientResponse ?? null,
     })));
   });
 
@@ -653,6 +664,8 @@ export function registerFeatures(app: FastifyInstance) {
   // перенос/переименование запланированной сессии (только ещё не начатой)
   app.patch('/schedule/:workoutId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    // переносит и отменяет тренер; клиент в тенанте тренера не должен двигать чужие записи
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { workoutId } = req.params as { workoutId: string };
     const body = parse(z.object({
       scheduledAt: z.string().min(1).max(40).optional(),
@@ -661,11 +674,19 @@ export function registerFeatures(app: FastifyInstance) {
     if (!body) return BAD();
     const existing = await prisma.workout.findFirst({ where: { id: workoutId, tenantId: c.tenantId, status: 'planned' } });
     if (!existing) return fail('SESSION_NOT_FOUND', 'сессия не найдена или уже начата');
-    const data: { scheduledAt?: Date; title?: string } = {};
+    const data: {
+      scheduledAt?: Date; title?: string;
+      reminderSentAt?: null; dayBeforeSentAt?: null; clientResponse?: null; clientRespondedAt?: null;
+    } = {};
     if (body.scheduledAt !== undefined) {
       const when = new Date(body.scheduledAt);
       if (Number.isNaN(when.getTime())) return BAD();
       data.scheduledAt = when;
+      // новое время — старые напоминания и ответ клиента к нему не относятся:
+      // бот заново спросит накануне и напомнит перед стартом
+      if (existing.scheduledAt?.getTime() !== when.getTime()) {
+        Object.assign(data, { reminderSentAt: null, dayBeforeSentAt: null, clientResponse: null, clientRespondedAt: null });
+      }
     }
     if (body.title !== undefined) data.title = body.title.trim() || 'Тренировка';
     const w = await prisma.workout.update({ where: { id: workoutId }, data });
@@ -673,11 +694,13 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({
       id: w.id, clientId: w.clientId, clientName: client?.fullName ?? '',
       title: w.title ?? 'Тренировка', scheduledAt: w.scheduledAt?.toISOString() ?? null,
+      clientResponse: w.clientResponse ?? null,
     });
   });
 
   app.delete('/schedule/:workoutId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { workoutId } = req.params as { workoutId: string };
     // удаляем только ещё не начатую (planned) сессию своего тенанта
     await prisma.workout.deleteMany({ where: { id: workoutId, tenantId: c.tenantId, status: 'planned' } });
@@ -931,18 +954,9 @@ export function registerFeatures(app: FastifyInstance) {
     if (!body) return BAD();
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
-    // new sale archives the previous active package (remaining sessions do not stack — простота учёта)
-    await prisma.clientPackage.updateMany({
-      where: { tenantId: c.tenantId, clientId: id, status: 'active' },
-      data: { status: 'archived' },
-    });
-    const p = await prisma.clientPackage.create({
-      data: {
-        tenantId: c.tenantId, clientId: id,
-        totalSessions: body.totalSessions, priceRub: Math.round(body.priceRub), note: body.note ?? null,
-        autoDeduct: body.autoDeduct ?? true,
-      },
-    });
+    // new sale archives the previous active package (remaining sessions do not stack — простота учёта);
+    // тот же путь, что у оплаченного счёта (invoices.ts)
+    const p = await sellPackage(prisma, c.tenantId, id, body);
     return ok(packageDto(p));
   });
 

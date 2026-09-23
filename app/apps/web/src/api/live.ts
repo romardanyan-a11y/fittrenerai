@@ -156,6 +156,15 @@ export const liveApi: Api = {
   addPackage: (clientId, input) => req(`/clients/${clientId}/packages`, { method: 'POST', body: JSON.stringify(input) }),
   markPackageSession: (packageId, dir) => req(`/packages/${packageId}/mark`, { method: 'POST', body: JSON.stringify({ dir }) }),
 
+  getInvoices: (clientId) => req(`/clients/${clientId}/invoices`),
+  createInvoice: (clientId, input) => req(`/clients/${clientId}/invoices`, { method: 'POST', body: JSON.stringify(input) }),
+  confirmInvoice: (invoiceId) => req(`/invoices/${invoiceId}/confirm`, { method: 'POST' }),
+  cancelInvoice: (invoiceId) => req(`/invoices/${invoiceId}/cancel`, { method: 'POST' }),
+
+  getCoachSettings: () => req('/me/coach-settings'),
+  updateCoachSettings: (patch) => req('/me/coach-settings', { method: 'PATCH', body: JSON.stringify(patch) }),
+  getCalendarLink: () => req('/me/calendar-link'),
+
   getTemplates: () => req('/templates'),
   saveTemplate: (title, exercises) => req('/templates', { method: 'POST', body: JSON.stringify({ title, exercises }) }),
   updateTemplate: (id, title, exercises) => req(`/templates/${id}`, { method: 'PUT', body: JSON.stringify({ title, exercises }) }),

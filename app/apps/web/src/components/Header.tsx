@@ -1,12 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../store/app.js';
 import { useNavigate } from 'react-router-dom';
 import { backButton, haptics } from '../platform/telegram.js';
+import { revealTheme, useTransitionNav } from '../lib/transitions.js';
 import { Icon } from './Icon.js';
 
 /** App header: brand logo (volt), optional back, theme toggle, owner→client preview toggle. */
 export function Header({ back, title }: { back?: boolean; title?: string }) {
   const nav = useNavigate();
+  const go = useTransitionNav();
+  // иконка темы докручивается только после нажатия, а не при каждом входе на экран
+  const [spins, setSpins] = useState(0);
   const theme = useApp((s) => s.theme);
   const toggleTheme = useApp((s) => s.toggleTheme);
   const session = useApp((s) => s.session);
@@ -24,9 +28,9 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
   // своя стрелка экрана остаётся рабочей без гонки состояний между Header и Panel.
   useEffect(() => {
     if (!back) return;
-    backButton.show(() => nav(-1));
+    backButton.show(() => go(-1));
     return () => backButton.hide();
-  }, [back, nav]);
+  }, [back, go]);
   const showOwnBack = back;
 
   return (
@@ -43,7 +47,7 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
       }}
     >
       {showOwnBack && (
-        <button onClick={() => nav(-1)} aria-label="Назад" style={{ width: 44, height: 44, display: 'grid', placeItems: 'center', color: 'var(--text)' }}>
+        <button onClick={() => go(-1)} aria-label="Назад" style={{ width: 44, height: 44, display: 'grid', placeItems: 'center', color: 'var(--text)' }}>
           <Icon name="back" size={22} strokeWidth={2} />
         </button>
       )}
@@ -98,7 +102,13 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
         </button>
       )}
       <button
-        onClick={() => { haptics.selection(); toggleTheme(); }}
+        onClick={(e) => {
+          haptics.selection();
+          setSpins((n) => n + 1);
+          // новая тема растекается кругом от самой кнопки
+          const r = e.currentTarget.getBoundingClientRect();
+          revealTheme(toggleTheme, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+        }}
         aria-label="Сменить тему"
         style={{
           width: 38,
@@ -111,7 +121,9 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
           placeItems: 'center',
         }}
       >
-        <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
+        <span key={spins} style={{ display: 'grid', placeItems: 'center', animation: spins ? 'theme-icon-in .5s var(--ease-spring)' : undefined }}>
+          <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
+        </span>
       </button>
     </header>
   );

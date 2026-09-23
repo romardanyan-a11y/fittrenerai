@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { haptics } from '../platform/telegram.js';
 import { useWorkout } from '../store/workout.js';
+import { useOverlay } from '../store/ui.js';
+import { useTransitionNav } from '../lib/transitions.js';
 import { Icon, type IconName } from './Icon.js';
 
 type Tab = { path: string; icon: IconName; label: string };
@@ -41,7 +43,8 @@ function clock(sec: number): string {
  * она была. Кнопка показывает бегущее время, значит видно, что сессия жива.
  */
 export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
-  const nav = useNavigate();
+  const go = useTransitionNav();
+  const show = useOverlay((s) => s.show);
   const { pathname } = useLocation();
   const workout = useWorkout((s) => s.workout);
   const elapsed = useWorkout((s) => s.elapsedSec);
@@ -57,13 +60,19 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   const left = tabs.slice(0, split);
   const right = tabs.slice(split);
 
+  // прогресс идущей тренировки — кольцом вокруг центральной кнопки: видно,
+  // сколько подходов осталось, не заходя в тренировку
+  const sets = workout ? workout.exercises.flatMap((e) => e.sets) : [];
+  const progress = sets.length ? sets.filter((st) => st.done).length / sets.length : 0;
+
   const tab = (t: typeof TABS[number]) => {
     const on = pathname === t.path;
     return (
       <button
         key={t.path}
-        onClick={() => { if (!on) { haptics.selection(); nav(t.path); } }}
+        onClick={() => { if (!on) { haptics.selection(); go(t.path, 'tab'); } }}
         style={{
+          position: 'relative',
           flex: 1,
           minHeight: 52,
           display: 'flex',
@@ -72,13 +81,21 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
           justifyContent: 'center',
           gap: 4,
           borderRadius: 14,
-          background: on ? 'var(--volt-soft)' : 'transparent',
           color: on ? 'var(--volt-text)' : 'var(--text-mute)',
-          transition: 'background .18s ease, color .18s ease',
+          transition: 'color .2s ease',
         }}
       >
-        <Icon name={t.icon} size={21} strokeWidth={on ? 2.1 : 1.75} />
-        <span style={{ fontSize: 10, fontWeight: on ? 800 : 600, letterSpacing: 0.2 }}>{t.label}</span>
+        {/* подложка активной вкладки «надувается» из центра, иконка подпрыгивает */}
+        {on && (
+          <span
+            aria-hidden
+            style={{ position: 'absolute', inset: 0, borderRadius: 14, background: 'var(--volt-soft)', animation: 'tab-pill-in .42s var(--ease-spring)' }}
+          />
+        )}
+        <span key={on ? 'on' : 'off'} style={{ position: 'relative', display: 'grid', animation: on ? 'icon-bounce .5s var(--ease-out)' : undefined }}>
+          <Icon name={t.icon} size={21} strokeWidth={on ? 2.1 : 1.75} />
+        </span>
+        <span style={{ position: 'relative', fontSize: 10, fontWeight: on ? 800 : 600, letterSpacing: 0.2 }}>{t.label}</span>
       </button>
     );
   };
@@ -107,12 +124,15 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
       <button
         onClick={() => {
           haptics.impact('medium');
-          if (workout) nav(`/clients/${workout.clientId}/workout`);
+          if (workout) go(`/clients/${workout.clientId}/workout`);
           else {
             setPressBump((b) => b + 1);
-            // без активной тренировки тренеру нужен список клиентов (с кого начать),
-            // а клиенту — его собственный экран: чужих тренировок он не начинает
-            nav(forClient ? '/me' : '/clients');
+            // Без идущей тренировки тренеру — шторка «Кого тренируем?» (записанные
+            // на сегодня сверху, тап сразу открывает тренировку). Раньше «+» просто
+            // вёл на «Клиенты» — ту же вкладку, что лежит рядом. Клиенту — его
+            // собственный экран: чужих тренировок он не начинает.
+            if (forClient) { if (pathname !== '/me') go('/me', 'tab'); }
+            else show('quickStart');
           }
         }}
         style={{
@@ -127,22 +147,27 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
           marginTop: -18,
         }}
       >
-        <span
-          key={active ? 'active' : pressBump}
-          style={{
-            width: 54,
-            height: 54,
-            borderRadius: 999,
-            display: 'grid',
-            placeItems: 'center',
-            background: active ? 'var(--volt-grad)' : 'var(--surface-2)',
-            color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
-            border: active ? 'none' : '1px solid var(--line)',
-            boxShadow: active ? 'var(--volt-glow)' : 'var(--card-shadow)',
-            animation: active ? 'pulse-volt 2.4s ease-in-out infinite' : 'plus-press .32s ease',
-          }}
-        >
-          <Icon name={active ? 'play' : 'plus'} size={active ? 22 : 24} strokeWidth={2} />
+        {/* 64px с отрицательными полями: в раскладке это те же 54px кнопки, но
+            кольцу прогресса есть место — не вылезает за свой блок */}
+        <span style={{ position: 'relative', width: 64, height: 64, margin: -5, display: 'grid', placeItems: 'center' }}>
+          {active && <ProgressHalo value={progress} />}
+          <span
+            key={active ? 'active' : pressBump}
+            style={{
+              width: 54,
+              height: 54,
+              borderRadius: 999,
+              display: 'grid',
+              placeItems: 'center',
+              background: active ? 'var(--volt-grad)' : 'var(--surface-2)',
+              color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
+              border: active ? 'none' : '1px solid var(--line)',
+              boxShadow: active ? 'var(--volt-glow)' : 'var(--card-shadow)',
+              animation: active ? 'pulse-volt 2.4s ease-in-out infinite' : 'plus-press .32s ease',
+            }}
+          >
+            <Icon name={active ? 'play' : 'plus'} size={active ? 22 : 24} strokeWidth={2} />
+          </span>
         </span>
         <span
           className={active ? 'num' : undefined}
@@ -154,5 +179,35 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
 
       {right.map(tab)}
     </nav>
+  );
+}
+
+/** Тонкое кольцо вокруг центральной кнопки: доля отмеченных подходов. */
+function ProgressHalo({ value }: { value: number }) {
+  const size = 64;
+  const stroke = 3;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      style={{ position: 'absolute', left: 0, top: 0, transform: 'rotate(-90deg)', pointerEvents: 'none' }}
+    >
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--line)" strokeWidth={stroke} />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="var(--volt-text)"
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - Math.max(0, Math.min(1, value)))}
+        style={{ transition: 'stroke-dashoffset .6s var(--ease-out)' }}
+      />
+    </svg>
   );
 }

@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { computeDelta, caloriesBurned, formatClock, rpeColor, workoutToTsv, workoutTotals, roundToPlate } from '@fit/domain';
@@ -9,15 +9,18 @@ import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
-import { setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
+import { haptics, setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
 import { copyText } from '../lib/clipboard.js';
+import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
 import { LoadHeatmap } from '../components/LoadHeatmap.js';
 import { WorkoutSheet } from '../components/WorkoutSheet.js';
 import { Icon, type IconName } from '../components/Icon.js';
-import { Card, Button, Pill, Stepper, Ring, SectionTitle, Skeleton, EmptyState, ProgressBar, Segmented } from '../components/ui.js';
+import { Card, Button, Pill, Stepper, Ring, Skeleton, EmptyState, ProgressBar, Segmented, Sheet, ListCard, ListRow } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwipeToDelete } from '../components/SwipeToDelete.js';
+import { GymMode } from '../components/GymMode.js';
+import { useRisingEdge } from '../lib/motion.js';
 
 const DEFAULT_BODY_KG = 80;
 const REST_PRESETS = [60, 90, 120, 180];
@@ -39,6 +42,10 @@ export function WorkoutScreen() {
   const programDay = params.get('pd') ? Number(params.get('pd')) : undefined;
   const repeatWorkoutId = params.get('repeat') ?? undefined;
   const editWorkoutId = params.get('edit') ?? undefined; // правка уже завершённой тренировки
+  // запись из расписания: тренировка начинается из неё самой (planned → in_progress),
+  // и запись уходит из «Сегодня» и календаря, а не висит там весь день
+  const sessionId = params.get('session') ?? undefined;
+  const qc = useQueryClient();
   const show = useOverlay((s) => s.show);
   const toast = useApp((s) => s.toast);
   const prompt = useApp((s) => s.prompt);
@@ -64,13 +71,26 @@ export function WorkoutScreen() {
   });
   // док сам сворачивается через несколько секунд: время видно, но подходы не закрыты
   const [restCollapsed, setRestCollapsed] = useState(false);
+  // Во время тренировки на экране только подходы. Всё, что нужно раз за сессию
+  // (вид, разбор, копия таблицей, шаблон, заметки, карта нагрузки), — в «Ещё».
+  const [sheet, setSheet] = useState<'more' | 'text' | 'heat' | null>(null);
+  // Режим зала запоминается, как и вид: кто тренирует «по одному подходу на
+  // экран», тот и следующую тренировку начнёт так же.
+  const [gym, setGymState] = useState(() => storageGet('fit.workout.gym') === '1');
+  const setGym = useCallback((on: boolean) => {
+    setGymState(on);
+    storageSet('fit.workout.gym', on ? '1' : '0');
+  }, []);
+  const exitGym = useCallback(() => setGym(false), [setGym]);
   // Вид тренировки: «лист» (таблица) по умолчанию — ради него всё и затевалось,
   // карточки остаются для тех, кому важнее крупные кнопки и фото техники.
+  // через lib/storage, а не localStorage напрямую: в Telegram Web (чужой iframe)
+  // бросает само обращение к localStorage — экран тренировки падал бы целиком
   const [view, setView] = useState<'sheet' | 'cards'>(() =>
-    (localStorage.getItem('fit.workout.view') === 'cards' ? 'cards' : 'sheet'));
+    (storageGet('fit.workout.view') === 'cards' ? 'cards' : 'sheet'));
   const changeView = (v: 'sheet' | 'cards') => {
     setView(v);
-    try { localStorage.setItem('fit.workout.view', v); } catch { /* приватный режим */ }
+    storageSet('fit.workout.view', v);
   };
 
   const workout = useWorkout((s) => s.workout);
@@ -104,14 +124,17 @@ export function WorkoutScreen() {
     let cancelled = false;
     const load = editWorkoutId
       ? api.getWorkout(editWorkoutId)
-      : api.startWorkout(id, { templateId, programWeek, programDay, repeatWorkoutId });
+      : sessionId
+        ? api.startAssignedWorkout(sessionId)
+        : api.startWorkout(id, { templateId, programWeek, programDay, repeatWorkoutId });
     void load.then((w) => {
       if (!cancelled) useWorkout.getState().setWorkout(w);
+      if (sessionId) void qc.invalidateQueries({ queryKey: ['schedule'] });
     }).catch(() => toast(editWorkoutId ? 'Не удалось открыть тренировку' : 'Не удалось начать тренировку — проверьте соединение'));
     return () => {
       cancelled = true;
     };
-  }, [id, templateId, programWeek, programDay, repeatWorkoutId, editWorkoutId, toast]);
+  }, [id, templateId, programWeek, programDay, repeatWorkoutId, editWorkoutId, sessionId, toast, qc]);
 
   // Док разворачивается на старте отдыха (выбрать пресет, добавить 15с) и сам
   // сворачивается через 6 секунд — дальше он только закрывал бы подходы.
@@ -176,6 +199,17 @@ export function WorkoutScreen() {
     return () => window.removeEventListener('online', onOnline);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendFailed]);
+
+  // Все подходы отмечены — кнопка «Завершить» начинает мягко пульсировать и
+  // появляется подсказка: самое время закрыть тренировку и отправить отчёт.
+  const setsNow = workout ? workout.exercises.flatMap((e) => e.sets) : [];
+  const everyDone = setsNow.length > 0 && setsNow.every((st) => st.done);
+  const allDoneEdge = useRisingEdge(everyDone);
+  useEffect(() => {
+    if (!allDoneEdge || editWorkoutId) return;
+    haptics.success();
+    toast('Все подходы сделаны — можно завершать 🎉');
+  }, [allDoneEdge, editWorkoutId, toast]);
 
   if (!workout) {
     return (
@@ -246,6 +280,32 @@ export function WorkoutScreen() {
     });
     if (v != null) setSetNote(exId, setId, v);
   }
+  async function saveAsTemplate() {
+    const w = useWorkout.getState().workout;
+    if (!w || w.exercises.length === 0) { toast('Добавьте упражнения, чтобы сохранить шаблон'); return; }
+    const title = await prompt({ title: 'Название шаблона', defaultValue: w.title ?? 'Моя программа', confirmLabel: 'Сохранить' });
+    if (!title) return;
+    try {
+      await api.saveTemplate(title, w.exercises.map((ex) => ({
+        exerciseId: ex.exerciseId,
+        name: ex.name,
+        sets: ex.sets.length,
+        reps: ex.sets[0]?.reps ?? 8,
+        weightKg: ex.sets[0]?.weight ?? null,
+      })));
+      toast(`Шаблон «${title}» сохранён ✓`);
+    } catch {
+      toast('Не удалось сохранить шаблон');
+    }
+  }
+
+  /** Пункт меню «Ещё»: сначала шторка уезжает, потом действие — иначе новая
+   *  панель открывалась бы поверх уходящей шторки. */
+  function fromMenu(action: () => void) {
+    setSheet(null);
+    setTimeout(action, 180);
+  }
+
   /** Тренировка в буфер как таблица: вставляется в гугл-таблицу столбцами,
    *  в ИИ и в переписку — читаемым текстом. Пока данные заперты внутри
    *  приложения, оно проигрывает таблице, даже будучи умнее. */
@@ -342,20 +402,13 @@ export function WorkoutScreen() {
               <ProgressBar value={doneSets} max={totalSets} />
             </div>
           )}
+          {workout.exercises.length > 0 && !editWorkoutId && (
+            <Button variant="surface" full onClick={() => setGym(true)} style={{ marginTop: 12, minHeight: 42, fontSize: 'var(--t-sm)' }}>
+              <Icon name="expand" size={16} />
+              Режим зала — по одному подходу, крупно
+            </Button>
+          )}
         </Card>
-
-        {/* Переключатель вида. Лист плотнее и держит историю рядом с числами,
-            карточки крупнее и показывают фото техники — выбор за тренером,
-            запоминается между тренировками. */}
-        {workout.exercises.length > 0 && (
-          <div style={{ marginBottom: 10 }}>
-            <Segmented
-              options={[{ value: 'sheet', label: 'Лист' }, { value: 'cards', label: 'Карточки' }]}
-              value={view}
-              onChange={changeView}
-            />
-          </div>
-        )}
 
         {view === 'sheet' && workout.exercises.length > 0 && (
           <WorkoutSheet
@@ -419,46 +472,66 @@ export function WorkoutScreen() {
         </div>
 
         {workout.exercises.length === 0 && (
-          <EmptyState icon="dumbbell" title="Пока нет упражнений" description="Добавьте из базы или разложите текстом ниже." />
+          <EmptyState icon="dumbbell" title="Пока нет упражнений" description="Добавьте из базы или надиктуйте: «жим 60 на 8, 3 подхода»." />
         )}
 
-        {/* Add from DB */}
-        <Button
-          variant="surface"
-          full
-          style={{ marginTop: 12 }}
-          onClick={() => show('db', { mode: 'add', workoutId: workout.id })}
-        >
-          <Icon name="plus" size={16} strokeWidth={2.2} />
-          Добавить упражнение из базы
-        </Button>
-
-        {workout.exercises.length > 0 && (
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <Button variant="surface" onClick={openAnalysis} style={{ flex: 1, minWidth: 0 }}>
-              <Icon name="sparkles" size={15} strokeWidth={2} />
-              Разобрать
-            </Button>
-            <Button variant="ghost" onClick={copyAsTable} style={{ flex: 1, minWidth: 0 }}>
-              <Icon name="note" size={15} strokeWidth={2} />
-              Скопировать
-            </Button>
-          </div>
-        )}
-
-        {workout.exercises.length > 0 && (
-          <div style={{ marginTop: 14 }}>
-            <LoadHeatmap workout={workout} weekLoad={weekLoad} />
-          </div>
-        )}
-
-        {/* Text parser */}
-        <SectionTitle>Разложить текстом</SectionTitle>
-        <TextParser clientId={id} onApply={applyParsed} />
+        {/* Добавить — два пути рядом: из базы (точнее) и текстом/голосом (быстрее) */}
+        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <Button
+            variant="surface"
+            style={{ flex: 1.4, minWidth: 0 }}
+            onClick={() => show('db', { mode: 'add', workoutId: workout.id })}
+          >
+            <Icon name="plus" size={16} strokeWidth={2.2} />
+            Упражнение
+          </Button>
+          <Button variant="ghost" style={{ flex: 1, minWidth: 0 }} onClick={() => setSheet('text')}>
+            <Icon name="mic" size={15} />
+            Текстом
+          </Button>
+        </div>
       </div>
 
+      {/* «Ещё»: всё, что нужно раз за тренировку, а не на каждый подход */}
+      <Sheet local open={sheet === 'more'} onClose={() => setSheet(null)} title="Ещё">
+        {workout.exercises.length > 0 && (
+          <div style={{ marginBottom: 12 }}>
+            {/* Лист плотнее и держит историю рядом с числами, карточки крупнее и
+                показывают фото техники — выбор за тренером, запоминается. */}
+            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700, margin: '0 2px 6px' }}>ВИД ТРЕНИРОВКИ</div>
+            <Segmented
+              options={[{ value: 'sheet', label: 'Лист' }, { value: 'cards', label: 'Карточки' }]}
+              value={view}
+              onChange={changeView}
+            />
+          </div>
+        )}
+        <ListCard style={{ background: 'var(--surface-2)' }}>
+          {workout.exercises.length > 0 && (
+            <MenuRow first icon="flame" title="Карта нагрузки" hint="какие мышцы уже нагружены сегодня и за неделю" onClick={() => setSheet('heat')} />
+          )}
+          {workout.exercises.length > 0 && (
+            <MenuRow icon="sparkles" title="Разобрать тренировку" hint="что получилось и что поправить" onClick={() => fromMenu(openAnalysis)} />
+          )}
+          {workout.exercises.length > 0 && (
+            <MenuRow icon="copy" title="Скопировать таблицей" hint="для гугл-таблицы или переписки" onClick={() => fromMenu(copyAsTable)} />
+          )}
+          <MenuRow first={workout.exercises.length === 0} icon="blocks" title="Сохранить как шаблон" hint="запустить такую же в один тап" onClick={() => fromMenu(() => void saveAsTemplate())} />
+          <MenuRow icon="note" title="Заметки о клиенте" hint="травмы, пожелания, наблюдения" onClick={() => fromMenu(() => show('comments', { clientId: id }))} />
+        </ListCard>
+      </Sheet>
+
+      <Sheet local open={sheet === 'text'} onClose={() => setSheet(null)} title="Текстом или голосом">
+        <TextParser clientId={id} onApply={(p) => { applyParsed(p); setSheet(null); }} />
+      </Sheet>
+
+      <Sheet local open={sheet === 'heat'} onClose={() => setSheet(null)} title="Карта нагрузки">
+        <LoadHeatmap workout={workout} weekLoad={weekLoad} />
+      </Sheet>
+
       {/* Таймер отдыха: сворачивается в узкую полоску, чтобы не закрывать подходы */}
-      {rest.active && (
+      {/* в режиме зала отдых показывает он сам — док под ним не нужен */}
+      {rest.active && !gym && (
         <div
           style={{
             position: 'fixed',
@@ -469,7 +542,9 @@ export function WorkoutScreen() {
             maxWidth: 420,
             padding: '0 14px',
             zIndex: 40,
-            animation: 'panel-in .2s cubic-bezier(.2,.8,.2,1)',
+            // своя анимация, а не panel-in: та перезаписывала transform целиком,
+            // и док на время появления съезжал вправо на полширины
+            animation: 'dock-in .42s var(--ease-spring)',
           }}
         >
           <Card
@@ -583,10 +658,10 @@ export function WorkoutScreen() {
         }}
       >
         <button
-          onClick={() => show('comments', { clientId: id })}
-          title="Заметки о клиенте"
+          onClick={() => setSheet('more')}
+          aria-label="Ещё"
           style={{
-            width: 48,
+            width: 52,
             minHeight: 52,
             borderRadius: 'var(--r-md)',
             border: '1px solid var(--line)',
@@ -597,47 +672,16 @@ export function WorkoutScreen() {
             flexShrink: 0,
           }}
         >
-          <Icon name="note" size={20} />
-        </button>
-        <button
-          title="Сохранить как шаблон"
-          onClick={async () => {
-            const w = useWorkout.getState().workout;
-            if (!w || w.exercises.length === 0) { toast('Добавьте упражнения, чтобы сохранить шаблон'); return; }
-            const title = await prompt({ title: 'Название шаблона', defaultValue: w.title ?? 'Моя программа', confirmLabel: 'Сохранить' });
-            if (!title) return;
-            try {
-              await api.saveTemplate(title, w.exercises.map((ex) => ({
-                exerciseId: ex.exerciseId,
-                name: ex.name,
-                sets: ex.sets.length,
-                reps: ex.sets[0]?.reps ?? 8,
-                weightKg: ex.sets[0]?.weight ?? null,
-              })));
-              toast(`Шаблон «${title}» сохранён ✓`);
-            } catch {
-              toast('Не удалось сохранить шаблон');
-            }
-          }}
-          style={{
-            width: 48,
-            minHeight: 52,
-            borderRadius: 'var(--r-md)',
-            border: '1px solid var(--line)',
-            background: 'var(--surface)',
-            color: 'var(--text-dim)',
-            display: 'grid',
-            placeItems: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <Icon name="blocks" size={20} />
+          <Icon name="more" size={22} />
         </button>
         <Button
           full
           disabled={completing}
           className="cta-tight"
-          style={{ minHeight: 52, fontSize: 15, padding: '0 10px' }}
+          style={{
+            minHeight: 52, fontSize: 15, padding: '0 10px',
+            animation: everyDone && !completing && !editWorkoutId ? 'pulse-volt 2.4s ease-in-out infinite' : undefined,
+          }}
           onClick={() => void finishOrSave()}
         >
           {completing ? 'Сохраняем…' : sendFailed ? 'Повторить отправку' : editWorkoutId ? 'Сохранить изменения' : 'Завершить тренировку'}
@@ -662,7 +706,43 @@ export function WorkoutScreen() {
           </div>
         </div>
       )}
+
+      {/* без упражнений режиму зала нечего показывать, а закрыл бы он всё —
+          вместе с кнопкой «+ Упражнение» */}
+      {gym && !editWorkoutId && workout.exercises.length > 0 && (
+        <GymMode
+          onExit={exitGym}
+          // закрываем только на экране, выбор не сбрасываем: следующая тренировка
+          // снова откроется в режиме зала (а баннер «нет связи» не спрячется под ним)
+          onFinish={() => { setGymState(false); void finishOrSave(); }}
+          finishing={completing}
+          onEditWeight={editWeight}
+          onEditReps={editReps}
+          onTech={(ex) => show('tech', { exercise: ex, clientId: id })}
+        />
+      )}
     </>
+  );
+}
+
+/* ------------------------------- Строка меню «Ещё» ------------------------------- */
+function MenuRow({ icon, title, hint, onClick, first }: { icon: IconName; title: string; hint: string; onClick: () => void; first?: boolean }) {
+  return (
+    <ListRow first={first} onClick={onClick}>
+      <span
+        style={{
+          width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
+          background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-dim)',
+        }}
+      >
+        <Icon name={icon} size={17} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
+        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{hint}</div>
+      </div>
+      <Icon name="chevron" size={16} color="var(--text-mute)" />
+    </ListRow>
   );
 }
 
@@ -851,6 +931,8 @@ function ExerciseCard({
                   border: `1px solid ${s.done ? 'rgba(204,255,51,.28)' : 'var(--line-2)'}`,
                   transition: 'background .2s ease, border-color .2s ease',
                   rowGap: 6,
+                  position: 'relative',
+                  isolation: 'isolate',
                 }}
               >
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', width: 14, flexShrink: 0 }}>
@@ -914,26 +996,7 @@ function ExerciseCard({
                     </button>
                   </>
                 )}
-                <button
-                  onClick={() => onToggleDone(setId)}
-                  aria-label={s.done ? 'Отменить подход' : 'Отметить подход'}
-                  style={{
-                    width: 44,
-                    height: 44,
-                    marginLeft: 'auto',
-                    borderRadius: 999,
-                    display: 'grid',
-                    placeItems: 'center',
-                    border: s.done ? 'none' : '1.5px solid var(--line)',
-                    background: s.done ? 'var(--volt-grad)' : 'transparent',
-                    color: s.done ? 'var(--volt-ink)' : 'var(--text-mute)',
-                    boxShadow: s.done ? 'var(--volt-glow)' : 'none',
-                    flexShrink: 0,
-                    animation: s.done ? 'check-pop .25s ease' : undefined,
-                  }}
-                >
-                  <Icon name="check" size={19} strokeWidth={2.6} />
-                </button>
+                <DoneCheck done={s.done} onToggle={() => onToggleDone(setId)} />
               </div>
               {/* Заметка видна в обоих видах, хотя пишется в листе: невидимая
                   в карточках запись читалась бы как потерянная. */}
@@ -1007,6 +1070,42 @@ function ExerciseCard({
         </button>
       )}
     </Card>
+  );
+}
+
+/* ------------------------------- Отметка подхода (карточки) ------------------------------- */
+/**
+ * Круглая галочка подхода. Анимация — только в момент отметки (useRisingEdge),
+ * а не у всех уже сделанных подходов при каждом открытии экрана. Волна
+ * .done-sweep ложится в строку-родителя (у неё position: relative).
+ */
+function DoneCheck({ done, onToggle }: { done: boolean; onToggle: () => void }) {
+  const celebrate = useRisingEdge(done);
+  return (
+    <>
+      {done && celebrate > 0 && <span key={celebrate} aria-hidden className="done-sweep" />}
+      <button
+        key={`done-${celebrate}`}
+        onClick={onToggle}
+        aria-label={done ? 'Отменить подход' : 'Отметить подход'}
+        style={{
+          width: 44,
+          height: 44,
+          marginLeft: 'auto',
+          borderRadius: 999,
+          display: 'grid',
+          placeItems: 'center',
+          border: done ? 'none' : '1.5px solid var(--line)',
+          background: done ? 'var(--volt-grad)' : 'transparent',
+          color: done ? 'var(--volt-ink)' : 'var(--text-mute)',
+          boxShadow: done ? 'var(--volt-glow)' : 'none',
+          flexShrink: 0,
+          animation: done && celebrate > 0 ? 'check-pop .4s var(--ease-spring), done-ring .6s ease-out' : undefined,
+        }}
+      >
+        <Icon name="check" size={19} strokeWidth={2.6} />
+      </button>
+    </>
   );
 }
 

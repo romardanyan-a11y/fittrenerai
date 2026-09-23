@@ -84,6 +84,13 @@ model CoachProfile {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  /// Утренний план в Telegram («Сегодня 3 тренировки: 10:00 Анна…»). Выключается во вкладке «Я».
+  morningPlan       Boolean  @default(true)
+  /// Дата (YYYY-MM-DD в APP_TIMEZONE), за которую утренний план уже ушёл — чтобы не прислать дважды.
+  morningPlanSentOn String?
+  /// Реквизиты для счетов клиентам («СБП +7 900…, Сбербанк, Илья Т.») — уходят в счёте в Telegram.
+  paymentDetails    String?
+
   tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   clients Client[]
@@ -121,6 +128,7 @@ model Client {
   readiness    ReadinessScore[]
   measurements BodyMeasurement[]
   packages     ClientPackage[]
+  invoices     PackageInvoice[]
   clientNotes  ClientNote[]
 
   @@index([tenantId, coachId])
@@ -342,6 +350,11 @@ model Workout {
   scheduledAt DateTime?
   /// когда клиенту ушло напоминание о старте — чтобы не прислать его дважды
   reminderSentAt DateTime?
+  /// напоминание накануне (с кнопками «Приду / Перенести») — когда ушло
+  dayBeforeSentAt   DateTime?
+  /// ответ клиента на напоминание накануне: confirmed | reschedule
+  clientResponse    String?
+  clientRespondedAt DateTime?
   startedAt   DateTime?
   completedAt DateTime?
   source      String? // manual | ai_generated | template | copied
@@ -574,6 +587,31 @@ model PlanEntitlement {
   plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
 
   @@unique([planId, key])
+}
+
+/// Счёт клиенту за пакет занятий, отправленный в Telegram. Эквайринга нет (нужна
+/// самозанятость/ИП), поэтому оплата — переводом по реквизитам тренера, а факт
+/// оплаты подтверждает тренер: клиент жмёт «Я оплатил», тренер — «Подтвердить».
+/// Пакет (ClientPackage) создаётся только после подтверждения.
+model PackageInvoice {
+  id            String    @id @default(uuid())
+  tenantId      String
+  clientId      String
+  totalSessions Int
+  priceRub      Int
+  note          String?
+  /// sent — ушёл клиенту; claimed — клиент сообщил об оплате; paid — тренер подтвердил; cancelled
+  status        String    @default("sent")
+  /// пакет, созданный при подтверждении оплаты
+  packageId     String?
+  createdAt     DateTime  @default(now())
+  claimedAt     DateTime?
+  paidAt        DateTime?
+  updatedAt     DateTime  @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, clientId, status])
 }
 
 model Subscription {

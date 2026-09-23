@@ -12,7 +12,45 @@ const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
 const BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME ?? 'FitTrenerAIbot';
 // URL мини-аппа (тот же домен, что у кнопки меню) — для web_app-кнопки «Открыть».
 // web_app-кнопка запускает приложение напрямую и НЕ зависит от Main Mini App (?startapp=).
-const APP_URL = process.env.APP_URL ?? 'https://fittrenerai1.romardanyan.workers.dev';
+export const APP_URL = process.env.APP_URL ?? 'https://fittrenerai1.romardanyan.workers.dev';
+
+/** Адрес экрана приложения — для web_app-кнопок в сообщениях бота. */
+export function appUrl(path = '/'): string {
+  return `${APP_URL.replace(/\/$/, '')}${path}`;
+}
+/** Кнопка «открыть приложение» на нужном экране — для уведомлений бота. */
+export function openAppKeyboard(text: string, path = '/') {
+  return { inline_keyboard: [[{ text, web_app: { url: appUrl(path) } }]] };
+}
+
+/* ---- Кнопки под сообщениями бота («Приду», «Я оплатил», «Подтвердить оплату») ----
+ *
+ * Нажатие приходит в вебхук как callback_query с data вида «префикс:id». Модули
+ * (напоминания, счета) регистрируют обработчик своего префикса — так бот не
+ * знает про их логику, а они не лезут в разбор вебхука. Обработчик возвращает
+ * короткий текст, который Telegram покажет всплывашкой над кнопкой.
+ */
+export interface BotCallbackQuery {
+  id: string;
+  from: { id: number; first_name?: string };
+  data?: string;
+  message?: { message_id: number; chat: { id: number }; text?: string };
+}
+type BotCallbackHandler = (q: BotCallbackQuery, payload: string) => Promise<string | void>;
+const callbackHandlers = new Map<string, BotCallbackHandler>();
+export function onBotCallback(prefix: string, handler: BotCallbackHandler) {
+  callbackHandlers.set(prefix, handler);
+}
+
+/** Дописать строку к сообщению с кнопками и убрать сами кнопки — ответ принят. */
+export async function closeButtons(q: BotCallbackQuery, suffix: string) {
+  if (!q.message) return;
+  await tgCall('editMessageText', {
+    chat_id: q.message.chat.id,
+    message_id: q.message.message_id,
+    text: `${q.message.text ?? ''}\n\n${suffix}`.trim(),
+  }).catch(() => undefined);
+}
 // A well-known fallback secret in production would let anyone forge invites — refuse to boot.
 if (process.env.NODE_ENV === 'production' && !process.env.INVITE_SECRET) {
   throw new Error('INVITE_SECRET must be set in production');
@@ -90,6 +128,11 @@ export async function attachClientByInvite(
 // Секрет вебхука активен только после успешной саморегистрации (см. setupTelegramWebhook).
 // До неё (или при ручном вебхуке без секрета) проверку не навязываем, чтобы не сломать вход.
 let expectedWebhookSecret: string | null = null;
+// Секрет детерминированный (HMAC от INVITE_SECRET), поэтому его можно знать и до
+// регистрации. Для нажатий кнопок он обязателен ВСЕГДА (в проде): callback_query
+// вообще приходят только после нашей же регистрации с этим секретом, а кнопка
+// «Подтвердить оплату» верит from.id — подделанный вызов активировал бы пакет.
+const WEBHOOK_SECRET = crypto.createHmac('sha256', SECRET).update('tg-webhook').digest('hex').slice(0, 48);
 
 /**
  * Регистрирует вебхук бота в Telegram на старте сервера — БЕЗ этого `/start inv_…`
@@ -103,11 +146,12 @@ export async function setupTelegramWebhook(log: (msg: string) => void): Promise<
   const render = process.env.RENDER_EXTERNAL_URL;
   const base = explicit ?? (render ? `${render.replace(/\/$/, '')}/telegram/webhook` : null);
   if (!base) { log('Telegram: нет TELEGRAM_WEBHOOK_URL/RENDER_EXTERNAL_URL — вебхук не трогаю (настройте вручную)'); return; }
-  const secret = crypto.createHmac('sha256', SECRET).update('tg-webhook').digest('hex').slice(0, 48);
+  const secret = WEBHOOK_SECRET;
   const res = (await tgCall('setWebhook', {
     url: base,
     secret_token: secret,
-    allowed_updates: ['message'],
+    // callback_query — нажатия кнопок под сообщениями бота (напоминания, счета)
+    allowed_updates: ['message', 'callback_query'],
   })) as { ok?: boolean; description?: string };
   if (res.ok) {
     expectedWebhookSecret = secret;
@@ -155,7 +199,27 @@ export function registerTelegram(app: FastifyInstance) {
     }
     const update = (req.body ?? {}) as {
       message?: { chat?: { id: number }; from?: { id: number; first_name?: string }; text?: string; successful_payment?: unknown };
+      callback_query?: BotCallbackQuery;
     };
+    const cq = update.callback_query;
+    if (cq?.id) {
+      if (process.env.NODE_ENV === 'production' && req.headers['x-telegram-bot-api-secret-token'] !== WEBHOOK_SECRET) {
+        return fail('FORBIDDEN', 'bad webhook secret');
+      }
+      const data = cq.data ?? '';
+      const sep = data.indexOf(':');
+      const handler = sep > 0 ? callbackHandlers.get(data.slice(0, sep)) : undefined;
+      let answer: string | void = 'Кнопка устарела';
+      try {
+        if (handler) answer = await handler(cq, data.slice(sep + 1));
+      } catch (e) {
+        app.log.error({ e, data }, 'bot callback failed');
+        answer = 'Не получилось — попробуйте ещё раз';
+      }
+      // без ответа кнопка у человека так и крутит «загрузку»
+      await tgCall('answerCallbackQuery', { callback_query_id: cq.id, ...(answer ? { text: answer } : {}) }).catch(() => undefined);
+      return ok({ handled: 'callback' });
+    }
     const msg = update.message;
     // /id — вернуть chat_id текущего чата (для настройки MEDIA_CHAT_ID: добавьте бота
     // в приватную группу, напишите /id — бот пришлёт ID, впишите его в переменную на сервере)

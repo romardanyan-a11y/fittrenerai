@@ -21,6 +21,8 @@ import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFromMedia } from './features.js';
 import { registerMedia } from './media.js';
 import { registerReminders } from './reminders.js';
+import { registerInvoices } from './invoices.js';
+import { registerCalendar } from './calendar.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
@@ -1020,6 +1022,8 @@ registerReferral(app);
 registerFeatures(app);
 await registerMedia(app);
 registerReminders(app);
+registerInvoices(app);
+registerCalendar(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));
 

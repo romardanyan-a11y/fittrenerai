@@ -1,0 +1,335 @@
+import type React from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { WorkoutExercise } from '@fit/shared';
+import { formatClock, rpeColor, roundToPlate, nextGymFocus } from '@fit/domain';
+import { MUSCLE_GROUPS } from '@fit/shared/data';
+import { useWorkout } from '../store/workout.js';
+import { backButton, haptics } from '../platform/telegram.js';
+import { useRisingEdge } from '../lib/motion.js';
+import { Icon } from './Icon.js';
+import { Ring, pressHandlers } from './ui.js';
+import { TechniqueThumb } from './TechniqueThumb.js';
+
+/**
+ * Режим зала — вся тренировка по одному подходу на экран.
+ *
+ * Зачем: в зале телефон держат мокрой рукой на вытянутой руке, между
+ * подходами. Лист с таблицей хорош, чтобы видеть всю тренировку, но чтобы
+ * «сделал — отметил — отдохнул — следующий», нужно одно: крупные цифры
+ * текущего подхода и одна большая кнопка. После отметки идёт отдых кольцом,
+ * а потом экран сам переходит к следующему подходу (в суперсете — к
+ * следующему упражнению связки).
+ */
+
+type Props = {
+  onExit: () => void;
+  onFinish: () => void;
+  finishing: boolean;
+  onEditWeight: (exId: string, setId: string, current: number) => void;
+  onEditReps: (exId: string, setId: string, current: number) => void;
+  onTech: (ex: WorkoutExercise) => void;
+};
+
+const byOrder = (a: WorkoutExercise, b: WorkoutExercise) => a.orderIndex - b.orderIndex;
+const hasUndone = (ex: WorkoutExercise) => ex.sets.some((s) => !s.done);
+
+function muscleName(slug: string): string {
+  return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
+}
+
+export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps, onTech }: Props) {
+  const workout = useWorkout((s) => s.workout);
+  const rest = useWorkout((s) => s.rest);
+  const elapsed = useWorkout((s) => s.elapsedSec);
+  const toggleSetDone = useWorkout((s) => s.toggleSetDone);
+  const stepSetWeight = useWorkout((s) => s.stepSetWeight);
+  const stepSetReps = useWorkout((s) => s.stepSetReps);
+  const cycleSetRpe = useWorkout((s) => s.cycleSetRpe);
+  const addRest = useWorkout((s) => s.addRest);
+  const skipRest = useWorkout((s) => s.skipRest);
+
+  const exs = useMemo(() => [...(workout?.exercises ?? [])].sort(byOrder), [workout?.exercises]);
+  const [focusId, setFocusId] = useState<string | null>(() => exs.find(hasUndone)?.id ?? exs[0]?.id ?? null);
+  const [lastDone, setLastDone] = useState<{ exId: string; setId: string } | null>(null);
+  const ex = exs.find((e) => e.id === focusId) ?? exs[0];
+
+  // Нативная «назад» Telegram выходит из режима зала, а не из тренировки
+  useEffect(() => {
+    backButton.show(onExit);
+    return () => backButton.hide();
+  }, [onExit]);
+
+  // Экран не гаснет между подходами (где браузер это умеет)
+  useEffect(() => {
+    let lock: { release?: () => Promise<void> } | null = null;
+    try {
+      const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
+      nav.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined);
+    } catch { /* нет API — не страшно */ }
+    return () => { lock?.release?.().catch(() => undefined); };
+  }, []);
+
+  const allSets = exs.flatMap((e) => e.sets);
+  const doneCount = allSets.filter((s) => s.done).length;
+  const allDone = allSets.length > 0 && doneCount === allSets.length;
+  const finishedEdge = useRisingEdge(allDone);
+  const exIndex = ex ? exs.findIndex((e) => e.id === ex.id) : -1;
+  const setIdx = ex ? ex.sets.findIndex((s) => !s.done) : -1;
+  const set = ex && setIdx >= 0 ? ex.sets[setIdx] : undefined;
+
+  function markDone() {
+    if (!ex || !set?.id) return;
+    toggleSetDone(ex.id, set.id);
+    setLastDone({ exId: ex.id, setId: set.id });
+    const fresh = useWorkout.getState().workout;
+    const next = fresh ? nextGymFocus(fresh.exercises, ex.id) : null;
+    if (next) setFocusId(next);
+  }
+
+  function undoLast() {
+    if (!lastDone) return;
+    toggleSetDone(lastDone.exId, lastDone.setId);
+    skipRest();
+    setFocusId(lastDone.exId);
+    setLastDone(null);
+  }
+
+  function go(delta: 1 | -1) {
+    if (exIndex < 0 || exs.length < 2) return;
+    haptics.selection();
+    const n = (exIndex + delta + exs.length) % exs.length;
+    setFocusId(exs[n]!.id);
+  }
+
+  const resting = rest.active && !allDone;
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Режим зала"
+      style={{
+        position: 'fixed', inset: 0, zIndex: 850, maxWidth: 420, margin: '0 auto',
+        background: 'var(--bg-grad), var(--bg)', display: 'flex', flexDirection: 'column',
+        padding: 'calc(10px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px))',
+        animation: 'gym-open .34s var(--ease-out)',
+      }}
+    >
+      {/* шапка: выход, время, общий прогресс */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <button onClick={onExit} aria-label="Выйти из режима зала" style={roundBtn(40)}>
+          <Icon name="close" size={18} strokeWidth={2.2} />
+        </button>
+        <div style={{ flex: 1, textAlign: 'center' }}>
+          <div className="num" style={{ fontSize: 22, fontWeight: 800 }}>{formatClock(elapsed)}</div>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
+            подходов {doneCount} из {allSets.length}
+          </div>
+        </div>
+        <div style={{ ...roundBtn(40), fontSize: 12, fontWeight: 800, color: 'var(--text-dim)' }} aria-label={`Упражнение ${exIndex + 1} из ${exs.length}`}>
+          {exIndex + 1}/{exs.length}
+        </div>
+      </div>
+      <div style={{ height: 4, borderRadius: 2, background: 'var(--surface-2)', margin: '12px 0 4px', overflow: 'hidden' }}>
+        <div
+          style={{
+            height: '100%', borderRadius: 2, background: 'var(--volt-grad)',
+            width: `${allSets.length ? (doneCount / allSets.length) * 100 : 0}%`, transition: 'width .5s var(--ease-out)',
+          }}
+        />
+      </div>
+
+      {!ex ? (
+        <div style={{ flex: 1, display: 'grid', placeItems: 'center', textAlign: 'center', color: 'var(--text-mute)' }}>
+          Добавьте упражнения — и возвращайтесь в режим зала.
+        </div>
+      ) : allDone ? (
+        <div key={`done-${finishedEdge}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 14, animation: 'gym-in .4s var(--ease-out)' }}>
+          <div style={{ width: 96, height: 96, borderRadius: 999, display: 'grid', placeItems: 'center', background: 'var(--volt-grad)', color: 'var(--volt-ink)', boxShadow: 'var(--volt-glow)', animation: 'badge-pop .6s var(--ease-spring)' }}>
+            <Icon name="trophy" size={44} strokeWidth={2} />
+          </div>
+          <div className="display" style={{ fontSize: 26, fontWeight: 800 }}>Все подходы сделаны</div>
+          <div style={{ color: 'var(--text-mute)', fontSize: 'var(--t-md)' }}>{formatClock(elapsed)} · {allSets.length} подходов</div>
+          <button onClick={onFinish} disabled={finishing} className="btn-volt" style={{ ...bigBtn, marginTop: 10 }} {...pressHandlers<HTMLButtonElement>(0.97)}>
+            {finishing ? 'Сохраняем…' : 'Завершить тренировку'}
+          </button>
+          <button onClick={onExit} style={{ background: 'none', border: 'none', color: 'var(--text-mute)', fontSize: 'var(--t-sm)', fontWeight: 700, minHeight: 40 }}>
+            Вернуться к списку
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* упражнение: название и навигация — меняется с въездом сбоку */}
+          <div key={ex.id} style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14, animation: 'gym-in .34s var(--ease-out)' }}>
+            <button onClick={() => onTech(ex)} aria-label="Техника" style={{ padding: 0, background: 'none', border: 'none', flexShrink: 0 }}>
+              <TechniqueThumb mediaId={ex.mediaId} size={56} />
+            </button>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="display" style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.15, overflowWrap: 'anywhere' }}>{ex.name}</div>
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 4 }}>
+                {ex.supersetGroup ? 'суперсет · ' : ''}{ex.muscles.map(muscleName).join(' · ') || ' '}
+              </div>
+            </div>
+          </div>
+
+          {/* подходы упражнения точками: сделанные — залиты, текущий — кольцом */}
+          <div style={{ display: 'flex', gap: 6, justifyContent: 'center', margin: '16px 0 4px' }} aria-hidden>
+            {ex.sets.map((s, i) => (
+              <span
+                key={s.id ?? i}
+                style={{
+                  width: i === setIdx ? 22 : 10, height: 10, borderRadius: 999,
+                  background: s.done ? 'var(--volt)' : i === setIdx ? 'transparent' : 'var(--surface-2)',
+                  border: i === setIdx ? '2px solid var(--volt)' : '1px solid var(--line)',
+                  transition: 'width .3s var(--ease-spring), background .2s ease',
+                }}
+              />
+            ))}
+          </div>
+
+          {resting ? (
+            <RestView
+              left={rest.left}
+              total={rest.total}
+              nextLabel={set ? `${ex.name} · подход ${setIdx + 1} · ${set.weight}×${set.reps}` : ex.name}
+              onAdd={() => addRest(15)}
+              onSkip={skipRest}
+              onUndo={lastDone ? undoLast : undefined}
+            />
+          ) : set ? (
+            <div key={`${ex.id}-${set.id}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 14, animation: 'gym-in .3s var(--ease-out)' }}>
+              <div style={{ textAlign: 'center', fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 700 }}>
+                Подход {setIdx + 1} из {ex.sets.length}{(set as { setType?: string }).setType === 'warmup' ? ' · разминка' : ''}
+                {ex.prev && (
+                  <div style={{ fontWeight: 500, marginTop: 4 }}>
+                    в прошлый раз {ex.prev.weight}×{ex.prev.reps}
+                    {roundToPlate(ex.prev.weight * 1.025) > ex.prev.weight ? ` · попробуй ${roundToPlate(ex.prev.weight * 1.025)} кг` : ''}
+                  </div>
+                )}
+              </div>
+              <BigStepper
+                label="вес, кг"
+                value={set.weight}
+                onMinus={() => stepSetWeight(ex.id, set.id!, -1)}
+                onPlus={() => stepSetWeight(ex.id, set.id!, 1)}
+                onTap={() => onEditWeight(ex.id, set.id!, set.weight)}
+              />
+              <BigStepper
+                label="повторы"
+                value={set.reps}
+                onMinus={() => stepSetReps(ex.id, set.id!, -1)}
+                onPlus={() => stepSetReps(ex.id, set.id!, 1)}
+                onTap={() => onEditReps(ex.id, set.id!, set.reps)}
+              />
+              <button
+                onClick={() => cycleSetRpe(ex.id, set.id!)}
+                style={{ alignSelf: 'center', minHeight: 36, padding: '0 14px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+              >
+                тяжесть (RPE): <span className="mono" style={{ color: rpeColor(set.rpe) }}>{set.rpe ?? '—'}</span>
+              </button>
+            </div>
+          ) : (
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, color: 'var(--text-mute)' }}>
+              <Icon name="check" size={28} color="var(--volt-text)" strokeWidth={2.4} />
+              Упражнение выполнено
+            </div>
+          )}
+
+          {/* низ: предыдущее / главная кнопка / следующее */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button onClick={() => go(-1)} aria-label="Предыдущее упражнение" disabled={exs.length < 2} style={roundBtn(52)}>
+              <Icon name="back" size={20} strokeWidth={2} />
+            </button>
+            {resting ? (
+              <div style={{ flex: 1 }} />
+            ) : set ? (
+              <button onClick={markDone} className="btn-volt" style={{ ...bigBtn, flex: 1 }} {...pressHandlers<HTMLButtonElement>(0.96)}>
+                <Icon name="check" size={24} strokeWidth={2.8} />
+                {/* на 320px «Подход выполнен» переносится на две строки — там короче */}
+                <span className="hide-narrow">Подход выполнен</span>
+                <span className="show-narrow">Готово</span>
+              </button>
+            ) : (
+              <button onClick={() => go(1)} style={{ ...bigBtn, flex: 1, background: 'var(--surface-2)', color: 'var(--text)', boxShadow: 'none', border: '1px solid var(--line)' }}>
+                Дальше
+              </button>
+            )}
+            <button onClick={() => go(1)} aria-label="Следующее упражнение" disabled={exs.length < 2} style={roundBtn(52)}>
+              <Icon name="chevron" size={20} strokeWidth={2} />
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Отдых: большое кольцо обратного отсчёта и что будет дальше. */
+function RestView({ left, total, nextLabel, onAdd, onSkip, onUndo }: {
+  left: number; total: number; nextLabel: string; onAdd: () => void; onSkip: () => void; onUndo?: () => void;
+}) {
+  const hurry = left <= 5;
+  return (
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, animation: 'gym-in .3s var(--ease-out)' }}>
+      <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase' }}>Отдых</div>
+      <Ring value={left} max={Math.max(total, left)} size={184} stroke={12} color={hurry ? 'var(--fatigued)' : 'var(--volt)'}>
+        <div className="num" style={{ fontSize: 46, fontWeight: 800, animation: hurry && left > 0 ? 'ring-pulse 1s ease infinite' : undefined }}>
+          {formatClock(left)}
+        </div>
+      </Ring>
+      <div style={{ display: 'flex', gap: 10 }}>
+        <button onClick={onAdd} style={pillBtn}>+15 с</button>
+        <button onClick={onSkip} style={{ ...pillBtn, color: 'var(--volt-text)' }}>Пропустить</button>
+      </div>
+      <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', textAlign: 'center', lineHeight: 1.45, maxWidth: 300 }}>
+        Дальше: <b style={{ color: 'var(--text)' }}>{nextLabel}</b>
+      </div>
+      {onUndo && (
+        <button onClick={onUndo} style={{ background: 'none', border: 'none', color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700, minHeight: 36 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Icon name="refresh" size={12} /> отменить отметку
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Огромное число с круглыми ± по бокам: жмётся мокрым пальцем с вытянутой руки. */
+function BigStepper({ label, value, onMinus, onPlus, onTap }: {
+  label: string; value: number; onMinus: () => void; onPlus: () => void; onTap: () => void;
+}) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <button onClick={onMinus} aria-label={`Меньше: ${label}`} style={roundBtn(64)} {...pressHandlers<HTMLButtonElement>(0.9)}>
+        <Icon name="minus" size={26} strokeWidth={2.4} />
+      </button>
+      <button onClick={onTap} aria-label={`Ввести ${label}`} style={{ flex: 1, minWidth: 0, padding: 0, background: 'none', border: 'none', textAlign: 'center' }}>
+        <div key={value} className="num" style={{ fontSize: 64, fontWeight: 800, animation: 'count-pop .25s ease' }}>{value}</div>
+        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 6 }}>{label}</div>
+      </button>
+      <button onClick={onPlus} aria-label={`Больше: ${label}`} style={roundBtn(64)} {...pressHandlers<HTMLButtonElement>(0.9)}>
+        <Icon name="plus" size={26} strokeWidth={2.4} />
+      </button>
+    </div>
+  );
+}
+
+const roundBtn = (size: number): React.CSSProperties => ({
+  width: size, height: size, flexShrink: 0, borderRadius: 999, padding: 0,
+  display: 'grid', placeItems: 'center',
+  background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text)',
+  transition: 'transform .08s ease',
+});
+
+const bigBtn: React.CSSProperties = {
+  minHeight: 64, borderRadius: 20, padding: '0 18px',
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 10,
+  background: 'var(--volt-grad)', color: 'var(--volt-ink)', boxShadow: 'var(--volt-glow)',
+  fontSize: 17, fontWeight: 800, border: 'none', minWidth: 0,
+};
+
+const pillBtn: React.CSSProperties = {
+  minHeight: 44, padding: '0 18px', borderRadius: 999,
+  background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text)',
+  fontSize: 'var(--t-md)', fontWeight: 700,
+};

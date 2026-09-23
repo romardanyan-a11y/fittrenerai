@@ -138,6 +138,31 @@ for (const c of CASES) {
     console.log(`  ✗ ${c.name}${mounted ? '' : ' — заставка так и осталась'}`);
     for (const e of fatal.slice(0, 3)) console.log(`      ${e}`);
   }
+
+  // Не только старт: экран тренировки и режим зала тоже читают настройки из
+  // хранилища (вид «лист/карточки», режим зала). Прямое обращение к localStorage
+  // там роняло бы экран целиком — ровно в стороннем окне Telegram Web.
+  if (mounted && c.deny.includes('localStorage')) {
+    errors.length = 0;
+    await page.evaluate((port) => { document.getElementById('app').src = `http://127.0.0.1:${port}/clients/cl_anna/workout`; }, APP_PORT);
+    await page.waitForTimeout(4000);
+    const wf = page.frames().find((f) => f.url().includes('/workout'));
+    const opened = wf ? await wf.evaluate(() => {
+      const gymBtn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Режим зала'));
+      gymBtn?.click();
+      return !!gymBtn;
+    }).catch(() => false) : false;
+    await page.waitForTimeout(1200);
+    const gymShown = wf ? await wf.evaluate(() => !!document.querySelector('[aria-label="Режим зала"]')).catch(() => false) : false;
+    const wErrors = errors.filter((e) => !/Failed to load resource/i.test(e));
+    if (opened && gymShown && !wErrors.length) {
+      console.log(`  ✓ ${c.name}: экран тренировки и режим зала`);
+    } else {
+      bad += 1;
+      console.log(`  ✗ ${c.name}: экран тренировки${opened ? '' : ' не открылся'}${gymShown ? '' : ', режим зала не показался'}`);
+      for (const e of wErrors.slice(0, 3)) console.log(`      ${e}`);
+    }
+  }
   await ctx.close();
 }
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Client } from '@fit/shared';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
 import {
@@ -16,9 +17,10 @@ import { Header } from '../components/Header.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { TodayAdvice } from '../components/TodayAdvice.js';
 import { haptics } from '../platform/telegram.js';
-import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow, Ring, ListCard, ListRow } from '../components/ui.js';
+import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow, Ring, ListCard, ListRow, Sheet } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
+import { useTransitionNav, vtName } from '../lib/transitions.js';
 
 export function ClientProfileScreen() {
   const { id = '' } = useParams();
@@ -27,9 +29,24 @@ export function ClientProfileScreen() {
   const show = useOverlay((s) => s.show);
   const [recoveryView, setRecoveryView] = useState<'anatomy' | 'grid'>('anatomy');
   const [previewDays, setPreviewDays] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
+  /** Пункт из «Ещё»: шторка уезжает, потом открывается панель — не поверх неё. */
+  const fromMore = (action: () => void) => { setMoreOpen(false); setTimeout(action, 180); };
 
-  const { data: client } = useQuery({ queryKey: ['client', id], queryFn: () => api.getClient(id) });
-  const { data: readiness = [] } = useQuery({ queryKey: ['readiness', id], queryFn: () => api.getReadiness(id) });
+  const go = useTransitionNav();
+  const qc = useQueryClient();
+  // Пока карточка грузится, шапку рисуем по строке из списка клиентов: имя и
+  // готовность там уже есть. Без этого переход из списка приземлялся на
+  // «Загрузка профиля…», и кольцу с именем некуда было перелететь.
+  const { data: client } = useQuery({
+    queryKey: ['client', id],
+    queryFn: () => api.getClient(id),
+    placeholderData: () =>
+      qc.getQueriesData<Client[]>({ queryKey: ['clients'] })
+        .flatMap(([, list]) => list ?? [])
+        .find((c) => c.id === id),
+  });
+  const { data: readiness = [], isSuccess: readinessLoaded } = useQuery({ queryKey: ['readiness', id], queryFn: () => api.getReadiness(id) });
   const { data: readinessHistory = [] } = useQuery({ queryKey: ['readiness-history', id], queryFn: () => api.getReadinessHistory(id) });
   const { data: constraints = [] } = useQuery({ queryKey: ['constraints', id], queryFn: () => api.getConstraints(id) });
   const { data: recent = [] } = useQuery({ queryKey: ['recent', id], queryFn: () => api.getRecentWorkouts(id) });
@@ -53,7 +70,8 @@ export function ClientProfileScreen() {
     );
   }
 
-  const avg = averageReadiness(readiness.map((r) => r.score));
+  // до ответа по мышцам — средняя из списка, чтобы кольцо не мигало «—» → число
+  const avg = readinessLoaded ? averageReadiness(readiness.map((r) => r.score)) : client.avgReadiness ?? null;
   const fatigued = [...readiness].filter((r) => r.score != null).sort((a, b) => (a.score! - b.score!))[0];
   // персональный множитель восстановления клиента (одинаков для всех мышц) — с бэка
   const recoveryMult = readiness[0]?.recoveryMultiplier ?? 1;
@@ -89,6 +107,7 @@ export function ClientProfileScreen() {
             stroke={6}
             color={readinessColor(avg, theme)}
             track="var(--surface-2)"
+            style={{ viewTransitionName: vtName('ring', id), flexShrink: 0 }}
           >
             <div style={{ textAlign: 'center' }}>
               <div
@@ -106,7 +125,7 @@ export function ClientProfileScreen() {
               className="display"
               /* overflowWrap — страховка: имя может оказаться длиннее любого расчёта
                  («Константинопольская»), а сломанное слово читается, обрезанное нет. */
-              style={{ fontSize: 'var(--t-display)', fontWeight: 800, margin: 0, letterSpacing: 'var(--tr-tight)', lineHeight: 1.05, overflowWrap: 'anywhere' }}
+              style={{ fontSize: 'var(--t-display)', fontWeight: 800, margin: 0, letterSpacing: 'var(--tr-tight)', lineHeight: 1.05, overflowWrap: 'anywhere', viewTransitionName: vtName('name', id), width: 'fit-content', maxWidth: '100%' }}
             >
               {client.fullName}
             </h1>
@@ -162,17 +181,27 @@ export function ClientProfileScreen() {
             содержимого («Программа» как одно неразрывное слово) — на узких экранах
             это раздувало ряд и подписи наезжали друг на друга под overflow:hidden
             карточки (жалоба: «блок программа наехало всё друг на друга») */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 2 }}>
+        {/* Было восемь равных плиток — глаз не знал, куда смотреть. Остались пять,
+            которые открывают каждую неделю; редкое (питание, отчёт, своя
+            тренировка) — в «Ещё». */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 2 }}>
           <QuickAction icon="calendar" label="Программа" onClick={() => show('program', { clientId: id })} />
-          <QuickAction icon="note" label="Заметки" onClick={() => show('notes', { clientId: id })} />
-          <QuickAction icon="camera" label="Фото" onClick={() => show('photos', { clientId: id })} />
           <QuickAction icon="chart" label="Прогресс" onClick={() => show('progress', { clientId: id })} />
           <QuickAction icon="ruler" label="Замеры" onClick={() => show('measure', { clientId: id })} />
-          <QuickAction icon="apple" label="Питание" onClick={() => show('nutrition', { clientId: id })} />
-          <QuickAction icon="doc" label="Отчёт" onClick={() => show('progressReport', { clientId: id })} />
-          <QuickAction icon="blocks" label="Своя" onClick={() => { useBuilder.getState().start({ clientId: id }); show('builder'); }} />
+          <QuickAction icon="note" label="Заметки" onClick={() => show('notes', { clientId: id })} />
+          <QuickAction icon="camera" label="Фото" onClick={() => show('photos', { clientId: id })} />
+          <QuickAction icon="more" label="Ещё" onClick={() => setMoreOpen(true)} />
         </div>
         </ListCard>
+
+        <Sheet local open={moreOpen} onClose={() => setMoreOpen(false)} title="Ещё">
+          <ListCard style={{ background: 'var(--surface-2)' }}>
+            <MoreRow first icon="apple" title="Питание" hint="дневник и план КБЖУ" onClick={() => fromMore(() => show('nutrition', { clientId: id }))} />
+            <MoreRow icon="doc" title="Отчёт о прогрессе" hint="карточка для клиента" onClick={() => fromMore(() => show('progressReport', { clientId: id }))} />
+            <MoreRow icon="blocks" title="Своя тренировка" hint="собрать с нуля и запустить" onClick={() => fromMore(() => { useBuilder.getState().start({ clientId: id }); show('builder'); })} />
+            <MoreRow icon="ticket" title="Пакет и счета" hint="продать пакет, выставить счёт в Telegram" onClick={() => fromMore(() => show('package', { clientId: id }))} />
+          </ListCard>
+        </Sheet>
 
         {/* recovery card */}
         <Card>
@@ -350,7 +379,7 @@ export function ClientProfileScreen() {
               <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{w.daysAgo} дн</div>
               <button
                 title="Повторить эту тренировку"
-                onClick={(e) => { e.stopPropagation(); nav(`/clients/${id}/workout?repeat=${w.id}`); }}
+                onClick={(e) => { e.stopPropagation(); go(`/clients/${id}/workout?repeat=${w.id}`); }}
                 style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
               >
                 <Icon name="refresh" size={16} />
@@ -402,7 +431,7 @@ export function ClientProfileScreen() {
           full
           className="cta-tight"
           style={{ minHeight: 52, fontSize: 15, gap: 7, padding: '0 10px' }}
-          onClick={() => nav(`/clients/${id}/workout`)}
+          onClick={() => go(`/clients/${id}/workout`)}
         >
           <Icon name="play" size={15} strokeWidth={2.2} />
           Начать тренировку
@@ -450,6 +479,26 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
         );
       })}
     </div>
+  );
+}
+
+function MoreRow({ icon, title, hint, onClick, first }: { icon: IconName; title: string; hint: string; onClick: () => void; first?: boolean }) {
+  return (
+    <ListRow first={first} onClick={onClick}>
+      <span
+        style={{
+          width: 34, height: 34, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center',
+          background: 'var(--surface)', color: 'var(--volt-text)',
+        }}
+      >
+        <Icon name={icon} size={18} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
+        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{hint}</div>
+      </div>
+      <Icon name="chevron" size={16} color="var(--text-mute)" />
+    </ListRow>
   );
 }
 

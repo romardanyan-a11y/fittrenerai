@@ -6,11 +6,12 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useBuilder } from '../store/builder.js';
 import { Header } from '../components/Header.js';
-import { Card, Pill, SectionTitle, ListCard, ListRow, Avatar, Button } from '../components/ui.js';
+import { Pill, SectionTitle, ListCard, ListRow, Avatar, Button, Switch } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { copyText } from '../lib/clipboard.js';
 import { errorText } from '../lib/errors.js';
 import { photoUrl } from '../lib/media.js';
+import { askPaymentDetails } from '../lib/coachSettings.js';
 import { useQueryClient } from '@tanstack/react-query';
 
 /** Вкладка «Я»: тариф, деньги, рост и настройки тренера в одном месте. */
@@ -26,6 +27,20 @@ export function ProfileScreen() {
   const toast = useApp((s) => s.toast);
   const setSession = useApp((s) => s.setSession);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const { data: coachSettings } = useQuery({ queryKey: ['coach-settings'], queryFn: () => api.getCoachSettings() });
+
+  async function setMorningPlan(on: boolean) {
+    // переключатель откликается сразу; при ошибке откатываем
+    const prev = coachSettings;
+    qc.setQueryData(['coach-settings'], { ...(prev ?? { paymentDetails: null }), morningPlan: on });
+    try {
+      qc.setQueryData(['coach-settings'], await api.updateCoachSettings({ morningPlan: on }));
+      toast(on ? 'Утренний план включён — пришлём в 7–12 утра, если есть тренировки' : 'Утренний план выключен');
+    } catch (err) {
+      qc.setQueryData(['coach-settings'], prev);
+      toast(errorText(err, 'Не удалось сохранить'));
+    }
+  }
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   async function onPickAvatar(e: React.ChangeEvent<HTMLInputElement>) {
@@ -185,6 +200,46 @@ export function ProfileScreen() {
             <Pill>сменить</Pill>
           </ListRow>
 
+          {/* Утренний план приходит в бота: «Сегодня 3 тренировки: 10:00 — Анна ✅».
+              Кому не нужно — выключает здесь, не отписываясь от бота целиком. */}
+          <ListRow>
+            <SettingIcon name="sun" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Утренний план в Telegram</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
+                список тренировок на день, кто подтвердил
+              </div>
+            </div>
+            <Switch label="Утренний план в Telegram" on={coachSettings?.morningPlan ?? true} onChange={setMorningPlan} />
+          </ListRow>
+
+          <ListRow onClick={() => void askPaymentDetails(qc, coachSettings?.paymentDetails ?? null)}>
+            <SettingIcon name="money" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Реквизиты для счетов</div>
+              {/* две строки максимум: реквизиты бывают длинными, а обрезать их
+                  посреди номера карты хуже, чем перенести */}
+              <div
+                style={{
+                  fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1, overflowWrap: 'anywhere',
+                  display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                }}
+              >
+                {coachSettings?.paymentDetails ?? 'клиент увидит их в счёте за пакет'}
+              </div>
+            </div>
+            <Pill>{coachSettings?.paymentDetails ? 'изменить' : 'указать'}</Pill>
+          </ListRow>
+
+          <ListRow onClick={() => show('calendar')}>
+            <SettingIcon name="calendar" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Календарь телефона</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>расписание в Google или Apple Календаре</div>
+            </div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </ListRow>
+
           {/* Свой Telegram-ID. Понадобился, когда нужно было включить режим «глазами
               клиента»: он выдаётся по списку ID, а узнать свой было негде — приходилось
               искать сторонних ботов. Заодно это первое, что спрашивают при разборе
@@ -208,9 +263,34 @@ export function ProfileScreen() {
               <Pill>копировать</Pill>
             </ListRow>
           )}
+
+          {/* Метка сборки — первое, что проверяют после выкладки: доехала ли новая
+              версия. Раньше висела в заголовке «Клиенты» у всех на виду; здесь она
+              там, где её ищут, и не мешает главному экрану. */}
+          <ListRow>
+            <SettingIcon name="bolt" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Версия приложения</div>
+              <div className="mono" style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{__BUILD__}</div>
+            </div>
+          </ListRow>
         </ListCard>
       </div>
     </>
+  );
+}
+
+/** Нейтральный значок строки настроек. */
+function SettingIcon({ name }: { name: IconName }) {
+  return (
+    <span
+      style={{
+        width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
+        background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
+      }}
+    >
+      <Icon name={name} size={17} />
+    </span>
   );
 }
 
