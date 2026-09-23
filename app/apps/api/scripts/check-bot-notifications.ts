@@ -1,0 +1,238 @@
+/**
+ * Проверка уведомлений бота на живой базе: напоминание накануне с кнопками
+ * «Приду / Перенести», утренний план тренеру, счёт клиенту («Я оплатил» →
+ * «Подтвердить оплату» → пакет), календарь-подписка и будильник /cron/tick.
+ *
+ * Поднимаем настоящий сервер, Telegram подменён: всё, что бот «отправил»,
+ * складывается в список, а нажатия кнопок шлём в вебхук так же, как Telegram.
+ *
+ *   DATABASE_URL=postgresql://... pnpm --filter @fit/db exec prisma migrate deploy
+ *   DATABASE_URL=postgresql://... pnpm check:bot
+ *
+ * ⚠️ Скрипт создаёт и удаляет свои записи — не запускайте на боевой базе.
+ */
+import { prisma } from '@fit/db';
+
+type Sent = { method: string; body: Record<string, unknown> };
+const sent: Sent[] = [];
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestInit) => {
+  const u = String(url);
+  if (u.includes('api.telegram.org')) {
+    const method = u.split('/').pop() ?? '';
+    sent.push({ method, body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown> });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), {
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  return realFetch(url, init);
+}) as typeof fetch;
+
+process.env.TELEGRAM_BOT_TOKEN ||= 'test-token';
+process.env.NODE_ENV ||= 'development';
+process.env.APP_URL = 'https://app.example';
+const PORT = 8798;
+process.env.PORT = String(PORT);
+
+const { issueToken } = await import('../src/auth.js');
+const { runDayBeforeReminders, runMorningPlans } = await import('../src/reminders.js');
+const { buildCalendar } = await import('../src/calendar.js');
+await import('../src/server.js');
+await new Promise((r) => setTimeout(r, 1500));
+const base = `http://127.0.0.1:${PORT}`;
+
+let failed = 0;
+const expect = (label: string, actual: unknown, want: unknown) => {
+  const okk = JSON.stringify(actual) === JSON.stringify(want);
+  if (!okk) failed += 1;
+  console.log(`  ${okk ? '✓' : '✗'} ${label}: ${JSON.stringify(actual)}${okk ? '' : ` (ожидали ${JSON.stringify(want)})`}`);
+};
+const call = async (method: string, path: string, token?: string, body?: unknown) => {
+  const res = await realFetch(base + path, {
+    method,
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  try { return { status: res.status, json: JSON.parse(text) as { data: any; error: any }, text }; } catch { return { status: res.status, json: null, text }; }
+};
+/** Нажатие кнопки под сообщением бота — так же, как это делает Telegram. */
+const press = (fromId: string, data: string, text = 'сообщение') =>
+  call('POST', '/telegram/webhook', undefined, {
+    callback_query: { id: `cb-${Math.random()}`, from: { id: Number(fromId) }, data, message: { message_id: 7, chat: { id: Number(fromId) }, text } },
+  });
+const lastAnswer = () => [...sent].reverse().find((s) => s.method === 'answerCallbackQuery')?.body.text;
+
+/* ---------- данные ---------- */
+const suffix = String(Date.now()).slice(-6);
+const tgCoach = `91${suffix}`;
+const tgAnna = `92${suffix}`;
+const tgStranger = `93${suffix}`;
+const tenant = await prisma.tenant.create({ data: { name: 'Проверка бота' } });
+const coachUser = await prisma.user.create({ data: { displayName: 'Илья Тренер', telegramUserId: tgCoach } });
+await prisma.tenantMembership.create({ data: { tenantId: tenant.id, userId: coachUser.id, role: 'owner', status: 'active' } });
+const coach = await prisma.coachProfile.create({ data: { tenantId: tenant.id, userId: coachUser.id } });
+const annaUser = await prisma.user.create({ data: { displayName: 'Анна', telegramUserId: tgAnna } });
+await prisma.tenantMembership.create({ data: { tenantId: tenant.id, userId: annaUser.id, role: 'client', status: 'active' } });
+const anna = await prisma.client.create({ data: { tenantId: tenant.id, coachId: coach.id, userId: annaUser.id, fullName: 'Анна Соколова' } });
+const strangerUser = await prisma.user.create({ data: { displayName: 'Чужой', telegramUserId: tgStranger } });
+const coachToken = await issueToken({ userId: coachUser.id, tenantId: tenant.id, role: 'owner' });
+const annaToken = await issueToken({ userId: annaUser.id, tenantId: tenant.id, role: 'client' });
+
+const mk = (at: Date, title: string) =>
+  prisma.workout.create({ data: { tenantId: tenant.id, clientId: anna.id, coachId: coach.id, title, status: 'planned', scheduledAt: at } });
+
+/* ---------- напоминание накануне ---------- */
+console.log('напоминание накануне (18:00 МСК):');
+const evening = new Date('2031-03-10T15:00:00.000Z'); // 18:00 по Москве
+const tomorrow10 = await mk(new Date('2031-03-11T07:00:00.000Z'), 'Верх тела'); // завтра 10:00
+const dayAfter = await mk(new Date('2031-03-12T07:00:00.000Z'), 'Ноги'); // послезавтра
+const noon = new Date('2031-03-10T09:00:00.000Z'); // 12:00 — рано для «накануне»
+expect('в 12:00 не шлём', (await runDayBeforeReminders(noon)).sent, 0);
+sent.length = 0;
+const r1 = await runDayBeforeReminders(evening);
+expect('ушло одно (только завтрашняя)', r1.sent, 1);
+const msg = sent.find((s) => s.method === 'sendMessage');
+expect('кому', msg?.body.chat_id, tgAnna);
+expect('текст', msg?.body.text, 'Анна, завтра тренировка в 10:00 — «Верх тела».\nПридёте?');
+const kb = (msg?.body.reply_markup as { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> }).inline_keyboard[0]!;
+expect('кнопки', kb.map((b) => b.text), ['✅ Приду', '🔁 Перенести']);
+expect('повторно не шлём', (await runDayBeforeReminders(evening)).sent, 0);
+expect('послезавтрашней отметки нет', (await prisma.workout.findUnique({ where: { id: dayAfter.id } }))?.dayBeforeSentAt, null);
+
+console.log('ответ «Приду»:');
+await press(tgStranger, `rc:${tomorrow10.id}`);
+expect('чужой не может ответить', lastAnswer(), 'Эта кнопка не для вас');
+sent.length = 0;
+await press(tgAnna, `rc:${tomorrow10.id}`, msg?.body.text as string);
+expect('ответ в базе', (await prisma.workout.findUnique({ where: { id: tomorrow10.id } }))?.clientResponse, 'confirmed');
+expect('всплывашка', lastAnswer(), 'Отлично, ждём!');
+const toCoach = sent.find((s) => s.method === 'sendMessage');
+expect('тренеру ушло', toCoach?.body.chat_id, tgCoach);
+expect('текст тренеру начинается', String(toCoach?.body.text).startsWith('✅ Анна Соколова придёт:'), true);
+expect('кнопки у клиента убраны', sent.some((s) => s.method === 'editMessageText' && String(s.body.text).endsWith('✅ Отлично, ждём вас!')), true);
+
+console.log('ответ «Перенести» на другой тренировке:');
+const other = await mk(new Date('2031-03-11T15:00:00.000Z'), 'Кардио');
+sent.length = 0;
+await press(tgAnna, `rr:${other.id}`);
+expect('ответ в базе', (await prisma.workout.findUnique({ where: { id: other.id } }))?.clientResponse, 'reschedule');
+expect('тренеру: просит перенести', String(sent.find((s) => s.method === 'sendMessage')?.body.text).includes('просит перенести'), true);
+
+console.log('перенос в приложении сбрасывает ответ:');
+const moved = await call('PATCH', `/schedule/${other.id}`, coachToken, { scheduledAt: '2031-03-13T15:00:00.000Z' });
+expect('ответ сброшен', moved.json?.data?.clientResponse, null);
+expect('напоминание накануне снова в очереди', (await prisma.workout.findUnique({ where: { id: other.id } }))?.dayBeforeSentAt, null);
+
+console.log('расписание: ответ виден тренеру, клиент видит только своё:');
+const petr = await prisma.client.create({ data: { tenantId: tenant.id, coachId: coach.id, fullName: 'Пётр' } });
+await prisma.workout.create({ data: { tenantId: tenant.id, clientId: petr.id, coachId: coach.id, status: 'planned', scheduledAt: new Date('2031-03-11T10:00:00.000Z') } });
+const coachSchedule = await call('GET', '/schedule', coachToken);
+expect('у тренера есть ответ Анны', coachSchedule.json?.data?.find((s: { id: string }) => s.id === tomorrow10.id)?.clientResponse, 'confirmed');
+const annaSchedule = await call('GET', '/schedule', annaToken);
+expect('клиент не видит чужих записей', annaSchedule.json?.data?.every((s: { clientId: string }) => s.clientId === anna.id), true);
+
+/* ---------- утренний план ---------- */
+console.log('утренний план тренеру (08:00 МСК):');
+const morning = new Date('2031-03-11T05:00:00.000Z'); // 08:00 по Москве, тот же день, что tomorrow10
+sent.length = 0;
+const m1 = await runMorningPlans(morning);
+expect('ушёл', m1.sent, 1);
+const plan = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === tgCoach);
+console.log('  текст:', JSON.stringify(plan?.body.text));
+expect('в плане Анна с отметкой', String(plan?.body.text).includes('10:00 — Анна Соколова · Верх тела ✅'), true);
+expect('в плане Пётр', String(plan?.body.text).includes('13:00 — Пётр'), true);
+expect('второй раз не шлём', (await runMorningPlans(morning)).sent, 0);
+await prisma.coachProfile.update({ where: { id: coach.id }, data: { morningPlan: false, morningPlanSentOn: null } });
+expect('выключен — не шлём', (await runMorningPlans(morning)).sent, 0);
+expect('в 13:00 не шлём', (await runMorningPlans(new Date('2031-03-11T10:00:00.000Z'))).sent, 0);
+
+/* ---------- настройки тренера ---------- */
+console.log('настройки тренера:');
+const settings = await call('PATCH', '/me/coach-settings', coachToken, { morningPlan: true, paymentDetails: '  СБП +7 900 000-00-00, Сбербанк  ' });
+expect('сохранились', settings.json?.data, { morningPlan: true, paymentDetails: 'СБП +7 900 000-00-00, Сбербанк' });
+expect('клиенту нельзя', (await call('GET', '/me/coach-settings', annaToken)).json?.error?.code, 'FORBIDDEN');
+
+/* ---------- счёт ---------- */
+console.log('счёт клиенту:');
+sent.length = 0;
+const inv = await call('POST', `/clients/${anna.id}/invoices`, coachToken, { totalSessions: 10, priceRub: 25000 });
+expect('создан', inv.json?.data?.status, 'sent');
+const invMsg = sent.find((s) => s.method === 'sendMessage');
+expect('ушёл Анне', invMsg?.body.chat_id, tgAnna);
+expect('сумма и реквизиты в тексте', String(invMsg?.body.text).includes('10 занятий — 25') && String(invMsg?.body.text).includes('СБП +7 900 000-00-00'), true);
+const invoiceId = inv.json?.data?.id as string;
+expect('клиент не может выставить счёт', (await call('POST', `/clients/${anna.id}/invoices`, annaToken, { totalSessions: 1, priceRub: 1 })).json?.error?.code, 'FORBIDDEN');
+expect('клиенту без Telegram — понятная ошибка', (await call('POST', `/clients/${petr.id}/invoices`, coachToken, { totalSessions: 1, priceRub: 100 })).json?.error?.code, 'CLIENT_NO_TELEGRAM');
+
+await press(tgStranger, `ip:${invoiceId}`);
+expect('чужой не может отметить оплату', lastAnswer(), 'Эта кнопка не для вас');
+sent.length = 0;
+await press(tgAnna, `ip:${invoiceId}`);
+expect('статус — клиент сообщил', (await prisma.packageInvoice.findUnique({ where: { id: invoiceId } }))?.status, 'claimed');
+const coachMsg = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === tgCoach);
+expect('тренеру пришло «сообщает об оплате»', String(coachMsg?.body.text).startsWith('💰 Анна Соколова сообщает об оплате'), true);
+const confirmBtn = (coachMsg?.body.reply_markup as { inline_keyboard: Array<Array<{ callback_data?: string }>> }).inline_keyboard[0]![0]!.callback_data;
+expect('кнопка подтверждения', confirmBtn, `ic:${invoiceId}`);
+expect('пакета ещё нет', await prisma.clientPackage.count({ where: { clientId: anna.id } }), 0);
+
+await press(tgAnna, confirmBtn!);
+expect('клиент не может подтвердить сам', lastAnswer(), 'Эта кнопка не для вас');
+sent.length = 0;
+await press(tgCoach, confirmBtn!);
+expect('всплывашка тренеру', lastAnswer(), 'Пакет активирован');
+const pkgs = await prisma.clientPackage.findMany({ where: { clientId: anna.id } });
+expect('пакет создан один', pkgs.length, 1);
+expect('пакет активен на 10', [pkgs[0]?.status, pkgs[0]?.totalSessions, pkgs[0]?.priceRub], ['active', 10, 25000]);
+expect('клиенту ушло «оплата подтверждена»', sent.some((s) => s.method === 'sendMessage' && s.body.chat_id === tgAnna && String(s.body.text).startsWith('✅ Оплата подтверждена')), true);
+await press(tgCoach, confirmBtn!);
+await call('POST', `/invoices/${invoiceId}/confirm`, coachToken);
+expect('повторное подтверждение не создаёт второй пакет', await prisma.clientPackage.count({ where: { clientId: anna.id } }), 1);
+
+console.log('отмена счёта:');
+const inv2 = await call('POST', `/clients/${anna.id}/invoices`, coachToken, { totalSessions: 5, priceRub: 12000 });
+const inv2Id = inv2.json?.data?.id as string;
+expect('отменён', (await call('POST', `/invoices/${inv2Id}/cancel`, coachToken)).json?.data?.status, 'cancelled');
+await press(tgAnna, `ip:${inv2Id}`);
+expect('кнопка отменённого счёта', lastAnswer(), 'Счёт отменён');
+expect('подтвердить отменённый нельзя', (await call('POST', `/invoices/${inv2Id}/confirm`, coachToken)).json?.error?.code, 'INVOICE_CANCELLED');
+const list = await call('GET', `/clients/${anna.id}/invoices`, coachToken);
+expect('список счетов', list.json?.data?.map((i: { status: string }) => i.status), ['cancelled', 'paid']);
+
+/* ---------- календарь ---------- */
+console.log('календарь:');
+const link = await call('GET', '/me/calendar-link', coachToken);
+const url = String(link.json?.data?.url ?? '');
+expect('ссылка ведёт через /api воркера', url.startsWith('https://app.example/api/calendar/') && url.endsWith('.ics'), true);
+const icsPath = url.replace('https://app.example/api', '');
+// календарь показывает окно «месяц назад — четыре вперёд», поэтому своя запись на послезавтра
+const soon = await mk(new Date(Date.now() + 2 * 86_400_000), 'Верх тела');
+await prisma.workout.update({ where: { id: soon.id }, data: { clientResponse: 'confirmed' } });
+const ics = await call('GET', icsPath);
+expect('отдаётся', ics.status, 200);
+expect('это календарь', ics.text.startsWith('BEGIN:VCALENDAR'), true);
+const unfolded = ics.text.replace(/\r\n /g, '');
+expect('событие Анны с отметкой', unfolded.includes('SUMMARY:✅ Анна Соколова — Верх тела'), true);
+expect('подтверждённое — CONFIRMED', unfolded.includes(`UID:${soon.id}@fittrenerai`) && unfolded.includes('STATUS:CONFIRMED'), true);
+expect('подделанная подпись — 404', (await call('GET', icsPath.replace(/\.[^.]+\.ics$/, '.AAAAAAAAAAAAAAAAAAAAAAAA.ics'))).status, 404);
+expect('клиенту ссылку не выдаём', (await call('GET', '/me/calendar-link', annaToken)).json?.error?.code, 'FORBIDDEN');
+const longIcs = buildCalendar([{ id: 'x', start: new Date(), clientName: 'Очень-очень длинное имя клиента, чтобы строка точно превысила семьдесят пять байт', title: 'Тренировка', status: 'planned', clientResponse: null, updatedAt: new Date() }]);
+expect('длинные строки перенесены (≤75 байт)', longIcs.split('\r\n').every((l) => Buffer.byteLength(l) <= 75), true);
+
+/* ---------- будильник ---------- */
+console.log('будильник /cron/tick:');
+const t1 = await call('POST', '/cron/tick');
+expect('первый вызов выполняется', t1.json?.data?.skipped, undefined);
+const t2 = await call('POST', '/cron/tick');
+expect('второй сразу — пропуск, базу не трогает', t2.json?.data?.skipped, 'too-soon');
+
+/* ---------- уборка ---------- */
+await prisma.tenant.delete({ where: { id: tenant.id } });
+await prisma.session.deleteMany({ where: { userId: { in: [coachUser.id, annaUser.id] } } });
+await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, annaUser.id, strangerUser.id] } } });
+
+console.log(failed === 0 ? '\nУведомления бота работают как задумано.' : `\nПровалено проверок: ${failed}`);
+process.exit(failed === 0 ? 0 : 1);

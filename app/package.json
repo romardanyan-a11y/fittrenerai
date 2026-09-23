@@ -20,6 +20,7 @@
     "check:live": "pnpm --filter @fit/api exec tsx scripts/check-live-workout.ts",
     "check:live-history": "pnpm --filter @fit/api exec tsx scripts/check-exercise-history.ts",
     "check:live-analysis": "pnpm --filter @fit/api exec tsx scripts/check-workout-analysis.ts",
+    "check:bot": "pnpm --filter @fit/api exec tsx scripts/check-bot-notifications.ts",
     "check:layout": "node scripts/check-layout.mjs",
     "check:contrast": "node scripts/check-contrast.mjs"
   },

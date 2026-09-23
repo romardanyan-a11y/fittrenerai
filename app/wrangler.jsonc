@@ -4,6 +4,9 @@
   "name": "fittrenerai1",
   "main": "worker.js",
   "compatibility_date": "2025-01-01",
+  // Раз в час будим API для уведомлений бота (worker.js → scheduled → POST /cron/tick).
+  // В :07, а не в :00 — не в общую для всех кронов минуту.
+  "triggers": { "crons": ["7 * * * *"] },
   "assets": {
     "directory": "./apps/web/dist",
     "binding": "ASSETS",
