@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
@@ -11,6 +11,7 @@ import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
 import { haptics, setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
 import { copyText } from '../lib/clipboard.js';
+import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
 import { LoadHeatmap } from '../components/LoadHeatmap.js';
 import { WorkoutSheet } from '../components/WorkoutSheet.js';
@@ -18,6 +19,7 @@ import { Icon, type IconName } from '../components/Icon.js';
 import { Card, Button, Pill, Stepper, Ring, Skeleton, EmptyState, ProgressBar, Segmented, Sheet, ListCard, ListRow } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwipeToDelete } from '../components/SwipeToDelete.js';
+import { GymMode } from '../components/GymMode.js';
 import { useRisingEdge } from '../lib/motion.js';
 
 const DEFAULT_BODY_KG = 80;
@@ -68,13 +70,23 @@ export function WorkoutScreen() {
   // Во время тренировки на экране только подходы. Всё, что нужно раз за сессию
   // (вид, разбор, копия таблицей, шаблон, заметки, карта нагрузки), — в «Ещё».
   const [sheet, setSheet] = useState<'more' | 'text' | 'heat' | null>(null);
+  // Режим зала запоминается, как и вид: кто тренирует «по одному подходу на
+  // экран», тот и следующую тренировку начнёт так же.
+  const [gym, setGymState] = useState(() => storageGet('fit.workout.gym') === '1');
+  const setGym = useCallback((on: boolean) => {
+    setGymState(on);
+    storageSet('fit.workout.gym', on ? '1' : '0');
+  }, []);
+  const exitGym = useCallback(() => setGym(false), [setGym]);
   // Вид тренировки: «лист» (таблица) по умолчанию — ради него всё и затевалось,
   // карточки остаются для тех, кому важнее крупные кнопки и фото техники.
+  // через lib/storage, а не localStorage напрямую: в Telegram Web (чужой iframe)
+  // бросает само обращение к localStorage — экран тренировки падал бы целиком
   const [view, setView] = useState<'sheet' | 'cards'>(() =>
-    (localStorage.getItem('fit.workout.view') === 'cards' ? 'cards' : 'sheet'));
+    (storageGet('fit.workout.view') === 'cards' ? 'cards' : 'sheet'));
   const changeView = (v: 'sheet' | 'cards') => {
     setView(v);
-    try { localStorage.setItem('fit.workout.view', v); } catch { /* приватный режим */ }
+    storageSet('fit.workout.view', v);
   };
 
   const workout = useWorkout((s) => s.workout);
@@ -383,6 +395,12 @@ export function WorkoutScreen() {
               <ProgressBar value={doneSets} max={totalSets} />
             </div>
           )}
+          {workout.exercises.length > 0 && !editWorkoutId && (
+            <Button variant="surface" full onClick={() => setGym(true)} style={{ marginTop: 12, minHeight: 42, fontSize: 'var(--t-sm)' }}>
+              <Icon name="expand" size={16} />
+              Режим зала — по одному подходу, крупно
+            </Button>
+          )}
         </Card>
 
         {view === 'sheet' && workout.exercises.length > 0 && (
@@ -505,7 +523,8 @@ export function WorkoutScreen() {
       </Sheet>
 
       {/* Таймер отдыха: сворачивается в узкую полоску, чтобы не закрывать подходы */}
-      {rest.active && (
+      {/* в режиме зала отдых показывает он сам — док под ним не нужен */}
+      {rest.active && !gym && (
         <div
           style={{
             position: 'fixed',
@@ -679,6 +698,17 @@ export function WorkoutScreen() {
             </span>
           </div>
         </div>
+      )}
+
+      {gym && !editWorkoutId && (
+        <GymMode
+          onExit={exitGym}
+          onFinish={() => { setGym(false); void finishOrSave(); }}
+          finishing={completing}
+          onEditWeight={editWeight}
+          onEditReps={editReps}
+          onTech={(ex) => show('tech', { exercise: ex, clientId: id })}
+        />
       )}
     </>
   );

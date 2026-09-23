@@ -369,9 +369,15 @@ h1.display,
 
 /* Подпись, которую на самых узких экранах лучше убрать, чем обрезать соседей
    (рядом остаётся значок и aria-label). */
+.show-narrow {
+  display: none;
+}
 @media (max-width: 359px) {
   .hide-narrow {
     display: none;
+  }
+  .show-narrow {
+    display: inline;
   }
 }
 
@@ -696,5 +702,27 @@ h1.display,
   }
   to {
     transform: rotate(0) scale(1);
+  }
+}
+
+/* Режим зала: открывается «подъёмом» из центра, упражнения въезжают сбоку */
+@keyframes gym-open {
+  from {
+    transform: translateY(14px) scale(0.97);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes gym-in {
+  from {
+    transform: translateX(18px);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
   }
 }
