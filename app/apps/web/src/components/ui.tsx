@@ -269,6 +269,35 @@ export function Segmented<T extends string>({
   );
 }
 
+/* ------------------------------- Switch ------------------------------- */
+/** Переключатель «вкл/выкл» с ездящим кружком — для настроек. */
+export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={(e) => { e.stopPropagation(); haptics.selection(); onChange(!on); }}
+      style={{
+        position: 'relative', width: 46, height: 28, flexShrink: 0, borderRadius: 999, padding: 0,
+        background: on ? 'var(--volt)' : 'var(--surface-2)',
+        border: `1px solid ${on ? 'transparent' : 'var(--line)'}`,
+        transition: 'background .22s ease, border-color .22s ease',
+      }}
+    >
+      <span
+        aria-hidden
+        style={{
+          position: 'absolute', top: 2, left: 2, width: 22, height: 22, borderRadius: 999,
+          background: on ? 'var(--volt-ink)' : 'var(--text-mute)',
+          transform: `translateX(${on ? 18 : 0}px)`,
+          transition: 'transform .3s var(--ease-spring), background .22s ease',
+        }}
+      />
+    </button>
+  );
+}
+
 /* ------------------------------- Stepper ------------------------------- */
 export function Stepper({
   value,
@@ -469,27 +498,45 @@ export function Sheet({
   onClose,
   title,
   children,
+  local,
 }: {
   open: boolean;
   onClose: () => void;
   title?: React.ReactNode;
   children: React.ReactNode;
+  /** Шторка живёт в самом экране (своё open), а не в OverlayHost: тогда уход
+   *  она доигрывает сама — держит себя на экране 200 мс после open=false. */
+  local?: boolean;
 }) {
   const [dragY, setDragY] = React.useState(0);
   const dragging = React.useRef(false);
   const startY = React.useRef(0);
-  // все шторки живут в OverlayHost — закрытие там отложено на время анимации ухода
-  const closing = useOverlay((s) => s.closing);
+  // шторки OverlayHost закрываются через стор — там закрытие отложено на время ухода
+  const overlayClosing = useOverlay((s) => s.closing);
+  const [rendered, setRendered] = useState(open);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!local) return;
+    if (open) { setRendered(true); setLeaving(false); return; }
+    if (!rendered) return;
+    setLeaving(true);
+    const t = setTimeout(() => { setRendered(false); setLeaving(false); }, 200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, local]);
+  const closing = local ? leaving : overlayClosing;
+  const visible = local ? rendered : open;
 
   useEffect(() => {
-    if (open) {
-      const prev = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = prev;
-      };
-    }
+    if (!open) return;
+    // сброс свайпа — при открытии, а не при закрытии: иначе отпущенная пальцем
+    // шторка прыгала бы вверх перед тем, как уехать
     setDragY(0);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
   }, [open]);
 
   function onDragStart(e: React.PointerEvent) {
@@ -510,7 +557,7 @@ export function Sheet({
     setDragY(0);
   }
 
-  if (!open) return null;
+  if (!visible) return null;
   return (
     <div
       onClick={onClose}

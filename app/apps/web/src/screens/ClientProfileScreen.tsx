@@ -17,7 +17,7 @@ import { Header } from '../components/Header.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { TodayAdvice } from '../components/TodayAdvice.js';
 import { haptics } from '../platform/telegram.js';
-import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow, Ring, ListCard, ListRow } from '../components/ui.js';
+import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow, Ring, ListCard, ListRow, Sheet } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
@@ -29,6 +29,9 @@ export function ClientProfileScreen() {
   const show = useOverlay((s) => s.show);
   const [recoveryView, setRecoveryView] = useState<'anatomy' | 'grid'>('anatomy');
   const [previewDays, setPreviewDays] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
+  /** Пункт из «Ещё»: шторка уезжает, потом открывается панель — не поверх неё. */
+  const fromMore = (action: () => void) => { setMoreOpen(false); setTimeout(action, 180); };
 
   const go = useTransitionNav();
   const qc = useQueryClient();
@@ -178,17 +181,27 @@ export function ClientProfileScreen() {
             содержимого («Программа» как одно неразрывное слово) — на узких экранах
             это раздувало ряд и подписи наезжали друг на друга под overflow:hidden
             карточки (жалоба: «блок программа наехало всё друг на друга») */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 2 }}>
+        {/* Было восемь равных плиток — глаз не знал, куда смотреть. Остались пять,
+            которые открывают каждую неделю; редкое (питание, отчёт, своя
+            тренировка) — в «Ещё». */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 2 }}>
           <QuickAction icon="calendar" label="Программа" onClick={() => show('program', { clientId: id })} />
-          <QuickAction icon="note" label="Заметки" onClick={() => show('notes', { clientId: id })} />
-          <QuickAction icon="camera" label="Фото" onClick={() => show('photos', { clientId: id })} />
           <QuickAction icon="chart" label="Прогресс" onClick={() => show('progress', { clientId: id })} />
           <QuickAction icon="ruler" label="Замеры" onClick={() => show('measure', { clientId: id })} />
-          <QuickAction icon="apple" label="Питание" onClick={() => show('nutrition', { clientId: id })} />
-          <QuickAction icon="doc" label="Отчёт" onClick={() => show('progressReport', { clientId: id })} />
-          <QuickAction icon="blocks" label="Своя" onClick={() => { useBuilder.getState().start({ clientId: id }); show('builder'); }} />
+          <QuickAction icon="note" label="Заметки" onClick={() => show('notes', { clientId: id })} />
+          <QuickAction icon="camera" label="Фото" onClick={() => show('photos', { clientId: id })} />
+          <QuickAction icon="more" label="Ещё" onClick={() => setMoreOpen(true)} />
         </div>
         </ListCard>
+
+        <Sheet local open={moreOpen} onClose={() => setMoreOpen(false)} title="Ещё">
+          <ListCard style={{ background: 'var(--surface-2)' }}>
+            <MoreRow first icon="apple" title="Питание" hint="дневник и план КБЖУ" onClick={() => fromMore(() => show('nutrition', { clientId: id }))} />
+            <MoreRow icon="doc" title="Отчёт о прогрессе" hint="карточка для клиента" onClick={() => fromMore(() => show('progressReport', { clientId: id }))} />
+            <MoreRow icon="blocks" title="Своя тренировка" hint="собрать с нуля и запустить" onClick={() => fromMore(() => { useBuilder.getState().start({ clientId: id }); show('builder'); })} />
+            <MoreRow icon="ticket" title="Пакет и счета" hint="продать пакет, выставить счёт в Telegram" onClick={() => fromMore(() => show('package', { clientId: id }))} />
+          </ListCard>
+        </Sheet>
 
         {/* recovery card */}
         <Card>
@@ -466,6 +479,26 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
         );
       })}
     </div>
+  );
+}
+
+function MoreRow({ icon, title, hint, onClick, first }: { icon: IconName; title: string; hint: string; onClick: () => void; first?: boolean }) {
+  return (
+    <ListRow first={first} onClick={onClick}>
+      <span
+        style={{
+          width: 34, height: 34, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center',
+          background: 'var(--surface)', color: 'var(--volt-text)',
+        }}
+      >
+        <Icon name={icon} size={18} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
+        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{hint}</div>
+      </div>
+      <Icon name="chevron" size={16} color="var(--text-mute)" />
+    </ListRow>
   );
 }
 

@@ -15,7 +15,7 @@ import { Header } from '../components/Header.js';
 import { LoadHeatmap } from '../components/LoadHeatmap.js';
 import { WorkoutSheet } from '../components/WorkoutSheet.js';
 import { Icon, type IconName } from '../components/Icon.js';
-import { Card, Button, Pill, Stepper, Ring, SectionTitle, Skeleton, EmptyState, ProgressBar, Segmented } from '../components/ui.js';
+import { Card, Button, Pill, Stepper, Ring, Skeleton, EmptyState, ProgressBar, Segmented, Sheet, ListCard, ListRow } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwipeToDelete } from '../components/SwipeToDelete.js';
 import { useRisingEdge } from '../lib/motion.js';
@@ -65,6 +65,9 @@ export function WorkoutScreen() {
   });
   // док сам сворачивается через несколько секунд: время видно, но подходы не закрыты
   const [restCollapsed, setRestCollapsed] = useState(false);
+  // Во время тренировки на экране только подходы. Всё, что нужно раз за сессию
+  // (вид, разбор, копия таблицей, шаблон, заметки, карта нагрузки), — в «Ещё».
+  const [sheet, setSheet] = useState<'more' | 'text' | 'heat' | null>(null);
   // Вид тренировки: «лист» (таблица) по умолчанию — ради него всё и затевалось,
   // карточки остаются для тех, кому важнее крупные кнопки и фото техники.
   const [view, setView] = useState<'sheet' | 'cards'>(() =>
@@ -258,6 +261,32 @@ export function WorkoutScreen() {
     });
     if (v != null) setSetNote(exId, setId, v);
   }
+  async function saveAsTemplate() {
+    const w = useWorkout.getState().workout;
+    if (!w || w.exercises.length === 0) { toast('Добавьте упражнения, чтобы сохранить шаблон'); return; }
+    const title = await prompt({ title: 'Название шаблона', defaultValue: w.title ?? 'Моя программа', confirmLabel: 'Сохранить' });
+    if (!title) return;
+    try {
+      await api.saveTemplate(title, w.exercises.map((ex) => ({
+        exerciseId: ex.exerciseId,
+        name: ex.name,
+        sets: ex.sets.length,
+        reps: ex.sets[0]?.reps ?? 8,
+        weightKg: ex.sets[0]?.weight ?? null,
+      })));
+      toast(`Шаблон «${title}» сохранён ✓`);
+    } catch {
+      toast('Не удалось сохранить шаблон');
+    }
+  }
+
+  /** Пункт меню «Ещё»: сначала шторка уезжает, потом действие — иначе новая
+   *  панель открывалась бы поверх уходящей шторки. */
+  function fromMenu(action: () => void) {
+    setSheet(null);
+    setTimeout(action, 180);
+  }
+
   /** Тренировка в буфер как таблица: вставляется в гугл-таблицу столбцами,
    *  в ИИ и в переписку — читаемым текстом. Пока данные заперты внутри
    *  приложения, оно проигрывает таблице, даже будучи умнее. */
@@ -356,19 +385,6 @@ export function WorkoutScreen() {
           )}
         </Card>
 
-        {/* Переключатель вида. Лист плотнее и держит историю рядом с числами,
-            карточки крупнее и показывают фото техники — выбор за тренером,
-            запоминается между тренировками. */}
-        {workout.exercises.length > 0 && (
-          <div style={{ marginBottom: 10 }}>
-            <Segmented
-              options={[{ value: 'sheet', label: 'Лист' }, { value: 'cards', label: 'Карточки' }]}
-              value={view}
-              onChange={changeView}
-            />
-          </div>
-        )}
-
         {view === 'sheet' && workout.exercises.length > 0 && (
           <WorkoutSheet
             exercises={workout.exercises}
@@ -431,43 +447,62 @@ export function WorkoutScreen() {
         </div>
 
         {workout.exercises.length === 0 && (
-          <EmptyState icon="dumbbell" title="Пока нет упражнений" description="Добавьте из базы или разложите текстом ниже." />
+          <EmptyState icon="dumbbell" title="Пока нет упражнений" description="Добавьте из базы или надиктуйте: «жим 60 на 8, 3 подхода»." />
         )}
 
-        {/* Add from DB */}
-        <Button
-          variant="surface"
-          full
-          style={{ marginTop: 12 }}
-          onClick={() => show('db', { mode: 'add', workoutId: workout.id })}
-        >
-          <Icon name="plus" size={16} strokeWidth={2.2} />
-          Добавить упражнение из базы
-        </Button>
-
-        {workout.exercises.length > 0 && (
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <Button variant="surface" onClick={openAnalysis} style={{ flex: 1, minWidth: 0 }}>
-              <Icon name="sparkles" size={15} strokeWidth={2} />
-              Разобрать
-            </Button>
-            <Button variant="ghost" onClick={copyAsTable} style={{ flex: 1, minWidth: 0 }}>
-              <Icon name="note" size={15} strokeWidth={2} />
-              Скопировать
-            </Button>
-          </div>
-        )}
-
-        {workout.exercises.length > 0 && (
-          <div style={{ marginTop: 14 }}>
-            <LoadHeatmap workout={workout} weekLoad={weekLoad} />
-          </div>
-        )}
-
-        {/* Text parser */}
-        <SectionTitle>Разложить текстом</SectionTitle>
-        <TextParser clientId={id} onApply={applyParsed} />
+        {/* Добавить — два пути рядом: из базы (точнее) и текстом/голосом (быстрее) */}
+        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <Button
+            variant="surface"
+            style={{ flex: 1.4, minWidth: 0 }}
+            onClick={() => show('db', { mode: 'add', workoutId: workout.id })}
+          >
+            <Icon name="plus" size={16} strokeWidth={2.2} />
+            Упражнение
+          </Button>
+          <Button variant="ghost" style={{ flex: 1, minWidth: 0 }} onClick={() => setSheet('text')}>
+            <Icon name="mic" size={15} />
+            Текстом
+          </Button>
+        </div>
       </div>
+
+      {/* «Ещё»: всё, что нужно раз за тренировку, а не на каждый подход */}
+      <Sheet local open={sheet === 'more'} onClose={() => setSheet(null)} title="Ещё">
+        {workout.exercises.length > 0 && (
+          <div style={{ marginBottom: 12 }}>
+            {/* Лист плотнее и держит историю рядом с числами, карточки крупнее и
+                показывают фото техники — выбор за тренером, запоминается. */}
+            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700, margin: '0 2px 6px' }}>ВИД ТРЕНИРОВКИ</div>
+            <Segmented
+              options={[{ value: 'sheet', label: 'Лист' }, { value: 'cards', label: 'Карточки' }]}
+              value={view}
+              onChange={changeView}
+            />
+          </div>
+        )}
+        <ListCard style={{ background: 'var(--surface-2)' }}>
+          {workout.exercises.length > 0 && (
+            <MenuRow first icon="flame" title="Карта нагрузки" hint="какие мышцы уже нагружены сегодня и за неделю" onClick={() => setSheet('heat')} />
+          )}
+          {workout.exercises.length > 0 && (
+            <MenuRow icon="sparkles" title="Разобрать тренировку" hint="что получилось и что поправить" onClick={() => fromMenu(openAnalysis)} />
+          )}
+          {workout.exercises.length > 0 && (
+            <MenuRow icon="copy" title="Скопировать таблицей" hint="для гугл-таблицы или переписки" onClick={() => fromMenu(copyAsTable)} />
+          )}
+          <MenuRow first={workout.exercises.length === 0} icon="blocks" title="Сохранить как шаблон" hint="запустить такую же в один тап" onClick={() => fromMenu(() => void saveAsTemplate())} />
+          <MenuRow icon="note" title="Заметки о клиенте" hint="травмы, пожелания, наблюдения" onClick={() => fromMenu(() => show('comments', { clientId: id }))} />
+        </ListCard>
+      </Sheet>
+
+      <Sheet local open={sheet === 'text'} onClose={() => setSheet(null)} title="Текстом или голосом">
+        <TextParser clientId={id} onApply={(p) => { applyParsed(p); setSheet(null); }} />
+      </Sheet>
+
+      <Sheet local open={sheet === 'heat'} onClose={() => setSheet(null)} title="Карта нагрузки">
+        <LoadHeatmap workout={workout} weekLoad={weekLoad} />
+      </Sheet>
 
       {/* Таймер отдыха: сворачивается в узкую полоску, чтобы не закрывать подходы */}
       {rest.active && (
@@ -597,10 +632,10 @@ export function WorkoutScreen() {
         }}
       >
         <button
-          onClick={() => show('comments', { clientId: id })}
-          title="Заметки о клиенте"
+          onClick={() => setSheet('more')}
+          aria-label="Ещё"
           style={{
-            width: 48,
+            width: 52,
             minHeight: 52,
             borderRadius: 'var(--r-md)',
             border: '1px solid var(--line)',
@@ -611,41 +646,7 @@ export function WorkoutScreen() {
             flexShrink: 0,
           }}
         >
-          <Icon name="note" size={20} />
-        </button>
-        <button
-          title="Сохранить как шаблон"
-          onClick={async () => {
-            const w = useWorkout.getState().workout;
-            if (!w || w.exercises.length === 0) { toast('Добавьте упражнения, чтобы сохранить шаблон'); return; }
-            const title = await prompt({ title: 'Название шаблона', defaultValue: w.title ?? 'Моя программа', confirmLabel: 'Сохранить' });
-            if (!title) return;
-            try {
-              await api.saveTemplate(title, w.exercises.map((ex) => ({
-                exerciseId: ex.exerciseId,
-                name: ex.name,
-                sets: ex.sets.length,
-                reps: ex.sets[0]?.reps ?? 8,
-                weightKg: ex.sets[0]?.weight ?? null,
-              })));
-              toast(`Шаблон «${title}» сохранён ✓`);
-            } catch {
-              toast('Не удалось сохранить шаблон');
-            }
-          }}
-          style={{
-            width: 48,
-            minHeight: 52,
-            borderRadius: 'var(--r-md)',
-            border: '1px solid var(--line)',
-            background: 'var(--surface)',
-            color: 'var(--text-dim)',
-            display: 'grid',
-            placeItems: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <Icon name="blocks" size={20} />
+          <Icon name="more" size={22} />
         </button>
         <Button
           full
@@ -680,6 +681,27 @@ export function WorkoutScreen() {
         </div>
       )}
     </>
+  );
+}
+
+/* ------------------------------- Строка меню «Ещё» ------------------------------- */
+function MenuRow({ icon, title, hint, onClick, first }: { icon: IconName; title: string; hint: string; onClick: () => void; first?: boolean }) {
+  return (
+    <ListRow first={first} onClick={onClick}>
+      <span
+        style={{
+          width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
+          background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-dim)',
+        }}
+      >
+        <Icon name={icon} size={17} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
+        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{hint}</div>
+      </div>
+      <Icon name="chevron" size={16} color="var(--text-mute)" />
+    </ListRow>
   );
 }
 

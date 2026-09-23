@@ -3,10 +3,12 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
+import { askPaymentDetails } from '../../lib/coachSettings.js';
+import type { PackageInvoice } from '../../api/types.js';
 import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Pill, SectionTitle, Segmented } from '../../components/ui.js';
+import { Panel, Card, Button, Pill, SectionTitle, Segmented, ListCard, ListRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
 /**
@@ -33,12 +35,73 @@ export function PackagePanel() {
   const [price, setPrice] = useState(25000);
   const [autoDeduct, setAutoDeduct] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Как продаём: счёт уходит клиенту в Telegram и пакет включается после оплаты,
+  // или деньги уже получены (наличные, перевод до разговора) — пакет сразу.
+  const [mode, setMode] = useState<'invoice' | 'paid'>('invoice');
 
   const { data: history = [] } = useQuery({
     queryKey: ['packages', clientId],
     queryFn: () => api.getPackages(clientId),
   });
   const active = history.find((p) => p.status === 'active');
+  const { data: settings } = useQuery({ queryKey: ['coach-settings'], queryFn: () => api.getCoachSettings() });
+  // Пока есть неоплаченные счета, список обновляется сам: «клиент сообщил об
+  // оплате» появляется без перезахода в панель.
+  const { data: invoices = [] } = useQuery({
+    queryKey: ['invoices', clientId],
+    queryFn: () => api.getInvoices(clientId),
+    refetchInterval: (q) => (q.state.data?.some((i) => i.status === 'sent' || i.status === 'claimed') ? 8000 : false),
+  });
+
+  async function sendInvoice() {
+    if (!settings?.paymentDetails) {
+      // реквизиты спрашиваем прямо здесь — без них счёт не имеет смысла
+      const saved = await askPaymentDetails(qc, null);
+      if (!saved) return;
+    }
+    setSaving(true);
+    try {
+      await api.createInvoice(clientId, { totalSessions: sessions, priceRub: price });
+      await qc.invalidateQueries({ queryKey: ['invoices', clientId] });
+      toast('Счёт отправлен клиенту в Telegram ✓');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось отправить счёт'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function confirmPaid(inv: PackageInvoice) {
+    const ok = await confirm({
+      title: `Подтвердить оплату ${inv.priceRub.toLocaleString('ru-RU')} ₽?`,
+      message: active
+        ? 'Пакет активируется, текущий закроется (остаток не переносится). Клиент получит уведомление.'
+        : 'Пакет активируется, клиент получит уведомление в Telegram.',
+      confirmLabel: 'Подтвердить', cancelLabel: 'Отмена',
+    });
+    if (!ok) return;
+    try {
+      await api.confirmInvoice(inv.id);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['invoices', clientId] }),
+        qc.invalidateQueries({ queryKey: ['packages', clientId] }),
+      ]);
+      toast('Оплата подтверждена — пакет активен ✓');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось подтвердить'));
+    }
+  }
+
+  async function cancelInvoice(inv: PackageInvoice) {
+    const ok = await confirm({ title: 'Отменить счёт?', message: 'Кнопка «Я оплатил» у клиента перестанет работать.', confirmLabel: 'Отменить счёт', cancelLabel: 'Оставить', danger: true });
+    if (!ok) return;
+    try {
+      await api.cancelInvoice(inv.id);
+      await qc.invalidateQueries({ queryKey: ['invoices', clientId] });
+    } catch (e) {
+      toast(errorText(e, 'Не удалось отменить'));
+    }
+  }
 
   async function sell() {
     if (active) {
@@ -125,8 +188,34 @@ export function PackagePanel() {
         </Card>
       )}
 
+      {invoices.length > 0 && (
+        <>
+          <SectionTitle icon="send">Счета в Telegram</SectionTitle>
+          <ListCard style={{ marginBottom: 4 }}>
+            {invoices.map((inv, i) => (
+              <InvoiceRow key={inv.id} inv={inv} first={i === 0} onConfirm={() => confirmPaid(inv)} onCancel={() => cancelInvoice(inv)} />
+            ))}
+          </ListCard>
+        </>
+      )}
+
       <SectionTitle>Продать новый пакет</SectionTitle>
       <Card>
+        <div style={{ marginBottom: 12 }}>
+          <Segmented<'invoice' | 'paid'>
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'invoice', label: 'Счёт в Telegram' },
+              { value: 'paid', label: 'Уже оплачено' },
+            ]}
+          />
+          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
+            {mode === 'invoice'
+              ? 'Клиенту придёт счёт с вашими реквизитами и кнопкой «Я оплатил». Пакет включится, когда вы подтвердите оплату.'
+              : 'Деньги уже получены — пакет активируется сразу.'}
+          </div>
+        </div>
         <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
           {PRESETS.map((p) => (
             <button
@@ -165,7 +254,10 @@ export function PackagePanel() {
 
         {/* Как списывать занятия. Раньше выбора не было: пакет всегда худел сам
             при завершении тренировки в приложении. Тренерам, которые ведут часть
-            занятий офлайн или продают пакет консультаций, это ломало учёт. */}
+            занятий офлайн или продают пакет консультаций, это ломало учёт.
+            У пакета по счёту списание автоматическое — это умолчание для всех. */}
+        {mode === 'paid' && (
+        <>
         <label style={{ fontSize: 12, color: 'var(--text-dim)' }}>Списывать занятия</label>
         <div style={{ margin: '6px 0 12px' }}>
           <Segmented<'auto' | 'manual'>
@@ -182,12 +274,35 @@ export function PackagePanel() {
               : 'Пакет не будет меняться сам — отмечайте занятия кнопкой «Отметить занятие».'}
           </div>
         </div>
-        <Button full onClick={sell} disabled={saving || sessions < 1}>
-          {saving ? '…' : `Продать ${sessions} занятий за ${price.toLocaleString('ru-RU')} ₽`}
-        </Button>
+        </>
+        )}
+        {mode === 'invoice' ? (
+          <Button full onClick={sendInvoice} disabled={saving || sessions < 1 || price < 1}>
+            {saving ? '…' : (
+              <>
+                <Icon name="send" size={16} />
+                {`Отправить счёт · ${price.toLocaleString('ru-RU')} ₽`}
+              </>
+            )}
+          </Button>
+        ) : (
+          <Button full onClick={sell} disabled={saving || sessions < 1}>
+            {saving ? '…' : `Продать ${sessions} занятий за ${price.toLocaleString('ru-RU')} ₽`}
+          </Button>
+        )}
+        {mode === 'invoice' && settings?.paymentDetails && (
+          <button
+            onClick={() => void askPaymentDetails(qc, settings.paymentDetails)}
+            style={{ display: 'block', marginTop: 8, padding: 0, background: 'none', border: 'none', textAlign: 'left', fontSize: 11, color: 'var(--text-mute)', lineHeight: 1.45 }}
+          >
+            Реквизиты: {settings.paymentDetails} · <span style={{ color: 'var(--volt-text)', fontWeight: 700 }}>изменить</span>
+          </button>
+        )}
         {active && (
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
-            Текущий пакет будет закрыт (остаток не переносится).
+            {mode === 'invoice'
+              ? 'После подтверждения оплаты текущий пакет закроется (остаток не переносится).'
+              : 'Текущий пакет будет закрыт (остаток не переносится).'}
           </div>
         )}
       </Card>
@@ -213,6 +328,45 @@ export function PackagePanel() {
         {history.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Пакетов ещё не было.</div>}
       </div>
     </Panel>
+  );
+}
+
+/** Строка счёта: что продали, где он сейчас и что с ним можно сделать. */
+function InvoiceRow({ inv, first, onConfirm, onCancel }: { inv: PackageInvoice; first: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const open = inv.status === 'sent' || inv.status === 'claimed';
+  const claimed = inv.status === 'claimed';
+  const statusText = {
+    sent: `отправлен ${fmtDateShort(inv.createdAt)} · ждём оплату`,
+    claimed: 'клиент сообщил об оплате — проверьте поступление',
+    paid: `оплачен ${inv.paidAt ? fmtDateShort(inv.paidAt) : ''} · пакет активирован`,
+    cancelled: 'отменён',
+  }[inv.status];
+  return (
+    <ListRow first={first} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, background: claimed ? 'var(--volt-soft)' : undefined }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>
+            {inv.totalSessions} занятий · {inv.priceRub.toLocaleString('ru-RU')} ₽
+          </div>
+          <div style={{ fontSize: 'var(--t-xs)', marginTop: 2, color: claimed ? 'var(--volt-text)' : 'var(--text-mute)', fontWeight: claimed ? 700 : 500 }}>
+            {statusText}
+          </div>
+        </div>
+        {!open && (
+          <Pill color={inv.status === 'paid' ? 'var(--ready)' : 'var(--text-mute)'} bg="var(--surface-2)">
+            {inv.status === 'paid' ? 'оплачен' : 'отменён'}
+          </Pill>
+        )}
+      </div>
+      {open && (
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Button variant="ghost" onClick={onCancel} style={{ minHeight: 38, padding: '0 12px', fontSize: 12.5 }}>Отменить</Button>
+          <Button variant={claimed ? 'volt' : 'surface'} onClick={onConfirm} style={{ flex: 1, minWidth: 0, minHeight: 38, padding: '0 12px', fontSize: 12.5 }}>
+            <Icon name="check" size={14} strokeWidth={2.4} /> Подтвердить оплату
+          </Button>
+        </div>
+      )}
+    </ListRow>
   );
 }
 

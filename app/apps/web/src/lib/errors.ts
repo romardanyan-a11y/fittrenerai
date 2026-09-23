@@ -17,6 +17,12 @@ const MESSAGES: Record<string, string> = {
   CLIENT_NOT_FOUND: 'Клиент не найден.',
   WORKOUT_NOT_FOUND: 'Тренировка не найдена.',
   PLAN_NOT_FOUND: 'Тариф не найден.',
+  FORBIDDEN: 'Нет доступа к этому действию.',
+  CLIENT_NO_TELEGRAM: 'Клиент ещё не подключил Telegram — сначала отправьте ему приглашение.',
+  NO_PAYMENT_DETAILS: 'Сначала укажите реквизиты для оплаты во вкладке «Я».',
+  SEND_FAILED: 'Не удалось отправить в Telegram — возможно, клиент заблокировал бота.',
+  INVOICE_CANCELLED: 'Этот счёт уже отменён.',
+  INVOICE_PAID: 'Этот счёт уже оплачен.',
 };
 
 /** Код ошибки или Error → короткое понятное сообщение на русском. */
