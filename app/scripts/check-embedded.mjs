@@ -142,7 +142,16 @@ for (const c of CASES) {
   // Не только старт: экран тренировки и режим зала тоже читают настройки из
   // хранилища (вид «лист/карточки», режим зала). Прямое обращение к localStorage
   // там роняло бы экран целиком — ровно в стороннем окне Telegram Web.
-  if (mounted && c.deny.includes('localStorage')) {
+  // Экраны есть только у вошедшего: демо-сборка входит сама, а боевая (её
+  // проверяет воркфлоу выкладки) без сервера и Telegram остаётся на «Не удалось
+  // войти» — там этот шаг пропускаем, а не считаем провалом.
+  const signedIn = mounted && frame
+    ? await frame.evaluate(() => !!document.querySelector('.tab-bar')).catch(() => false)
+    : false;
+  if (mounted && c.deny.includes('localStorage') && !signedIn) {
+    console.log(`  – ${c.name}: экраны после входа не проверяются (сборка без демо-режима, входа нет)`);
+  }
+  if (mounted && c.deny.includes('localStorage') && signedIn) {
     errors.length = 0;
     await page.evaluate((port) => { document.getElementById('app').src = `http://127.0.0.1:${port}/clients/cl_anna/workout`; }, APP_PORT);
     await page.waitForTimeout(4000);
