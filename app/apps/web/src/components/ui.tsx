@@ -11,14 +11,19 @@ import { Icon, type IconName } from './Icon.js';
  * Пишем прямо в DOM, без setState: это 60 кадров, а не перерисовка React.
  */
 export function pressHandlers<T extends HTMLElement>(scale = 0.97) {
-  const down = (e: React.PointerEvent<T>) => {
-    e.currentTarget.style.transition = 'transform .08s ease';
-    e.currentTarget.style.transform = `scale(${scale})`;
+  // Свои переходы элемента (цвет чипа, фон) сохраняем: подменяем только transform.
+  // Иначе после первого нажатия чип переставал плавно менять цвет.
+  const others = (el: T) => {
+    if (el.dataset.baseTransition === undefined) el.dataset.baseTransition = el.style.transition;
+    return el.dataset.baseTransition.split(',').map((p) => p.trim()).filter((p) => p && !p.startsWith('transform')).join(', ');
   };
-  const up = (e: React.PointerEvent<T>) => {
-    e.currentTarget.style.transition = 'transform .42s var(--ease-spring)';
-    e.currentTarget.style.transform = 'scale(1)';
+  const set = (el: T, transform: string, timing: string) => {
+    const rest = others(el);
+    el.style.transition = rest ? `transform ${timing}, ${rest}` : `transform ${timing}`;
+    el.style.transform = transform;
   };
+  const down = (e: React.PointerEvent<T>) => set(e.currentTarget, `scale(${scale})`, '.08s ease');
+  const up = (e: React.PointerEvent<T>) => set(e.currentTarget, 'scale(1)', '.42s var(--ease-spring)');
   return { onPointerDown: down, onPointerUp: up, onPointerLeave: up, onPointerCancel: up };
 }
 

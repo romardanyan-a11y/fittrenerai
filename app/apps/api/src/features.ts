@@ -664,6 +664,8 @@ export function registerFeatures(app: FastifyInstance) {
   // перенос/переименование запланированной сессии (только ещё не начатой)
   app.patch('/schedule/:workoutId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    // переносит и отменяет тренер; клиент в тенанте тренера не должен двигать чужие записи
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { workoutId } = req.params as { workoutId: string };
     const body = parse(z.object({
       scheduledAt: z.string().min(1).max(40).optional(),
@@ -698,6 +700,7 @@ export function registerFeatures(app: FastifyInstance) {
 
   app.delete('/schedule/:workoutId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { workoutId } = req.params as { workoutId: string };
     // удаляем только ещё не начатую (planned) сессию своего тенанта
     await prisma.workout.deleteMany({ where: { id: workoutId, tenantId: c.tenantId, status: 'planned' } });

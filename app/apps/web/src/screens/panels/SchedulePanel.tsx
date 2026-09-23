@@ -10,6 +10,7 @@ import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Chip, SectionTitle, EmptyState, ScrollRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { ResponseBadge } from '../../components/ResponseBadge.js';
+import { sessionRoute } from '../../lib/startSession.js';
 
 
 /** Слоты времени под реальный график тренера: утро, день, вечер. */
@@ -180,7 +181,11 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
               <SessionCard
                 key={s.id}
                 session={s}
-                onStart={() => { close(); nav(`/clients/${s.clientId}/workout`); }}
+                onStart={async () => {
+                  // тренировка начинается из самой записи — она уходит из расписания
+                  const to = await sessionRoute(s.clientId, s.id);
+                  if (to) { close(); nav(to); }
+                }}
                 onCancel={() => cancel(s.id)}
                 onReschedule={(iso, t) => reschedule(s.id, iso, t)}
               />

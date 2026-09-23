@@ -7,6 +7,7 @@ import { useOverlay } from '../../store/ui.js';
 import { fmtTime } from '../../lib/dates.js';
 import { photoUrl } from '../../lib/media.js';
 import { withTransition } from '../../lib/transitions.js';
+import { sessionRoute } from '../../lib/startSession.js';
 import { Sheet, Avatar, ListCard, ListRow, SearchField, SectionTitle, EmptyState, Button } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
@@ -47,6 +48,10 @@ export function QuickStartSheet() {
   function start(path: string) {
     withTransition(() => { closeNow(); nav(path); }, 'forward');
   }
+  async function startClient(clientId: string, sessionId?: string) {
+    const to = await sessionRoute(clientId, sessionId);
+    if (to) start(to);
+  }
 
   return (
     <Sheet open onClose={close} title="Кого тренируем?">
@@ -55,7 +60,7 @@ export function QuickStartSheet() {
           <SectionTitle icon="calendar">Сегодня по записи</SectionTitle>
           <ListCard className="stagger-in" style={{ background: 'var(--surface-2)' }}>
             {today.map((s, i) => (
-              <ListRow key={s.id} first={i === 0} onClick={() => start(`/clients/${s.clientId}/workout`)}>
+              <ListRow key={s.id} first={i === 0} onClick={() => void startClient(s.clientId, s.id)}>
                 <span
                   className="mono"
                   style={{
@@ -95,7 +100,7 @@ export function QuickStartSheet() {
           {shown.map((c, i) => {
             const st = readinessStatus(c.avgReadiness);
             return (
-              <ListRow key={c.id} first={i === 0} onClick={() => start(`/clients/${c.id}/workout`)}>
+              <ListRow key={c.id} first={i === 0} onClick={() => void startClient(c.id)}>
                 <Avatar name={c.fullName} size={38} src={c.avatarFileId ? photoUrl(c.avatarFileId) : null} dot={st ? STATUS_DOT[st] : 'var(--idle)'} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{c.fullName}</div>

@@ -77,8 +77,12 @@ export function withTransition(update: () => void | Promise<void>, kind: Transit
 
 /**
  * Шаг назад по истории с анимацией «назад». history.back() асинхронный: новый
- * экран появится только после popstate и отрисовки React — ждём её, но не
- * дольше 350 мс (например, если назад идти некуда и popstate не придёт).
+ * экран появится только после popstate. React рисует обновление из popstate
+ * синхронно (дискретное событие) ещё до ближайшей макрозадачи, поэтому ждём
+ * popstate + setTimeout(0). requestAnimationFrame здесь нельзя: пока браузер
+ * ждёт колбэк перехода, отрисовка приостановлена и кадры не наступают — раньше
+ * это превращало каждое «назад» в заморозку на 350 мс. Страховка по таймеру
+ * осталась — если назад идти некуда, popstate не придёт.
  */
 function backUpdate(goBack: () => void): () => Promise<void> {
   return () =>
@@ -90,12 +94,18 @@ function backUpdate(goBack: () => void): () => Promise<void> {
         window.removeEventListener('popstate', onPop);
         resolve();
       };
-      const onPop = () => setTimeout(() => requestAnimationFrame(finish), 0);
+      const onPop = () => setTimeout(finish, 0);
       window.addEventListener('popstate', onPop);
       setTimeout(finish, 350);
       goBack();
     });
 }
+
+/**
+ * Пока переход ждёт новый экран, страница ещё жива и принимает нажатия: второй
+ * тап по «назад» ушёл бы на два экрана. Лишние вызовы в это время игнорируем.
+ */
+let navPending = false;
 
 /**
  * Навигация с переходом. go('/clients/1') — вперёд, go(-1) — назад,
@@ -105,11 +115,16 @@ export function useTransitionNav() {
   const nav = useNavigate();
   return useCallback(
     (to: string | number, kind?: TransitionKind, opts?: NavigateOptions) => {
-      if (typeof to === 'number') {
-        withTransition(backUpdate(() => nav(to)), kind ?? 'back');
-        return;
-      }
-      withTransition(() => nav(to, opts), kind ?? 'forward');
+      if (navPending) return;
+      const t = typeof to === 'number'
+        ? withTransition(backUpdate(() => nav(to)), kind ?? 'back')
+        : withTransition(() => nav(to, opts), kind ?? 'forward');
+      if (!t) return; // без анимации переход уже случился синхронно
+      navPending = true;
+      const release = () => { navPending = false; };
+      const done = (t as { updateCallbackDone?: Promise<void> }).updateCallbackDone ?? t.finished;
+      done.then(release, release);
+      setTimeout(release, 1500); // страховка: навигацию нельзя заблокировать навсегда
     },
     [nav],
   );

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { computeDelta, caloriesBurned, formatClock, rpeColor, workoutToTsv, workoutTotals, roundToPlate } from '@fit/domain';
@@ -42,6 +42,10 @@ export function WorkoutScreen() {
   const programDay = params.get('pd') ? Number(params.get('pd')) : undefined;
   const repeatWorkoutId = params.get('repeat') ?? undefined;
   const editWorkoutId = params.get('edit') ?? undefined; // правка уже завершённой тренировки
+  // запись из расписания: тренировка начинается из неё самой (planned → in_progress),
+  // и запись уходит из «Сегодня» и календаря, а не висит там весь день
+  const sessionId = params.get('session') ?? undefined;
+  const qc = useQueryClient();
   const show = useOverlay((s) => s.show);
   const toast = useApp((s) => s.toast);
   const prompt = useApp((s) => s.prompt);
@@ -120,14 +124,17 @@ export function WorkoutScreen() {
     let cancelled = false;
     const load = editWorkoutId
       ? api.getWorkout(editWorkoutId)
-      : api.startWorkout(id, { templateId, programWeek, programDay, repeatWorkoutId });
+      : sessionId
+        ? api.startAssignedWorkout(sessionId)
+        : api.startWorkout(id, { templateId, programWeek, programDay, repeatWorkoutId });
     void load.then((w) => {
       if (!cancelled) useWorkout.getState().setWorkout(w);
+      if (sessionId) void qc.invalidateQueries({ queryKey: ['schedule'] });
     }).catch(() => toast(editWorkoutId ? 'Не удалось открыть тренировку' : 'Не удалось начать тренировку — проверьте соединение'));
     return () => {
       cancelled = true;
     };
-  }, [id, templateId, programWeek, programDay, repeatWorkoutId, editWorkoutId, toast]);
+  }, [id, templateId, programWeek, programDay, repeatWorkoutId, editWorkoutId, sessionId, toast, qc]);
 
   // Док разворачивается на старте отдыха (выбрать пресет, добавить 15с) и сам
   // сворачивается через 6 секунд — дальше он только закрывал бы подходы.
@@ -700,10 +707,14 @@ export function WorkoutScreen() {
         </div>
       )}
 
-      {gym && !editWorkoutId && (
+      {/* без упражнений режиму зала нечего показывать, а закрыл бы он всё —
+          вместе с кнопкой «+ Упражнение» */}
+      {gym && !editWorkoutId && workout.exercises.length > 0 && (
         <GymMode
           onExit={exitGym}
-          onFinish={() => { setGym(false); void finishOrSave(); }}
+          // закрываем только на экране, выбор не сбрасываем: следующая тренировка
+          // снова откроется в режиме зала (а баннер «нет связи» не спрячется под ним)
+          onFinish={() => { setGymState(false); void finishOrSave(); }}
           finishing={completing}
           onEditWeight={editWeight}
           onEditReps={editReps}

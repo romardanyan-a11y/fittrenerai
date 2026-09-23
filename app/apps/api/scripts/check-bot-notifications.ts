@@ -103,29 +103,47 @@ expect('кнопки', kb.map((b) => b.text), ['✅ Приду', '🔁 Пере�
 expect('повторно не шлём', (await runDayBeforeReminders(evening)).sent, 0);
 expect('послезавтрашней отметки нет', (await prisma.workout.findUnique({ where: { id: dayAfter.id } }))?.dayBeforeSentAt, null);
 
+expect('время записи зашито в кнопку', kb[0]!.callback_data.startsWith(`rc:${tomorrow10.id}:`), true);
+const confirmData = kb[0]!.callback_data;
+
 console.log('ответ «Приду»:');
-await press(tgStranger, `rc:${tomorrow10.id}`);
+await press(tgStranger, confirmData);
 expect('чужой не может ответить', lastAnswer(), 'Эта кнопка не для вас');
 sent.length = 0;
-await press(tgAnna, `rc:${tomorrow10.id}`, msg?.body.text as string);
+await press(tgAnna, confirmData, msg?.body.text as string);
 expect('ответ в базе', (await prisma.workout.findUnique({ where: { id: tomorrow10.id } }))?.clientResponse, 'confirmed');
 expect('всплывашка', lastAnswer(), 'Отлично, ждём!');
 const toCoach = sent.find((s) => s.method === 'sendMessage');
 expect('тренеру ушло', toCoach?.body.chat_id, tgCoach);
 expect('текст тренеру начинается', String(toCoach?.body.text).startsWith('✅ Анна Соколова придёт:'), true);
 expect('кнопки у клиента убраны', sent.some((s) => s.method === 'editMessageText' && String(s.body.text).endsWith('✅ Отлично, ждём вас!')), true);
+sent.length = 0;
+await Promise.all([press(tgAnna, confirmData), press(tgAnna, kb[1]!.callback_data)]);
+expect('двойной тап / повтор вебхука — тренеру ничего нового', sent.filter((s) => s.method === 'sendMessage').length, 0);
+expect('первый ответ остаётся', (await prisma.workout.findUnique({ where: { id: tomorrow10.id } }))?.clientResponse, 'confirmed');
 
 console.log('ответ «Перенести» на другой тренировке:');
 const other = await mk(new Date('2031-03-11T15:00:00.000Z'), 'Кардио');
+await prisma.workout.update({ where: { id: other.id }, data: { dayBeforeSentAt: null } });
 sent.length = 0;
-await press(tgAnna, `rr:${other.id}`);
+await runDayBeforeReminders(evening);
+const otherBtn = (sent.find((s) => s.method === 'sendMessage')?.body.reply_markup as { inline_keyboard: Array<Array<{ callback_data: string }>> }).inline_keyboard[0]![1]!.callback_data;
+sent.length = 0;
+await press(tgAnna, otherBtn);
 expect('ответ в базе', (await prisma.workout.findUnique({ where: { id: other.id } }))?.clientResponse, 'reschedule');
 expect('тренеру: просит перенести', String(sent.find((s) => s.method === 'sendMessage')?.body.text).includes('просит перенести'), true);
 
 console.log('перенос в приложении сбрасывает ответ:');
+expect('клиенту переносить нельзя', (await call('PATCH', `/schedule/${other.id}`, annaToken, { scheduledAt: '2031-03-14T15:00:00.000Z' })).json?.error?.code, 'FORBIDDEN');
+expect('клиенту отменять нельзя', (await call('DELETE', `/schedule/${other.id}`, annaToken)).json?.error?.code, 'FORBIDDEN');
 const moved = await call('PATCH', `/schedule/${other.id}`, coachToken, { scheduledAt: '2031-03-13T15:00:00.000Z' });
 expect('ответ сброшен', moved.json?.data?.clientResponse, null);
 expect('напоминание накануне снова в очереди', (await prisma.workout.findUnique({ where: { id: other.id } }))?.dayBeforeSentAt, null);
+sent.length = 0;
+await press(tgAnna, otherBtn.replace(/^rr/, 'rc'));
+expect('кнопка со старым временем не отвечает за новое', lastAnswer(), 'Время изменилось');
+expect('ответ не записан', (await prisma.workout.findUnique({ where: { id: other.id } }))?.clientResponse, null);
+expect('тренеру ничего не ушло', sent.filter((s) => s.method === 'sendMessage').length, 0);
 
 console.log('расписание: ответ виден тренеру, клиент видит только своё:');
 const petr = await prisma.client.create({ data: { tenantId: tenant.id, coachId: coach.id, fullName: 'Пётр' } });
@@ -171,8 +189,9 @@ expect('клиенту без Telegram — понятная ошибка', (awai
 await press(tgStranger, `ip:${invoiceId}`);
 expect('чужой не может отметить оплату', lastAnswer(), 'Эта кнопка не для вас');
 sent.length = 0;
-await press(tgAnna, `ip:${invoiceId}`);
+await Promise.all([press(tgAnna, `ip:${invoiceId}`), press(tgAnna, `ip:${invoiceId}`)]);
 expect('статус — клиент сообщил', (await prisma.packageInvoice.findUnique({ where: { id: invoiceId } }))?.status, 'claimed');
+expect('двойной тап — тренеру одно сообщение', sent.filter((s) => s.method === 'sendMessage' && s.body.chat_id === tgCoach).length, 1);
 const coachMsg = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === tgCoach);
 expect('тренеру пришло «сообщает об оплате»', String(coachMsg?.body.text).startsWith('💰 Анна Соколова сообщает об оплате'), true);
 const confirmBtn = (coachMsg?.body.reply_markup as { inline_keyboard: Array<Array<{ callback_data?: string }>> }).inline_keyboard[0]![0]!.callback_data;
@@ -226,6 +245,7 @@ expect('длинные строки перенесены (≤75 байт)', long
 console.log('будильник /cron/tick:');
 const t1 = await call('POST', '/cron/tick');
 expect('первый вызов выполняется', t1.json?.data?.skipped, undefined);
+expect('наружу — только числа, без текста ошибок', JSON.stringify(t1.json?.data).includes('"error":"'), false);
 const t2 = await call('POST', '/cron/tick');
 expect('второй сразу — пропуск, базу не трогает', t2.json?.data?.skipped, 'too-soon');
 

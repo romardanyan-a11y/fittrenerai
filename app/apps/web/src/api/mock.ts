@@ -119,6 +119,8 @@ const schedule: import('./types.js').ScheduledSession[] = [
   { id: 'sch_demo2', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Тренировка', scheduledAt: todayAt(3), clientResponse: null },
 ];
 let coachSettings: import('./types.js').CoachSettings = { morningPlan: true, paymentDetails: null };
+/** запись расписания → тренировка, которая из неё началась (идемпотентный старт) */
+const startedSessions = new Map<string, Promise<Workout>>();
 const invoices: import('./types.js').PackageInvoice[] = [];
 let broadcastTemplates: import('./types.js').BroadcastTemplate[] = [
   { id: 'bt_demo1', title: 'Напоминание об оплате', text: 'Привет! Напоминаю, что пора продлить абонемент 🙌 Пиши, если удобно оплатить на этой неделе.' },
@@ -603,6 +605,19 @@ export const mockApi: Api = {
     return { id: item.id };
   },
   async startAssignedWorkout(workoutId) {
+    // запись из расписания: уходит из списка и становится тренировкой (как в live).
+    // Повторный и даже одновременный вызов отдаёт ту же тренировку — как сервер
+    // (planned → in_progress один раз). Поэтому обещание запоминается сразу, до
+    // первого await: двойной эффект React в dev иначе падал бы «не найдено».
+    const already = startedSessions.get(workoutId);
+    if (already) return already;
+    const booked = schedule.findIndex((x) => x.id === workoutId);
+    if (booked >= 0) {
+      const [sess] = schedule.splice(booked, 1);
+      const started = delay(150).then(() => this.startWorkout(sess!.clientId, {}));
+      startedSessions.set(workoutId, started);
+      return started;
+    }
     await delay(150);
     for (const cid of Object.keys(assigned)) {
       const item = (assigned[cid] ?? []).find((a) => a.id === workoutId);

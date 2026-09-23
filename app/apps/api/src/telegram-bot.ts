@@ -128,6 +128,11 @@ export async function attachClientByInvite(
 // Секрет вебхука активен только после успешной саморегистрации (см. setupTelegramWebhook).
 // До неё (или при ручном вебхуке без секрета) проверку не навязываем, чтобы не сломать вход.
 let expectedWebhookSecret: string | null = null;
+// Секрет детерминированный (HMAC от INVITE_SECRET), поэтому его можно знать и до
+// регистрации. Для нажатий кнопок он обязателен ВСЕГДА (в проде): callback_query
+// вообще приходят только после нашей же регистрации с этим секретом, а кнопка
+// «Подтвердить оплату» верит from.id — подделанный вызов активировал бы пакет.
+const WEBHOOK_SECRET = crypto.createHmac('sha256', SECRET).update('tg-webhook').digest('hex').slice(0, 48);
 
 /**
  * Регистрирует вебхук бота в Telegram на старте сервера — БЕЗ этого `/start inv_…`
@@ -141,7 +146,7 @@ export async function setupTelegramWebhook(log: (msg: string) => void): Promise<
   const render = process.env.RENDER_EXTERNAL_URL;
   const base = explicit ?? (render ? `${render.replace(/\/$/, '')}/telegram/webhook` : null);
   if (!base) { log('Telegram: нет TELEGRAM_WEBHOOK_URL/RENDER_EXTERNAL_URL — вебхук не трогаю (настройте вручную)'); return; }
-  const secret = crypto.createHmac('sha256', SECRET).update('tg-webhook').digest('hex').slice(0, 48);
+  const secret = WEBHOOK_SECRET;
   const res = (await tgCall('setWebhook', {
     url: base,
     secret_token: secret,
@@ -198,6 +203,9 @@ export function registerTelegram(app: FastifyInstance) {
     };
     const cq = update.callback_query;
     if (cq?.id) {
+      if (process.env.NODE_ENV === 'production' && req.headers['x-telegram-bot-api-secret-token'] !== WEBHOOK_SECRET) {
+        return fail('FORBIDDEN', 'bad webhook secret');
+      }
       const data = cq.data ?? '';
       const sep = data.indexOf(':');
       const handler = sep > 0 ? callbackHandlers.get(data.slice(0, sep)) : undefined;

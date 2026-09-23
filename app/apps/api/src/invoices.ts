@@ -64,9 +64,17 @@ function invoiceDto(i: {
   };
 }
 
-/** Кто тренер в этом тенанте — имя для счёта и Telegram для уведомлений. */
-async function coachOf(tenantId: string) {
-  const coach = await prisma.coachProfile.findFirst({ where: { tenantId }, include: { user: true }, orderBy: { createdAt: 'asc' } });
+/**
+ * Чей это счёт — имя и реквизиты в сообщении, Telegram для «клиент оплатил».
+ * В студии тренеров несколько: берём профиль того, кто выставляет счёт (или
+ * ведущего тренера клиента), и только потом — первый в тенанте.
+ */
+async function coachOf(tenantId: string, prefer: { userId?: string; coachProfileId?: string } = {}) {
+  const include = { user: true } as const;
+  const coach =
+    (prefer.userId ? await prisma.coachProfile.findFirst({ where: { tenantId, userId: prefer.userId }, include }) : null)
+    ?? (prefer.coachProfileId ? await prisma.coachProfile.findFirst({ where: { tenantId, id: prefer.coachProfileId }, include }) : null)
+    ?? await prisma.coachProfile.findFirst({ where: { tenantId }, include, orderBy: { createdAt: 'asc' } });
   const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
   return {
     profile: coach,
@@ -121,9 +129,14 @@ async function onClientPaid(q: BotCallbackQuery, invoiceId: string) {
   if (inv.client.user?.telegramUserId !== String(q.from.id)) return 'Эта кнопка не для вас';
   if (inv.status === 'paid') { await closeButtons(q, '✅ Оплата уже подтверждена.'); return 'Уже подтверждено'; }
   if (inv.status === 'cancelled') { await closeButtons(q, 'Тренер отменил этот счёт.'); return 'Счёт отменён'; }
-  if (inv.status === 'sent') {
-    await prisma.packageInvoice.update({ where: { id: inv.id }, data: { status: 'claimed', claimedAt: new Date() } });
-    const coach = await coachOf(inv.tenantId);
+  // условная запись: двойной тап или повтор вебхука не должны прислать тренеру
+  // два «сообщает об оплате» с двумя кнопками подтверждения
+  const claimed = await prisma.packageInvoice.updateMany({
+    where: { id: inv.id, status: 'sent' },
+    data: { status: 'claimed', claimedAt: new Date() },
+  });
+  if (claimed.count === 1) {
+    const coach = await coachOf(inv.tenantId, { coachProfileId: inv.client.coachId });
     if (coach.telegramUserId) {
       await tgCall('sendMessage', {
         chat_id: coach.telegramUserId,
@@ -233,7 +246,7 @@ export function registerInvoices(app: FastifyInstance) {
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const tgId = client.user?.telegramUserId;
     if (!tgId) return fail('CLIENT_NO_TELEGRAM', 'клиент ещё не подключил Telegram — отправьте ему приглашение');
-    const coach = await coachOf(c.tenantId);
+    const coach = await coachOf(c.tenantId, { userId: c.userId, coachProfileId: client.coachId });
     const details = coach.profile?.paymentDetails?.trim();
     if (!details) return fail('NO_PAYMENT_DETAILS', 'укажите реквизиты для оплаты во вкладке «Я»');
 

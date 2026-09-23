@@ -10,6 +10,7 @@ import { Icon } from '../components/Icon.js';
 import { Avatar, Card, Chip, Ring, SearchField, ScrollRow, EmptyState, ListCard, ListRow, ScreenTitle, Button, CountUp } from '../components/ui.js';
 import { photoUrl } from '../lib/media.js';
 import { fmtTime } from '../lib/dates.js';
+import { sessionRoute } from '../lib/startSession.js';
 import { ResponseBadge } from '../components/ResponseBadge.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
 
@@ -39,6 +40,22 @@ export function ClientsScreen() {
   });
   const activeCount = clients.length;
 
+  /**
+   * Имена для перелёта ставим только на нажатую строку, а не на все: каждое
+   * имя — отдельный снимок при каждом переходе, и на слабых Android список из
+   * полусотни клиентов заметно тормозил бы смену вкладок. Ставим прямо в DOM
+   * перед переходом (снимок «до» делается на следующем кадре), а обратно —
+   * по запомненному последнему открытому клиенту.
+   */
+  function openClient(clientId: string) {
+    flownClientId = clientId;
+    const ring = document.querySelector<HTMLElement>(`[data-vt-ring="${clientId}"]`);
+    const name = document.querySelector<HTMLElement>(`[data-vt-name="${clientId}"]`);
+    if (ring) ring.style.viewTransitionName = vtName('ring', clientId);
+    if (name) name.style.viewTransitionName = vtName('name', clientId);
+    go(`/clients/${clientId}`);
+  }
+
   // сервер уже отдаёт по умолчанию «недавние» (createdAt desc) — сортируем на клиенте
   // только когда тренер явно выбрал другой порядок
   const sortedClients = useMemo(() => {
@@ -56,7 +73,15 @@ export function ClientsScreen() {
         {/* Первое, что нужно тренеру утром в зале, — кто сегодня и во сколько.
             Раньше главным на экране была кнопка «Добавить клиента», а сегодняшние
             тренировки жили на соседней вкладке. */}
-        {clients.length > 0 && <TodayStrip onStart={(clientId) => go(`/clients/${clientId}/workout`)} onPlan={() => go('/schedule', 'tab')} />}
+        {clients.length > 0 && (
+          <TodayStrip
+            onStart={async (clientId, sessionId) => {
+              const to = await sessionRoute(clientId, sessionId);
+              if (to) go(to);
+            }}
+            onPlan={() => go('/schedule', 'tab')}
+          />
+        )}
 
         {/* search (каталог, расписание и аналитика переехали в нижние вкладки) */}
         <SearchField value={search} onChange={setSearch} placeholder="Поиск клиента" style={{ marginBottom: 14 }} />
@@ -85,31 +110,32 @@ export function ClientsScreen() {
           {sortedClients.map((c, i) => {
             const st = readinessStatus(c.avgReadiness);
             return (
-              <ListRow key={c.id} first={i === 0} onClick={() => go(`/clients/${c.id}`)}>
+              <ListRow key={c.id} first={i === 0} onClick={() => openClient(c.id)}>
                 <Avatar name={c.fullName} src={c.avatarFileId ? photoUrl(c.avatarFileId) : null} dot={st ? STATUS_DOT[st] : 'var(--idle)'} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   {/* имя и кольцо перелетают в шапку профиля (lib/transitions.ts) */}
-                  <div style={{ fontSize: 'var(--t-lg)', fontWeight: 700, letterSpacing: 'var(--tr-snug)', viewTransitionName: vtName('name', c.id), width: 'fit-content', maxWidth: '100%' }}>{c.fullName}</div>
+                  <div data-vt-name={c.id} style={{ fontSize: 'var(--t-lg)', fontWeight: 700, letterSpacing: 'var(--tr-snug)', viewTransitionName: c.id === flownClientId ? vtName('name', c.id) : undefined, width: 'fit-content', maxWidth: '100%' }}>{c.fullName}</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
                     {[c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                   </div>
                 </div>
                 {/* готовность кольцом: цифра одна и та же, но видно «сколько до полной» */}
-                <Ring
-                  value={c.avgReadiness ?? 0}
-                  size={46}
-                  stroke={4}
-                  color={readinessColor(c.avgReadiness, theme)}
-                  track="var(--surface-2)"
-                  style={{ viewTransitionName: vtName('ring', c.id) }}
-                >
-                  <span
-                    className="num"
-                    style={{ fontSize: 15, fontWeight: 800, color: readinessTextColor(c.avgReadiness, theme) }}
+                <div data-vt-ring={c.id} style={{ flexShrink: 0, viewTransitionName: c.id === flownClientId ? vtName('ring', c.id) : undefined }}>
+                  <Ring
+                    value={c.avgReadiness ?? 0}
+                    size={46}
+                    stroke={4}
+                    color={readinessColor(c.avgReadiness, theme)}
+                    track="var(--surface-2)"
                   >
-                    {c.avgReadiness != null ? <CountUp value={c.avgReadiness} /> : '—'}
-                  </span>
-                </Ring>
+                    <span
+                      className="num"
+                      style={{ fontSize: 15, fontWeight: 800, color: readinessTextColor(c.avgReadiness, theme) }}
+                    >
+                      {c.avgReadiness != null ? <CountUp value={c.avgReadiness} /> : '—'}
+                    </span>
+                  </Ring>
+                </div>
               </ListRow>
             );
           })}
@@ -190,6 +216,9 @@ const secondaryAction: React.CSSProperties = {
   fontWeight: 700,
 };
 
+/** Последний открытый из списка клиент — его строке нужны имена перелёта на обратном пути. */
+let flownClientId: string | null = null;
+
 /** С какого числа клиентов «Добавить» перестаёт быть главной кнопкой экрана. */
 const FEW_CLIENTS = 3;
 
@@ -215,7 +244,7 @@ function startsIn(iso: string, now: number): string {
  * («придёт» / «просит перенести») и «Начать» в один тап. Ближайшая запись
  * подсвечена — к ней глаз и должен идти.
  */
-function TodayStrip({ onStart, onPlan }: { onStart: (clientId: string) => void; onPlan: () => void }) {
+function TodayStrip({ onStart, onPlan }: { onStart: (clientId: string, sessionId: string) => void; onPlan: () => void }) {
   const { data: sessions = [], isLoading } = useQuery({ queryKey: ['schedule'], queryFn: () => api.getSchedule() });
   const now = Date.now();
   const today = new Date().toDateString();
@@ -255,7 +284,7 @@ function TodayStrip({ onStart, onPlan }: { onStart: (clientId: string) => void; 
         {todays.map((s, i) => {
           const next = s.id === nextId;
           return (
-            <ListRow key={s.id} first={i === 0} onClick={() => onStart(s.clientId)} style={next ? { background: 'var(--volt-soft)' } : undefined}>
+            <ListRow key={s.id} first={i === 0} onClick={() => onStart(s.clientId, s.id)} style={next ? { background: 'var(--volt-soft)' } : undefined}>
               <div style={{ width: 60, flexShrink: 0 }}>
                 <div className="num" style={{ fontSize: 17, fontWeight: 800 }}>{fmtTime(s.scheduledAt)}</div>
                 {next && <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--volt-text)', marginTop: 3 }}>{startsIn(s.scheduledAt, now)}</div>}

@@ -34,6 +34,24 @@ export function localDate(d: Date, timeZone = TZ): string {
 export function localHour(d: Date, timeZone = TZ): number {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(d));
 }
+/** Сдвиг часового пояса относительно UTC в момент d (мс), без внешних библиотек. */
+function tzOffsetMs(d: Date, timeZone = TZ): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(d);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) - d.getTime();
+}
+/** Границы местного дня «YYYY-MM-DD» как абсолютные моменты [начало, начало следующего). */
+export function localDayRange(date: string, timeZone = TZ): { gte: Date; lt: Date } {
+  const guess = new Date(`${date}T00:00:00Z`);
+  const start = new Date(guess.getTime() - tzOffsetMs(guess, timeZone));
+  const nextGuess = new Date(guess.getTime() + 24 * 60 * 60 * 1000);
+  const next = new Date(nextGuess.getTime() - tzOffsetMs(nextGuess, timeZone));
+  return { gte: start, lt: next };
+}
+
 /** «10:00» в часовом поясе приложения. */
 export function localTime(d: Date, timeZone = TZ): string {
   return d.toLocaleTimeString('ru-RU', { timeZone, hour: '2-digit', minute: '2-digit' });
@@ -115,11 +133,14 @@ export async function runDayBeforeReminders(now = new Date()) {
   const hour = localHour(now);
   if (hour < DAY_BEFORE_FROM || hour >= DAY_BEFORE_TO) return { skipped: 'hour' as const, sent: 0 };
   const tomorrow = localDate(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+  // ровно завтрашний день и только те, кому есть куда писать: иначе сегодняшние
+  // записи и клиенты без Telegram съедали бы лимит выборки раньше нужных
   const candidates = await prisma.workout.findMany({
     where: {
       status: 'planned',
       dayBeforeSentAt: null,
-      scheduledAt: { gte: now, lte: new Date(now.getTime() + 48 * 60 * 60 * 1000) },
+      scheduledAt: localDayRange(tomorrow),
+      client: { user: { telegramUserId: { not: null } } },
     },
     orderBy: { scheduledAt: 'asc' },
     take: 300,
@@ -141,9 +162,11 @@ export async function runDayBeforeReminders(now = new Date()) {
       chat_id: tgId,
       text,
       reply_markup: {
+        // время записи зашито в кнопку: если тренер её перенесёт, ответ на старое
+        // сообщение не приклеится к новому времени (см. onReminderAnswer)
         inline_keyboard: [[
-          { text: '✅ Приду', callback_data: `rc:${w.id}` },
-          { text: '🔁 Перенести', callback_data: `rr:${w.id}` },
+          { text: '✅ Приду', callback_data: `rc:${w.id}:${slotKey(w.scheduledAt)}` },
+          { text: '🔁 Перенести', callback_data: `rr:${w.id}:${slotKey(w.scheduledAt)}` },
         ]],
       },
     }).catch(() => null)) as { ok?: boolean } | null;
@@ -161,8 +184,12 @@ async function coachTelegramId(coachProfileId: string): Promise<string | null> {
   return coach?.user?.telegramUserId ?? null;
 }
 
+/** Метка времени записи для кнопки: минуты от эпохи в base36 — коротко (≤64 байт data). */
+const slotKey = (d: Date) => Math.floor(d.getTime() / 60000).toString(36);
+
 /** Ответ клиента на напоминание накануне: rc — «Приду», rr — «Перенести». */
-async function onReminderAnswer(q: BotCallbackQuery, workoutId: string, response: 'confirmed' | 'reschedule') {
+async function onReminderAnswer(q: BotCallbackQuery, payload: string, response: 'confirmed' | 'reschedule') {
+  const [workoutId = '', slot] = payload.split(':');
   const w = await prisma.workout.findUnique({
     where: { id: workoutId },
     include: { client: { include: { user: true } } },
@@ -173,11 +200,23 @@ async function onReminderAnswer(q: BotCallbackQuery, workoutId: string, response
   }
   // кнопку может нажать только сам клиент: сообщение могли переслать
   if (w.client.user?.telegramUserId !== String(q.from.id)) return 'Эта кнопка не для вас';
+  // тренер успел перенести запись — это сообщение про старое время
+  if (slot && slot !== slotKey(w.scheduledAt)) {
+    await closeButtons(q, 'Время тренировки изменилось — напомним о новом.');
+    return 'Время изменилось';
+  }
 
-  await prisma.workout.update({
-    where: { id: w.id },
+  // Первый ответ — окончательный (кнопки после него исчезают). Условная запись,
+  // а не «прочитал → записал»: двойной тап или повтор вебхука Telegram иначе
+  // прислали бы тренеру два уведомления.
+  const claimed = await prisma.workout.updateMany({
+    where: { id: w.id, status: 'planned', scheduledAt: w.scheduledAt, clientResponse: null },
     data: { clientResponse: response, clientRespondedAt: new Date() },
   });
+  if (claimed.count === 0) {
+    await closeButtons(q, 'Ответ уже принят.');
+    return 'Ответ уже принят';
+  }
   const confirmed = response === 'confirmed';
   await closeButtons(q, confirmed ? '✅ Отлично, ждём вас!' : '🔁 Передали тренеру — он свяжется и предложит другое время.');
 
@@ -224,7 +263,7 @@ export async function runMorningPlans(now = new Date()) {
         tenantId: coach.tenantId,
         coachId: coach.id,
         status: 'planned',
-        scheduledAt: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000), lte: new Date(now.getTime() + 24 * 60 * 60 * 1000) },
+        scheduledAt: localDayRange(today),
       },
       orderBy: { scheduledAt: 'asc' },
       include: { client: { select: { fullName: true } } },
@@ -257,16 +296,30 @@ export async function runMorningPlans(now = new Date()) {
   return { sent };
 }
 
-/** Всё, что бот рассылает по времени, — одним проходом. Сбой одной части не валит другие. */
-export async function runScheduledNotifications(now = new Date()) {
-  const safe = async <T>(fn: () => Promise<T>) => {
-    try { return await fn(); } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
+/**
+ * Всё, что бот рассылает по времени, — одним проходом. Сбой одной части не валит
+ * другие; текст ошибки уходит в лог, а наружу (ручка публичная) — только признак.
+ */
+async function runAllNotifications(now: Date, log?: (e: unknown) => void) {
+  const safe = async <T>(fn: () => Promise<T>): Promise<T | { error: true }> => {
+    try { return await fn(); } catch (e) { log?.(e); return { error: true }; }
   };
   return {
     beforeStart: await safe(() => runReminders(now)),
     dayBefore: await safe(() => runDayBeforeReminders(now)),
     morningPlan: await safe(() => runMorningPlans(now)),
   };
+}
+
+/**
+ * Один проход за раз. Проход — «прочитал → отправил → пометил», поэтому два
+ * одновременных (cron Cloudflare в :07 и опоздавший GitHub Actions в :05)
+ * отправили бы одно и то же дважды. Второй вызов ждёт первый и получает его итог.
+ */
+let inFlight: ReturnType<typeof runAllNotifications> | null = null;
+export function runScheduledNotifications(now = new Date(), log?: (e: unknown) => void) {
+  if (!inFlight) inFlight = runAllNotifications(now, log).finally(() => { inFlight = null; });
+  return inFlight;
 }
 
 /**
@@ -290,7 +343,7 @@ export function registerReminders(app: FastifyInstance) {
     const given = req.headers['x-reminders-key'];
     if (typeof given !== 'string' || given !== KEY) return reply.code(404).send({ error: 'not found' });
 
-    const result = await runScheduledNotifications();
+    const result = await runScheduledNotifications(new Date(), (e) => app.log.error({ e }, 'notifications failed'));
     app.log.info({ reminders: result }, 'reminders run');
     return { ok: true, ...result.beforeStart, dayBefore: result.dayBefore, morningPlan: result.morningPlan };
   });
@@ -310,7 +363,7 @@ export function registerReminders(app: FastifyInstance) {
     const now = Date.now();
     if (now - lastTickAt < TICK_MIN_GAP_MS) return ok({ skipped: 'too-soon' });
     lastTickAt = now;
-    const result = await runScheduledNotifications(new Date(now));
+    const result = await runScheduledNotifications(new Date(now), (e) => app.log.error({ e }, 'notifications failed'));
     app.log.info({ tick: result }, 'cron tick');
     return ok(result);
   });
