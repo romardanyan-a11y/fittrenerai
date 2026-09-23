@@ -32,6 +32,7 @@ const AnalyticsPanel = lazy(() => import('./panels/AnalyticsPanel.js').then((m) 
 const ReportSheet = lazy(() => import('./sheets/ReportSheet.js').then((m) => ({ default: m.ReportSheet })));
 const ProgramPanel = lazy(() => import('./panels/ProgramPanel.js').then((m) => ({ default: m.ProgramPanel })));
 const NotesPanel = lazy(() => import('./panels/NotesPanel.js').then((m) => ({ default: m.NotesPanel })));
+const QuickStartSheet = lazy(() => import('./sheets/QuickStartSheet.js').then((m) => ({ default: m.QuickStartSheet })));
 const MonthWizardSheet = lazy(() => import('./sheets/MonthWizardSheet.js').then((m) => ({ default: m.MonthWizardSheet })));
 
 /** Renders the single active panel/sheet driven by the overlay store. */
@@ -66,6 +67,7 @@ export function OverlayHost() {
       {open === 'program' && <ProgramPanel />}
       {open === 'notes' && <NotesPanel />}
       {open === 'monthWizard' && <MonthWizardSheet />}
+      {open === 'quickStart' && <QuickStartSheet />}
     </Suspense>
   );
 }

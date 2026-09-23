@@ -163,6 +163,7 @@ function usePreloadScreens(isClient: boolean) {
             () => import('./screens/panels/SchedulePanel.js'),
             () => import('./screens/panels/ExerciseDbPanel.js'),
             () => import('./screens/ProfileScreen.js'),
+            () => import('./screens/sheets/QuickStartSheet.js'),
           ];
       // по одному: на слабой связи параллельные загрузки мешали бы тому, что
       // пользователь открывает прямо сейчас

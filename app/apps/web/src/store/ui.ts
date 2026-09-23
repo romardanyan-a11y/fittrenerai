@@ -6,7 +6,7 @@ export type Overlay =
   | 'tech' | 'attach' | 'comments' | 'past' | 'ai'
   | 'package' | 'analytics' | 'report' | 'program' | 'notes' | 'referral' | 'photos'
   | 'schedule' | 'progressReport' | 'broadcast' | 'builder' | 'articles' | 'plates'
-  | 'analysis' | 'monthWizard';
+  | 'analysis' | 'monthWizard' | 'quickStart';
 
 interface OverlayState {
   open: Overlay | null;
@@ -19,6 +19,9 @@ interface OverlayState {
   closing: boolean;
   show: (o: Overlay, ctx?: Record<string, unknown>) => void;
   close: () => void;
+  /** Закрыть без анимации ухода — когда сама навигация анимирует смену экрана
+   *  (lib/transitions.ts) и уезжающая шторка поверх перехода была бы лишней. */
+  closeNow: () => void;
 }
 
 /** Длительность анимации ухода — синхронно с sheet-out/panel-out в global.css. */
@@ -46,5 +49,9 @@ export const useOverlay = create<OverlayState>((set, get) => ({
       closeTimer = null;
       set({ open: null, ctx: {}, closing: false });
     }, OVERLAY_EXIT_MS);
+  },
+  closeNow: () => {
+    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+    set({ open: null, ctx: {}, closing: false });
   },
 }));

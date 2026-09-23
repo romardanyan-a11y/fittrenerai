@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { haptics } from '../platform/telegram.js';
 import { useWorkout } from '../store/workout.js';
+import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { Icon, type IconName } from './Icon.js';
 
@@ -43,6 +44,7 @@ function clock(sec: number): string {
  */
 export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   const go = useTransitionNav();
+  const show = useOverlay((s) => s.show);
   const { pathname } = useLocation();
   const workout = useWorkout((s) => s.workout);
   const elapsed = useWorkout((s) => s.elapsedSec);
@@ -125,10 +127,12 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
           if (workout) go(`/clients/${workout.clientId}/workout`);
           else {
             setPressBump((b) => b + 1);
-            // без активной тренировки тренеру нужен список клиентов (с кого начать),
-            // а клиенту — его собственный экран: чужих тренировок он не начинает
-            const home = forClient ? '/me' : '/clients';
-            if (pathname !== home) go(home, 'tab');
+            // Без идущей тренировки тренеру — шторка «Кого тренируем?» (записанные
+            // на сегодня сверху, тап сразу открывает тренировку). Раньше «+» просто
+            // вёл на «Клиенты» — ту же вкладку, что лежит рядом. Клиенту — его
+            // собственный экран: чужих тренировок он не начинает.
+            if (forClient) { if (pathname !== '/me') go('/me', 'tab'); }
+            else show('quickStart');
           }
         }}
         style={{
