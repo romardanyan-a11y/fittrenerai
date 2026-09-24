@@ -377,6 +377,22 @@ export const ProgramMetaSchema = z.object({
   explanation: z.string().optional(),
   warnings: z.array(z.string()).optional(),
   source: z.enum(['ai', 'rules']).optional(),
+  /** «Живая программа»: как веса подстраивались по факту тренировок. */
+  adjustments: z.array(z.object({
+    at: z.string(),
+    lift: z.string(),
+    fromKg: z.number(),
+    toKg: z.number(),
+    fromWeek: z.number().int(),
+    reason: z.enum(['history', 'coach']),
+  })).max(30).optional(),
+  /** Раскладка по расписанию (п.6): дни недели 0–6, время «ЧЧ:ММ», с тренером или сам. */
+  schedule: z.object({
+    weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+    time: z.string().regex(/^\d{2}:\d{2}$/),
+    mode: z.enum(['coach', 'self']),
+    startDate: z.string(),
+  }).nullable().optional(),
 });
 export type ProgramMeta = z.infer<typeof ProgramMetaSchema>;
 export const ClientProgramSchema = z.object({

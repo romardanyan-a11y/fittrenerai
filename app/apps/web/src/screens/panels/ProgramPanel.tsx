@@ -247,6 +247,23 @@ export function ProgramPanel() {
             </div>
           )}
 
+          {/* «живая программа»: как веса подстраивались по факту тренировок */}
+          {program.meta?.adjustments && program.meta.adjustments.length > 0 && (
+            <Card style={{ padding: 12, marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 'var(--t-sm)', marginBottom: 6 }}>
+                <Icon name="up" size={14} strokeWidth={2.4} style={{ color: 'var(--ready)' }} />
+                Подстроено по факту тренировок
+              </div>
+              {program.meta.adjustments.slice(-3).reverse().map((a, i) => (
+                <div key={`${a.at}-${a.lift}-${i}`} style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', lineHeight: 1.6 }}>
+                  {a.at.slice(8, 10)}.{a.at.slice(5, 7)} · {LIFT_RU[a.lift as keyof typeof LIFT_RU] ?? a.lift}{' '}
+                  <b className="mono" style={{ color: 'var(--text)' }}>{fmtKg(a.fromKg)} → {fmtKg(a.toKg)} кг</b>
+                  {' '}· {a.reason === 'coach' ? 'цифра тренера' : 'по тренировкам'}, с недели {a.fromWeek}
+                </div>
+              ))}
+            </Card>
+          )}
+
           {/* дни выбранной недели */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {program.weeks.find((w) => w.week === shownWeek)?.days.map((d, di) => (
@@ -440,6 +457,8 @@ function levelRu(l: string | null): string {
 function envRu(e: string): string {
   return e === 'home' ? 'дом' : e === 'studio' ? 'студия' : e === 'any' ? 'зал/дом' : 'зал';
 }
+
+const fmtKg = (n: number) => String(n).replace('.', ',');
 
 /** У программ из шаблонов фазы не записаны — у них классика: 3 недели роста и разгрузка. */
 function legacyPhase(week: number, total: number): 'intro' | 'build' | 'peak' | 'deload' {
