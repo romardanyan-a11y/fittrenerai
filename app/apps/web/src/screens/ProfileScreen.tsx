@@ -29,13 +29,22 @@ export function ProfileScreen() {
   const [avatarBusy, setAvatarBusy] = useState(false);
   const { data: coachSettings } = useQuery({ queryKey: ['coach-settings'], queryFn: () => api.getCoachSettings() });
 
-  async function setMorningPlan(on: boolean) {
+  type Toggle = 'morningPlan' | 'renewalOffers' | 'weeklyRecaps';
+  const TOGGLE_TOAST: Record<Toggle, [string, string]> = {
+    morningPlan: ['Утренний план включён — пришлём в 7–12 утра, если есть тренировки', 'Утренний план выключен'],
+    renewalOffers: ['Бот сам предложит клиенту продление, когда останется 1–2 занятия', 'Предложения продления выключены'],
+    weeklyRecaps: ['Клиенты получат итог недели в воскресенье вечером', 'Итоги недели клиентам выключены'],
+  };
+  async function setToggle(key: Toggle, on: boolean) {
     // переключатель откликается сразу; при ошибке откатываем
     const prev = coachSettings;
-    qc.setQueryData(['coach-settings'], { ...(prev ?? { paymentDetails: null }), morningPlan: on });
+    qc.setQueryData(['coach-settings'], {
+      ...(prev ?? { paymentDetails: null, morningPlan: true, renewalOffers: true, weeklyRecaps: true }),
+      [key]: on,
+    });
     try {
-      qc.setQueryData(['coach-settings'], await api.updateCoachSettings({ morningPlan: on }));
-      toast(on ? 'Утренний план включён — пришлём в 7–12 утра, если есть тренировки' : 'Утренний план выключен');
+      qc.setQueryData(['coach-settings'], await api.updateCoachSettings({ [key]: on }));
+      toast(TOGGLE_TOAST[key][on ? 0 : 1]);
     } catch (err) {
       qc.setQueryData(['coach-settings'], prev);
       toast(errorText(err, 'Не удалось сохранить'));
@@ -210,7 +219,31 @@ export function ProfileScreen() {
                 список тренировок на день, кто подтвердил
               </div>
             </div>
-            <Switch label="Утренний план в Telegram" on={coachSettings?.morningPlan ?? true} onChange={setMorningPlan} />
+            <Switch label="Утренний план в Telegram" on={coachSettings?.morningPlan ?? true} onChange={(on) => void setToggle('morningPlan', on)} />
+          </ListRow>
+
+          {/* Продление, о котором не вспомнили вовремя, — пропущенная неделя, а то и
+              ушедший клиент. Бот предлагает сам, со счётом по реквизитам ниже. */}
+          <ListRow>
+            <SettingIcon name="ticket" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Продление пакета</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
+                бот предложит клиенту, когда останется 1–2 занятия
+              </div>
+            </div>
+            <Switch label="Продление пакета" on={coachSettings?.renewalOffers ?? true} onChange={(on) => void setToggle('renewalOffers', on)} />
+          </ListRow>
+
+          <ListRow>
+            <SettingIcon name="chart" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Итоги недели клиентам</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
+                в воскресенье: тренировки, рекорды, цель
+              </div>
+            </div>
+            <Switch label="Итоги недели клиентам" on={coachSettings?.weeklyRecaps ?? true} onChange={(on) => void setToggle('weeklyRecaps', on)} />
           </ListRow>
 
           <ListRow onClick={() => void askPaymentDetails(qc, coachSettings?.paymentDetails ?? null)}>

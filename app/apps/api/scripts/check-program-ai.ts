@@ -157,6 +157,51 @@ console.log('старый мастер «на месяц» работает че
 const old = await call('POST', `/clients/${home.id}/program/generate`, coachToken, { daysPerWeek: 3, minutesPerSession: 60, equipment: ['Гантели'] });
 expect('4 недели сразу сохранены', old.json?.data?.weeks?.length, 4);
 
+/* ---------- живая программа ---------- */
+console.log('живая программа: веса подтягиваются по факту тренировок:');
+const { adaptProgramAfterWorkout } = await import('../src/programs.js');
+const grow = await prisma.client.create({
+  data: { tenantId: tenant.id, coachId: coach.id, fullName: 'Растущий', sex: 'male', currentWeightKg: 90, experienceLevel: 'intermediate', environment: 'gym' },
+});
+await call('PUT', `/clients/${grow.id}/strength`, coachToken, { bench: 100 });
+const gd = (await call('POST', `/clients/${grow.id}/program/ai`, coachToken, { weeks: 8, daysPerWeek: 3, style: 'strength' })).json?.data;
+const benchAt = (weeks: any[], wk: number) => weeks[wk - 1].days.flatMap((d: any) => d.exercises).find((e: any) => e.exerciseId === 'ex_bench_press');
+expect('в программе есть жим', !!benchAt(gd.weeks, 1), true);
+// тренер руками поставил свой вес в жиме на 3-й неделе — его не трогаем
+const w3 = gd.weeks[2].days.find((d: any) => d.exercises.some((e: any) => e.exerciseId === 'ex_bench_press'));
+w3.exercises.find((e: any) => e.exerciseId === 'ex_bench_press').weightKg = 77.5;
+await call('PUT', `/clients/${grow.id}/program`, coachToken, gd);
+const before = (await call('GET', `/clients/${grow.id}/program`, coachToken)).json?.data;
+const mkSet = async (weight: number, reps: number, rpe: number | null) => {
+  const w = await prisma.workout.create({ data: { tenantId: tenant.id, clientId: grow.id, coachId: coach.id, title: 'Жим', status: 'completed', startedAt: new Date(), completedAt: new Date() } });
+  const we = await prisma.workoutExercise.create({ data: { tenantId: tenant.id, workoutId: w.id, exerciseId: 'ex_bench_press', orderIndex: 1 } });
+  await prisma.workoutSet.create({ data: { tenantId: tenant.id, workoutExerciseId: we.id, setIndex: 1, actualWeightKg: weight, actualReps: reps, rpe, completed: true } });
+};
+await mkSet(110, 5, 10); // на пределе
+expect('после подхода на пределе рост откладывается', (await adaptProgramAfterWorkout(tenant.id, grow.id)).length, 0);
+await mkSet(100, 8, 8);  // уверенно: 1ПМ ≈ 126,5
+const adj = await adaptProgramAfterWorkout(tenant.id, grow.id);
+// 1ПМ — по лучшему подходу за период (110×5 на пределе → 128,5); «на пределе»
+// откладывает рост только пока это последняя тренировка
+expect('жим подтянулся: 100 → 128,5', adj.map((a) => [a.lift, a.fromKg, a.toKg]), [['bench', 100, 128.5]]);
+const after = (await call('GET', `/clients/${grow.id}/program`, coachToken)).json?.data;
+expect('текущая (1-я) неделя не тронута', benchAt(after.weeks, 1).weightKg, benchAt(before.weeks, 1).weightKg);
+expect('2-я неделя тяжелее', benchAt(after.weeks, 2).weightKg > benchAt(before.weeks, 2).weightKg, true);
+expect('ручная правка тренера на 3-й неделе сохранена', after.weeks[2].days.flatMap((d: any) => d.exercises).find((e: any) => e.exerciseId === 'ex_bench_press').weightKg, 77.5);
+expect('журнал изменений в программе', after.meta?.adjustments?.[0]?.lift, 'bench');
+expect('повторный пересчёт ничего не меняет', (await adaptProgramAfterWorkout(tenant.id, grow.id)).length, 0);
+expect('текущая неделя помечена как отставшая', after.meta?.lagging?.week, 1);
+// через неделю 1-я уже не текущая — догоняем её до новых 1ПМ (программа идёт по кругу)
+const nextWeek = new Date(Date.now() + 7 * 86_400_000);
+expect('догонка отставшей недели — без новых подстроек', (await adaptProgramAfterWorkout(tenant.id, grow.id, nextWeek)).length, 0);
+const caught = (await call('GET', `/clients/${grow.id}/program`, coachToken)).json?.data;
+expect('1-я неделя догнала новые 1ПМ', benchAt(caught.weeks, 1).weightKg > benchAt(before.weeks, 1).weightKg, true);
+expect('отметка отставания снята', caught.meta?.lagging ?? null, null);
+// тренер снизил цифру (травма) — веса вниз, и это видно как снижение
+await call('PUT', `/clients/${grow.id}/strength`, coachToken, { bench: 90 });
+const down = await adaptProgramAfterWorkout(tenant.id, grow.id, nextWeek);
+expect('снижение от тренера: 128,5 → 90', down.map((a) => [a.lift, a.fromKg, a.toKg, a.reason]), [['bench', 128.5, 90, 'coach']]);
+
 /* ---------- уборка ---------- */
 await prisma.clientProgram.deleteMany({ where: { tenantId: tenant.id } });
 await prisma.tenant.delete({ where: { id: tenant.id } });

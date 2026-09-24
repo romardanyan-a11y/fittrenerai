@@ -90,6 +90,10 @@ model CoachProfile {
   morningPlanSentOn String?
   /// Реквизиты для счетов клиентам («СБП +7 900…, Сбербанк, Илья Т.») — уходят в счёте в Telegram.
   paymentDetails    String?
+  /// Бот сам предлагает клиенту продлить пакет, когда осталось 1–2 занятия.
+  renewalOffers     Boolean  @default(true)
+  /// Итог недели клиентам в воскресенье вечером.
+  weeklyRecaps      Boolean  @default(true)
 
   tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -145,6 +149,8 @@ model Client {
   /// нашли в его пожеланиях: { bench: { kg, source, at } }. Оценки по анкете
   /// и истории не хранятся — они считаются заново при каждом открытии.
   strengthBaselines Json?
+  /// Воскресенье (YYYY-MM-DD, APP_TIMEZONE), за которое итог недели уже ушёл.
+  weeklyRecapSentOn String?
 }
 
 // Кастомное видео техники, загруженное тренером на упражнение (в пределах тенанта).
@@ -210,6 +216,10 @@ model ClientPackage {
   note          String?
   purchasedAt   DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  /// Когда бот предложил клиенту продление (один раз на пакет).
+  renewalOfferedAt DateTime?
+  /// клиент нажал «Продлить» — счёт выставлен; условная отметка против двойного тапа
+  renewalAcceptedAt DateTime?
 
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
@@ -611,6 +621,8 @@ model PackageInvoice {
   status        String    @default("sent")
   /// пакет, созданный при подтверждении оплаты
   packageId     String?
+  /// продление: остаток текущего пакета переносится в новый (клиент за него уже заплатил)
+  carryOver     Boolean   @default(false)
   createdAt     DateTime  @default(now())
   claimedAt     DateTime?
   paidAt        DateTime?

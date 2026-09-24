@@ -16,7 +16,7 @@ import {
 import { ok, fail, ctx } from './http.js';
 import { tgCall } from './telegram-bot.js';
 import { sellPackage } from './invoices.js';
-import { localDate } from './reminders.js';
+import { localDate } from './time.js';
 import { analyzeWorkoutAI } from './ai.js';
 import { checkAndCountUsage } from './entitlements.js';
 
@@ -1690,6 +1690,10 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       return { muscle: g.slug as MuscleSlug, score, status: readinessStatus(score) };
     });
 
+    // «живая программа»: клиент стал сильнее — веса следующих недель подтягиваются
+    // (динамический импорт: programs.ts сам импортирует этот модуль)
+    const adapted = await import('./programs.js').then((m) => m.adaptAndNotify(tenantId, w.clientId)).catch(() => []);
+
     const lines = [
       `💪 Тренировка «${w.title ?? 'Без названия'}» завершена!`,
       `Подходы: ${doneSets.length}/${totalSets} · Тоннаж: ${Math.round(tonnage)} кг${durationMin ? ` · ${durationMin} мин` : ''}${calories ? ` · ~${calories} ккал` : ''}`,
@@ -1697,6 +1701,10 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       streak > 1 ? `🔥 Серия: ${streak} нед. подряд` : '',
       recovery,
       pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions - 1)} из ${pkg.totalSessions} занятий` : '',
+      // снизить цифру мог только тренер (травма, перерыв) — «вы сильнее» тогда было бы враньём
+      !adapted.length ? ''
+        : adapted.every((a) => a.toKg > a.fromKg) ? '📈 Вы сильнее, чем в начале программы, — веса со следующей недели подросли.'
+        : '📋 Веса программы со следующей недели пересчитаны под новые цифры.',
     ].filter(Boolean);
     const text = lines.join('\n');
 

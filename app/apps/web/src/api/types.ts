@@ -66,10 +66,14 @@ export interface ScheduledSession {
   clientResponse?: 'confirmed' | 'reschedule' | null;
 }
 
-/** Настройки тренера: утренний план в Telegram и реквизиты для счетов. */
+/** Настройки тренера: что бот присылает сам и реквизиты для счетов. */
 export interface CoachSettings {
   morningPlan: boolean;
   paymentDetails: string | null;
+  /** бот предлагает клиенту продлить пакет, когда осталось 1–2 занятия */
+  renewalOffers: boolean;
+  /** итог недели клиентам в воскресенье вечером */
+  weeklyRecaps: boolean;
 }
 
 /** Счёт клиенту за пакет, отправленный в Telegram (оплата переводом, подтверждает тренер). */

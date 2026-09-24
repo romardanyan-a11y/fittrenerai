@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import {
   LIFTS, LIFT_RU, BASELINE_SOURCE_RU, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, expandProgram,
-  buildMicrocycle, workingWeight, e1rmFromSet, usableForBaseline, E1RM_MIN, E1RM_MAX,
+  buildMicrocycle, workingWeight, e1rmFromSet, usableForBaseline, periodize, E1RM_MIN, E1RM_MAX,
   type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
 } from '@fit/domain';
 import {
@@ -15,6 +15,8 @@ import { z } from 'zod';
 import { ok, fail, ctx, type Ctx } from './http.js';
 import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT } from './features.js';
 import { checkAndCountUsage } from './entitlements.js';
+import { tgCall, openAppKeyboard } from './telegram-bot.js';
+import { localDate } from './time.js';
 import { generateMicrocycleAI, type AiCallMeta, type GenerateContext, type MicrocycleCandidate } from './ai.js';
 
 /**
@@ -406,6 +408,162 @@ export function applyStrengthWeights(
 /** Старые вызовы (BASE_WEIGHTS) видят нулевой базовый вес у упражнений со своим весом. */
 export function legacyBaseWeight(e: { id: string; nameEn: string; equipment: string[] }): number {
   return BASE_WEIGHTS[e.id] ?? (loadModelFor(e) ? 20 : 0);
+}
+
+/* ------------------------------ живая программа ------------------------------ */
+
+/** Минимальный сдвиг 1ПМ, ради которого стоит трогать программу (иначе дрожание весов). */
+const ADAPT_MIN_SHIFT = 0.02;
+
+type Adjustment = NonNullable<ProgramDraft['meta']['adjustments']>[number];
+
+/** Текущая неделя программы (1…N) по дате составления, пройденная программа — по кругу. */
+function programWeekNow(createdAt: Date, weeks: number, now = new Date()): number {
+  const days = Math.round((Date.parse(localDate(now)) - Date.parse(localDate(createdAt))) / 86_400_000);
+  return (Math.max(0, Math.floor(days / 7)) % Math.max(1, weeks)) + 1;
+}
+
+/**
+ * «Живая программа»: после тренировки пересчитать силовые по факту и подтянуть
+ * веса программы там, где клиент стал сильнее, чем был при её составлении.
+ *
+ * Правила — чтобы программа не «дрожала» и не спорила с тренером:
+ *   • только движения с прямым подтверждением (история или цифра тренера), не выведенные;
+ *   • сдвиг ≥ 2 %; по истории — только вверх (плохой день не повод облегчать),
+ *     цифра тренера — в обе стороны (он поставил ниже — значит, так надо);
+ *   • если в последней тренировке было RPE ≥ 9,5 в этом движении — не повышаем:
+ *     клиент на пределе, рост подождёт;
+ *   • текущая неделя не меняется (клиент мог уже начать её), остальные — да;
+ *   • вес, который тренер поправил руками, не трогаем: меняем только те, что
+ *     совпадают с посчитанными по старым силовым.
+ * Возвращает, что поменялось, — для сообщения тренеру и строки клиенту.
+ */
+export async function adaptProgramAfterWorkout(tenantId: string, clientId: string, now = new Date()): Promise<Adjustment[]> {
+  const program = await prisma.clientProgram.findFirst({ where: { tenantId, clientId } });
+  const meta = program?.meta as ProgramDraft['meta'] | null | undefined;
+  if (!program || !meta?.baselines) return [];
+  const weeks = program.plan as ProgramWeek[];
+  if (!Array.isArray(weeks) || !weeks.some((w) => w.days.some((d) => d.exercises.some((e) => e.targetRpe != null)))) return [];
+  const client = await prisma.client.findFirst({ where: { id: clientId, tenantId } });
+  if (!client) return [];
+
+  const strength = await resolveStrength(tenantId, client);
+  const old = meta.baselines as Record<Lift, { kg: number; source: string }>;
+  if (!LIFTS.every((l) => old[l]?.kg)) return [];
+
+  // RPE на пределе в последней тренировке — по каким движениям рост откладываем
+  const last = await prisma.workout.findFirst({
+    where: { tenantId, clientId, status: 'completed' },
+    orderBy: { completedAt: 'desc' },
+    include: { exercises: { include: { exercise: { select: { nameEn: true, equipment: true } }, sets: true } } },
+  });
+  const maxedOut = new Set<Lift>();
+  for (const we of last?.exercises ?? []) {
+    const m = loadModelFor(we.exercise);
+    if (m && we.sets.some((st) => st.completed && Number(st.rpe ?? 0) >= 9.5)) maxedOut.add(m.lift);
+  }
+
+  const changed = new Map<Lift, { from: number; to: number; reason: 'history' | 'coach' }>();
+  for (const l of LIFTS) {
+    const now1 = strength.baselines[l];
+    const was = old[l]!.kg;
+    if (now1.source !== 'history' && now1.source !== 'coach') continue;
+    const shift = (now1.kg - was) / was;
+    if (Math.abs(shift) < ADAPT_MIN_SHIFT) continue;
+    if (now1.source === 'history' && (shift < 0 || maxedOut.has(l))) continue;
+    if (now1.source === 'coach' && shift > 0 && maxedOut.has(l)) continue;
+    changed.set(l, { from: was, to: now1.kg, reason: now1.source });
+  }
+
+  const current = programWeekNow(program.createdAt, weeks.length, now);
+  // неделя, пропущенная прошлой подстройкой как текущая, — пора догнать, если она уже не идёт
+  const lag = meta.lagging && meta.lagging.week !== current ? meta.lagging : null;
+  if (!changed.size && !lag) return [];
+
+  const asBase = (b: Record<string, { kg: number }>) =>
+    Object.fromEntries(LIFTS.map((l) => [l, { kg: b[l]?.kg ?? old[l]!.kg, source: 'coach' }])) as Baselines;
+  const oldBase = asBase(old);
+  const newBase = { ...oldBase } as Baselines;
+  for (const [l, c] of changed) newBase[l] = { kg: c.to, source: 'coach' };
+
+  const ids = [...new Set(weeks.flatMap((w) => w.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))))];
+  const exRows = await prisma.exercise.findMany({ where: { id: { in: ids } }, select: { id: true, nameEn: true, equipment: true } });
+  const models = new Map(exRows.map((e) => [e.id, loadModelFor(e)]));
+  const specs = periodize(weeks.length, (client.experienceLevel === 'beginner' || client.experienceLevel === 'advanced') ? client.experienceLevel : 'intermediate');
+  let touchedNew = 0;
+  let touchedLag = 0;
+  const nextWeeks = weeks.map((w) => {
+    if (w.week === current) return w;
+    // от каких 1ПМ посчитана эта неделя: отставшая — от своих, остальные — от прежних
+    const fromBase = lag && w.week === lag.week ? asBase(lag.baselines) : oldBase;
+    const growth = specs[w.week - 1]?.growth ?? 1;
+    return {
+      ...w,
+      days: w.days.map((d) => ({
+        ...d,
+        exercises: d.exercises.map((ex) => {
+          const m = models.get(ex.exerciseId);
+          if (!m || ex.targetRpe == null || ex.weightKg == null) return ex;
+          if (fromBase[m.lift].kg === newBase[m.lift].kg) return ex;
+          const before = workingWeight(m, fromBase, ex.reps, ex.targetRpe, growth);
+          if (before == null || Math.abs(before - ex.weightKg) > 0.01) return ex; // правил тренер — не трогаем
+          const after = workingWeight(m, newBase, ex.reps, ex.targetRpe, growth);
+          if (after == null || after === ex.weightKg) return ex;
+          if (changed.has(m.lift)) touchedNew += 1; else touchedLag += 1;
+          return { ...ex, weightKg: after };
+        }),
+      })),
+    };
+  });
+
+  const at = now.toISOString();
+  const fromWeek = current < weeks.length ? current + 1 : 1;
+  const adjustments: Adjustment[] = [...changed].map(([lift, c]) => ({ at, lift, fromKg: c.from, toKg: c.to, fromWeek, reason: c.reason }));
+  // текущая неделя остаётся на своих 1ПМ — запоминаем их (если она уже отставала — прежние, более старые)
+  const lagging = changed.size
+    ? (meta.lagging && meta.lagging.week === current ? meta.lagging : { week: current, baselines: Object.fromEntries(LIFTS.map((l) => [l, { kg: oldBase[l].kg }])) })
+    : (lag ? null : meta.lagging ?? null);
+  const nextMeta = {
+    ...meta,
+    baselines: { ...meta.baselines, ...Object.fromEntries([...changed].map(([l, c]) => [l, { kg: c.to, source: c.reason }])) },
+    // в журнал — только то, что правда поменяло веса (все могли быть поправлены руками)
+    adjustments: touchedNew ? [...(meta.adjustments ?? []), ...adjustments].slice(-30) : meta.adjustments,
+    lagging,
+  };
+  // силовые запоминаем в любом случае: следующий пересчёт сравнивает с ними
+  await prisma.clientProgram.update({
+    where: { id: program.id },
+    data: { ...(touchedNew || touchedLag ? { plan: nextWeeks as object } : {}), meta: nextMeta as object },
+  });
+  return touchedNew ? adjustments : [];
+}
+
+/** «Жим лёжа 120 → 126 кг» для сообщений. */
+export function adjustmentsText(list: Adjustment[]): string {
+  return list.map((a) => `${LIFT_RU[a.lift as Lift] ?? a.lift} ${String(a.fromKg).replace('.', ',')} → ${String(a.toKg).replace('.', ',')} кг`).join(', ');
+}
+
+/** После тренировки: подстроить программу и сказать тренеру, что поменялось. Никогда не бросает. */
+export async function adaptAndNotify(tenantId: string, clientId: string): Promise<Adjustment[]> {
+  try {
+    const list = await adaptProgramAfterWorkout(tenantId, clientId);
+    if (!list.length) return list;
+    const client = await prisma.client.findFirst({ where: { id: clientId, tenantId }, include: { coach: { include: { user: true } } } });
+    const coachTg = client?.coach?.user?.telegramUserId;
+    const allUp = list.every((a) => a.toKg > a.fromKg);
+    if (coachTg) {
+      await tgCall('sendMessage', {
+        chat_id: coachTg,
+        text: `${allUp ? '📈' : '📋'} Программа ${client!.fullName} подстроилась ${allUp ? 'по факту тренировок' : 'под новые цифры'}: ${adjustmentsText(list)} (1ПМ). `
+          + `Веса со следующей недели ${allUp ? 'выше' : list.every((a) => a.toKg < a.fromKg) ? 'ниже' : 'пересчитаны'} — поправленные вручную не тронуты.`,
+        reply_markup: openAppKeyboard('📅 Открыть программу', `/clients/${clientId}`),
+      }).catch(() => undefined);
+    }
+    return list;
+  } catch (e) {
+    console.error('[programs] adapt failed:', e instanceof Error ? e.message : e);
+    return [];
+  }
 }
 
 /* ------------------------------------ роуты ------------------------------------ */

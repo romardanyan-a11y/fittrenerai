@@ -38,6 +38,8 @@ process.env.PORT = String(PORT);
 const { issueToken } = await import('../src/auth.js');
 const { runDayBeforeReminders, runMorningPlans } = await import('../src/reminders.js');
 const { buildCalendar } = await import('../src/calendar.js');
+const { runRenewalOffers } = await import('../src/invoices.js');
+const { runWeeklyRecaps } = await import('../src/recaps.js');
 await import('../src/server.js');
 await new Promise((r) => setTimeout(r, 1500));
 const base = `http://127.0.0.1:${PORT}`;
@@ -175,7 +177,7 @@ expect('в 13:00 не шлём', (await runMorningPlans(new Date('2031-03-11T10:
 /* ---------- настройки тренера ---------- */
 console.log('настройки тренера:');
 const settings = await call('PATCH', '/me/coach-settings', coachToken, { morningPlan: true, paymentDetails: '  СБП +7 900 000-00-00, Сбербанк  ' });
-expect('сохранились', settings.json?.data, { morningPlan: true, paymentDetails: 'СБП +7 900 000-00-00, Сбербанк' });
+expect('сохранились', settings.json?.data, { morningPlan: true, paymentDetails: 'СБП +7 900 000-00-00, Сбербанк', renewalOffers: true, weeklyRecaps: true });
 expect('клиенту нельзя', (await call('GET', '/me/coach-settings', annaToken)).json?.error?.code, 'FORBIDDEN');
 
 /* ---------- счёт ---------- */
@@ -252,6 +254,87 @@ expect('первый вызов выполняется', t1.json?.data?.skipped,
 expect('наружу — только числа, без текста ошибок', JSON.stringify(t1.json?.data).includes('"error":"'), false);
 const t2 = await call('POST', '/cron/tick');
 expect('второй сразу — пропуск, базу не трогает', t2.json?.data?.skipped, 'too-soon');
+
+/* ---------- продление пакета ---------- */
+console.log('бот предлагает продление, когда осталось 1–2 занятия:');
+// окно часов (10–20 МСК) проверяет обёртка cron; сюда — текущее время: «пакет менялся за 30 дней» считается от него
+const renewNoon = new Date();
+await prisma.clientPackage.updateMany({ where: { tenantId: tenant.id, clientId: anna.id, status: 'active' }, data: { status: 'archived' } });
+const pkgA = await prisma.clientPackage.create({ data: { tenantId: tenant.id, clientId: anna.id, totalSessions: 10, usedSessions: 8, priceRub: 25000 } });
+sent.length = 0;
+expect('предложение ушло', (await runRenewalOffers(renewNoon)).offered, 1);
+const offer = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === tgAnna && JSON.stringify(s.body.reply_markup).includes(`rn:${pkgA.id}`));
+expect('Анне ушло «Продлим?» с кнопкой', String(offer?.body.text ?? '').includes('Осталось 2 занятия из 10'), true);
+sent.length = 0;
+await runRenewalOffers(renewNoon);
+expect('второй раз не предлагаем', sent.filter((s) => s.body.chat_id === tgAnna).length, 0);
+await press(tgStranger, `rn:${pkgA.id}`);
+expect('чужой не может продлить', lastAnswer(), 'Эта кнопка не для вас');
+expect('в предложении — остаток перейдёт', String(offer?.body.text ?? '').includes('Оставшиеся 2 занятия перейдут'), true);
+sent.length = 0;
+// двойной тап: два нажатия приходят одновременно — счёт должен быть один
+await Promise.all([press(tgAnna, `rn:${pkgA.id}`), press(tgAnna, `rn:${pkgA.id}`)]);
+const renewInvoice = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === tgAnna && JSON.stringify(s.body.reply_markup ?? {}).includes('ip:'));
+// Intl ставит в тысячах неразрывный пробел — сравниваем без пробелов
+expect('по «Продлить» — счёт на такой же пакет', String(renewInvoice?.body.text ?? '').replace(/\s/g, '').includes('10занятий—25000'), true);
+expect('тренеру — «продлевает»', sent.some((s) => s.body.chat_id === tgCoach && String(s.body.text).includes('продлевает пакет')), true);
+expect('одновременный двойной тап — один счёт', await prisma.packageInvoice.count({ where: { tenantId: tenant.id, clientId: anna.id, note: 'продление пакета' } }), 1);
+sent.length = 0;
+await press(tgAnna, `rn:${pkgA.id}`);
+expect('позже второй тап — без второго счёта', lastAnswer(), 'Уже продлено');
+expect('в базе один счёт на продление', await prisma.packageInvoice.count({ where: { tenantId: tenant.id, clientId: anna.id, note: 'продление пакета' } }), 1);
+// оплатили — оставшиеся 2 занятия переходят в новый пакет, а не сгорают
+const renewInv = await prisma.packageInvoice.findFirstOrThrow({ where: { tenantId: tenant.id, clientId: anna.id, note: 'продление пакета' } });
+await press(tgCoach, `ic:${renewInv.id}`);
+const renewed = await prisma.clientPackage.findFirst({ where: { tenantId: tenant.id, clientId: anna.id, status: 'active' } });
+expect('новый пакет: 10 + 2 оставшихся', renewed?.totalSessions, 12);
+expect('старый закрыт', (await prisma.clientPackage.findUnique({ where: { id: pkgA.id } }))?.status, 'archived');
+// тренер выставил счёт сам — бот продление не предлагает
+const pkgOpen = await prisma.clientPackage.create({ data: { tenantId: tenant.id, clientId: anna.id, totalSessions: 8, usedSessions: 7, priceRub: 20000 } });
+const manualInv = await prisma.packageInvoice.create({ data: { tenantId: tenant.id, clientId: anna.id, totalSessions: 8, priceRub: 20000 } });
+sent.length = 0;
+await runRenewalOffers(renewNoon);
+expect('есть открытый счёт — не предлагаем', sent.some((s) => JSON.stringify(s.body.reply_markup ?? {}).includes(`rn:${pkgOpen.id}`)), false);
+await prisma.packageInvoice.delete({ where: { id: manualInv.id } });
+await prisma.clientPackage.delete({ where: { id: pkgOpen.id } });
+// без реквизитов — пишем тренеру, а не клиенту
+await prisma.coachProfile.update({ where: { id: coach.id }, data: { paymentDetails: null } });
+const pkgP = await prisma.clientPackage.create({ data: { tenantId: tenant.id, clientId: petr.id, totalSessions: 5, usedSessions: 4, priceRub: 10000 } });
+sent.length = 0;
+await runRenewalOffers(renewNoon);
+expect('без реквизитов — напоминание тренеру', sent.some((s) => s.body.chat_id === tgCoach && String(s.body.text).includes('Пётр') && String(s.body.text).includes('реквизиты')), true);
+// выключено у тренера — тишина
+await prisma.coachProfile.update({ where: { id: coach.id }, data: { renewalOffers: false, paymentDetails: 'СБП' } });
+await prisma.clientPackage.update({ where: { id: pkgP.id }, data: { renewalOfferedAt: null } });
+sent.length = 0;
+await runRenewalOffers(renewNoon);
+expect('выключено — никому не пишем', sent.length, 0);
+await prisma.coachProfile.update({ where: { id: coach.id }, data: { renewalOffers: true } });
+
+/* ---------- итог недели ---------- */
+console.log('итог недели клиенту в воскресенье вечером:');
+const sunday = new Date('2031-03-16T16:00:00.000Z'); // вс 19:00 МСК
+const mkWorkout = async (at: string, weight: number, reps: number) => {
+  const w = await prisma.workout.create({
+    data: { tenantId: tenant.id, clientId: anna.id, coachId: coach.id, title: 'Грудь', status: 'completed', startedAt: new Date(at), completedAt: new Date(at) },
+  });
+  const we = await prisma.workoutExercise.create({ data: { tenantId: tenant.id, workoutId: w.id, exerciseId: 'ex_bench_press', orderIndex: 1 } });
+  await prisma.workoutSet.create({ data: { tenantId: tenant.id, workoutExerciseId: we.id, setIndex: 1, actualWeightKg: weight, actualReps: reps, completed: true } });
+};
+await mkWorkout('2031-03-04T10:00:00.000Z', 55, 5); // прошлая неделя
+await mkWorkout('2031-03-11T10:00:00.000Z', 60, 5); // вт этой недели — рекорд
+await mkWorkout('2031-03-13T10:00:00.000Z', 57.5, 5);
+sent.length = 0;
+expect('в субботу не шлём', (await runWeeklyRecaps(new Date('2031-03-15T16:00:00.000Z'))).sent, 0);
+expect('в воскресенье днём не шлём', (await runWeeklyRecaps(new Date('2031-03-16T09:00:00.000Z'))).sent, 0);
+const recapRun = await runWeeklyRecaps(sunday);
+const recap = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === tgAnna);
+console.log('  текст:', JSON.stringify(recap?.body.text));
+expect("ушёл Анне", recapRun.sent >= 1 && !!recap, true);
+expect('две тренировки и рекорд в жиме', String(recap?.body.text).includes('Тренировок: 2') && String(recap?.body.text).includes('Жим лёжа 60×5'), true);
+sent.length = 0;
+await runWeeklyRecaps(sunday);
+expect('второй раз за неделю не шлём', sent.filter((s) => s.body.chat_id === tgAnna).length, 0);
 
 /* ---------- ошибки с телефонов ---------- */
 console.log('отчёты об ошибках → Telegram владельцу:');
