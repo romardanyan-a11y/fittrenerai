@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
 import { appUrl } from './telegram-bot.js';
+import { NOT_SELF_PROGRAM } from './program-schedule.js';
 
 /**
  * Расписание тренера в Google/Apple Календаре — подпиской по ссылке.
@@ -121,9 +122,13 @@ export function registerCalendar(app: FastifyInstance) {
             tenantId: { in: memberships.map((m) => m.tenantId) },
             status: { in: ['planned', 'in_progress', 'completed'] },
             scheduledAt: { gte: new Date(now.getTime() - 30 * 86_400_000), lte: new Date(now.getTime() + 120 * 86_400_000) },
+            // тренировки программ — на 60 дней вперёд: записи на месяцы вперёд не вытесняют ближние
+            OR: [{ programWeek: null }, { scheduledAt: { lte: new Date(now.getTime() + 60 * 86_400_000) } }],
+            // самостоятельные тренировки клиента по программе — не события тренера
+            ...NOT_SELF_PROGRAM,
           },
           orderBy: { scheduledAt: 'asc' },
-          take: 1000,
+          take: 3000,
           include: { client: { select: { fullName: true } } },
         })
       : [];

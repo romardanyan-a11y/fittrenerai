@@ -2,9 +2,9 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
-import { MUSCLE_GROUPS, BASE_WEIGHTS, resolveMuscleSplit } from '@fit/shared/data';
+import { BASE_WEIGHTS, resolveMuscleSplit } from '@fit/shared/data';
 import { STYLE_SCHEME } from '@fit/domain';
-import type { Exercise, Equipment, MuscleSlug, WorkoutExercise } from '@fit/shared';
+import type { Exercise, MuscleSlug, WorkoutExercise } from '@fit/shared';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { useWorkout } from '../../store/workout.js';
@@ -13,6 +13,7 @@ import { useGroup } from '../../store/group.js';
 import { Panel, Card, Chip, Pill, Skeleton, SearchField, ScrollRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
+import { muscleRu, equipmentRu } from '../../lib/exerciseLabels.js';
 
 /** Debounce строки поиска — иначе каждый набранный символ бьёт по сети. */
 function useDebounced(value: string, delayMs: number): string {
@@ -36,32 +37,6 @@ const CATEGORIES: { key: string; label: string }[] = [
   { key: 'Руки', label: 'Руки' },
   { key: 'Кор', label: 'Кор' },
 ];
-
-const EQUIPMENT_RU: Record<Equipment, string> = {
-  barbell: 'штанга',
-  dumbbells: 'гантели',
-  kettlebell: 'гиря',
-  machine: 'тренажёр',
-  cable: 'блок',
-  smith_machine: 'Смит',
-  bench: 'скамья',
-  pull_up_bar: 'турник',
-  bodyweight: 'свой вес',
-  resistance_band: 'резина',
-  trx: 'TRX',
-  medicine_ball: 'мяч',
-  cardio_machine: 'кардио',
-};
-
-function muscleRu(slug: MuscleSlug | undefined): string {
-  if (!slug) return '—';
-  return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
-}
-
-function equipmentRu(eq: readonly Equipment[]): string {
-  if (eq.length === 0) return 'свой вес';
-  return EQUIPMENT_RU[eq[0]!];
-}
 
 export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
   const { ctx, close } = useOverlay();

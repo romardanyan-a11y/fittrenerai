@@ -24,6 +24,7 @@ import { registerReminders } from './reminders.js';
 import { registerInvoices } from './invoices.js';
 import { registerCalendar } from './calendar.js';
 import { registerErrors } from './errors.js';
+import { registerBooking } from './booking.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, legacyBaseWeight, baselinesSummary } from './programs.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -818,6 +819,9 @@ app.post('/clients/:id/workouts', async (req) => {
       scheduledAt: body?.scheduledAt ? new Date(body.scheduledAt) : null,
       mode: body?.mode ?? (assign ? 'online' : 'inperson'),
       source: prefill?.source ?? 'manual',
+      // день программы помним: по нему видно, какая неделя программы идёт. Только у
+      // начатой сразу — назначенная должна остаться в списке «назначено клиенту»
+      ...(prefill && !assign && body?.programWeek && body?.programDay ? { programWeek: body.programWeek, programDay: body.programDay } : {}),
     },
   });
   if (prefill) {
@@ -1021,6 +1025,7 @@ registerReminders(app);
 registerInvoices(app);
 registerCalendar(app);
 registerPrograms(app);
+registerBooking(app);
 registerErrors(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));

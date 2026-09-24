@@ -24,7 +24,7 @@ function withTechnique(e: Exercise): Exercise {
   if (!t) return e;
   return { ...e, techniqueRu: t.steps.join(' '), techniqueJson: t };
 }
-import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone, BaselineInput, StrengthInfo, ProgramDraft, ProgramRequestInput } from '@fit/shared';
+import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone, BaselineInput, StrengthInfo, ProgramDraft, ProgramRequestInput, ProgramSchedule, ProgramScheduleInput, ProgramSession, Availability, BookingDay } from '@fit/shared';
 import { ProgramRequestSchema } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES } from '@fit/shared';
 
@@ -92,6 +92,119 @@ const packages: TrainingPackage[] = [
 
 /* ---- monthly client programs ---- */
 const programs: Record<string, ClientProgram> = {};
+/** тренировки программы в расписании (мок): как Workout planned + programWeek/programDay в live */
+const programSessions: Record<string, (ProgramSession & { title: string })[]> = {};
+
+const p2 = (n: number) => String(n).padStart(2, '0');
+const ymd = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+
+/** Раскладка дней программы по выбранным дням недели — та же, что на сервере (program-schedule.ts). */
+function mockSchedule(clientId: string, input: ProgramScheduleInput): import('./types.js').ProgramScheduleResult {
+  const prog = programs[clientId];
+  if (!prog) throw new Error('PROGRAM_NOT_FOUND');
+  const perWeek = prog.weeks[0]?.days.length ?? 0;
+  if (input.weekdays.length !== perWeek) throw new Error('WEEKDAYS_MISMATCH');
+  const now = Date.now();
+  const list = programSessions[clientId] ?? [];
+  const future = list.filter((s) => Date.parse(s.scheduledAt) >= now);
+  const from = !input.restart && future[0] ? { week: future[0].week, day: future[0].day } : { week: 1, day: 1 };
+  const days: { week: number; day: number }[] = [];
+  for (const w of prog.weeks) w.days.forEach((_, i) => { if (w.week > from.week || (w.week === from.week && i + 1 >= from.day)) days.push({ week: w.week, day: i + 1 }); });
+  const want = new Set(input.weekdays);
+  const cursor = new Date(`${input.startDate}T00:00`);
+  const fresh: (ProgramSession & { title: string })[] = [];
+  const mode = input.mode === 'self' ? 'online' as const : 'inperson' as const;
+  for (let guard = 0; fresh.length < days.length && guard < 7 * 120; guard++, cursor.setDate(cursor.getDate() + 1)) {
+    if (!want.has(cursor.getDay())) continue;
+    const at = new Date(`${ymd(cursor)}T${input.time}`);
+    if (at.getTime() <= now) continue;
+    const d = days[fresh.length]!;
+    const title = `${prog.weeks.find((w) => w.week === d.week)?.days[d.day - 1]?.title ?? 'Тренировка'} · нед. ${d.week}`;
+    fresh.push({ id: uid('ps'), week: d.week, day: d.day, scheduledAt: at.toISOString(), mode, title });
+  }
+  const removed = future.length;
+  const futureIds = new Set(future.map((s) => s.id));
+  programSessions[clientId] = [...list.filter((s) => !futureIds.has(s.id)), ...fresh];
+  // очные — в расписание тренера (как в live: самостоятельные туда не попадают)
+  for (let i = schedule.length - 1; i >= 0; i--) if (futureIds.has(schedule[i]!.id)) schedule.splice(i, 1);
+  const clientName = clients.find((c) => c.id === clientId)?.fullName ?? 'Клиент';
+  if (mode === 'inperson') for (const s of fresh) schedule.push({ id: s.id, clientId, clientName, title: s.title, scheduledAt: s.scheduledAt, clientResponse: null });
+  const sched: ProgramSchedule = {
+    weekdays: [...input.weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)),
+    time: input.time, mode: input.mode, startDate: input.startDate,
+  };
+  prog.schedule = sched;
+  return { created: fresh.length, removed, first: fresh[0]?.scheduledAt ?? null, last: fresh[fresh.length - 1]?.scheduledAt ?? null, schedule: sched };
+}
+
+function mockUnschedule(clientId: string): number {
+  const now = Date.now();
+  const list = programSessions[clientId] ?? [];
+  const future = new Set(list.filter((s) => Date.parse(s.scheduledAt) >= now).map((s) => s.id));
+  programSessions[clientId] = list.filter((s) => !future.has(s.id));
+  for (let i = schedule.length - 1; i >= 0; i--) if (future.has(schedule[i]!.id)) schedule.splice(i, 1);
+  if (programs[clientId]) programs[clientId]!.schedule = null;
+  return future.size;
+}
+
+/* ---- самозапись (мок): рабочие часы тренера и окна на 2 недели, по часам устройства ---- */
+let availability: Availability = {
+  enabled: true,
+  days: {
+    '0': null, '1': { from: '09:00', to: '21:00' }, '2': { from: '09:00', to: '21:00' }, '3': { from: '09:00', to: '21:00' },
+    '4': { from: '09:00', to: '21:00' }, '5': { from: '09:00', to: '21:00' }, '6': { from: '10:00', to: '14:00' },
+  },
+  slotMinutes: 60,
+  minNoticeHours: 12,
+};
+function mockFreeSlots(): BookingDay[] {
+  const out: BookingDay[] = [];
+  const now = Date.now();
+  const len = availability.slotMinutes * 60_000;
+  const busy = schedule.map((s) => Date.parse(s.scheduledAt));
+  for (let i = 0; i < 14; i++) {
+    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i);
+    const win = availability.days[String(d.getDay()) as keyof Availability['days']];
+    if (!win) continue;
+    const toM = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
+    const slots: string[] = [];
+    for (let m = toM(win.from); m + availability.slotMinutes <= toM(win.to); m += availability.slotMinutes) {
+      const at = new Date(d); at.setMinutes(m);
+      if (at.getTime() < now + availability.minNoticeHours * 3_600_000) continue;
+      if (busy.some((b) => at.getTime() < b + len && b < at.getTime() + len)) continue;
+      slots.push(`${p2(Math.floor(m / 60))}:${p2(m % 60)}`);
+    }
+    if (slots.length) out.push({ date: ymd(d), slots });
+  }
+  return out;
+}
+
+/** Не для силовой программы — как NOT_FOR_PROGRAMS на сервере. */
+const NOT_FOR_PROGRAMS_MOCK = new Set(['stretch', 'smr', 'cardio', 'plyo', 'olympic', 'strongman']);
+
+/** Вес замены — как на сервере: от силовых программы под то же RPE, иначе пропорция базовых весов. */
+function mockSwapWeight(
+  prog: ClientProgram, to: Exercise, from: Exercise | null,
+  ex: { reps: number; targetRpe?: number | null; weightKg: number | null }, m: LoadModel | null,
+): number | null {
+  if (!m) return null;
+  const b = prog.meta?.baselines as Record<string, { kg: number }> | undefined;
+  if (b && ex.targetRpe != null && LIFTS.every((l) => b[l]?.kg)) {
+    const base = Object.fromEntries(LIFTS.map((l) => [l, { kg: b[l]!.kg, source: 'coach' }])) as Baselines;
+    return workingWeight(m, base, ex.reps, ex.targetRpe);
+  }
+  const toBase = BASE_WEIGHTS[to.id] ?? 20;
+  const fromBase = from ? BASE_WEIGHTS[from.id] ?? (loadModelFor(from) ? 20 : 0) : 0;
+  return ex.weightKg && fromBase > 0 ? Math.round((ex.weightKg * toBase) / fromBase / 2.5) * 2.5 : toBase;
+}
+
+/** Новая программа встаёт в прежнее расписание, если сходится число тренировок в неделю. */
+function mockCarrySchedule(clientId: string, prev: ProgramSchedule | null | undefined) {
+  if (prev) {
+    try { mockSchedule(clientId, { ...prev, startDate: ymd(new Date()), restart: true }); return; } catch { /* не сошлось — снимаем */ }
+  }
+  mockUnschedule(clientId);
+}
 
 /* ---- кастомные видео (мок: object URL) ---- */
 const customVideos: Record<string, string> = {};
@@ -690,6 +803,16 @@ export const mockApi: Api = {
     // первого await: двойной эффект React в dev иначе падал бы «не найдено».
     const already = startedSessions.get(workoutId);
     if (already) return already;
+    for (const cid of Object.keys(programSessions)) {
+      const ps = programSessions[cid]!.find((s) => s.id === workoutId);
+      if (!ps) continue;
+      programSessions[cid] = programSessions[cid]!.filter((s) => s.id !== workoutId);
+      const bi = schedule.findIndex((x) => x.id === workoutId);
+      if (bi >= 0) schedule.splice(bi, 1);
+      const started = delay(150).then(() => this.startWorkout(cid, { programWeek: ps.week, programDay: ps.day }));
+      startedSessions.set(workoutId, started);
+      return started;
+    }
     const booked = schedule.findIndex((x) => x.id === workoutId);
     if (booked >= 0) {
       const [sess] = schedule.splice(booked, 1);
@@ -1292,13 +1415,110 @@ export const mockApi: Api = {
   /* ---- monthly client program ---- */
   async getProgram(clientId) {
     await delay(100);
-    return programs[clientId] ?? null;
+    const p = programs[clientId];
+    if (!p) return null;
+    const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+    const upcoming = (programSessions[clientId] ?? [])
+      .filter((s) => Date.parse(s.scheduledAt) >= startOfToday.getTime())
+      .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
+      .slice(0, 12)
+      .map(({ title: _t, ...s }) => s);
+    return { ...p, upcoming: p.schedule ? upcoming : [] };
   },
   async createProgram(clientId, templateKey) {
     await delay(400); // «генерация»
+    const prev = programs[clientId]?.schedule;
     const p = makeProgram(clientId, templateKey);
     programs[clientId] = p;
-    return p;
+    mockCarrySchedule(clientId, prev);
+    return programs[clientId]!;
+  },
+  async scheduleProgram(clientId, input) {
+    await delay(250);
+    return mockSchedule(clientId, input);
+  },
+  async unscheduleProgram(clientId) {
+    await delay(120);
+    return { removed: mockUnschedule(clientId) };
+  },
+  async getAvailability() {
+    await delay(100);
+    return structuredClone(availability);
+  },
+  async setAvailability(av) {
+    await delay(200);
+    availability = structuredClone(av);
+    return structuredClone(availability);
+  },
+  async getBookingSlots() {
+    await delay(150);
+    const me = 'cl_anna';
+    const mine = schedule
+      .filter((s) => s.clientId === me && Date.parse(s.scheduledAt) >= Date.now())
+      .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
+      .map((s) => ({ id: s.id, scheduledAt: s.scheduledAt, title: s.title, selfBooked: s.id.startsWith('bk_') }));
+    return { enabled: availability.enabled, coachName: 'Илья Тренер', slotMinutes: availability.slotMinutes, days: availability.enabled ? mockFreeSlots() : [], mine };
+  },
+  async book(date, time) {
+    await delay(250);
+    if (!mockFreeSlots().find((d) => d.date === date)?.slots.includes(time)) throw new Error('SLOT_TAKEN');
+    const at = new Date(`${date}T${time}`).toISOString();
+    const s = { id: uid('bk'), clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Тренировка', scheduledAt: at, clientResponse: null };
+    schedule.push(s);
+    return { id: s.id, scheduledAt: at, title: s.title, selfBooked: true };
+  },
+  async cancelBooking(id) {
+    await delay(150);
+    const i = schedule.findIndex((s) => s.id === id);
+    if (i >= 0) schedule.splice(i, 1);
+  },
+  async getProgramAlternatives(clientId, exerciseId, week, day) {
+    await delay(220);
+    const prog = programs[clientId];
+    const d = prog?.weeks.find((w) => w.week === week)?.days[day - 1];
+    const slot = d?.exercises.find((e) => e.exerciseId === exerciseId);
+    const orig = exerciseById(exerciseId);
+    if (!prog || !d || !slot || !orig) throw new Error('PROGRAM_NOT_FOUND');
+    const origModel = loadModelFor(orig);
+    const inDay = new Set(d.exercises.map((e) => e.exerciseId));
+    const list = EXERCISES
+      .filter((e) => !inDay.has(e.id) && e.primaryMuscles.length && orig.primaryMuscles.includes(e.primaryMuscles[0]!) && !NOT_FOR_PROGRAMS_MOCK.has(e.movementType ?? ''))
+      .map((e) => {
+        const m = loadModelFor(e);
+        const compound = (x: LoadModel) => x.ratio * (x.perHand ? 2 : 1) >= 0.6;
+        const sameLift = Boolean(origModel && m && m.lift === origModel.lift && compound(m) === compound(origModel));
+        return { e, m, sameLift, score: (sameLift ? 3 : 0) + (e.mediaId ? 0.6 : 0) + (isCoreExercise(e.slug) ? 0.5 : 0) };
+      })
+      .sort((a, b) => b.score - a.score || a.e.nameRu.localeCompare(b.e.nameRu, 'ru'))
+      .slice(0, 14)
+      .map(({ e, m, sameLift }) => ({
+        exerciseId: e.id, name: e.nameRu, mediaId: e.mediaId ?? null, equipment: e.equipment, primaryMuscles: e.primaryMuscles, sameLift,
+        weightKg: mockSwapWeight(prog, e, orig, slot, m),
+      }));
+    const otherDays = [...new Set(prog.weeks.flatMap((w) => w.days.map((x, i) => (i + 1 !== day && x.exercises.some((q) => q.exerciseId === exerciseId) ? i + 1 : 0))))].filter(Boolean).sort();
+    return { list, otherDays };
+  },
+  async swapProgramExercise(clientId, body) {
+    await delay(260);
+    const prog = programs[clientId];
+    const to = exerciseById(body.toExerciseId);
+    const from = exerciseById(body.fromExerciseId) ?? null;
+    if (!prog || !to) throw new Error('PROGRAM_NOT_FOUND');
+    const m = loadModelFor(to);
+    let replaced = 0;
+    const weeks = prog.weeks.map((w) => ({
+      ...w,
+      days: w.days.map((d, i) => (body.scope === 'day' && i + 1 !== body.day ? d : {
+        ...d,
+        exercises: d.exercises.map((ex) => {
+          if (ex.exerciseId !== body.fromExerciseId) return ex;
+          replaced += 1;
+          return { ...ex, exerciseId: to.id, name: to.nameRu, mediaId: to.mediaId ?? null, weightKg: mockSwapWeight(prog, to, from, ex, m) };
+        }),
+      })),
+    }));
+    programs[clientId] = { ...prog, weeks };
+    return { ...programs[clientId]!, replaced };
   },
   async draftProgram(clientId, input: ProgramRequestInput) {
     await delay(1400); // мок не ходит в ИИ — даём увидеть экран «составляю»
@@ -1345,12 +1565,14 @@ export const mockApi: Api = {
   },
   async saveProgram(clientId, draft) {
     await delay(200);
+    const prev = programs[clientId]?.schedule;
     const p: ClientProgram = {
       id: uid('prog'), clientId, templateKey: draft.templateKey, title: draft.title,
       createdAt: new Date().toISOString().slice(0, 10), weeks: draft.weeks, meta: draft.meta,
     };
     programs[clientId] = p;
-    return p;
+    mockCarrySchedule(clientId, prev);
+    return programs[clientId]!;
   },
   async getStrength(clientId) {
     await delay(150);
@@ -1377,6 +1599,7 @@ export const mockApi: Api = {
   },
   async deleteProgram(clientId) {
     await delay(80);
+    mockUnschedule(clientId);
     delete programs[clientId];
   },
 

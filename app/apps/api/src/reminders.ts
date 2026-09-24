@@ -5,6 +5,7 @@ import { tgCall, onBotCallback, closeButtons, openAppKeyboard, type BotCallbackQ
 import { ok } from './http.js';
 import { runRenewalOffers } from './invoices.js';
 import { runWeeklyRecaps } from './recaps.js';
+import { NOT_SELF_PROGRAM } from './program-schedule.js';
 
 /**
  * Уведомления бота по времени: напоминание клиенту за пару часов до тренировки,
@@ -111,6 +112,8 @@ export async function runDayBeforeReminders(now = new Date()) {
       dayBeforeSentAt: null,
       scheduledAt: localDayRange(tomorrow),
       client: { user: { telegramUserId: { not: null } } },
+      // «Придёте?» — про встречу с тренером; сам по программе клиент никуда не приходит
+      ...NOT_SELF_PROGRAM,
     },
     orderBy: { scheduledAt: 'asc' },
     take: 300,
@@ -234,6 +237,7 @@ export async function runMorningPlans(now = new Date()) {
         coachId: coach.id,
         status: 'planned',
         scheduledAt: localDayRange(today),
+        ...NOT_SELF_PROGRAM,
       },
       orderBy: { scheduledAt: 'asc' },
       include: { client: { select: { fullName: true } } },

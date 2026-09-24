@@ -11,7 +11,9 @@ import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow } from '../.
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
-import { currentProgramWeek } from '../../lib/program.js';
+import { currentProgramWeek, todaysProgramSession } from '../../lib/program.js';
+import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
+import { SwapExerciseSheet, type SwapTarget } from '../../components/SwapExerciseSheet.js';
 import { LIFTS, LIFT_RU } from '@fit/domain';
 
 /**
@@ -32,6 +34,7 @@ export function ProgramPanel() {
   const [weekPicked, setWeekPicked] = useState(false);
   const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState(false); // принудительно показать выбор шаблона
+  const [swap, setSwap] = useState<SwapTarget | null>(null);
 
   async function sendToClient() {
     setSending(true);
@@ -59,7 +62,8 @@ export function ProgramPanel() {
     setGenerating(templateKey);
     try {
       await api.createProgram(clientId, templateKey);
-      await qc.invalidateQueries({ queryKey: ['program', clientId] });
+      // программа поменялась — записи её расписания тоже (перенос, снятие, названия)
+      await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
       setOpenWeek(1);
       setWeekPicked(false);
       setPicking(false);
@@ -76,7 +80,8 @@ export function ProgramPanel() {
     if (!ok) return;
     try {
       await api.deleteProgram(clientId);
-      await qc.invalidateQueries({ queryKey: ['program', clientId] });
+      // программа поменялась — записи её расписания тоже (перенос, снятие, названия)
+      await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
     } catch (e) {
       toast(errorText(e, 'Не удалось удалить программу'));
     }
@@ -84,7 +89,11 @@ export function ProgramPanel() {
 
   function startDay(week: number, day: number) {
     close();
-    nav(`/clients/${clientId}/workout?pw=${week}&pd=${day}`);
+    // этот день стоит в расписании на сегодня — начинаем запись, а не заводим вторую тренировку
+    const booked = todaysProgramSession(program);
+    nav(booked && booked.week === week && booked.day === day
+      ? `/clients/${clientId}/workout?session=${encodeURIComponent(booked.id)}`
+      : `/clients/${clientId}/workout?pw=${week}&pd=${day}`);
   }
 
   // сохранение отредактированного дня: подменяем его в полном плане и шлём весь weeks
@@ -94,7 +103,7 @@ export function ProgramPanel() {
       w.week !== weekNum ? w : { ...w, days: w.days.map((d, i) => (i === dayIdx ? updated : d)) },
     );
     await api.updateProgram(clientId, weeks);
-    await qc.invalidateQueries({ queryKey: ['program', clientId] });
+    await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
     toast('День обновлён ✓');
   }
 
@@ -237,6 +246,7 @@ export function ProgramPanel() {
               {program.weeks.find((w) => w.week === shownWeek)?.label}{shownWeek === nowWeek && program.weeks.length > 1 ? ' · идёт сейчас' : ''}
             </div>
           </Card>
+          <ProgramScheduleCard clientId={clientId} program={program} />
           {program.meta?.baselines && (
             <div style={{ display: 'flex', gap: 6, overflowX: 'auto', margin: '0 0 10px', paddingBottom: 2, scrollbarWidth: 'none' }}>
               {LIFTS.filter((l) => program.meta?.baselines?.[l]).map((l) => (
@@ -272,9 +282,11 @@ export function ProgramPanel() {
                 day={d}
                 onStart={() => startDay(shownWeek, di + 1)}
                 onSave={(updated) => saveDay(shownWeek, di, updated)}
+                onSwap={(ex) => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: shownWeek, day: di + 1 })}
               />
             ))}
           </div>
+          <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => setSwap(null)} />
 
           <SectionTitle>Управление</SectionTitle>
           <Button full onClick={sendToClient} disabled={sending} style={{ marginBottom: 8 }}>
@@ -307,7 +319,7 @@ export function ProgramPanel() {
   );
 }
 
-function DayCard({ day, onStart, onSave }: { day: ProgramDay; onStart: () => void; onSave: (day: ProgramDay) => Promise<void> }) {
+function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: () => void; onSave: (day: ProgramDay) => Promise<void>; onSwap: (ex: ProgramExercise) => void }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ProgramDay>(day);
@@ -416,6 +428,14 @@ function DayCard({ day, onStart, onSave }: { day: ProgramDay; onStart: () => voi
                 </span>
                 {ex.targetRpe != null && <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>RPE {ex.targetRpe}</span>}
               </span>
+              {/* замена в один тап: те же мышцы, вес пересчитан во всех неделях */}
+              <button
+                onClick={() => onSwap(ex)}
+                aria-label={`Заменить «${ex.name}»`}
+                style={{ width: 34, height: 34, flexShrink: 0, borderRadius: 9, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
+              >
+                <Icon name="refresh" size={15} />
+              </button>
             </div>
           ))}
         </div>

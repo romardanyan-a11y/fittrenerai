@@ -5,8 +5,28 @@ import type {
   TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
   ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
   WorkoutAnalysis, AnalyzeWorkoutRequest, ConstraintType,
-  StrengthInfo, BaselineInput, ProgramRequestInput, ProgramDraft,
+  StrengthInfo, BaselineInput, ProgramRequestInput, ProgramDraft, ProgramSchedule, ProgramScheduleInput,
+  Availability, BookingSlots, MyBooking,
 } from '@fit/shared';
+
+export interface ExerciseAlternative {
+  exerciseId: string;
+  name: string;
+  mediaId: string | null;
+  equipment: string[];
+  primaryMuscles: string[];
+  /** то же базовое движение — замена без потери смысла дня */
+  sameLift: boolean;
+  weightKg: number | null;
+}
+
+export interface ProgramScheduleResult {
+  created: number;
+  removed: number;
+  first: string | null;
+  last: string | null;
+  schedule: ProgramSchedule;
+}
 
 export interface ActiveWorkout {
   id: string;
@@ -237,6 +257,22 @@ export interface Api {
   setStrength(clientId: string, input: BaselineInput): Promise<StrengthInfo>;
   updateProgram(clientId: string, weeks: ProgramWeek[]): Promise<ClientProgram>;
   deleteProgram(clientId: string): Promise<void>;
+  /** Программа → расписание: дни недели, время, с тренером или сам. Повторно — переставить. */
+  scheduleProgram(clientId: string, input: ProgramScheduleInput): Promise<ProgramScheduleResult>;
+  /** Снять программу с расписания (будущие тренировки программы удаляются). */
+  unscheduleProgram(clientId: string): Promise<{ removed: number }>;
+  /** Чем заменить упражнение дня программы: те же мышцы, сперва то же движение. */
+  getProgramAlternatives(clientId: string, exerciseId: string, week: number, day: number): Promise<{ list: ExerciseAlternative[]; otherDays: number[] }>;
+  /** Рабочие часы тренера для самозаписи клиентов. */
+  getAvailability(): Promise<Availability>;
+  setAvailability(av: Availability): Promise<Availability>;
+  /** Клиент: свободные окна тренера на 2 недели и свои записи. */
+  getBookingSlots(): Promise<BookingSlots>;
+  /** Клиент записывается на окно (дата и время — по часам тренера). */
+  book(date: string, time: string): Promise<MyBooking>;
+  cancelBooking(id: string): Promise<void>;
+  /** Заменить упражнение во всех неделях: в этом дне или везде; вес пересчитывается. */
+  swapProgramExercise(clientId: string, body: { fromExerciseId: string; toExerciseId: string; day: number; scope: 'day' | 'all' }): Promise<ClientProgram & { replaced: number }>;
 
   /* достижения клиента + недельный разбор тренера */
   getGamification(clientId: string): Promise<Gamification>;

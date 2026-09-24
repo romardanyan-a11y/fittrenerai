@@ -1,0 +1,274 @@
+import { prisma, Prisma } from '@fit/db';
+import type { ProgramWeek, ProgramSchedule, ProgramScheduleInput, ProgramSession } from '@fit/shared';
+import { TZ, addDays, dateWeekday, localDate, localDayRange, localInstant } from './time.js';
+
+/**
+ * «Программа → расписание одной кнопкой».
+ *
+ * Раньше программа и расписание жили отдельно: тренер составлял программу на
+ * 12 недель, а потом вручную записывал каждую тренировку — 36 раз. Теперь дни
+ * программы ложатся на выбранные дни недели по порядку: k-я подходящая дата —
+ * k-й день программы.
+ *
+ * Тренировки создаются пустыми (Workout: planned + programWeek/programDay), а
+ * упражнения подставляются в момент старта — из программы, какой она стала к
+ * этому дню: «живая программа» успела поднять веса, тренер мог заменить
+ * упражнение. Записанные заранее упражнения к тому времени устарели бы.
+ *
+ * Режимы: coach — очно с тренером (обычная запись: напоминания, «Приду /
+ * Перенести», утренний план тренера); self — клиент занимается сам (mode=online),
+ * в расписание и календарь тренера такие не попадают.
+ */
+
+/** Будущие ещё не начатые тренировки программы — их пересоздаём при смене расписания. */
+export function futureProgramSessions(tenantId: string, clientId: string, now: Date): Prisma.WorkoutWhereInput {
+  return { tenantId, clientId, status: 'planned', programWeek: { not: null }, scheduledAt: { gte: now } };
+}
+
+/** Самостоятельные тренировки из программы — не встречи тренера: в его расписание не показываем. */
+export const NOT_SELF_PROGRAM: Prisma.WorkoutWhereInput = { NOT: { mode: 'online', programWeek: { not: null } } };
+
+export function programSessionTitle(weeks: ProgramWeek[], week: number, day: number): string {
+  const d = weeks.find((w) => w.week === week)?.days[day - 1];
+  return `${d?.title ?? 'Тренировка'} · нед. ${week}`;
+}
+
+export interface PlanSlot { week: number; day: number; at: Date }
+
+/** Часовой пояс тренера из настроек (браузер сам его называет); неизвестный — пояс приложения. */
+export function validTimeZone(tz: string | null | undefined): string {
+  if (!tz) return TZ;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; } catch { return TZ; }
+}
+
+/**
+ * Раскладка дней программы по календарю, начиная с дня программы `from`: k-я
+ * подходящая дата от startDate — k-й день. Недели программы при этом не обязаны
+ * совпадать с календарными (старт в пятницу — первая неделя пт/пн/ср).
+ * Время, которое сегодня уже прошло, пропускаем — день программы уйдёт на
+ * следующую подходящую дату, а не потеряется. Время — по часам тренера (tz).
+ */
+export function layoutProgram(
+  weeks: ProgramWeek[],
+  s: Pick<ProgramSchedule, 'weekdays' | 'time' | 'startDate' | 'tz'>,
+  from: { week: number; day: number },
+  now: Date,
+): PlanSlot[] {
+  const tz = validTimeZone(s.tz);
+  const days: { week: number; day: number }[] = [];
+  for (const w of weeks) {
+    w.days.forEach((_, i) => {
+      if (w.week > from.week || (w.week === from.week && i + 1 >= from.day)) days.push({ week: w.week, day: i + 1 });
+    });
+  }
+  const want = new Set(s.weekdays);
+  const out: PlanSlot[] = [];
+  let date = s.startDate;
+  // 16 недель × 7 дней — не больше 112 дат; запас на случай одного дня в неделю
+  for (let guard = 0; out.length < days.length && guard < 7 * 120; guard++, date = addDays(date, 1)) {
+    if (!want.has(dateWeekday(date))) continue;
+    const at = localInstant(date, s.time, tz);
+    if (at.getTime() <= now.getTime()) continue;
+    out.push({ ...days[out.length]!, at });
+  }
+  return out;
+}
+
+type ScheduleResult =
+  | { created: number; removed: number; first: string | null; last: string | null; schedule: ProgramSchedule }
+  | { error: 'PROGRAM_NOT_FOUND' | 'CLIENT_NOT_FOUND' | 'BAD_START_DATE' }
+  | { error: 'WEEKDAYS_MISMATCH'; perWeek: number };
+
+type Tx = Prisma.TransactionClient;
+
+/** Одна перестановка расписания клиента за раз: иначе два запроса подряд создали бы тренировки дважды. */
+const lockProgram = (tx: Tx, clientId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`program:${clientId}`}))`;
+
+/**
+ * С какого дня продолжать: следующий после последнего начатого/сделанного дня
+ * этой программы. Пропущенные дни не теряются — они встанут в новое расписание.
+ * null — программа пройдена целиком.
+ */
+async function continueFrom(tx: Tx, tenantId: string, clientId: string, programCreatedAt: Date, weeks: ProgramWeek[]) {
+  const last = await tx.workout.findFirst({
+    where: { tenantId, clientId, programWeek: { not: null }, status: { in: ['in_progress', 'completed'] }, startedAt: { gte: programCreatedAt } },
+    orderBy: { startedAt: 'desc' },
+    select: { programWeek: true, programDay: true },
+  });
+  if (!last?.programWeek || !last.programDay) return { week: 1, day: 1 };
+  const flat = weeks.flatMap((w) => w.days.map((_, i) => ({ week: w.week, day: i + 1 })));
+  const idx = flat.findIndex((x) => x.week === last.programWeek && x.day === last.programDay);
+  return idx < 0 ? { week: 1, day: 1 } : flat[idx + 1] ?? null;
+}
+
+/** Поставить программу в расписание (или переставить). Будущие тренировки программы пересоздаются. */
+export async function scheduleProgram(tenantId: string, clientId: string, input: ProgramScheduleInput, now = new Date()): Promise<ScheduleResult> {
+  const client = await prisma.client.findFirst({ where: { id: clientId, tenantId }, select: { coachId: true } });
+  if (!client) return { error: 'CLIENT_NOT_FOUND' };
+  const tz = validTimeZone(input.tz);
+  // дата старта — настоящая и рядом с сегодня: «2000-01-01» стёрло бы расписание, ничего не поставив
+  const today = localDate(now, tz);
+  if (input.startDate < addDays(today, -1) || input.startDate > addDays(today, 120)) return { error: 'BAD_START_DATE' };
+
+  const schedule: ProgramSchedule = {
+    weekdays: [...input.weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)), // с понедельника
+    time: input.time, mode: input.mode, startDate: input.startDate, tz,
+  };
+  const mode = input.mode === 'self' ? 'online' : 'inperson';
+  return prisma.$transaction(async (tx): Promise<ScheduleResult> => {
+    await lockProgram(tx, clientId);
+    const program = await tx.clientProgram.findFirst({ where: { tenantId, clientId } });
+    if (!program) return { error: 'PROGRAM_NOT_FOUND' };
+    const weeks = program.plan as ProgramWeek[];
+    const perWeek = weeks[0]?.days.length ?? 0;
+    // по дню недели на тренировку — тогда в неделе программы ровно одна неделя календаря
+    if (input.weekdays.length !== perWeek) return { error: 'WEEKDAYS_MISMATCH', perWeek };
+
+    const from = input.restart ? { week: 1, day: 1 } : await continueFrom(tx, tenantId, clientId, program.createdAt, weeks);
+    const slots = from ? layoutProgram(weeks, schedule, from, now) : [];
+
+    // прошедшие несделанные — пропущены: их дни уже встали в новое расписание
+    await tx.workout.updateMany({
+      where: { tenantId, clientId, status: 'planned', programWeek: { not: null }, scheduledAt: { lt: now } },
+      data: { status: 'skipped' },
+    });
+    // то, что не изменилось (тот же день программы, время и режим), оставляем как есть:
+    // у записи могут быть «✅ Приду» и отметка о напоминании
+    const existing = await tx.workout.findMany({
+      where: futureProgramSessions(tenantId, clientId, now),
+      select: { id: true, programWeek: true, programDay: true, scheduledAt: true, mode: true },
+    });
+    const key = (w: number, d: number, at: Date, m: string) => `${w}.${d}@${at.getTime()}@${m}`;
+    const keep = new Map(existing.map((e) => [key(e.programWeek!, e.programDay!, e.scheduledAt!, e.mode), e.id]));
+    const fresh = slots.filter((x) => !keep.has(key(x.week, x.day, x.at, mode)));
+    const kept = new Set(slots.map((x) => keep.get(key(x.week, x.day, x.at, mode))).filter(Boolean));
+    const del = await tx.workout.deleteMany({ where: { id: { in: existing.filter((e) => !kept.has(e.id)).map((e) => e.id) } } });
+    await tx.workout.createMany({
+      data: fresh.map((x) => ({
+        tenantId, clientId, coachId: client.coachId,
+        title: programSessionTitle(weeks, x.week, x.day),
+        status: 'planned', mode, scheduledAt: x.at, source: 'program',
+        programWeek: x.week, programDay: x.day,
+      })),
+    });
+    await tx.clientProgram.update({ where: { id: program.id }, data: { schedule: schedule as object } });
+    return {
+      created: slots.length, removed: del.count, schedule,
+      first: slots[0]?.at.toISOString() ?? null,
+      last: slots[slots.length - 1]?.at.toISOString() ?? null,
+    };
+  }, { timeout: 30_000 });
+}
+
+/** Снять программу с расписания: будущие тренировки программы удаляются, прошедшие остаются. */
+export async function unscheduleProgram(tenantId: string, clientId: string, now = new Date()): Promise<number> {
+  return prisma.$transaction(async (tx) => {
+    await lockProgram(tx, clientId);
+    const del = await tx.workout.deleteMany({ where: futureProgramSessions(tenantId, clientId, now) });
+    await tx.clientProgram.updateMany({ where: { tenantId, clientId }, data: { schedule: Prisma.DbNull } });
+    return del.count;
+  });
+}
+
+/**
+ * Программу заменили новой. Расписание переносится на неё, если число тренировок
+ * в неделю совпадает (тренер ведь не менял дни и время) — новая программа встаёт
+ * в те же дни с первой недели (и не раньше прежней даты старта). Иначе будущие
+ * тренировки старой просто снимаются.
+ */
+export async function carryScheduleToNewProgram(tenantId: string, clientId: string, old: unknown, now = new Date()) {
+  const prev = old as ProgramSchedule | null | undefined;
+  if (prev?.weekdays?.length && prev.time && prev.mode) {
+    const today = localDate(now, validTimeZone(prev.tz));
+    const startDate = prev.startDate && prev.startDate > today ? prev.startDate : today;
+    const r = await scheduleProgram(tenantId, clientId, { ...prev, startDate, restart: true }, now);
+    if (!('error' in r)) return r.created;
+  }
+  await unscheduleProgram(tenantId, clientId, now);
+  return 0;
+}
+
+/** Тренер переименовал день программы — будущие записи в расписании зовутся так же. */
+export async function syncSessionTitles(tenantId: string, clientId: string, weeks: ProgramWeek[], now = new Date()) {
+  const list = await prisma.workout.findMany({
+    where: futureProgramSessions(tenantId, clientId, now),
+    select: { id: true, title: true, programWeek: true, programDay: true },
+  });
+  for (const w of list) {
+    const title = programSessionTitle(weeks, w.programWeek!, w.programDay!);
+    if (title !== w.title) await prisma.workout.update({ where: { id: w.id }, data: { title } });
+  }
+}
+
+/**
+ * Старт запланированной тренировки: planned → in_progress ровно один раз, и тот,
+ * кто перевёл, подставляет упражнения дня программы. В одной транзакции: второй
+ * одновременный старт (двойной тап) ждёт на строке и видит уже заполненную.
+ */
+export async function claimAndFillPlanned(tenantId: string, workoutId: string, now = new Date()): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const claimed = await tx.workout.updateMany({
+      where: { id: workoutId, tenantId, status: 'planned' },
+      data: { status: 'in_progress', startedAt: now },
+    });
+    if (claimed.count === 0) return false;
+    const w = await tx.workout.findUnique({ where: { id: workoutId }, select: { clientId: true, programWeek: true, programDay: true } });
+    if (!w?.programWeek || !w.programDay) return true;
+    if (await tx.workoutExercise.count({ where: { workoutId } })) return true;
+    const prog = await tx.clientProgram.findFirst({ where: { tenantId, clientId: w.clientId } });
+    const weeks = (prog?.plan ?? []) as ProgramWeek[];
+    const day = weeks.find((x) => x.week === w.programWeek)?.days[w.programDay - 1];
+    if (!day) return true;
+    await tx.workout.update({ where: { id: workoutId }, data: { title: programSessionTitle(weeks, w.programWeek, w.programDay) } });
+    const known = new Set((await tx.exercise.findMany({
+      where: { id: { in: day.exercises.map((e) => e.exerciseId) } }, select: { id: true },
+    })).map((e) => e.id));
+    let order = 1;
+    for (const te of day.exercises) {
+      if (!known.has(te.exerciseId)) continue;
+      const we = await tx.workoutExercise.create({ data: { tenantId, workoutId, exerciseId: te.exerciseId, orderIndex: order++ } });
+      await tx.workoutSet.createMany({
+        data: Array.from({ length: Math.max(1, te.sets) }, (_, i) => ({
+          tenantId, workoutExerciseId: we.id, setIndex: i + 1, plannedWeightKg: te.weightKg, plannedReps: te.reps,
+        })),
+      });
+    }
+    return true;
+  }, { timeout: 20_000 });
+}
+
+/** Ближайшие тренировки программы с начала сегодняшнего дня — для «сегодня по программе». */
+export async function upcomingSessions(tenantId: string, clientId: string, now = new Date(), take = 12): Promise<ProgramSession[]> {
+  const rows = await prisma.workout.findMany({
+    where: { tenantId, clientId, status: 'planned', programWeek: { not: null }, scheduledAt: { gte: localDayRange(localDate(now)).gte } },
+    orderBy: { scheduledAt: 'asc' },
+    take,
+    select: { id: true, programWeek: true, programDay: true, scheduledAt: true, mode: true },
+  });
+  return rows.map((w) => ({
+    id: w.id, week: w.programWeek!, day: w.programDay!, scheduledAt: w.scheduledAt!.toISOString(),
+    mode: w.mode === 'online' ? 'online' : 'inperson',
+  }));
+}
+
+/**
+ * Неделя программы по расписанию. current — неделя, которую клиент уже начал
+ * (есть начатая/сделанная тренировка этой недели и в ней ещё остались дни);
+ * null — сейчас стык недель: прошлая закрыта, следующая не начата, замораживать
+ * нечего. next — неделя ближайшей несделанной тренировки.
+ */
+export async function scheduledProgramWeek(
+  tenantId: string, clientId: string, programCreatedAt: Date, now = new Date(),
+): Promise<{ current: number | null; next: number | null }> {
+  const nextRow = await prisma.workout.findFirst({
+    where: { tenantId, clientId, status: 'planned', programWeek: { not: null }, scheduledAt: { gte: localDayRange(localDate(now)).gte } },
+    orderBy: { scheduledAt: 'asc' },
+    select: { programWeek: true },
+  });
+  const next = nextRow?.programWeek ?? null;
+  if (next == null) return { current: null, next: null };
+  const begun = await prisma.workout.count({
+    where: { tenantId, clientId, programWeek: next, status: { in: ['in_progress', 'completed'] }, startedAt: { gte: programCreatedAt } },
+  });
+  return { current: begun ? next : null, next };
+}

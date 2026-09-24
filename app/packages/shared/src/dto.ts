@@ -391,15 +391,56 @@ export const ProgramMetaSchema = z.object({
    * (её не трогаем, пока она идёт). Когда она перестанет быть текущей — догоняем.
    */
   lagging: z.object({ week: z.number().int(), baselines: z.record(z.object({ kg: z.number() })) }).nullable().optional(),
-  /** Раскладка по расписанию (п.6): дни недели 0–6, время «ЧЧ:ММ», с тренером или сам. */
-  schedule: z.object({
-    weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
-    time: z.string().regex(/^\d{2}:\d{2}$/),
-    mode: z.enum(['coach', 'self']),
-    startDate: z.string(),
-  }).nullable().optional(),
 });
 export type ProgramMeta = z.infer<typeof ProgramMetaSchema>;
+/**
+ * Программа в расписании: дни недели (0 — вс … 6 — сб), время «ЧЧ:ММ» по часам
+ * тренера, с тренером (очно) или клиент сам. Дни программы ложатся на выбранные
+ * дни по порядку, начиная со startDate.
+ */
+export const ProgramScheduleSchema = z.object({
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7)
+    .refine((a) => new Set(a).size === a.length, 'дни недели повторяются'),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  mode: z.enum(['coach', 'self']),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((d) => { const t = new Date(`${d}T12:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d; }, 'нет такой даты'),
+  /** Часовой пояс тренера (IANA): «19:00» — по его часам, а не по поясу сервера. */
+  tz: z.string().max(64).optional(),
+});
+export type ProgramSchedule = z.infer<typeof ProgramScheduleSchema>;
+/** restart — с 1-й недели; иначе продолжаем с ближайшего ещё не пройденного дня. */
+export const ProgramScheduleInputSchema = ProgramScheduleSchema.extend({ restart: z.boolean().optional() });
+export type ProgramScheduleInput = z.infer<typeof ProgramScheduleInputSchema>;
+/** Ближайшая тренировка программы в расписании. */
+export const ProgramSessionSchema = z.object({
+  id: z.string(),
+  week: z.number().int(),
+  day: z.number().int(),
+  scheduledAt: z.string(),
+  mode: z.enum(['inperson', 'online']),
+});
+export type ProgramSession = z.infer<typeof ProgramSessionSchema>;
+
+/* ------------------------------ самозапись клиентов ------------------------------ */
+const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+/** Рабочие часы тренера: по дням недели (0 — вс … 6 — сб), длина слота, за сколько часов можно записаться. */
+export const AvailabilitySchema = z.object({
+  enabled: z.boolean(),
+  days: z.record(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.object({ from: HHMM, to: HHMM }).nullable()),
+  slotMinutes: z.union([z.literal(45), z.literal(60), z.literal(90)]),
+  minNoticeHours: z.number().int().min(0).max(72),
+});
+export type Availability = z.infer<typeof AvailabilitySchema>;
+export interface BookingDay { date: string; slots: string[] }
+export interface MyBooking { id: string; scheduledAt: string; title: string; selfBooked: boolean }
+export interface BookingSlots {
+  enabled: boolean;
+  coachName: string | null;
+  slotMinutes: number;
+  days: BookingDay[];
+  mine: MyBooking[];
+}
 export const ClientProgramSchema = z.object({
   id: z.string(),
   clientId: z.string(),
@@ -408,6 +449,9 @@ export const ClientProgramSchema = z.object({
   createdAt: z.string(),
   weeks: z.array(ProgramWeekSchema),
   meta: ProgramMetaSchema.nullable().optional(),
+  schedule: ProgramScheduleSchema.nullable().optional(),
+  /** Ближайшие тренировки программы из расписания (с начала сегодняшнего дня). */
+  upcoming: z.array(ProgramSessionSchema).optional(),
 });
 /** Черновик программы от генератора: ещё не сохранён клиенту. */
 export const ProgramDraftSchema = z.object({

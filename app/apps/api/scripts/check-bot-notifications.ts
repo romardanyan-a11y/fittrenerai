@@ -357,6 +357,63 @@ await recordError({ kind: 'server', message: `падение API ${suffix}`, url
 expect('падение API — тоже владельцу', String(sent.find((s) => s.body.chat_id === '777000')?.body.text ?? '').includes('Ошибка в API'), true);
 await prisma.clientError.deleteMany({ where: { OR: [{ message: errMsg }, { message: `падение API ${suffix}` }] } });
 
+/* ---------- самозапись клиента ---------- */
+console.log('самозапись клиента на свободные окна тренера:');
+const { freeSlots } = await import('../src/booking.js');
+const avMon = { enabled: true, days: { '0': null, '1': { from: '09:00', to: '12:00' }, '2': null, '3': null, '4': null, '5': null, '6': null }, slotMinutes: 60 as const, minNoticeHours: 0 };
+const sunEve = new Date('2031-03-16T16:00:00.000Z'); // вс 19:00 МСК
+const mon = (h: number, m = 0) => new Date(Date.UTC(2031, 2, 17, h - 3, m)); // пн, часы МСК
+expect('окна пн 9–12 по часу', freeSlots(avMon, [], sunEve, 2), [{ date: '2031-03-17', slots: ['09:00', '10:00', '11:00'] }]);
+expect('занятое 10:00 выпадает', freeSlots(avMon, [mon(10)], sunEve, 2)[0]?.slots, ['09:00', '11:00']);
+expect('запись в 10:30 перекрывает два окна', freeSlots(avMon, [mon(10, 30)], sunEve, 2)[0]?.slots, ['09:00']);
+expect('«не раньше чем за 15 ч» (вс 19:00 + 15 ч = пн 10:00) — 9:00 уже нельзя', freeSlots({ ...avMon, minNoticeHours: 15 }, [], sunEve, 2)[0]?.slots, ['10:00', '11:00']);
+
+expect('самозапись выключена — окон нет', (await call('GET', '/me/booking-slots', annaToken)).json?.data?.enabled, false);
+const av = { enabled: true, days: Object.fromEntries(['0', '1', '2', '3', '4', '5', '6'].map((d) => [d, { from: '08:00', to: '22:00' }])), slotMinutes: 60, minNoticeHours: 1 };
+expect('клиент не задаёт часы тренера', (await call('PUT', '/me/availability', annaToken, av)).json?.error?.code, 'FORBIDDEN');
+expect('конец раньше начала — ошибка', (await call('PUT', '/me/availability', coachToken, { ...av, days: { ...av.days, '1': { from: '20:00', to: '20:30' } } })).json?.error?.code, 'BAD_HOURS');
+expect('часы сохранены', (await call('PUT', '/me/availability', coachToken, av)).json?.data?.enabled, true);
+expect('и читаются', (await call('GET', '/me/availability', coachToken)).json?.data?.minNoticeHours, 1);
+const slots1 = (await call('GET', '/me/booking-slots', annaToken)).json?.data;
+expect('окна на 2 недели', [slots1?.enabled, (slots1?.days?.length ?? 0) >= 13], [true, true]);
+const day1 = slots1.days.find((d: any) => d.date !== slots1.days[0].date) ?? slots1.days[0];
+const pickTime = day1.slots[3];
+sent.length = 0;
+// два нажатия на одно окно одновременно — записывается ровно одно
+const [b1, b2] = await Promise.all([
+  call('POST', '/me/bookings', annaToken, { date: day1.date, time: pickTime }),
+  call('POST', '/me/bookings', annaToken, { date: day1.date, time: pickTime }),
+]);
+const codes = [b1.json?.error?.code ?? 'ok', b2.json?.error?.code ?? 'ok'].sort();
+expect('одновременно на одно окно — одна запись', codes, ['SLOT_TAKEN', 'ok']);
+const booked = (b1.json?.data ?? b2.json?.data) as any;
+expect('в базе — запись «самозапись»', (await prisma.workout.findUnique({ where: { id: booked.id } }))?.source, 'booking');
+const toCoachBk = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === tgCoach);
+expect('тренеру — «Новая запись» с кнопкой отмены', [String(toCoachBk?.body.text).startsWith('📅 Новая запись: Анна Соколова'), JSON.stringify(toCoachBk?.body.reply_markup).includes(`bk:${booked.id}`)], [true, true]);
+const slots2 = (await call('GET', '/me/booking-slots', annaToken)).json?.data;
+expect('окно пропало из свободных', slots2.days.find((d: any) => d.date === day1.date)?.slots.includes(pickTime), false);
+expect('запись — в «моих»', slots2.mine.some((m: any) => m.id === booked.id && m.selfBooked), true);
+expect('занятое окно — ошибка', (await call('POST', '/me/bookings', annaToken, { date: day1.date, time: pickTime })).json?.error?.code, 'SLOT_TAKEN');
+await call('POST', '/me/bookings', annaToken, { date: day1.date, time: day1.slots[5] });
+await call('POST', '/me/bookings', annaToken, { date: day1.date, time: day1.slots[7] });
+expect('больше трёх вперёд — нельзя', (await call('POST', '/me/bookings', annaToken, { date: day1.date, time: day1.slots[9] })).json?.error?.code, 'TOO_MANY');
+// клиент отменил — тренеру сообщение
+sent.length = 0;
+expect('клиент отменяет свою', (await call('DELETE', `/me/bookings/${booked.id}`, annaToken)).json?.data?.ok, true);
+expect('тренеру — «Отмена записи»', sent.some((s) => s.body.chat_id === tgCoach && String(s.body.text).startsWith('❌ Отмена записи: Анна Соколова')), true);
+// тренер отменил кнопкой — клиенту сообщение
+const second = (await call('GET', '/me/booking-slots', annaToken)).json?.data?.mine?.find((m: any) => m.selfBooked);
+await press(tgStranger, `bk:${second.id}`);
+expect('чужой не отменит', lastAnswer(), 'Эта кнопка не для вас');
+sent.length = 0;
+await press(tgCoach, `bk:${second.id}`);
+expect('тренер отменил — записи нет', await prisma.workout.findUnique({ where: { id: second.id } }), null);
+expect('клиенту — «Тренер отменил запись»', sent.some((s) => s.body.chat_id === tgAnna && String(s.body.text).startsWith('Тренер отменил запись')), true);
+// меньше чем за 2 часа — только через тренера
+const soonBk = await prisma.workout.create({ data: { tenantId: tenant.id, clientId: anna.id, coachId: coach.id, title: 'Тренировка', status: 'planned', source: 'booking', scheduledAt: new Date(Date.now() + 3_600_000) } });
+expect('поздно отменять самому', (await call('DELETE', `/me/bookings/${soonBk.id}`, annaToken)).json?.error?.code, 'TOO_LATE');
+await prisma.workout.deleteMany({ where: { tenantId: tenant.id, source: 'booking' } });
+
 /* ---------- уборка ---------- */
 await prisma.tenant.delete({ where: { id: tenant.id } });
 await prisma.session.deleteMany({ where: { userId: { in: [coachUser.id, annaUser.id] } } });

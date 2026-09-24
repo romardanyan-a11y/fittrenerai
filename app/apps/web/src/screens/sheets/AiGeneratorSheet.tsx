@@ -186,7 +186,8 @@ export function AiGeneratorSheet() {
     setBusy(true);
     try {
       await api.saveProgram(clientId, draft);
-      await qc.invalidateQueries({ queryKey: ['program', clientId] });
+      // новая программа встаёт в прежнее расписание — записи тоже поменялись
+      await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
       toast(`Программа на ${draft.weeks.length} ${weeksWord(draft.weeks.length)} сохранена ✓`);
       show('program', { clientId });
     } catch (e) {

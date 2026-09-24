@@ -34,6 +34,8 @@ const ProgramPanel = lazy(() => import('./panels/ProgramPanel.js').then((m) => (
 const NotesPanel = lazy(() => import('./panels/NotesPanel.js').then((m) => ({ default: m.NotesPanel })));
 const QuickStartSheet = lazy(() => import('./sheets/QuickStartSheet.js').then((m) => ({ default: m.QuickStartSheet })));
 const CalendarSheet = lazy(() => import('./sheets/CalendarSheet.js').then((m) => ({ default: m.CalendarSheet })));
+const AvailabilityPanel = lazy(() => import('./panels/AvailabilityPanel.js').then((m) => ({ default: m.AvailabilityPanel })));
+const BookingSheet = lazy(() => import('./sheets/BookingSheet.js').then((m) => ({ default: m.BookingSheet })));
 
 /** Renders the single active panel/sheet driven by the overlay store. */
 export function OverlayHost() {
@@ -68,6 +70,8 @@ export function OverlayHost() {
       {open === 'notes' && <NotesPanel />}
       {open === 'quickStart' && <QuickStartSheet />}
       {open === 'calendar' && <CalendarSheet />}
+      {open === 'availability' && <AvailabilityPanel />}
+      {open === 'booking' && <BookingSheet />}
     </Suspense>
   );
 }

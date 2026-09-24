@@ -302,6 +302,18 @@ export const liveApi: Api = {
   updateProgram: (clientId, weeks) =>
     req(`/clients/${clientId}/program`, { method: 'PATCH', body: JSON.stringify({ weeks }) }),
   deleteProgram: async (clientId) => { await req(`/clients/${clientId}/program`, { method: 'DELETE' }); },
+  scheduleProgram: (clientId, input) =>
+    req(`/clients/${clientId}/program/schedule`, { method: 'PUT', body: JSON.stringify(input) }),
+  unscheduleProgram: (clientId) => req(`/clients/${clientId}/program/schedule`, { method: 'DELETE' }),
+  getAvailability: () => req('/me/availability'),
+  setAvailability: (av) => req('/me/availability', { method: 'PUT', body: JSON.stringify(av) }),
+  getBookingSlots: () => req('/me/booking-slots'),
+  book: (date, time) => req('/me/bookings', { method: 'POST', body: JSON.stringify({ date, time }) }),
+  cancelBooking: async (id) => { await req(`/me/bookings/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
+  getProgramAlternatives: (clientId, exerciseId, week, day) =>
+    req(`/clients/${clientId}/program/alternatives?exerciseId=${encodeURIComponent(exerciseId)}&week=${week}&day=${day}`),
+  swapProgramExercise: (clientId, body) =>
+    req(`/clients/${clientId}/program/swap`, { method: 'POST', body: JSON.stringify(body) }),
 
   getAchievements: (clientId) => req(`/clients/${clientId}/achievements`),
   getGamification: (clientId) => req(`/clients/${clientId}/gamification`),
