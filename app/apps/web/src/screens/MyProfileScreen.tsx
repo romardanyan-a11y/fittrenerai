@@ -1,0 +1,213 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../api/index.js';
+import { useApp, useIsSelf } from '../store/app.js';
+import { useOverlay, type Overlay } from '../store/ui.js';
+import { useTransitionNav } from '../lib/transitions.js';
+import { useMyClient } from '../lib/me.js';
+import { photoUrl } from '../lib/media.js';
+import { errorText } from '../lib/errors.js';
+import { Header } from '../components/Header.js';
+import { Avatar, ListCard, ListRow, Pill, SectionTitle, Switch } from '../components/ui.js';
+import { Icon, type IconName } from '../components/Icon.js';
+import { ClientOnboardingScreen } from './ClientOnboardingScreen.js';
+
+const GOAL_HINT: Record<string, string> = { home: 'дома', studio: 'в студии', gym: 'в зале' };
+const LEVEL_RU: Record<string, string> = { beginner: 'новичок', intermediate: 'средний уровень', advanced: 'опытный' };
+
+/**
+ * Вкладка «Я» у клиента. Раньше «мои данные», заметки и питание лежали в самом
+ * низу главной, а анкету после первого входа поменять было негде.
+ */
+export function MyProfileScreen() {
+  const isSelf = useIsSelf();
+  const session = useApp((s) => s.session);
+  const theme = useApp((s) => s.theme);
+  const toggleTheme = useApp((s) => s.toggleTheme);
+  const toast = useApp((s) => s.toast);
+  const prompt = useApp((s) => s.prompt);
+  const setSession = useApp((s) => s.setSession);
+  const show = useOverlay((s) => s.show);
+  const go = useTransitionNav();
+  const qc = useQueryClient();
+  const { me, clientId } = useMyClient();
+  const [editing, setEditing] = useState(false);
+
+  const { data: coach } = useQuery({ queryKey: ['me-coach'], queryFn: () => api.getMyCoach(), enabled: !isSelf });
+  const { data: game } = useQuery({ queryKey: ['gamification', clientId], queryFn: () => api.getGamification(clientId) });
+  // итоги недели шлёт тот же механизм, что тренерам — у занимающегося сам он и «тренер»
+  const { data: settings } = useQuery({ queryKey: ['coach-settings'], queryFn: () => api.getCoachSettings(), enabled: isSelf });
+
+  if (editing && me) return <ClientOnboardingScreen client={me} editing onDone={() => setEditing(false)} />;
+
+  const name = me?.fullName ?? session?.user.displayName ?? 'Я';
+  const avatar = me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null;
+
+  const data: Array<{ panel: Overlay; icon: IconName; title: string; hint: string }> = [
+    { panel: 'progress', icon: 'chart', title: 'Динамика', hint: 'рабочие веса, объём, силовые' },
+    { panel: 'measure', icon: 'scale', title: 'Замеры', hint: 'вес и обхваты' },
+    { panel: 'photos', icon: 'camera', title: 'Фото', hint: 'как меняется тело' },
+    { panel: 'nutrition', icon: 'apple', title: 'Питание', hint: 'калории и БЖУ за день' },
+    { panel: 'notes', icon: 'book', title: 'Заметки', hint: isSelf ? 'самочувствие, травмы, мысли' : 'журнал тренера' },
+  ];
+
+  async function joinCoach() {
+    const code = await prompt({
+      title: 'Ссылка от тренера',
+      message: 'Вставь ссылку-приглашение или код. Твои тренировки и замеры останутся в самостоятельном режиме.',
+      placeholder: 'https://t.me/…?startapp=inv_…',
+      confirmLabel: 'Подключиться',
+    });
+    if (!code?.trim()) return;
+    try {
+      const s = await api.redeemInvite(code.trim());
+      qc.clear();
+      setSession(s);
+      go('/me', 'tab');
+      toast('Готово! Ты у тренера ✓');
+    } catch (e) {
+      toast(e instanceof Error && e.message === 'INVALID_INVITE' ? 'Код не подошёл — попроси тренера прислать ссылку заново' : errorText(e, 'Не удалось подключиться'));
+    }
+  }
+
+  async function setRecaps(on: boolean) {
+    const prev = settings;
+    if (prev) qc.setQueryData(['coach-settings'], { ...prev, weeklyRecaps: on });
+    try {
+      qc.setQueryData(['coach-settings'], await api.updateCoachSettings({ weeklyRecaps: on }));
+      toast(on ? 'В воскресенье вечером пришлём итог недели' : 'Итоги недели выключены');
+    } catch (e) {
+      qc.setQueryData(['coach-settings'], prev);
+      toast(errorText(e, 'Не удалось сохранить'));
+    }
+  }
+
+  return (
+    <>
+      <Header />
+      <div className="screen stagger-in" style={{ paddingBottom: 96 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '4px 0 16px' }}>
+          <Avatar name={name} size={60} src={avatar} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1 className="display" style={{ fontSize: 22, fontWeight: 800, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</h1>
+            <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 3 }}>
+              {game ? `Уровень ${game.level} · ${game.title}` : isSelf ? 'Занимаюсь сам' : coach?.name ? `Тренер: ${coach.name}` : ''}
+            </div>
+          </div>
+        </div>
+
+        {/* анкета — от неё зависят программы и рабочие веса, поэтому первой */}
+        <ListCard>
+          <ListRow first onClick={me ? () => setEditing(true) : undefined}>
+            <RowIcon name="target" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Моя анкета</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1, lineHeight: 1.4 }}>
+                {me?.primaryGoal
+                  ? [me.primaryGoal, me.experienceLevel ? LEVEL_RU[me.experienceLevel] : null, me.environment ? GOAL_HINT[me.environment] : null].filter(Boolean).join(' · ')
+                  : 'цель, опыт, где тренируешься'}
+              </div>
+            </div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </ListRow>
+        </ListCard>
+
+        <SectionTitle>Мои данные</SectionTitle>
+        <ListCard>
+          {data.map((it, i) => (
+            <ListRow key={it.panel} first={i === 0} onClick={() => show(it.panel, { clientId })}>
+              <RowIcon name={it.icon} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{it.title}</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{it.hint}</div>
+              </div>
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
+            </ListRow>
+          ))}
+        </ListCard>
+
+        <SectionTitle>{isSelf ? 'Тренер' : 'Мой тренер'}</SectionTitle>
+        <ListCard>
+          {isSelf ? (
+            <ListRow first onClick={() => void joinCoach()}>
+              <RowIcon name="link" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Появился тренер?</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>подключиться по его ссылке-приглашению</div>
+              </div>
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
+            </ListRow>
+          ) : (
+            <>
+              <ListRow first>
+                <Avatar name={coach?.name ?? 'Тренер'} size={34} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{coach?.name ?? 'Тренер'}</div>
+                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>видит твои тренировки и самочувствие</div>
+                </div>
+              </ListRow>
+              <ListRow onClick={() => show('comments', { clientId })}>
+                <RowIcon name="note" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Заметки тренера</div>
+                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>советы и комментарии к тренировкам</div>
+                </div>
+                <Icon name="chevron" size={16} color="var(--text-mute)" />
+              </ListRow>
+            </>
+          )}
+        </ListCard>
+
+        <SectionTitle>Настройки</SectionTitle>
+        <ListCard>
+          <ListRow first onClick={toggleTheme}>
+            <RowIcon name={theme === 'dark' ? 'moon' : 'sun'} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Тема</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{theme === 'dark' ? 'тёмная' : 'светлая'}</div>
+            </div>
+            <Pill>сменить</Pill>
+          </ListRow>
+          {isSelf && (
+            <ListRow>
+              <RowIcon name="chart" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Итоги недели в Telegram</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>в воскресенье: тренировки, рекорды, серия</div>
+              </div>
+              <Switch label="Итоги недели в Telegram" on={settings?.weeklyRecaps ?? true} onChange={(on) => void setRecaps(on)} />
+            </ListRow>
+          )}
+          <ListRow onClick={() => show('articles')}>
+            <RowIcon name="book" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Полезное</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>короткие статьи: тренировки, питание, сон</div>
+            </div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </ListRow>
+          <ListRow>
+            <RowIcon name="bolt" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Версия приложения</div>
+              <div className="mono" style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{__BUILD__}</div>
+            </div>
+          </ListRow>
+        </ListCard>
+      </div>
+    </>
+  );
+}
+
+function RowIcon({ name }: { name: IconName }) {
+  return (
+    <span
+      style={{
+        width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
+        background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
+      }}
+    >
+      <Icon name={name} size={17} />
+    </span>
+  );
+}

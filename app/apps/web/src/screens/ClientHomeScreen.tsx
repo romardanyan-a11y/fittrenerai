@@ -7,8 +7,8 @@ import { averageReadiness, readinessColor, readinessTextColor, daysUntilReadines
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { Exercise, MuscleReadiness } from '@fit/shared';
 import type { DailyCheckIn } from '../api/types.js';
-import { useApp } from '../store/app.js';
-import { useOverlay, type Overlay } from '../store/ui.js';
+import { useApp, useIsSelf } from '../store/app.js';
+import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { fmtRelativeDay, fmtRecoveryEta } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
@@ -20,21 +20,17 @@ import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
-import { PhaseChart, PHASE_RU } from '../components/PhaseChart.js';
 import { programProgress, todaysProgramSession } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
-
-/** Разделы клиента о самом себе. Панели те же, что у тренера, — просто со своим id. */
-const MY_DATA: Array<{ panel: Overlay; icon: IconName; title: string; hint: string }> = [
-  { panel: 'progress', icon: 'chart', title: 'Динамика', hint: 'веса и объём' },
-  { panel: 'measure', icon: 'scale', title: 'Замеры', hint: 'вес и обхваты' },
-  { panel: 'photos', icon: 'camera', title: 'Фото', hint: 'как меняется тело' },
-  { panel: 'notes', icon: 'book', title: 'Заметки', hint: 'журнал тренера' },
-];
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
 const FALLBACK_NAME = 'Анна Соколова';
+
+/** «четверг, 24 сентября» — подпись под приветствием, когда тренера нет. */
+function todayLabel(): string {
+  return new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+}
 
 function muscleName(slug: string): string {
   return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
@@ -49,9 +45,9 @@ function readinessBlurb(avg: number | null, checkin?: DailyCheckIn | null): stri
   const base = avg == null
     ? 'Пока нет данных о восстановлении — начнём собирать после первых тренировок.'
     : avg >= 75
-    ? 'Ты отлично восстановилась — можно тренироваться в полную силу 💪'
+    ? 'Мышцы восстановились — можно тренироваться в полную силу.'
     : avg >= 50
-    ? 'Ты неплохо восстановилась — можно тренироваться, но без фанатизма.'
+    ? 'Восстановление неплохое — тренироваться можно, но без рекордов.'
     : 'Тело ещё устало — сегодня лучше лёгкая тренировка и побольше отдыха.';
   if (!checkin || avg == null) return base;
   const feelsBad = checkin.soreness <= 2 || checkin.sleepQuality <= 2 || checkin.energy <= 2;
@@ -84,10 +80,11 @@ function ClientHomeInner() {
   const show = useOverlay((s) => s.show);
   const go = useTransitionNav();
   const toast = useApp((st) => st.toast);
+  const isSelf = useIsSelf();
 
   // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
-  const { data: coach } = useQuery({ queryKey: ['me-coach'], queryFn: () => api.getMyCoach() });
+  const { data: coach } = useQuery({ queryKey: ['me-coach'], queryFn: () => api.getMyCoach(), enabled: !isSelf });
   const clientId = me?.id ?? FALLBACK_CLIENT_ID;
   const clientName = me?.fullName ?? FALLBACK_NAME;
   const firstName = clientName.split(' ')[0] ?? clientName;
@@ -124,9 +121,10 @@ function ClientHomeInner() {
   const { data: notes = [] } = useQuery({
     queryKey: ['notes', clientId],
     queryFn: () => api.getNotes(clientId),
+    enabled: !isSelf,
   });
   // самозапись: карточка есть, только если тренер открыл окна или у клиента уже есть записи
-  const { data: booking } = useQuery({ queryKey: ['booking-slots'], queryFn: () => api.getBookingSlots(), staleTime: 60_000 });
+  const { data: booking } = useQuery({ queryKey: ['booking-slots'], queryFn: () => api.getBookingSlots(), staleTime: 60_000, enabled: !isSelf });
   const nextBooking = booking?.mine[0];
   // тот же ключ, что и внутри CheckInCard — react-query дедуплицирует запрос
   /**
@@ -152,7 +150,7 @@ function ClientHomeInner() {
   const lastNote = notes[0] ?? null;
   // «сегодняшний» день программы: по расписанию — тренировка, назначенная на сегодня
   // (нет её — сегодня отдых); без расписания — ротация по дню недели внутри недели
-  const { week: weekNo, round } = programProgress(program);
+  const { week: weekNo } = programProgress(program);
   const curWeek = program?.weeks.find((w) => w.week === weekNo) ?? program?.weeks[0];
   const progDays = curWeek?.days ?? [];
   const booked = todaysProgramSession(program);
@@ -195,7 +193,7 @@ function ClientHomeInner() {
               Привет, {firstName} 👋
             </h1>
             <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>
-              {coach?.name ? `Тренер: ${coach.name}` : 'Моя программа на сегодня'}
+              {!isSelf && coach?.name ? `Тренер: ${coach.name}` : todayLabel()}
             </div>
           </div>
           <Avatar name={clientName} size={46} src={me?.avatarFileId ? photoUrl(me.avatarFileId) : null} dot={readinessColor(avg, theme)} />
@@ -254,7 +252,15 @@ function ClientHomeInner() {
         </Card>
 
         {/* today's workout — из реальной программы клиента, если она есть */}
-        <SectionTitle>{todayDay ? `Сегодня: ${todayDay.title}` : 'Тренировка на сегодня'}</SectionTitle>
+        <SectionTitle
+          action={program ? (
+            <button onClick={() => go('/me/program', 'tab')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt-text)', background: 'none' }}>
+              Программа
+            </button>
+          ) : undefined}
+        >
+          {todayDay ? `Сегодня: ${todayDay.title}` : 'Тренировка на сегодня'}
+        </SectionTitle>
         {todayDay ? (
           <>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -285,8 +291,9 @@ function ClientHomeInner() {
             </Button>
             <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
               {booked
-                ? `По расписанию — в ${new Date(booked.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}${booked.mode === 'inperson' ? ', с тренером' : ''}. Тренер увидит результат и рекорды.`
-                : 'Проведи тренировку сам — тренер увидит результат и рекорды.'}
+                ? `По расписанию — в ${new Date(booked.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}${booked.mode === 'inperson' ? ', с тренером' : ''}.`
+                : ''}
+              {isSelf ? ' Веса следующих недель подстроятся по результату.' : booked ? ' Тренер увидит результат и рекорды.' : 'Проведи тренировку сам — тренер увидит результат и рекорды.'}
             </div>
           </>
         ) : scheduled ? (
@@ -302,6 +309,31 @@ function ClientHomeInner() {
                   ? `Следующая: ${new Date(nextSession.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })}, ${new Date(nextSession.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })} — ${nextSessionDay?.title ?? 'тренировка'}`
                   : 'Мышцы растут, пока ты отдыхаешь.'}
               </div>
+            </div>
+          </Card>
+        ) : isSelf ? (
+          // занимается сам: программу составить некому, кроме ИИ — это и есть главное действие
+          <Card className="glow-volt" style={{ border: '1.5px solid var(--volt)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt)', color: 'var(--volt-ink)' }}>
+                <Icon name="sparkles" size={22} strokeWidth={2.2} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 800, fontSize: 15 }}>Программы пока нет</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.4 }}>
+                  ИИ составит её под цель за минуту — с весами и разгрузками
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
+              <Button full onClick={() => show('ai', { clientId, mode: 'program' })}>
+                <Icon name="sparkles" size={15} />
+                Составить программу
+              </Button>
+              <Button full variant="surface" onClick={() => go(lastWorkout ? `/clients/${clientId}/workout?repeat=${lastWorkout.id}` : `/clients/${clientId}/workout`)}>
+                <Icon name={lastWorkout ? 'refresh' : 'play'} size={15} />
+                {lastWorkout ? `Повторить «${lastWorkout.title}»` : 'Свободная тренировка'}
+              </Button>
             </div>
           </Card>
         ) : (
@@ -328,7 +360,7 @@ function ClientHomeInner() {
         )}
 
         {/* записаться к тренеру самому — без переписки «а в четверг можно?» */}
-        {booking && (booking.enabled || nextBooking) && (
+        {!isSelf && booking && (booking.enabled || nextBooking) && (
           <Card onClick={() => show('booking')} style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
             <span style={{ width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt-soft)', color: 'var(--volt-text)' }}>
               <Icon name="calendar" size={19} strokeWidth={2.2} />
@@ -347,7 +379,7 @@ function ClientHomeInner() {
 
         {/* самочувствие сегодня — субъективный сигнал для тренера, отдельно от готовности по нагрузке */}
         <div style={{ marginTop: 12 }}>
-          <CheckInCard clientId={clientId} />
+          <CheckInCard clientId={clientId} isSelf={isSelf} />
         </div>
 
         {/* Карта восстановления — то же, что видит тренер.
@@ -365,52 +397,6 @@ function ClientHomeInner() {
           <MuscleColumn title="Готовы" icon="check" rows={ready} empty="Пока никто не готов" theme={theme} />
           <MuscleColumn title="Ещё устали" icon="sleep" rows={tired} empty="Все отдохнули" theme={theme} showEta />
         </div>
-
-        {/* текущая программа: клиент должен видеть, по чему он занимается и где находится */}
-        {program && (
-          <>
-            <SectionTitle>Моя программа</SectionTitle>
-            <Card className="glow-volt">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' }}>{program.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
-                    неделя {weekNo} из {program.weeks.length}{curWeek?.phase ? ` · ${PHASE_RU[curWeek.phase]}` : ''}{round > 1 ? ` · повтор ${round}` : ''} · {progDays.length} трен. в неделю
-                  </div>
-                </div>
-                <Pill color="var(--volt)" bg="var(--volt-soft)">от тренера</Pill>
-              </div>
-              {program.weeks.length > 1 && (
-                <div style={{ marginTop: 12 }}>
-                  <PhaseChart weeks={program.weeks.map((w) => ({ week: w.week, phase: w.phase }))} selected={weekNo} height={34} legend={false} />
-                </div>
-              )}
-              <div style={{ display: 'flex', gap: 5, marginTop: 12 }}>
-                {progDays.map((d, i) => {
-                  const isToday = todayDay ? d.title === todayDay.title : false;
-                  return (
-                    <div
-                      key={`${d.title}-${i}`}
-                      title={d.title}
-                      style={{
-                        flex: 1, height: 34, borderRadius: 9, display: 'grid', placeItems: 'center',
-                        fontSize: 11, fontWeight: 800,
-                        background: isToday ? 'var(--volt)' : 'var(--surface-2)',
-                        color: isToday ? 'var(--volt-ink)' : 'var(--text-mute)',
-                        border: isToday ? 'none' : '1px solid var(--line)',
-                      }}
-                    >
-                      {i + 1}
-                    </div>
-                  );
-                })}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
-                {todayDay ? `Сегодня: ${todayDay.title}` : 'Сегодня отдых — следующая тренировка по плану'}
-              </div>
-            </Card>
-          </>
-        )}
 
         {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
         {assigned.length > 0 && (
@@ -591,57 +577,24 @@ function ClientHomeInner() {
           ))}
         </ScrollRow>
 
-        {/* Свои данные.
-            Клиент видел только то, что ему показывали: готовность, питание,
-            программу. Прогресс, замеры и фото существовали лишь в кабинете
-            тренера — хотя это данные о самом клиенте. Открываем их ему.
-            Доступ к чужим данным закрыт на сервере (см. хук в apps/api/src/server.ts). */}
-        <SectionTitle icon="chart">Мои данные</SectionTitle>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          {MY_DATA.map((it) => (
-            <Card
-              key={it.panel}
-              onClick={() => show(it.panel, { clientId })}
-              style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12 }}
-            >
-              <span
-                style={{
-                  width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--surface-2)', color: 'var(--volt-text)',
-                }}
-              >
-                <Icon name={it.icon} size={17} />
-              </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 13 }}>{it.title}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{it.hint}</div>
-              </div>
-            </Card>
-          ))}
-        </div>
-
-        {/* coach message */}
-        <SectionTitle>Заметки тренера</SectionTitle>
-        <Card accent="var(--volt)" onClick={() => show('comments', { clientId })}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Avatar name="Тренер" size={36} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              {lastNote ? (
-                <>
+        {/* последняя заметка тренера — только если она есть: пустая карточка
+            «тренер пока не оставлял заметок» занимала место зря. Весь журнал — во вкладке «Я». */}
+        {!isSelf && lastNote && (
+          <>
+            <SectionTitle>От тренера</SectionTitle>
+            <Card accent="var(--volt)" onClick={() => show('comments', { clientId })}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Avatar name={coach?.name ?? 'Тренер'} size={36} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, lineHeight: 1.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
                     «{lastNote.text}»
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>{fmtRelativeDay(lastNote.createdAt)} · открыть →</div>
-                </>
-              ) : (
-                <>
-                  <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-dim)' }}>Тренер пока не оставлял заметок.</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>Открыть журнал →</div>
-                </>
-              )}
-            </div>
-          </div>
-        </Card>
+                </div>
+              </div>
+            </Card>
+          </>
+        )}
 
         {/* nutrition today */}
         <SectionTitle>Питание сегодня</SectionTitle>
@@ -728,15 +681,24 @@ function MacroBar({ label, current, target, color }: { label: string; current: n
 }
 
 const MOOD = ['😣', '😕', '😐', '🙂', '🤩'];
+/** Цвет отметки: от «плохо» к «отлично» — та же шкала, что у готовности. */
+const MOOD_TONE = ['var(--fatigued)', 'var(--partial)', 'var(--text-mute)', 'var(--ready)', 'var(--ready)'];
 
 const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; icon: IconName; lowHint: string; highHint: string }[] = [
-  { key: 'sleepQuality', label: 'Сон', icon: 'sleep', lowHint: 'плохо спал', highHint: 'выспался' },
-  { key: 'soreness', label: 'Мышцы', icon: 'muscle', lowHint: 'сильно болят', highHint: 'свежие' },
+  { key: 'sleepQuality', label: 'Сон', icon: 'sleep', lowHint: 'не выспался', highHint: 'выспался' },
+  { key: 'soreness', label: 'Мышцы', icon: 'muscle', lowHint: 'болят', highHint: 'свежие' },
   { key: 'energy', label: 'Энергия', icon: 'bolt', lowHint: 'нет сил', highHint: 'полно сил' },
 ];
 
-/** Быстрое ежедневное самочувствие (сон/боль/энергия) — тренер видит это отдельно от готовности по нагрузке. */
-function CheckInCard({ clientId }: { clientId: string }) {
+/**
+ * Самочувствие дня (сон / мышцы / энергия).
+ *
+ * Было: три ряда по пять крупных серых эмодзи-плиток плюс три пустых кольца «—»
+ * над ними — полэкрана тяжёлых кнопок, которые выглядели выключенными. Стало:
+ * одна строка на вопрос, выбор — лицо в цветной подложке, остальные варианты
+ * тихие. Кольца показываем только когда есть что показать — после отметки.
+ */
+function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }) {
   const toast = useApp((s) => s.toast);
   const qc = useQueryClient();
   const { data: existing, isLoading } = useQuery({
@@ -753,7 +715,7 @@ function CheckInCard({ clientId }: { clientId: string }) {
       await api.submitCheckIn(clientId, draft);
       await qc.invalidateQueries({ queryKey: ['checkin-today', clientId] });
       setEditing(false);
-      toast('Спасибо! Тренер увидит это ✓');
+      toast(isSelf ? 'Отмечено ✓' : 'Спасибо! Тренер увидит это ✓');
     } catch (e) {
       toast(errorText(e, 'Не удалось сохранить'));
     } finally {
@@ -765,63 +727,64 @@ function CheckInCard({ clientId }: { clientId: string }) {
 
   if (existing && !editing) {
     return (
-      <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }} onClick={() => { setDraft(existing); setEditing(true); }}>
-        <span style={{ color: 'var(--ready)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-          <Icon name="check" size={22} strokeWidth={2.4} />
-        </span>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 700, fontSize: 13 }}>Самочувствие отмечено на сегодня</div>
-          <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-            {CHECKIN_FIELDS.map((f) => `${f.label} ${MOOD[(existing[f.key] ?? 3) - 1] ?? existing[f.key]}`).join(' · ')} · тап — изменить
-          </div>
+      <Card onClick={() => { setDraft(existing); setEditing(true); }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <span style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Самочувствие сегодня</span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt-text)' }}>изменить</span>
         </div>
+        <StateRings clientId={clientId} bare />
       </Card>
     );
   }
 
   return (
     <Card>
-      {/* кольца самочувствия — шапка этой же карточки: раньше они жили
-          отдельным блоком выше и читались как повтор */}
-      <StateRings clientId={clientId} bare />
-      <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', margin: '14px 0 10px' }}>Как ты сегодня?</div>
-      {CHECKIN_FIELDS.map((f) => (
-        <div key={f.key} style={{ marginBottom: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Icon name={f.icon} size={14} strokeWidth={2} />
-              {f.label}
-            </span>
-            <span style={{ color: 'var(--text-mute)' }}>{draft[f.key] <= 2 ? f.lowHint : draft[f.key] >= 4 ? f.highHint : ''}</span>
-          </div>
-          {/* лица вместо цифр 1–5: отметить самочувствие — секунда, а не решение задачки */}
-          <div style={{ display: 'flex', gap: 6 }}>
-            {[1, 2, 3, 4, 5].map((v) => {
-              const on = draft[f.key] === v;
-              return (
-                <button
-                  key={v}
-                  aria-label={`${f.label}: ${v} из 5`}
-                  aria-pressed={on}
-                  onClick={() => { haptics.selection(); setDraft((d) => ({ ...d, [f.key]: v })); }}
-                  style={{
-                    flex: 1, minWidth: 0, minHeight: 44, borderRadius: 12, fontSize: 22, lineHeight: 1,
-                    border: on ? '1.5px solid var(--volt)' : '1px solid var(--line)',
-                    background: on ? 'var(--volt-soft)' : 'var(--surface-2)',
-                    filter: on ? 'none' : 'grayscale(0.85)',
-                    opacity: on ? 1 : 0.7,
-                    transform: on ? 'scale(1.06)' : 'scale(1)',
-                    transition: 'transform .25s var(--ease-spring), filter .2s ease, opacity .2s ease, background .2s ease',
-                  }}
-                >
-                  {MOOD[v - 1]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-      <div style={{ display: 'flex', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
+        <span style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Как ты сегодня?</span>
+        <span style={{ fontSize: 11.5, color: 'var(--text-mute)' }}>{isSelf ? 'поправит готовность' : 'тренер увидит'}</span>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {CHECKIN_FIELDS.map((f) => {
+          const v = draft[f.key];
+          return (
+            <div key={f.key}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, marginBottom: 5 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, color: 'var(--text-dim)' }}>
+                  <Icon name={f.icon} size={14} strokeWidth={2} />
+                  {f.label}
+                </span>
+                <span style={{ color: MOOD_TONE[v - 1], fontWeight: 600 }}>{v <= 2 ? f.lowHint : v >= 4 ? f.highHint : 'нормально'}</span>
+              </div>
+              <div role="radiogroup" aria-label={f.label} style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 13, background: 'var(--surface-2)' }}>
+                {[1, 2, 3, 4, 5].map((n) => {
+                  const on = v === n;
+                  return (
+                    <button
+                      key={n}
+                      role="radio"
+                      aria-checked={on}
+                      aria-label={`${f.label}: ${n} из 5`}
+                      onClick={() => { haptics.selection(); setDraft((d) => ({ ...d, [f.key]: n })); }}
+                      style={{
+                        flex: 1, minWidth: 0, height: 38, padding: 0, borderRadius: 10, border: 0,
+                        display: 'grid', placeItems: 'center', lineHeight: 1,
+                        fontSize: on ? 21 : 16,
+                        background: on ? 'var(--surface)' : 'transparent',
+                        boxShadow: on ? `inset 0 0 0 1.5px ${MOOD_TONE[n - 1]}, var(--card-shadow)` : 'none',
+                        opacity: on ? 1 : 0.42,
+                        transition: 'font-size .2s var(--ease-spring), opacity .15s ease, background .15s ease',
+                      }}
+                    >
+                      {MOOD[n - 1]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
         {existing && (
           <Button variant="surface" full disabled={saving} onClick={() => setEditing(false)}>Отмена</Button>
         )}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOverlay } from '../../store/ui.js';
-import { useApp } from '../../store/app.js';
+import { useApp, useIsSelf } from '../../store/app.js';
 import { useWorkout } from '../../store/workout.js';
 import { api } from '../../api/index.js';
 import { EXERCISES } from '@fit/shared/data';
@@ -64,6 +64,7 @@ export function AiGeneratorSheet() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
+  const isSelf = useIsSelf();
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : '';
 
   // Прошлые параметры подставляются, когда придут данные с сервера (на холодном
@@ -250,7 +251,7 @@ export function AiGeneratorSheet() {
             Изменить
           </Button>
           <Button full onClick={saveProgram} disabled={busy}>
-            {busy ? '…' : (<><Icon name="check" size={16} strokeWidth={2.4} />Сохранить клиенту</>)}
+            {busy ? '…' : (<><Icon name="check" size={16} strokeWidth={2.4} />{isSelf ? 'Сохранить программу' : 'Сохранить клиенту'}</>)}
           </Button>
         </div>
         <button
@@ -356,7 +357,7 @@ export function AiGeneratorSheet() {
           </div>
         </Field>
 
-        <Field label="Силовые клиента · 1ПМ" hint="максимум на раз — от него считаются все веса">
+        <Field label={isSelf ? 'Мои силовые · 1ПМ' : 'Силовые клиента · 1ПМ'} hint="максимум на раз — от него считаются все веса">
           <Card style={{ padding: '2px 12px' }}>
             {rows ? (
               <StrengthEditor
@@ -377,11 +378,11 @@ export function AiGeneratorSheet() {
           )}
         </Field>
 
-        <Field label="Пожелания и описание клиента">
+        <Field label={isSelf ? 'Пожелания и ограничения' : 'Пожелания и описание клиента'}>
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Например: жмёт 200 кг, болит левое колено, хочет больше ягодиц…"
+            placeholder={isSelf ? 'Например: жму 80 кг, болит левое колено, хочу больше ягодиц…' : 'Например: жмёт 200 кг, болит левое колено, хочет больше ягодиц…'}
             rows={3}
             maxLength={1000}
             style={{
@@ -442,7 +443,7 @@ export function AiGeneratorSheet() {
             {kind === 'program' ? `Составить на ${weeks} ${weeksWord(weeks)}` : 'Составить тренировку'}
           </Button>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', textAlign: 'center', marginTop: 8, lineHeight: 1.45 }}>
-            ИИ подбирает упражнения, веса считает приложение от 1ПМ. Решение — за тренером.
+            ИИ подбирает упражнения, веса считает приложение от 1ПМ.{isSelf ? ' Всё можно поправить после.' : ' Решение — за тренером.'}
           </div>
         </div>
       </div>

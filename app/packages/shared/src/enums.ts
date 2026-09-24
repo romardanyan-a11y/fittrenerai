@@ -4,8 +4,10 @@
 export const ROLES = ['owner', 'coach', 'client', 'admin', 'guest'] as const;
 export type Role = (typeof ROLES)[number];
 
-export const TENANT_TYPES = ['solo_coach', 'studio', 'enterprise'] as const;
+// 'self' — человек занимается сам: владелец своего пространства и его единственный клиент
+export const TENANT_TYPES = ['solo_coach', 'studio', 'enterprise', 'self'] as const;
 export type TenantType = (typeof TENANT_TYPES)[number];
+export const SELF_TENANT = 'self' satisfies TenantType;
 
 export const MEMBERSHIP_STATUS = ['active', 'invited', 'disabled'] as const;
 export type MembershipStatus = (typeof MEMBERSHIP_STATUS)[number];

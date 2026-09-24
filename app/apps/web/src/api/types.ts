@@ -116,6 +116,8 @@ export interface Api {
   authenticate(): Promise<Session>;
   /** guest выбрал «я тренер» — создаёт тенант и возвращает тренерскую сессию */
   becomeCoach(): Promise<Session>;
+  /** guest выбрал «занимаюсь сам» — своё пространство, где он и владелец, и клиент */
+  becomeSelf(): Promise<Session>;
   /** guest ввёл код/ссылку приглашения — привязка к тренеру, возвращает клиентскую сессию */
   redeemInvite(code: string): Promise<Session>;
 

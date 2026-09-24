@@ -1781,7 +1781,8 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     // не на каждую тренировку — иначе сигнал утонет в шуме
     if (prs.length > 0 || levelUps.length > 0) {
       const coachTg = client.coach?.user?.telegramUserId;
-      if (coachTg) {
+      // занимается сам: тренер — он же, отчёт выше он уже получил
+      if (coachTg && coachTg !== tgId) {
         const highlights = [
           ...prs.map((p) => `🏆 ${p.exercise} — e1RM ${p.e1rm} кг`),
           ...levelUps.map((u) => `🎉 ${LIFT_RU[u.lift]}: ${u.from.label} → ${u.to.label}`),

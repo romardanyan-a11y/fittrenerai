@@ -5,13 +5,13 @@ import { api } from '../../api/index.js';
 import { PROGRAM_TEMPLATES } from '@fit/shared/data';
 import type { ClientProgram, ProgramDay, ProgramExercise } from '@fit/shared';
 import { errorText } from '../../lib/errors.js';
-import { useApp } from '../../store/app.js';
+import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
-import { currentProgramWeek, todaysProgramSession } from '../../lib/program.js';
+import { currentProgramWeek, todaysProgramSession, legacyPhase } from '../../lib/program.js';
 import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../../components/SwapExerciseSheet.js';
 import { LIFTS, LIFT_RU } from '@fit/domain';
@@ -29,6 +29,7 @@ export function ProgramPanel() {
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
   const qc = useQueryClient();
+  const isSelf = useIsSelf();
   const [generating, setGenerating] = useState<string | null>(null);
   const [openWeek, setOpenWeek] = useState(1);
   const [weekPicked, setWeekPicked] = useState(false);
@@ -150,7 +151,7 @@ export function ProgramPanel() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 800, fontSize: 'var(--t-lg)' }}>Составить с ИИ</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.4 }}>
-                1–16 недель, веса от силовых клиента, разгрузки по плану
+                1–16 недель, веса от {isSelf ? 'твоих силовых' : 'силовых клиента'}, разгрузки по плану
               </div>
             </div>
             <Icon name="chevron" size={16} style={{ color: 'var(--volt-text)', flexShrink: 0 }} />
@@ -169,7 +170,7 @@ export function ProgramPanel() {
             borderRadius: 'var(--r-md)', padding: '10px var(--s-3)', marginBottom: 'var(--s-3)',
           }}
         >
-          Подстройка из карточки клиента: <b style={{ color: 'var(--text)' }}>{levelRu(client?.experienceLevel ?? null)}</b>
+          {isSelf ? 'Подстройка из твоей анкеты' : 'Подстройка из карточки клиента'}: <b style={{ color: 'var(--text)' }}>{levelRu(client?.experienceLevel ?? null)}</b>
           {client?.sex ? ` · ${client.sex === 'female' ? 'жен' : 'муж'}` : ''} · {envRu(env)}.
           Веса и повторы растут 3 недели, 4-я — разгрузка. Всё можно править.
         </div>
@@ -268,7 +269,7 @@ export function ProgramPanel() {
                 <div key={`${a.at}-${a.lift}-${i}`} style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', lineHeight: 1.6 }}>
                   {a.at.slice(8, 10)}.{a.at.slice(5, 7)} · {LIFT_RU[a.lift as keyof typeof LIFT_RU] ?? a.lift}{' '}
                   <b className="mono" style={{ color: 'var(--text)' }}>{fmtKg(a.fromKg)} → {fmtKg(a.toKg)} кг</b>
-                  {' '}· {a.reason === 'coach' ? 'цифра тренера' : 'по тренировкам'}, с недели {a.fromWeek}
+                  {' '}· {a.reason === 'coach' ? (isSelf ? 'твоя цифра' : 'цифра тренера') : 'по тренировкам'}, с недели {a.fromWeek}
                 </div>
               ))}
             </Card>
@@ -289,14 +290,16 @@ export function ProgramPanel() {
           <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => setSwap(null)} />
 
           <SectionTitle>Управление</SectionTitle>
-          <Button full onClick={sendToClient} disabled={sending} style={{ marginBottom: 8 }}>
-            {sending ? '…' : (
-            <>
-              <Icon name="send" size={15} />
-              Отправить клиенту в Telegram
-            </>
+          {!isSelf && (
+            <Button full onClick={sendToClient} disabled={sending} style={{ marginBottom: 8 }}>
+              {sending ? '…' : (
+              <>
+                <Icon name="send" size={15} />
+                Отправить клиенту в Telegram
+              </>
+            )}
+            </Button>
           )}
-          </Button>
           <Button variant="surface" full onClick={() => show('ai', { clientId, mode: 'program' })} style={{ marginBottom: 8 }}>
             <Icon name="sparkles" size={15} />
             Составить с ИИ заново
@@ -479,9 +482,3 @@ function envRu(e: string): string {
 }
 
 const fmtKg = (n: number) => String(n).replace('.', ',');
-
-/** У программ из шаблонов фазы не записаны — у них классика: 3 недели роста и разгрузка. */
-function legacyPhase(week: number, total: number): 'intro' | 'build' | 'peak' | 'deload' {
-  if (total === 4 && week === 4) return 'deload';
-  return week === 1 ? 'intro' : week === 3 ? 'peak' : 'build';
-}

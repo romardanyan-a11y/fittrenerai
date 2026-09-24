@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../api/index.js';
 import { haptics } from '../platform/telegram.js';
 import { useWorkout } from '../store/workout.js';
 import { useOverlay } from '../store/ui.js';
@@ -17,15 +19,19 @@ export const TABS: Tab[] = [
 ];
 
 /**
- * Вкладки клиента. Их не было вовсе: у клиента был один экран без всякой
- * навигации, и попасть в базу упражнений — посмотреть технику того, что задал
- * тренер, — было неоткуда. Своих вкладок меньше, потому что расписание и
- * список клиентов ему не нужны, а «Я» у тренера — это тариф и рассылки.
+ * Вкладки клиента — столько же, сколько у тренера, чтобы панель не была
+ * кривой (при двух вкладках активная растягивалась на пол-экрана). Программа
+ * и «Я» вынесены с главной: там был один бесконечный список всего подряд.
  */
 export const CLIENT_TABS: Tab[] = [
-  { path: '/me', icon: 'muscle', label: 'Главная' },
+  { path: '/me', icon: 'home', label: 'Главная' },
+  { path: '/me/program', icon: 'calendar', label: 'Программа' },
   { path: '/library', icon: 'dumbbell', label: 'База' },
+  { path: '/me/profile', icon: 'user', label: 'Я' },
 ];
+
+/** Демо-карточка для превью тренера «глазами клиента» — та же, что на главной клиента. */
+export const PREVIEW_CLIENT_ID = 'cl_anna';
 
 export function isTabRoute(pathname: string): boolean {
   return TABS.some((t) => t.path === pathname) || CLIENT_TABS.some((t) => t.path === pathname);
@@ -51,14 +57,13 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   // Перезапускает CSS-анимацию нажатия через key: без активной тренировки тап по
   // «+» раньше сразу перекидывал на «Клиенты» без всякой обратной связи.
   const [pressBump, setPressBump] = useState(0);
+  const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: forClient });
   if (!isTabRoute(pathname)) return null;
 
   const active = !!workout;
-  // У клиента вкладок две, поэтому делим 1+1: центральная кнопка остаётся по центру.
   const tabs = forClient ? CLIENT_TABS : TABS;
-  const split = forClient ? 1 : 2;
-  const left = tabs.slice(0, split);
-  const right = tabs.slice(split);
+  const left = tabs.slice(0, 2);
+  const right = tabs.slice(2);
 
   // прогресс идущей тренировки — кольцом вокруг центральной кнопки: видно,
   // сколько подходов осталось, не заходя в тренировку
@@ -128,10 +133,9 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
           else {
             setPressBump((b) => b + 1);
             // Без идущей тренировки тренеру — шторка «Кого тренируем?» (записанные
-            // на сегодня сверху, тап сразу открывает тренировку). Раньше «+» просто
-            // вёл на «Клиенты» — ту же вкладку, что лежит рядом. Клиенту — его
-            // собственный экран: чужих тренировок он не начинает.
-            if (forClient) { if (pathname !== '/me') go('/me', 'tab'); }
+            // на сегодня сверху, тап сразу открывает тренировку). Клиенту — сразу
+            // его тренировка: выбирать ему не из кого.
+            if (forClient) go(`/clients/${me?.id ?? PREVIEW_CLIENT_ID}/workout`);
             else show('quickStart');
           }
         }}

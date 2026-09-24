@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon.js';
 /**
  * Экран выбора роли для «гостя» — того, кто зашёл в приложение вхолодную, без
  * приглашения. Вместо молчаливого создания тренерского аккаунта человек сам
- * решает: он тренер (заводит клиентов) или клиент, который ждёт/имеет приглашение.
+ * решает: он тренер (заводит клиентов), занимается сам или ждёт приглашение от тренера.
  */
 export function RoleChoiceScreen() {
   const setSession = useApp((s) => s.setSession);
@@ -22,6 +22,17 @@ export function RoleChoiceScreen() {
       setSession(await api.becomeCoach());
     } catch (e) {
       toast(errorText(e, 'Не удалось создать аккаунт тренера'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function becomeSelf() {
+    setBusy(true);
+    try {
+      setSession(await api.becomeSelf());
+    } catch (e) {
+      toast(errorText(e, 'Не удалось начать'));
     } finally {
       setBusy(false);
     }
@@ -65,6 +76,19 @@ export function RoleChoiceScreen() {
             <Icon name="chevron" size={17} color="var(--text-mute)" strokeWidth={2.2} />
           </button>
 
+          <button onClick={becomeSelf} disabled={busy} style={cardBtn} {...pressCard}>
+            <span style={{ color: 'var(--volt-text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+              <Icon name="muscle" size={28} strokeWidth={2} />
+            </span>
+            <div style={{ textAlign: 'left', flex: 1 }}>
+              <div style={{ fontWeight: 800, fontSize: 16 }}>Занимаюсь сам</div>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+                ИИ составит программу, приложение посчитает веса и восстановление
+              </div>
+            </div>
+            <Icon name="chevron" size={17} color="var(--text-mute)" strokeWidth={2.2} />
+          </button>
+
           <button onClick={() => setMode('invite')} disabled={busy} style={cardBtn} {...pressCard}>
             <span style={{ color: 'var(--volt-text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <Icon name="user" size={28} strokeWidth={2} />
@@ -75,7 +99,7 @@ export function RoleChoiceScreen() {
                 Присоединиться по ссылке-приглашению
               </div>
             </div>
-            <span style={{ color: 'var(--text-mute)', fontWeight: 700, fontSize: 18 }}>›</span>
+            <Icon name="chevron" size={17} color="var(--text-mute)" strokeWidth={2.2} />
           </button>
         </div>
       ) : (
