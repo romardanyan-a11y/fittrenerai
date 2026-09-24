@@ -11,7 +11,8 @@ import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow } from '../.
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
-import { currentProgramWeek } from '../../lib/program.js';
+import { currentProgramWeek, todaysProgramSession } from '../../lib/program.js';
+import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
 import { LIFTS, LIFT_RU } from '@fit/domain';
 
 /**
@@ -84,7 +85,11 @@ export function ProgramPanel() {
 
   function startDay(week: number, day: number) {
     close();
-    nav(`/clients/${clientId}/workout?pw=${week}&pd=${day}`);
+    // этот день стоит в расписании на сегодня — начинаем запись, а не заводим вторую тренировку
+    const booked = todaysProgramSession(program);
+    nav(booked && booked.week === week && booked.day === day
+      ? `/clients/${clientId}/workout?session=${encodeURIComponent(booked.id)}`
+      : `/clients/${clientId}/workout?pw=${week}&pd=${day}`);
   }
 
   // сохранение отредактированного дня: подменяем его в полном плане и шлём весь weeks
@@ -237,6 +242,7 @@ export function ProgramPanel() {
               {program.weeks.find((w) => w.week === shownWeek)?.label}{shownWeek === nowWeek && program.weeks.length > 1 ? ' · идёт сейчас' : ''}
             </div>
           </Card>
+          <ProgramScheduleCard clientId={clientId} program={program} />
           {program.meta?.baselines && (
             <div style={{ display: 'flex', gap: 6, overflowX: 'auto', margin: '0 0 10px', paddingBottom: 2, scrollbarWidth: 'none' }}>
               {LIFTS.filter((l) => program.meta?.baselines?.[l]).map((l) => (

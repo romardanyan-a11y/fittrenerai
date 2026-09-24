@@ -202,11 +202,90 @@ await call('PUT', `/clients/${grow.id}/strength`, coachToken, { bench: 90 });
 const down = await adaptProgramAfterWorkout(tenant.id, grow.id, nextWeek);
 expect('снижение от тренера: 128,5 → 90', down.map((a) => [a.lift, a.fromKg, a.toKg, a.reason]), [['bench', 128.5, 90, 'coach']]);
 
+/* ---------- программа → расписание ---------- */
+console.log('программа → расписание одной кнопкой:');
+const { layoutProgram } = await import('../src/program-schedule.js');
+const { localDate: ld, addDays: plus, dateWeekday: wd } = await import('../src/time.js');
+const twoWeeks = [1, 2].map((week) => ({ week, label: `Неделя ${week}`, days: ['А', 'Б', 'В'].map((t) => ({ title: t, focus: [], exercises: [] })) })) as any[];
+// ближайший понедельник строго в будущем
+let monday = plus(ld(new Date()), 1);
+while (wd(monday) !== 1) monday = plus(monday, 1);
+const slots = layoutProgram(twoWeeks, { weekdays: [1, 3, 5], time: '19:00', startDate: monday }, { week: 1, day: 1 }, new Date());
+expect('раскладка: 6 тренировок пн/ср/пт', slots.map((x) => wd(ld(x.at))), [1, 3, 5, 1, 3, 5]);
+expect('дни программы по порядку', slots.map((x) => `${x.week}.${x.day}`), ['1.1', '1.2', '1.3', '2.1', '2.2', '2.3']);
+expect('время по часам тренера', slots[0]!.at.toLocaleTimeString('ru-RU', { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit' }), '19:00');
+const cont = layoutProgram(twoWeeks, { weekdays: [1, 3, 5], time: '19:00', startDate: monday }, { week: 2, day: 2 }, new Date());
+expect('продолжение с нед. 2, дня 2', cont.map((x) => `${x.week}.${x.day}`), ['2.2', '2.3']);
+
+const sch = await prisma.client.create({
+  data: { tenantId: tenant.id, coachId: coach.id, userId: clientUser.id, fullName: 'Расписанный', sex: 'female', currentWeightKg: 60, experienceLevel: 'beginner', environment: 'gym' },
+});
+const sd = (await call('POST', `/clients/${sch.id}/program/ai`, coachToken, { weeks: 2, daysPerWeek: 3, style: 'hypertrophy' })).json?.data;
+await call('PUT', `/clients/${sch.id}/program`, coachToken, sd);
+expect('дней должно быть столько же, сколько тренировок', (await call('PUT', `/clients/${sch.id}/program/schedule`, coachToken, { weekdays: [1, 3], time: '19:00', mode: 'coach', startDate: monday })).json?.error?.code, 'WEEKDAYS_MISMATCH');
+expect('клиенту ставить нельзя', (await call('PUT', `/clients/${sch.id}/program/schedule`, clientToken, { weekdays: [1, 3, 5], time: '19:00', mode: 'coach', startDate: monday })).json?.error?.code, 'FORBIDDEN');
+const put1 = (await call('PUT', `/clients/${sch.id}/program/schedule`, coachToken, { weekdays: [5, 1, 3], time: '19:00', mode: 'coach', startDate: monday })).json?.data;
+expect('поставлено 6 тренировок', put1?.created, 6);
+expect('дни — с понедельника', put1?.schedule?.weekdays, [1, 3, 5]);
+const pg = (await call('GET', `/clients/${sch.id}/program`, coachToken)).json?.data;
+expect('в программе — расписание и ближайшие', [pg?.schedule?.time, pg?.upcoming?.length], ['19:00', 6]);
+const firstTitle = `${sd.weeks[0].days[0].title} · нед. 1`;
+const coachSched = (await call('GET', '/schedule', coachToken)).json?.data as any[];
+expect('очные — в расписании тренера', coachSched.filter((x) => x.clientId === sch.id).length, 6);
+expect('с названием дня программы', coachSched.find((x) => x.clientId === sch.id)?.title, firstTitle);
+expect('в «назначено клиенту» не дублируются', ((await call('GET', `/clients/${sch.id}/assigned`, coachToken)).json?.data as any[]).length, 0);
+
+// сам: в расписание тренера не попадают, но у клиента — есть
+const put2 = (await call('PUT', `/clients/${sch.id}/program/schedule`, coachToken, { weekdays: [1, 3, 5], time: '08:00', mode: 'self', startDate: monday })).json?.data;
+expect('переставили: 6 убрано, 6 создано', [put2?.removed, put2?.created], [6, 6]);
+expect('самостоятельные — не в расписании тренера', ((await call('GET', '/schedule', coachToken)).json?.data as any[]).filter((x) => x.clientId === sch.id).length, 0);
+const selfRows = await prisma.workout.findMany({ where: { clientId: sch.id, status: 'planned' }, orderBy: { scheduledAt: 'asc' } });
+expect('mode=online, дни программы', [selfRows.length, selfRows[0]?.mode, selfRows[0]?.programWeek, selfRows[0]?.programDay], [6, 'online', 1, 1]);
+
+// старт: упражнения подставляются из программы, двойной старт не задваивает
+const firstId = selfRows[0]!.id;
+const [st1, st2] = await Promise.all([call('POST', `/workouts/${firstId}/start`, clientToken), call('POST', `/workouts/${firstId}/start`, clientToken)]);
+const dayEx = sd.weeks[0].days[0].exercises.length;
+expect('старт: упражнения дня программы', st1.json?.data?.exercises?.length, dayEx);
+expect('второй одновременный старт — те же упражнения', st2.json?.data?.exercises?.length, dayEx);
+expect('в базе без дублей', await prisma.workoutExercise.count({ where: { workoutId: firstId } }), dayEx);
+expect('вес из программы', st1.json?.data?.exercises?.[0]?.sets?.[0]?.weight, sd.weeks[0].days[0].exercises[0].weightKg ?? 0);
+const other = await prisma.user.create({ data: { displayName: 'Чужой' } });
+await prisma.tenantMembership.create({ data: { tenantId: tenant.id, userId: other.id, role: 'client', status: 'active' } });
+const otherToken = await issueToken({ userId: other.id, tenantId: tenant.id, role: 'client' });
+expect('чужой клиент не начнёт мою тренировку', (await call('POST', `/workouts/${selfRows[1]!.id}/start`, otherToken)).json?.error?.code, 'FORBIDDEN');
+
+// переставить посреди программы — продолжаем с ближайшего несделанного дня
+const put3 = (await call('PUT', `/clients/${sch.id}/program/schedule`, coachToken, { weekdays: [2, 4, 6], time: '18:00', mode: 'self', startDate: monday })).json?.data;
+expect('продолжение: 5 оставшихся', put3?.created, 5);
+const cont2 = await prisma.workout.findFirst({ where: { clientId: sch.id, status: 'planned' }, orderBy: { scheduledAt: 'asc' } });
+expect('первая — нед. 1, день 2', [cont2?.programWeek, cont2?.programDay], [1, 2]);
+
+// тренер переименовал день — будущие записи зовутся так же
+const renamed = structuredClone(sd.weeks);
+renamed[1].days[0].title = 'Ноги и попа';
+await call('PATCH', `/clients/${sch.id}/program`, coachToken, { weeks: renamed });
+expect('название подтянулось', (await prisma.workout.findFirst({ where: { clientId: sch.id, status: 'planned', programWeek: 2, programDay: 1 } }))?.title, 'Ноги и попа · нед. 2');
+
+// новая программа с тем же числом тренировок — встаёт в те же дни с 1-й недели
+await call('PUT', `/clients/${sch.id}/program`, coachToken, sd);
+const carried = (await call('GET', `/clients/${sch.id}/program`, coachToken)).json?.data;
+expect('расписание перенеслось на новую программу', [carried?.schedule?.time, carried?.upcoming?.[0]?.week, carried?.upcoming?.[0]?.day], ['18:00', 1, 1]);
+
+// снять
+const off = (await call('DELETE', `/clients/${sch.id}/program/schedule`, coachToken)).json?.data;
+expect('снято 6', off?.removed, 6);
+expect('расписания нет', (await call('GET', `/clients/${sch.id}/program`, coachToken)).json?.data?.schedule, null);
+await call('PUT', `/clients/${sch.id}/program/schedule`, coachToken, { weekdays: [1, 3, 5], time: '19:00', mode: 'coach', startDate: monday });
+await call('DELETE', `/clients/${sch.id}/program`, coachToken);
+expect('удалили программу — ушли и её тренировки', await prisma.workout.count({ where: { clientId: sch.id, status: 'planned' } }), 0);
+
 /* ---------- уборка ---------- */
 await prisma.clientProgram.deleteMany({ where: { tenantId: tenant.id } });
 await prisma.tenant.delete({ where: { id: tenant.id } });
 await prisma.session.deleteMany({ where: { userId: { in: [coachUser.id, clientUser.id] } } });
-await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, clientUser.id] } } });
+await prisma.session.deleteMany({ where: { userId: other.id } });
+await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, clientUser.id, other.id] } } });
 await prisma.$disconnect();
 
 console.log(failed === 0 ? '\nГенератор программ работает как задумано.' : `\nПровалено проверок: ${failed}`);

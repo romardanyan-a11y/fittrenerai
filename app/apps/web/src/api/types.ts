@@ -5,8 +5,16 @@ import type {
   TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
   ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
   WorkoutAnalysis, AnalyzeWorkoutRequest, ConstraintType,
-  StrengthInfo, BaselineInput, ProgramRequestInput, ProgramDraft,
+  StrengthInfo, BaselineInput, ProgramRequestInput, ProgramDraft, ProgramSchedule, ProgramScheduleInput,
 } from '@fit/shared';
+
+export interface ProgramScheduleResult {
+  created: number;
+  removed: number;
+  first: string | null;
+  last: string | null;
+  schedule: ProgramSchedule;
+}
 
 export interface ActiveWorkout {
   id: string;
@@ -237,6 +245,10 @@ export interface Api {
   setStrength(clientId: string, input: BaselineInput): Promise<StrengthInfo>;
   updateProgram(clientId: string, weeks: ProgramWeek[]): Promise<ClientProgram>;
   deleteProgram(clientId: string): Promise<void>;
+  /** Программа → расписание: дни недели, время, с тренером или сам. Повторно — переставить. */
+  scheduleProgram(clientId: string, input: ProgramScheduleInput): Promise<ProgramScheduleResult>;
+  /** Снять программу с расписания (будущие тренировки программы удаляются). */
+  unscheduleProgram(clientId: string): Promise<{ removed: number }>;
 
   /* достижения клиента + недельный разбор тренера */
   getGamification(clientId: string): Promise<Gamification>;

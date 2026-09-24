@@ -391,15 +391,33 @@ export const ProgramMetaSchema = z.object({
    * (её не трогаем, пока она идёт). Когда она перестанет быть текущей — догоняем.
    */
   lagging: z.object({ week: z.number().int(), baselines: z.record(z.object({ kg: z.number() })) }).nullable().optional(),
-  /** Раскладка по расписанию (п.6): дни недели 0–6, время «ЧЧ:ММ», с тренером или сам. */
-  schedule: z.object({
-    weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
-    time: z.string().regex(/^\d{2}:\d{2}$/),
-    mode: z.enum(['coach', 'self']),
-    startDate: z.string(),
-  }).nullable().optional(),
 });
 export type ProgramMeta = z.infer<typeof ProgramMetaSchema>;
+/**
+ * Программа в расписании: дни недели (0 — вс … 6 — сб), время «ЧЧ:ММ» по часам
+ * тренера, с тренером (очно) или клиент сам. Дни программы ложатся на выбранные
+ * дни по порядку, начиная со startDate.
+ */
+export const ProgramScheduleSchema = z.object({
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7)
+    .refine((a) => new Set(a).size === a.length, 'дни недели повторяются'),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  mode: z.enum(['coach', 'self']),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+export type ProgramSchedule = z.infer<typeof ProgramScheduleSchema>;
+/** restart — с 1-й недели; иначе продолжаем с ближайшего ещё не пройденного дня. */
+export const ProgramScheduleInputSchema = ProgramScheduleSchema.extend({ restart: z.boolean().optional() });
+export type ProgramScheduleInput = z.infer<typeof ProgramScheduleInputSchema>;
+/** Ближайшая тренировка программы в расписании. */
+export const ProgramSessionSchema = z.object({
+  id: z.string(),
+  week: z.number().int(),
+  day: z.number().int(),
+  scheduledAt: z.string(),
+  mode: z.enum(['inperson', 'online']),
+});
+export type ProgramSession = z.infer<typeof ProgramSessionSchema>;
 export const ClientProgramSchema = z.object({
   id: z.string(),
   clientId: z.string(),
@@ -408,6 +426,9 @@ export const ClientProgramSchema = z.object({
   createdAt: z.string(),
   weeks: z.array(ProgramWeekSchema),
   meta: ProgramMetaSchema.nullable().optional(),
+  schedule: ProgramScheduleSchema.nullable().optional(),
+  /** Ближайшие тренировки программы из расписания (с начала сегодняшнего дня). */
+  upcoming: z.array(ProgramSessionSchema).optional(),
 });
 /** Черновик программы от генератора: ещё не сохранён клиенту. */
 export const ProgramDraftSchema = z.object({

@@ -21,7 +21,7 @@ import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
 import { PhaseChart, PHASE_RU } from '../components/PhaseChart.js';
-import { programProgress } from '../lib/program.js';
+import { programProgress, todaysProgramSession } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
 
 /** Разделы клиента о самом себе. Панели те же, что у тренера, — просто со своим id. */
@@ -147,12 +147,30 @@ function ClientHomeInner() {
     queryFn: () => api.getTodayCheckIn(clientId),
   });
   const lastNote = notes[0] ?? null;
-  // «сегодняшний» день программы — ротация по дню недели (Пн=0…) в пределах недели 1
+  // «сегодняшний» день программы: по расписанию — тренировка, назначенная на сегодня
+  // (нет её — сегодня отдых); без расписания — ротация по дню недели внутри недели
   const { week: weekNo, round } = programProgress(program);
   const curWeek = program?.weeks.find((w) => w.week === weekNo) ?? program?.weeks[0];
   const progDays = curWeek?.days ?? [];
-  const todayIdx = progDays.length ? new Date().getDay() % progDays.length : 0;
-  const todayDay = progDays[todayIdx] ?? null;
+  const booked = todaysProgramSession(program);
+  const scheduled = Boolean(program?.schedule);
+  const bookedWeek = booked ? program?.weeks.find((w) => w.week === booked.week) : undefined;
+  const todayIdx = booked ? booked.day - 1 : progDays.length ? new Date().getDay() % progDays.length : 0;
+  const todayDay = booked ? bookedWeek?.days[booked.day - 1] ?? null : scheduled ? null : progDays[todayIdx] ?? null;
+  const nextSession = scheduled && !booked ? program?.upcoming?.[0] ?? null : null;
+  const nextSessionDay = nextSession ? program?.weeks.find((w) => w.week === nextSession.week)?.days[nextSession.day - 1] : undefined;
+
+  async function startToday() {
+    if (!booked) { go(`/clients/${clientId}/workout?pw=${curWeek?.week ?? 1}&pd=${todayIdx + 1}`); return; }
+    try {
+      // запись из расписания: упражнения и веса подставит сервер — из программы, какой она стала к сегодня
+      const w = await api.startAssignedWorkout(booked.id);
+      useWorkout.getState().setWorkout(w);
+      go(`/clients/${clientId}/workout`);
+    } catch {
+      toast('Не удалось начать тренировку');
+    }
+  }
 
   const avg = averageReadiness(readiness.map((r) => r.score));
 
@@ -257,14 +275,31 @@ function ClientHomeInner() {
                 );
               })}
             </div>
-            <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => go(`/clients/${clientId}/workout?pw=${curWeek?.week ?? 1}&pd=${todayIdx + 1}`)}>
+            <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => void startToday()}>
               <Icon name="play" size={15} strokeWidth={2.2} />
               Начать тренировку
             </Button>
             <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
-              Проведи тренировку сам — тренер увидит результат и рекорды.
+              {booked
+                ? `По расписанию — в ${new Date(booked.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}${booked.mode === 'inperson' ? ', с тренером' : ''}. Тренер увидит результат и рекорды.`
+                : 'Проведи тренировку сам — тренер увидит результат и рекорды.'}
             </div>
           </>
+        ) : scheduled ? (
+          // программа в расписании, но сегодня тренировки нет — это отдых, а не «программы нет»
+          <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--ready)' }}>
+              <Icon name="sleep" size={20} />
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 15 }}>Сегодня отдых</div>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+                {nextSession
+                  ? `Следующая: ${new Date(nextSession.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })}, ${new Date(nextSession.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })} — ${nextSessionDay?.title ?? 'тренировка'}`
+                  : 'Мышцы растут, пока ты отдыхаешь.'}
+              </div>
+            </div>
+          </Card>
         ) : (
           <EmptyState
             icon="dumbbell"

@@ -6,7 +6,7 @@ import {
   type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
 } from '@fit/domain';
 import {
-  ProgramRequestSchema, ProgramDraftSchema, BaselineInputSchema, ProgramQuestionnaireSchema,
+  ProgramRequestSchema, ProgramDraftSchema, BaselineInputSchema, ProgramQuestionnaireSchema, ProgramScheduleInputSchema,
   type BaselineInput, type ProgramRequest, type ProgramDraft, type ProgramWeek, type StrengthInfo,
   type GeneratedWorkout, type GeneratedPlan,
 } from '@fit/shared';
@@ -17,6 +17,7 @@ import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT } from './features.js';
 import { checkAndCountUsage } from './entitlements.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { localDate } from './time.js';
+import { scheduleProgram, unscheduleProgram, carryScheduleToNewProgram, scheduledProgramWeek } from './program-schedule.js';
 import { generateMicrocycleAI, type AiCallMeta, type GenerateContext, type MicrocycleCandidate } from './ai.js';
 
 /**
@@ -475,7 +476,9 @@ export async function adaptProgramAfterWorkout(tenantId: string, clientId: strin
     changed.set(l, { from: was, to: now1.kg, reason: now1.source });
   }
 
-  const current = programWeekNow(program.createdAt, weeks.length, now);
+  // по расписанию — неделя ближайшей несделанной тренировки, иначе — по дате составления
+  const current = (program.schedule ? await scheduledProgramWeek(tenantId, clientId, now) : null)
+    ?? programWeekNow(program.createdAt, weeks.length, now);
   // неделя, пропущенная прошлой подстройкой как текущая, — пора догнать, если она уже не идёт
   const lag = meta.lagging && meta.lagging.week !== current ? meta.lagging : null;
   if (!changed.size && !lag) return [];
@@ -637,13 +640,16 @@ export function registerPrograms(app: FastifyInstance) {
     if (!body) return BAD();
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const prev = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId }, select: { schedule: true } });
     const p = await prisma.$transaction(async (tx) => {
       await tx.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });
       return tx.clientProgram.create({
         data: { tenantId: c.tenantId, clientId: id, templateKey: body.templateKey, title: body.title, plan: body.weeks, meta: body.meta },
       });
     });
-    return ok(programDto(p));
+    // новая программа встаёт в те же дни и время, что и прежняя
+    await carryScheduleToNewProgram(c.tenantId, id, prev?.schedule);
+    return ok(programDto(await prisma.clientProgram.findUniqueOrThrow({ where: { id: p.id } })));
   });
 
   /**
@@ -667,6 +673,7 @@ export function registerPrograms(app: FastifyInstance) {
     };
     const meta: AiCallMeta = {};
     const draft = await buildProgramDraft(c, client, body, meta);
+    const prev = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId }, select: { schedule: true } });
     const p = await prisma.$transaction(async (tx) => {
       await tx.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });
       return tx.clientProgram.create({
@@ -679,6 +686,35 @@ export function registerPrograms(app: FastifyInstance) {
         model: meta.model ?? `deterministic(${meta.fallback ?? 'no_key'})`, tokenUsage: meta.usage ?? undefined,
       },
     });
-    return ok(programDto(p));
+    await carryScheduleToNewProgram(c.tenantId, id, prev?.schedule);
+    return ok(programDto(await prisma.clientProgram.findUniqueOrThrow({ where: { id: p.id } })));
+  });
+
+  /**
+   * Программа → расписание одной кнопкой: дни недели, время, с тренером или сам.
+   * Повторный вызов переставляет: будущие тренировки программы пересоздаются,
+   * продолжая с ближайшего несделанного дня (restart — с 1-й недели).
+   */
+  app.put('/clients/:id/program/schedule', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(ProgramScheduleInputSchema, req.body);
+    if (!body) return BAD();
+    const r = await scheduleProgram(c.tenantId, id, body);
+    if ('error' in r) {
+      if (r.error === 'WEEKDAYS_MISMATCH') return fail('WEEKDAYS_MISMATCH', `Выберите ${r.perWeek} дн. — по дню на тренировку`);
+      return fail(r.error, r.error === 'PROGRAM_NOT_FOUND' ? 'нет активной программы' : 'not found');
+    }
+    return ok(r);
+  });
+
+  app.delete('/clients/:id/program/schedule', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    return ok({ removed: await unscheduleProgram(c.tenantId, id) });
   });
 }

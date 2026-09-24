@@ -238,6 +238,9 @@ model ClientProgram {
   /// Параметры генерации: срок, дней в неделю, цель, силовые на момент составления,
   /// пояснение ИИ. Нужны, чтобы показать тренеру, от каких цифр посчитаны веса.
   meta        Json?
+  /// Раскладка по расписанию: { weekdays: 0–6[], time: "ЧЧ:ММ", mode: coach|self, startDate }.
+  /// Сами тренировки — Workout со status=planned и programWeek/programDay.
+  schedule    Json?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -374,7 +377,11 @@ model Workout {
   clientRespondedAt DateTime?
   startedAt   DateTime?
   completedAt DateTime?
-  source      String? // manual | ai_generated | template | copied
+  source      String? // manual | ai_generated | template | copied | program
+  /// день программы, из которого запланирована тренировка («программа → расписание»):
+  /// упражнения подставляются на старте — из программы, какой она стала к этому дню
+  programWeek Int?
+  programDay  Int?
   goal        String?
   notes       String?
   aiSummary   String?

@@ -818,6 +818,9 @@ app.post('/clients/:id/workouts', async (req) => {
       scheduledAt: body?.scheduledAt ? new Date(body.scheduledAt) : null,
       mode: body?.mode ?? (assign ? 'online' : 'inperson'),
       source: prefill?.source ?? 'manual',
+      // день программы помним: по нему видно, какая неделя программы идёт. Только у
+      // начатой сразу — назначенная должна остаться в списке «назначено клиенту»
+      ...(prefill && !assign && body?.programWeek && body?.programDay ? { programWeek: body.programWeek, programDay: body.programDay } : {}),
     },
   });
   if (prefill) {

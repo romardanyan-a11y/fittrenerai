@@ -8,8 +8,11 @@ import type { ClientProgram } from '@fit/shared';
  * Пройденная программа идёт по кругу, а не залипает на последней неделе: у
  * 4-недельного шаблона последняя — разгрузка, и вечная разгрузка хуже повтора.
  */
-export function programProgress(program: Pick<ClientProgram, 'createdAt' | 'weeks'> | null | undefined, now = new Date()): { week: number; round: number } {
+export function programProgress(program: Pick<ClientProgram, 'createdAt' | 'weeks' | 'schedule' | 'upcoming'> | null | undefined, now = new Date()): { week: number; round: number } {
   if (!program || program.weeks.length === 0) return { week: 1, round: 1 };
+  // программа в расписании: идёт неделя ближайшей несделанной тренировки
+  const next = program.schedule ? program.upcoming?.[0] : undefined;
+  if (next) return { week: next.week, round: 1 };
   // «YYYY-MM-DD» — дата по часам тренера; считаем её местной полуночью, а не UTC
   const m = program.createdAt.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return { week: 1, round: 1 };
@@ -20,6 +23,13 @@ export function programProgress(program: Pick<ClientProgram, 'createdAt' | 'week
   return { week: (passed % len) + 1, round: Math.floor(passed / len) + 1 };
 }
 
-export function currentProgramWeek(program: Pick<ClientProgram, 'createdAt' | 'weeks'> | null | undefined, now = new Date()): number {
+export function currentProgramWeek(program: Pick<ClientProgram, 'createdAt' | 'weeks' | 'schedule' | 'upcoming'> | null | undefined, now = new Date()): number {
   return programProgress(program, now).week;
+}
+
+/** Тренировка программы, назначенная на сегодня (по расписанию). */
+export function todaysProgramSession(program: Pick<ClientProgram, 'schedule' | 'upcoming'> | null | undefined, now = new Date()) {
+  if (!program?.schedule) return null;
+  const day = now.toDateString();
+  return program.upcoming?.find((s) => new Date(s.scheduledAt).toDateString() === day) ?? null;
 }

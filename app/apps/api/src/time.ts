@@ -36,6 +36,19 @@ export function localDayRange(date: string, timeZone = TZ): { gte: Date; lt: Dat
   return { gte: start, lt: next };
 }
 
+/** Момент «YYYY-MM-DD ЧЧ:ММ» по часам приложения. */
+export function localInstant(date: string, time: string, timeZone = TZ): Date {
+  const guess = new Date(`${date}T${time}:00Z`);
+  const first = new Date(guess.getTime() - tzOffsetMs(guess, timeZone));
+  // в день перевода часов сдвиг в самой точке может отличаться от сдвига в «догадке»
+  return new Date(guess.getTime() - tzOffsetMs(first, timeZone));
+}
+
+/** День недели календарной даты «YYYY-MM-DD»: 0 — воскресенье … 6 — суббота. */
+export function dateWeekday(date: string): number {
+  return new Date(`${date}T12:00:00Z`).getUTCDay();
+}
+
 /** «10:00» в часовом поясе приложения. */
 export function localTime(d: Date, timeZone = TZ): string {
   return d.toLocaleTimeString('ru-RU', { timeZone, hour: '2-digit', minute: '2-digit' });

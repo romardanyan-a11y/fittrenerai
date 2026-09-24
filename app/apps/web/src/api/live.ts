@@ -302,6 +302,9 @@ export const liveApi: Api = {
   updateProgram: (clientId, weeks) =>
     req(`/clients/${clientId}/program`, { method: 'PATCH', body: JSON.stringify({ weeks }) }),
   deleteProgram: async (clientId) => { await req(`/clients/${clientId}/program`, { method: 'DELETE' }); },
+  scheduleProgram: (clientId, input) =>
+    req(`/clients/${clientId}/program/schedule`, { method: 'PUT', body: JSON.stringify(input) }),
+  unscheduleProgram: (clientId) => req(`/clients/${clientId}/program/schedule`, { method: 'DELETE' }),
 
   getAchievements: (clientId) => req(`/clients/${clientId}/achievements`),
   getGamification: (clientId) => req(`/clients/${clientId}/gamification`),
