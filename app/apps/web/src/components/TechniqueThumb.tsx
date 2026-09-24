@@ -3,7 +3,7 @@ import { frameUrls, thumbUrl, isSimilarMedia, mediaKind, videoTechniqueUrl } fro
 import { Icon, type IconName } from './Icon.js';
 
 /**
- * Exercise technique thumbnail. free-exercise-db даёт 2 кадра (старт/финиш) —
+ * Превью техники упражнения. У рисунков 2 кадра (старт/финиш) —
  * чередуем их, получается «живое» превью техники. Graceful fallback на иконку.
  */
 export function TechniqueThumb({
@@ -38,7 +38,7 @@ export function TechniqueThumb({
   const [frame, setFrame] = useState(0);
   // видео (своя съёмка / ИИ-генерация из своего бакета) — в приоритете над PD-кадрами
   const videoSrc = mediaKind(mediaId) === 'video' ? videoTechniqueUrl(mediaId) : null;
-  // рисунок Everkinetic: линии на фоне плитки (ek-art), а не фото на белом
+  // рисунок (Everkinetic или сделанный по фото): линии на фоне плитки (ek-art), без белого квадрата
   const drawing = mediaKind(mediaId) === 'drawing';
   // по умолчанию — лёгкое статичное превью; анимацию просим явно (animate)
   const urls = videoSrc ? [] : animate ? frameUrls(mediaId) : [thumbUrl(mediaId)].filter((u): u is string => !!u);

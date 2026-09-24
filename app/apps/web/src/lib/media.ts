@@ -5,7 +5,11 @@
  *   'v:<id>'  — своё видео из бакета;
  *   'e:<id>'  — рисунок Everkinetic (CC BY-SA 4.0): векторные кадры
  *               «расслабление/напряжение», линии перекрашиваются под тему;
- *   '<id>'    — пара фото «старт/финиш» из free-exercise-db (public domain).
+ *   '<id>'    — пара кадров «старт/финиш» из free-exercise-db (public domain),
+ *               переведённых в контурный рисунок (apps/web/scripts/exdraw.py) —
+ *               чтобы все картинки каталога были в одном стиле, а не фото
+ *               вперемешку с рисунками. Лежат в public/exdraw/<id>/<0|1>.webp.
+ * Префикс '~' — картинка похожего движения (см. isSimilarMedia).
  * Анимации exercisedb (© Gym Visual) не используем, пока не куплена лицензия.
  *
  * Грузим с того же origin через воркер (/exmedia/*): прямой внешний CDN у части
@@ -26,19 +30,23 @@ export function isSimilarMedia(mediaId: string | null | undefined): boolean {
  * или ИИ-генерация, залитые через packages/db/scripts/import-media.ts) или пара
  * PD-кадров (как раньше). См. WORKPLAN Ф4.3 — код общий для любого источника видео.
  */
-export type MediaKind = 'video' | 'drawing' | 'frames' | null;
+export type MediaKind = 'video' | 'drawing' | null;
 export function mediaKind(mediaId: string | null | undefined): MediaKind {
   if (!mediaId) return null;
-  if (mediaId.startsWith('v:')) return 'video';
-  return mediaId.startsWith('e:') ? 'drawing' : 'frames';
+  return mediaId.startsWith('v:') ? 'video' : 'drawing';
+}
+
+/** id без пометки «похожее». */
+function bare(mediaId: string): string {
+  return mediaId.startsWith('~') ? mediaId.slice(1) : mediaId;
 }
 
 /** Чья картинка — лицензия Everkinetic требует подписи, фото PD подписываем из вежливости. */
 export function mediaCredit(mediaId: string | null | undefined): { text: string; href: string } | null {
-  const kind = mediaKind(mediaId);
-  if (kind === 'drawing') return { text: 'Рисунок: Everkinetic · CC BY-SA 4.0', href: 'https://github.com/everkinetic/data' };
-  if (kind === 'frames') return { text: 'Фото: free-exercise-db · общественное достояние', href: 'https://github.com/yuhonas/free-exercise-db' };
-  return null;
+  if (mediaKind(mediaId) !== 'drawing') return null;
+  return bare(mediaId!).startsWith('e:')
+    ? { text: 'Рисунок: Everkinetic · CC BY-SA 4.0', href: 'https://github.com/everkinetic/data' }
+    : { text: 'Рисунок по фото free-exercise-db · общественное достояние', href: 'https://github.com/yuhonas/free-exercise-db' };
 }
 
 /** URL видео техники (свой бакет через воркер /exmedia/v/<id>, кэш на краю 30 дней). */
@@ -48,14 +56,13 @@ export function videoTechniqueUrl(mediaId: string | null | undefined): string | 
 
 /** Кадры техники: [старт, финиш] — чередуем, получается «живое» превью. */
 export function frameUrls(mediaId: string | null | undefined): string[] {
-  const kind = mediaKind(mediaId);
-  if (kind === 'drawing') {
-    const id = encodeURIComponent(mediaId!.slice(2));
-    return [`/exmedia/ek/${id}/relaxation`, `/exmedia/ek/${id}/tension`];
+  if (mediaKind(mediaId) !== 'drawing') return [];
+  const id = bare(mediaId!);
+  if (id.startsWith('e:')) {
+    const ek = encodeURIComponent(id.slice(2));
+    return [`/exmedia/ek/${ek}/relaxation`, `/exmedia/ek/${ek}/tension`];
   }
-  if (!mediaId || kind !== 'frames') return [];
-  const id = mediaId.startsWith('~') ? mediaId.slice(1) : mediaId;
-  return [`/exmedia/frame/${encodeURIComponent(id)}/0`, `/exmedia/frame/${encodeURIComponent(id)}/1`];
+  return [`/exdraw/${encodeURIComponent(id)}/0.webp`, `/exdraw/${encodeURIComponent(id)}/1.webp`];
 }
 
 /** Лёгкое статичное превью для сеток и списков — первый кадр. */

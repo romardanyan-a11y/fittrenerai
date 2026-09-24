@@ -6,6 +6,7 @@ export * from './demo.js';
 export * from './programs.js';
 export * from './pd-media-map.js';
 export * from './pd-similar-map.js';
+export * from './similar-media-map.js';
 export * from './ek-media-map.js';
 export * from './pd-exercise-map.js';
 export * from './articles.js';

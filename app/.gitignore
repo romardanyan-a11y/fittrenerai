@@ -6,3 +6,6 @@ dist/
 .DS_Store
 packages/db/prisma/migrations/dev.db*
 .turbo/
+
+# рабочие файлы перерисовки фото упражнений (venv, модель, кэш кадров)
+.exdraw-work/

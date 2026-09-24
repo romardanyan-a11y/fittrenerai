@@ -184,7 +184,9 @@ export function TechniqueSheet() {
  * мышцу — тренеру было не видно, что на самом деле забивает подход.
  */
 function MuscleLoadCard({ exercise }: { exercise: Exercise }) {
-  const split = resolveMuscleSplit(exercise.nameEn, exercise.primaryMuscles, exercise.secondaryMuscles);
+  // из тренировки сюда приходит упражнение тренировки, без списков мышц — без
+  // этой страховки шторка техники роняла всё приложение
+  const split = resolveMuscleSplit(exercise.nameEn ?? exercise.nameRu ?? '', exercise.primaryMuscles ?? [], exercise.secondaryMuscles ?? []);
   const entries = Object.entries(split).sort((a, b) => b[1] - a[1]);
   if (entries.length === 0) return null;
   return (
