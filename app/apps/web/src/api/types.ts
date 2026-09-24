@@ -297,6 +297,8 @@ export interface Api {
 
   /* AI */
   parseWorkoutText(clientId: string, text: string): Promise<ParsedWorkout>;
+  /** Расшифровка голосовой заметки (Ф2.4) — блоб из MediaRecorder, формат какой дал браузер. */
+  transcribeAudio(clientId: string, audio: Blob): Promise<{ text: string | null }>;
   generateWorkout(req: GenerateWorkoutRequest): Promise<GeneratedWorkout | GeneratedPlan>;
 
   /* billing */

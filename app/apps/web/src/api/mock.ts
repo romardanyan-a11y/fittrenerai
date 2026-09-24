@@ -1002,6 +1002,10 @@ export const mockApi: Api = {
     await delay(500); // simulate "thinking"
     return parseText(text);
   },
+  async transcribeAudio(_clientId, _audio) {
+    await delay(700); // simulate STT round-trip
+    return { text: 'жим лёжа 60 на 8, три подхода' };
+  },
   async generateWorkout(req) {
     await delay(900); // simulate "thinking"
     const readiness = buildReadiness(req.clientId);

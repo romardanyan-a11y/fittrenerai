@@ -142,6 +142,18 @@ export const liveApi: Api = {
 
   parseWorkoutText: (clientId, text) =>
     req('/ai/parse-workout-text', { method: 'POST', body: JSON.stringify({ clientId, text }) }),
+  transcribeAudio: async (clientId, audio) => {
+    const form = new FormData();
+    form.append('audio', audio, 'voice.webm');
+    const res = await fetch(`${BASE}/ai/transcribe?clientId=${encodeURIComponent(clientId)}`, {
+      method: 'POST', body: form,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      signal: reqTimeout(),
+    });
+    const body = (await res.json()) as ApiEnvelope<{ text: string | null }>;
+    if (body.error) throw new Error(body.error.code);
+    return body.data as { text: string | null };
+  },
   generateWorkout: (r) => req('/ai/generate-workout', { method: 'POST', body: JSON.stringify(r) }),
 
   getPlans: () => req('/billing/plans'),
