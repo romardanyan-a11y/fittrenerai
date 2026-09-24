@@ -3,6 +3,8 @@ import { prisma } from '@fit/db';
 import { birthdayInfo, yearsRu } from '@fit/domain';
 import { tgCall, onBotCallback, closeButtons, openAppKeyboard, type BotCallbackQuery } from './telegram-bot.js';
 import { ok } from './http.js';
+import { runRenewalOffers } from './invoices.js';
+import { runWeeklyRecaps } from './recaps.js';
 
 /**
  * Уведомления бота по времени: напоминание клиенту за пару часов до тренировки,
@@ -20,43 +22,10 @@ const KEY = process.env.REMINDERS_KEY?.trim() || null;
 /** За сколько минут до старта напоминаем. Cron ходит раз в час, поэтому окно широкое. */
 const LEAD_MINUTES = Number(process.env.REMINDERS_LEAD_MINUTES ?? 120);
 
-/**
- * Часовой пояс для человеческой подписи времени. Тренер вводит время в своём
- * часовом поясе, в базе лежит абсолютный момент; чтобы написать клиенту «в 19:00»,
- * нужен пояс. Отдельного поля у тенанта нет, поэтому берём один на всё приложение.
- */
-const TZ = process.env.APP_TIMEZONE?.trim() || 'Europe/Moscow';
+import { TZ, localDate, localHour, localDayRange, localTime } from './time.js';
+// обратная совместимость: эти помощники раньше жили здесь
+export { localDate, localHour, localDayRange, localTime };
 
-/** Дата «YYYY-MM-DD» в часовом поясе приложения — «сегодня/завтра» считаем по ней. */
-export function localDate(d: Date, timeZone = TZ): string {
-  return d.toLocaleDateString('en-CA', { timeZone });
-}
-/** Час (0–23) в часовом поясе приложения. */
-export function localHour(d: Date, timeZone = TZ): number {
-  return Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(d));
-}
-/** Сдвиг часового пояса относительно UTC в момент d (мс), без внешних библиотек. */
-function tzOffsetMs(d: Date, timeZone = TZ): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit',
-  }).formatToParts(d);
-  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
-  return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) - d.getTime();
-}
-/** Границы местного дня «YYYY-MM-DD» как абсолютные моменты [начало, начало следующего). */
-export function localDayRange(date: string, timeZone = TZ): { gte: Date; lt: Date } {
-  const guess = new Date(`${date}T00:00:00Z`);
-  const start = new Date(guess.getTime() - tzOffsetMs(guess, timeZone));
-  const nextGuess = new Date(guess.getTime() + 24 * 60 * 60 * 1000);
-  const next = new Date(nextGuess.getTime() - tzOffsetMs(nextGuess, timeZone));
-  return { gte: start, lt: next };
-}
-
-/** «10:00» в часовом поясе приложения. */
-export function localTime(d: Date, timeZone = TZ): string {
-  return d.toLocaleTimeString('ru-RU', { timeZone, hour: '2-digit', minute: '2-digit' });
-}
 
 /** «сегодня в 19:00» / «завтра в 08:30» / «21 авг в 19:00» — как сказал бы человек. */
 export function humanWhen(when: Date, now: Date, timeZone = TZ): string {
@@ -324,8 +293,17 @@ async function runAllNotifications(now: Date, log?: (e: unknown) => void) {
     beforeStart: await safe(() => runReminders(now)),
     dayBefore: await safe(() => runDayBeforeReminders(now)),
     morningPlan: await safe(() => runMorningPlans(now)),
+    // продление — днём, не будим клиента ночью и не пишем в 7 утра
+    renewals: await safe(async (): Promise<{ offered: number; coachNotified: number } | { skipped: 'hour' }> => {
+      const h = localHour(now);
+      return h >= RENEWAL_FROM && h < RENEWAL_TO ? runRenewalOffers(now) : { skipped: 'hour' };
+    }),
+    weeklyRecap: await safe(() => runWeeklyRecaps(now)),
   };
 }
+
+const RENEWAL_FROM = 10;
+const RENEWAL_TO = 20;
 
 /**
  * Один проход за раз. Проход — «прочитал → отправил → пометил», поэтому два

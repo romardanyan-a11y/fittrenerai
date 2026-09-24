@@ -16,7 +16,7 @@ import {
 import { ok, fail, ctx } from './http.js';
 import { tgCall } from './telegram-bot.js';
 import { sellPackage } from './invoices.js';
-import { localDate } from './reminders.js';
+import { localDate } from './time.js';
 import { analyzeWorkoutAI } from './ai.js';
 import { checkAndCountUsage } from './entitlements.js';
 

@@ -187,11 +187,194 @@ const CreateInvoiceSchema = z.object({
 const SettingsSchema = z.object({
   morningPlan: z.boolean().optional(),
   paymentDetails: z.string().max(500).nullable().optional(),
+  renewalOffers: z.boolean().optional(),
+  weeklyRecaps: z.boolean().optional(),
 });
+
+type CoachInfo = Awaited<ReturnType<typeof coachOf>>;
+
+/**
+ * Выставить счёт: запись + сообщение клиенту с реквизитами и «Я оплатил(а)».
+ * Общий путь для кнопки тренера и для «Продлить» из предложения бота.
+ */
+async function sendInvoice(input: {
+  tenantId: string;
+  clientId: string;
+  clientTelegramId: string;
+  coach: CoachInfo;
+  totalSessions: number;
+  priceRub: number;
+  note?: string | null;
+}): Promise<{ invoice: Prisma.PackageInvoiceGetPayload<object> } | { error: 'NO_PAYMENT_DETAILS' | 'SEND_FAILED' }> {
+  const details = input.coach.profile?.paymentDetails?.trim();
+  if (!details) return { error: 'NO_PAYMENT_DETAILS' };
+  const inv = await prisma.packageInvoice.create({
+    data: {
+      tenantId: input.tenantId, clientId: input.clientId,
+      totalSessions: input.totalSessions, priceRub: Math.round(input.priceRub), note: input.note?.trim() || null,
+    },
+  });
+  const text = [
+    `💳 Счёт от тренера ${input.coach.name}`,
+    '',
+    `Пакет: ${packageLabel(inv)}`,
+    ...(inv.note ? [inv.note] : []),
+    '',
+    'Как оплатить:',
+    details,
+    '',
+    'После оплаты нажмите кнопку ниже — тренер проверит поступление и подтвердит. Пакет появится в приложении.',
+  ].join('\n');
+  const res = (await tgCall('sendMessage', {
+    chat_id: input.clientTelegramId,
+    text,
+    reply_markup: { inline_keyboard: [[{ text: '✅ Я оплатил(а)', callback_data: `ip:${inv.id}` }]] },
+  }).catch(() => null)) as { ok?: boolean; skipped?: boolean } | null;
+  if (!res?.ok) {
+    // счёт, который не дошёл, хуже его отсутствия: тренер думал бы, что клиент в курсе
+    await prisma.packageInvoice.delete({ where: { id: inv.id } });
+    return { error: 'SEND_FAILED' };
+  }
+  return { invoice: inv };
+}
+
+/* ------------------------------ продление пакета ------------------------------ */
+
+/**
+ * Когда в пакете осталось 1–2 занятия, бот один раз предлагает клиенту продлить
+ * такой же пакет. Кнопка «Продлить» сразу выставляет счёт с реквизитами тренера.
+ * Продление, о котором не вспомнили вовремя, — это пропуск недели, а то и ушедший
+ * клиент; тренеру напоминать самому неловко, боту — нормально.
+ *
+ * Если у тренера нет реквизитов или у пакета нет цены — счёт выставить нечем:
+ * тогда пишем не клиенту, а тренеру («предложите продление»). Выключается во «Я».
+ * Время (день по Москве) проверяет вызывающий — cron в reminders.ts.
+ */
+export async function runRenewalOffers(now = new Date()) {
+  const since = new Date(now.getTime() - 30 * 86_400_000);
+  const candidates = await prisma.clientPackage.findMany({
+    where: {
+      renewalOfferedAt: null,
+      status: { in: ['active', 'exhausted'] },
+      usedSessions: { gte: 1 },
+      updatedAt: { gte: since },
+    },
+    take: 500,
+  });
+  let offered = 0;
+  let coachNotified = 0;
+  for (const pkg of candidates) {
+    const left = pkg.totalSessions - pkg.usedSessions;
+    if (left > 2) continue;
+    // продали новый пакет — старый уже не повод
+    const newer = await prisma.clientPackage.findFirst({
+      where: { tenantId: pkg.tenantId, clientId: pkg.clientId, purchasedAt: { gt: pkg.purchasedAt } },
+      select: { id: true },
+    });
+    const client = await prisma.client.findFirst({
+      where: { id: pkg.clientId, tenantId: pkg.tenantId, status: 'active' },
+      include: { user: true },
+    });
+    const coach = client ? await coachOf(pkg.tenantId, { coachProfileId: client.coachId }) : null;
+    // помечаем сразу и условно: второй параллельный проход этот пакет уже не возьмёт
+    const claimed = await prisma.clientPackage.updateMany({
+      where: { id: pkg.id, renewalOfferedAt: null },
+      data: { renewalOfferedAt: now },
+    });
+    if (claimed.count === 0 || newer || !client || !coach || coach.profile?.renewalOffers === false) continue;
+
+    const leftText = left <= 0 ? 'Пакет занятий закончился' : `Осталось ${left} ${sessionsWord(left)} из ${pkg.totalSessions}`;
+    const canInvoice = Boolean(coach.profile?.paymentDetails?.trim()) && pkg.priceRub > 0;
+    const clientTg = client.user?.telegramUserId;
+    if (canInvoice && clientTg) {
+      const res = (await tgCall('sendMessage', {
+        chat_id: clientTg,
+        text: [
+          `🔔 ${leftText}.`,
+          '',
+          `Продлим? Такой же пакет: ${packageLabel(pkg)}.`,
+          'Нажмите «Продлить» — придёт счёт с реквизитами тренера.',
+        ].join('\n'),
+        reply_markup: {
+          inline_keyboard: [[
+            { text: '✅ Продлить', callback_data: `rn:${pkg.id}` },
+            { text: 'Позже', callback_data: `rl:${pkg.id}` },
+          ]],
+        },
+      }).catch(() => null)) as { ok?: boolean } | null;
+      if (res?.ok) { offered += 1; continue; }
+    }
+    // счёт выставить нечем или клиенту не дойти — пусть решит тренер
+    if (coach.telegramUserId) {
+      await tgCall('sendMessage', {
+        chat_id: coach.telegramUserId,
+        text: `🔔 ${client.fullName}: ${leftText.toLowerCase()}. Самое время предложить продление.`
+          + (canInvoice ? '' : !pkg.priceRub ? '' : '\n\nЧтобы бот сам присылал клиенту счёт, укажите реквизиты во вкладке «Я».'),
+        reply_markup: openAppKeyboard('💳 Открыть карточку клиента', `/clients/${client.id}`),
+      }).catch(() => undefined);
+      coachNotified += 1;
+    }
+  }
+  return { offered, coachNotified };
+}
+
+/** Клиент нажал «Продлить» — выставляем счёт на такой же пакет. */
+async function onRenewAccept(q: BotCallbackQuery, packageId: string) {
+  const pkg = await prisma.clientPackage.findUnique({ where: { id: packageId } });
+  const client = pkg ? await prisma.client.findFirst({ where: { id: pkg.clientId, tenantId: pkg.tenantId }, include: { user: true } }) : null;
+  if (!pkg || !client) {
+    await closeButtons(q, 'Предложение уже неактуально.');
+    return 'Неактуально';
+  }
+  if (client.user?.telegramUserId !== String(q.from.id)) return 'Эта кнопка не для вас';
+  // счёт уже выставлен (двойной тап, повтор вебхука) — второй не нужен
+  const open = await prisma.packageInvoice.findFirst({
+    where: { tenantId: pkg.tenantId, clientId: pkg.clientId, status: { in: ['sent', 'claimed'] }, createdAt: { gte: pkg.renewalOfferedAt ?? pkg.purchasedAt } },
+  });
+  if (open) {
+    await closeButtons(q, '💳 Счёт уже отправлен — он чуть ниже.');
+    return 'Счёт уже отправлен';
+  }
+  const coach = await coachOf(pkg.tenantId, { coachProfileId: client.coachId });
+  const sent = await sendInvoice({
+    tenantId: pkg.tenantId, clientId: client.id, clientTelegramId: client.user.telegramUserId!, coach,
+    totalSessions: pkg.totalSessions, priceRub: pkg.priceRub, note: 'продление пакета',
+  });
+  if ('error' in sent) {
+    await closeButtons(q, 'Не получилось выставить счёт — тренер свяжется с вами.');
+    if (coach.telegramUserId) {
+      await tgCall('sendMessage', {
+        chat_id: coach.telegramUserId,
+        text: `🔔 ${client.fullName} хочет продлить пакет (${packageLabel(pkg)}), но счёт не отправился. Выставьте его вручную.`,
+        reply_markup: openAppKeyboard('💳 Открыть карточку клиента', `/clients/${client.id}`),
+      }).catch(() => undefined);
+    }
+    return 'Передали тренеру';
+  }
+  await closeButtons(q, '✅ Отлично! Счёт ниже.');
+  if (coach.telegramUserId) {
+    await tgCall('sendMessage', {
+      chat_id: coach.telegramUserId,
+      text: `💳 ${client.fullName} продлевает пакет: ${packageLabel(pkg)}. Счёт отправлен — после оплаты придёт кнопка «Подтвердить».`,
+    }).catch(() => undefined);
+  }
+  return 'Счёт отправлен';
+}
+
+/** Клиент нажал «Позже» — просто убираем кнопки, тренеру не пишем: это не отказ. */
+async function onRenewLater(q: BotCallbackQuery, packageId: string) {
+  const pkg = await prisma.clientPackage.findUnique({ where: { id: packageId }, select: { clientId: true, tenantId: true } });
+  const client = pkg ? await prisma.client.findFirst({ where: { id: pkg.clientId, tenantId: pkg.tenantId }, include: { user: true } }) : null;
+  if (client && client.user?.telegramUserId !== String(q.from.id)) return 'Эта кнопка не для вас';
+  await closeButtons(q, 'Хорошо! Когда будете готовы — напишите тренеру.');
+  return 'Хорошо';
+}
 
 export function registerInvoices(app: FastifyInstance) {
   onBotCallback('ip', onClientPaid);
   onBotCallback('ic', onCoachConfirm);
+  onBotCallback('rn', onRenewAccept);
+  onBotCallback('rl', onRenewLater);
 
   const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | null => {
     const r = schema.safeParse(body ?? {});
@@ -205,7 +388,10 @@ export function registerInvoices(app: FastifyInstance) {
     if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
     const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } })
       ?? await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
-    return ok({ morningPlan: coach?.morningPlan ?? true, paymentDetails: coach?.paymentDetails ?? null });
+    return ok({
+      morningPlan: coach?.morningPlan ?? true, paymentDetails: coach?.paymentDetails ?? null,
+      renewalOffers: coach?.renewalOffers ?? true, weeklyRecaps: coach?.weeklyRecaps ?? true,
+    });
   });
 
   app.patch('/me/coach-settings', async (req) => {
@@ -221,9 +407,14 @@ export function registerInvoices(app: FastifyInstance) {
       data: {
         ...(body.morningPlan !== undefined ? { morningPlan: body.morningPlan } : {}),
         ...(body.paymentDetails !== undefined ? { paymentDetails: body.paymentDetails?.trim() || null } : {}),
+        ...(body.renewalOffers !== undefined ? { renewalOffers: body.renewalOffers } : {}),
+        ...(body.weeklyRecaps !== undefined ? { weeklyRecaps: body.weeklyRecaps } : {}),
       },
     });
-    return ok({ morningPlan: updated.morningPlan, paymentDetails: updated.paymentDetails });
+    return ok({
+      morningPlan: updated.morningPlan, paymentDetails: updated.paymentDetails,
+      renewalOffers: updated.renewalOffers, weeklyRecaps: updated.weeklyRecaps,
+    });
   });
 
   /* ---- счета ---- */
@@ -247,37 +438,16 @@ export function registerInvoices(app: FastifyInstance) {
     const tgId = client.user?.telegramUserId;
     if (!tgId) return fail('CLIENT_NO_TELEGRAM', 'клиент ещё не подключил Telegram — отправьте ему приглашение');
     const coach = await coachOf(c.tenantId, { userId: c.userId, coachProfileId: client.coachId });
-    const details = coach.profile?.paymentDetails?.trim();
-    if (!details) return fail('NO_PAYMENT_DETAILS', 'укажите реквизиты для оплаты во вкладке «Я»');
-
-    const inv = await prisma.packageInvoice.create({
-      data: {
-        tenantId: c.tenantId, clientId: id,
-        totalSessions: body.totalSessions, priceRub: Math.round(body.priceRub), note: body.note?.trim() || null,
-      },
+    const sent = await sendInvoice({
+      tenantId: c.tenantId, clientId: id, clientTelegramId: tgId, coach,
+      totalSessions: body.totalSessions, priceRub: body.priceRub, note: body.note,
     });
-    const text = [
-      `💳 Счёт от тренера ${coach.name}`,
-      '',
-      `Пакет: ${packageLabel(inv)}`,
-      ...(inv.note ? [inv.note] : []),
-      '',
-      'Как оплатить:',
-      details,
-      '',
-      'После оплаты нажмите кнопку ниже — тренер проверит поступление и подтвердит. Пакет появится в приложении.',
-    ].join('\n');
-    const res = (await tgCall('sendMessage', {
-      chat_id: tgId,
-      text,
-      reply_markup: { inline_keyboard: [[{ text: '✅ Я оплатил(а)', callback_data: `ip:${inv.id}` }]] },
-    }).catch(() => null)) as { ok?: boolean; skipped?: boolean } | null;
-    if (!res?.ok) {
-      // счёт, который не дошёл, хуже его отсутствия: тренер думал бы, что клиент в курсе
-      await prisma.packageInvoice.delete({ where: { id: inv.id } });
-      return fail('SEND_FAILED', 'не удалось отправить счёт в Telegram — возможно, клиент заблокировал бота');
+    if ('error' in sent) {
+      return sent.error === 'NO_PAYMENT_DETAILS'
+        ? fail('NO_PAYMENT_DETAILS', 'укажите реквизиты для оплаты во вкладке «Я»')
+        : fail('SEND_FAILED', 'не удалось отправить счёт в Telegram — возможно, клиент заблокировал бота');
     }
-    return ok(invoiceDto(inv));
+    return ok(invoiceDto(sent.invoice));
   });
 
   app.post('/invoices/:id/confirm', async (req) => {

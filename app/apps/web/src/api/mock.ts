@@ -131,7 +131,7 @@ const schedule: import('./types.js').ScheduledSession[] = [
   { id: 'sch_demo1', clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Верх тела', scheduledAt: todayAt(1), clientResponse: 'confirmed' },
   { id: 'sch_demo2', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Тренировка', scheduledAt: todayAt(3), clientResponse: null },
 ];
-let coachSettings: import('./types.js').CoachSettings = { morningPlan: true, paymentDetails: null };
+let coachSettings: import('./types.js').CoachSettings = { morningPlan: true, paymentDetails: null, renewalOffers: true, weeklyRecaps: true };
 /** запись расписания → тренировка, которая из неё началась (идемпотентный старт) */
 const startedSessions = new Map<string, Promise<Workout>>();
 const invoices: import('./types.js').PackageInvoice[] = [];
