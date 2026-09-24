@@ -7,6 +7,7 @@ import { App } from './App.js';
 import { initPlatform, syncTelegramChrome } from './platform/telegram.js';
 import { useApp } from './store/app.js';
 import { errorText } from './lib/errors.js';
+import { installErrorReporting, reportError } from './lib/errorReport.js';
 
 /**
  * Last-resort error boundary. Uses INLINE hex colours (not CSS vars) so a message
@@ -15,6 +16,8 @@ import { errorText } from './lib/errors.js';
 class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, { err: Error | null }> {
   state = { err: null as Error | null };
   static getDerivedStateFromError(err: Error) { return { err }; }
+  // упавший экран — ровно то, о чём мы должны узнать раньше, чем напишет пользователь
+  componentDidCatch(err: Error, info: React.ErrorInfo) { reportError('react', err, info.componentStack); }
   render() {
     if (this.state.err) {
       return (
@@ -36,6 +39,7 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
   }
 }
 
+installErrorReporting();
 initPlatform();
 // applyThemeAttr() в store/app.ts может выполниться раньше WebApp.ready() (порядок
 // импортов ES-модулей) — досинхронизируем хром Telegram явно после initPlatform().

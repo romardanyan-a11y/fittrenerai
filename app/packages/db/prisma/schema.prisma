@@ -702,3 +702,24 @@ model BroadcastTemplate {
 
   @@index([tenantId])
 }
+
+/// Ошибки с телефонов пользователей и падения API (5xx). Одна строка на «одинаковую»
+/// ошибку (fingerprint) со счётчиком — чтобы видеть масштаб, а не тонуть в дублях.
+/// О новой ошибке (и на 10-м, 100-м повторе) приходит сообщение в Telegram на
+/// ALERT_TELEGRAM_CHAT_ID. Без этого сбой на чужом iPhone был бы не виден вообще.
+model ClientError {
+  id          String   @id @default(uuid())
+  fingerprint String   @unique
+  kind        String // boot | error | rejection | react | server
+  message     String
+  stack       String?
+  url         String?
+  userAgent   String?
+  build       String?
+  userId      String?
+  count       Int      @default(1)
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  @@index([lastSeenAt])
+}

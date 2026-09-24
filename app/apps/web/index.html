@@ -84,6 +84,28 @@
       })();
 
       var mounted = function () { return !document.getElementById('boot'); };
+
+      // Отчёт на сервер (а оттуда — нам в Telegram). Именно отсюда, а не из бандла:
+      // если код приложения не разобрался (старый iPhone не понял синтаксис), бандл
+      // не выполнится вовсе, и сообщить об этом может только этот скрипт.
+      var reported = 0;
+      function reportBoot(message, stack) {
+        if (reported >= 2) return;
+        reported += 1;
+        try {
+          fetch('/api/client-errors', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              kind: 'boot',
+              message: String(message || 'неизвестная ошибка').slice(0, 1000),
+              stack: stack ? String(stack).slice(0, 6000) : undefined,
+              url: location.pathname,
+            }),
+            keepalive: true,
+          }).catch(function () { /* сети нет — сообщить некуда */ });
+        } catch (e) { /* очень старый движок без fetch */ }
+      }
       var note = function () { return document.getElementById('boot-note'); };
       var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
 
@@ -114,6 +136,8 @@
         var t = e.target;
         var src = t && t.src;
         boot.errors.push(src ? 'не загрузился ' + src : e.message || String(e));
+        // ошибка в самом коде до запуска (не обрыв загрузки файла — тот повторяем)
+        if (!src && !mounted()) reportBoot(e.message, e.error && e.error.stack);
         // именно модуль приложения, а не картинка и не стиль
         if (src && t.tagName === 'SCRIPT' && t.type === 'module') {
           setTimeout(function () { retryEntry(src); }, 1200 * tries + 300);
@@ -141,6 +165,7 @@
 
         var tag = document.querySelector('script[type="module"]');
         var lines = ['Приложение не запустилось.'];
+        reportBoot('Приложение не запустилось за 20 с', boot.errors.slice(0, 5).join('\n'));
         if (boot.errors.length) lines.push('', 'Ошибка: ' + esc(boot.errors[0]));
 
         // Поддержку модулей проверяем явно: если движок их не понимает, <script
