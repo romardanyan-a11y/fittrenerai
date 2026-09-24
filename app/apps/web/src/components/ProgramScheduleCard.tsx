@@ -84,7 +84,9 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
     if (days.length !== perWeek) { toast(`Выберите ${perWeek} дн. — по дню на тренировку`); return; }
     setSaving(true);
     try {
-      const r = await api.scheduleProgram(clientId, { weekdays: days, time, startDate: start, mode, restart: current ? restart : true });
+      // пояс устройства тренера: «19:00» — по его часам, как и всё остальное расписание
+      const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } })();
+      const r = await api.scheduleProgram(clientId, { weekdays: days, time, startDate: start, mode, restart: current ? restart : true, tz });
       await refresh();
       setEditing(false);
       toast(r.created

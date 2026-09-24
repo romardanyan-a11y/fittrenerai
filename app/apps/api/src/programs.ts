@@ -485,9 +485,10 @@ export async function adaptProgramAfterWorkout(tenantId: string, clientId: strin
     changed.set(l, { from: was, to: now1.kg, reason: now1.source });
   }
 
-  // по расписанию — неделя ближайшей несделанной тренировки, иначе — по дате составления
-  const current = (program.schedule ? await scheduledProgramWeek(tenantId, clientId, now) : null)
-    ?? programWeekNow(program.createdAt, weeks.length, now);
+  // по расписанию — начатая клиентом неделя (на стыке недель — никакая: следующая ещё
+  // не начата и должна получить новые веса); без расписания — по дате составления
+  const sched = program.schedule ? await scheduledProgramWeek(tenantId, clientId, program.createdAt, now) : null;
+  const current = sched ? sched.current ?? 0 : programWeekNow(program.createdAt, weeks.length, now);
   // неделя, пропущенная прошлой подстройкой как текущая, — пора догнать, если она уже не идёт
   const lag = meta.lagging && meta.lagging.week !== current ? meta.lagging : null;
   if (!changed.size && !lag) return [];
@@ -529,10 +530,10 @@ export async function adaptProgramAfterWorkout(tenantId: string, clientId: strin
   });
 
   const at = now.toISOString();
-  const fromWeek = current < weeks.length ? current + 1 : 1;
+  const fromWeek = current === 0 ? sched?.next ?? 1 : current < weeks.length ? current + 1 : 1;
   const adjustments: Adjustment[] = [...changed].map(([lift, c]) => ({ at, lift, fromKg: c.from, toKg: c.to, fromWeek, reason: c.reason }));
   // текущая неделя остаётся на своих 1ПМ — запоминаем их (если она уже отставала — прежние, более старые)
-  const lagging = changed.size
+  const lagging = changed.size && current > 0
     ? (meta.lagging && meta.lagging.week === current ? meta.lagging : { week: current, baselines: Object.fromEntries(LIFTS.map((l) => [l, { kg: oldBase[l].kg }])) })
     : (lag ? null : meta.lagging ?? null);
   const nextMeta = {
@@ -645,7 +646,14 @@ export async function exerciseAlternatives(tenantId: string, clientId: string, e
   const orig = rows.find((r) => r.id === exerciseId);
   const origPrimary = orig ? orig.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug) : [];
   const origModel = orig ? loadModelFor(orig) : null;
-  const { all } = await candidatePool({ tenantId, clientId, environment: client.environment });
+  // оборудование и «не ставить» — из последнего запроса генератора: у программы «только
+  // гантели» штанга и тренажёр в замену не годятся
+  const q = (client.questionnaire && typeof client.questionnaire === 'object' ? client.questionnaire : {}) as { equipment?: unknown; avoidExerciseIds?: unknown };
+  const { all } = await candidatePool({
+    tenantId, clientId, environment: client.environment,
+    equipment: Array.isArray(q.equipment) ? q.equipment.filter((x): x is string => typeof x === 'string') : undefined,
+    avoidExerciseIds: Array.isArray(q.avoidExerciseIds) ? q.avoidExerciseIds.filter((x): x is string => typeof x === 'string') : undefined,
+  });
   const inDay = new Set(d.exercises.map((e) => e.exerciseId));
   const baselines = programBaselines(program.meta as ProgramDraft['meta']);
   const growth = periodize(weeks.length, levelOfClient(client.experienceLevel))[week - 1]?.growth ?? 1;
@@ -697,10 +705,16 @@ export async function swapProgramExercise(
   const specs = periodize(weeks.length, levelOfClient(client.experienceLevel));
   const mediaId = mediaIdFor(to.id, to.media[0]);
   let replaced = 0;
+  let duplicates = 0;
   const next = weeks.map((w) => ({
     ...w,
     days: w.days.map((d, i) => {
       if (input.scope === 'day' && i + 1 !== input.day) return d;
+      // новое упражнение уже есть в этом дне — второй раз его не ставим
+      if (d.exercises.some((ex) => ex.exerciseId === input.toExerciseId)) {
+        if (d.exercises.some((ex) => ex.exerciseId === input.fromExerciseId)) duplicates += 1;
+        return d;
+      }
       return {
         ...d,
         exercises: d.exercises.map((ex) => {
@@ -715,7 +729,7 @@ export async function swapProgramExercise(
       };
     }),
   }));
-  if (!replaced) return { error: 'NOTHING_TO_SWAP' as const };
+  if (!replaced) return { error: duplicates ? 'ALREADY_IN_DAY' as const : 'NOTHING_TO_SWAP' as const };
   const updated = await prisma.clientProgram.update({ where: { id: program.id }, data: { plan: next as object } });
   return { program: updated, replaced };
 }
@@ -889,7 +903,9 @@ export function registerPrograms(app: FastifyInstance) {
     }), req.body);
     if (!body || body.fromExerciseId === body.toExerciseId) return BAD();
     const r = await swapProgramExercise(c.tenantId, id, body);
-    if (r.error !== undefined) return fail(r.error, r.error === 'EXERCISE_NOT_FOUND' ? 'упражнение не найдено' : 'нечего заменять');
+    if (r.error !== undefined) {
+      return fail(r.error, r.error === 'EXERCISE_NOT_FOUND' ? 'упражнение не найдено' : r.error === 'ALREADY_IN_DAY' ? 'это упражнение уже есть в дне' : 'нечего заменять');
+    }
     return ok({ ...programDto(r.program), replaced: r.replaced });
   });
 

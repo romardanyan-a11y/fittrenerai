@@ -39,7 +39,9 @@ export function SwapExerciseSheet({ clientId, target, onClose }: { clientId: str
     queryKey: ['program-alts', clientId, target?.exerciseId, target?.week, target?.day],
     queryFn: () => api.getProgramAlternatives(clientId, target!.exerciseId, target!.week, target!.day),
     enabled: Boolean(target),
-    staleTime: 60_000,
+    // варианты зависят от текущего дня (что в нём уже есть) — всегда свежие, без кэша
+    staleTime: 0,
+    gcTime: 0,
   });
 
   async function pick(alt: ExerciseAlternative) {

@@ -62,7 +62,8 @@ export function ProgramPanel() {
     setGenerating(templateKey);
     try {
       await api.createProgram(clientId, templateKey);
-      await qc.invalidateQueries({ queryKey: ['program', clientId] });
+      // программа поменялась — записи её расписания тоже (перенос, снятие, названия)
+      await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
       setOpenWeek(1);
       setWeekPicked(false);
       setPicking(false);
@@ -79,7 +80,8 @@ export function ProgramPanel() {
     if (!ok) return;
     try {
       await api.deleteProgram(clientId);
-      await qc.invalidateQueries({ queryKey: ['program', clientId] });
+      // программа поменялась — записи её расписания тоже (перенос, снятие, названия)
+      await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
     } catch (e) {
       toast(errorText(e, 'Не удалось удалить программу'));
     }
@@ -101,7 +103,7 @@ export function ProgramPanel() {
       w.week !== weekNum ? w : { ...w, days: w.days.map((d, i) => (i === dayIdx ? updated : d)) },
     );
     await api.updateProgram(clientId, weeks);
-    await qc.invalidateQueries({ queryKey: ['program', clientId] });
+    await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
     toast('День обновлён ✓');
   }
 

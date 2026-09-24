@@ -403,7 +403,10 @@ export const ProgramScheduleSchema = z.object({
     .refine((a) => new Set(a).size === a.length, 'дни недели повторяются'),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   mode: z.enum(['coach', 'self']),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((d) => { const t = new Date(`${d}T12:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d; }, 'нет такой даты'),
+  /** Часовой пояс тренера (IANA): «19:00» — по его часам, а не по поясу сервера. */
+  tz: z.string().max(64).optional(),
 });
 export type ProgramSchedule = z.infer<typeof ProgramScheduleSchema>;
 /** restart — с 1-й недели; иначе продолжаем с ближайшего ещё не пройденного дня. */

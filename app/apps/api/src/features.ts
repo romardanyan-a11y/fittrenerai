@@ -499,7 +499,9 @@ export function registerFeatures(app: FastifyInstance) {
     // planned → in_progress ровно один раз; тренировка из программы получает упражнения дня
     if (w.status === 'planned') await claimAndFillPlanned(c.tenantId, id);
     const full = await loadWorkout(id, c.tenantId);
-    return ok(workoutDto(full!));
+    // запись успели удалить (тренер переставил расписание) — понятная ошибка, а не 500
+    if (!full) return fail('WORKOUT_NOT_FOUND', 'not found');
+    return ok(workoutDto(full));
   });
 
   app.get('/workouts/:id', async (req) => {
@@ -648,10 +650,13 @@ export function registerFeatures(app: FastifyInstance) {
     const list = await prisma.workout.findMany({
       where: {
         tenantId: c.tenantId, status: 'planned', scheduledAt: { gte: startOfToday },
+        // тренировки программ — только на 45 дней вперёд: иначе записи на месяцы вперёд
+        // вытеснили бы из списка ручные (ручные — без ограничения, как раньше)
+        OR: [{ programWeek: null }, { scheduledAt: { lt: new Date(startOfToday.getTime() + 45 * 86_400_000) } }],
         // самостоятельные тренировки из программы — не встречи тренера
         ...(ownClientId ? { clientId: ownClientId } : NOT_SELF_PROGRAM),
       },
-      orderBy: { scheduledAt: 'asc' }, take: 100,
+      orderBy: { scheduledAt: 'asc' }, take: 500,
       include: { client: { select: { fullName: true } } },
     });
     return ok(list.map((w) => ({

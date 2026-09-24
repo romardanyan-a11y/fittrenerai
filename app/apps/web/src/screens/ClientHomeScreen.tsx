@@ -153,7 +153,8 @@ function ClientHomeInner() {
   const curWeek = program?.weeks.find((w) => w.week === weekNo) ?? program?.weeks[0];
   const progDays = curWeek?.days ?? [];
   const booked = todaysProgramSession(program);
-  const scheduled = Boolean(program?.schedule);
+  // программа пройдена (впереди записей нет) — как без расписания: день по кругу, а не вечный отдых
+  const scheduled = Boolean(program?.schedule) && (program?.upcoming?.length ?? 0) > 0;
   const bookedWeek = booked ? program?.weeks.find((w) => w.week === booked.week) : undefined;
   const todayIdx = booked ? booked.day - 1 : progDays.length ? new Date().getDay() % progDays.length : 0;
   const todayDay = booked ? bookedWeek?.days[booked.day - 1] ?? null : scheduled ? null : progDays[todayIdx] ?? null;
