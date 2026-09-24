@@ -312,7 +312,7 @@ export function ProfileScreen() {
         {/* Лицензия рисунков (CC BY-SA 4.0) требует указать авторов — и это честно */}
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.5, margin: '12px 4px 0' }}>
           Рисунки упражнений — <a href="https://github.com/everkinetic/data" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>Everkinetic</a>,
-          {' '}CC BY-SA 4.0 (фон убран под тему). Фото техники —{' '}
+          {' '}CC BY-SA 4.0 (фон убран под тему). Остальные рисунки сделаны по фото{' '}
           <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>free-exercise-db</a>, общественное достояние.
         </div>
       </div>

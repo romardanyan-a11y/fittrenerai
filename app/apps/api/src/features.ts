@@ -8,7 +8,7 @@ import {
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
   strengthLevel, LIFTS, LIFT_RU, type Lift, type StrengthLevel,
 } from '@fit/domain';
-import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP } from '@fit/shared/data';
+import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema, AnalyzeWorkoutRequestSchema,
@@ -78,7 +78,8 @@ const CURATED_MEDIA = new Map(EXERCISES.map((e) => [e.id, e.mediaId ?? null]));
 /**
  * mediaId упражнения с учётом всех источников, по убыванию приоритета:
  *   своё видео (v:) → рисунок Everkinetic (e:, CC BY-SA) → кадры free-exercise-db,
- *   сопоставленные по id упражнения → кадры ядра каталога → кадры по медиа-ключу.
+ *   сопоставленные по id упражнения → кадры ядра каталога → кадры по медиа-ключу →
+ *   картинка похожего движения (SIMILAR_MEDIA_MAP, «~»).
  * Раньше у 40 упражнений ядра в живой базе кадров не было вовсе: их id кадров
  * жили только в общих данных, а строка медиа в базе была пустой.
  */
@@ -88,7 +89,11 @@ export function mediaIdFor(exerciseId: string, media: MediaRow | null | undefine
   if (ek) return `e:${ek}`;
   const pd = PD_EXERCISE_MAP[exerciseId];
   if (pd) return pd;
-  return CURATED_MEDIA.get(exerciseId) ?? mediaIdFromMedia(media);
+  const own = CURATED_MEDIA.get(exerciseId) ?? mediaIdFromMedia(media);
+  if (own) return own;
+  // своей картинки нет — картинка похожего движения, с пометкой «~» (интерфейс подпишет «похожее»)
+  const similar = SIMILAR_MEDIA_MAP[exerciseId];
+  return similar ? `~${similar}` : null;
 }
 
 const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | null => {
