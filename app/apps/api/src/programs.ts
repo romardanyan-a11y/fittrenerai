@@ -571,7 +571,8 @@ export async function adaptAndNotify(tenantId: string, clientId: string): Promis
     const client = await prisma.client.findFirst({ where: { id: clientId, tenantId }, include: { coach: { include: { user: true } } } });
     const coachTg = client?.coach?.user?.telegramUserId;
     const allUp = list.every((a) => a.toKg > a.fromKg);
-    if (coachTg) {
+    // занимается сам — строку «вы сильнее» он уже получил в отчёте о тренировке
+    if (coachTg && client!.coach.userId !== client!.userId) {
       await tgCall('sendMessage', {
         chat_id: coachTg,
         text: `${allUp ? '📈' : '📋'} Программа ${client!.fullName} подстроилась ${allUp ? 'по факту тренировок' : 'под новые цифры'}: ${adjustmentsText(list)} (1ПМ). `

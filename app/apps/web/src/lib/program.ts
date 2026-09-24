@@ -33,3 +33,9 @@ export function todaysProgramSession(program: Pick<ClientProgram, 'schedule' | '
   const day = now.toDateString();
   return program.upcoming?.find((s) => new Date(s.scheduledAt).toDateString() === day) ?? null;
 }
+
+/** У программ из шаблонов фазы не записаны — у них классика: 3 недели роста и разгрузка. */
+export function legacyPhase(week: number, total: number): 'intro' | 'build' | 'peak' | 'deload' {
+  if (total === 4 && week === 4) return 'deload';
+  return week === 1 ? 'intro' : week === 3 ? 'peak' : 'build';
+}

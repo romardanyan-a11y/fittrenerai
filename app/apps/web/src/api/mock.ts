@@ -26,7 +26,8 @@ function withTechnique(e: Exercise): Exercise {
 }
 import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone, BaselineInput, StrengthInfo, ProgramDraft, ProgramRequestInput, ProgramSchedule, ProgramScheduleInput, ProgramSession, Availability, BookingDay } from '@fit/shared';
 import { ProgramRequestSchema } from '@fit/shared';
-import { DEFAULT_MEASUREMENT_ZONES } from '@fit/shared';
+import { DEFAULT_MEASUREMENT_ZONES, SELF_TENANT } from '@fit/shared';
+import { storageGet, storageSet } from '../lib/storage.js';
 
 /** Назначенные клиенту тренировки в мок-режиме (в памяти). */
 const assigned: Record<string, import('@fit/shared').AssignedWorkout[]> = {};
@@ -551,6 +552,14 @@ function generatePlan(req: GenerateWorkoutRequest, readiness: MuscleReadiness[])
   };
 }
 
+/** «Занимаюсь сам» в моке — демо-Анна владеет своим пространством (её карточка — cl_anna). */
+const SELF_SESSION: Session = {
+  user: { id: 'u_client', displayName: 'Анна Соколова', telegramUserId: '200300400' },
+  tenant: { id: 't_self', name: 'Анна Соколова · Сам', type: SELF_TENANT },
+  role: 'owner',
+  sessionToken: 'demo-token-self',
+};
+
 /* --------------------------------- the API --------------------------------- */
 export const mockApi: Api = {
   mode: 'mock',
@@ -558,6 +567,15 @@ export const mockApi: Api = {
 
   async authenticate(): Promise<Session> {
     await delay(120);
+    // ?mock=guest — экран выбора роли, ?mock=self — «занимаюсь сам», ?mock=coach — обратно.
+    // Запоминается, чтобы переходы внутри приложения не сбрасывали режим.
+    const asked = new URLSearchParams(window.location.search).get('mock');
+    if (asked) storageSet('fit-mock-as', asked);
+    const as = asked ?? storageGet('fit-mock-as');
+    if (as === 'guest') {
+      return { user: { id: 'u_guest', displayName: 'Анна Соколова', telegramUserId: '200300400' }, tenant: { id: '', name: '', type: 'guest' }, role: 'guest', sessionToken: 'demo-token-guest' };
+    }
+    if (as === 'self') return SELF_SESSION;
     return {
       user: { id: 'u_demo', displayName: 'Илья Тренер', telegramUserId: '100200300' },
       tenant: { id: 't_demo', name: 'Илья · Персональный тренинг', type: 'solo_coach' },
@@ -565,8 +583,14 @@ export const mockApi: Api = {
       sessionToken: 'demo-token',
     };
   },
+  async becomeSelf(): Promise<Session> {
+    await delay(150);
+    storageSet('fit-mock-as', 'self');
+    return SELF_SESSION;
+  },
   async becomeCoach(): Promise<Session> {
     await delay(150);
+    storageSet('fit-mock-as', 'coach');
     return {
       user: { id: 'u_demo', displayName: 'Илья Тренер', telegramUserId: '100200300' },
       tenant: { id: 't_demo', name: 'Илья · Персональный тренинг', type: 'solo_coach' },

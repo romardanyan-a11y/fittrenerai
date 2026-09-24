@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import type { Client } from '@fit/shared';
-import { useApp } from '../store/app.js';
+import { useApp, useIsSelf } from '../store/app.js';
 import { errorText } from '../lib/errors.js';
 import { Button, Segmented, Stepper } from '../components/ui.js';
 
@@ -31,8 +31,9 @@ function ageFromBirthDate(birthDate: string | null | undefined): number | null {
   return years >= 10 && years <= 100 ? years : null;
 }
 
-export function ClientOnboardingScreen({ client, onDone }: { client: Client; onDone: () => void }) {
+export function ClientOnboardingScreen({ client, onDone, editing = false }: { client: Client; onDone: () => void; editing?: boolean }) {
   const toast = useApp((s) => s.toast);
+  const isSelf = useIsSelf();
   const qc = useQueryClient();
   const firstName = client.fullName.split(' ')[0] ?? client.fullName;
 
@@ -47,7 +48,10 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   const [age, setAge] = useState<number>(ageFromBirthDate(client.birthDate) ?? 30);
   const [saving, setSaving] = useState(false);
 
-  const GOALS = ['Похудение', 'Набор массы', 'Форма и тонус', 'Сила', 'Здоровье'];
+  // цель, которую когда-то вписал тренер своими словами, тоже показываем — иначе
+  // при правке анкеты не подсвечено ничего и кажется, что цель потерялась
+  const BASE_GOALS = ['Похудение', 'Набор массы', 'Форма и тонус', 'Сила', 'Здоровье'];
+  const GOALS = client.primaryGoal && !BASE_GOALS.includes(client.primaryGoal) ? [client.primaryGoal, ...BASE_GOALS] : BASE_GOALS;
 
   async function finish() {
     setSaving(true);
@@ -59,7 +63,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         birthDate: `${new Date().getFullYear() - age}-01-01`,
       });
       await qc.invalidateQueries({ queryKey: ['me-client'] });
-      toast('Спасибо! Профиль заполнен ✓');
+      toast(editing ? 'Анкета обновлена ✓' : 'Спасибо! Профиль заполнен ✓');
       onDone();
     } catch (e) {
       toast(errorText(e, 'Не удалось сохранить — попробуйте ещё раз'));
@@ -154,7 +158,8 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   const isLast = step === steps.length - 1;
 
   return (
-    <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: 24 }}>
+    // при правке из «Я» внизу остаётся панель вкладок — кнопки не должны уходить под неё
+    <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: 24, paddingBottom: editing ? 112 : 24 }}>
       {/* прогресс */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 24 }}>
         {steps.map((_, i) => (
@@ -164,9 +169,13 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
 
       {step === 0 && (
         <div style={{ marginBottom: 18 }}>
-          <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>Привет, {firstName}! 👋</div>
+          <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>{editing ? 'Моя анкета' : `Привет, ${firstName}! 👋`}</div>
           <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
-            Пара вопросов — и тренер подберёт всё точнее под тебя.
+            {editing
+              ? 'Поменялась цель или место занятий — обнови, и новые программы учтут это.'
+              : isSelf
+                ? 'Пара вопросов — и приложение подберёт программу и рабочие веса под тебя.'
+                : 'Пара вопросов — и тренер подберёт всё точнее под тебя.'}
           </div>
         </div>
       )}
@@ -177,9 +186,11 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       </div>
 
       <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-        {step > 0 && (
+        {step > 0 ? (
           <Button variant="surface" disabled={saving} onClick={() => setStep((s) => s - 1)} style={{ minWidth: 100 }}>← Назад</Button>
-        )}
+        ) : editing ? (
+          <Button variant="surface" disabled={saving} onClick={onDone} style={{ minWidth: 100 }}>Отмена</Button>
+        ) : null}
         <Button full disabled={saving} onClick={() => (isLast ? finish() : setStep((s) => s + 1))}>
           {saving ? 'Сохраняю…' : isLast ? 'Готово' : 'Дальше'}
         </Button>

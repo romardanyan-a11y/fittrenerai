@@ -8,7 +8,7 @@ import {
   nutritionTargets, goalFromText, MAX_PROGRAM_WEEKS,
 } from '@fit/domain';
 import { EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
-import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
+import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
 import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
@@ -144,9 +144,12 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   // роли/become-coach/реферал), поэтому если он есть — человек прежде всего тренер и должен
   // попадать в СВОЙ кабинет, а не «залипать» в клиентском виде чужого тенанта. Чистый клиент
   // (без owner-мембершипа) по-прежнему видит клиентский экран.
+  // Своё пространство «занимаюсь сам» — последним: если человек потом пришёл к тренеру
+  // по приглашению, он должен попадать к тренеру, а не залипать в самостоятельных.
   const memberships = await prisma.tenantMembership.findMany({ where: { userId: user.id }, include: { tenant: true } });
-  let membership = memberships.find((m) => m.role === 'owner' || m.role === 'coach')
+  let membership = memberships.find((m) => (m.role === 'owner' || m.role === 'coach') && m.tenant.type !== SELF_TENANT)
     ?? memberships.find((m) => m.role === 'client')
+    ?? memberships.find((m) => m.tenant.type === SELF_TENANT)
     ?? memberships[0] ?? null;
   let createdOwnerTenant = false;
 
@@ -201,7 +204,7 @@ app.post('/auth/become-coach', AUTH_RATE, async (req) => {
   const membership = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('become-coach'), hashtext(${user.id}))`;
     const existing = await tx.tenantMembership.findFirst({
-      where: { userId: user.id, role: { in: ['owner', 'coach'] } }, include: { tenant: true },
+      where: { userId: user.id, role: { in: ['owner', 'coach'] }, tenant: { type: { not: SELF_TENANT } } }, include: { tenant: true },
     });
     if (existing) return existing;
     const displayName = user.displayName ?? 'Тренер';
@@ -215,6 +218,43 @@ app.post('/auth/become-coach', AUTH_RATE, async (req) => {
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
     user: { id: user.id, displayName: user.displayName ?? 'Тренер', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
+    tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
+    role: membership.role, sessionToken: token,
+  });
+});
+
+/**
+ * «Занимаюсь сам»: своё пространство, где человек и владелец, и единственный клиент.
+ * Владельцем — чтобы ему были доступны все инструменты тренера над собой (программа
+ * с ИИ, расписание, замена упражнений) без отдельной ветки прав на сервере.
+ */
+app.post('/auth/become-self', AUTH_RATE, async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const user = await prisma.user.findUnique({ where: { id: c.userId } });
+  if (!user) return fail('AUTH_REQUIRED', 'login');
+  const membership = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('become-self'), hashtext(${user.id}))`;
+    const existing = await tx.tenantMembership.findFirst({
+      where: { userId: user.id, tenant: { type: SELF_TENANT } }, include: { tenant: true },
+    });
+    if (existing) return existing;
+    const displayName = user.displayName ?? 'Спортсмен';
+    const tenant = await tx.tenant.create({ data: { name: `${displayName} · Сам`, type: SELF_TENANT } });
+    const m = await tx.tenantMembership.create({
+      data: { tenantId: tenant.id, userId: user.id, role: 'owner', status: 'active' }, include: { tenant: true },
+    });
+    // утренний план тренера и продления пакетов — про чужих клиентов, себе они не нужны
+    const coach = await tx.coachProfile.create({
+      data: { tenantId: tenant.id, userId: user.id, morningPlan: false, renewalOffers: false },
+    });
+    await tx.client.create({
+      data: { tenantId: tenant.id, coachId: coach.id, userId: user.id, fullName: displayName, status: 'active' },
+    });
+    return m;
+  });
+  const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
+  return ok({
+    user: { id: user.id, displayName: user.displayName ?? 'Спортсмен', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role, sessionToken: token,
   });

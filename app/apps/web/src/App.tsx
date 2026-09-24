@@ -31,6 +31,8 @@ const ExerciseDbPanel = lazy(() => import('./screens/panels/ExerciseDbPanel.js')
 const ClientProfileScreen = lazy(() => import('./screens/ClientProfileScreen.js').then((m) => ({ default: m.ClientProfileScreen })));
 const WorkoutScreen = lazy(() => import('./screens/WorkoutScreen.js').then((m) => ({ default: m.WorkoutScreen })));
 const ProfileScreen = lazy(() => import('./screens/ProfileScreen.js').then((m) => ({ default: m.ProfileScreen })));
+const MyProgramScreen = lazy(() => import('./screens/MyProgramScreen.js').then((m) => ({ default: m.MyProgramScreen })));
+const MyProfileScreen = lazy(() => import('./screens/MyProfileScreen.js').then((m) => ({ default: m.MyProfileScreen })));
 
 // Human-readable hints for the auth failure screen (никогда не молчим белым экраном).
 function authHint(code: string): string {
@@ -156,7 +158,12 @@ function usePreloadScreens(isClient: boolean) {
   useEffect(() => {
     const load = () => {
       const jobs: Array<() => Promise<unknown>> = isClient
-        ? [() => import('./screens/panels/ExerciseDbPanel.js'), () => import('./screens/WorkoutScreen.js')]
+        ? [
+            () => import('./screens/MyProgramScreen.js'),
+            () => import('./screens/WorkoutScreen.js'),
+            () => import('./screens/panels/ExerciseDbPanel.js'),
+            () => import('./screens/MyProfileScreen.js'),
+          ]
         : [
             () => import('./screens/ClientProfileScreen.js'),
             () => import('./screens/WorkoutScreen.js'),
@@ -201,6 +208,8 @@ function AppRoutes() {
         <Route path="/profile" element={<ProfileScreen />} />
         <Route path="/group-workout" element={<GroupWorkoutScreen />} />
         <Route path="/me" element={<ClientHomeScreen />} />
+        <Route path="/me/program" element={<MyProgramScreen />} />
+        <Route path="/me/profile" element={<MyProfileScreen />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>

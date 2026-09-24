@@ -1,4 +1,5 @@
 import { prisma } from '@fit/db';
+import { SELF_TENANT } from '@fit/shared';
 
 /**
  * Plan entitlements + monthly usage counters (ADR-007, 03_BILLING_STRATEGY).
@@ -30,8 +31,24 @@ export async function planForTenant(tenantId: string) {
   return { code, plan, sub };
 }
 
+/**
+ * Бесплатные лимиты для «занимаюсь сам». Тариф «Старт» рассчитан на тренера (ИИ-генерация
+ * там 0), а человеку без тренера программу иначе составить некому — без ИИ режим пустой.
+ * Задано в коде, а не строкой в таблице тарифов, чтобы не трогать прод-БД; оплаченная
+ * подписка (если появится) по-прежнему главнее.
+ */
+const SELF_LIMITS: Record<string, number> = {
+  ai_workout_generation_monthly_limit: 10,
+  ai_text_parse_monthly_limit: 60,
+  max_clients: 1,
+};
+
 export async function entitlement(tenantId: string, key: string, fallback: number): Promise<number> {
-  const { plan } = await planForTenant(tenantId);
+  const { plan, sub } = await planForTenant(tenantId);
+  if (!sub && key in SELF_LIMITS) {
+    const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { type: true } });
+    if (tenant?.type === SELF_TENANT) return SELF_LIMITS[key]!;
+  }
   const raw = plan?.entitlements.find((e) => e.key === key)?.value;
   const n = typeof raw === 'number' ? raw : Number(raw);
   return Number.isFinite(n) ? n : fallback;

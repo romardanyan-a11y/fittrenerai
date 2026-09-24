@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Session, Role } from '@fit/shared';
+import { SELF_TENANT, type Session, type Role } from '@fit/shared';
 import { syncTelegramChrome } from '../platform/telegram.js';
 import { storageGet, storageSet } from '../lib/storage.js';
 
@@ -84,7 +84,9 @@ export const useApp = create<AppState>((set, get) => ({
   toggleTheme: () => get().setTheme(get().theme === 'dark' ? 'light' : 'dark'),
 
   session: null,
-  setSession: (s) => set({ session: s, viewRole: s.role }),
+  // занимающийся сам формально владелец (так ему доступны инструменты тренера над собой),
+  // но видит приложение глазами клиента
+  setSession: (s) => set({ session: s, viewRole: s.tenant.type === SELF_TENANT ? 'client' : s.role }),
   viewRole: 'owner',
   setViewRole: (r) => set({ viewRole: r }),
 
@@ -120,3 +122,8 @@ export const useApp = create<AppState>((set, get) => ({
     set({ promptState: null });
   },
 }));
+
+/** Человек занимается сам, без тренера: тексты «тренер увидит / составит» ему не про него. */
+export function useIsSelf(): boolean {
+  return useApp((s) => s.session?.tenant.type === SELF_TENANT);
+}

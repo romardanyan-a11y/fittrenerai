@@ -54,7 +54,7 @@ export async function runReminders(now = new Date()) {
     },
     orderBy: { scheduledAt: 'asc' },
     take: 200,
-    include: { client: { include: { user: true } } },
+    include: { client: { include: { user: true, coach: { select: { userId: true } } } } },
   });
 
   let sent = 0;
@@ -72,8 +72,9 @@ export async function runReminders(now = new Date()) {
     const text = [
       first ? `${first}, напоминаю: тренировка ${humanWhen(w.scheduledAt!, now)}.` : `Напоминаю: тренировка ${humanWhen(w.scheduledAt!, now)}.`,
       `«${title}»`,
-      'Если планы поменялись — напишите тренеру.',
-    ].join('\n');
+      // занимается сам — «напишите тренеру» некому
+      w.client?.coach.userId !== w.client?.userId ? 'Если планы поменялись — напишите тренеру.' : '',
+    ].filter(Boolean).join('\n');
 
     const res = (await tgCall('sendMessage', { chat_id: tgId, text }).catch(() => null)) as { ok?: boolean; skipped?: boolean } | null;
     // skipped — бот не настроен (нет токена); ok: false — Telegram отверг (например,

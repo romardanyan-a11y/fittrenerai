@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ClientProgram, ProgramSchedule } from '@fit/shared';
 import { api } from '../api/index.js';
-import { useApp } from '../store/app.js';
+import { useApp, useIsSelf } from '../store/app.js';
 import { errorText } from '../lib/errors.js';
 import { Card, Button, Chip, Segmented, ScrollRow } from './ui.js';
 import { Icon } from './Icon.js';
@@ -56,6 +56,8 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
   const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
+  // занимается сам — тренера нет, выбирать «с тренером» не из чего
+  const isSelf = useIsSelf();
   const perWeek = program.weeks[0]?.days.length ?? 0;
   const total = program.weeks.reduce((n, w) => n + w.days.length, 0);
   const current = program.schedule ?? null;
@@ -65,7 +67,7 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
   const [time, setTime] = useState(current?.time ?? '19:00');
   const starts = startOptions();
   const [start, setStart] = useState(starts[1]!.value);
-  const [mode, setMode] = useState<'coach' | 'self'>(current?.mode ?? 'coach');
+  const [mode, setMode] = useState<'coach' | 'self'>(isSelf ? 'self' : current?.mode ?? 'coach');
   const [restart, setRestart] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -153,7 +155,7 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>
-              {scheduleSummary(current)} · {current.mode === 'self' ? 'сам' : 'с тренером'}
+              {scheduleSummary(current)}{isSelf ? '' : current.mode === 'self' ? ' · сам' : ' · с тренером'}
             </div>
             <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {next
@@ -227,17 +229,25 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
         {starts.map((o) => <Chip key={o.value} label={o.label} active={start === o.value} onClick={() => setStart(o.value)} />)}
       </ScrollRow>
 
-      <div style={label}>Как тренируется</div>
-      <Segmented
-        value={mode}
-        onChange={setMode}
-        options={[{ value: 'coach', label: 'С тренером' }, { value: 'self', label: 'Сам' }]}
-      />
-      <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.45, margin: '6px 2px 0' }}>
-        {mode === 'coach'
-          ? 'Клиенту — напоминание накануне с «Приду / Перенести», вам — утренний план дня.'
-          : 'Клиент видит тренировку дня у себя на главной и начинает сам — упражнения и веса из программы.'}
-      </div>
+      {isSelf ? (
+        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.45, margin: '12px 2px 0' }}>
+          Утром в день тренировки бот напомнит, что сегодня по программе, а на главной будут упражнения и веса.
+        </div>
+      ) : (
+        <>
+          <div style={label}>Как тренируется</div>
+          <Segmented
+            value={mode}
+            onChange={setMode}
+            options={[{ value: 'coach', label: 'С тренером' }, { value: 'self', label: 'Сам' }]}
+          />
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.45, margin: '6px 2px 0' }}>
+            {mode === 'coach'
+              ? 'Клиенту — напоминание накануне с «Приду / Перенести», вам — утренний план дня.'
+              : 'Клиент видит тренировку дня у себя на главной и начинает сам — упражнения и веса из программы.'}
+          </div>
+        </>
+      )}
 
       {current && (
         <div style={{ marginTop: 10 }}>

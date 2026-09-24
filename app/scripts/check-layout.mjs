@@ -63,6 +63,8 @@ const SCREENS = [
   ['/library', null],
   ['/profile', null],
   ['/me', null],
+  ['/me/program', null],
+  ['/me/profile', null],
   ['/group-workout', null],
   ['/clients/cl_anna', null],
   ['/clients/cl_anna/workout', null],
