@@ -292,8 +292,13 @@ export const liveApi: Api = {
   getProgram: (clientId) => req(`/clients/${clientId}/program`),
   createProgram: (clientId, templateKey) =>
     req(`/clients/${clientId}/program`, { method: 'POST', body: JSON.stringify({ templateKey }) }),
-  generateProgram: (clientId, questionnaire) =>
-    req(`/clients/${clientId}/program/generate`, { method: 'POST', body: JSON.stringify(questionnaire) }),
+  draftProgram: (clientId, r) =>
+    req(`/clients/${clientId}/program/ai`, { method: 'POST', body: JSON.stringify(r) }),
+  saveProgram: (clientId, draft) =>
+    req(`/clients/${clientId}/program`, { method: 'PUT', body: JSON.stringify(draft) }),
+  getStrength: (clientId) => req(`/clients/${clientId}/strength`),
+  setStrength: (clientId, input) =>
+    req(`/clients/${clientId}/strength`, { method: 'PUT', body: JSON.stringify(input) }),
   updateProgram: (clientId, weeks) =>
     req(`/clients/${clientId}/program`, { method: 'PATCH', body: JSON.stringify({ weeks }) }),
   deleteProgram: async (clientId) => { await req(`/clients/${clientId}/program`, { method: 'DELETE' }); },

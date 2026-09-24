@@ -4,7 +4,8 @@ import type {
   ParsedWorkout, GeneratedWorkout, GeneratedPlan, GenerateWorkoutRequest,
   TrainingPackage, CreatePackage, WorkoutTemplate, TemplateExercise, WorkoutReport, CoachAnalytics,
   ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
-  WorkoutAnalysis, AnalyzeWorkoutRequest, ProgramQuestionnaire, ConstraintType,
+  WorkoutAnalysis, AnalyzeWorkoutRequest, ConstraintType,
+  StrengthInfo, BaselineInput, ProgramRequestInput, ProgramDraft,
 } from '@fit/shared';
 
 export interface ActiveWorkout {
@@ -222,8 +223,14 @@ export interface Api {
   /* monthly client program («выбрал → получил месяц») */
   getProgram(clientId: string): Promise<ClientProgram | null>;
   createProgram(clientId: string, templateKey: string): Promise<ClientProgram>;
-  /** Месяц с ИИ по анкете (Ф2.2) — вместо шаблона. */
-  generateProgram(clientId: string, questionnaire: ProgramQuestionnaire): Promise<ClientProgram>;
+  /** ИИ-генератор v2: черновик программы на любой срок (клиенту не сохраняется). */
+  draftProgram(clientId: string, req: ProgramRequestInput): Promise<ProgramDraft>;
+  /** Сохранить черновик клиенту — заменяет текущую программу. */
+  saveProgram(clientId: string, draft: ProgramDraft): Promise<ClientProgram>;
+  /** Силовые клиента (1ПМ по базовым движениям) с источниками цифр. */
+  getStrength(clientId: string): Promise<StrengthInfo>;
+  /** Тренер вписал 1ПМ; null — забыть цифру. */
+  setStrength(clientId: string, input: BaselineInput): Promise<StrengthInfo>;
   updateProgram(clientId: string, weeks: ProgramWeek[]): Promise<ClientProgram>;
   deleteProgram(clientId: string): Promise<void>;
 

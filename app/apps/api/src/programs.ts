@@ -378,7 +378,9 @@ export function registerPrograms(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
-    return ok(strengthDto(await resolveStrength(c.tenantId, client)));
+    const dto = strengthDto(await resolveStrength(c.tenantId, client));
+    const q = client.questionnaire;
+    return ok({ ...dto, lastRequest: q && typeof q === 'object' && 'weeks' in q ? q as Record<string, unknown> : null });
   });
 
   // тренер вписал цифры: сохраняем как «вписал тренер», null — забыть цифру

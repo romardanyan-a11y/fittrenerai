@@ -105,6 +105,8 @@ export const StrengthInfoSchema = z.object({
   bodyWeightKg: z.number().nullable(),
   sex: z.string().nullable(),
   level: z.string().nullable(),
+  /** Параметры прошлого запуска мастера — чтобы открыть его с ними же. */
+  lastRequest: z.record(z.unknown()).nullable().optional(),
 });
 export type StrengthInfo = z.infer<typeof StrengthInfoSchema>;
 
@@ -154,6 +156,8 @@ export const ProgramRequestSchema = z.object({
   avoidExerciseIds: z.array(z.string()).max(5).default([]),
 });
 export type ProgramRequest = z.infer<typeof ProgramRequestSchema>;
+/** То, что шлёт интерфейс: поля с умолчаниями можно не указывать. */
+export type ProgramRequestInput = z.input<typeof ProgramRequestSchema>;
 
 /** Недельный шаблон от модели: только выбор упражнений, без весов — их считает код. */
 export const MicroExerciseAISchema = z.object({
