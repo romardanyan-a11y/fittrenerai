@@ -29,6 +29,7 @@ globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestI
 }) as typeof fetch;
 
 process.env.TELEGRAM_BOT_TOKEN ||= 'test-token';
+process.env.ALERT_TELEGRAM_CHAT_ID = '777000';
 process.env.NODE_ENV ||= 'development';
 process.env.APP_URL = 'https://app.example';
 const PORT = 8798;
@@ -251,6 +252,27 @@ expect('первый вызов выполняется', t1.json?.data?.skipped,
 expect('наружу — только числа, без текста ошибок', JSON.stringify(t1.json?.data).includes('"error":"'), false);
 const t2 = await call('POST', '/cron/tick');
 expect('второй сразу — пропуск, базу не трогает', t2.json?.data?.skipped, 'too-soon');
+
+/* ---------- ошибки с телефонов ---------- */
+console.log('отчёты об ошибках → Telegram владельцу:');
+const errMsg = `TypeError: проверка ${suffix} is undefined`;
+sent.length = 0;
+const e1 = await call('POST', '/client-errors', undefined, { kind: 'error', message: errMsg, stack: `at render (https://app.example/assets/index-AAAAAAAA.js:10:20)`, build: '09-24' });
+expect('принят без входа', e1.json?.data?.ok, true);
+const alert1 = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === '777000');
+expect('новая ошибка — сообщение владельцу', String(alert1?.body.text ?? '').includes('(новая)') && String(alert1?.body.text ?? '').includes(errMsg), true);
+sent.length = 0;
+// та же ошибка в новой сборке: другой хеш файла и другие строки — тот же отпечаток
+await call('POST', '/client-errors', undefined, { kind: 'error', message: errMsg, stack: `at render (https://app.example/assets/index-BBBBBBBB.js:11:3)` });
+expect('повтор не шлём второй раз', sent.filter((s) => s.body.chat_id === '777000').length, 0);
+const row = await prisma.clientError.findFirst({ where: { message: errMsg } });
+expect('склеились в одну строку со счётчиком', row?.count, 2);
+expect('мусор отклоняется', (await call('POST', '/client-errors', undefined, { kind: 'hack', message: '' })).json?.error?.code, 'BAD_REQUEST');
+const { recordError } = await import('../src/errors.js');
+sent.length = 0;
+await recordError({ kind: 'server', message: `падение API ${suffix}`, url: 'GET /clients/:id' });
+expect('падение API — тоже владельцу', String(sent.find((s) => s.body.chat_id === '777000')?.body.text ?? '').includes('Ошибка в API'), true);
+await prisma.clientError.deleteMany({ where: { OR: [{ message: errMsg }, { message: `падение API ${suffix}` }] } });
 
 /* ---------- уборка ---------- */
 await prisma.tenant.delete({ where: { id: tenant.id } });
