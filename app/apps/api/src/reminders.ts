@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { birthdayInfo, yearsRu } from '@fit/domain';
+import type { ProgramWeek } from '@fit/shared';
 import { tgCall, onBotCallback, closeButtons, openAppKeyboard, type BotCallbackQuery } from './telegram-bot.js';
 import { ok } from './http.js';
 import { runRenewalOffers } from './invoices.js';
@@ -285,6 +286,68 @@ export async function runMorningPlans(now = new Date()) {
   return { sent };
 }
 
+/* ------------------- Утреннее «сегодня по программе» (самостоятельные) ------------------- */
+
+const PROGRAM_DAY_FROM = Number(process.env.PROGRAM_DAY_FROM_HOUR ?? 7);
+const PROGRAM_DAY_TO = Number(process.env.PROGRAM_DAY_TO_HOUR ?? 10);
+
+/**
+ * Клиенту, который занимается сам (mode=online, день программы назначен, а не
+ * встреча с тренером — обратное NOT_SELF_PROGRAM), утром — день программы текстом
+ * и кнопка «Начать». Использует ТО ЖЕ поле reminderSentAt, что и runReminders «за
+ * 2 часа»: после успешной отправки утреннего сообщения отмечаем именно его, чтобы
+ * дневное напоминание про эту же тренировку не пришло следом ещё раз.
+ */
+export async function runProgramTodayMessages(now = new Date()) {
+  const hour = localHour(now);
+  if (hour < PROGRAM_DAY_FROM || hour >= PROGRAM_DAY_TO) return { skipped: 'hour' as const, sent: 0 };
+  const today = localDate(now);
+  const due = await prisma.workout.findMany({
+    where: {
+      status: 'planned',
+      mode: 'online',
+      programWeek: { not: null },
+      reminderSentAt: null,
+      scheduledAt: localDayRange(today),
+      client: { user: { telegramUserId: { not: null } } },
+    },
+    orderBy: { scheduledAt: 'asc' },
+    take: 300,
+    include: { client: { include: { user: true } } },
+  });
+
+  let sent = 0;
+  for (const w of due) {
+    // тот же двойной чек, что в runDayBeforeReminders: диапазон в запросе + точная
+    // дата здесь, на случай пограничных значений вокруг полуночи в часовом поясе
+    if (!w.scheduledAt || localDate(w.scheduledAt) !== today) continue;
+    const tgId = w.client?.user?.telegramUserId;
+    if (!tgId) continue;
+    const prog = await prisma.clientProgram.findFirst({ where: { tenantId: w.tenantId, clientId: w.clientId } });
+    const weeks = (prog?.plan ?? []) as ProgramWeek[];
+    const day = w.programWeek && w.programDay ? weeks.find((x) => x.week === w.programWeek)?.days[w.programDay - 1] : null;
+    const first = (w.client?.fullName ?? '').split(' ')[0];
+    const title = w.title?.trim() || 'Тренировка';
+    const exLines = (day?.exercises ?? []).map((e) => `${e.name} — ${e.sets}×${e.reps}${e.weightKg ? ` · ${e.weightKg} кг` : ''}`);
+    const text = [
+      `☀️ ${first ? `${first}, с` : 'С'}егодня в ${localTime(w.scheduledAt)} — тренировка по программе:`,
+      `«${title}»`,
+      ...(exLines.length ? ['', ...exLines] : []),
+    ].join('\n');
+    const res = (await tgCall('sendMessage', {
+      chat_id: tgId,
+      text,
+      reply_markup: openAppKeyboard('▶️ Начать', '/me'),
+    }).catch(() => null)) as { ok?: boolean } | null;
+    if (res?.ok) {
+      // то же поле, что у «за 2 часа» — runReminders увидит reminderSentAt и не продублирует
+      await prisma.workout.update({ where: { id: w.id }, data: { reminderSentAt: new Date() } });
+      sent += 1;
+    }
+  }
+  return { sent };
+}
+
 /**
  * Всё, что бот рассылает по времени, — одним проходом. Сбой одной части не валит
  * другие; текст ошибки уходит в лог, а наружу (ручка публичная) — только признак.
@@ -294,6 +357,11 @@ async function runAllNotifications(now: Date, log?: (e: unknown) => void) {
     try { return await fn(); } catch (e) { log?.(e); return { error: true }; }
   };
   return {
+    // ДО beforeStart: если самостоятельная тренировка одновременно попадает и в
+    // утреннее окно, и в окно «за 2 часа» (LEAD_MINUTES), это сообщение должно
+    // пометить reminderSentAt первым — иначе runReminders успеет прислать общее
+    // «напоминаю» раньше, и наше утреннее с программой дня уже не уйдёт.
+    programToday: await safe(() => runProgramTodayMessages(now)),
     beforeStart: await safe(() => runReminders(now)),
     dayBefore: await safe(() => runDayBeforeReminders(now)),
     morningPlan: await safe(() => runMorningPlans(now)),
@@ -343,7 +411,7 @@ export function registerReminders(app: FastifyInstance) {
 
     const result = await runScheduledNotifications(new Date(), (e) => app.log.error({ e }, 'notifications failed'));
     app.log.info({ reminders: result }, 'reminders run');
-    return { ok: true, ...result.beforeStart, dayBefore: result.dayBefore, morningPlan: result.morningPlan };
+    return { ok: true, ...result.beforeStart, dayBefore: result.dayBefore, morningPlan: result.morningPlan, programToday: result.programToday };
   });
 
   /**

@@ -6,6 +6,7 @@ import {
   computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
+  strengthLevel, LIFTS, LIFT_RU, type Lift, type StrengthLevel,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
@@ -14,12 +15,13 @@ import {
   type WorkoutReport, type TemplateExercise, type ProgramWeek, type ProgramMeta, type ProgramSchedule,
 } from '@fit/shared';
 import { ok, fail, ctx } from './http.js';
-import { tgCall } from './telegram-bot.js';
+import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { sellPackage } from './invoices.js';
 import { localDate } from './time.js';
 import { NOT_SELF_PROGRAM, carryScheduleToNewProgram, claimAndFillPlanned, syncSessionTitles, unscheduleProgram, upcomingSessions } from './program-schedule.js';
 import { analyzeWorkoutAI } from './ai.js';
 import { checkAndCountUsage } from './entitlements.js';
+import type { ResolvedStrength } from './programs.js';
 
 /**
  * Growth features (LAUNCH_PLAN §4): training packages, program templates,
@@ -1618,6 +1620,32 @@ function packageDto(p: {
   };
 }
 
+/**
+ * Сравнивает уровень силы «до» и «после» тренировки по каждому базовому движению
+ * (Ф.9). «До» — resolveStrength без этой тренировки в истории, «после» — с ней.
+ * Тот же фильтр, что в nextLevelLine (recaps.ts): derived/estimate не считаем —
+ * иначе можно «повысить уровень» просто потому, что подтянулась оценка по формуле,
+ * а не потому, что клиент реально поднял больше.
+ */
+function detectLevelUps(
+  before: ResolvedStrength | null,
+  after: ResolvedStrength | null,
+): { lift: Lift; from: StrengthLevel; to: StrengthLevel }[] {
+  if (!before || !after) return [];
+  const ups: { lift: Lift; from: StrengthLevel; to: StrengthLevel }[] = [];
+  for (const l of LIFTS) {
+    const bAfter = after.baselines[l];
+    if (bAfter.source === 'derived' || bAfter.source === 'estimate') continue;
+    const bBefore = before.baselines[l];
+    const lvlBefore = strengthLevel(l, bBefore.kg, before.persona.bodyWeightKg, before.persona.sex);
+    const lvlAfter = strengthLevel(l, bAfter.kg, after.persona.bodyWeightKg, after.persona.sex);
+    if (lvlBefore && lvlAfter && lvlAfter.index > lvlBefore.index) {
+      ups.push({ lift: l, from: lvlBefore, to: lvlAfter });
+    }
+  }
+  return ups;
+}
+
 /* ---------------------- post-workout: report + package burn ---------------------- */
 /**
  * Called from the /workouts/:id/complete route AFTER readiness recompute.
@@ -1628,7 +1656,10 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
   try {
     const w = await loadWorkout(workoutId, tenantId);
     if (!w) return null;
-    const client = await prisma.client.findFirst({ where: { id: w.clientId, tenantId }, include: { user: true } });
+    const client = await prisma.client.findFirst({
+      where: { id: w.clientId, tenantId },
+      include: { user: true, coach: { include: { user: true } } },
+    });
     if (!client) return null;
 
     // 1) burn a package session — только если тренер этого хочет.
@@ -1711,13 +1742,23 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     });
 
     // «живая программа»: клиент стал сильнее — веса следующих недель подтягиваются
-    // (динамический импорт: programs.ts сам импортирует этот модуль)
-    const adapted = await import('./programs.js').then((m) => m.adaptAndNotify(tenantId, w.clientId)).catch(() => []);
+    // (динамический импорт: programs.ts сам импортирует этот модуль — иначе цикл)
+    const programsModule = await import('./programs.js');
+    const adapted = await programsModule.adaptAndNotify(tenantId, w.clientId).catch(() => []);
+
+    // уровень силы «до» этой тренировки (без неё в истории) и «после» (Ф.9) —
+    // чтобы честно поздравить только с реальным ростом, а не с шумом в оценке
+    const [strengthBefore, strengthAfter] = await Promise.all([
+      programsModule.resolveStrength(tenantId, client, undefined, undefined, w.id).catch(() => null),
+      programsModule.resolveStrength(tenantId, client).catch(() => null),
+    ]);
+    const levelUps = detectLevelUps(strengthBefore, strengthAfter);
 
     const lines = [
       `💪 Тренировка «${w.title ?? 'Без названия'}» завершена!`,
       `Подходы: ${doneSets.length}/${totalSets} · Тоннаж: ${Math.round(tonnage)} кг${durationMin ? ` · ${durationMin} мин` : ''}${calories ? ` · ~${calories} ккал` : ''}`,
       ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — e1RM ${p.e1rm} кг${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
+      ...levelUps.map((u) => `🎉 Новый уровень силы: «${LIFT_RU[u.lift]}» теперь ${u.to.label}!`),
       streak > 1 ? `🔥 Серия: ${streak} нед. подряд` : '',
       recovery,
       pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions - 1)} из ${pkg.totalSessions} занятий` : '',
@@ -1734,6 +1775,23 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     if (tgId) {
       const res = await tgCall('sendMessage', { chat_id: tgId, text });
       sent = !('skipped' in (res as object));
+    }
+
+    // 4) тренеру — отдельно и только когда реально есть повод (рекорд/уровень),
+    // не на каждую тренировку — иначе сигнал утонет в шуме
+    if (prs.length > 0 || levelUps.length > 0) {
+      const coachTg = client.coach?.user?.telegramUserId;
+      if (coachTg) {
+        const highlights = [
+          ...prs.map((p) => `🏆 ${p.exercise} — e1RM ${p.e1rm} кг`),
+          ...levelUps.map((u) => `🎉 ${LIFT_RU[u.lift]}: ${u.from.label} → ${u.to.label}`),
+        ];
+        await tgCall('sendMessage', {
+          chat_id: coachTg,
+          text: `${client.fullName} отличилась на тренировке «${w.title ?? 'Без названия'}»:\n${highlights.join('\n')}`,
+          reply_markup: openAppKeyboard('Открыть профиль клиента', `/clients/${w.clientId}`),
+        }).catch(() => undefined);
+      }
     }
 
     return {

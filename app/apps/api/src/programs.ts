@@ -87,12 +87,17 @@ async function personaOf(tenantId: string, client: ClientRow): Promise<StrengthP
  * Дата лучшего подхода нужна, чтобы понять, свежее ли он цифры тренера.
  */
 type HistoryBaselines = PartialBaselines & { dates?: Partial<Record<Lift, number>> };
-async function historyBaselines(tenantId: string, clientId: string): Promise<HistoryBaselines> {
+async function historyBaselines(tenantId: string, clientId: string, excludeWorkoutId?: string): Promise<HistoryBaselines> {
   const since = new Date(Date.now() - 120 * 86_400_000);
   const sets = await prisma.workoutSet.findMany({
     where: {
       tenantId, completed: true,
-      workoutExercise: { workout: { clientId, status: 'completed', completedAt: { gte: since } } },
+      workoutExercise: {
+        workout: {
+          clientId, status: 'completed', completedAt: { gte: since },
+          ...(excludeWorkoutId ? { id: { not: excludeWorkoutId } } : {}),
+        },
+      },
     },
     select: {
       actualWeightKg: true, actualReps: true, plannedWeightKg: true, plannedReps: true,
@@ -169,8 +174,10 @@ export async function resolveStrength(
   client: ClientRow,
   input?: BaselineInput,
   note?: string,
+  /** исключить эту тренировку из истории — снимок «до» для сравнения уровня силы (Ф.9) */
+  excludeWorkoutId?: string,
 ): Promise<ResolvedStrength> {
-  const [history, persona] = await Promise.all([historyBaselines(tenantId, client.id), personaOf(tenantId, client)]);
+  const [history, persona] = await Promise.all([historyBaselines(tenantId, client.id, excludeWorkoutId), personaOf(tenantId, client)]);
   const saved = savedBaselines(client.strengthBaselines);
   for (const l of LIFTS) {
     const h = history[l];
