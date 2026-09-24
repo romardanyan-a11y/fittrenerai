@@ -201,6 +201,15 @@ Postgres без Docker: `/usr/lib/postgresql/16/bin/initdb` + `pg_ctl -o '-p 554
   не позже чем за 2 ч. Тренеру — «📅 Новая запись» с кнопкой «Отменить» (`bk:`), клиенту
   при отмене тренером — сообщение. Дальше это обычная запись: напоминания, «Приду / Перенести».
 
+## Не сделано из плана (следующие шаги)
+- **9. Поздравления с рекордом и новым уровнем силы** — клиенту и тренеру после тренировки.
+  Рекорды уже считаются в `onWorkoutCompleted` (features.ts, строки `prs`), уровень — `strengthLevel`
+  из @fit/domain (как в `nextLevelLine` в recaps.ts): сравнить уровень до/после `resolveStrength`.
+- **10. Утреннее «сегодня по программе»** для самостоятельных (mode=online, `programWeek` не null)
+  тренировок: утром клиенту — день программы с кнопкой «Начать» (`openAppKeyboard`), отметить
+  `reminderSentAt`, чтобы не приходило второе напоминание за 2 часа (`runReminders`).
+  Добавить в `runAllNotifications` (reminders.ts).
+
 ## Приглашение клиента — как устроено (частый источник багов)
 Ссылка = `t.me/FitTrenerAI_Bot?startapp=<inv_код>` (ГЛАВНЫЙ мини-апп, БЕЗ `/app` — named-app «app» нет).
 Telegram кладёт код в `initData.start_param` → `POST /auth/telegram` валидирует HMAC → `attachClientByInvite()`
