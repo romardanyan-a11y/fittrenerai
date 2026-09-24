@@ -1133,12 +1133,26 @@ function inFrame(): boolean {
   }
 }
 
+/** Список MIME-типов MediaRecorder — от предпочитаемого к запасному, первый поддерживаемый браузером и берём. */
+const RECORD_MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
+const MAX_RECORD_SEC = 60;
+
+function canRecordAudio(): boolean {
+  return !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
+}
+
 function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: ParsedWorkout) => void }) {
   const [text, setText] = useState('');
   const [parsed, setParsed] = useState<ParsedWorkout | null>(null);
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recordSec, setRecordSec] = useState(0);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
+  const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const toast = useApp((s) => s.toast);
   const SR = getSpeechRecognition();
 
@@ -1189,6 +1203,75 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
     rec.start();
   }
 
+  const elapsedRef = useRef(0);
+
+  function stopMediaTracks() {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }
+
+  async function sendRecording() {
+    const mime = mediaRecRef.current?.mimeType || 'audio/webm';
+    const blob = new Blob(chunksRef.current, { type: mime });
+    chunksRef.current = [];
+    if (blob.size === 0) return;
+    setLoading(true);
+    try {
+      const { text: said } = await api.transcribeAudio(clientId, blob);
+      if (said) setText((t) => (t ? `${t}, ${said}` : said));
+      else toast('Не расслышал — попробуйте ещё раз');
+    } catch {
+      toast('Не удалось распознать — проверьте соединение');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function stopRecording() {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaRecRef.current && mediaRecRef.current.state !== 'inactive') {
+      mediaRecRef.current.stop();
+    }
+    stopMediaTracks();
+    setRecording(false);
+  }
+
+  async function startRecording() {
+    if (recording) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const mime = RECORD_MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m));
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      chunksRef.current = [];
+      rec.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      rec.onstop = () => { void sendRecording(); };
+      mediaRecRef.current = rec;
+      rec.start();
+      haptics.impact('light');
+      elapsedRef.current = 0;
+      setRecordSec(0);
+      setRecording(true);
+      recordTimerRef.current = setInterval(() => {
+        elapsedRef.current += 1;
+        setRecordSec(elapsedRef.current);
+        if (elapsedRef.current >= MAX_RECORD_SEC) stopRecording();
+      }, 1000);
+    } catch {
+      toast('Микрофон недоступен: проверьте разрешение для браузера.');
+    }
+  }
+
+  useEffect(() => () => {
+    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+    stopMediaTracks();
+  }, []);
+
+  const showRecordButton = !SR && canRecordAudio();
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', gap: 8 }}>
@@ -1227,6 +1310,32 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
             }}
           >
             <Icon name="mic" size={18} strokeWidth={listening ? 2.2 : 1.75} />
+          </button>
+        )}
+        {showRecordButton && (
+          <button
+            onPointerDown={(e) => { e.preventDefault(); void startRecording(); }}
+            onPointerUp={stopRecording}
+            onPointerLeave={() => { if (recording) stopRecording(); }}
+            onPointerCancel={stopRecording}
+            title="Зажмите и надиктуйте подходы"
+            style={{
+              width: recording ? 64 : 44,
+              minHeight: 44,
+              borderRadius: 12,
+              border: recording ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+              background: recording ? 'var(--volt-soft)' : 'var(--surface)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4,
+              color: recording ? 'var(--volt-text)' : 'var(--text-dim)',
+              flexShrink: 0,
+              touchAction: 'none',
+            }}
+          >
+            <Icon name="mic" size={18} strokeWidth={recording ? 2.2 : 1.75} />
+            {recording && <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{formatClock(recordSec)}</span>}
           </button>
         )}
         <Button onClick={parse} disabled={loading || !text.trim()} style={{ flexShrink: 0 }}>

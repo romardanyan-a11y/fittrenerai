@@ -21,6 +21,7 @@ import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFor } from './features.js';
 import { registerMedia } from './media.js';
 import { registerReminders } from './reminders.js';
+import { transcribe } from './stt.js';
 import { registerInvoices } from './invoices.js';
 import { registerCalendar } from './calendar.js';
 import { registerErrors } from './errors.js';
@@ -915,6 +916,36 @@ app.post('/ai/parse-workout-text', AI_RATE, async (req) => {
     },
   });
   return ok(parsed);
+});
+
+/**
+ * Расшифровка голосовой заметки (Ф2.4): удержал кнопку в TextParser → сказал →
+ * отпустил → это. Формат — какой дал браузер (webm/opus Android, mp4/aac iOS),
+ * не перекодируем. Текст уходит в то же поле ввода, что печать/Web Speech API —
+ * пользователь видит расшифровку и правит её, прежде чем жать «Разложить»
+ * (то самое «подтверждение перед записью» из плана — совпадает с уже готовым
+ * UI parse-workout-text, отдельного экрана строить не пришлось).
+ */
+app.post('/ai/transcribe', AI_RATE, async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const file = await req.file();
+  if (!file) return fail('NO_FILE', 'файл не передан');
+  let buf: Buffer;
+  try {
+    buf = await file.toBuffer();
+  } catch {
+    return fail('FILE_TOO_LARGE', 'запись больше 5 МБ');
+  }
+  if (buf.length > 5 * 1024 * 1024) return fail('FILE_TOO_LARGE', 'запись больше 5 МБ');
+
+  const { text, model } = await transcribe(buf, file.mimetype || 'audio/webm');
+  const q = req.query as { clientId?: string };
+  if (q.clientId) {
+    await prisma.aiRequest.create({
+      data: { tenantId: c.tenantId, clientId: q.clientId, type: 'transcribe', status: text ? 'ok' : 'empty', model },
+    }).catch(() => undefined);
+  }
+  return ok({ text });
 });
 
 app.post('/ai/generate-workout', AI_RATE, async (req) => {
