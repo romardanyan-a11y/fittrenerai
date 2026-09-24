@@ -203,6 +203,27 @@ export interface ProgramCandidate extends MicrocycleCandidate {
  * не раздувался до всех 1400. Запреты тренера и чужое оборудование вырезаются
  * ДО промпта: модель физически не может выбрать то, чего нет в списке.
  */
+/**
+ * Весь каталог с мышцами и медиа — ~1650 строк, меняется только при деплое.
+ * Кэш на 10 минут: генерация не должна каждый раз перечитывать базу целиком.
+ */
+let catalogCache: { at: number; rows: Promise<CatalogRow[]> } | null = null;
+type CatalogRow = Awaited<ReturnType<typeof loadCatalogRows>>[number];
+function loadCatalogRows() {
+  return prisma.exercise.findMany({
+    include: { muscles: { include: { muscleGroup: true } }, media: { take: 1 } },
+  });
+}
+function catalogRows(): Promise<CatalogRow[]> {
+  if (!catalogCache || Date.now() - catalogCache.at > 10 * 60_000) {
+    const rows = loadCatalogRows();
+    catalogCache = { at: Date.now(), rows };
+    // сбой запроса не должен залипнуть в кэше на 10 минут
+    rows.catch(() => { if (catalogCache?.rows === rows) catalogCache = null; });
+  }
+  return catalogCache.rows;
+}
+
 export async function programCandidates(opts: {
   tenantId: string;
   clientId: string;
@@ -223,9 +244,7 @@ export async function programCandidates(opts: {
     ? new Set([...chips.flatMap((e) => EQUIPMENT_CHIPS[e]!), ...ALWAYS_AVAILABLE])
     : opts.environment === 'home' ? new Set(HOME_EQUIPMENT) : null;
 
-  const exs = await prisma.exercise.findMany({
-    include: { muscles: { include: { muscleGroup: true } }, media: { take: 1 } },
-  });
+  const exs = await catalogRows();
   const all: ProgramCandidate[] = [];
   for (const e of exs) {
     const n = e.nameRu.toLowerCase();
