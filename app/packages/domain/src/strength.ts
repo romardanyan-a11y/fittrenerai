@@ -771,3 +771,57 @@ export function buildMicrocycle(opts: {
     return { title: n > 1 ? `${tpl.title} (${n})` : tpl.title, focus: tpl.focus, exercises };
   });
 }
+
+/* ------------------------------ уровень силы ------------------------------ */
+
+/**
+ * Пороги 1ПМ в долях от веса тела: новичок → средний → продвинутый → элита.
+ * Усреднённые общеизвестные таблицы силовых нормативов (любительский спорт,
+ * без экипировки). Это ориентир для разговора с клиентом, а не разряд.
+ */
+const STANDARDS: Record<'male' | 'female', Record<Lift, [number, number, number, number]>> = {
+  male: {
+    bench: [0.75, 1, 1.5, 2],
+    squat: [1, 1.5, 2, 2.75],
+    deadlift: [1.25, 1.75, 2.5, 3],
+    ohp: [0.5, 0.7, 0.95, 1.25],
+    row: [0.6, 0.85, 1.15, 1.5],
+  },
+  female: {
+    bench: [0.4, 0.65, 1, 1.35],
+    squat: [0.75, 1.1, 1.5, 2],
+    deadlift: [0.9, 1.3, 1.8, 2.4],
+    ohp: [0.3, 0.45, 0.65, 0.85],
+    row: [0.4, 0.6, 0.85, 1.1],
+  },
+};
+export const STRENGTH_LEVELS = ['начальный', 'новичок', 'средний', 'продвинутый', 'элита'] as const;
+
+export interface StrengthLevel {
+  /** 0 — начальный … 4 — элита */
+  index: number;
+  label: (typeof STRENGTH_LEVELS)[number];
+  /** 1ПМ / вес тела */
+  ratio: number;
+  /** Сколько пройдено до следующего порога, 0…1 (на элите — 1). */
+  progress: number;
+  /** Сколько кг до следующего уровня (null на элите). */
+  toNextKg: number | null;
+}
+
+export function strengthLevel(lift: Lift, kg: number, bodyWeightKg: number | null | undefined, sex?: string | null): StrengthLevel | null {
+  if (!bodyWeightKg || bodyWeightKg < 30 || kg <= 0) return null;
+  const t = STANDARDS[sex === 'female' ? 'female' : 'male'][lift];
+  const ratio = kg / bodyWeightKg;
+  let index = 0;
+  while (index < t.length && ratio >= t[index]!) index++;
+  const lo = index === 0 ? 0 : t[index - 1]!;
+  const hi = index < t.length ? t[index]! : null;
+  return {
+    index,
+    label: STRENGTH_LEVELS[index]!,
+    ratio: Math.round(ratio * 100) / 100,
+    progress: hi == null ? 1 : clamp((ratio - lo) / (hi - lo), 0, 1),
+    toNextKg: hi == null ? null : Math.max(0, Math.ceil((hi * bodyWeightKg - kg) * 2) / 2),
+  };
+}

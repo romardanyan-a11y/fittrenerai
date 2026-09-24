@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { platesFor, nearestAchievable, warmupLadder, BAR_WEIGHTS, DEFAULT_PLATES } from '@fit/domain';
+import { platesFor, nearestAchievable, warmupLadder, BAR_WEIGHTS, DEFAULT_PLATES, e1rmFromSet, roundToPlate } from '@fit/domain';
 import { useOverlay } from '../../store/ui.js';
 import { useWorkout } from '../../store/workout.js';
 import { useApp } from '../../store/app.js';
-import { Sheet, Card, Button, Pill } from '../../components/ui.js';
+import { Sheet, Card, Button, Pill, Segmented, Stepper } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
 /** Настройка грифа запоминается на упражнение: у жима свой гриф, у тяги свой. */
@@ -46,6 +46,7 @@ export function PlateSheet() {
   const prevWeight = ctx.prevWeight != null ? Number(ctx.prevWeight) : null;
 
   const [bar, setBar] = useState<number>(barForExercise(exerciseId));
+  const [tab, setTab] = useState<'plates' | 'orm'>('plates');
   const setup = platesFor(target, bar);
   const near = nearestAchievable(target, bar);
   const ladder = warmupLadder(target, bar);
@@ -78,8 +79,36 @@ export function PlateSheet() {
     close();
   }
 
+  const tabs = (
+    <div style={{ marginBottom: 12 }}>
+      <Segmented<'plates' | 'orm'>
+        value={tab}
+        onChange={setTab}
+        options={[{ value: 'plates', label: 'Блины и разминка' }, { value: 'orm', label: 'Калькулятор 1ПМ' }]}
+      />
+    </div>
+  );
+
+  if (tab === 'orm') {
+    return (
+      <Sheet open onClose={close} title="Калькулятор 1ПМ">
+        {tabs}
+        <OneRmCalc
+          initialWeight={target > 0 ? target : 60}
+          initialReps={Number(ctx.reps ?? 5) || 5}
+          onPick={exId && ctx.setId ? (w) => {
+            useWorkout.getState().setSetWeight(exId, String(ctx.setId), w);
+            toast(`В подход поставлено ${String(w).replace('.', ',')} кг`);
+            close();
+          } : undefined}
+        />
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet open onClose={close} title={`Штанга · ${target} кг`}>
+      {tabs}
       {/* визуализация: гриф с блинами на одну сторону */}
       <Card style={{ padding: '18px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 76 }}>
@@ -186,5 +215,70 @@ export function PlateSheet() {
         </>
       )}
     </Sheet>
+  );
+}
+
+const PERCENTS = [100, 95, 90, 85, 80, 75, 70, 65, 60, 50];
+
+/**
+ * 1ПМ по подходу и таблица рабочих весов. Тренер спрашивает «сколько он пожмёт
+ * на раз?» и «какой вес на 5 по 80 %?» — оба ответа на одном экране, с весом,
+ * округлённым до блинов. Тап по строке ставит вес в текущий подход.
+ */
+function OneRmCalc({ initialWeight, initialReps, onPick }: { initialWeight: number; initialReps: number; onPick?: (w: number) => void }) {
+  const [weight, setWeight] = useState(initialWeight);
+  const [reps, setReps] = useState(Math.min(15, Math.max(1, initialReps)));
+  const orm = Math.round(e1rmFromSet(weight, reps) * 2) / 2;
+  return (
+    <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <Card style={{ padding: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>Вес, кг</span>
+            <input
+              inputMode="decimal"
+              defaultValue={String(initialWeight)}
+              onChange={(e) => { const v = Number(e.target.value.replace(',', '.')); if (Number.isFinite(v) && v >= 0 && v <= 600) setWeight(v); }}
+              className="mono"
+              style={{ minHeight: 44, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 18, fontWeight: 800, textAlign: 'center' }}
+            />
+          </label>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>Повторов</span>
+            <Stepper value={reps} width={40} onStep={(d) => setReps((r) => Math.min(15, Math.max(1, r + d)))} />
+          </div>
+        </div>
+        <div style={{ textAlign: 'center', marginTop: 14 }}>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>максимум на раз</div>
+          <div key={orm} className="display mono" style={{ fontSize: 40, fontWeight: 800, color: 'var(--volt-text)', animation: 'count-pop .35s var(--ease-spring)' }}>
+            {String(orm).replace('.', ',')} <span style={{ fontSize: 18 }}>кг</span>
+          </div>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>по формуле Эпли · точнее всего до 10 повторов</div>
+        </div>
+      </Card>
+      <Card style={{ padding: 4 }}>
+        {PERCENTS.map((p, i) => {
+          const w = roundToPlate((orm * p) / 100);
+          const r = p === 100 ? 1 : Math.max(1, Math.round(30 * (100 / p - 1)));
+          const row = (
+            <>
+              <span className="mono" style={{ width: 52, fontWeight: 800, color: p >= 85 ? 'var(--fatigued)' : p >= 70 ? 'var(--partial)' : 'var(--ready)' }}>{p}%</span>
+              <span className="mono" style={{ flex: 1, fontWeight: 800, fontSize: 'var(--t-md)' }}>{String(w).replace('.', ',')} кг</span>
+              <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>~{r} повт.</span>
+            </>
+          );
+          const style: React.CSSProperties = {
+            display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 44, padding: '0 10px',
+            borderTop: i === 0 ? 'none' : '1px solid var(--line)', background: 'transparent', color: 'var(--text)', textAlign: 'left',
+          };
+          return onPick ? (
+            <button key={p} onClick={() => onPick(w)} style={{ ...style, border: 0, borderTop: style.borderTop }}>{row}</button>
+          ) : (
+            <div key={p} style={style}>{row}</div>
+          );
+        })}
+      </Card>
+      {onPick && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', textAlign: 'center' }}>Тап по строке — поставить вес в подход</div>}
+    </div>
   );
 }

@@ -1,8 +1,9 @@
 import type React from 'react';
+import type { Client } from '@fit/shared';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
-import { readinessColor, readinessTextColor, readinessStatus } from '@fit/domain';
+import { readinessColor, readinessTextColor, readinessStatus, birthdayInfo, yearsRu } from '@fit/domain';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
@@ -82,6 +83,12 @@ export function ClientsScreen() {
             onPlan={() => go('/schedule', 'tab')}
           />
         )}
+
+        {/* дни рождения: сегодня — карточкой с «Поздравить», ближайшая неделя — строкой */}
+        <BirthdayStrip clients={clients} onCongratulate={(c) => show('broadcast', {
+          clientIds: [c.id],
+          text: `${c.fullName.split(' ')[0]}, с днём рождения! 🎉 Здоровья, сил и новых рекордов — рад, что тренируемся вместе 💪`,
+        })} />
 
         {/* search (каталог, расписание и аналитика переехали в нижние вкладки) */}
         <SearchField value={search} onChange={setSearch} placeholder="Поиск клиента" style={{ marginBottom: 14 }} />
@@ -312,6 +319,54 @@ function TodayStrip({ onStart, onPlan }: { onStart: (clientId: string, sessionId
           );
         })}
       </ListCard>
+    </div>
+  );
+}
+
+/** Сегодняшняя дата тренера строкой YYYY-MM-DD — по его часам, не по UTC. */
+function localToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Дни рождения клиентов. Поздравление в день рождения — самое дешёвое
+ * удержание, какое бывает, но про него забывают: приложение напоминает само.
+ */
+function BirthdayStrip({ clients, onCongratulate }: { clients: Client[]; onCongratulate: (c: Client) => void }) {
+  const today = localToday();
+  const list = clients
+    .map((c) => ({ c, b: birthdayInfo(c.birthDate, today) }))
+    .filter((x): x is { c: Client; b: NonNullable<ReturnType<typeof birthdayInfo>> } => !!x.b && x.b.daysUntil <= 7)
+    .sort((a, b) => a.b.daysUntil - b.b.daysUntil);
+  if (list.length === 0) return null;
+  const todays = list.filter((x) => x.b.daysUntil === 0);
+  const soon = list.filter((x) => x.b.daysUntil > 0);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 'var(--s-4)' }}>
+      {todays.map(({ c, b }) => (
+        <Card key={c.id} style={{ position: 'relative', overflow: 'hidden', padding: 12 }}>
+          <span aria-hidden className="float-soft" style={{ position: 'absolute', right: 10, top: 6, fontSize: 40, opacity: 0.9 }}>🎂</span>
+          <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--volt-text)', textTransform: 'uppercase', letterSpacing: 1.1 }}>
+            День рождения сегодня
+          </div>
+          <div style={{ fontWeight: 800, fontSize: 'var(--t-lg)', marginTop: 4, paddingRight: 48 }}>{c.fullName}</div>
+          <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>исполнилось {yearsRu(b.turns)}</div>
+          <Button onClick={() => onCongratulate(c)} style={{ marginTop: 10, minHeight: 40 }}>
+            <Icon name="send" size={14} />
+            Поздравить в Telegram
+          </Button>
+        </Card>
+      ))}
+      {soon.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {soon.map(({ c, b }) => (
+            <span key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 'var(--t-xs)', color: 'var(--text-dim)' }}>
+              🎂 <b style={{ color: 'var(--text)' }}>{c.fullName.split(' ')[0]}</b> {b.daysUntil === 1 ? 'завтра' : `через ${b.daysUntil} дн.`}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

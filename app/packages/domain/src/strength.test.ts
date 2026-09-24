@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseStrengthFromText, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor,
-  percentOf1RM, workingWeight, periodize, expandProgram, buildMicrocycle, splitFor, e1rmFromSet,
+  percentOf1RM, workingWeight, periodize, expandProgram, buildMicrocycle, splitFor, e1rmFromSet, strengthLevel,
   type LoadModel, type MicroDay,
 } from './strength.js';
 
@@ -255,5 +255,21 @@ describe('недельный шаблон без модели', () => {
     const ids = days.flatMap((d) => d.exercises.map((e) => e.exerciseId));
     expect(ids.every((id) => home.has(id))).toBe(true);
     expect(ids).toContain('ex_db_bench');
+  });
+});
+
+describe('уровень силы относительно веса тела', () => {
+  it('жим 200 при весе 110 — продвинутый, до элиты 20 кг', () => {
+    const l = strengthLevel('bench', 200, 110, 'male')!;
+    expect(l.label).toBe('продвинутый');
+    expect(l.toNextKg).toBe(20);
+  });
+  it('девушке те же 40 кг в жиме при весе 55 — средний уровень', () => {
+    expect(strengthLevel('bench', 40, 55, 'female')!.label).toBe('средний');
+    expect(strengthLevel('bench', 40, 80, 'male')!.label).toBe('начальный');
+  });
+  it('элита — без «до следующего», без веса тела — без уровня', () => {
+    expect(strengthLevel('deadlift', 300, 90, 'male')).toMatchObject({ label: 'элита', toNextKg: null, progress: 1 });
+    expect(strengthLevel('squat', 100, null)).toBeNull();
   });
 });

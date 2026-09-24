@@ -16,3 +16,4 @@ export * from './export.js';
 export * from './analysis.js';
 export * from './gym.js';
 export * from './strength.js';
+export * from './birthdays.js';

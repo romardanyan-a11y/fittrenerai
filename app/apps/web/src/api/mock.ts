@@ -58,11 +58,21 @@ function saveAddedClients(list: Client[]) {
   } catch { /* приватный режим браузера — просто не сохраняем */ }
 }
 
+/** Демо: у Анны день рождения сегодня, у Михаила — через 3 дня, чтобы было видно напоминание. */
+function demoBirthday(id: string): string | null {
+  const shift = id === 'cl_anna' ? 0 : id === 'cl_mikhail' ? 3 : null;
+  if (shift == null) return null;
+  const d = new Date(Date.now() + shift * 86_400_000);
+  const year = id === 'cl_anna' ? 1997 : 1991;
+  return `${year}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 const clients: Client[] = [
   ...loadAddedClients(),
   ...DEMO_CLIENTS.map((c) => ({
     ...c,
     avgReadiness: averageReadiness(buildReadiness(c.id).map((r) => r.score)),
+    birthDate: c.birthDate ?? demoBirthday(c.id),
   })),
 ];
 const constraints: Record<string, ClientConstraint[]> = {};

@@ -11,6 +11,7 @@ import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow } from '../.
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
+import { currentProgramWeek } from '../../lib/program.js';
 import { LIFTS, LIFT_RU } from '@fit/domain';
 
 /**
@@ -28,6 +29,7 @@ export function ProgramPanel() {
   const qc = useQueryClient();
   const [generating, setGenerating] = useState<string | null>(null);
   const [openWeek, setOpenWeek] = useState(1);
+  const [weekPicked, setWeekPicked] = useState(false);
   const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState(false); // принудительно показать выбор шаблона
 
@@ -49,12 +51,17 @@ export function ProgramPanel() {
     queryFn: () => api.getProgram(clientId),
   });
 
+  // по умолчанию открыта неделя, которая идёт сейчас, а не первая
+  const nowWeek = currentProgramWeek(program);
+  const shownWeek = weekPicked ? openWeek : nowWeek;
+
   async function generate(templateKey: string) {
     setGenerating(templateKey);
     try {
       await api.createProgram(clientId, templateKey);
       await qc.invalidateQueries({ queryKey: ['program', clientId] });
       setOpenWeek(1);
+      setWeekPicked(false);
       setPicking(false);
       toast('Программа готова ✓');
     } catch {
@@ -222,12 +229,12 @@ export function ProgramPanel() {
           <Card style={{ padding: '12px 12px 10px', marginBottom: 10 }}>
             <PhaseChart
               weeks={program.weeks.map((w) => ({ week: w.week, phase: w.phase ?? legacyPhase(w.week, program.weeks.length) }))}
-              selected={openWeek}
-              onSelect={setOpenWeek}
+              selected={shownWeek}
+              onSelect={(w) => { setOpenWeek(w); setWeekPicked(true); }}
               height={44}
             />
             <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, marginTop: 6 }}>
-              {program.weeks.find((w) => w.week === openWeek)?.label}
+              {program.weeks.find((w) => w.week === shownWeek)?.label}{shownWeek === nowWeek && program.weeks.length > 1 ? ' · идёт сейчас' : ''}
             </div>
           </Card>
           {program.meta?.baselines && (
@@ -242,12 +249,12 @@ export function ProgramPanel() {
 
           {/* дни выбранной недели */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {program.weeks.find((w) => w.week === openWeek)?.days.map((d, di) => (
+            {program.weeks.find((w) => w.week === shownWeek)?.days.map((d, di) => (
               <DayCard
                 key={di}
                 day={d}
-                onStart={() => startDay(openWeek, di + 1)}
-                onSave={(updated) => saveDay(openWeek, di, updated)}
+                onStart={() => startDay(shownWeek, di + 1)}
+                onSave={(updated) => saveDay(shownWeek, di, updated)}
               />
             ))}
           </div>

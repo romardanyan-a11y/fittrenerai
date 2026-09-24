@@ -442,6 +442,7 @@ function KindCard({ active, icon, title, hint, onClick }: { active: boolean; ico
     <button
       onClick={() => { if (!active) haptics.selection(); onClick(); }}
       aria-pressed={active}
+      aria-label={`${title} ${hint}`}
       style={{
         position: 'relative', overflow: 'hidden', textAlign: 'left', minHeight: 84, padding: 12, borderRadius: 16,
         border: active ? '1.5px solid var(--volt)' : '1px solid var(--line)',

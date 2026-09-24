@@ -359,7 +359,7 @@ async function readinessDto(tenantId: string, clientId: string): Promise<MuscleR
   });
 }
 
-async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; currentWeightKg: unknown; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null }) {
+async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; birthDate?: Date | null; currentWeightKg: unknown; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null }) {
   const live = await computeLiveReadiness(tenantId, c.id);
   const avg = averageReadiness(Object.values(live.scores));
   return {
@@ -368,6 +368,8 @@ async function clientDto(tenantId: string, c: { id: string; fullName: string; se
     experienceLevel: c.experienceLevel, primaryGoal: c.primaryGoal, environment: c.environment,
     status: c.status, avgReadiness: avg, lastVisit: '', todayWorkouts: 0,
     avatarFileId: c.avatarFileId ?? null,
+    // для напоминания о дне рождения на главном экране тренера
+    birthDate: c.birthDate ? c.birthDate.toISOString().slice(0, 10) : null,
   };
 }
 

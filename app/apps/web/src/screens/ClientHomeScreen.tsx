@@ -20,6 +20,9 @@ import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
+import { PhaseChart, PHASE_RU } from '../components/PhaseChart.js';
+import { currentProgramWeek } from '../lib/program.js';
+import { haptics } from '../platform/telegram.js';
 
 /** Разделы клиента о самом себе. Панели те же, что у тренера, — просто со своим id. */
 const MY_DATA: Array<{ panel: Overlay; icon: IconName; title: string; hint: string }> = [
@@ -145,7 +148,9 @@ function ClientHomeInner() {
   });
   const lastNote = notes[0] ?? null;
   // «сегодняшний» день программы — ротация по дню недели (Пн=0…) в пределах недели 1
-  const progDays = program?.weeks[0]?.days ?? [];
+  const weekNo = currentProgramWeek(program);
+  const curWeek = program?.weeks.find((w) => w.week === weekNo) ?? program?.weeks[0];
+  const progDays = curWeek?.days ?? [];
   const todayIdx = progDays.length ? new Date().getDay() % progDays.length : 0;
   const todayDay = progDays[todayIdx] ?? null;
 
@@ -252,7 +257,7 @@ function ClientHomeInner() {
                 );
               })}
             </div>
-            <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => go(`/clients/${clientId}/workout?pw=1&pd=${todayIdx + 1}`)}>
+            <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => go(`/clients/${clientId}/workout?pw=${curWeek?.week ?? 1}&pd=${todayIdx + 1}`)}>
               <Icon name="play" size={15} strokeWidth={2.2} />
               Начать тренировку
             </Button>
@@ -313,13 +318,18 @@ function ClientHomeInner() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' }}>{program.title}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
-                    неделя 1 из {program.weeks.length} · {program.weeks[0]?.days.length ?? 0} тренировок в неделю
+                    неделя {weekNo} из {program.weeks.length}{curWeek?.phase ? ` · ${PHASE_RU[curWeek.phase]}` : ''} · {progDays.length} трен. в неделю
                   </div>
                 </div>
                 <Pill color="var(--volt)" bg="var(--volt-soft)">от тренера</Pill>
               </div>
+              {program.weeks.length > 1 && (
+                <div style={{ marginTop: 12 }}>
+                  <PhaseChart weeks={program.weeks.map((w) => ({ week: w.week, phase: w.phase }))} selected={weekNo} height={34} legend={false} />
+                </div>
+              )}
               <div style={{ display: 'flex', gap: 5, marginTop: 12 }}>
-                {(program.weeks[0]?.days ?? []).map((d, i) => {
+                {progDays.map((d, i) => {
                   const isToday = todayDay ? d.title === todayDay.title : false;
                   return (
                     <div
@@ -660,6 +670,8 @@ function MacroBar({ label, current, target, color }: { label: string; current: n
   );
 }
 
+const MOOD = ['😣', '😕', '😐', '🙂', '🤩'];
+
 const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; icon: IconName; lowHint: string; highHint: string }[] = [
   { key: 'sleepQuality', label: 'Сон', icon: 'sleep', lowHint: 'плохо спал', highHint: 'выспался' },
   { key: 'soreness', label: 'Мышцы', icon: 'muscle', lowHint: 'сильно болят', highHint: 'свежие' },
@@ -703,7 +715,7 @@ function CheckInCard({ clientId }: { clientId: string }) {
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 13 }}>Самочувствие отмечено на сегодня</div>
           <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-            {CHECKIN_FIELDS.map((f) => `${f.label} ${existing[f.key]}`).join(' · ')} · тап — изменить
+            {CHECKIN_FIELDS.map((f) => `${f.label} ${MOOD[(existing[f.key] ?? 3) - 1] ?? existing[f.key]}`).join(' · ')} · тап — изменить
           </div>
         </div>
       </Card>
@@ -725,21 +737,30 @@ function CheckInCard({ clientId }: { clientId: string }) {
             </span>
             <span style={{ color: 'var(--text-mute)' }}>{draft[f.key] <= 2 ? f.lowHint : draft[f.key] >= 4 ? f.highHint : ''}</span>
           </div>
+          {/* лица вместо цифр 1–5: отметить самочувствие — секунда, а не решение задачки */}
           <div style={{ display: 'flex', gap: 6 }}>
-            {[1, 2, 3, 4, 5].map((v) => (
-              <button
-                key={v}
-                onClick={() => setDraft((d) => ({ ...d, [f.key]: v }))}
-                style={{
-                  flex: 1, minHeight: 40, borderRadius: 10, fontWeight: 800, fontSize: 14,
-                  border: draft[f.key] === v ? '1.5px solid var(--volt)' : '1px solid var(--line)',
-                  background: draft[f.key] === v ? 'var(--volt-soft)' : 'var(--surface-2)',
-                  color: draft[f.key] === v ? 'var(--volt-text)' : 'var(--text-mute)',
-                }}
-              >
-                {v}
-              </button>
-            ))}
+            {[1, 2, 3, 4, 5].map((v) => {
+              const on = draft[f.key] === v;
+              return (
+                <button
+                  key={v}
+                  aria-label={`${f.label}: ${v} из 5`}
+                  aria-pressed={on}
+                  onClick={() => { haptics.selection(); setDraft((d) => ({ ...d, [f.key]: v })); }}
+                  style={{
+                    flex: 1, minWidth: 0, minHeight: 44, borderRadius: 12, fontSize: 22, lineHeight: 1,
+                    border: on ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+                    background: on ? 'var(--volt-soft)' : 'var(--surface-2)',
+                    filter: on ? 'none' : 'grayscale(0.85)',
+                    opacity: on ? 1 : 0.7,
+                    transform: on ? 'scale(1.06)' : 'scale(1)',
+                    transition: 'transform .25s var(--ease-spring), filter .2s ease, opacity .2s ease, background .2s ease',
+                  }}
+                >
+                  {MOOD[v - 1]}
+                </button>
+              );
+            })}
           </div>
         </div>
       ))}

@@ -11,7 +11,7 @@ const CONFIRM_THRESHOLD = 5; // рассылку от 5 получателей �
 
 /** Массовая рассылка: одно сообщение выбранным клиентам через Telegram. */
 export function BroadcastPanel() {
-  const { close } = useOverlay();
+  const { close, ctx } = useOverlay();
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
   const prompt = useApp((s) => s.prompt);
@@ -20,8 +20,9 @@ export function BroadcastPanel() {
   const { data: clients = [], isLoading } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients() });
   const { data: templates = [] } = useQuery({ queryKey: ['broadcast-templates'], queryFn: () => api.getBroadcastTemplates() });
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [text, setText] = useState('');
+  // открыли с готовым адресатом и текстом (например, поздравление с днём рождения)
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(Array.isArray(ctx.clientIds) ? (ctx.clientIds as string[]) : []));
+  const [text, setText] = useState(typeof ctx.text === 'string' ? ctx.text : '');
   const [sending, setSending] = useState(false);
 
   async function saveTemplate() {

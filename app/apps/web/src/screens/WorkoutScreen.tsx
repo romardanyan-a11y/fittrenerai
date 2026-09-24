@@ -267,6 +267,8 @@ export function WorkoutScreen() {
     show('plates', {
       exerciseId: ex.exerciseId,
       exId,
+      setId,
+      reps: ex.sets[idx]?.reps ?? null,
       weight: current,
       prevWeight: idx > 0 ? ex.sets[idx - 1]?.weight ?? null : ex.prev?.weight ?? null,
     });

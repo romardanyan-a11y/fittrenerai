@@ -156,6 +156,8 @@ expect('клиент не видит чужих записей', annaSchedule.js
 /* ---------- утренний план ---------- */
 console.log('утренний план тренеру (08:00 МСК):');
 const morning = new Date('2031-03-11T05:00:00.000Z'); // 08:00 по Москве, тот же день, что tomorrow10
+// у Петра в этот день день рождения — строка с поздравлением должна попасть в план
+await prisma.client.update({ where: { id: petr.id }, data: { birthDate: new Date('1996-03-11') } });
 sent.length = 0;
 const m1 = await runMorningPlans(morning);
 expect('ушёл', m1.sent, 1);
@@ -163,6 +165,7 @@ const plan = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === t
 console.log('  текст:', JSON.stringify(plan?.body.text));
 expect('в плане Анна с отметкой', String(plan?.body.text).includes('10:00 — Анна Соколова · Верх тела ✅'), true);
 expect('в плане Пётр', String(plan?.body.text).includes('13:00 — Пётр'), true);
+expect('в плане день рождения Петра', String(plan?.body.text).includes('🎂 Пётр') && String(plan?.body.text).includes('35 лет'), true);
 expect('второй раз не шлём', (await runMorningPlans(morning)).sent, 0);
 await prisma.coachProfile.update({ where: { id: coach.id }, data: { morningPlan: false, morningPlanSentOn: null } });
 expect('выключен — не шлём', (await runMorningPlans(morning)).sent, 0);
