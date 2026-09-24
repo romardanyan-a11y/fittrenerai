@@ -1701,7 +1701,10 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       streak > 1 ? `🔥 Серия: ${streak} нед. подряд` : '',
       recovery,
       pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions - 1)} из ${pkg.totalSessions} занятий` : '',
-      adapted.length ? '📈 Вы сильнее, чем в начале программы, — веса со следующей недели подросли.' : '',
+      // снизить цифру мог только тренер (травма, перерыв) — «вы сильнее» тогда было бы враньём
+      !adapted.length ? ''
+        : adapted.every((a) => a.toKg > a.fromKg) ? '📈 Вы сильнее, чем в начале программы, — веса со следующей недели подросли.'
+        : '📋 Веса программы со следующей недели пересчитаны под новые цифры.',
     ].filter(Boolean);
     const text = lines.join('\n');
 

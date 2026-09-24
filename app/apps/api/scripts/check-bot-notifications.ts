@@ -270,16 +270,33 @@ await runRenewalOffers(renewNoon);
 expect('второй раз не предлагаем', sent.filter((s) => s.body.chat_id === tgAnna).length, 0);
 await press(tgStranger, `rn:${pkgA.id}`);
 expect('чужой не может продлить', lastAnswer(), 'Эта кнопка не для вас');
+expect('в предложении — остаток перейдёт', String(offer?.body.text ?? '').includes('Оставшиеся 2 занятия перейдут'), true);
 sent.length = 0;
-await press(tgAnna, `rn:${pkgA.id}`);
+// двойной тап: два нажатия приходят одновременно — счёт должен быть один
+await Promise.all([press(tgAnna, `rn:${pkgA.id}`), press(tgAnna, `rn:${pkgA.id}`)]);
 const renewInvoice = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === tgAnna && JSON.stringify(s.body.reply_markup ?? {}).includes('ip:'));
 // Intl ставит в тысячах неразрывный пробел — сравниваем без пробелов
 expect('по «Продлить» — счёт на такой же пакет', String(renewInvoice?.body.text ?? '').replace(/\s/g, '').includes('10занятий—25000'), true);
 expect('тренеру — «продлевает»', sent.some((s) => s.body.chat_id === tgCoach && String(s.body.text).includes('продлевает пакет')), true);
+expect('одновременный двойной тап — один счёт', await prisma.packageInvoice.count({ where: { tenantId: tenant.id, clientId: anna.id, note: 'продление пакета' } }), 1);
 sent.length = 0;
 await press(tgAnna, `rn:${pkgA.id}`);
-expect('второй тап — без второго счёта', lastAnswer(), 'Счёт уже отправлен');
+expect('позже второй тап — без второго счёта', lastAnswer(), 'Уже продлено');
 expect('в базе один счёт на продление', await prisma.packageInvoice.count({ where: { tenantId: tenant.id, clientId: anna.id, note: 'продление пакета' } }), 1);
+// оплатили — оставшиеся 2 занятия переходят в новый пакет, а не сгорают
+const renewInv = await prisma.packageInvoice.findFirstOrThrow({ where: { tenantId: tenant.id, clientId: anna.id, note: 'продление пакета' } });
+await press(tgCoach, `ic:${renewInv.id}`);
+const renewed = await prisma.clientPackage.findFirst({ where: { tenantId: tenant.id, clientId: anna.id, status: 'active' } });
+expect('новый пакет: 10 + 2 оставшихся', renewed?.totalSessions, 12);
+expect('старый закрыт', (await prisma.clientPackage.findUnique({ where: { id: pkgA.id } }))?.status, 'archived');
+// тренер выставил счёт сам — бот продление не предлагает
+const pkgOpen = await prisma.clientPackage.create({ data: { tenantId: tenant.id, clientId: anna.id, totalSessions: 8, usedSessions: 7, priceRub: 20000 } });
+const manualInv = await prisma.packageInvoice.create({ data: { tenantId: tenant.id, clientId: anna.id, totalSessions: 8, priceRub: 20000 } });
+sent.length = 0;
+await runRenewalOffers(renewNoon);
+expect('есть открытый счёт — не предлагаем', sent.some((s) => JSON.stringify(s.body.reply_markup ?? {}).includes(`rn:${pkgOpen.id}`)), false);
+await prisma.packageInvoice.delete({ where: { id: manualInv.id } });
+await prisma.clientPackage.delete({ where: { id: pkgOpen.id } });
 // без реквизитов — пишем тренеру, а не клиенту
 await prisma.coachProfile.update({ where: { id: coach.id }, data: { paymentDetails: null } });
 const pkgP = await prisma.clientPackage.create({ data: { tenantId: tenant.id, clientId: petr.id, totalSessions: 5, usedSessions: 4, priceRub: 10000 } });

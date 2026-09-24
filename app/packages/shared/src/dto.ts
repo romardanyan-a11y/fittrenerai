@@ -386,6 +386,11 @@ export const ProgramMetaSchema = z.object({
     fromWeek: z.number().int(),
     reason: z.enum(['history', 'coach']),
   })).max(30).optional(),
+  /**
+   * Неделя, которая шла во время подстройки и потому осталась на прежних 1ПМ
+   * (её не трогаем, пока она идёт). Когда она перестанет быть текущей — догоняем.
+   */
+  lagging: z.object({ week: z.number().int(), baselines: z.record(z.object({ kg: z.number() })) }).nullable().optional(),
   /** Раскладка по расписанию (п.6): дни недели 0–6, время «ЧЧ:ММ», с тренером или сам. */
   schedule: z.object({
     weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7),

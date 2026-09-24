@@ -31,21 +31,30 @@ type Db = Prisma.TransactionClient | typeof prisma;
 /**
  * Продать пакет: новый пакет заменяет активный (остаток не суммируется — так проще
  * учёт, так было и раньше). Общий путь для ручной продажи и оплаченного счёта.
+ *
+ * Исключение — продление (carryOver): бот предлагает его, когда осталось 1–2
+ * занятия, и клиент за них уже заплатил — они переходят в новый пакет.
  */
 export async function sellPackage(
   db: Db,
   tenantId: string,
   clientId: string,
-  input: { totalSessions: number; priceRub: number; note?: string | null; autoDeduct?: boolean },
+  input: { totalSessions: number; priceRub: number; note?: string | null; autoDeduct?: boolean; carryOver?: boolean },
 ) {
+  let carried = 0;
+  if (input.carryOver) {
+    const active = await db.clientPackage.findMany({ where: { tenantId, clientId, status: 'active' }, select: { totalSessions: true, usedSessions: true } });
+    carried = active.reduce((n, p) => n + Math.max(0, p.totalSessions - p.usedSessions), 0);
+  }
   await db.clientPackage.updateMany({
     where: { tenantId, clientId, status: 'active' },
     data: { status: 'archived' },
   });
+  const note = [input.note ?? null, carried ? `+${carried} ${sessionsWord(carried)} с прошлого пакета` : null].filter(Boolean).join(' · ');
   return db.clientPackage.create({
     data: {
       tenantId, clientId,
-      totalSessions: input.totalSessions, priceRub: Math.round(input.priceRub), note: input.note ?? null,
+      totalSessions: input.totalSessions + carried, priceRub: Math.round(input.priceRub), note: note || null,
       autoDeduct: input.autoDeduct ?? true,
     },
   });
@@ -96,12 +105,12 @@ export async function confirmInvoice(invoiceId: string, tenantId: string) {
     });
     const inv = await tx.packageInvoice.findFirst({ where: { id: invoiceId, tenantId } });
     if (!inv) return { error: 'INVOICE_NOT_FOUND' as const };
-    if (flipped.count === 0) return { invoice: inv, fresh: false };
+    if (flipped.count === 0) return { invoice: inv, fresh: false, pkg: null };
     const pkg = await sellPackage(tx, tenantId, inv.clientId, {
-      totalSessions: inv.totalSessions, priceRub: inv.priceRub, note: inv.note ?? 'оплачен по счёту',
+      totalSessions: inv.totalSessions, priceRub: inv.priceRub, note: inv.note ?? 'оплачен по счёту', carryOver: inv.carryOver,
     });
     const updated = await tx.packageInvoice.update({ where: { id: inv.id }, data: { packageId: pkg.id } });
-    return { invoice: updated, fresh: true };
+    return { invoice: updated, fresh: true, pkg };
   });
   if ('error' in result) return result;
 
@@ -111,7 +120,10 @@ export async function confirmInvoice(invoiceId: string, tenantId: string) {
     if (tgId) {
       await tgCall('sendMessage', {
         chat_id: tgId,
-        text: `✅ Оплата подтверждена! Пакет активен: ${packageLabel(result.invoice)}.\nДо встречи на тренировке 💪`,
+        text: `✅ Оплата подтверждена! Пакет активен: ${packageLabel(result.invoice)}.`
+          + (result.pkg && result.pkg.totalSessions > result.invoice.totalSessions
+            ? `\nВместе с остатком прошлого — ${result.pkg.totalSessions} ${sessionsWord(result.pkg.totalSessions)}.` : '')
+          + '\nДо встречи на тренировке 💪',
         reply_markup: openAppKeyboard('▶ Открыть FitTrenerAI', '/me'),
       }).catch(() => undefined);
     }
@@ -205,6 +217,7 @@ async function sendInvoice(input: {
   totalSessions: number;
   priceRub: number;
   note?: string | null;
+  carryOver?: boolean;
 }): Promise<{ invoice: Prisma.PackageInvoiceGetPayload<object> } | { error: 'NO_PAYMENT_DETAILS' | 'SEND_FAILED' }> {
   const details = input.coach.profile?.paymentDetails?.trim();
   if (!details) return { error: 'NO_PAYMENT_DETAILS' };
@@ -212,6 +225,7 @@ async function sendInvoice(input: {
     data: {
       tenantId: input.tenantId, clientId: input.clientId,
       totalSessions: input.totalSessions, priceRub: Math.round(input.priceRub), note: input.note?.trim() || null,
+      carryOver: input.carryOver ?? false,
     },
   });
   const text = [
@@ -252,25 +266,27 @@ async function sendInvoice(input: {
  */
 export async function runRenewalOffers(now = new Date()) {
   const since = new Date(now.getTime() - 30 * 86_400_000);
-  const candidates = await prisma.clientPackage.findMany({
-    where: {
-      renewalOfferedAt: null,
-      status: { in: ['active', 'exhausted'] },
-      usedSessions: { gte: 1 },
-      updatedAt: { gte: since },
-    },
-    take: 500,
-  });
+  // «осталось ≤ 2» — сравнение двух колонок, поэтому в SQL: отбор в коде после
+  // take отдавал бы каждый час одни и те же 500 пакетов с большим остатком
+  const ids = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "ClientPackage"
+    WHERE "renewalOfferedAt" IS NULL
+      AND status IN ('active', 'exhausted')
+      AND "usedSessions" >= 1
+      AND "totalSessions" - "usedSessions" <= 2
+      AND "updatedAt" >= ${since}
+    ORDER BY "updatedAt" ASC
+    LIMIT 500`;
+  const candidates = ids.length
+    ? await prisma.clientPackage.findMany({ where: { id: { in: ids.map((r) => r.id) } }, orderBy: { updatedAt: 'asc' } })
+    : [];
   let offered = 0;
   let coachNotified = 0;
   for (const pkg of candidates) {
     const left = pkg.totalSessions - pkg.usedSessions;
     if (left > 2) continue;
-    // продали новый пакет — старый уже не повод
-    const newer = await prisma.clientPackage.findFirst({
-      where: { tenantId: pkg.tenantId, clientId: pkg.clientId, purchasedAt: { gt: pkg.purchasedAt } },
-      select: { id: true },
-    });
+    // продали новый пакет или счёт уже выставлен — предлагать нечего
+    const newer = await hasNewerPackageOrOpenInvoice(pkg);
     const client = await prisma.client.findFirst({
       where: { id: pkg.clientId, tenantId: pkg.tenantId, status: 'active' },
       include: { user: true },
@@ -293,7 +309,9 @@ export async function runRenewalOffers(now = new Date()) {
           `🔔 ${leftText}.`,
           '',
           `Продлим? Такой же пакет: ${packageLabel(pkg)}.`,
-          'Нажмите «Продлить» — придёт счёт с реквизитами тренера.',
+          left > 0
+            ? `Нажмите «Продлить» — придёт счёт с реквизитами тренера. Оставшиеся ${left} ${sessionsWord(left)} перейдут в новый пакет.`
+            : 'Нажмите «Продлить» — придёт счёт с реквизитами тренера.',
         ].join('\n'),
         reply_markup: {
           inline_keyboard: [[
@@ -318,6 +336,21 @@ export async function runRenewalOffers(now = new Date()) {
   return { offered, coachNotified };
 }
 
+/** Есть пакет новее этого или открытый счёт клиента — продлевать уже нечего. */
+async function hasNewerPackageOrOpenInvoice(pkg: { tenantId: string; clientId: string; purchasedAt: Date }): Promise<boolean> {
+  const [newer, open] = await Promise.all([
+    prisma.clientPackage.findFirst({
+      where: { tenantId: pkg.tenantId, clientId: pkg.clientId, purchasedAt: { gt: pkg.purchasedAt } },
+      select: { id: true },
+    }),
+    prisma.packageInvoice.findFirst({
+      where: { tenantId: pkg.tenantId, clientId: pkg.clientId, status: { in: ['sent', 'claimed'] } },
+      select: { id: true },
+    }),
+  ]);
+  return Boolean(newer || open);
+}
+
 /** Клиент нажал «Продлить» — выставляем счёт на такой же пакет. */
 async function onRenewAccept(q: BotCallbackQuery, packageId: string) {
   const pkg = await prisma.clientPackage.findUnique({ where: { id: packageId } });
@@ -327,18 +360,25 @@ async function onRenewAccept(q: BotCallbackQuery, packageId: string) {
     return 'Неактуально';
   }
   if (client.user?.telegramUserId !== String(q.from.id)) return 'Эта кнопка не для вас';
-  // счёт уже выставлен (двойной тап, повтор вебхука) — второй не нужен
-  const open = await prisma.packageInvoice.findFirst({
-    where: { tenantId: pkg.tenantId, clientId: pkg.clientId, status: { in: ['sent', 'claimed'] }, createdAt: { gte: pkg.renewalOfferedAt ?? pkg.purchasedAt } },
+  // тренер тем временем продал новый пакет или выставил счёт — второй не нужен
+  if (pkg.status === 'archived' || await hasNewerPackageOrOpenInvoice(pkg)) {
+    await closeButtons(q, '💳 Пакет уже продлён или счёт отправлен — проверьте сообщения выше.');
+    return 'Уже продлено';
+  }
+  // нажать можно ровно один раз: двойной тап и повтор вебхука приходят параллельно,
+  // и проверка «счёта ещё нет» пропустила бы оба
+  const claimed = await prisma.clientPackage.updateMany({
+    where: { id: pkg.id, renewalAcceptedAt: null },
+    data: { renewalAcceptedAt: new Date() },
   });
-  if (open) {
+  if (claimed.count === 0) {
     await closeButtons(q, '💳 Счёт уже отправлен — он чуть ниже.');
     return 'Счёт уже отправлен';
   }
   const coach = await coachOf(pkg.tenantId, { coachProfileId: client.coachId });
   const sent = await sendInvoice({
     tenantId: pkg.tenantId, clientId: client.id, clientTelegramId: client.user.telegramUserId!, coach,
-    totalSessions: pkg.totalSessions, priceRub: pkg.priceRub, note: 'продление пакета',
+    totalSessions: pkg.totalSessions, priceRub: pkg.priceRub, note: 'продление пакета', carryOver: true,
   });
   if ('error' in sent) {
     await closeButtons(q, 'Не получилось выставить счёт — тренер свяжется с вами.');

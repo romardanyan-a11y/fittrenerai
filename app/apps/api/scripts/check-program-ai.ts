@@ -190,6 +190,17 @@ expect('2-я неделя тяжелее', benchAt(after.weeks, 2).weightKg > be
 expect('ручная правка тренера на 3-й неделе сохранена', after.weeks[2].days.flatMap((d: any) => d.exercises).find((e: any) => e.exerciseId === 'ex_bench_press').weightKg, 77.5);
 expect('журнал изменений в программе', after.meta?.adjustments?.[0]?.lift, 'bench');
 expect('повторный пересчёт ничего не меняет', (await adaptProgramAfterWorkout(tenant.id, grow.id)).length, 0);
+expect('текущая неделя помечена как отставшая', after.meta?.lagging?.week, 1);
+// через неделю 1-я уже не текущая — догоняем её до новых 1ПМ (программа идёт по кругу)
+const nextWeek = new Date(Date.now() + 7 * 86_400_000);
+expect('догонка отставшей недели — без новых подстроек', (await adaptProgramAfterWorkout(tenant.id, grow.id, nextWeek)).length, 0);
+const caught = (await call('GET', `/clients/${grow.id}/program`, coachToken)).json?.data;
+expect('1-я неделя догнала новые 1ПМ', benchAt(caught.weeks, 1).weightKg > benchAt(before.weeks, 1).weightKg, true);
+expect('отметка отставания снята', caught.meta?.lagging ?? null, null);
+// тренер снизил цифру (травма) — веса вниз, и это видно как снижение
+await call('PUT', `/clients/${grow.id}/strength`, coachToken, { bench: 90 });
+const down = await adaptProgramAfterWorkout(tenant.id, grow.id, nextWeek);
+expect('снижение от тренера: 128,5 → 90', down.map((a) => [a.lift, a.fromKg, a.toKg, a.reason]), [['bench', 128.5, 90, 'coach']]);
 
 /* ---------- уборка ---------- */
 await prisma.clientProgram.deleteMany({ where: { tenantId: tenant.id } });

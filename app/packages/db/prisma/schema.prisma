@@ -218,6 +218,8 @@ model ClientPackage {
   updatedAt     DateTime @updatedAt
   /// Когда бот предложил клиенту продление (один раз на пакет).
   renewalOfferedAt DateTime?
+  /// клиент нажал «Продлить» — счёт выставлен; условная отметка против двойного тапа
+  renewalAcceptedAt DateTime?
 
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
@@ -619,6 +621,8 @@ model PackageInvoice {
   status        String    @default("sent")
   /// пакет, созданный при подтверждении оплаты
   packageId     String?
+  /// продление: остаток текущего пакета переносится в новый (клиент за него уже заплатил)
+  carryOver     Boolean   @default(false)
   createdAt     DateTime  @default(now())
   claimedAt     DateTime?
   paidAt        DateTime?
