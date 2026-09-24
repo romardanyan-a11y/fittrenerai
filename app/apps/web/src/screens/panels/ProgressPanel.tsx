@@ -67,8 +67,8 @@ export function ProgressPanel() {
                   {active.records.map((r, i) => (
                     <Card key={`${r.label}-${r.date}`} style={{ padding: 12, position: 'relative', overflow: 'hidden' }}>
                       {i === 0 && (
-                        <span aria-hidden style={{ position: 'absolute', right: -8, top: -8, color: 'var(--volt)', opacity: 0.16 }}>
-                          <Icon name="trophy" size={56} />
+                        <span aria-hidden style={{ position: 'absolute', right: 6, top: 6, color: 'var(--volt)', opacity: 0.16 }}>
+                          <Icon name="trophy" size={40} />
                         </span>
                       )}
                       <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.label}</div>
