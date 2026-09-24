@@ -349,6 +349,10 @@ export const ProgramExerciseSchema = z.object({
   reps: z.number().int(),
   weightKg: z.number().nullable(),
   restSeconds: z.number().int(),
+  /** Целевое RPE (ИИ v2): вес посчитан под него, тренер видит, насколько тяжело. */
+  targetRpe: z.number().nullable().optional(),
+  role: z.enum(['main', 'secondary', 'accessory', 'core']).optional(),
+  note: z.string().max(300).optional(),
 });
 export const ProgramDaySchema = z.object({
   title: z.string(),
@@ -358,8 +362,23 @@ export const ProgramDaySchema = z.object({
 export const ProgramWeekSchema = z.object({
   week: z.number().int(),
   label: z.string(),
+  /** Фаза периодизации: вход / набор / пик / разгрузка (ИИ v2). */
+  phase: z.enum(['intro', 'build', 'peak', 'deload']).optional(),
   days: z.array(ProgramDaySchema),
 });
+/** Параметры, с которыми составлена программа (ИИ v2). */
+export const ProgramMetaSchema = z.object({
+  weeks: z.number().int(),
+  daysPerWeek: z.number().int(),
+  style: z.enum(['strength', 'hypertrophy', 'endurance']),
+  minutesPerSession: z.number().int().optional(),
+  /** 1ПМ по базовым движениям на момент составления и откуда они. */
+  baselines: z.record(z.object({ kg: z.number(), source: z.string() })).optional(),
+  explanation: z.string().optional(),
+  warnings: z.array(z.string()).optional(),
+  source: z.enum(['ai', 'rules']).optional(),
+});
+export type ProgramMeta = z.infer<typeof ProgramMetaSchema>;
 export const ClientProgramSchema = z.object({
   id: z.string(),
   clientId: z.string(),
@@ -367,7 +386,16 @@ export const ClientProgramSchema = z.object({
   title: z.string(),
   createdAt: z.string(),
   weeks: z.array(ProgramWeekSchema),
+  meta: ProgramMetaSchema.nullable().optional(),
 });
+/** Черновик программы от генератора: ещё не сохранён клиенту. */
+export const ProgramDraftSchema = z.object({
+  templateKey: z.string(),
+  title: z.string(),
+  weeks: z.array(ProgramWeekSchema).min(1).max(16),
+  meta: ProgramMetaSchema,
+});
+export type ProgramDraft = z.infer<typeof ProgramDraftSchema>;
 export type ClientProgram = z.infer<typeof ClientProgramSchema>;
 export type ProgramWeek = z.infer<typeof ProgramWeekSchema>;
 export type ProgramDay = z.infer<typeof ProgramDaySchema>;

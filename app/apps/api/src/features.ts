@@ -10,13 +10,13 @@ import {
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import {
-  CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema, AnalyzeWorkoutRequestSchema, ProgramQuestionnaireSchema,
-  type WorkoutReport, type TemplateExercise, type ProgramWeek,
+  CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema, AnalyzeWorkoutRequestSchema,
+  type WorkoutReport, type TemplateExercise, type ProgramWeek, type ProgramMeta,
 } from '@fit/shared';
 import { ok, fail, ctx } from './http.js';
 import { tgCall } from './telegram-bot.js';
 import { sellPackage } from './invoices.js';
-import { analyzeWorkoutAI, generateProgramAI, type GenerateContext } from './ai.js';
+import { analyzeWorkoutAI } from './ai.js';
 import { checkAndCountUsage } from './entitlements.js';
 
 /**
@@ -24,15 +24,6 @@ import { checkAndCountUsage } from './entitlements.js';
  * post-workout Telegram reports + streak, coach analytics, at-risk nudge.
  * Plus the workout CRUD routes the web live-mode contract expects.
  */
-
-// Клиент с environment='home' не держит штангу и тренажёры дома — кандидатов для
-// ИИ-генератора фильтруем по этому списку (обе таксономии equipment в базе: куратские
-// 40 упражнений и импортированные exercisedb.json, см. HANDOFF.md). Тот же список,
-// что и в server.ts /ai/generate-workout — держать в синхроне при правках.
-const HOME_EQUIPMENT = [
-  'bodyweight', 'body weight', 'dumbbells', 'dumbbell', 'band', 'resistance band',
-  'kettlebell', 'medicine ball', 'stability ball', 'roller', 'wheel roller', 'pull_up_bar',
-];
 
 /** externalUrl → web mediaId: '.../media/<id>.gif' → 'g:<id>'; '.../exercises/<id>/0.jpg' → '<id>'. */
 /**
@@ -83,6 +74,8 @@ const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | n
   return r.success ? r.data : null;
 };
 const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
+/** Программа на 16 недель × 6 дней не влезает в общий лимит тела запроса (64 КБ). */
+export const PROGRAM_BODY_LIMIT = 1024 * 1024;
 
 /* ------------------------------ workout DTO map ------------------------------ */
 type PrismaWorkout = Awaited<ReturnType<typeof loadWorkout>>;
@@ -1237,97 +1230,13 @@ export function registerFeatures(app: FastifyInstance) {
     return ok(programDto(p));
   });
 
-  /**
-   * Программа на месяц с ИИ (Ф2.2, MonthWizardSheet): анкета мастера → контекст
-   * (цель/травмы/оборудование/любимое-нелюбимое) → generateProgramAI. Кандидаты
-   * фильтруются ДО промпта тем же способом, что и одна тренировка (Ф2.1) —
-   * avoid_exercise и «не хочу делать» из анкеты режут список так, что модель
-   * физически не может их выбрать, а не только просят её словами.
-   * Фолбэк без ключа модели — buildProgram с ближайшим шаблоном (env + дни/неделю).
-   */
-  app.post('/clients/:id/program/generate', async (req) => {
-    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    const { id } = req.params as { id: string };
-    const body = parse(ProgramQuestionnaireSchema, req.body);
-    if (!body) return BAD();
-    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
-    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
-
-    // месячная программа — это 4 недельных генерации разом (WORKPLAN Ф2.1/Ф2.2)
-    const usage = await checkAndCountUsage(c.tenantId, 'ai_workout_gen_count', 'ai_workout_generation_monthly_limit', new Date(), 4);
-    if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-генерации исчерпан (${usage.limit}/мес). Обновите тариф.`);
-
-    // анкета сохраняется на клиенте — предзаполнение мастера при повторном открытии
-    await prisma.client.update({ where: { id }, data: { questionnaire: body } });
-
-    const constraints = await prisma.clientConstraint.findMany({ where: { tenantId: c.tenantId, clientId: id, active: true } });
-    const avoidTerms = constraints.filter((x) => x.type === 'avoid_exercise').map((x) => x.description.toLowerCase().trim()).filter(Boolean);
-    const avoidIds = new Set(body.avoidExerciseIds);
-    const constraintTexts = constraints.map((x) => `${x.type === 'injury' ? 'травма' : x.type === 'avoid_exercise' ? 'не делать' : 'ограничение'}${x.bodyPart ? ` (${x.bodyPart})` : ''}: ${x.description}`);
-
-    const home = client.environment === 'home';
-    const exs = await prisma.exercise.findMany({
-      where: home ? { equipment: { hasSome: HOME_EQUIPMENT } } : undefined,
-      include: { muscles: { include: { muscleGroup: true } } },
-      take: 150,
-    });
-    const candidates = exs
-      .map((e) => ({
-        id: e.id, slug: e.slug, nameRu: e.nameRu, nameEn: e.nameEn, movementType: e.movementType, equipment: e.equipment,
-        primaryMuscles: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
-        secondaryMuscles: [] as string[], category: '', mediaId: null,
-        baseWeight: BASE_WEIGHTS[e.id] ?? 20,
-      }))
-      .filter((e) => !avoidIds.has(e.id) && !avoidTerms.some((t) => e.nameRu.toLowerCase().includes(t) || t.includes(e.nameRu.toLowerCase())))
-      // любимые — вперёд списка (приоритет модели), а не единственный выбор
-      .sort((a, b) => Number(body.favoriteExerciseIds.includes(b.id)) - Number(body.favoriteExerciseIds.includes(a.id))) as never[];
-
-    const lastWeighIn = await prisma.bodyMeasurement.findFirst({
-      where: { tenantId: c.tenantId, clientId: id, weightKg: { not: null } },
-      orderBy: { measuredAt: 'desc' }, select: { weightKg: true },
-    });
-    const profile = {
-      bodyWeightKg: Number(lastWeighIn?.weightKg ?? client.currentWeightKg ?? 0) || null,
-      sex: client.sex, level: client.experienceLevel,
-    };
-    const clientCtx: GenerateContext = {
-      goal: client.primaryGoal, environment: client.environment, constraints: constraintTexts,
-    };
-
-    const meta: import('./ai.js').AiCallMeta = {};
-    let plan = await generateProgramAI(body, candidates, meta, profile, clientCtx);
-    if (!plan) {
-      // фолбэк: ближайший шаблон по месту тренировок и дням/неделю
-      const env = client.environment === 'studio' ? 'gym' : (client.environment ?? 'gym');
-      const tpl = PROGRAM_TEMPLATES.find((t) => (t.environment === 'any' || t.environment === env) && t.daysPerWeek === body.daysPerWeek)
-        ?? PROGRAM_TEMPLATES.find((t) => t.environment === 'any' || t.environment === env)
-        ?? PROGRAM_TEMPLATES[0]!;
-      plan = buildProgram(tpl, {
-        level: client.experienceLevel as 'beginner' | 'intermediate' | 'advanced' | null,
-        sex: client.sex as 'male' | 'female' | null,
-      }, BASE_WEIGHTS);
-    }
-
-    const weeks = enrichWeeks(plan.weeks);
-    await prisma.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });
-    const p = await prisma.clientProgram.create({
-      data: { tenantId: c.tenantId, clientId: id, templateKey: plan.templateKey, title: plan.title, plan: weeks },
-    });
-    await prisma.aiRequest.create({
-      data: {
-        tenantId: c.tenantId, clientId: id, type: 'generate_program', status: 'ok',
-        model: meta.model ?? `deterministic(${meta.fallback ?? 'no_key'})`, tokenUsage: meta.usage ?? undefined,
-      },
-    });
-    return ok(programDto(p));
-  });
-
   // прямая правка плана: тренер меняет название дня и сеты/повторы/вес упражнений
   // (или убирает упражнение) — без пересоздания программы из шаблона.
-  app.patch('/clients/:id/program', async (req) => {
+  // 16 недель × 6 дней — это сотни килобайт; общий лимит тела запроса 64 КБ
+  app.patch('/clients/:id/program', { bodyLimit: PROGRAM_BODY_LIMIT }, async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    const body = parse(z.object({ weeks: z.array(ProgramWeekSchema).min(1).max(12) }), req.body);
+    const body = parse(z.object({ weeks: z.array(ProgramWeekSchema).min(1).max(16) }), req.body);
     if (!body) return BAD();
     const existing = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
     if (!existing) return fail('PROGRAM_NOT_FOUND', 'нет активной программы');
@@ -1649,10 +1558,11 @@ function enrichWeeks(weeks: import('@fit/domain').ProgramPlanWeek[]): ProgramWee
   }));
 }
 
-function programDto(p: { id: string; clientId: string; templateKey: string; title: string; plan: unknown; createdAt: Date }) {
+export function programDto(p: { id: string; clientId: string; templateKey: string; title: string; plan: unknown; meta?: unknown; createdAt: Date }) {
   return {
     id: p.id, clientId: p.clientId, templateKey: p.templateKey, title: p.title,
     createdAt: p.createdAt.toISOString().slice(0, 10), weeks: p.plan as ProgramWeek[],
+    meta: (p.meta as ProgramMeta | null | undefined) ?? null,
   };
 }
 

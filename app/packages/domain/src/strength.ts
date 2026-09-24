@@ -1,0 +1,773 @@
+/**
+ * Силовые клиента → стартовые веса во всех упражнениях программы.
+ *
+ * Раньше генератор брал вес из одной таблицы «на среднего человека» (BASE_WEIGHTS)
+ * и слегка подгонял его под вес тела и уровень. Если тренер писал в пожеланиях
+ * «клиент жмёт 200 кг», это оставалось просто текстом: жим в программе выходил
+ * 60 кг, и тренер переставал верить цифрам с первого экрана.
+ *
+ * Теперь опора — пять базовых движений (жим лёжа, присед, становая, жим стоя,
+ * тяга в наклоне), а точнее их расчётный максимум на раз (1ПМ). Откуда он берётся,
+ * по убыванию доверия:
+ *   тренер вписал руками → нашли в тексте пожеланий → посчитали по истории
+ *   тренировок → вывели из других известных движений → оценили по анкете.
+ * Каждое упражнение каталога привязано к одному из пяти движений коэффициентом
+ * (жим гантелей лёжа ≈ 0,4 от жима штанги на каждую руку и т. п.), а рабочий вес
+ * считается от 1ПМ по числу повторов и целевому RPE — той же формулой Эпли,
+ * что и везде в приложении.
+ *
+ * Всё здесь — чистые функции: одинаково работают на сервере, в mock и прямо
+ * в интерфейсе (мастер показывает найденные в тексте цифры, пока тренер печатает).
+ */
+import { clamp } from './readiness.js';
+import { roundToPlate } from './units.js';
+
+export type Lift = 'bench' | 'squat' | 'deadlift' | 'ohp' | 'row';
+export const LIFTS: readonly Lift[] = ['bench', 'squat', 'deadlift', 'ohp', 'row'];
+
+export const LIFT_RU: Record<Lift, string> = {
+  bench: 'Жим лёжа',
+  squat: 'Присед',
+  deadlift: 'Становая',
+  ohp: 'Жим стоя',
+  row: 'Тяга в наклоне',
+};
+
+/** Откуда взялась цифра — тренер должен видеть, чему верить. */
+export type BaselineSource = 'coach' | 'note' | 'history' | 'derived' | 'estimate';
+
+export const BASELINE_SOURCE_RU: Record<BaselineSource, string> = {
+  coach: 'вписал тренер',
+  note: 'из описания',
+  history: 'по тренировкам',
+  derived: 'от других движений',
+  estimate: 'оценка по анкете',
+};
+
+export interface Baseline {
+  /** Расчётный максимум на один повтор, кг. */
+  kg: number;
+  source: BaselineSource;
+}
+export type Baselines = Record<Lift, Baseline>;
+export type PartialBaselines = Partial<Record<Lift, Baseline>>;
+
+/** Разумные границы 1ПМ: всё, что вне их, — опечатка, а не рекорд. */
+export const E1RM_MIN = 10;
+export const E1RM_MAX = 500;
+
+const round05 = (x: number) => Math.round(x * 2) / 2;
+
+/** 1ПМ по подходу: на раз — сам вес, иначе Эпли (как e1rm() в приложении). */
+export function e1rmFromSet(weightKg: number, reps: number): number {
+  if (weightKg <= 0 || reps <= 0) return 0;
+  return reps <= 1 ? weightKg : weightKg * (1 + reps / 30);
+}
+
+/* ------------------------- разбор силовых из текста ------------------------- */
+
+export interface ParsedLift {
+  lift: Lift;
+  /** Расчётный 1ПМ, кг. */
+  kg: number;
+  /** Что именно нашли — «жмёт 200 кг», чтобы показать тренеру. */
+  text: string;
+}
+
+/**
+ * Названия движений так, как тренеры пишут их в заметках. Порядок важен только
+ * для совпадений в одной позиции: побеждает более длинное.
+ * Жим ногами, жим гантелей, жим на наклонной — это НЕ жим лёжа: их коэффициенты
+ * другие, и подставить туда 200 кг из «жмёт 200» было бы опасно.
+ */
+const LIFT_PATTERNS: [Lift, RegExp][] = [
+  ['ohp', /(армейск\p{L}*(?:\s+жим\p{L}*)?|жим\p{L}{0,2}\s+(?:штанги\s+)?(?:стоя|над\s+голов\p{L}*)|жм[её]\p{L}{0,2}\s+стоя|ohp|overhead\s+press|military\s+press)/giu],
+  ['row', /(тяг\p{L}{0,2}\s+(?:штанги\s+)?в\s+наклон\p{L}*|barbell\s+row|bent[-\s]?over\s+row)/giu],
+  ['deadlift', /(станов\p{L}*(?:\s+тяг\p{L}*)?|тяг\p{L}{0,2}\s+(?:классическ\p{L}*|сумо)|тян\p{L}{1,3}(?!\p{L})|deadlift)/giu],
+  ['squat', /(присед\p{L}*|squat\p{L}*)/giu],
+  [
+    'bench',
+    /(жим\p{L}{0,2}\s+(?:штанги\s+)?л[её]ж\p{L}*|жм[её]\p{L}{0,2}|жму|жал(?!\p{L})|жим\p{L}{0,2}(?!\p{L})(?!\s+(?:ногами|гантел|стоя|сидя|над|в\s+тренаж|узким|на\s+наклон|в\s+смит))|bench(?:\s+press)?)/giu,
+  ],
+];
+
+// «200», «200кг», «120 на 5», «100x5», «3 по 10», «250 на раз», «225 lbs»
+const NUMBER_RE = /(?<![\d.,])(\d{1,3}(?:[.,]\d+)?)(?![\d.,]*\d)\s*(кг|kg|килограм\p{L}*|lbs?|фунт\p{L}*)?(?:\s*(?:на|x|х|×|\*|по)\s*(?:(\d{1,2})|(раз)(?!\p{L})))?/giu;
+
+/**
+ * Ищет в свободном тексте цифры по базовым движениям: «клиент жмёт 200 кг»,
+ * «присед 150 на 5», «становая 220х3», «армейский 60 кг на 8 раз».
+ * Цифра без повторов считается максимумом (так тренеры и пишут: «жмёт 200»),
+ * с повторами — пересчитывается в 1ПМ. «3 по 10 с 80» — это 80 кг на 10.
+ * Одно движение, упомянутое дважды, — берём большее.
+ */
+export function parseStrengthFromText(text: string): ParsedLift[] {
+  if (!text) return [];
+  const src = text.replace(/ё/g, 'е').replace(/Ё/g, 'Е');
+
+  type Hit = { lift: Lift; start: number; end: number };
+  const hits: Hit[] = [];
+  for (const [lift, re] of LIFT_PATTERNS) {
+    re.lastIndex = 0;
+    for (let m = re.exec(src); m; m = re.exec(src)) {
+      hits.push({ lift, start: m.index, end: m.index + m[0].length });
+    }
+  }
+  // пересекающиеся совпадения: раньше начавшееся, при равенстве — длиннее
+  hits.sort((a, b) => a.start - b.start || b.end - a.end);
+  const kept: Hit[] = [];
+  for (const h of hits) {
+    const last = kept[kept.length - 1];
+    if (last && h.start < last.end) continue;
+    kept.push(h);
+  }
+
+  const best = new Map<Lift, ParsedLift>();
+  kept.forEach((h, i) => {
+    const next = kept[i + 1];
+    // цифра ищется сразу после названия и не дальше следующего движения
+    const windowEnd = Math.min(next ? next.start : src.length, h.end + 40);
+    const win = src.slice(h.end, windowEnd);
+    let repsHint: number | null = null;
+    NUMBER_RE.lastIndex = 0;
+    for (let m = NUMBER_RE.exec(win); m; m = NUMBER_RE.exec(win)) {
+      if (!m[0].trim()) { NUMBER_RE.lastIndex += 1; continue; }
+      let value = Number(m[1]!.replace(',', '.'));
+      const unit = (m[2] ?? '').toLowerCase();
+      const reps = m[4] ? 1 : m[3] ? Number(m[3]) : null;
+      if (unit.startsWith('lb') || unit.startsWith('фунт')) value *= 0.4536;
+      if (value < 20) {
+        // «3 по 10» — это подходы и повторы, вес будет дальше
+        if (reps != null && reps >= 1 && reps <= 30) repsHint = reps;
+        continue;
+      }
+      const r = reps ?? repsHint;
+      const kg = round05(r != null && r <= 15 ? e1rmFromSet(value, r) : value);
+      if (kg < E1RM_MIN || kg > E1RM_MAX) break;
+      const prev = best.get(h.lift);
+      if (!prev || kg > prev.kg) {
+        best.set(h.lift, { lift: h.lift, kg, text: (src.slice(h.start, h.end) + win.slice(0, m.index + m[0].length)).trim() });
+      }
+      break;
+    }
+  });
+  return LIFTS.filter((l) => best.has(l)).map((l) => best.get(l)!);
+}
+
+/* ------------------------ недостающие движения и анкета ------------------------ */
+
+export interface StrengthPersona {
+  bodyWeightKg?: number | null;
+  sex?: string | null;
+  level?: string | null;
+}
+
+/**
+ * Типичное соотношение 1ПМ между движениями, в долях от жима лёжа.
+ * У женщин при том же жиме ноги и спина относительно сильнее.
+ */
+const LIFT_RATIO: Record<'male' | 'female', Record<Lift, number>> = {
+  male: { bench: 1, squat: 1.3, deadlift: 1.55, ohp: 0.63, row: 0.8 },
+  female: { bench: 1, squat: 1.45, deadlift: 1.75, ohp: 0.62, row: 0.82 },
+};
+
+/** Жим лёжа в долях от веса тела по уровню — грубая, но честная оценка «по анкете». */
+const BENCH_PER_BW: Record<string, number> = { beginner: 0.6, intermediate: 0.95, advanced: 1.3 };
+
+function estimateBench(p: StrengthPersona): number {
+  const female = p.sex === 'female';
+  const bw = p.bodyWeightKg && p.bodyWeightKg > 30 ? p.bodyWeightKg : female ? 62 : 80;
+  const perBw = BENCH_PER_BW[p.level ?? 'intermediate'] ?? BENCH_PER_BW.intermediate!;
+  return bw * perBw * (female ? 0.6 : 1);
+}
+
+/**
+ * Дополняет известные цифры до всех пяти движений. Известные остаются как есть;
+ * недостающие выводятся из известных через типичные соотношения («жмёт 200» →
+ * присед ≈ 260), а если не известно ничего — оцениваются по анкете.
+ */
+export function completeBaselines(known: PartialBaselines, persona: StrengthPersona = {}): Baselines {
+  const ratio = LIFT_RATIO[persona.sex === 'female' ? 'female' : 'male'];
+  const valid = LIFTS.filter((l) => {
+    const b = known[l];
+    return b && b.kg >= E1RM_MIN && b.kg <= E1RM_MAX;
+  });
+  let impliedBench: number;
+  let fillSource: BaselineSource;
+  if (valid.length) {
+    impliedBench = valid.reduce((s, l) => s + known[l]!.kg / ratio[l], 0) / valid.length;
+    fillSource = 'derived';
+  } else {
+    impliedBench = estimateBench(persona);
+    fillSource = 'estimate';
+  }
+  const out = {} as Baselines;
+  for (const l of LIFTS) {
+    out[l] = valid.includes(l)
+      ? { kg: round05(known[l]!.kg), source: known[l]!.source }
+      : { kg: round05(clamp(impliedBench * ratio[l], E1RM_MIN, E1RM_MAX)), source: fillSource };
+  }
+  return out;
+}
+
+/**
+ * Слияние источников по старшинству: каждый следующий перекрывает предыдущие.
+ * mergeBaselines(история, сохранённые, из текста, ввод тренера).
+ */
+export function mergeBaselines(...layers: PartialBaselines[]): PartialBaselines {
+  const out: PartialBaselines = {};
+  for (const layer of layers) {
+    for (const l of LIFTS) {
+      const b = layer[l];
+      if (b && b.kg >= E1RM_MIN && b.kg <= E1RM_MAX) out[l] = b;
+    }
+  }
+  return out;
+}
+
+/** Цифры из текста → слой базовых для mergeBaselines. */
+export function baselinesFromText(text: string): PartialBaselines {
+  const out: PartialBaselines = {};
+  for (const p of parseStrengthFromText(text)) out[p.lift] = { kg: p.kg, source: 'note' };
+  return out;
+}
+
+/* ------------------------ привязка упражнений к движениям ------------------------ */
+
+export interface LoadModel {
+  lift: Lift;
+  /** 1ПМ упражнения = 1ПМ базового движения × ratio. */
+  ratio: number;
+  /** Вес указывается на одну гантель/руку. */
+  perHand: boolean;
+  /** Шаг округления: блины 2,5 кг, гантели 2 кг, гири 4 кг. */
+  step: number;
+}
+
+const has = (n: string, ...keys: string[]) => keys.some((k) => n.includes(k));
+
+/**
+ * К какому базовому движению привязано упражнение и с каким коэффициентом.
+ * Определяется по английскому названию и оборудованию — так покрывается и ядро
+ * каталога, и 1300 упражнений из внешней базы без ручной разметки каждого.
+ * null — упражнение со своим весом или такое, где процент от базового движения
+ * был бы гаданием (махи гирей, резина, кардио): вес там подбирает тренер.
+ */
+export function loadModelFor(ex: { nameEn?: string | null; equipment?: readonly string[] | null }): LoadModel | null {
+  const n = ` ${(ex.nameEn ?? '').toLowerCase().replace(/[-_()]/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  const eq = new Set(ex.equipment ?? []);
+  const band = eq.has('resistance_band') || has(n, ' band ');
+  const smith = eq.has('smith_machine') || has(n, 'smith');
+  const kb = eq.has('kettlebell') || has(n, 'kettlebell');
+  const db = !smith && (eq.has('dumbbells') || eq.has('dumbbell') || has(n, 'dumbbell'));
+  const barbell = !smith && (eq.has('barbell') || has(n, 'barbell', ' ez ', 'ez bar', 'trap bar', 'landmine'));
+  const cable = eq.has('cable') || has(n, 'cable', ' rope ');
+  const machine = eq.has('machine') || has(n, 'lever', 'machine', ' sled ');
+  if (band || eq.has('cardio_machine') || eq.has('medicine_ball')) return null;
+  if (!db && !kb && !smith && !cable && !machine && !barbell) return null; // своё тело
+  if (has(n, 'stretch', 'jump', 'throw', 'slam', 'burpee', ' clean', 'snatch', 'jerk', 'swing', 'plank', 'push up', 'pull up', 'chin up', 'inverted', 'carry', 'walk', 'turkish')) return null;
+
+  const single = has(n, 'one arm', 'single arm', 'one leg', 'single leg');
+  const m = (lift: Lift, ratio: number, perHand = false): LoadModel => ({
+    lift, ratio, perHand, step: kb ? 4 : db ? 2 : 2.5,
+  });
+  /** Выбор коэффициента по оборудованию; undefined — такого варианта не бывает. */
+  const pick = (lift: Lift, r: { bb?: number; sm?: number; db?: number; kb?: number; cb?: number; mc?: number; dbSingle?: boolean }): LoadModel | null => {
+    if (smith && r.sm != null) return m(lift, r.sm);
+    if (barbell && r.bb != null) return m(lift, r.bb);
+    if (db && r.db != null) return m(lift, r.db, !r.dbSingle);
+    if (kb && r.kb != null) return m(lift, r.kb, !r.dbSingle);
+    if (cable && r.cb != null) return m(lift, r.cb, single);
+    if (machine && r.mc != null) return m(lift, r.mc);
+    return null;
+  };
+
+  // ── руки ──
+  if (has(n, 'wrist curl', 'wrist roller')) return pick('bench', { bb: 0.25, db: 0.1, cb: 0.25 });
+  if (has(n, 'leg curl', 'hamstring curl', 'lying curl', 'nordic')) {
+    return pick('deadlift', { mc: single ? 0.16 : 0.33, cb: 0.12, db: 0.12, dbSingle: true });
+  }
+  if (has(n, ' curl')) {
+    if (has(n, 'preacher')) return pick('bench', { bb: 0.38, db: 0.16, cb: 0.3, mc: 0.36 });
+    if (has(n, 'hammer')) return pick('bench', { db: 0.22, cb: 0.4, kb: 0.2 });
+    if (has(n, 'concentration', 'incline', 'spider', 'zottman')) return pick('bench', { db: 0.16, bb: 0.35, cb: 0.3 });
+    if (has(n, 'reverse')) return pick('bench', { bb: 0.33, db: 0.15, cb: 0.3 });
+    return pick('bench', { bb: 0.45, db: 0.2, kb: 0.18, cb: single ? 0.18 : 0.38, mc: 0.38 });
+  }
+  if (has(n, 'jm press')) return pick('bench', { bb: 0.55, sm: 0.55 });
+  if (has(n, 'kickback')) return pick('bench', { db: 0.09, cb: 0.09 });
+  if (has(n, 'pushdown', 'push down', 'tricep', 'skull', 'french press', 'lying extension', 'overhead extension')) {
+    if (machine && has(n, 'dip')) return m('bench', 0.7);
+    if (cable) return m('bench', has(n, 'overhead') ? 0.34 : single ? 0.2 : 0.42, single);
+    if (db) return single || has(n, 'lying') ? m('bench', 0.14, true) : m('bench', 0.28);
+    return pick('bench', { bb: 0.38, sm: 0.38, mc: 0.45 });
+  }
+
+  // ── грудь ──
+  if (has(n, 'bench press', 'chest press', 'floor press', 'incline press', 'decline press', 'squeeze press', 'hex press')) {
+    if (has(n, 'close grip', 'narrow grip', 'close hand')) return pick('bench', { bb: 0.88, sm: 0.82, db: 0.34 });
+    if (has(n, 'incline')) return pick('bench', { bb: 0.82, sm: 0.78, db: 0.34, mc: 0.75, cb: 0.28 });
+    if (has(n, 'decline')) return pick('bench', { bb: 1.02, sm: 0.97, db: 0.4, mc: 0.9 });
+    if (has(n, 'floor')) return pick('bench', { bb: 0.9, db: 0.36, kb: 0.34 });
+    if (has(n, 'squeeze', 'hex')) return pick('bench', { db: 0.3 });
+    return pick('bench', { bb: 1, sm: 0.92, db: 0.4, kb: 0.36, mc: 0.9, cb: 0.3 });
+  }
+  if (has(n, 'rear delt', 'reverse fly', 'rear fly', 'reverse flye', 'rear lateral')) {
+    return pick('ohp', { db: 0.18, cb: 0.14, mc: 0.55 });
+  }
+  if (has(n, ' fly', 'flye', 'crossover', 'pec deck')) {
+    if (machine && !cable) return m('bench', 0.6);
+    return pick('bench', { db: has(n, 'incline') ? 0.14 : 0.16, cb: 0.22 });
+  }
+  if (has(n, 'pullover')) return pick('bench', { db: 0.32, bb: 0.35, dbSingle: true });
+
+  // ── плечи ──
+  if (has(n, 'lateral raise', 'side raise', 'side lateral')) return pick('ohp', { db: 0.2, cb: 0.15, mc: 0.6, kb: 0.2 });
+  if (has(n, 'front raise')) return pick('ohp', { db: 0.22, bb: 0.45, cb: 0.4, kb: 0.2 });
+  if (has(n, 'upright row')) return pick('ohp', { bb: 0.7, sm: 0.7, db: 0.3, cb: 0.65, kb: 0.3 });
+  if (has(n, 'face pull')) return pick('row', { cb: 0.35, mc: 0.35 });
+  if (has(n, 'shrug')) return pick('deadlift', { bb: 0.7, sm: 0.65, db: 0.32, mc: 0.7, cb: 0.45, kb: 0.3 });
+  const seatedPress = has(n, ' press') && has(n, 'seated', 'standing') && !has(n, 'leg', 'calf', 'bench', 'chest', 'tricep', 'french');
+  if (seatedPress || has(n, 'military press', 'overhead press', 'shoulder press', 'push press', 'arnold', 'behind neck', 'landmine press', ' z press')) {
+    if (has(n, 'landmine')) return m('ohp', 0.6);
+    if (has(n, 'arnold')) return pick('ohp', { db: 0.36 });
+    if (has(n, 'push press')) return pick('ohp', { bb: 1.15, db: 0.45 });
+    if (has(n, 'behind neck')) return pick('ohp', { bb: 0.85, sm: 0.85 });
+    return pick('ohp', { bb: has(n, 'seated') ? 0.95 : 1, sm: 0.92, db: 0.4, kb: 0.36, mc: 0.85, cb: 0.6 });
+  }
+
+  // ── спина и задняя цепь ──
+  if (has(n, 'good morning')) return pick('squat', { bb: 0.45, sm: 0.45 });
+  if (has(n, 'pull through')) return pick('deadlift', { cb: 0.35 });
+  if (has(n, 'deadlift', 'rack pull', ' rdl')) {
+    if (has(n, 'rack pull')) return pick('deadlift', { bb: 1.1 });
+    if (has(n, 'romanian', 'stiff', ' rdl')) {
+      if (single) return pick('deadlift', { bb: 0.35, db: 0.2, kb: 0.2 });
+      return pick('deadlift', { bb: 0.72, sm: 0.66, db: 0.3, kb: 0.28 });
+    }
+    if (has(n, 'sumo')) return pick('deadlift', { bb: 1, db: 0.35, kb: 0.35, dbSingle: true });
+    if (has(n, 'trap bar')) return m('deadlift', 1.05);
+    if (has(n, 'deficit')) return pick('deadlift', { bb: 0.9 });
+    return pick('deadlift', { bb: 1, sm: 0.85, db: 0.35, kb: 0.3 });
+  }
+  if (has(n, 'hip thrust', 'glute bridge')) {
+    if (single) return null;
+    return pick('deadlift', { bb: has(n, 'bridge') ? 0.75 : 0.9, sm: 0.8, mc: 0.85, db: 0.3, dbSingle: true });
+  }
+  if (has(n, 'pulldown', 'pull down', 'lat pull')) {
+    if (has(n, 'straight arm')) return pick('row', { cb: 0.4 });
+    return pick('row', { cb: 1, mc: 1 });
+  }
+  if (has(n, ' row')) {
+    if (has(n, 't bar')) return pick('row', { bb: 0.9, mc: 0.9 });
+    if (has(n, 'seal', 'chest supported')) return pick('row', { bb: 0.85, db: 0.4, mc: 0.9 });
+    if (has(n, 'incline')) return pick('row', { db: 0.4, bb: 0.85 });
+    return pick('row', { bb: has(n, 'pendlay') ? 0.95 : 1, sm: 0.92, db: single ? 0.5 : 0.45, kb: 0.4, cb: single ? 0.5 : 1, mc: 1 });
+  }
+
+  // ── ноги ──
+  if (has(n, 'calf')) {
+    if (has(n, 'leg press')) return m('squat', 1);
+    if (has(n, 'seated')) return pick('squat', { mc: 0.5, bb: 0.5, db: 0.2 });
+    return pick('squat', { mc: 0.9, bb: 0.6, sm: 0.65, db: 0.25, kb: 0.25 });
+  }
+  if (has(n, 'leg press', 'sled press')) return m('squat', single ? 0.85 : 1.7);
+  if (has(n, 'leg extension')) return pick('squat', { mc: single ? 0.25 : 0.5, cb: 0.2 });
+  if (has(n, 'adduct', 'abduct', 'adduction', 'abduction')) return pick('squat', { mc: 0.45 });
+  if (has(n, 'lunge', 'step up')) return pick('squat', { bb: 0.45, sm: 0.45, db: 0.2, kb: 0.2 });
+  if (has(n, 'squat')) {
+    if (has(n, 'sissy', 'pistol', 'wall', 'air squat')) return null;
+    if (has(n, 'split', 'bulgarian')) return pick('squat', { bb: 0.45, sm: 0.45, db: 0.2, kb: 0.2 });
+    if (has(n, 'goblet')) return pick('squat', { db: 0.3, kb: 0.3, dbSingle: true });
+    if (has(n, 'sumo', 'plie')) return pick('squat', { db: 0.35, kb: 0.35, bb: 0.9, dbSingle: true });
+    if (has(n, 'front')) return pick('squat', { bb: 0.8, sm: 0.8, db: 0.25, kb: 0.25 });
+    if (has(n, 'hack')) return pick('squat', { mc: 0.9, bb: 0.6 });
+    if (has(n, 'overhead')) return pick('squat', { bb: 0.6 });
+    if (has(n, 'zercher')) return pick('squat', { bb: 0.75 });
+    if (has(n, 'box')) return pick('squat', { bb: 0.95, sm: 0.9 });
+    return pick('squat', { bb: 1, sm: 0.9, mc: 0.9, db: 0.3, kb: 0.28 });
+  }
+
+  // ── кор с отягощением ──
+  if (has(n, 'pallof')) return pick('bench', { cb: 0.25 });
+  if (has(n, 'woodchop', 'wood chop')) return pick('bench', { cb: 0.2 });
+  if (has(n, 'crunch') && (cable || machine)) return m('bench', 0.4);
+  return null;
+}
+
+/* ------------------------------ рабочий вес ------------------------------ */
+
+/**
+ * Доля от 1ПМ для подхода на `reps` повторов с целевым RPE: до отказа остаётся
+ * 10 − RPE повторов, значит «вес на reps + запас» — обратная формула Эпли.
+ * 5 повторов при RPE 8 → 81 %, 10 при RPE 8 → 71 %, 3 при RPE 9 → 88 %.
+ */
+export function percentOf1RM(reps: number, rpe: number): number {
+  const total = Math.max(1, reps) + clamp(10 - rpe, 0, 6);
+  return total <= 1 ? 1 : 1 / (1 + total / 30);
+}
+
+/**
+ * Рабочий вес в упражнении от 1ПМ базового движения. `growth` — ожидаемый прирост
+ * силы к этому блоку программы (1.02 = +2 %). null — вес не считается (своё тело
+ * или слишком лёгкий снаряд, где число будет выдумкой).
+ */
+export function workingWeight(model: LoadModel, baselines: Baselines, reps: number, rpe: number, growth = 1): number | null {
+  const e1rm = baselines[model.lift].kg * model.ratio * growth;
+  const raw = e1rm * percentOf1RM(reps, rpe);
+  const step = model.step === 2 && raw < 10 ? 1 : model.step;
+  const w = roundToPlate(raw, step);
+  return w >= 1 ? w : null;
+}
+
+/* --------------------------- программа на любой срок --------------------------- */
+
+export type TrainingStyle = 'strength' | 'hypertrophy' | 'endurance';
+export type SlotRole = 'main' | 'secondary' | 'accessory' | 'core';
+export type TrainingLevel = 'beginner' | 'intermediate' | 'advanced';
+export type WeekPhase = 'intro' | 'build' | 'peak' | 'deload';
+
+export const WEEK_PHASE_RU: Record<WeekPhase, string> = {
+  intro: 'вход',
+  build: 'набор',
+  peak: 'пик',
+  deload: 'разгрузка',
+};
+
+export interface WeekSpec {
+  week: number;
+  /** Номер блока с нуля: каждые 4 недели — новый блок. */
+  block: number;
+  phase: WeekPhase;
+  /** Целевое RPE основных движений на этой неделе. */
+  rpe: number;
+  /** Ожидаемый прирост силы к этому блоку (множитель к 1ПМ). */
+  growth: number;
+  label: string;
+}
+
+const RPE_BY_LEVEL: Record<TrainingLevel, [number, number, number]> = {
+  beginner: [7, 7.5, 8],
+  intermediate: [7, 8, 8.5],
+  advanced: [7.5, 8.5, 9],
+};
+const GROWTH_PER_BLOCK: Record<TrainingLevel, number> = { beginner: 0.03, intermediate: 0.02, advanced: 0.01 };
+
+export const MAX_PROGRAM_WEEKS = 16;
+
+/**
+ * Разметка срока на недели. Классика линейно-волновой периодизации:
+ * блоки по 4 недели — вход, набор, пик, разгрузка. Короткие программы (до 3 недель)
+ * идут без разгрузки: отдыхать ещё не от чего. Если срок не кратен четырём,
+ * последний блок просто короче — программа заканчивается на рабочей неделе.
+ */
+export function periodize(weeks: number, level: TrainingLevel = 'intermediate'): WeekSpec[] {
+  const n = clamp(Math.round(weeks), 1, MAX_PROGRAM_WEEKS);
+  const rpe = RPE_BY_LEVEL[level] ?? RPE_BY_LEVEL.intermediate;
+  const out: WeekSpec[] = [];
+  for (let i = 0; i < n; i++) {
+    const block = Math.floor(i / 4);
+    const inBlock = i % 4;
+    const phase: WeekPhase = inBlock === 3 ? 'deload' : inBlock === 0 ? 'intro' : inBlock === 1 ? 'build' : 'peak';
+    const growth = Math.min(1.1, 1 + block * (GROWTH_PER_BLOCK[level] ?? 0.02));
+    out.push({
+      week: i + 1,
+      block,
+      phase: n === 1 ? 'build' : phase,
+      rpe: n === 1 ? rpe[1] : phase === 'deload' ? 6 : rpe[inBlock]!,
+      growth,
+      label: `Неделя ${i + 1} — ${WEEK_PHASE_RU[n === 1 ? 'build' : phase]}`,
+    });
+  }
+  return out;
+}
+
+/** Упражнение недельного шаблона: без весов — их считает expandProgram. */
+export interface MicroExercise {
+  exerciseId: string;
+  role: SlotRole;
+  sets: number;
+  reps: number;
+  restSeconds?: number | null;
+  note?: string | null;
+  /** Замена для чётных блоков длинной программы — чтобы 12 недель не были копией одной. */
+  altExerciseId?: string | null;
+}
+export interface MicroDay {
+  title: string;
+  focus: string[];
+  exercises: MicroExercise[];
+}
+
+export interface ExpandedExercise {
+  exerciseId: string;
+  scheme: 'strength' | 'hyper' | 'endurance' | 'core';
+  sets: number;
+  reps: number;
+  weightKg: number | null;
+  restSeconds: number;
+  targetRpe: number | null;
+  role: SlotRole;
+  note?: string;
+}
+export interface ExpandedWeek {
+  week: number;
+  label: string;
+  phase: WeekPhase;
+  days: { title: string; focus: string[]; exercises: ExpandedExercise[] }[];
+}
+
+const REST: Record<TrainingStyle, Record<SlotRole, number>> = {
+  strength: { main: 180, secondary: 150, accessory: 90, core: 45 },
+  hypertrophy: { main: 120, secondary: 90, accessory: 75, core: 45 },
+  endurance: { main: 75, secondary: 60, accessory: 45, core: 30 },
+};
+
+function schemeOf(role: SlotRole, style: TrainingStyle): ExpandedExercise['scheme'] {
+  if (role === 'core') return 'core';
+  if (style === 'endurance') return 'endurance';
+  if (style === 'strength' && (role === 'main' || role === 'secondary')) return 'strength';
+  return 'hyper';
+}
+
+/**
+ * Недельный шаблон (его составляет модель или детерминированный сборщик) →
+ * программа на N недель с весами. Веса считает только код: модель не видит
+ * килограммов вовсе, поэтому «жмёт 200» не может потеряться по дороге.
+ *
+ * По неделям: основные движения идут по RPE недели (вход → набор → пик),
+ * подсобка держится около RPE 8, в разгрузку объём −40 % и RPE 6.
+ * В нечётных блоках основные движения — на повтор меньше (волна), а подсобка
+ * меняется на запасной вариант, если он задан.
+ */
+export function expandProgram(opts: {
+  micro: MicroDay[];
+  weeks: number;
+  style: TrainingStyle;
+  level?: TrainingLevel;
+  baselines: Baselines;
+  /** Модель нагрузки по id упражнения (loadModelFor). Нет в карте — вес не считается. */
+  models: ReadonlyMap<string, LoadModel | null>;
+}): ExpandedWeek[] {
+  const specs = periodize(opts.weeks, opts.level ?? 'intermediate');
+  return specs.map((spec) => ({
+    week: spec.week,
+    label: spec.label,
+    phase: spec.phase,
+    days: opts.micro.map((day) => ({
+      title: day.title,
+      focus: day.focus,
+      exercises: day.exercises.map((ex) => {
+        const deload = spec.phase === 'deload';
+        const odd = spec.block % 2 === 1;
+        const exerciseId = odd && ex.altExerciseId && (ex.role === 'accessory' || ex.role === 'secondary') ? ex.altExerciseId : ex.exerciseId;
+        const model = opts.models.get(exerciseId) ?? null;
+        const baseReps = clamp(Math.round(ex.reps), 1, 30);
+        const reps = ex.role === 'main' && odd && baseReps > 3 ? baseReps - 1 : baseReps;
+        const sets = deload ? Math.max(2, Math.round(ex.sets * 0.6)) : clamp(Math.round(ex.sets), 1, 8);
+        const rpe = ex.role === 'core'
+          ? null
+          : deload ? 6
+          : ex.role === 'main' ? spec.rpe
+          : ex.role === 'secondary' ? Math.max(6.5, spec.rpe - 0.5)
+          : Math.min(8.5, Math.max(7, spec.rpe));
+        const weightKg = model && rpe != null ? workingWeight(model, opts.baselines, reps, rpe, spec.growth) : null;
+        // своё тело прогрессирует повторами: +1 за рабочую неделю блока, в разгрузку −2
+        const bodyReps = !model && ex.role !== 'core'
+          ? deload ? Math.max(3, reps - 2) : reps + (spec.phase === 'build' ? 1 : spec.phase === 'peak' ? 2 : 0)
+          : reps;
+        return {
+          exerciseId,
+          scheme: schemeOf(ex.role, opts.style),
+          sets,
+          reps: model ? reps : bodyReps,
+          weightKg,
+          restSeconds: ex.restSeconds && ex.restSeconds >= 20 && ex.restSeconds <= 600 ? ex.restSeconds : REST[opts.style][ex.role],
+          targetRpe: rpe,
+          role: ex.role,
+          ...(ex.note ? { note: ex.note } : {}),
+        };
+      }),
+    })),
+  }));
+}
+
+/* --------------------- детерминированный недельный шаблон --------------------- */
+
+/** Слот дня: роль и упражнения-кандидаты по убыванию предпочтения (id ядра каталога). */
+type Slot = [SlotRole, ...string[]];
+
+const DAYS: Record<string, { title: string; focus: string[]; slots: Slot[] }> = {
+  push: {
+    title: 'Жим: грудь · плечи · трицепс', focus: ['грудь', 'плечи', 'трицепс'],
+    slots: [
+      ['main', 'ex_bench_press', 'ex_db_bench', 'ex_machine_press', 'ex_pushup'],
+      ['secondary', 'ex_ohp', 'ex_db_shoulder_press'],
+      ['accessory', 'ex_incline_press', 'ex_db_bench', 'ex_machine_press'],
+      ['accessory', 'ex_lat_raise'],
+      ['accessory', 'ex_tricep_pushdown', 'ex_french_press', 'ex_dips'],
+      ['accessory', 'ex_cable_fly', 'ex_db_fly'],
+      ['core', 'ex_crunch', 'ex_plank'],
+    ],
+  },
+  pull: {
+    title: 'Тяга: спина · бицепс', focus: ['спина', 'бицепс'],
+    slots: [
+      ['main', 'ex_barbell_row', 'ex_tbar', 'ex_db_row', 'ex_seated_row'],
+      ['secondary', 'ex_pullup', 'ex_lat_pulldown'],
+      ['accessory', 'ex_seated_row', 'ex_db_row', 'ex_lat_pulldown'],
+      ['accessory', 'ex_face_pull', 'ex_rear_fly'],
+      ['accessory', 'ex_barbell_curl', 'ex_db_curl'],
+      ['accessory', 'ex_hammer_curl', 'ex_db_curl'],
+      ['core', 'ex_hanging_leg_raise', 'ex_plank'],
+    ],
+  },
+  legs: {
+    title: 'Ноги: квадрицепс · ягодицы · бицепс бедра', focus: ['ноги', 'ягодицы'],
+    slots: [
+      ['main', 'ex_squat', 'ex_leg_press', 'ex_bulgarian', 'ex_lunge'],
+      ['secondary', 'ex_rdl', 'ex_hip_thrust', 'ex_deadlift'],
+      ['accessory', 'ex_leg_press', 'ex_bulgarian', 'ex_lunge'],
+      ['accessory', 'ex_leg_curl', 'ex_rdl'],
+      ['accessory', 'ex_leg_ext', 'ex_lunge'],
+      ['accessory', 'ex_calf_raise'],
+      ['core', 'ex_plank', 'ex_side_plank'],
+    ],
+  },
+  upperA: {
+    title: 'Верх А: жим и тяга', focus: ['грудь', 'спина', 'плечи'],
+    slots: [
+      ['main', 'ex_bench_press', 'ex_db_bench', 'ex_machine_press', 'ex_pushup'],
+      ['main', 'ex_barbell_row', 'ex_db_row', 'ex_seated_row'],
+      ['secondary', 'ex_db_shoulder_press', 'ex_ohp'],
+      ['secondary', 'ex_lat_pulldown', 'ex_pullup'],
+      ['accessory', 'ex_lat_raise'],
+      ['accessory', 'ex_db_curl', 'ex_barbell_curl'],
+      ['accessory', 'ex_tricep_pushdown', 'ex_french_press'],
+    ],
+  },
+  lowerA: {
+    title: 'Низ А: присед', focus: ['ноги', 'ягодицы'],
+    slots: [
+      ['main', 'ex_squat', 'ex_leg_press', 'ex_bulgarian', 'ex_lunge'],
+      ['secondary', 'ex_rdl', 'ex_hip_thrust'],
+      ['accessory', 'ex_bulgarian', 'ex_lunge', 'ex_leg_press'],
+      ['accessory', 'ex_leg_curl'],
+      ['accessory', 'ex_calf_raise'],
+      ['core', 'ex_hanging_leg_raise', 'ex_crunch', 'ex_plank'],
+    ],
+  },
+  upperB: {
+    title: 'Верх Б: плечи и спина', focus: ['плечи', 'спина', 'руки'],
+    slots: [
+      ['main', 'ex_ohp', 'ex_db_shoulder_press'],
+      ['main', 'ex_pullup', 'ex_lat_pulldown'],
+      ['secondary', 'ex_incline_press', 'ex_db_bench'],
+      ['secondary', 'ex_seated_row', 'ex_db_row'],
+      ['accessory', 'ex_rear_fly', 'ex_face_pull'],
+      ['accessory', 'ex_hammer_curl', 'ex_db_curl'],
+      ['accessory', 'ex_french_press', 'ex_tricep_pushdown', 'ex_dips'],
+    ],
+  },
+  lowerB: {
+    title: 'Низ Б: становая', focus: ['ноги', 'спина'],
+    slots: [
+      ['main', 'ex_deadlift', 'ex_rdl', 'ex_hip_thrust'],
+      ['secondary', 'ex_leg_press', 'ex_squat', 'ex_bulgarian'],
+      ['accessory', 'ex_lunge', 'ex_bulgarian'],
+      ['accessory', 'ex_hip_thrust'],
+      ['accessory', 'ex_leg_ext'],
+      ['core', 'ex_pallof', 'ex_side_plank'],
+    ],
+  },
+  fullA: {
+    title: 'Всё тело А', focus: ['всё тело'],
+    slots: [
+      ['main', 'ex_squat', 'ex_leg_press', 'ex_lunge'],
+      ['main', 'ex_bench_press', 'ex_db_bench', 'ex_pushup'],
+      ['secondary', 'ex_barbell_row', 'ex_db_row', 'ex_seated_row'],
+      ['accessory', 'ex_lat_raise'],
+      ['accessory', 'ex_leg_curl', 'ex_rdl'],
+      ['accessory', 'ex_db_curl'],
+      ['core', 'ex_plank'],
+    ],
+  },
+  fullB: {
+    title: 'Всё тело Б', focus: ['всё тело'],
+    slots: [
+      ['main', 'ex_deadlift', 'ex_rdl', 'ex_hip_thrust'],
+      ['main', 'ex_ohp', 'ex_db_shoulder_press'],
+      ['secondary', 'ex_lat_pulldown', 'ex_pullup'],
+      ['accessory', 'ex_bulgarian', 'ex_lunge'],
+      ['accessory', 'ex_incline_press', 'ex_db_bench', 'ex_pushup'],
+      ['accessory', 'ex_tricep_pushdown', 'ex_dips'],
+      ['core', 'ex_crunch', 'ex_hanging_leg_raise'],
+    ],
+  },
+};
+
+/** Раскладка дней по частоте: новичкам — всё тело, дальше верх/низ и жим/тяга/ноги. */
+export function splitFor(daysPerWeek: number, level: TrainingLevel = 'intermediate'): string[] {
+  const d = clamp(Math.round(daysPerWeek), 1, 6);
+  if (d === 1) return ['fullA'];
+  if (d === 2) return level === 'beginner' ? ['fullA', 'fullB'] : ['upperA', 'lowerA'];
+  if (d === 3) return level === 'beginner' ? ['fullA', 'fullB', 'fullA'] : ['push', 'pull', 'legs'];
+  if (d === 4) return ['upperA', 'lowerA', 'upperB', 'lowerB'];
+  if (d === 5) return ['push', 'pull', 'legs', 'upperB', 'lowerB'];
+  return ['push', 'pull', 'legs', 'push', 'pull', 'legs'];
+}
+
+const ROLE_SCHEME: Record<TrainingStyle, Record<SlotRole, [number, number]>> = {
+  strength: { main: [5, 5], secondary: [4, 6], accessory: [3, 10], core: [3, 12] },
+  hypertrophy: { main: [4, 8], secondary: [3, 10], accessory: [3, 12], core: [3, 15] },
+  endurance: { main: [3, 12], secondary: [3, 15], accessory: [3, 15], core: [3, 20] },
+};
+
+/** Сколько упражнений влезает в тренировку: ~13 минут на упражнение, от 3 до 8. */
+export function exercisesForMinutes(minutes: number): number {
+  return clamp(Math.round(minutes / 13), 3, 8);
+}
+
+/**
+ * Недельный шаблон без модели: сплит по частоте, в каждом слоте — первое
+ * доступное упражнение (доступность = есть оборудование и нет запрета тренера).
+ * Слот без доступного упражнения пропускается; повтор в одном дне исключён.
+ */
+export function buildMicrocycle(opts: {
+  daysPerWeek: number;
+  minutes: number;
+  style: TrainingStyle;
+  level?: TrainingLevel;
+  available: (exerciseId: string) => boolean;
+}): MicroDay[] {
+  const level = opts.level ?? 'intermediate';
+  const limit = exercisesForMinutes(opts.minutes);
+  const split = splitFor(opts.daysPerWeek, level);
+  const seen = new Map<string, number>();
+  return split.map((key) => {
+    const tpl = DAYS[key]!;
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    const used = new Set<string>();
+    const exercises: MicroExercise[] = [];
+    for (const [role, ...ids] of tpl.slots) {
+      if (exercises.length >= limit) break;
+      const choices = ids.filter((id) => opts.available(id) && !used.has(id));
+      const id = choices[0];
+      if (!id) continue;
+      used.add(id);
+      const [sets, reps] = ROLE_SCHEME[opts.style][role];
+      exercises.push({
+        exerciseId: id,
+        role,
+        sets: level === 'beginner' && role === 'main' ? Math.max(3, sets - 1) : sets,
+        reps,
+        altExerciseId: choices.find((c) => c !== id && !exercises.some((e) => e.exerciseId === c)) ?? null,
+      });
+    }
+    // запасной вариант не должен совпасть с упражнением, которое уже стоит в этом дне
+    const inDay = new Set(exercises.map((e) => e.exerciseId));
+    for (const e of exercises) if (e.altExerciseId && inDay.has(e.altExerciseId)) e.altExerciseId = null;
+    return { title: n > 1 ? `${tpl.title} (${n})` : tpl.title, focus: tpl.focus, exercises };
+  });
+}
