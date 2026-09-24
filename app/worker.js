@@ -17,9 +17,15 @@ export default {
    * Render на бесплатном тарифе спит и просыпается до минуты — воркер
    * дождётся (у cron-вызова лимит по времени — минуты, а не миллисекунды).
    */
-  async scheduled(_event, _env, ctx) {
+  async scheduled(event, _env, ctx) {
+    // раз в час (:07) — уведомления; остальные срабатывания (каждые 10 минут) —
+    // просто не дать Render уснуть: GET /health без обращения к базе
+    const hourly = event.cron === '7 * * * *';
     ctx.waitUntil(
-      fetch(API_ORIGIN + '/cron/tick', { method: 'POST', signal: AbortSignal.timeout(120000) })
+      fetch(API_ORIGIN + (hourly ? '/cron/tick' : '/health'), {
+        method: hourly ? 'POST' : 'GET',
+        signal: AbortSignal.timeout(120000),
+      })
         .then((r) => r.text())
         .catch(() => undefined),
     );
