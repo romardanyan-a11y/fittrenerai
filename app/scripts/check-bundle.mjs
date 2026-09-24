@@ -45,6 +45,26 @@ if (!fs.existsSync(path.join(DIST, 'index.html'))) {
   process.exit(2);
 }
 
+/**
+ * Синтаксис, которого нет в старых webview Telegram (цель сборки — safari13/chrome80).
+ * esbuild не умеет понижать lookbehind в регулярках: он просто кладёт его в бандл,
+ * и на iOS до 16.4 весь модуль падает с SyntaxError ещё до первого экрана —
+ * белый лист без шанса поймать ошибку. Ищем это в собранном коде.
+ */
+{
+  const assets = path.join(DIST, 'assets');
+  const bad = [];
+  for (const f of fs.readdirSync(assets).filter((n) => n.endsWith('.js'))) {
+    const code = fs.readFileSync(path.join(assets, f), 'utf8');
+    if (/\(\?<[=!]/.test(code)) bad.push(`${f}: lookbehind (?<= / (?<! в регулярке — не работает на iOS < 16.4`);
+  }
+  if (bad.length) {
+    for (const b of bad) console.error('  ✗ ' + b);
+    process.exit(1);
+  }
+  console.log('Синтаксис бандла совместим со старыми iPhone.');
+}
+
 const TYPES = {
   '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html',
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.json': 'application/json',

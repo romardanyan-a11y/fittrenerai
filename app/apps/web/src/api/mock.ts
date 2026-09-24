@@ -12,7 +12,7 @@ import type {
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
-  LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet,
+  LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
   buildMicrocycle, expandProgram, type PartialBaselines, type Baselines, type LoadModel,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
@@ -206,8 +206,9 @@ function historyStrength(clientId: string): PartialBaselines {
     if (w.clientId !== clientId || w.status !== 'completed') continue;
     for (const we of w.exercises) {
       const ex = exerciseById(we.exerciseId);
-      const m = ex ? loadModelFor(ex) : null;
-      if (!m || m.perHand || m.ratio < 0.8) continue;
+      const model = ex ? loadModelFor(ex) : null;
+      const m = ex && usableForBaseline(ex, model) ? model : null;
+      if (!m) continue;
       for (const st of we.sets) {
         if (!st.done || st.weight <= 0 || st.reps < 1 || st.reps > 12) continue;
         const kg = Math.round((e1rmFromSet(st.weight, st.reps) / m.ratio) * 2) / 2;

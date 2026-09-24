@@ -21,7 +21,7 @@ import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
 import { PhaseChart, PHASE_RU } from '../components/PhaseChart.js';
-import { currentProgramWeek } from '../lib/program.js';
+import { programProgress } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
 
 /** Разделы клиента о самом себе. Панели те же, что у тренера, — просто со своим id. */
@@ -148,7 +148,7 @@ function ClientHomeInner() {
   });
   const lastNote = notes[0] ?? null;
   // «сегодняшний» день программы — ротация по дню недели (Пн=0…) в пределах недели 1
-  const weekNo = currentProgramWeek(program);
+  const { week: weekNo, round } = programProgress(program);
   const curWeek = program?.weeks.find((w) => w.week === weekNo) ?? program?.weeks[0];
   const progDays = curWeek?.days ?? [];
   const todayIdx = progDays.length ? new Date().getDay() % progDays.length : 0;
@@ -318,7 +318,7 @@ function ClientHomeInner() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' }}>{program.title}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
-                    неделя {weekNo} из {program.weeks.length}{curWeek?.phase ? ` · ${PHASE_RU[curWeek.phase]}` : ''} · {progDays.length} трен. в неделю
+                    неделя {weekNo} из {program.weeks.length}{curWeek?.phase ? ` · ${PHASE_RU[curWeek.phase]}` : ''}{round > 1 ? ` · повтор ${round}` : ''} · {progDays.length} трен. в неделю
                   </div>
                 </div>
                 <Pill color="var(--volt)" bg="var(--volt-soft)">от тренера</Pill>

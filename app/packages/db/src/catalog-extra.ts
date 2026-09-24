@@ -33,16 +33,31 @@ export function loadCatalogExtras(): ExtraExercise[] {
   return JSON.parse(readFileSync(new URL('../seed/data/catalog-extra.json', import.meta.url), 'utf8')) as ExtraExercise[];
 }
 
+/** Ключ advisory-блокировки: два экземпляра API на старте не должны досоздавать одно и то же. */
+const SYNC_LOCK = 48_151_623;
+
 /** Досоздаёт недостающие упражнения расширения. Возвращает, сколько добавлено. */
 export async function syncCatalogExtras(prisma: PrismaClient): Promise<number> {
   const extras = loadCatalogExtras();
-  const existing = new Set(
-    (await prisma.exercise.findMany({ where: { id: { in: extras.map((e) => e.id) } }, select: { id: true } })).map((e) => e.id),
-  );
-  const todo = extras.filter((e) => !existing.has(e.id));
-  if (todo.length === 0) return 0;
+  const ids = extras.map((e) => e.id);
+  // быстрый путь без блокировки: всё уже на месте — обычный случай каждого старта
+  const have = await prisma.exercise.count({ where: { id: { in: ids } } });
+  if (have === extras.length) return 0;
   const muscles = new Map((await prisma.muscleGroup.findMany()).map((m) => [m.slug, m.id]));
   if (muscles.size === 0) return 0; // пустая база — сначала сид с группами мышц
+
+  return prisma.$transaction(async (tx) => {
+    // под блокировкой перечитываем, что уже есть: у алиасов и строк техники нет
+    // уникального ключа, и второй параллельный старт задвоил бы их
+    await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(${SYNC_LOCK})`);
+    const existing = new Set((await tx.exercise.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((e) => e.id));
+    const todo = extras.filter((e) => !existing.has(e.id));
+    if (todo.length === 0) return 0;
+    return insertExtras(tx, todo, muscles);
+  }, { timeout: 60_000 });
+}
+
+async function insertExtras(tx: Prisma.TransactionClient, todo: ExtraExercise[], muscles: Map<string, string>): Promise<number> {
 
   const exercises: Prisma.ExerciseCreateManyInput[] = [];
   const links: Prisma.ExerciseMuscleCreateManyInput[] = [];
@@ -74,12 +89,10 @@ export async function syncCatalogExtras(prisma: PrismaClient): Promise<number> {
       storageProvider: 'telegram_only', mimeType: e.pd ? 'image/jpeg' : null,
     });
   }
-  // одной транзакцией: либо упражнение целиком (мышцы, алиасы, техника), либо ничего
-  await prisma.$transaction([
-    prisma.exercise.createMany({ data: exercises, skipDuplicates: true }),
-    prisma.exerciseMuscle.createMany({ data: links, skipDuplicates: true }),
-    prisma.exerciseAlias.createMany({ data: aliases }),
-    prisma.exerciseTechniqueMedia.createMany({ data: media }),
-  ]);
+  // в той же транзакции: либо упражнение целиком (мышцы, алиасы, техника), либо ничего
+  await tx.exercise.createMany({ data: exercises, skipDuplicates: true });
+  await tx.exerciseMuscle.createMany({ data: links, skipDuplicates: true });
+  await tx.exerciseAlias.createMany({ data: aliases });
+  await tx.exerciseTechniqueMedia.createMany({ data: media });
   return todo.length;
 }

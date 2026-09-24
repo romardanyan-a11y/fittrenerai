@@ -66,16 +66,27 @@ export function AiGeneratorSheet() {
   const toast = useApp((s) => s.toast);
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : '';
 
+  // Прошлые параметры подставляются, когда придут данные с сервера (на холодном
+  // Render — до минуты). Если тренер уже начал заполнять — его ввод не трогаем.
+  const touched = useRef(false);
+  const touch = <A,>(fn: (a: A) => void) => (a: A) => { touched.current = true; fn(a); };
   const [kind, setKind] = useState<Kind>(ctx.mode === 'program' ? 'program' : 'workout');
-  const [weeks, setWeeks] = useState(8);
-  const [customWeeks, setCustomWeeks] = useState(false);
-  const [days, setDays] = useState(3);
-  const [minutes, setMinutes] = useState(60);
-  const [style, setStyle] = useState<Style>('hypertrophy');
+  const [weeks, setWeeksRaw] = useState(8);
+  const [customWeeks, setCustomWeeksRaw] = useState(false);
+  const [days, setDaysRaw] = useState(3);
+  const [minutes, setMinutesRaw] = useState(60);
+  const [style, setStyleRaw] = useState<Style>('hypertrophy');
   const [intensity, setIntensity] = useState<Intensity>('medium');
   const [focus, setFocus] = useState<string[]>(SPLIT_FOCUS[String(ctx.focusSplit ?? '')] ?? []);
-  const [equipment, setEquipment] = useState<string[]>([]);
-  const [note, setNote] = useState('');
+  const [equipment, setEquipmentRaw] = useState<string[]>([]);
+  const [note, setNoteRaw] = useState('');
+  const setWeeks = touch(setWeeksRaw);
+  const setCustomWeeks = touch(setCustomWeeksRaw);
+  const setDays = touch(setDaysRaw);
+  const setMinutes = touch(setMinutesRaw);
+  const setStyle = touch(setStyleRaw);
+  const setEquipment = touch(setEquipmentRaw);
+  const setNote = touch(setNoteRaw);
   const [edited, setEdited] = useState<Partial<Record<Lift, number>>>({});
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -88,23 +99,36 @@ export function AiGeneratorSheet() {
   const { data: info } = useQuery({ queryKey: ['strength', clientId], queryFn: () => api.getStrength(clientId), enabled: !!clientId });
   const { data: current } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId), enabled: !!clientId });
 
-  // прошлый запуск мастера — открываемся с теми же параметрами
+  // Прошлый запуск мастера — открываемся с теми же параметрами. Описание НЕ
+  // подставляем: в нём цифры силовых, и старое «жмёт 100» перебило бы свежую
+  // цифру, которую тренер с тех пор поправил в «Прогрессе».
   const prefilled = useRef(false);
   useEffect(() => {
     if (prefilled.current || !info) return;
     prefilled.current = true;
-    const last = info.lastRequest as Partial<{ weeks: number; daysPerWeek: number; minutesPerSession: number; style: Style; equipment: string[]; note: string }> | null | undefined;
+    if (touched.current) return;
+    const last = info.lastRequest as Partial<{ weeks: number; daysPerWeek: number; minutesPerSession: number; style: Style; equipment: string[] }> | null | undefined;
     if (!last) return;
-    if (typeof last.weeks === 'number') { setWeeks(last.weeks); setCustomWeeks(!WEEK_PRESETS.includes(last.weeks)); }
-    if (typeof last.daysPerWeek === 'number') setDays(Math.min(6, last.daysPerWeek));
-    if (typeof last.minutesPerSession === 'number') setMinutes(last.minutesPerSession);
-    if (last.style) setStyle(last.style);
-    if (Array.isArray(last.equipment)) setEquipment(last.equipment);
-    if (typeof last.note === 'string') setNote(last.note);
+    if (typeof last.weeks === 'number' && last.weeks >= 1 && last.weeks <= MAX_PROGRAM_WEEKS) {
+      setWeeksRaw(last.weeks);
+      setCustomWeeksRaw(!WEEK_PRESETS.includes(last.weeks));
+    }
+    if (typeof last.daysPerWeek === 'number') setDaysRaw(Math.max(1, Math.min(6, last.daysPerWeek)));
+    if (typeof last.minutesPerSession === 'number' && MINUTE_PRESETS.includes(last.minutesPerSession)) setMinutesRaw(last.minutesPerSession);
+    if (last.style === 'strength' || last.style === 'hypertrophy' || last.style === 'endurance') setStyleRaw(last.style);
+    if (Array.isArray(last.equipment)) setEquipmentRaw(last.equipment.filter((e) => EQUIPMENT_OPTIONS.includes(e)));
   }, [info]);
 
   /* ---- силовые: та же сборка, что на сервере, чтобы тренер видел ровно то, от чего посчитают ---- */
   const found = useMemo(() => parseStrengthFromText(note), [note]);
+  // Цифра в описании изменилась — значит, тренер только что её написал: она
+  // главнее того, что он вписывал в поле раньше (иначе чип «учту» врал бы).
+  const lastFound = useRef<Partial<Record<Lift, number>>>({});
+  useEffect(() => {
+    const changed = found.filter((f) => lastFound.current[f.lift] !== f.kg).map((f) => f.lift);
+    lastFound.current = Object.fromEntries(found.map((f) => [f.lift, f.kg]));
+    if (changed.length) setEdited((p) => { const n = { ...p }; for (const l of changed) delete n[l]; return n; });
+  }, [found]);
   const rows = useMemo<Record<Lift, StrengthRow> | null>(() => {
     if (!info) return null;
     const known: PartialBaselines = {};
@@ -347,7 +371,7 @@ export function AiGeneratorSheet() {
           </Card>
           {hasEstimates && (
             <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
-              ≈ — оценка по анкете. Впишите реальные цифры (можно «100×5») — веса будут точнее.
+              ≈ — оценка по анкете. Впишите реальные цифры или напишите в пожеланиях «жмёт 100 на 5» — пересчитаю в 1ПМ.
             </div>
           )}
         </Field>
@@ -377,7 +401,7 @@ export function AiGeneratorSheet() {
                   }}
                 >
                   <Icon name="check" size={12} strokeWidth={2.6} />
-                  {LIFT_RU[f.lift]} {fmtKg(f.kg)} кг — учту
+                  {LIFT_RU[f.lift]} {fmtKg(f.kg)} кг — {edited[f.lift] != null ? 'но в поле ваша цифра' : 'учту'}
                 </span>
               ))}
             </div>

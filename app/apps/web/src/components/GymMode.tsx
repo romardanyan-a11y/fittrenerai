@@ -108,7 +108,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
       role="dialog"
       aria-label="Режим зала"
       style={{
-        position: 'fixed', inset: 0, zIndex: 850, maxWidth: 420, margin: '0 auto',
+        position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 850, maxWidth: 420, margin: '0 auto',
         background: 'var(--bg-grad), var(--bg)', display: 'flex', flexDirection: 'column',
         padding: 'calc(10px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px))',
         animation: 'gym-open .34s var(--ease-out)',

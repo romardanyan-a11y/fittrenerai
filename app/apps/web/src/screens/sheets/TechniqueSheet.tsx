@@ -245,7 +245,7 @@ function TechniqueHero({ urls, alt, drawing, credit, onFail }: {
             onError={() => i === 0 && onFail()}
             className={drawing ? 'ek-art frame-fade' : 'frame-fade'}
             style={{
-              position: 'absolute', inset: 0, width: '100%', height: '100%', boxSizing: 'border-box',
+              position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%', boxSizing: 'border-box',
               padding: drawing ? '6%' : 0, objectFit: 'contain',
               opacity: isGif || frame === i ? 1 : 0,
             }}
@@ -288,7 +288,7 @@ function TechniqueHeroVideo({ src, onFail }: { src: string; onFail: () => void }
         autoPlay
         preload="metadata"
         onError={onFail}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%', objectFit: 'contain' }}
       />
     </div>
   );

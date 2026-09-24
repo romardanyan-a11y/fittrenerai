@@ -272,7 +272,8 @@ export async function runMorningPlans(now = new Date()) {
     const todays = around.filter((w) => w.scheduledAt && localDate(w.scheduledAt) === today);
     // дни рождения клиентов — поздравить вовремя стоит ничего, а помнят это годами
     const withBirthday = await prisma.client.findMany({
-      where: { tenantId: coach.tenantId, status: 'active', birthDate: { not: null } },
+      // только свои клиенты: в студии у каждого тренера — свои поздравления
+      where: { tenantId: coach.tenantId, coachId: coach.id, status: 'active', birthDate: { not: null } },
       select: { fullName: true, birthDate: true },
     });
     const birthdays = withBirthday

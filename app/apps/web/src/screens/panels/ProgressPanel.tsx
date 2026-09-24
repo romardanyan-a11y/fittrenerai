@@ -29,10 +29,14 @@ export function ProgressPanel() {
     queryKey: ['progress', clientId],
     queryFn: () => api.getProgress(clientId),
   });
+  // силовые — данные тренера: клиенту ручка отвечает «нет доступа», и без этого
+  // условия он видел бы тост об ошибке при каждом открытии «Прогресса»
+  const isCoach = useApp((s) => s.session?.role === 'owner' || s.session?.role === 'coach');
   const { data: strength } = useQuery({
     queryKey: ['strength', clientId],
     queryFn: () => api.getStrength(clientId),
     retry: false,
+    enabled: isCoach,
   });
 
   const [metric, setMetric] = useState<string>('');
@@ -194,7 +198,7 @@ function LevelBar({ index, progress }: { index: number; progress: number }) {
         <span key={i} style={{ position: 'relative', height: 5, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
           <span
             style={{
-              position: 'absolute', inset: 0, background: 'var(--volt)', transformOrigin: '0 50%',
+              position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'var(--volt)', transformOrigin: '0 50%',
               transform: `scaleX(${i < index ? 1 : i === index ? Math.max(0.06, progress) : 0})`,
               transition: 'transform .6s var(--ease-spring)',
             }}

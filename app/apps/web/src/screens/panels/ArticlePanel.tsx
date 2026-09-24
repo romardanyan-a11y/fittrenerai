@@ -24,7 +24,7 @@ const categoryIcon = (c: string): IconName => CATEGORY_ICON[c] ?? 'book';
 function TopicTile({ category, size = 44 }: { category: string; size?: number }) {
   return (
     <span style={{ position: 'relative', width: size, height: size, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', overflow: 'hidden', color: categoryTint(category) }}>
-      <span aria-hidden style={{ position: 'absolute', inset: 0, background: 'currentColor', opacity: 0.14 }} />
+      <span aria-hidden style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'currentColor', opacity: 0.14 }} />
       <Icon name={categoryIcon(category)} size={Math.round(size * 0.46)} strokeWidth={2} />
     </span>
   );
@@ -68,7 +68,7 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
         {list.map((a, i) => i === 0 ? (
           <Card key={a.id} onClick={() => setOpenId(a.id)} style={{ padding: 0, overflow: 'hidden' }}>
             <div style={{ position: 'relative', height: 108, color: categoryTint(a.category), overflow: 'hidden' }}>
-              <span aria-hidden style={{ position: 'absolute', inset: 0, background: 'currentColor', opacity: 0.12 }} />
+              <span aria-hidden style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'currentColor', opacity: 0.12 }} />
               <span aria-hidden className="float-soft" style={{ position: 'absolute', right: 16, top: 14, opacity: 0.9 }}>
                 <Icon name={categoryIcon(a.category)} size={64} strokeWidth={1.4} />
               </span>

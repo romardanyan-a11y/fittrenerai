@@ -80,19 +80,30 @@ export interface ParsedLift {
  * Жим ногами, жим гантелей, жим на наклонной — это НЕ жим лёжа: их коэффициенты
  * другие, и подставить туда 200 кг из «жмёт 200» было бы опасно.
  */
+// после «жим/жмёт» — что угодно, кроме жима ногами, гантелями, стоя, в тренажёре…
+const NOT_BENCH = '(?!\\s+(?:ногами|гантел|стоя|сидя|над|в\\s+тренаж|тренаж|узким|на\\s+наклон|в\\s+смит|смит))';
+// Без lookbehind (?<…): его не понимает Safari до 16.4, а этот модуль едет и в
+// интерфейс — на старых iPhone весь бандл упал бы на загрузке. Границу слова
+// слева проверяем руками (startsWord ниже).
 const LIFT_PATTERNS: [Lift, RegExp][] = [
-  ['ohp', /(армейск\p{L}*(?:\s+жим\p{L}*)?|жим\p{L}{0,2}\s+(?:штанги\s+)?(?:стоя|над\s+голов\p{L}*)|жм[её]\p{L}{0,2}\s+стоя|ohp|overhead\s+press|military\s+press)/giu],
+  ['ohp', /(армейск\p{L}*(?:\s+жим\p{L}*)?|жим\p{L}{0,2}\s+(?:штанги\s+)?(?:стоя|над\s+голов\p{L}*)|жме\p{L}{0,2}\s+стоя|ohp|overhead\s+press|military\s+press)/giu],
   ['row', /(тяг\p{L}{0,2}\s+(?:штанги\s+)?в\s+наклон\p{L}*|barbell\s+row|bent[-\s]?over\s+row)/giu],
   ['deadlift', /(станов\p{L}*(?:\s+тяг\p{L}*)?|тяг\p{L}{0,2}\s+(?:классическ\p{L}*|сумо)|тян\p{L}{1,3}(?!\p{L})|deadlift)/giu],
   ['squat', /(присед\p{L}*|squat\p{L}*)/giu],
   [
     'bench',
-    /(жим\p{L}{0,2}\s+(?:штанги\s+)?л[её]ж\p{L}*|жм[её]\p{L}{0,2}|жму|жал(?!\p{L})|жим\p{L}{0,2}(?!\p{L})(?!\s+(?:ногами|гантел|стоя|сидя|над|в\s+тренаж|узким|на\s+наклон|в\s+смит))|bench(?:\s+press)?)/giu,
+    new RegExp(
+      `(жим\\p{L}{0,2}\\s+(?:штанги\\s+)?леж\\p{L}*|жме\\p{L}{0,2}(?!\\p{L})${NOT_BENCH}|жму(?!\\p{L})${NOT_BENCH}|жал(?!\\p{L})${NOT_BENCH}|жим\\p{L}{0,2}(?!\\p{L})${NOT_BENCH}|bench(?:\\s+press)?)`,
+      'giu',
+    ),
   ],
 ];
 
 // «200», «200кг», «120 на 5», «100x5», «3 по 10», «250 на раз», «225 lbs»
-const NUMBER_RE = /(?<![\d.,])(\d{1,3}(?:[.,]\d+)?)(?![\d.,]*\d)\s*(кг|kg|килограм\p{L}*|lbs?|фунт\p{L}*)?(?:\s*(?:на|x|х|×|\*|по)\s*(?:(\d{1,2})|(раз)(?!\p{L})))?/giu;
+const NUMBER_RE = /(\d{1,3}(?:[.,]\d+)?)(?![\d.,]*\d)\s*(кг|kg|килограм\p{L}*|lbs?|фунт\p{L}*)?(?:\s*(?:на|x|х|×|\*|по)\s*(?:(\d{1,2})|(раз)(?!\p{L})))?/giu;
+/** «20 раз», «3 подхода», «40 минут» — это не килограммы. */
+const NOT_WEIGHT_AFTER = /^\s*(?:раз|повтор|подход|сет|круг|мин|сек|час|км|см|лет|год|недел|дн|день)/iu;
+const LETTER = /\p{L}/u;
 
 /**
  * Ищет в свободном тексте цифры по базовым движениям: «клиент жмёт 200 кг»,
@@ -110,6 +121,8 @@ export function parseStrengthFromText(text: string): ParsedLift[] {
   for (const [lift, re] of LIFT_PATTERNS) {
     re.lastIndex = 0;
     for (let m = re.exec(src); m; m = re.exec(src)) {
+      // «подтянул» содержит «тянул»: совпадение должно начинаться с начала слова
+      if (m.index > 0 && LETTER.test(src[m.index - 1]!)) continue;
       hits.push({ lift, start: m.index, end: m.index + m[0].length });
     }
   }
@@ -132,6 +145,13 @@ export function parseStrengthFromText(text: string): ParsedLift[] {
     NUMBER_RE.lastIndex = 0;
     for (let m = NUMBER_RE.exec(win); m; m = NUMBER_RE.exec(win)) {
       if (!m[0].trim()) { NUMBER_RE.lastIndex += 1; continue; }
+      // хвост чужого числа («5000», «20.09.2026») — не отдельная цифра
+      if (m.index > 0 && /[\d.,]/.test(win[m.index - 1]!)) continue;
+      // «20.09» — дата, а не вес: у веса после запятой одна цифра (или ,25/,75)
+      const frac = m[1]!.split(/[.,]/)[1];
+      if (frac && frac.length > 1 && frac !== '25' && frac !== '75') continue;
+      // «жмёт 20 раз», «присед 3 подхода» — повторы и подходы, а не килограммы
+      if (!m[2] && m[3] == null && !m[4] && NOT_WEIGHT_AFTER.test(win.slice(m.index + m[0].length))) continue;
       let value = Number(m[1]!.replace(',', '.'));
       const unit = (m[2] ?? '').toLowerCase();
       const reps = m[4] ? 1 : m[3] ? Number(m[3]) : null;
@@ -395,6 +415,22 @@ export function loadModelFor(ex: { nameEn?: string | null; equipment?: readonly 
   return null;
 }
 
+/**
+ * Можно ли по подходам в этом упражнении судить о 1ПМ базового движения.
+ * Только близкие варианты со свободным весом: коэффициент 0,8–1,1, не на руку.
+ * Тренажёры и блоки отпадают — стеки у всех разные; подъём на носки, ягодичный
+ * мост, шраги и жим ногами — тоже: коэффициент у них «похожий», но 200×10 на
+ * носках дали бы присед под 300 кг, и программа поставила бы его в работу.
+ */
+export function usableForBaseline(ex: { nameEn?: string | null; equipment?: readonly string[] | null }, model: LoadModel | null): boolean {
+  if (!model || model.perHand || model.ratio < 0.8 || model.ratio > 1.1) return false;
+  const n = ` ${(ex.nameEn ?? '').toLowerCase().replace(/[-_()]/g, ' ')} `;
+  if (has(n, 'calf', 'hip thrust', 'glute bridge', 'shrug', 'leg press', 'pulldown', 'pull down', 'lat pull', 'rack pull', 'good morning', 'hack')) return false;
+  const eq = ex.equipment ?? [];
+  const free = eq.some((q) => q === 'barbell' || q === 'smith_machine') || has(n, 'barbell', 'smith');
+  return free;
+}
+
 /* ------------------------------ рабочий вес ------------------------------ */
 
 /**
@@ -582,7 +618,8 @@ export function expandProgram(opts: {
           sets,
           reps: model ? reps : bodyReps,
           weightKg,
-          restSeconds: ex.restSeconds && ex.restSeconds >= 20 && ex.restSeconds <= 600 ? ex.restSeconds : REST[opts.style][ex.role],
+          // целое: схема программы требует целых секунд, а модель может прислать 67,5
+          restSeconds: ex.restSeconds && ex.restSeconds >= 20 && ex.restSeconds <= 600 ? Math.round(ex.restSeconds) : REST[opts.style][ex.role],
           targetRpe: rpe,
           role: ex.role,
           ...(ex.note ? { note: ex.note } : {}),

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseStrengthFromText, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor,
-  percentOf1RM, workingWeight, periodize, expandProgram, buildMicrocycle, splitFor, e1rmFromSet, strengthLevel,
+  percentOf1RM, workingWeight, periodize, expandProgram, buildMicrocycle, splitFor, e1rmFromSet, strengthLevel, usableForBaseline,
   type LoadModel, type MicroDay,
 } from './strength.js';
 
@@ -44,6 +44,25 @@ describe('силовые из текста пожеланий', () => {
   it('вес тела и случайные цифры не принимаются за силовые', () => {
     expect(kgOf('весит 95 кг, колено болит, 3 раза в неделю')).toEqual({});
     expect(kgOf('присед 5000')).toEqual({});
+  });
+
+  it('«жмёт ногами/в тренажёре» — не жим лёжа', () => {
+    expect(kgOf('жмёт ногами 200')).toEqual({});
+    expect(kgOf('жмет в тренажере 150')).toEqual({});
+    expect(kgOf('жмёт гантели 40')).toEqual({});
+  });
+
+  it('повторы, подходы и даты не принимаются за килограммы', () => {
+    expect(kgOf('жмёт 20 раз')).toEqual({});
+    expect(kgOf('присед 50 раз, потом 3 подхода')).toEqual({});
+    expect(kgOf('жим 20.09 сделал 100')).toEqual({ bench: 100 });
+    expect(kgOf('жим 20.09.2026 — 120 кг')).toEqual({ bench: 120 });
+    expect(kgOf('жим 102,5 на 3')).toEqual({ bench: 113 });
+  });
+
+  it('слово должно начинаться с названия: «подтянул» — не становая', () => {
+    expect(kgOf('подтянул 25 раз')).toEqual({});
+    expect(kgOf('подтягивается 25 раз, тянет 180')).toEqual({ deadlift: 180 });
   });
 
   it('движение упомянуто дважды — берётся большее', () => {
@@ -152,6 +171,23 @@ describe('привязка упражнений к базовым движени
     expect(loadModelFor({ nameEn: 'kettlebell swing', equipment: ['kettlebell'] })).toBeNull();
     expect(loadModelFor({ nameEn: 'band pull apart', equipment: ['resistance_band'] })).toBeNull();
     expect(loadModelFor({ nameEn: 'smith incline bench press', equipment: ['smith_machine'] })).toMatchObject({ lift: 'bench', ratio: 0.78 });
+  });
+});
+
+describe('какие упражнения годятся для оценки 1ПМ по истории', () => {
+  const ok = (nameEn: string, equipment: string[]) => usableForBaseline({ nameEn, equipment }, loadModelFor({ nameEn, equipment }));
+  it('штанга и близкие варианты — да', () => {
+    expect(ok('Bench Press', ['barbell', 'bench'])).toBe(true);
+    expect(ok('Back Squat', ['barbell'])).toBe(true);
+    expect(ok('barbell front squat', ['barbell'])).toBe(true);
+    expect(ok('smith bench press', ['smith_machine'])).toBe(true);
+  });
+  it('носки, мост, тренажёры, гантели — нет', () => {
+    expect(ok('lever standing calf raise', ['machine'])).toBe(false);
+    expect(ok('barbell hip thrust', ['barbell'])).toBe(false);
+    expect(ok('Machine Chest Press', ['machine'])).toBe(false);
+    expect(ok('Lat Pulldown', ['cable', 'machine'])).toBe(false);
+    expect(ok('Dumbbell Bench Press', ['dumbbells'])).toBe(false);
   });
 });
 

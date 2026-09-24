@@ -415,7 +415,7 @@ export function ClientProfileScreen() {
                 <option key={t.id} value={t.id}>{t.title}</option>
               ))}
             </select>
-            <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', color: 'var(--text-dim)' }}>
+            <span style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', color: 'var(--text-dim)' }}>
               <Icon name="doc" size={20} />
             </span>
           </div>

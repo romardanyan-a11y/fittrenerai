@@ -83,10 +83,14 @@ await prisma.workoutSet.create({ data: { tenantId: tenant.id, workoutExerciseId:
 // гантели на руку в 1ПМ жима не пересчитываются — слишком грубо
 const we2 = await prisma.workoutExercise.create({ data: { tenantId: tenant.id, workoutId: w.id, exerciseId: 'ex_db_bench', orderIndex: 2 } });
 await prisma.workoutSet.create({ data: { tenantId: tenant.id, workoutExerciseId: we2.id, setIndex: 1, actualWeightKg: 60, actualReps: 8, completed: true } });
+// подъём на носки 200×10 — не присед: 1ПМ приседа из него не выводится
+const we3 = await prisma.workoutExercise.create({ data: { tenantId: tenant.id, workoutId: w.id, exerciseId: 'ex_calf_raise', orderIndex: 3 } });
+await prisma.workoutSet.create({ data: { tenantId: tenant.id, workoutExerciseId: we3.id, setIndex: 1, actualWeightKg: 200, actualReps: 10, completed: true } });
 const s1 = await call('GET', `/clients/${strong.id}/strength`, coachToken);
 expect('жим по истории', s1.json?.data?.baselines?.bench, { kg: 175, source: 'history' });
 expect('подсказка «лучшее по истории»', s1.json?.data?.history?.bench, 175);
-expect('присед выведен из жима', s1.json?.data?.baselines?.squat?.source, 'derived');
+expect('присед выведен из жима, а не из подъёма на носки', s1.json?.data?.baselines?.squat?.source, 'derived');
+expect('присед не раздут носками (< 260)', s1.json?.data?.baselines?.squat?.kg < 260, true);
 
 /* ---------- программа ---------- */
 console.log('«клиент жмёт 200 кг» + 12 недель:');
@@ -128,6 +132,8 @@ expect('жим — вписал тренер', s2.json?.data?.baselines?.bench, 
 expect('присед — вписал тренер', s2.json?.data?.baselines?.squat, { kg: 250, source: 'coach' });
 const s3 = await call('PUT', `/clients/${strong.id}/strength`, coachToken, { squat: null });
 expect('null — забыть цифру', s3.json?.data?.baselines?.squat?.source, 'derived');
+const s4 = await call('PUT', `/clients/${strong.id}/strength`, coachToken, { bench: 150 });
+expect('тренер может поставить ниже истории (травма) — его цифра главнее старых подходов', s4.json?.data?.baselines?.bench, { kg: 150, source: 'coach' });
 
 console.log('дома без штанги:');
 const h = await call('POST', `/clients/${home.id}/program/ai`, coachToken, { weeks: 1, daysPerWeek: 2, minutesPerSession: 45, style: 'hypertrophy' });
@@ -136,8 +142,10 @@ const homeEx = await prisma.exercise.findMany({ where: { id: { in: homeIds } }, 
 expect('есть упражнения', homeIds.length > 0, true);
 expect('ни штанги, ни тренажёров', homeEx.some((e) => e.equipment.some((q) => ['barbell', 'machine', 'cable', 'smith_machine'].includes(q))), false);
 expect('одна неделя — рабочая, без разгрузки', h.json?.data?.weeks?.map((x: any) => x.phase), ['build']);
+expect('дома есть упражнения с гантелями на скамье', homeIds.some((id) => ['ex_db_bench', 'ex_db_row', 'ex_db_shoulder_press', 'ex_db_fly'].includes(id)), true);
 
 console.log('разовая тренировка тоже от силовых:');
+expect('клиенту генератор недоступен', (await call('POST', '/ai/generate-workout', clientToken, { clientId: strong.id, mode: 'single' })).json?.error?.code, 'FORBIDDEN');
 const one = await call('POST', '/ai/generate-workout', coachToken, { clientId: strong.id, mode: 'single', durationMinutes: 60, style: 'strength', intensity: 'medium', note: 'жмёт 210' });
 expect('в пояснении — от чего посчитаны веса', String(one.json?.data?.coachNotes ?? '').includes('Жим лёжа 210'), true);
 const oneBench = one.json?.data?.exercises?.find((e: any) => e.exerciseId === 'ex_bench_press');

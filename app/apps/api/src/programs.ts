@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import {
   LIFTS, LIFT_RU, BASELINE_SOURCE_RU, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, expandProgram,
-  buildMicrocycle, workingWeight, e1rmFromSet, E1RM_MIN, E1RM_MAX,
+  buildMicrocycle, workingWeight, e1rmFromSet, usableForBaseline, E1RM_MIN, E1RM_MAX,
   type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
 } from '@fit/domain';
 import {
@@ -41,6 +41,8 @@ const isCoach = (c: Ctx) => c.role === 'owner' || c.role === 'coach';
 const HOME_EQUIPMENT = [
   'bodyweight', 'body weight', 'dumbbells', 'dumbbell', 'band', 'resistance band', 'resistance_band',
   'kettlebell', 'medicine ball', 'medicine_ball', 'stability ball', 'roller', 'wheel roller', 'pull_up_bar',
+  // скамья: без неё дома пропадали жим гантелей лёжа, разводка, тяга гантели
+  'bench',
 ];
 
 /** Чипы оборудования мастера → equipment в базе. Скамья и своё тело есть всегда. */
@@ -77,10 +79,12 @@ async function personaOf(tenantId: string, client: ClientRow): Promise<StrengthP
 
 /**
  * Лучший расчётный 1ПМ по базовым движениям за последние 4 месяца. Считаем только
- * по близким вариантам (коэффициент ≥ 0,8, не гантели на руку) и подходам до 12
- * повторов: жим гантелей 30×15 — плохая основа для оценки жима штанги.
+ * по близким вариантам со штангой (usableForBaseline) и подходам до 12 повторов:
+ * жим гантелей 30×15 или 200×10 на носках — плохая основа для жима и приседа.
+ * Дата лучшего подхода нужна, чтобы понять, свежее ли он цифры тренера.
  */
-async function historyBaselines(tenantId: string, clientId: string): Promise<PartialBaselines> {
+type HistoryBaselines = PartialBaselines & { dates?: Partial<Record<Lift, number>> };
+async function historyBaselines(tenantId: string, clientId: string): Promise<HistoryBaselines> {
   const since = new Date(Date.now() - 120 * 86_400_000);
   const sets = await prisma.workoutSet.findMany({
     where: {
@@ -89,37 +93,46 @@ async function historyBaselines(tenantId: string, clientId: string): Promise<Par
     },
     select: {
       actualWeightKg: true, actualReps: true, plannedWeightKg: true, plannedReps: true,
-      workoutExercise: { select: { exercise: { select: { nameEn: true, equipment: true } } } },
+      workoutExercise: { select: { exercise: { select: { nameEn: true, equipment: true } }, workout: { select: { completedAt: true } } } },
     },
     orderBy: { createdAt: 'desc' },
     take: 4000,
   });
   const models = new Map<string, LoadModel | null>();
-  const best: PartialBaselines = {};
+  const best: HistoryBaselines = {};
+  const dates: Partial<Record<Lift, number>> = {};
   for (const s of sets) {
     const ex = s.workoutExercise.exercise;
     const key = `${ex.nameEn}|${ex.equipment.join(',')}`;
-    if (!models.has(key)) models.set(key, loadModelFor(ex));
+    if (!models.has(key)) {
+      const model = loadModelFor(ex);
+      models.set(key, usableForBaseline(ex, model) ? model : null);
+    }
     const m = models.get(key);
-    if (!m || m.perHand || m.ratio < 0.8) continue;
+    if (!m) continue;
     const w = Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0);
     const r = s.actualReps ?? s.plannedReps ?? 0;
     if (w <= 0 || r < 1 || r > 12) continue;
     const kg = Math.round((e1rmFromSet(w, r) / m.ratio) * 2) / 2;
     if (kg < E1RM_MIN || kg > E1RM_MAX) continue;
-    if (!best[m.lift] || kg > best[m.lift]!.kg) best[m.lift] = { kg, source: 'history' };
+    if (!best[m.lift] || kg > best[m.lift]!.kg) {
+      best[m.lift] = { kg, source: 'history' };
+      dates[m.lift] = s.workoutExercise.workout.completedAt?.getTime() ?? 0;
+    }
   }
+  best.dates = dates;
   return best;
 }
 
 /** Сохранённые тренером цифры: { bench: { kg, source, at } } — только проверенное. */
-function savedBaselines(raw: unknown): PartialBaselines {
-  const out: PartialBaselines = {};
+function savedBaselines(raw: unknown): PartialBaselines & { dates: Partial<Record<Lift, number>> } {
+  const out: PartialBaselines & { dates: Partial<Record<Lift, number>> } = { dates: {} };
   if (!raw || typeof raw !== 'object') return out;
   for (const l of LIFTS) {
-    const v = (raw as Record<string, unknown>)[l] as { kg?: unknown; source?: unknown } | undefined;
+    const v = (raw as Record<string, unknown>)[l] as { kg?: unknown; source?: unknown; at?: unknown } | undefined;
     if (v && typeof v.kg === 'number' && v.kg >= E1RM_MIN && v.kg <= E1RM_MAX) {
       out[l] = { kg: v.kg, source: v.source === 'note' ? 'note' : 'coach' };
+      out.dates[l] = typeof v.at === 'string' ? Date.parse(v.at) || 0 : 0;
     }
   }
   return out;
@@ -142,8 +155,10 @@ export interface ResolvedStrength {
 
 /**
  * Итоговые силовые по старшинству: история < сохранённое < текст пожеланий < ввод
- * тренера. Одно исключение: если по истории клиент уже сильнее сохранённой цифры —
- * верим истории, цифра просто устарела. Новые цифры из текста и ввода сохраняются
+ * тренера. Исключение: если по истории клиент уже сильнее сохранённой цифры, а
+ * подход сделан ПОЗЖЕ, чем цифру записали, — цифра устарела, верим истории. Если же
+ * тренер сам поставил цифру ниже истории (травма, откат), это решение тренера:
+ * история старше — его цифра остаётся. Новые цифры из текста и ввода сохраняются
  * на клиенте, чтобы в следующий раз мастер открылся уже с ними.
  */
 export async function resolveStrength(
@@ -155,7 +170,11 @@ export async function resolveStrength(
   const [history, persona] = await Promise.all([historyBaselines(tenantId, client.id), personaOf(tenantId, client)]);
   const saved = savedBaselines(client.strengthBaselines);
   for (const l of LIFTS) {
-    if (saved[l] && history[l] && history[l]!.kg > saved[l]!.kg) delete saved[l];
+    const h = history[l];
+    const sv = saved[l];
+    if (!sv || !h || h.kg <= sv.kg) continue;
+    const newer = (history.dates?.[l] ?? 0) > (saved.dates[l] ?? 0);
+    if (newer) delete saved[l];
   }
   const fromNote = note ? baselinesFromText(note) : {};
   const fromInput = inputBaselines(input);

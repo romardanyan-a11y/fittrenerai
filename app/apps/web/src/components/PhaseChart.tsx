@@ -55,7 +55,7 @@ export function PhaseChart({
                   boxShadow: active ? '0 0 0 2px var(--bg), 0 0 0 4px var(--text)' : 'none',
                 }}
               >
-                <span style={{ position: 'absolute', inset: 0, background: COLOR[phase], opacity: ALPHA[phase] }} />
+                <span style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: COLOR[phase], opacity: ALPHA[phase] }} />
               </span>
               <span
                 className="mono"

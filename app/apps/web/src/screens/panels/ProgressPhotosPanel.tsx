@@ -271,7 +271,7 @@ export function ProgressPhotosPanel() {
       {viewer && (
         <div
           onClick={() => { setViewer(null); setEditMeta(false); }}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.9)', zIndex: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          style={{ position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, background: 'rgba(0,0,0,.9)', zIndex: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 16 }}
         >
           <img src={photoUrl(viewer.fileId)} alt="" style={{ maxWidth: '100%', maxHeight: editMeta ? '46vh' : '78vh', borderRadius: 12, objectFit: 'contain' }} />
 

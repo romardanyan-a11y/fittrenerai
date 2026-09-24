@@ -16,6 +16,7 @@ import {
 import { ok, fail, ctx } from './http.js';
 import { tgCall } from './telegram-bot.js';
 import { sellPackage } from './invoices.js';
+import { localDate } from './reminders.js';
 import { analyzeWorkoutAI } from './ai.js';
 import { checkAndCountUsage } from './entitlements.js';
 
@@ -1579,7 +1580,8 @@ function enrichWeeks(weeks: import('@fit/domain').ProgramPlanWeek[]): ProgramWee
 export function programDto(p: { id: string; clientId: string; templateKey: string; title: string; plan: unknown; meta?: unknown; createdAt: Date }) {
   return {
     id: p.id, clientId: p.clientId, templateKey: p.templateKey, title: p.title,
-    createdAt: p.createdAt.toISOString().slice(0, 10), weeks: p.plan as ProgramWeek[],
+    // дата по часам тренера (Москва), а не UTC: от неё считается текущая неделя программы
+    createdAt: localDate(p.createdAt), weeks: p.plan as ProgramWeek[],
     meta: (p.meta as ProgramMeta | null | undefined) ?? null,
   };
 }

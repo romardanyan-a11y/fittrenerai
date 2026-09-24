@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { prisma, syncCatalogExtras } from '@fit/db';
 import {
   readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier, sortForCatalog,
-  nutritionTargets, goalFromText,
+  nutritionTargets, goalFromText, MAX_PROGRAM_WEEKS,
 } from '@fit/domain';
 import { EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
@@ -757,7 +757,7 @@ app.post('/clients/:id/workouts', async (req) => {
   const { id } = req.params as { id: string };
   const body = parseBody(z.object({
     templateId: z.string().max(64).optional(),
-    programWeek: z.number().int().min(1).max(8).optional(),
+    programWeek: z.number().int().min(1).max(MAX_PROGRAM_WEEKS).optional(), // программа бывает до 16 недель
     programDay: z.number().int().min(1).max(7).optional(),
     repeatWorkoutId: z.string().max(64).optional(),
     /** online — тренировка назначается клиенту, он ведёт её сам со своим таймером */
@@ -914,6 +914,8 @@ app.post('/ai/parse-workout-text', AI_RATE, async (req) => {
 
 app.post('/ai/generate-workout', AI_RATE, async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  // генератор — инструмент тренера: клиент не должен видеть и менять силовые чужих карточек
+  if (c.role !== 'owner' && c.role !== 'coach') return fail('FORBIDDEN', 'только для тренера');
   const body = parseBody(GenerateWorkoutRequestSchema, req.body);
   if (!body) return BAD();
   const client = await prisma.client.findFirst({ where: { id: body.clientId, tenantId: c.tenantId } });
