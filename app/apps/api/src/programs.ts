@@ -1,0 +1,526 @@
+import type { FastifyInstance } from 'fastify';
+import { prisma } from '@fit/db';
+import {
+  LIFTS, LIFT_RU, BASELINE_SOURCE_RU, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, expandProgram,
+  buildMicrocycle, workingWeight, e1rmFromSet, usableForBaseline, E1RM_MIN, E1RM_MAX,
+  type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
+} from '@fit/domain';
+import {
+  ProgramRequestSchema, ProgramDraftSchema, BaselineInputSchema, ProgramQuestionnaireSchema,
+  type BaselineInput, type ProgramRequest, type ProgramDraft, type ProgramWeek, type StrengthInfo,
+  type GeneratedWorkout, type GeneratedPlan,
+} from '@fit/shared';
+import { BASE_WEIGHTS, EXERCISES, isCoreExercise } from '@fit/shared/data';
+import { z } from 'zod';
+import { ok, fail, ctx, type Ctx } from './http.js';
+import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT } from './features.js';
+import { checkAndCountUsage } from './entitlements.js';
+import { generateMicrocycleAI, type AiCallMeta, type GenerateContext, type MicrocycleCandidate } from './ai.js';
+
+/**
+ * ИИ-генератор v2: программа на любой срок от силовых клиента.
+ *
+ * Как устроено:
+ *   1. Силовые (1ПМ по пяти базовым движениям) собираются из истории тренировок,
+ *      сохранённых тренером цифр, текста пожеланий («жмёт 200») и ввода в мастере;
+ *      недостающие выводятся из известных, а без цифр — оцениваются по анкете.
+ *   2. Модель составляет один недельный шаблон: упражнения, роли, подходы, повторы.
+ *      Без ключа или при плохом ответе — детерминированный шаблон по сплиту.
+ *   3. Код разворачивает шаблон на N недель с периодизацией и считает килограммы.
+ * Результат — черновик: тренер смотрит и сохраняет его клиенту отдельным запросом.
+ */
+
+const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | null => {
+  const r = schema.safeParse(body ?? {});
+  return r.success ? r.data : null;
+};
+const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
+const isCoach = (c: Ctx) => c.role === 'owner' || c.role === 'coach';
+
+/** Дома нет штанги и тренажёров — тот же список, что в features.ts/server.ts. */
+const HOME_EQUIPMENT = [
+  'bodyweight', 'body weight', 'dumbbells', 'dumbbell', 'band', 'resistance band', 'resistance_band',
+  'kettlebell', 'medicine ball', 'medicine_ball', 'stability ball', 'roller', 'wheel roller', 'pull_up_bar',
+  // скамья: без неё дома пропадали жим гантелей лёжа, разводка, тяга гантели
+  'bench',
+];
+
+/** Чипы оборудования мастера → equipment в базе. Скамья и своё тело есть всегда. */
+const EQUIPMENT_CHIPS: Record<string, string[]> = {
+  'Штанга': ['barbell'],
+  'Гантели': ['dumbbells', 'dumbbell'],
+  'Тренажёры': ['machine', 'cable', 'smith_machine'],
+  'Турник': ['pull_up_bar'],
+  'Эспандер': ['resistance_band', 'band'],
+  'Гиря': ['kettlebell'],
+  'Своё тело': ['bodyweight'],
+};
+const ALWAYS_AVAILABLE = ['bench', 'bodyweight', 'body weight'];
+const NOT_FOR_PROGRAMS = new Set(['stretch', 'smr', 'cardio', 'plyo', 'olympic', 'strongman']);
+
+type Level = TrainingLevel;
+const levelOf = (l: string | null | undefined): Level => (l === 'beginner' || l === 'advanced' ? l : 'intermediate');
+
+/* ------------------------------- силовые клиента ------------------------------- */
+
+type ClientRow = NonNullable<Awaited<ReturnType<typeof prisma.client.findFirst>>>;
+
+async function personaOf(tenantId: string, client: ClientRow): Promise<StrengthPersona> {
+  const lastWeighIn = await prisma.bodyMeasurement.findFirst({
+    where: { tenantId, clientId: client.id, weightKg: { not: null } },
+    orderBy: { measuredAt: 'desc' }, select: { weightKg: true },
+  });
+  return {
+    bodyWeightKg: Number(lastWeighIn?.weightKg ?? client.currentWeightKg ?? 0) || null,
+    sex: client.sex,
+    level: client.experienceLevel,
+  };
+}
+
+/**
+ * Лучший расчётный 1ПМ по базовым движениям за последние 4 месяца. Считаем только
+ * по близким вариантам со штангой (usableForBaseline) и подходам до 12 повторов:
+ * жим гантелей 30×15 или 200×10 на носках — плохая основа для жима и приседа.
+ * Дата лучшего подхода нужна, чтобы понять, свежее ли он цифры тренера.
+ */
+type HistoryBaselines = PartialBaselines & { dates?: Partial<Record<Lift, number>> };
+async function historyBaselines(tenantId: string, clientId: string): Promise<HistoryBaselines> {
+  const since = new Date(Date.now() - 120 * 86_400_000);
+  const sets = await prisma.workoutSet.findMany({
+    where: {
+      tenantId, completed: true,
+      workoutExercise: { workout: { clientId, status: 'completed', completedAt: { gte: since } } },
+    },
+    select: {
+      actualWeightKg: true, actualReps: true, plannedWeightKg: true, plannedReps: true,
+      workoutExercise: { select: { exercise: { select: { nameEn: true, equipment: true } }, workout: { select: { completedAt: true } } } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 4000,
+  });
+  const models = new Map<string, LoadModel | null>();
+  const best: HistoryBaselines = {};
+  const dates: Partial<Record<Lift, number>> = {};
+  for (const s of sets) {
+    const ex = s.workoutExercise.exercise;
+    const key = `${ex.nameEn}|${ex.equipment.join(',')}`;
+    if (!models.has(key)) {
+      const model = loadModelFor(ex);
+      models.set(key, usableForBaseline(ex, model) ? model : null);
+    }
+    const m = models.get(key);
+    if (!m) continue;
+    const w = Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0);
+    const r = s.actualReps ?? s.plannedReps ?? 0;
+    if (w <= 0 || r < 1 || r > 12) continue;
+    const kg = Math.round((e1rmFromSet(w, r) / m.ratio) * 2) / 2;
+    if (kg < E1RM_MIN || kg > E1RM_MAX) continue;
+    if (!best[m.lift] || kg > best[m.lift]!.kg) {
+      best[m.lift] = { kg, source: 'history' };
+      dates[m.lift] = s.workoutExercise.workout.completedAt?.getTime() ?? 0;
+    }
+  }
+  best.dates = dates;
+  return best;
+}
+
+/** Сохранённые тренером цифры: { bench: { kg, source, at } } — только проверенное. */
+function savedBaselines(raw: unknown): PartialBaselines & { dates: Partial<Record<Lift, number>> } {
+  const out: PartialBaselines & { dates: Partial<Record<Lift, number>> } = { dates: {} };
+  if (!raw || typeof raw !== 'object') return out;
+  for (const l of LIFTS) {
+    const v = (raw as Record<string, unknown>)[l] as { kg?: unknown; source?: unknown; at?: unknown } | undefined;
+    if (v && typeof v.kg === 'number' && v.kg >= E1RM_MIN && v.kg <= E1RM_MAX) {
+      out[l] = { kg: v.kg, source: v.source === 'note' ? 'note' : 'coach' };
+      out.dates[l] = typeof v.at === 'string' ? Date.parse(v.at) || 0 : 0;
+    }
+  }
+  return out;
+}
+
+function inputBaselines(input: BaselineInput | undefined): PartialBaselines {
+  const out: PartialBaselines = {};
+  for (const l of LIFTS) {
+    const v = input?.[l];
+    if (typeof v === 'number') out[l] = { kg: Math.round(v * 2) / 2, source: 'coach' };
+  }
+  return out;
+}
+
+export interface ResolvedStrength {
+  baselines: Baselines;
+  history: PartialBaselines;
+  persona: StrengthPersona;
+}
+
+/**
+ * Итоговые силовые по старшинству: история < сохранённое < текст пожеланий < ввод
+ * тренера. Исключение: если по истории клиент уже сильнее сохранённой цифры, а
+ * подход сделан ПОЗЖЕ, чем цифру записали, — цифра устарела, верим истории. Если же
+ * тренер сам поставил цифру ниже истории (травма, откат), это решение тренера:
+ * история старше — его цифра остаётся. Новые цифры из текста и ввода сохраняются
+ * на клиенте, чтобы в следующий раз мастер открылся уже с ними.
+ */
+export async function resolveStrength(
+  tenantId: string,
+  client: ClientRow,
+  input?: BaselineInput,
+  note?: string,
+): Promise<ResolvedStrength> {
+  const [history, persona] = await Promise.all([historyBaselines(tenantId, client.id), personaOf(tenantId, client)]);
+  const saved = savedBaselines(client.strengthBaselines);
+  for (const l of LIFTS) {
+    const h = history[l];
+    const sv = saved[l];
+    if (!sv || !h || h.kg <= sv.kg) continue;
+    const newer = (history.dates?.[l] ?? 0) > (saved.dates[l] ?? 0);
+    if (newer) delete saved[l];
+  }
+  const fromNote = note ? baselinesFromText(note) : {};
+  const fromInput = inputBaselines(input);
+  const known = mergeBaselines(history, saved, fromNote, fromInput);
+
+  const fresh = mergeBaselines(fromNote, fromInput);
+  if (Object.keys(fresh).length) {
+    const next = { ...(client.strengthBaselines && typeof client.strengthBaselines === 'object' ? client.strengthBaselines as Record<string, unknown> : {}) };
+    const at = new Date().toISOString();
+    for (const l of LIFTS) if (fresh[l]) next[l] = { kg: fresh[l]!.kg, source: fresh[l]!.source, at };
+    await prisma.client.update({ where: { id: client.id }, data: { strengthBaselines: next as object } });
+  }
+  return { baselines: completeBaselines(known, persona), history, persona };
+}
+
+function strengthDto(r: ResolvedStrength): StrengthInfo {
+  const history: Record<string, number> = {};
+  for (const l of LIFTS) if (r.history[l]) history[l] = r.history[l]!.kg;
+  return {
+    baselines: r.baselines,
+    history,
+    bodyWeightKg: r.persona.bodyWeightKg ?? null,
+    sex: r.persona.sex ?? null,
+    level: r.persona.level ?? null,
+  };
+}
+
+/** «Жим лёжа 200 (из описания) · Присед 260 (от других движений)» — для пояснений. */
+export function baselinesSummary(b: Baselines): string {
+  return LIFTS.map((l) => `${LIFT_RU[l]} ${b[l].kg} кг (${BASELINE_SOURCE_RU[b[l].source]})`).join(' · ');
+}
+
+/* ------------------------------ кандидаты упражнений ------------------------------ */
+
+export interface ProgramCandidate extends MicrocycleCandidate {
+  nameEn: string;
+  mediaId: string | null;
+  core: boolean;
+  model: LoadModel | null;
+}
+
+/**
+ * Пул упражнений для генерации: всё ядро каталога + до ~110 упражнений внешней
+ * базы с картинкой техники, по 8 на мышцу — чтобы у модели был выбор, а промпт
+ * не раздувался до всех 1400. Запреты тренера и чужое оборудование вырезаются
+ * ДО промпта: модель физически не может выбрать то, чего нет в списке.
+ */
+/**
+ * Весь каталог с мышцами и медиа — ~1650 строк, меняется только при деплое.
+ * Кэш на 10 минут: генерация не должна каждый раз перечитывать базу целиком.
+ */
+let catalogCache: { at: number; rows: Promise<CatalogRow[]> } | null = null;
+type CatalogRow = Awaited<ReturnType<typeof loadCatalogRows>>[number];
+function loadCatalogRows() {
+  return prisma.exercise.findMany({
+    include: { muscles: { include: { muscleGroup: true } }, media: { take: 1 } },
+  });
+}
+function catalogRows(): Promise<CatalogRow[]> {
+  if (!catalogCache || Date.now() - catalogCache.at > 10 * 60_000) {
+    const rows = loadCatalogRows();
+    catalogCache = { at: Date.now(), rows };
+    // сбой запроса не должен залипнуть в кэше на 10 минут
+    rows.catch(() => { if (catalogCache?.rows === rows) catalogCache = null; });
+  }
+  return catalogCache.rows;
+}
+
+export async function programCandidates(opts: {
+  tenantId: string;
+  clientId: string;
+  environment: string | null;
+  equipment?: string[];
+  avoidExerciseIds?: string[];
+  favoriteExerciseIds?: string[];
+  limit?: number;
+}): Promise<{ list: ProgramCandidate[]; constraintTexts: string[] }> {
+  const constraints = await prisma.clientConstraint.findMany({ where: { tenantId: opts.tenantId, clientId: opts.clientId, active: true } });
+  const avoidTerms = constraints.filter((x) => x.type === 'avoid_exercise').map((x) => x.description.toLowerCase().trim()).filter(Boolean);
+  const constraintTexts = constraints.map((x) => `${x.type === 'injury' ? 'травма' : x.type === 'avoid_exercise' ? 'не делать' : 'ограничение'}${x.bodyPart ? ` (${x.bodyPart})` : ''}: ${x.description}`);
+  const avoidIds = new Set(opts.avoidExerciseIds ?? []);
+  const favorites = new Set(opts.favoriteExerciseIds ?? []);
+
+  const chips = (opts.equipment ?? []).filter((e) => EQUIPMENT_CHIPS[e]);
+  const allowed = chips.length
+    ? new Set([...chips.flatMap((e) => EQUIPMENT_CHIPS[e]!), ...ALWAYS_AVAILABLE])
+    : opts.environment === 'home' ? new Set(HOME_EQUIPMENT) : null;
+
+  const exs = await catalogRows();
+  const all: ProgramCandidate[] = [];
+  for (const e of exs) {
+    const n = e.nameRu.toLowerCase();
+    if (avoidIds.has(e.id) || avoidTerms.some((t) => n.includes(t) || t.includes(n))) continue;
+    // растяжка, МФР, кардио, плиометрика, тяжёлая атлетика и стронгмен — не для силовой программы
+    if (NOT_FOR_PROGRAMS.has(e.movementType ?? '') || /stretch|растяжк/i.test(`${e.nameEn} ${e.nameRu}`) || e.equipment.includes('cardio_machine')) continue;
+    if (allowed && !e.equipment.every((q) => allowed.has(q))) continue;
+    const primary = e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug);
+    if (!primary.length) continue;
+    const model = loadModelFor(e);
+    all.push({
+      id: e.id, nameRu: e.nameRu, nameEn: e.nameEn, primaryMuscles: primary, equipment: e.equipment,
+      loadable: model != null, model, mediaId: mediaIdFor(e.id, e.media[0]), core: isCoreExercise(e.slug),
+    });
+  }
+  const limit = opts.limit ?? 150;
+  const core = all.filter((c) => c.core || favorites.has(c.id));
+  const perMuscle = new Map<string, number>();
+  const extra = all
+    .filter((c) => !c.core && !favorites.has(c.id) && c.mediaId && !c.mediaId.startsWith('~'))
+    .sort((a, b) => Number(b.loadable) - Number(a.loadable) || a.nameRu.localeCompare(b.nameRu, 'ru'))
+    .filter((c) => {
+      const m = c.primaryMuscles[0]!;
+      const n = perMuscle.get(m) ?? 0;
+      if (n >= 8) return false;
+      perMuscle.set(m, n + 1);
+      return true;
+    });
+  const list = [...core, ...extra].slice(0, limit);
+  // любимые — первыми: модель охотнее берёт то, что выше в списке
+  list.sort((a, b) => Number(favorites.has(b.id)) - Number(favorites.has(a.id)));
+  return { list, constraintTexts };
+}
+
+/* ------------------------------ сборка черновика ------------------------------ */
+
+const STYLE_TITLE: Record<string, string> = { strength: 'Сила', hypertrophy: 'Масса', endurance: 'Тонус' };
+
+export async function buildProgramDraft(
+  c: Ctx,
+  client: ClientRow,
+  req: ProgramRequest,
+  meta: AiCallMeta,
+): Promise<ProgramDraft> {
+  const strength = await resolveStrength(c.tenantId, client, req.baselines, req.note);
+  const { list: candidates, constraintTexts } = await programCandidates({
+    tenantId: c.tenantId, clientId: client.id, environment: client.environment,
+    equipment: req.equipment, avoidExerciseIds: req.avoidExerciseIds, favoriteExerciseIds: req.favoriteExerciseIds,
+  });
+  const byId = new Map(candidates.map((x) => [x.id, x]));
+  const level = levelOf(client.experienceLevel);
+  const clientCtx: GenerateContext = { goal: client.primaryGoal, environment: client.environment, constraints: constraintTexts };
+
+  const ai = await generateMicrocycleAI(req, candidates, strength.baselines, meta, clientCtx);
+  const micro = ai?.days ?? buildMicrocycle({
+    daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, style: req.style, level,
+    available: (id) => byId.has(id),
+  });
+
+  const models = new Map<string, LoadModel | null>(candidates.map((x) => [x.id, x.model]));
+  const expanded = expandProgram({ micro, weeks: req.weeks, style: req.style, level, baselines: strength.baselines, models });
+  const catalog = new Map(EXERCISES.map((e) => [e.id, e]));
+  const weeks: ProgramWeek[] = expanded.map((w) => ({
+    week: w.week,
+    label: w.label,
+    phase: w.phase,
+    days: w.days.map((d) => ({
+      title: d.title,
+      focus: d.focus,
+      exercises: d.exercises.map((ex) => ({
+        exerciseId: ex.exerciseId,
+        name: byId.get(ex.exerciseId)?.nameRu ?? catalog.get(ex.exerciseId)?.nameRu ?? ex.exerciseId,
+        mediaId: byId.get(ex.exerciseId)?.mediaId ?? catalog.get(ex.exerciseId)?.mediaId ?? null,
+        scheme: ex.scheme,
+        sets: ex.sets,
+        reps: ex.reps,
+        weightKg: ex.weightKg,
+        restSeconds: ex.restSeconds,
+        targetRpe: ex.targetRpe,
+        role: ex.role,
+        ...(ex.note ? { note: ex.note } : {}),
+      })),
+    })),
+  }));
+
+  const title = ai?.title?.trim() || `${STYLE_TITLE[req.style]} · ${req.daysPerWeek}×/нед`;
+  const explanation = ai?.explanation?.trim()
+    || `Сплит на ${req.daysPerWeek} дн. в неделю: основные движения идут волной — вход, набор, пик${req.weeks >= 4 ? ', каждая 4-я неделя — разгрузка' : ''}.`;
+  return {
+    templateKey: ai ? 'ai_v2' : 'rules_v2',
+    title: title.slice(0, 60),
+    weeks,
+    meta: {
+      weeks: req.weeks,
+      daysPerWeek: req.daysPerWeek,
+      style: req.style,
+      minutesPerSession: req.minutesPerSession,
+      baselines: strength.baselines,
+      explanation,
+      warnings: ai?.warnings ?? [],
+      source: ai ? 'ai' : 'rules',
+    },
+  };
+}
+
+/* ------------------------- веса разовой тренировки от 1ПМ ------------------------- */
+
+const INTENSITY_RPE: Record<string, number> = { light: 7, medium: 8, heavy: 9 };
+
+/**
+ * Разовая тренировка и неделя из старого генератора: модель по-прежнему
+ * выбирает упражнения, но килограммы теперь пересчитываются от 1ПМ клиента.
+ * Упражнения без модели нагрузки (своё тело) остаются без веса, а не с 20 кг.
+ */
+export function applyStrengthWeights(
+  result: GeneratedWorkout | GeneratedPlan,
+  exercises: ReadonlyMap<string, { nameEn: string; equipment: string[] }>,
+  baselines: Baselines,
+  intensity: string,
+): void {
+  const days = 'days' in result ? result.days : [{ exercises: result.exercises }];
+  for (const d of days) {
+    for (const ex of d.exercises) {
+      const info = exercises.get(ex.exerciseId);
+      if (!info) continue;
+      const model = loadModelFor(info);
+      for (const s of ex.sets) {
+        if (!model) {
+          if (!info.equipment.some((q) => q !== 'bodyweight' && q !== 'pull_up_bar' && q !== 'bench')) s.recommendedWeightKg = null;
+          continue;
+        }
+        const reps = s.targetRepsMax ?? s.targetRepsMin ?? 10;
+        const rpe = s.targetRpe ?? INTENSITY_RPE[intensity] ?? 8;
+        s.recommendedWeightKg = workingWeight(model, baselines, reps, rpe);
+      }
+    }
+  }
+}
+
+/** Старые вызовы (BASE_WEIGHTS) видят нулевой базовый вес у упражнений со своим весом. */
+export function legacyBaseWeight(e: { id: string; nameEn: string; equipment: string[] }): number {
+  return BASE_WEIGHTS[e.id] ?? (loadModelFor(e) ? 20 : 0);
+}
+
+/* ------------------------------------ роуты ------------------------------------ */
+
+export function registerPrograms(app: FastifyInstance) {
+  // силовые клиента для мастера: полный набор с источниками + лучшее по истории
+  app.get('/clients/:id/strength', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const dto = strengthDto(await resolveStrength(c.tenantId, client));
+    const q = client.questionnaire;
+    return ok({ ...dto, lastRequest: q && typeof q === 'object' && 'weeks' in q ? q as Record<string, unknown> : null });
+  });
+
+  // тренер вписал цифры: сохраняем как «вписал тренер», null — забыть цифру
+  app.put('/clients/:id/strength', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(BaselineInputSchema, req.body);
+    if (!body) return BAD();
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const next: Record<string, unknown> = { ...(client.strengthBaselines && typeof client.strengthBaselines === 'object' ? client.strengthBaselines as Record<string, unknown> : {}) };
+    const at = new Date().toISOString();
+    for (const l of LIFTS as readonly Lift[]) {
+      const v = body[l];
+      if (v === null) delete next[l];
+      else if (typeof v === 'number') next[l] = { kg: Math.round(v * 2) / 2, source: 'coach', at };
+    }
+    const updated = await prisma.client.update({ where: { id }, data: { strengthBaselines: next as object } });
+    return ok(strengthDto(await resolveStrength(c.tenantId, updated)));
+  });
+
+  // черновик программы на любой срок — клиенту не сохраняется, пока тренер не нажмёт «Сохранить»
+  app.post('/clients/:id/program/ai', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(ProgramRequestSchema, req.body);
+    if (!body) return BAD();
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const usage = await checkAndCountUsage(c.tenantId, 'ai_workout_gen_count', 'ai_workout_generation_monthly_limit');
+    if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-генерации исчерпан (${usage.limit}/мес). Обновите тариф.`);
+
+    // параметры мастера — на клиенте: в следующий раз он откроется с ними
+    const { baselines: _b, ...remember } = body;
+    await prisma.client.update({ where: { id }, data: { questionnaire: remember } });
+
+    const meta: AiCallMeta = {};
+    const draft = await buildProgramDraft(c, client, body, meta);
+    await prisma.aiRequest.create({
+      data: {
+        tenantId: c.tenantId, clientId: id, type: 'generate_program', status: 'ok',
+        model: meta.model ?? `deterministic(${meta.fallback ?? 'no_key'})`, tokenUsage: meta.usage ?? undefined,
+      },
+    });
+    return ok(draft);
+  });
+
+  // сохранить черновик клиенту (заменяет текущую программу)
+  app.put('/clients/:id/program', { bodyLimit: PROGRAM_BODY_LIMIT }, async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(ProgramDraftSchema, req.body);
+    if (!body) return BAD();
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const p = await prisma.$transaction(async (tx) => {
+      await tx.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });
+      return tx.clientProgram.create({
+        data: { tenantId: c.tenantId, clientId: id, templateKey: body.templateKey, title: body.title, plan: body.weeks, meta: body.meta },
+      });
+    });
+    return ok(programDto(p));
+  });
+
+  /**
+   * Старый мастер «программа на месяц» (Ф2.2) — теперь тот же генератор v2 на 4
+   * недели, сразу с сохранением. Оставлен для открытых у тренеров старых вкладок.
+   */
+  app.post('/clients/:id/program/generate', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const q = parse(ProgramQuestionnaireSchema, req.body);
+    if (!q) return BAD();
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const usage = await checkAndCountUsage(c.tenantId, 'ai_workout_gen_count', 'ai_workout_generation_monthly_limit');
+    if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-генерации исчерпан (${usage.limit}/мес). Обновите тариф.`);
+    const body: ProgramRequest = {
+      weeks: 4, daysPerWeek: Math.min(6, q.daysPerWeek), minutesPerSession: q.minutesPerSession, style: 'hypertrophy',
+      focus: [], baselines: {}, note: q.note, equipment: q.equipment,
+      favoriteExerciseIds: q.favoriteExerciseIds, avoidExerciseIds: q.avoidExerciseIds,
+    };
+    const meta: AiCallMeta = {};
+    const draft = await buildProgramDraft(c, client, body, meta);
+    const p = await prisma.$transaction(async (tx) => {
+      await tx.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });
+      return tx.clientProgram.create({
+        data: { tenantId: c.tenantId, clientId: id, templateKey: draft.templateKey, title: draft.title, plan: draft.weeks, meta: draft.meta },
+      });
+    });
+    await prisma.aiRequest.create({
+      data: {
+        tenantId: c.tenantId, clientId: id, type: 'generate_program', status: 'ok',
+        model: meta.model ?? `deterministic(${meta.fallback ?? 'no_key'})`, tokenUsage: meta.usage ?? undefined,
+      },
+    });
+    return ok(programDto(p));
+  });
+}

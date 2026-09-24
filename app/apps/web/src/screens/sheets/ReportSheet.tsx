@@ -15,7 +15,7 @@ function Confetti() {
   const pieces = Array.from({ length: 36 }, (_, i) => i);
   const colors = ['#c8f135', '#ffd23f', '#ff7a5c', '#7ac7ff', '#c99cff'];
   return (
-    <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 900, overflow: 'hidden' }} aria-hidden>
+    <div style={{ position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, pointerEvents: 'none', zIndex: 900, overflow: 'hidden' }} aria-hidden>
       <style>{`@keyframes cf-fall { 0% { transform: translateY(-6vh) rotate(0deg); opacity: 1; } 100% { transform: translateY(105vh) rotate(720deg); opacity: 0.4; } }`}</style>
       {pieces.map((i) => (
         <span

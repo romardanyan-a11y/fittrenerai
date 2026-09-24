@@ -10,11 +10,15 @@ import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
+import { PhaseChart } from '../../components/PhaseChart.js';
+import { currentProgramWeek } from '../../lib/program.js';
+import { LIFTS, LIFT_RU } from '@fit/domain';
 
 /**
- * Месячная программа: тренер выбирает шаблон → движок подстраивает под клиента
- * (уровень/пол/веса) → план на 4 недели с прогрессией. Любой день запускается
- * как тренировка (там тренер свободно правит).
+ * Программа клиента: составленная ИИ-генератором на любой срок (1–16 недель)
+ * или готовый шаблон на 4 недели. Недели — столбиками по фазам (вход → набор →
+ * пик → разгрузка), любой день запускается как тренировка (там тренер свободно
+ * правит).
  */
 export function ProgramPanel() {
   const { ctx, close, show } = useOverlay();
@@ -25,6 +29,7 @@ export function ProgramPanel() {
   const qc = useQueryClient();
   const [generating, setGenerating] = useState<string | null>(null);
   const [openWeek, setOpenWeek] = useState(1);
+  const [weekPicked, setWeekPicked] = useState(false);
   const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState(false); // принудительно показать выбор шаблона
 
@@ -46,14 +51,19 @@ export function ProgramPanel() {
     queryFn: () => api.getProgram(clientId),
   });
 
+  // по умолчанию открыта неделя, которая идёт сейчас, а не первая
+  const nowWeek = currentProgramWeek(program);
+  const shownWeek = weekPicked ? openWeek : nowWeek;
+
   async function generate(templateKey: string) {
     setGenerating(templateKey);
     try {
       await api.createProgram(clientId, templateKey);
       await qc.invalidateQueries({ queryKey: ['program', clientId] });
       setOpenWeek(1);
+      setWeekPicked(false);
       setPicking(false);
-      toast('Программа на месяц готова ✓');
+      toast('Программа готова ✓');
     } catch {
       toast('Не удалось создать программу');
     } finally {
@@ -91,7 +101,7 @@ export function ProgramPanel() {
   /* ---------- ошибка загрузки: не путаем с «программы ещё нет» ---------- */
   if (isError && !picking) {
     return (
-      <Panel open onClose={close} title="Программа" subtitle="4 недели · прогрессия по неделям">
+      <Panel open onClose={close} title="Программа" subtitle="прогрессия по неделям">
         <Card style={{ textAlign: 'center', padding: 24, color: 'var(--text-mute)' }}>
           <div style={{ display: 'grid', placeItems: 'center', marginBottom: 8, color: 'var(--partial)' }}>
             <Icon name="warning" size={28} />
@@ -108,16 +118,38 @@ export function ProgramPanel() {
     const fits = (t: (typeof PROGRAM_TEMPLATES)[number]) => t.environment === 'any' || t.environment === env;
     const sorted = [...PROGRAM_TEMPLATES].sort((a, b) => Number(fits(b)) - Number(fits(a)));
     return (
-      <Panel open onClose={close} title="Программа на месяц" subtitle="выбери шаблон — движок подстроит под клиента">
+      <Panel open onClose={close} title="Программа" subtitle="ИИ на любой срок или готовый шаблон">
         {program && (
           <Button variant="surface" full onClick={() => setPicking(false)} style={{ marginBottom: 12 }}>
             ← Вернуться к текущей программе
           </Button>
         )}
-        <Button full onClick={() => show('monthWizard', { clientId })} style={{ marginBottom: 12 }}>
-          <Icon name="sparkles" size={16} />
-          Составить с ИИ
-        </Button>
+        {/* Главный путь теперь — генератор: любой срок, веса от силовых клиента.
+            Шаблоны остаются ниже для тех, кому нужен быстрый стандарт. */}
+        <button
+          onClick={() => show('ai', { clientId, mode: 'program' })}
+          className="glow-volt"
+          style={{
+            position: 'relative', overflow: 'hidden', width: '100%', textAlign: 'left', padding: 16, marginBottom: 14,
+            borderRadius: 'var(--r-lg)', border: '1.5px solid var(--volt)', background: 'var(--surface)', color: 'var(--text)',
+          }}
+        >
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt)', color: 'var(--volt-ink)' }}>
+              <Icon name="sparkles" size={22} strokeWidth={2.2} />
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 'var(--t-lg)' }}>Составить с ИИ</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.4 }}>
+                1–16 недель, веса от силовых клиента, разгрузки по плану
+              </div>
+            </div>
+            <Icon name="chevron" size={16} style={{ color: 'var(--volt-text)', flexShrink: 0 }} />
+          </div>
+        </button>
+        <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--text-mute)', textTransform: 'uppercase', letterSpacing: 1.1, margin: '4px 2px 8px' }}>
+          или готовый шаблон · 4 недели
+        </div>
         {/* Подсказка про подстройку была карточкой в акцентной рамке и спорила
             за внимание с самим выбором. Здесь выбирают программу, а не читают
             пояснение — значит пояснение должно быть тихим. */}
@@ -183,39 +215,46 @@ export function ProgramPanel() {
 
   /* ---------- просмотр плана ---------- */
   return (
-    <Panel open onClose={close} title={program ? program.title : 'Программа'} subtitle="4 недели · прогрессия по неделям">
+    <Panel
+      open
+      onClose={close}
+      title={program ? program.title : 'Программа'}
+      subtitle={program ? `${program.weeks.length} нед · ${program.weeks[0]?.days.length ?? 0}×/нед · с ${program.createdAt.split('-').reverse().join('.')}` : 'прогрессия по неделям'}
+    >
       {isLoading && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: 8 }}>Загрузка…</div>}
       {program && (
         <>
-          {/* недели */}
-          <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-            {program.weeks.map((w) => (
-              <button
-                key={w.week}
-                onClick={() => setOpenWeek(w.week)}
-                style={{
-                  flex: 1, minHeight: 40, borderRadius: 11, fontWeight: 800, fontSize: 14,
-                  border: openWeek === w.week ? '1.5px solid var(--volt)' : '1px solid var(--line)',
-                  background: openWeek === w.week ? 'var(--volt-soft)' : 'var(--surface)',
-                  color: 'var(--text)',
-                }}
-              >
-                {w.week}
-              </button>
-            ))}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', margin: '0 2px 10px' }}>
-            {program.weeks.find((w) => w.week === openWeek)?.label}
-          </div>
+          {/* Недели — столбиками по фазам: видно, где пик и где разгрузка.
+              Раньше это был ряд кнопок 1–4, на 12 неделях он бы не влез. */}
+          <Card style={{ padding: '12px 12px 10px', marginBottom: 10 }}>
+            <PhaseChart
+              weeks={program.weeks.map((w) => ({ week: w.week, phase: w.phase ?? legacyPhase(w.week, program.weeks.length) }))}
+              selected={shownWeek}
+              onSelect={(w) => { setOpenWeek(w); setWeekPicked(true); }}
+              height={44}
+            />
+            <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, marginTop: 6 }}>
+              {program.weeks.find((w) => w.week === shownWeek)?.label}{shownWeek === nowWeek && program.weeks.length > 1 ? ' · идёт сейчас' : ''}
+            </div>
+          </Card>
+          {program.meta?.baselines && (
+            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', margin: '0 0 10px', paddingBottom: 2, scrollbarWidth: 'none' }}>
+              {LIFTS.filter((l) => program.meta?.baselines?.[l]).map((l) => (
+                <span key={l} style={{ flexShrink: 0, padding: '5px 9px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>
+                  {LIFT_RU[l]} <b className="mono" style={{ color: 'var(--text)' }}>{program.meta!.baselines![l]!.kg}</b>
+                </span>
+              ))}
+            </div>
+          )}
 
           {/* дни выбранной недели */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {program.weeks.find((w) => w.week === openWeek)?.days.map((d, di) => (
+            {program.weeks.find((w) => w.week === shownWeek)?.days.map((d, di) => (
               <DayCard
                 key={di}
                 day={d}
-                onStart={() => startDay(openWeek, di + 1)}
-                onSave={(updated) => saveDay(openWeek, di, updated)}
+                onStart={() => startDay(shownWeek, di + 1)}
+                onSave={(updated) => saveDay(shownWeek, di, updated)}
               />
             ))}
           </div>
@@ -229,13 +268,13 @@ export function ProgramPanel() {
             </>
           )}
           </Button>
-          <Button variant="surface" full onClick={() => show('monthWizard', { clientId })} style={{ marginBottom: 8 }}>
+          <Button variant="surface" full onClick={() => show('ai', { clientId, mode: 'program' })} style={{ marginBottom: 8 }}>
             <Icon name="sparkles" size={15} />
             Составить с ИИ заново
           </Button>
           <Button variant="surface" full onClick={() => setPicking(true)} style={{ marginBottom: 8 }}>
             <Icon name="refresh" size={15} />
-          Выбрать другую программу
+          Готовые шаблоны
           </Button>
           <Button variant="surface" full onClick={remove} style={{ color: 'var(--fatigued)' }}>
             <Icon name="trash" size={15} />
@@ -354,8 +393,11 @@ function DayCard({ day, onStart, onSave }: { day: ProgramDay; onStart: () => voi
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
               </div>
-              <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>
-                {ex.sets}×{ex.reps}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
+              <span style={{ textAlign: 'right', flexShrink: 0 }}>
+                <span className="mono" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>
+                  {ex.sets}×{ex.reps}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
+                </span>
+                {ex.targetRpe != null && <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>RPE {ex.targetRpe}</span>}
               </span>
             </div>
           ))}
@@ -397,4 +439,10 @@ function levelRu(l: string | null): string {
 }
 function envRu(e: string): string {
   return e === 'home' ? 'дом' : e === 'studio' ? 'студия' : e === 'any' ? 'зал/дом' : 'зал';
+}
+
+/** У программ из шаблонов фазы не записаны — у них классика: 3 недели роста и разгрузка. */
+function legacyPhase(week: number, total: number): 'intro' | 'build' | 'peak' | 'deload' {
+  if (total === 4 && week === 4) return 'deload';
+  return week === 1 ? 'intro' : week === 3 ? 'peak' : 'build';
 }

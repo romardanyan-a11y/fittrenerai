@@ -78,6 +78,38 @@ export const GeneratedPlanSchema = z.object({
 });
 export type GeneratedPlan = z.infer<typeof GeneratedPlanSchema>;
 
+/* --------------------------- силовые клиента (ИИ v2) --------------------------- */
+export const LIFT_KEYS = ['bench', 'squat', 'deadlift', 'ohp', 'row'] as const;
+export type LiftKey = (typeof LIFT_KEYS)[number];
+export const BASELINE_SOURCES = ['coach', 'note', 'history', 'derived', 'estimate'] as const;
+
+export const StrengthBaselineSchema = z.object({
+  kg: z.number().min(10).max(500),
+  source: z.enum(BASELINE_SOURCES),
+});
+/** Ввод тренера: 1ПМ по движению, null — «не знаю, посчитай сам». */
+export const BaselineInputSchema = z.object({
+  bench: z.number().min(10).max(500).nullable().optional(),
+  squat: z.number().min(10).max(500).nullable().optional(),
+  deadlift: z.number().min(10).max(500).nullable().optional(),
+  ohp: z.number().min(10).max(500).nullable().optional(),
+  row: z.number().min(10).max(500).nullable().optional(),
+});
+export type BaselineInput = z.infer<typeof BaselineInputSchema>;
+
+/** Что известно о силе клиента: полный набор (с оценками) и то, что подтверждено. */
+export const StrengthInfoSchema = z.object({
+  baselines: z.record(z.enum(LIFT_KEYS), StrengthBaselineSchema),
+  /** Лучшее по истории тренировок — подсказка рядом с полем. */
+  history: z.record(z.enum(LIFT_KEYS), z.number()).default({}),
+  bodyWeightKg: z.number().nullable(),
+  sex: z.string().nullable(),
+  level: z.string().nullable(),
+  /** Параметры прошлого запуска мастера — чтобы открыть его с ними же. */
+  lastRequest: z.record(z.unknown()).nullable().optional(),
+});
+export type StrengthInfo = z.infer<typeof StrengthInfoSchema>;
+
 export const GenerateWorkoutRequestSchema = z.object({
   clientId: z.string(),
   mode: z.enum(['single', 'week']).default('single'),
@@ -87,6 +119,8 @@ export const GenerateWorkoutRequestSchema = z.object({
   style: z.enum(['strength', 'hypertrophy', 'endurance']).default('hypertrophy'),
   intensity: z.enum(['light', 'medium', 'heavy']).default('medium'),
   note: z.string().optional(),
+  /** Силовые, от которых считать веса (ИИ v2). Пусто — из карточки/истории/анкеты. */
+  baselines: BaselineInputSchema.optional(),
 });
 export type GenerateWorkoutRequest = z.infer<typeof GenerateWorkoutRequestSchema>;
 
@@ -105,33 +139,44 @@ export const ProgramQuestionnaireSchema = z.object({
 });
 export type ProgramQuestionnaire = z.infer<typeof ProgramQuestionnaireSchema>;
 
-/**
- * То, что просим у модели: вес — %% от базового (или RPE), не кг — модель не знает
- * персональных множителей клиента, их считает personalizeBaseWeight на сервере.
- */
-export const ProgramAIExerciseSchema = z.object({
+
+/* --------------------------- программа на любой срок (ИИ v2) --------------------------- */
+export const PROGRAM_ROLES = ['main', 'secondary', 'accessory', 'core'] as const;
+
+export const ProgramRequestSchema = z.object({
+  weeks: z.number().int().min(1).max(16),
+  daysPerWeek: z.number().int().min(1).max(6),
+  minutesPerSession: z.number().int().min(20).max(150).default(60),
+  style: z.enum(['strength', 'hypertrophy', 'endurance']).default('hypertrophy'),
+  focus: z.array(z.string().max(40)).max(8).default([]),
+  baselines: BaselineInputSchema.default({}),
+  note: z.string().max(1000).optional(),
+  equipment: z.array(z.string().max(40)).max(12).default([]),
+  favoriteExerciseIds: z.array(z.string()).max(5).default([]),
+  avoidExerciseIds: z.array(z.string()).max(5).default([]),
+});
+export type ProgramRequest = z.infer<typeof ProgramRequestSchema>;
+/** То, что шлёт интерфейс: поля с умолчаниями можно не указывать. */
+export type ProgramRequestInput = z.input<typeof ProgramRequestSchema>;
+
+/** Недельный шаблон от модели: только выбор упражнений, без весов — их считает код. */
+export const MicroExerciseAISchema = z.object({
   exerciseId: z.string(),
-  scheme: z.enum(['strength', 'hyper', 'endurance', 'core']),
+  role: z.enum(PROGRAM_ROLES),
   sets: z.number().int().min(1).max(8),
   reps: z.number().int().min(1).max(30),
-  percentOfBase: z.number().min(30).max(120).nullable(),
-  targetRpe: z.number().min(4).max(10).nullable(),
+  restSeconds: z.number().nullable(),
   note: z.string(),
+  altExerciseId: z.string().nullable(),
 });
-export const ProgramAIDaySchema = z.object({
-  title: z.string(),
-  focus: z.array(z.string()),
-  exercises: z.array(ProgramAIExerciseSchema),
-});
-export const ProgramAIWeekSchema = z.object({
-  week: z.number().int().min(1).max(4),
-  label: z.string(),
-  days: z.array(ProgramAIDaySchema),
-});
-export const ProgramPlanSchema = z.object({
+export const MicrocycleAISchema = z.object({
   title: z.string(),
   explanation: z.string(),
-  weeks: z.array(ProgramAIWeekSchema),
+  days: z.array(z.object({
+    title: z.string(),
+    focus: z.array(z.string()),
+    exercises: z.array(MicroExerciseAISchema),
+  })),
   warnings: z.array(z.string()),
 });
-export type ProgramPlanAI = z.infer<typeof ProgramPlanSchema>;
+export type MicrocycleAI = z.infer<typeof MicrocycleAISchema>;

@@ -13,6 +13,7 @@ import {
 } from '@fit/shared/data';
 import { fatigueStatusBand } from '@fit/domain';
 import { translateName, MUSCLE_MAP, EQUIPMENT_MAP } from './translate.js';
+import { syncCatalogExtras } from '../src/catalog-extra.js';
 
 const prisma = new PrismaClient();
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -200,6 +201,8 @@ async function main() {
   }
 
   await seedFullCatalog(muscleBySlug);
+  const extras = await syncCatalogExtras(prisma);
+  console.log(`  catalog extras (Everkinetic + free-exercise-db): +${extras}`);
 
   console.log('Seeding billing plans…');
   // -1 => unlimited (entitlements.ts convention)

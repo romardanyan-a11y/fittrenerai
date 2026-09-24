@@ -5,7 +5,7 @@ import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
 import type { Exercise, WorkoutExercise } from '@fit/shared';
 import { resolveMuscleSplit, MUSCLE_GROUPS } from '@fit/shared/data';
-import { frameUrls, videoUrl, mediaKind, videoTechniqueUrl } from '../../lib/media.js';
+import { frameUrls, videoUrl, mediaKind, videoTechniqueUrl, mediaCredit } from '../../lib/media.js';
 import { Sheet, Card, Button, Pill } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
@@ -71,7 +71,7 @@ export function TechniqueSheet() {
       {showVideo ? (
         <TechniqueHeroVideo src={heroVideoSrc!} onFail={() => setImgFailed(true)} />
       ) : showGif ? (
-        <TechniqueHero urls={urls} alt={exercise.nameRu} onFail={() => setImgFailed(true)} />
+        <TechniqueHero urls={urls} alt={exercise.nameRu} drawing={mediaKind(exercise.mediaId) === 'drawing'} credit={mediaCredit(exercise.mediaId)} onFail={() => setImgFailed(true)} />
       ) : (
         <Card style={{ textAlign: 'center', padding: 24 }}>
           <div style={{ display: 'grid', placeItems: 'center', color: 'var(--text-mute)', opacity: 0.6 }}>
@@ -214,32 +214,63 @@ function MuscleLoadCard({ exercise }: { exercise: Exercise }) {
 
 /** Крупное превью техники: одна анимированная гифка (12 кадров) — или, для
  *  легаси-данных, чередование двух кадров старт/финиш. */
-function TechniqueHero({ urls, alt, onFail }: { urls: string[]; alt: string; onFail: () => void }) {
+function TechniqueHero({ urls, alt, drawing, credit, onFail }: {
+  urls: string[];
+  alt: string;
+  drawing: boolean;
+  credit: { text: string; href: string } | null;
+  onFail: () => void;
+}) {
   const isGif = urls.length === 1; // g:<id> → одна гифка, сама анимируется
   const [frame, setFrame] = useState(0);
   useEffect(() => {
     if (urls.length < 2) return;
-    const t = setInterval(() => setFrame((f) => (f === 0 ? 1 : 0)), 1100);
+    const t = setInterval(() => setFrame((f) => (f === 0 ? 1 : 0)), 1300);
     return () => clearInterval(t);
   }, [urls.length]);
   return (
-    <div style={{ position: 'relative', width: '100%', height: 280, borderRadius: 16, border: '1px solid var(--line)', background: '#fff', overflow: 'hidden' }}>
-      {urls.map((u, i) => (
-        <img
-          key={u}
-          src={u}
-          alt={alt}
-          onError={() => i === 0 && onFail()}
-          style={{
-            position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain',
-            opacity: isGif || frame === i ? 1 : 0, transition: 'opacity .3s ease',
-          }}
-        />
-      ))}
-      {!isGif && (
-        <span style={{ position: 'absolute', right: 10, bottom: 8, fontSize: 10, color: '#999' }}>
-          {frame === 0 ? 'старт' : 'финиш'}
-        </span>
+    <div>
+      <div
+        style={{
+          position: 'relative', width: '100%', height: 280, borderRadius: 16, border: '1px solid var(--line)', overflow: 'hidden',
+          // рисунок — линиями прямо на фоне темы; фото — на белом, как снято
+          background: drawing ? 'radial-gradient(120% 90% at 50% 20%, var(--raised), var(--surface-2))' : '#fff',
+        }}
+      >
+        {urls.map((u, i) => (
+          <img
+            key={u}
+            src={u}
+            alt={alt}
+            onError={() => i === 0 && onFail()}
+            className={drawing ? 'ek-art frame-fade' : 'frame-fade'}
+            style={{
+              position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%', boxSizing: 'border-box',
+              padding: drawing ? '6%' : 0, objectFit: 'contain',
+              opacity: isGif || frame === i ? 1 : 0,
+            }}
+          />
+        ))}
+        {!isGif && (
+          <span
+            style={{
+              position: 'absolute', right: 10, bottom: 8, fontSize: 10, fontWeight: 700, letterSpacing: 0.3,
+              color: drawing ? 'var(--text-mute)' : '#8a8a8a',
+            }}
+          >
+            {drawing ? (frame === 0 ? 'исходное' : 'усилие') : (frame === 0 ? 'старт' : 'финиш')}
+          </span>
+        )}
+      </div>
+      {credit && (
+        <a
+          href={credit.href}
+          target="_blank"
+          rel="noreferrer"
+          style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)', margin: '6px 4px 0', textDecoration: 'none' }}
+        >
+          {credit.text}
+        </a>
       )}
     </div>
   );
@@ -257,7 +288,7 @@ function TechniqueHeroVideo({ src, onFail }: { src: string; onFail: () => void }
         autoPlay
         preload="metadata"
         onError={onFail}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%', objectFit: 'contain' }}
       />
     </div>
   );

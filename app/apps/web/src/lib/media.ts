@@ -1,9 +1,12 @@
 /**
  * Медиа техники упражнений.
  *
- * Источник один — free-exercise-db (public domain, Unlicense): пара кадров
- * «старт/финиш» на упражнение. Анимации exercisedb (© Gym Visual) не используем,
- * пока не куплена лицензия — упражнения без пары в PD-базе показывают иконку.
+ * Источники, по приоритету (выбирает API, см. mediaIdFor):
+ *   'v:<id>'  — своё видео из бакета;
+ *   'e:<id>'  — рисунок Everkinetic (CC BY-SA 4.0): векторные кадры
+ *               «расслабление/напряжение», линии перекрашиваются под тему;
+ *   '<id>'    — пара фото «старт/финиш» из free-exercise-db (public domain).
+ * Анимации exercisedb (© Gym Visual) не используем, пока не куплена лицензия.
  *
  * Грузим с того же origin через воркер (/exmedia/*): прямой внешний CDN у части
  * клиентов в РФ режется DPI, из-за чего техника не открывалась.
@@ -23,10 +26,19 @@ export function isSimilarMedia(mediaId: string | null | undefined): boolean {
  * или ИИ-генерация, залитые через packages/db/scripts/import-media.ts) или пара
  * PD-кадров (как раньше). См. WORKPLAN Ф4.3 — код общий для любого источника видео.
  */
-export type MediaKind = 'video' | 'frames' | null;
+export type MediaKind = 'video' | 'drawing' | 'frames' | null;
 export function mediaKind(mediaId: string | null | undefined): MediaKind {
   if (!mediaId) return null;
-  return mediaId.startsWith('v:') ? 'video' : 'frames';
+  if (mediaId.startsWith('v:')) return 'video';
+  return mediaId.startsWith('e:') ? 'drawing' : 'frames';
+}
+
+/** Чья картинка — лицензия Everkinetic требует подписи, фото PD подписываем из вежливости. */
+export function mediaCredit(mediaId: string | null | undefined): { text: string; href: string } | null {
+  const kind = mediaKind(mediaId);
+  if (kind === 'drawing') return { text: 'Рисунок: Everkinetic · CC BY-SA 4.0', href: 'https://github.com/everkinetic/data' };
+  if (kind === 'frames') return { text: 'Фото: free-exercise-db · общественное достояние', href: 'https://github.com/yuhonas/free-exercise-db' };
+  return null;
 }
 
 /** URL видео техники (свой бакет через воркер /exmedia/v/<id>, кэш на краю 30 дней). */
@@ -36,7 +48,12 @@ export function videoTechniqueUrl(mediaId: string | null | undefined): string | 
 
 /** Кадры техники: [старт, финиш] — чередуем, получается «живое» превью. */
 export function frameUrls(mediaId: string | null | undefined): string[] {
-  if (!mediaId || mediaKind(mediaId) !== 'frames') return [];
+  const kind = mediaKind(mediaId);
+  if (kind === 'drawing') {
+    const id = encodeURIComponent(mediaId!.slice(2));
+    return [`/exmedia/ek/${id}/relaxation`, `/exmedia/ek/${id}/tension`];
+  }
+  if (!mediaId || kind !== 'frames') return [];
   const id = mediaId.startsWith('~') ? mediaId.slice(1) : mediaId;
   return [`/exmedia/frame/${encodeURIComponent(id)}/0`, `/exmedia/frame/${encodeURIComponent(id)}/1`];
 }

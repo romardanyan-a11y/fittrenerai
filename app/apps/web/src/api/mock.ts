@@ -12,6 +12,8 @@ import type {
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
+  LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
+  buildMicrocycle, expandProgram, type PartialBaselines, type Baselines, type LoadModel,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
 
@@ -22,7 +24,8 @@ function withTechnique(e: Exercise): Exercise {
   if (!t) return e;
   return { ...e, techniqueRu: t.steps.join(' '), techniqueJson: t };
 }
-import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone } from '@fit/shared';
+import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone, BaselineInput, StrengthInfo, ProgramDraft, ProgramRequestInput } from '@fit/shared';
+import { ProgramRequestSchema } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES } from '@fit/shared';
 
 /** Назначенные клиенту тренировки в мок-режиме (в памяти). */
@@ -55,11 +58,21 @@ function saveAddedClients(list: Client[]) {
   } catch { /* приватный режим браузера — просто не сохраняем */ }
 }
 
+/** Демо: у Анны день рождения сегодня, у Михаила — через 3 дня, чтобы было видно напоминание. */
+function demoBirthday(id: string): string | null {
+  const shift = id === 'cl_anna' ? 0 : id === 'cl_mikhail' ? 3 : null;
+  if (shift == null) return null;
+  const d = new Date(Date.now() + shift * 86_400_000);
+  const year = id === 'cl_anna' ? 1997 : 1991;
+  return `${year}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 const clients: Client[] = [
   ...loadAddedClients(),
   ...DEMO_CLIENTS.map((c) => ({
     ...c,
     avgReadiness: averageReadiness(buildReadiness(c.id).map((r) => r.score)),
+    birthDate: c.birthDate ?? demoBirthday(c.id),
   })),
 ];
 const constraints: Record<string, ClientConstraint[]> = {};
@@ -179,6 +192,72 @@ const templates: WorkoutTemplate[] = [
 
 function exerciseById(id: string): Exercise | undefined {
   return EXERCISES.find((e) => e.id === id);
+}
+
+/* ---- силовые клиента и генератор v2 (та же математика, что на сервере) ---- */
+const savedStrength: Record<string, PartialBaselines> = {};
+const lastProgramRequest: Record<string, Record<string, unknown>> = {};
+const HOME_OK = new Set(['bodyweight', 'dumbbells', 'pull_up_bar', 'resistance_band', 'kettlebell', 'bench']);
+
+/** Лучший 1ПМ по базовым движениям из тренировок демо-режима. */
+function historyStrength(clientId: string): PartialBaselines {
+  const best: PartialBaselines = {};
+  for (const w of Object.values(workouts)) {
+    if (w.clientId !== clientId || w.status !== 'completed') continue;
+    for (const we of w.exercises) {
+      const ex = exerciseById(we.exerciseId);
+      const model = ex ? loadModelFor(ex) : null;
+      const m = ex && usableForBaseline(ex, model) ? model : null;
+      if (!m) continue;
+      for (const st of we.sets) {
+        if (!st.done || st.weight <= 0 || st.reps < 1 || st.reps > 12) continue;
+        const kg = Math.round((e1rmFromSet(st.weight, st.reps) / m.ratio) * 2) / 2;
+        if (!best[m.lift] || kg > best[m.lift]!.kg) best[m.lift] = { kg, source: 'history' };
+      }
+    }
+  }
+  return best;
+}
+
+function resolveMockStrength(clientId: string, input?: BaselineInput, note?: string): { baselines: Baselines; history: PartialBaselines; persona: StrengthProfile } {
+  const cl = clients.find((c) => c.id === clientId);
+  const persona: StrengthProfile = { bodyWeightKg: cl?.currentWeightKg ?? null, sex: cl?.sex ?? null, level: cl?.experienceLevel ?? null };
+  const history = historyStrength(clientId);
+  const saved = { ...(savedStrength[clientId] ?? {}) };
+  for (const l of LIFTS) if (saved[l] && history[l] && history[l]!.kg > saved[l]!.kg) delete saved[l];
+  const fromNote = note ? baselinesFromText(note) : {};
+  const fromInput: PartialBaselines = {};
+  for (const l of LIFTS) { const v = input?.[l]; if (typeof v === 'number') fromInput[l] = { kg: v, source: 'coach' }; }
+  const fresh = mergeBaselines(fromNote, fromInput);
+  if (Object.keys(fresh).length) savedStrength[clientId] = { ...(savedStrength[clientId] ?? {}), ...fresh };
+  return { baselines: completeBaselines(mergeBaselines(history, saved, fromNote, fromInput), persona), history, persona };
+}
+
+function strengthInfo(clientId: string, r: ReturnType<typeof resolveMockStrength>): StrengthInfo {
+  const history: Record<string, number> = {};
+  for (const l of LIFTS) if (r.history[l]) history[l] = r.history[l]!.kg;
+  return {
+    baselines: r.baselines, history,
+    bodyWeightKg: r.persona.bodyWeightKg ?? null, sex: r.persona.sex ?? null, level: r.persona.level ?? null,
+    lastRequest: lastProgramRequest[clientId] ?? null,
+  };
+}
+
+/** Веса разовой тренировки — от 1ПМ, как на сервере (applyStrengthWeights). */
+function applyMockStrength(result: GeneratedWorkout | GeneratedPlan, baselines: Baselines, intensity: string) {
+  const rpeFor: Record<string, number> = { light: 7, medium: 8, heavy: 9 };
+  const days = 'days' in result ? result.days : [{ exercises: result.exercises }];
+  for (const d of days) {
+    for (const ex of d.exercises) {
+      const info = exerciseById(ex.exerciseId);
+      if (!info) continue;
+      const model = loadModelFor(info);
+      for (const st of ex.sets) {
+        if (!model) { if (!info.equipment.some((q) => q !== 'bodyweight' && q !== 'pull_up_bar' && q !== 'bench')) st.recommendedWeightKg = null; continue; }
+        st.recommendedWeightKg = workingWeight(model, baselines, st.targetRepsMax ?? st.targetRepsMin ?? 10, st.targetRpe ?? rpeFor[intensity] ?? 8);
+      }
+    }
+  }
 }
 
 /** Build a WorkoutExercise with planned sets + a plausible "prev" for delta badges. */
@@ -810,7 +889,13 @@ export const mockApi: Api = {
       sex: cl?.sex ?? null,
       level: cl?.experienceLevel ?? null,
     };
-    return req.mode === 'week' ? generatePlan(req, readiness) : generate(req, readiness, profile);
+    const result = req.mode === 'week' ? generatePlan(req, readiness) : generate(req, readiness, profile);
+    const strength = resolveMockStrength(req.clientId, req.baselines, req.note);
+    applyMockStrength(result, strength.baselines, req.intensity);
+    const basis = `Веса — от силовых клиента: ${LIFTS.map((l) => `${strength.baselines[l].kg}`).join(' / ')} кг (жим / присед / становая / жим стоя / тяга).`;
+    if ('days' in result) result.explanation = `${result.explanation} ${basis}`;
+    else result.coachNotes = `${result.coachNotes ?? ''} ${basis}`.trim();
+    return result;
   },
 
   async getPlans() {
@@ -1215,16 +1300,72 @@ export const mockApi: Api = {
     programs[clientId] = p;
     return p;
   },
-  async generateProgram(clientId, questionnaire) {
-    await delay(900); // мок не ходит в ИИ — имитирует более долгую генерацию по анкете
-    const client = clients.find((c) => c.id === clientId);
-    const env = client?.environment === 'studio' ? 'gym' : (client?.environment ?? 'gym');
-    const tpl = PROGRAM_TEMPLATES.find((t) => (t.environment === 'any' || t.environment === env) && t.daysPerWeek === questionnaire.daysPerWeek)
-      ?? PROGRAM_TEMPLATES.find((t) => t.environment === 'any' || t.environment === env)
-      ?? PROGRAM_TEMPLATES[0]!;
-    const p = makeProgram(clientId, tpl.key);
+  async draftProgram(clientId, input: ProgramRequestInput) {
+    await delay(1400); // мок не ходит в ИИ — даём увидеть экран «составляю»
+    const req = ProgramRequestSchema.parse(input);
+    const { baselines: _b, ...remember } = req;
+    lastProgramRequest[clientId] = remember;
+    const cl = clients.find((c) => c.id === clientId);
+    const level = (cl?.experienceLevel ?? 'intermediate') as 'beginner' | 'intermediate' | 'advanced';
+    const strength = resolveMockStrength(clientId, req.baselines, req.note);
+    const avoid = new Set(req.avoidExerciseIds);
+    const home = cl?.environment === 'home';
+    const available = (id: string) => {
+      const ex = exerciseById(id);
+      if (!ex || avoid.has(id)) return false;
+      return !home || ex.equipment.every((q) => HOME_OK.has(q));
+    };
+    const micro = buildMicrocycle({ daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, style: req.style, level, available });
+    const models = new Map<string, LoadModel | null>(EXERCISES.map((e) => [e.id, loadModelFor(e)]));
+    const expanded = expandProgram({ micro, weeks: req.weeks, style: req.style, level, baselines: strength.baselines, models });
+    const weeks: ProgramWeek[] = expanded.map((w) => ({
+      ...w,
+      days: w.days.map((d) => ({
+        ...d,
+        exercises: d.exercises.map((ex) => ({
+          ...ex,
+          name: exerciseById(ex.exerciseId)?.nameRu ?? ex.exerciseId,
+          mediaId: exerciseById(ex.exerciseId)?.mediaId ?? null,
+        })),
+      })),
+    }));
+    const styleTitle = req.style === 'strength' ? 'Сила' : req.style === 'endurance' ? 'Тонус' : 'Масса';
+    const draft: ProgramDraft = {
+      templateKey: 'rules_v2',
+      title: `${styleTitle} · ${req.daysPerWeek}×/нед`,
+      weeks,
+      meta: {
+        weeks: req.weeks, daysPerWeek: req.daysPerWeek, style: req.style, minutesPerSession: req.minutesPerSession,
+        baselines: strength.baselines,
+        explanation: `Сплит на ${req.daysPerWeek} дн.: основные движения идут волной — вход, набор, пик${req.weeks >= 4 ? ', каждая 4-я неделя — разгрузка' : ''}.`,
+        warnings: [], source: 'rules',
+      },
+    };
+    return draft;
+  },
+  async saveProgram(clientId, draft) {
+    await delay(200);
+    const p: ClientProgram = {
+      id: uid('prog'), clientId, templateKey: draft.templateKey, title: draft.title,
+      createdAt: new Date().toISOString().slice(0, 10), weeks: draft.weeks, meta: draft.meta,
+    };
     programs[clientId] = p;
     return p;
+  },
+  async getStrength(clientId) {
+    await delay(150);
+    return strengthInfo(clientId, resolveMockStrength(clientId));
+  },
+  async setStrength(clientId, input) {
+    await delay(150);
+    const cur = { ...(savedStrength[clientId] ?? {}) };
+    for (const l of LIFTS) {
+      const v = input[l];
+      if (v === null) delete cur[l];
+      else if (typeof v === 'number') cur[l] = { kg: v, source: 'coach' };
+    }
+    savedStrength[clientId] = cur;
+    return strengthInfo(clientId, resolveMockStrength(clientId));
   },
   async updateProgram(clientId, weeks) {
     await delay(150);

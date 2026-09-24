@@ -430,7 +430,7 @@ export function Ring({
           style={{ transition: 'stroke-dashoffset .9s var(--ease-out), stroke .3s ease' }}
         />
       </svg>
-      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center' }}>
+      <div style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, display: 'grid', placeItems: 'center', textAlign: 'center' }}>
         {children}
       </div>
     </div>
@@ -568,7 +568,7 @@ export function Sheet({
       onClick={onClose}
       style={{
         position: 'fixed',
-        inset: 0,
+        top: 0, right: 0, bottom: 0, left: 0,
         background: 'rgba(0,0,0,.5)',
         zIndex: 900,
         display: 'flex',
@@ -659,7 +659,7 @@ export function Panel({
         // поэтому в режиме вкладки ширину берём от родителя, без своих полей.
         ...(isTab
           ? { minHeight: '100%', width: '100%', minWidth: 0 }
-          : { inset: 0, maxWidth: 420, margin: '0 auto' }),
+          : { top: 0, right: 0, bottom: 0, left: 0, maxWidth: 420, margin: '0 auto' }),
         zIndex: isTab ? undefined : 800,
         background: 'var(--bg)',
         display: 'flex',

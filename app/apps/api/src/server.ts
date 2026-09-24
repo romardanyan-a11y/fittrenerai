@@ -2,12 +2,12 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
-import { prisma } from '@fit/db';
+import { prisma, syncCatalogExtras } from '@fit/db';
 import {
   readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier, sortForCatalog,
-  nutritionTargets, goalFromText,
+  nutritionTargets, goalFromText, MAX_PROGRAM_WEEKS,
 } from '@fit/domain';
-import { BASE_WEIGHTS, EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
+import { EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
 import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.js';
 import {
@@ -18,11 +18,12 @@ import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, setupTelegramWebhook } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
-import { registerFeatures, onWorkoutCompleted, mediaIdFromMedia } from './features.js';
+import { registerFeatures, onWorkoutCompleted, mediaIdFor } from './features.js';
 import { registerMedia } from './media.js';
 import { registerReminders } from './reminders.js';
 import { registerInvoices } from './invoices.js';
 import { registerCalendar } from './calendar.js';
+import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, legacyBaseWeight, baselinesSummary } from './programs.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
@@ -358,7 +359,7 @@ async function readinessDto(tenantId: string, clientId: string): Promise<MuscleR
   });
 }
 
-async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; currentWeightKg: unknown; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null }) {
+async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; birthDate?: Date | null; currentWeightKg: unknown; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null }) {
   const live = await computeLiveReadiness(tenantId, c.id);
   const avg = averageReadiness(Object.values(live.scores));
   return {
@@ -367,6 +368,8 @@ async function clientDto(tenantId: string, c: { id: string; fullName: string; se
     experienceLevel: c.experienceLevel, primaryGoal: c.primaryGoal, environment: c.environment,
     status: c.status, avgReadiness: avg, lastVisit: '', todayWorkouts: 0,
     avatarFileId: c.avatarFileId ?? null,
+    // для напоминания о дне рождения на главном экране тренера
+    birthDate: c.birthDate ? c.birthDate.toISOString().slice(0, 10) : null,
   };
 }
 
@@ -586,6 +589,18 @@ app.delete('/measurements/:measurementId', async (req) => {
 });
 
 /* =============================== EXERCISES =============================== */
+/** Упражнения, у которых картинка техники реально покажется. Кэш на 10 минут: каталог меняется редко. */
+let picturedCache: { at: number; ids: string[] } | null = null;
+async function picturedExerciseIds(): Promise<string[]> {
+  if (picturedCache && Date.now() - picturedCache.at < 10 * 60_000) return picturedCache.ids;
+  const rows = await prisma.exercise.findMany({
+    select: { id: true, media: { take: 1, select: { externalUrl: true, storageProvider: true, storageKey: true } } },
+  });
+  const ids = rows.filter((r) => mediaIdFor(r.id, r.media[0])).map((r) => r.id);
+  picturedCache = { at: Date.now(), ids };
+  return ids;
+}
+
 app.get('/exercises/search', async (req) => {
   const { q, category } = req.query as { q?: string; category?: string };
   // Фильтр по категории идёт в SQL: раньше брались 200 произвольных упражнений из 1295
@@ -602,18 +617,20 @@ app.get('/exercises/search', async (req) => {
   // остальное было недостижимо иначе как поиском. При этом упражнения с показанной
   // техникой рассыпаны по всему алфавиту — наверху их почти не было.
   //
-  // Поэтому два запроса: сперва те, у кого вообще есть медиа, затем добор остальными.
-  // Так упражнения с превью гарантированно попадают в выдачу, где бы они ни стояли
-  // в алфавите, а не «если повезло с буквой».
+  // Поэтому два запроса: сперва те, у кого есть картинка, затем добор остальными.
+  // «Есть строка медиа» ≠ «есть картинка»: у большинства строк лишь текст техники,
+  // а картинка определяется по сопоставлениям (mediaIdFor) — поэтому первый запрос
+  // идёт по списку упражнений, у которых картинка реально покажется.
   const TAKE = 200;
+  const pictured = await picturedExerciseIds();
   const withMedia = await prisma.exercise.findMany({
-    where: { ...where, media: { some: {} } },
+    where: { ...where, id: { in: pictured } },
     include,
     orderBy: { nameRu: 'asc' },
     take: TAKE,
   });
   const rest = withMedia.length >= TAKE ? [] : await prisma.exercise.findMany({
-    where: { ...where, media: { none: {} } },
+    where: { ...where, id: { notIn: pictured } },
     include,
     orderBy: { nameRu: 'asc' },
     take: TAKE - withMedia.length,
@@ -625,7 +642,7 @@ app.get('/exercises/search', async (req) => {
     primaryMuscles: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
     secondaryMuscles: e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
     category: categoryOf(e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug)),
-    mediaId: mediaIdFromMedia(e.media[0]),
+    mediaId: mediaIdFor(e.id, e.media[0]),
     techniqueRu: e.media[0]?.description ?? null,
     techniqueJson: (e.media[0]?.techniqueJson as Exercise['techniqueJson']) ?? null,
   }));
@@ -651,7 +668,7 @@ app.get('/exercises/:id', async (req) => {
     equipment: e.equipment, primaryMuscles: primary,
     secondaryMuscles: e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
     category: categoryOf(primary),
-    mediaId: mediaIdFromMedia(e.media[0]),
+    mediaId: mediaIdFor(e.id, e.media[0]),
     techniqueRu: e.media[0]?.description ?? null,
     techniqueJson: (e.media[0]?.techniqueJson as Exercise['techniqueJson']) ?? null,
   });
@@ -740,7 +757,7 @@ app.post('/clients/:id/workouts', async (req) => {
   const { id } = req.params as { id: string };
   const body = parseBody(z.object({
     templateId: z.string().max(64).optional(),
-    programWeek: z.number().int().min(1).max(8).optional(),
+    programWeek: z.number().int().min(1).max(MAX_PROGRAM_WEEKS).optional(), // программа бывает до 16 недель
     programDay: z.number().int().min(1).max(7).optional(),
     repeatWorkoutId: z.string().max(64).optional(),
     /** online — тренировка назначается клиенту, он ведёт её сам со своим таймером */
@@ -829,7 +846,7 @@ app.post('/clients/:id/workouts', async (req) => {
       id: we.id, exerciseId: we.exerciseId, name: we.exercise.nameRu,
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
       muscleLoad: we.exercise.muscles.map((m) => ({ slug: m.muscleGroup.slug, contribution: Number(m.contribution) })),
-      mediaId: mediaIdFromMedia(we.exercise.media[0]),
+      mediaId: mediaIdFor(we.exerciseId, we.exercise.media[0]),
       orderIndex: we.orderIndex, supersetGroup: we.supersetGroup, prev: null,
       sets: we.sets.map((s) => ({
         id: s.id, setIndex: s.setIndex,
@@ -873,14 +890,6 @@ app.post('/workouts/:id/complete', async (req) => {
 /* =============================== AI =============================== */
 const AI_RATE = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }; // AI costs real money
 
-// Клиент с environment='home' не держит штангу и тренажёры дома — кандидатов для
-// генератора фильтруем по этому списку (обе таксономии equipment в базе: куратские
-// 40 упражнений и импортированные exercisedb.json, см. HANDOFF.md).
-const HOME_EQUIPMENT = [
-  'bodyweight', 'body weight', 'dumbbells', 'dumbbell', 'band', 'resistance band',
-  'kettlebell', 'medicine ball', 'stability ball', 'roller', 'wheel roller', 'pull_up_bar',
-];
-
 app.post('/ai/parse-workout-text', AI_RATE, async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const body = parseBody(z.object({ clientId: z.string().min(1).max(64), text: z.string().min(1).max(4000) }), req.body);
@@ -905,6 +914,8 @@ app.post('/ai/parse-workout-text', AI_RATE, async (req) => {
 
 app.post('/ai/generate-workout', AI_RATE, async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  // генератор — инструмент тренера: клиент не должен видеть и менять силовые чужих карточек
+  if (c.role !== 'owner' && c.role !== 'coach') return fail('FORBIDDEN', 'только для тренера');
   const body = parseBody(GenerateWorkoutRequestSchema, req.body);
   if (!body) return BAD();
   const client = await prisma.client.findFirst({ where: { id: body.clientId, tenantId: c.tenantId } });
@@ -913,45 +924,25 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
   if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-генерации исчерпан (${usage.limit}/мес). Обновите тариф.`);
   const readiness = await readinessDto(c.tenantId, body.clientId);
 
-  // Ограничения клиента — до промпта, не после (WORKPLAN Ф2.1 п.5): avoid_exercise
-  // вырезает конкретные упражнения из кандидатов ЗАРАНЕЕ, чтобы модель физически не
-  // могла их выбрать (не полагаемся только на то, что она послушает текст промпта).
-  // injury по bodyPart так строго не отфильтровать (нет надёжной карты «часть тела →
-  // упражнения») — он уходит в промпт текстом, тем же путём, что уже в analyzeWorkoutAI.
-  const constraints = await prisma.clientConstraint.findMany({ where: { tenantId: c.tenantId, clientId: body.clientId, active: true } });
-  const avoidTerms = constraints.filter((x) => x.type === 'avoid_exercise').map((x) => x.description.toLowerCase().trim()).filter(Boolean);
-  const constraintTexts = constraints.map((x) => `${x.type === 'injury' ? 'травма' : x.type === 'avoid_exercise' ? 'не делать' : 'ограничение'}${x.bodyPart ? ` (${x.bodyPart})` : ''}: ${x.description}`);
-
-  // Дома нет штанги/тренажёров — без фильтра модель предложила бы жим штанги на кухне.
-  // Берём с запасом (фильтр по equipment режет пул), а не только 60, как раньше.
-  const home = client.environment === 'home';
-  const exs = await prisma.exercise.findMany({
-    where: home ? { equipment: { hasSome: HOME_EQUIPMENT } } : undefined,
-    include: { muscles: { include: { muscleGroup: true } } },
-    take: home ? 150 : 60,
+  // Ограничения клиента — до промпта, не после (WORKPLAN Ф2.1 п.5): запреты вырезают
+  // упражнения из кандидатов ЗАРАНЕЕ, чтобы модель физически не могла их выбрать.
+  // Травмы по части тела так строго не отфильтровать — они уходят в промпт текстом.
+  // Пул тот же, что у программы: ядро каталога + упражнения с картинкой по мышцам,
+  // дома — без штанги и тренажёров.
+  const { list: pool, constraintTexts } = await programCandidates({
+    tenantId: c.tenantId, clientId: body.clientId, environment: client.environment, limit: 120,
   });
-  const candidates = exs
-    .map((e) => ({
-      id: e.id, slug: e.slug, nameRu: e.nameRu, nameEn: e.nameEn, movementType: e.movementType, equipment: e.equipment,
-      primaryMuscles: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
-      secondaryMuscles: [] as string[], category: '', mediaId: null,
-      baseWeight: BASE_WEIGHTS[e.id] ?? 20,
-    }))
-    .filter((e) => !avoidTerms.some((t) => e.nameRu.toLowerCase().includes(t) || t.includes(e.nameRu.toLowerCase()))) as never[];
+  const candidates = pool.map((e) => ({
+    id: e.id, slug: e.id, nameRu: e.nameRu, nameEn: e.nameEn, movementType: null, equipment: e.equipment,
+    primaryMuscles: e.primaryMuscles, secondaryMuscles: [] as string[], category: '', mediaId: e.mediaId,
+    baseWeight: legacyBaseWeight(e),
+  })) as never[];
 
-  // Анкета клиента идёт в генератор: без неё женщине 52 кг и мужчине 95 кг
-  // предлагался одинаковый жим из общей таблицы. Свежий вес берём из последнего
-  // замера, если он есть, — там он актуальнее, чем поле в карточке.
-  const lastWeighIn = await prisma.bodyMeasurement.findFirst({
-    where: { tenantId: c.tenantId, clientId: body.clientId, weightKg: { not: null } },
-    orderBy: { measuredAt: 'desc' },
-    select: { weightKg: true },
-  });
-  const profile = {
-    bodyWeightKg: Number(lastWeighIn?.weightKg ?? client.currentWeightKg ?? 0) || null,
-    sex: client.sex,
-    level: client.experienceLevel,
-  };
+  // Силовые клиента (ИИ v2): история + сохранённые + «жмёт 200» из пожеланий + ввод
+  // в мастере. Модель выбирает упражнения, а килограммы после неё пересчитываются
+  // от 1ПМ — раньше они шли из общей таблицы, и 200 кг в пожеланиях терялись.
+  const strength = await resolveStrength(c.tenantId, client, body.baselines, body.note);
+  const profile = strength.persona;
 
   // последние 3 тренировки — чтобы генератор не предлагал то же самое подряд
   const recent = await prisma.workout.findMany({
@@ -978,6 +969,10 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
   const result = body.mode === 'week'
     ? await generateWeekAI(body, readiness, candidates, meta, profile, clientCtx)
     : await generateAI(body, readiness, candidates, meta, profile, clientCtx);
+  applyStrengthWeights(result, new Map(pool.map((e) => [e.id, e])), strength.baselines, body.intensity);
+  const basis = `Веса — от силовых клиента: ${baselinesSummary(strength.baselines)}.`;
+  if ('days' in result) result.explanation = `${result.explanation} ${basis}`.trim();
+  else result.coachNotes = `${result.coachNotes ? `${result.coachNotes} ` : ''}${basis}`;
   await prisma.aiRequest.create({
     data: {
       tenantId: c.tenantId, clientId: body.clientId, type: 'generate_workout', status: 'ok',
@@ -1024,6 +1019,7 @@ await registerMedia(app);
 registerReminders(app);
 registerInvoices(app);
 registerCalendar(app);
+registerPrograms(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));
 
@@ -1080,4 +1076,9 @@ app.listen({ port: PORT, host: '0.0.0.0' }).then(async () => {
   app.log.info(`FitTrenerAI API on :${PORT} (AI ${aiLive ? 'live: Claude' : 'fallback: deterministic'})`);
   // регистрируем вебхук бота — без него ссылки-приглашения (?start=inv_…) не работают
   await setupTelegramWebhook((m) => app.log.info(m)).catch((e) => app.log.error({ e }, 'setupTelegramWebhook failed'));
+  // Расширение каталога (Everkinetic + free-exercise-db): прод-базу руками не сидят,
+  // поэтому недостающие упражнения досоздаются при старте. Уже созданные не трогаем.
+  await syncCatalogExtras(prisma)
+    .then((n) => { if (n) app.log.info(`catalog extras: +${n} exercises`); })
+    .catch((e) => app.log.error({ e }, 'syncCatalogExtras failed'));
 });

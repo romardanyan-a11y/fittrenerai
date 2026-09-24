@@ -6,6 +6,8 @@
  * Заодно исчезает CORS: фронт и API на одном origin.
  */
 const API_ORIGIN = 'https://fittrenerai-api.onrender.com';
+/** Закреплённая версия рисунков Everkinetic (github.com/everkinetic/data). */
+const EK_COMMIT = '446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6';
 
 export default {
   /**
@@ -45,6 +47,11 @@ export default {
       let cacheTtl = 604800; // 7 дней
       if (p[1] === 'frame' && p[2] && p[3] != null) {
         target = `https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/${p[2]}/${p[3]}.jpg`;
+      } else if (p[1] === 'ek' && /^\d{4}$/.test(p[2] ?? '') && (p[3] === 'relaxation' || p[3] === 'tension')) {
+        // рисунки Everkinetic (CC BY-SA 4.0) — векторные кадры «расслабление/напряжение»;
+        // коммит закреплён: картинки не поменяются под ногами у кэша
+        target = `https://cdn.jsdelivr.net/gh/everkinetic/data@${EK_COMMIT}/src/exercises/${p[2]}/${p[2]}-${p[3]}.svg`;
+        cacheTtl = 2592000; // 30 дней
       } else if (p[1] === 'v' && p[2] && env.EXERCISE_MEDIA_BASE_URL) {
         target = `${env.EXERCISE_MEDIA_BASE_URL}/${p[2]}.mp4`;
         cacheTtl = 2592000; // 30 дней
@@ -52,6 +59,12 @@ export default {
       if (!target) return new Response('not found', { status: 404 });
       const upstream = await fetch(target, { cf: { cacheEverything: true, cacheTtl } });
       const headers = new Headers(upstream.headers);
+      // SVG отдаём картинкой, а не документом: в <img> скрипты не исполняются,
+      // а прямой переход по ссылке не должен открывать активный документ
+      if (p[1] === 'ek') {
+        headers.set('Content-Type', 'image/svg+xml');
+        headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+      }
       headers.set('Cache-Control', `public, max-age=${cacheTtl}, immutable`);
       headers.set('Access-Control-Allow-Origin', '*');
       return new Response(upstream.body, { status: upstream.status, headers });

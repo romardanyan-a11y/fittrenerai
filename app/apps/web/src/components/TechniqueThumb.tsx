@@ -38,6 +38,8 @@ export function TechniqueThumb({
   const [frame, setFrame] = useState(0);
   // видео (своя съёмка / ИИ-генерация из своего бакета) — в приоритете над PD-кадрами
   const videoSrc = mediaKind(mediaId) === 'video' ? videoTechniqueUrl(mediaId) : null;
+  // рисунок Everkinetic: линии на фоне плитки (ek-art), а не фото на белом
+  const drawing = mediaKind(mediaId) === 'drawing';
   // по умолчанию — лёгкое статичное превью; анимацию просим явно (animate)
   const urls = videoSrc ? [] : animate ? frameUrls(mediaId) : [thumbUrl(mediaId)].filter((u): u is string => !!u);
   const showImg = urls.length > 0 && !failed;
@@ -49,7 +51,7 @@ export function TechniqueThumb({
 
   useEffect(() => {
     if (!animate || !showImg || urls.length < 2) return;
-    const t = setInterval(() => setFrame((f) => (f === 0 ? 1 : 0)), 900);
+    const t = setInterval(() => setFrame((f) => (f === 0 ? 1 : 0)), 1100);
     return () => clearInterval(t);
   }, [animate, showImg, urls.length]);
 
@@ -65,7 +67,7 @@ export function TechniqueThumb({
         // белый фон только под загруженным кадром: пока гифка едет, белый квадрат
         // читается как «упражнение не отображается» — держим иконку на фоне приложения
         background: (showImg || showVideo) && loaded
-          ? '#fff'
+          ? drawing ? 'var(--raised)' : '#fff'
           // без кадра карточка выглядела пустой (а таких три четверти каталога):
           // рисуем плитку с мягким градиентом — сетка читается как оформленная,
           // а не как «картинки не загрузились»
@@ -86,7 +88,7 @@ export function TechniqueThumb({
           preload="metadata"
           onLoadedData={() => setLoaded(true)}
           onError={() => setFailed(true)}
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+          style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
         />
       ) : showImg ? (
         <>
@@ -99,14 +101,16 @@ export function TechniqueThumb({
               loading="lazy"
               onLoad={() => i === 0 && setLoaded(true)}
               onError={() => i === 0 && setFailed(true)}
+              className={drawing ? 'ek-art frame-fade' : 'frame-fade'}
               style={{
                 position: 'absolute',
-                inset: 0,
+                top: 0, right: 0, bottom: 0, left: 0,
                 width: '100%',
                 height: '100%',
-                objectFit: 'cover',
+                boxSizing: 'border-box',
+                padding: drawing ? '7%' : 0,
+                objectFit: drawing ? 'contain' : 'cover',
                 opacity: frame === i ? 1 : 0,
-                transition: 'opacity .25s ease',
               }}
             />
           ))}

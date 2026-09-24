@@ -405,7 +405,10 @@ h1.display,
   position: absolute;
   /* по горизонтали свечение держим внутри карточки: вылет на -10% давал 36px
      горизонтального переполнения, которое спасал только overflow-x у страницы */
-  inset: -40% 0 auto 0;
+  top: -40%;
+  right: 0;
+  bottom: auto;
+  left: 0;
   height: 120%;
   background: radial-gradient(60% 60% at 50% 0%, var(--volt-soft), transparent 70%);
   pointer-events: none;
@@ -538,7 +541,10 @@ h1.display,
 }
 .done-sweep {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   pointer-events: none;
   background: linear-gradient(90deg, transparent 0%, var(--volt-soft) 35%, rgba(204, 255, 51, 0.28) 50%, var(--volt-soft) 65%, transparent 100%);
   animation: row-sweep 0.6s var(--ease-out) 1 both;
@@ -582,7 +588,10 @@ h1.display,
   /* блик едет фоном внутри кнопки, а не сдвигом элемента: сдвинутый за край
      псевдоэлемент раздувал прокручиваемую ширину кнопки, и check:layout
      справедливо считал это обрезанным содержимым */
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: linear-gradient(100deg, transparent 40%, rgba(255, 255, 255, 0.5) 50%, transparent 60%) no-repeat;
   background-size: 250% 100%;
   background-position: 100% 0;
@@ -725,4 +734,75 @@ h1.display,
     transform: none;
     opacity: 1;
   }
+}
+
+/* ── ИИ-генератор v2 ─────────────────────────────────────────────────────────
+   Столбики недель растут снизу по очереди: тренер видит форму программы
+   (вход → набор → пик → разгрузка) ещё до того, как нажал «Составить». */
+@keyframes bar-grow {
+  from { transform: scaleY(0.08); opacity: 0.4; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+.phase-bar {
+  transform-origin: 50% 100%;
+  animation: bar-grow 0.46s var(--ease-spring) both;
+  transition: height 0.34s var(--ease-spring), background 0.2s ease, box-shadow 0.2s ease;
+}
+/* «Думаю»: кольцо вращается, ядро дышит. Только transform/opacity — дёшево для webview. */
+@keyframes ai-orbit { to { transform: rotate(360deg); } }
+@keyframes ai-breathe {
+  0%, 100% { transform: scale(0.86); opacity: 0.75; }
+  50% { transform: scale(1); opacity: 1; }
+}
+.ai-orb {
+  position: relative;
+  width: 92px;
+  height: 92px;
+}
+.ai-orb::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 20%, var(--volt) 45%, transparent 70% 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  animation: ai-orbit 1.1s linear infinite;
+}
+.ai-orb::after {
+  content: '';
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  bottom: 18px;
+  left: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--volt), var(--volt-2) 60%, transparent 72%);
+  filter: blur(0.5px);
+  animation: ai-breathe 1.6s ease-in-out infinite;
+}
+/* найденная в тексте цифра «вспыхивает» в поле силовых */
+@keyframes value-flash {
+  0% { background: var(--volt-soft); box-shadow: 0 0 0 3px var(--volt-soft); }
+  100% { background: var(--surface); box-shadow: 0 0 0 0 transparent; }
+}
+.value-flash { animation: value-flash 0.9s ease-out; }
+
+/* Рисунки Everkinetic: чёрные линии на белом. На светлой теме белое «уходит»
+   через multiply, на тёмной — инвертируем и складываем через screen: остаются
+   светлые линии прямо на фоне карточки, без белого квадрата посреди тёмного UI. */
+.ek-art {
+  filter: invert(1);
+  mix-blend-mode: screen;
+}
+:root[data-theme='light'] .ek-art {
+  filter: none;
+  mix-blend-mode: multiply;
+}
+/* кадры плавно перетекают друг в друга — как гифка, только без рывка */
+.frame-fade {
+  transition: opacity 0.55s cubic-bezier(0.45, 0, 0.25, 1);
 }

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
+import { birthdayInfo, yearsRu } from '@fit/domain';
 import { tgCall, onBotCallback, closeButtons, openAppKeyboard, type BotCallbackQuery } from './telegram-bot.js';
 import { ok } from './http.js';
 
@@ -269,7 +270,16 @@ export async function runMorningPlans(now = new Date()) {
       include: { client: { select: { fullName: true } } },
     });
     const todays = around.filter((w) => w.scheduledAt && localDate(w.scheduledAt) === today);
-    if (todays.length === 0) {
+    // дни рождения клиентов — поздравить вовремя стоит ничего, а помнят это годами
+    const withBirthday = await prisma.client.findMany({
+      // только свои клиенты: в студии у каждого тренера — свои поздравления
+      where: { tenantId: coach.tenantId, coachId: coach.id, status: 'active', birthDate: { not: null } },
+      select: { fullName: true, birthDate: true },
+    });
+    const birthdays = withBirthday
+      .map((cl) => ({ name: cl.fullName, info: birthdayInfo(cl.birthDate!.toISOString().slice(0, 10), today) }))
+      .filter((b) => b.info?.daysUntil === 0);
+    if (todays.length === 0 && birthdays.length === 0) {
       // тренировок нет — писать нечего, но отметку ставим, чтобы не проверять каждый час
       await prisma.coachProfile.update({ where: { id: coach.id }, data: { morningPlanSentOn: today } });
       continue;
@@ -282,7 +292,13 @@ export async function runMorningPlans(now = new Date()) {
     const count = todays.length;
     const word = count % 10 === 1 && count % 100 !== 11 ? 'тренировка'
       : [2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100) ? 'тренировки' : 'тренировок';
-    const text = [`☀️ Доброе утро! Сегодня ${count} ${word}:`, '', ...lines, '', 'Хорошего дня 💪'].join('\n');
+    const bdLines = birthdays.map((b) => `🎂 ${b.name} — сегодня день рождения, ${yearsRu(b.info!.turns)}`);
+    const text = [
+      count ? `☀️ Доброе утро! Сегодня ${count} ${word}:` : '☀️ Доброе утро! Тренировок сегодня нет.',
+      ...(count ? ['', ...lines] : []),
+      ...(bdLines.length ? ['', ...bdLines] : []),
+      '', 'Хорошего дня 💪',
+    ].join('\n');
     const res = (await tgCall('sendMessage', {
       chat_id: tgId,
       text,

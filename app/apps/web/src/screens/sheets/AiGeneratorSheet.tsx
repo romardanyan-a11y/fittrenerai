@@ -1,536 +1,750 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
 import { useWorkout } from '../../store/workout.js';
 import { api } from '../../api/index.js';
 import { EXERCISES } from '@fit/shared/data';
-import type {
-  GenerateWorkoutRequest, GeneratedWorkout, GeneratedPlan, WorkoutExercise, TemplateExercise,
-} from '@fit/shared';
-import { Sheet, Card, Button, Chip, Segmented, Stepper, Pill } from '../../components/ui.js';
-import { Icon } from '../../components/Icon.js';
+import type { GeneratedWorkout, WorkoutExercise, ProgramDraft, ProgramDay, BaselineInput } from '@fit/shared';
+import {
+  LIFTS, LIFT_RU, periodize, parseStrengthFromText, completeBaselines, mergeBaselines, WEEK_PHASE_RU, MAX_PROGRAM_WEEKS,
+  type Lift, type PartialBaselines, type TrainingLevel,
+} from '@fit/domain';
+import { Sheet, Card, Button, Chip, Segmented, Stepper, Pill, Skeleton } from '../../components/ui.js';
+import { Icon, type IconName } from '../../components/Icon.js';
+import { PhaseChart } from '../../components/PhaseChart.js';
+import { StrengthEditor, type StrengthRow } from '../../components/StrengthEditor.js';
+import { TechniqueThumb } from '../../components/TechniqueThumb.js';
+import { errorText } from '../../lib/errors.js';
+import { haptics } from '../../platform/telegram.js';
 
 const rnd = () => Math.random().toString(36).slice(2, 8);
 const mediaOf = (exId: string) => EXERCISES.find((e) => e.id === exId)?.mediaId ?? null;
 
-/** GenExerciseSchema has no exported type in @fit/shared — derive it from the workout. */
-type GenExercise = GeneratedWorkout['exercises'][number];
-
-type Mode = 'single' | 'week';
+type Kind = 'workout' | 'program';
 type Style = 'strength' | 'hypertrophy' | 'endurance';
 type Intensity = 'light' | 'medium' | 'heavy';
-type Phase = 'settings' | 'thinking' | 'result';
+type Phase = 'setup' | 'thinking' | 'program' | 'workout';
 
-const FOCUS_OPTIONS = ['Авто', 'Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки'] as const;
+const WEEK_PRESETS = [1, 4, 8, 12];
+const MINUTE_PRESETS = [45, 60, 75, 90];
+const FOCUS_OPTIONS = ['Грудь', 'Спина', 'Ноги', 'Ягодицы', 'Плечи', 'Руки', 'Кор'];
+const EQUIPMENT_OPTIONS = ['Штанга', 'Гантели', 'Тренажёры', 'Турник', 'Эспандер', 'Гиря', 'Своё тело'];
+/** Подсказка «что тренировать сегодня» (TodayAdvice) → фокус генератора. */
+const SPLIT_FOCUS: Record<string, string[]> = { push: ['Грудь', 'Плечи'], pull: ['Спина'], legs: ['Ноги'], core: ['Кор'] };
 
-const STYLE_OPTS: { value: Style; label: string }[] = [
-  { value: 'strength', label: 'Сила' },
-  { value: 'hypertrophy', label: 'Гипертрофия' },
-  { value: 'endurance', label: 'Выносливость' },
+const GOALS: { value: Style; title: string; hint: string; icon: IconName }[] = [
+  { value: 'strength', title: 'Сила', hint: '3–6 повторов', icon: 'bolt' },
+  { value: 'hypertrophy', title: 'Масса', hint: '6–12 повторов', icon: 'muscle' },
+  { value: 'endurance', title: 'Тонус', hint: '12–20 повторов', icon: 'flame' },
 ];
-const INTENSITY_OPTS: { value: Intensity; label: string }[] = [
-  { value: 'light', label: 'Лёгкая' },
-  { value: 'medium', label: 'Средняя' },
-  { value: 'heavy', label: 'Тяжёлая' },
-];
+const STYLE_TITLE: Record<Style, string> = { strength: 'Сила', hypertrophy: 'Масса', endurance: 'Тонус' };
 
-/** Distinguish week plan from single workout. */
-function isPlan(r: GeneratedWorkout | GeneratedPlan): r is GeneratedPlan {
-  return 'days' in r;
+export function weeksWord(n: number): string {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'неделя';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'недели';
+  return 'недель';
 }
+const levelOf = (l: string | null | undefined): TrainingLevel => (l === 'beginner' || l === 'advanced' ? l : 'intermediate');
+const fmtKg = (kg: number) => String(kg).replace('.', ',');
 
-/** A5 — AI-генератор тренировки. */
+/**
+ * ИИ-генератор v2: одна шторка на тренировку сегодня и программу на любой срок.
+ *
+ * Что изменилось по сути: веса теперь опираются на силовые клиента (1ПМ в пяти
+ * базовых движениях). Они видны прямо здесь, с источником каждой цифры, и
+ * тренер правит их до генерации; «жмёт 200 кг» из пожеланий распознаётся на
+ * лету и сразу попадает в поле. Программа — любой срок от 1 до 16 недель
+ * с периодизацией, форма которой видна ещё до нажатия «Составить».
+ */
 export function AiGeneratorSheet() {
-  const { ctx, close } = useOverlay();
+  const { ctx, close, show } = useOverlay();
   const nav = useNavigate();
+  const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : '';
-  const [accepting, setAccepting] = useState(false);
 
-  // settings
-  const [mode, setMode] = useState<Mode>('single');
-  const [focus, setFocus] = useState<string[]>([]);
-  const [daysPerWeek, setDaysPerWeek] = useState(3);
-  const [durationMinutes, setDurationMinutes] = useState(60);
-  const [style, setStyle] = useState<Style>('hypertrophy');
+  // Прошлые параметры подставляются, когда придут данные с сервера (на холодном
+  // Render — до минуты). Если тренер уже начал заполнять — его ввод не трогаем.
+  const touched = useRef(false);
+  const touch = <A,>(fn: (a: A) => void) => (a: A) => { touched.current = true; fn(a); };
+  const [kind, setKind] = useState<Kind>(ctx.mode === 'program' ? 'program' : 'workout');
+  const [weeks, setWeeksRaw] = useState(8);
+  const [customWeeks, setCustomWeeksRaw] = useState(false);
+  const [days, setDaysRaw] = useState(3);
+  const [minutes, setMinutesRaw] = useState(60);
+  const [style, setStyleRaw] = useState<Style>('hypertrophy');
   const [intensity, setIntensity] = useState<Intensity>('medium');
-  const [note, setNote] = useState('');
+  const [focus, setFocus] = useState<string[]>(SPLIT_FOCUS[String(ctx.focusSplit ?? '')] ?? []);
+  const [equipment, setEquipmentRaw] = useState<string[]>([]);
+  const [note, setNoteRaw] = useState('');
+  const setWeeks = touch(setWeeksRaw);
+  const setCustomWeeks = touch(setCustomWeeksRaw);
+  const setDays = touch(setDaysRaw);
+  const setMinutes = touch(setMinutesRaw);
+  const setStyle = touch(setStyleRaw);
+  const setEquipment = touch(setEquipmentRaw);
+  const setNote = touch(setNoteRaw);
+  const [edited, setEdited] = useState<Partial<Record<Lift, number>>>({});
+  const [moreOpen, setMoreOpen] = useState(false);
 
-  // flow
-  const [phase, setPhase] = useState<Phase>('settings');
-  const [result, setResult] = useState<GeneratedWorkout | GeneratedPlan | null>(null);
+  const [phase, setPhase] = useState<Phase>('setup');
+  const [draft, setDraft] = useState<ProgramDraft | null>(null);
+  const [workout, setWorkoutResult] = useState<GeneratedWorkout | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  // local edits to the single-workout result (per-exercise set count + dropped ids)
-  const [setCounts, setSetCounts] = useState<Record<string, number>>({});
-  const [dropped, setDropped] = useState<Set<string>>(new Set());
-  /**
-   * Правки недельного плана до сохранения: раньше план принимали как есть, а тренеру
-   * почти всегда нужно что-то убрать или подкрутить. Ключ — «день:упражнение».
-   */
-  const [planSets, setPlanSets] = useState<Record<string, number>>({});
-  const [planReps, setPlanReps] = useState<Record<string, number>>({});
-  const [planDropped, setPlanDropped] = useState<Set<string>>(new Set());
-  const planKey = (dayIndex: number, exerciseId: string) => `${dayIndex}:${exerciseId}`;
+  const { data: client } = useQuery({ queryKey: ['client', clientId], queryFn: () => api.getClient(clientId), enabled: !!clientId });
+  const { data: info } = useQuery({ queryKey: ['strength', clientId], queryFn: () => api.getStrength(clientId), enabled: !!clientId });
+  const { data: current } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId), enabled: !!clientId });
 
-  const toggleFocus = (label: string) => {
-    setFocus((prev) => (prev.includes(label) ? prev.filter((f) => f !== label) : [...prev, label]));
-  };
+  // Прошлый запуск мастера — открываемся с теми же параметрами. Описание НЕ
+  // подставляем: в нём цифры силовых, и старое «жмёт 100» перебило бы свежую
+  // цифру, которую тренер с тех пор поправил в «Прогрессе».
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !info) return;
+    prefilled.current = true;
+    if (touched.current) return;
+    const last = info.lastRequest as Partial<{ weeks: number; daysPerWeek: number; minutesPerSession: number; style: Style; equipment: string[] }> | null | undefined;
+    if (!last) return;
+    if (typeof last.weeks === 'number' && last.weeks >= 1 && last.weeks <= MAX_PROGRAM_WEEKS) {
+      setWeeksRaw(last.weeks);
+      setCustomWeeksRaw(!WEEK_PRESETS.includes(last.weeks));
+    }
+    if (typeof last.daysPerWeek === 'number') setDaysRaw(Math.max(1, Math.min(6, last.daysPerWeek)));
+    if (typeof last.minutesPerSession === 'number' && MINUTE_PRESETS.includes(last.minutesPerSession)) setMinutesRaw(last.minutesPerSession);
+    if (last.style === 'strength' || last.style === 'hypertrophy' || last.style === 'endurance') setStyleRaw(last.style);
+    if (Array.isArray(last.equipment)) setEquipmentRaw(last.equipment.filter((e) => EQUIPMENT_OPTIONS.includes(e)));
+  }, [info]);
 
-  const generate = async () => {
+  /* ---- силовые: та же сборка, что на сервере, чтобы тренер видел ровно то, от чего посчитают ---- */
+  const found = useMemo(() => parseStrengthFromText(note), [note]);
+  // Цифра в описании изменилась — значит, тренер только что её написал: она
+  // главнее того, что он вписывал в поле раньше (иначе чип «учту» врал бы).
+  const lastFound = useRef<Partial<Record<Lift, number>>>({});
+  useEffect(() => {
+    const changed = found.filter((f) => lastFound.current[f.lift] !== f.kg).map((f) => f.lift);
+    lastFound.current = Object.fromEntries(found.map((f) => [f.lift, f.kg]));
+    if (changed.length) setEdited((p) => { const n = { ...p }; for (const l of changed) delete n[l]; return n; });
+  }, [found]);
+  const rows = useMemo<Record<Lift, StrengthRow> | null>(() => {
+    if (!info) return null;
+    const known: PartialBaselines = {};
+    for (const l of LIFTS) {
+      const b = info.baselines[l];
+      if (b && b.source !== 'derived' && b.source !== 'estimate') known[l] = { kg: b.kg, source: b.source };
+    }
+    const fromNote: PartialBaselines = {};
+    for (const f of found) fromNote[f.lift] = { kg: f.kg, source: 'note' };
+    const fromCoach: PartialBaselines = {};
+    for (const l of LIFTS) if (edited[l] != null) fromCoach[l] = { kg: edited[l]!, source: 'coach' };
+    return completeBaselines(mergeBaselines(known, fromNote, fromCoach), { bodyWeightKg: info.bodyWeightKg, sex: info.sex, level: info.level });
+  }, [info, found, edited]);
+  const hasEstimates = rows ? LIFTS.some((l) => rows[l].source === 'estimate') : false;
+
+  const level = levelOf(client?.experienceLevel);
+  const specs = useMemo(() => periodize(weeks, level), [weeks, level]);
+  const deloads = specs.filter((s) => s.phase === 'deload').length;
+
+  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+
+  /* ---------------------------------- генерация ---------------------------------- */
+  async function generate() {
+    if (!clientId) return;
     setPhase('thinking');
-    setResult(null);
-    setPlanSets({}); setPlanReps({}); setPlanDropped(new Set());
-    const req: GenerateWorkoutRequest = {
-      clientId,
-      mode,
-      focus: mode === 'single' ? focus : [],
-      durationMinutes,
-      daysPerWeek,
-      style,
-      intensity,
-      ...(note.trim() ? { note: note.trim() } : {}),
-    };
+    const baselines: BaselineInput = {};
+    for (const l of LIFTS) if (edited[l] != null) baselines[l] = edited[l];
     try {
-      const res = await api.generateWorkout(req);
-      const counts: Record<string, number> = {};
-      if (!isPlan(res)) {
-        for (const ex of res.exercises) counts[ex.exerciseId] = ex.sets.length;
-      }
-      setSetCounts(counts);
-      setDropped(new Set());
-      setResult(res);
-      setPhase('result');
-    } catch {
-      toast('Не удалось сгенерировать — попробуйте ещё раз');
-      setPhase('settings');
-    }
-  };
-
-  const accept = async () => {
-    if (!result || accepting) return;
-    setAccepting(true);
-    try {
-      if (isPlan(result)) {
-        // недельный план → сохраняем каждый день как шаблон (список — «Мои тренировки» на вкладке «Я»)
-        let saved = 0;
-        for (const [di, day] of result.days.entries()) {
-          const exercises: TemplateExercise[] = day.exercises
-            .filter((ex) => !planDropped.has(planKey(di, ex.exerciseId)))
-            .map((ex) => ({
-              exerciseId: ex.exerciseId,
-              name: ex.name,
-              sets: planSets[planKey(di, ex.exerciseId)] ?? ex.sets.length,
-              reps: planReps[planKey(di, ex.exerciseId)] ?? ex.sets[0]?.targetRepsMax ?? 8,
-              weightKg: ex.sets[0]?.recommendedWeightKg ?? null,
-            }));
-          if (exercises.length) { await api.saveTemplate(`${day.title}`, exercises); saved += 1; }
-        }
-        // Раньше тост звал «стартовать из 📋» — такой иконки в интерфейсе больше
-        // нет, и подсказка отправляла искать несуществующее.
-        toast(`Сохранено шаблонов: ${saved} — они в разделе «Мои тренировки»`);
-        close();
-      } else {
-        // одиночная тренировка → создаём и СРАЗУ открываем, заполнив упражнениями
-        const w = await api.startWorkout(clientId);
-        const keep = result.exercises.filter((e) => !dropped.has(e.exerciseId));
-        const exercises: WorkoutExercise[] = keep.map((e, i) => {
-          const n = setCounts[e.exerciseId] ?? e.sets.length;
-          const w0 = e.sets[0];
-          return {
-            id: `we_${rnd()}`, exerciseId: e.exerciseId, name: e.name, muscles: e.muscles,
-            mediaId: mediaOf(e.exerciseId), orderIndex: i + 1, prev: null,
-            sets: Array.from({ length: n }, (_, si) => ({
-              id: `set_${rnd()}`, setIndex: si + 1,
-              weight: w0?.recommendedWeightKg ?? 0, reps: w0?.targetRepsMax ?? 8, rpe: null, done: false,
-            })),
-          };
+      if (kind === 'program') {
+        const d = await api.draftProgram(clientId, {
+          weeks, daysPerWeek: days, minutesPerSession: minutes, style, focus, baselines,
+          ...(note.trim() ? { note: note.trim() } : {}), equipment,
         });
-        useWorkout.getState().setWorkout({ ...w, exercises });
-        toast('Тренировка создана 💪');
-        close();
-        nav(`/clients/${clientId}/workout`);
+        setDraft(d);
+        setPhase('program');
+      } else {
+        const r = await api.generateWorkout({
+          clientId, mode: 'single', focus, durationMinutes: Math.max(30, minutes), daysPerWeek: 3, style, intensity, baselines,
+          ...(note.trim() ? { note: note.trim() } : {}),
+        });
+        if ('days' in r) throw new Error('unexpected plan');
+        setWorkoutResult(r);
+        setPhase('workout');
       }
-    } catch {
-      toast('Не удалось применить — попробуйте ещё раз');
-    } finally {
-      setAccepting(false);
+      haptics.success();
+      void qc.invalidateQueries({ queryKey: ['strength', clientId] });
+    } catch (e) {
+      toast(errorText(e, 'Не удалось составить — попробуйте ещё раз'));
+      setPhase('setup');
     }
-  };
+  }
 
-  const stepSets = (exId: string, dir: 1 | -1) => {
-    setSetCounts((prev) => {
-      const cur = prev[exId] ?? 0;
-      return { ...prev, [exId]: Math.max(1, Math.min(8, cur + dir)) };
-    });
-  };
-  const dropExercise = (exId: string) => {
-    setDropped((prev) => {
-      const next = new Set(prev);
-      next.add(exId);
-      return next;
-    });
-  };
+  async function saveProgram() {
+    if (!draft || busy) return;
+    setBusy(true);
+    try {
+      await api.saveProgram(clientId, draft);
+      await qc.invalidateQueries({ queryKey: ['program', clientId] });
+      toast(`Программа на ${draft.weeks.length} ${weeksWord(draft.weeks.length)} сохранена ✓`);
+      show('program', { clientId });
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить программу'));
+    } finally {
+      setBusy(false);
+    }
+  }
 
-  /* ------------------------------ thinking ------------------------------ */
+  async function startWorkout(keep: GeneratedWorkout['exercises'], sets: Record<string, number>) {
+    if (!workout || busy) return;
+    setBusy(true);
+    try {
+      const w = await api.startWorkout(clientId);
+      const exercises: WorkoutExercise[] = keep.map((e, i) => {
+        const n = sets[e.exerciseId] ?? e.sets.length;
+        const s0 = e.sets[0];
+        return {
+          id: `we_${rnd()}`, exerciseId: e.exerciseId, name: e.name, muscles: e.muscles,
+          mediaId: mediaOf(e.exerciseId), orderIndex: i + 1, prev: null,
+          sets: Array.from({ length: n }, (_, si) => ({
+            id: `set_${rnd()}`, setIndex: si + 1,
+            weight: s0?.recommendedWeightKg ?? 0, reps: s0?.targetRepsMax ?? 8, rpe: null, done: false,
+          })),
+        };
+      });
+      useWorkout.getState().setWorkout({ ...w, exercises });
+      toast('Тренировка создана 💪');
+      close();
+      nav(`/clients/${clientId}/workout`);
+    } catch (e) {
+      toast(errorText(e, 'Не удалось начать тренировку'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /* ----------------------------------- экраны ----------------------------------- */
   if (phase === 'thinking') {
     return (
-      <Sheet open onClose={close} title="AI-генератор">
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, padding: '36px 0' }}>
-          <div
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: '50%',
-              border: '3px solid var(--surface-2)',
-              borderTopColor: 'var(--volt)',
-              animation: 'spin 0.8s linear infinite',
-            }}
-          />
-          <div style={{ fontWeight: 700, fontSize: 15 }}>AI подбирает тренировку…</div>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>Учитываю восстановление и цель клиента.</div>
-        </div>
-        <style>{'@keyframes spin{to{transform:rotate(360deg)}}'}</style>
+      <Sheet open onClose={close} title="ИИ-тренер">
+        <Thinking kind={kind} weeks={weeks} />
       </Sheet>
     );
   }
 
-  /* ------------------------------ result ------------------------------ */
-  if (phase === 'result' && result) {
+  if (phase === 'program' && draft) {
     return (
-      <Sheet open onClose={close} title="Предложение AI">
-        {isPlan(result) ? (
-          <PlanResult
-            plan={result}
-            sets={planSets}
-            reps={planReps}
-            dropped={planDropped}
-            onStepSets={(di, exId, base, dir) => setPlanSets((p) => ({
-              ...p, [planKey(di, exId)]: Math.max(1, Math.min(8, (p[planKey(di, exId)] ?? base) + dir)),
-            }))}
-            onStepReps={(di, exId, base, dir) => setPlanReps((p) => ({
-              ...p, [planKey(di, exId)]: Math.max(1, Math.min(30, (p[planKey(di, exId)] ?? base) + dir)),
-            }))}
-            onToggleDrop={(di, exId) => setPlanDropped((prev) => {
-              const next = new Set(prev); const k = planKey(di, exId);
-              if (next.has(k)) next.delete(k); else next.add(k);
-              return next;
-            })}
-          />
-        ) : (
-          <WorkoutResult
-            workout={result}
-            setCounts={setCounts}
-            dropped={dropped}
-            onStepSets={stepSets}
-            onDrop={dropExercise}
-          />
+      <Sheet open onClose={close} title="Программа готова">
+        <ProgramPreview draft={draft} />
+        {current && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 'var(--t-sm)', color: 'var(--text-dim)', margin: '14px 2px 0', lineHeight: 1.45 }}>
+            <Icon name="warning" size={15} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 1 }} />
+            <span>Заменит текущую программу «{current.title}».</span>
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+          <Button variant="surface" onClick={() => setPhase('setup')} disabled={busy} style={{ flexShrink: 0 }}>
+            <Icon name="edit" size={15} />
+            Изменить
+          </Button>
+          <Button full onClick={saveProgram} disabled={busy}>
+            {busy ? '…' : (<><Icon name="check" size={16} strokeWidth={2.4} />Сохранить клиенту</>)}
+          </Button>
+        </div>
+        <button
+          onClick={generate}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 44, marginTop: 6, background: 'transparent', border: 0, color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+        >
+          <Icon name="refresh" size={14} />
+          Другой вариант
+        </button>
+      </Sheet>
+    );
+  }
+
+  if (phase === 'workout' && workout) {
+    return (
+      <Sheet open onClose={close} title="Тренировка готова">
+        <WorkoutPreview workout={workout} busy={busy} onRegenerate={generate} onBack={() => setPhase('setup')} onStart={startWorkout} />
+      </Sheet>
+    );
+  }
+
+  /* ----------------------------------- настройка ----------------------------------- */
+  return (
+    <Sheet open onClose={close} title="ИИ-тренер">
+      <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {client && (
+          <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: -6 }}>
+            для <b style={{ color: 'var(--text)' }}>{client.fullName}</b>
+          </div>
         )}
 
-        <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <Button variant="surface" full onClick={generate} disabled={accepting}>
-            <Icon name="refresh" size={15} />
-            Ещё
-          </Button>
-          <Button full onClick={accept} disabled={accepting}>
-            {accepting ? '…' : (
-              <>
-                <Icon name={isPlan(result) ? 'check' : 'play'} size={15} strokeWidth={2.2} />
-                {isPlan(result) ? 'Сохранить план' : 'Начать тренировку'}
-              </>
+        {/* что составить */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
+          <KindCard active={kind === 'workout'} icon="bolt" title="Тренировка" hint="на сегодня" onClick={() => setKind('workout')} />
+          <KindCard active={kind === 'program'} icon="calendar" title="Программа" hint="на любой срок" onClick={() => setKind('program')} />
+        </div>
+
+        {kind === 'program' && (
+          <Field label="Срок">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {WEEK_PRESETS.map((w) => (
+                <Chip key={w} label={`${w} нед`} active={!customWeeks && weeks === w} onClick={() => { setCustomWeeks(false); setWeeks(w); }} />
+              ))}
+              <Chip label="Своё" active={customWeeks} onClick={() => setCustomWeeks(true)} />
+            </div>
+            {customWeeks && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, padding: '6px 6px 6px 12px', borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+                <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', fontWeight: 700 }}>Недель (до {MAX_PROGRAM_WEEKS})</span>
+                <Stepper value={weeks} width={44} onStep={(d) => setWeeks((v) => Math.max(1, Math.min(MAX_PROGRAM_WEEKS, v + d)))} />
+              </div>
             )}
-          </Button>
-        </div>
-        <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, textAlign: 'center' }}>
-          AI предлагает — решение за тренером.
-        </div>
-      </Sheet>
-    );
-  }
+            <Card style={{ marginTop: 10, padding: '12px 12px 10px' }}>
+              <PhaseChart weeks={specs.map((s) => ({ week: s.week, phase: s.phase }))} height={52} />
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
+                {weeks} {weeksWord(weeks)} · {weeks * days} тренировок
+                {deloads > 0 ? ` · ${deloads} ${deloads === 1 ? 'разгрузка' : 'разгрузки'}` : ' · без разгрузки — короткий блок'}
+              </div>
+            </Card>
+          </Field>
+        )}
 
-  /* ------------------------------ settings ------------------------------ */
-  return (
-    <Sheet open onClose={close} title="AI-генератор">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <Field label="Режим">
-          <Segmented<Mode>
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'single', label: 'Одна тренировка' },
-              { value: 'week', label: 'План на неделю' },
-            ]}
-          />
-        </Field>
-
-        {mode === 'single' && (
-          <Field label="Фокус">
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {FOCUS_OPTIONS.map((f) => (
-                <Chip key={f} label={f} active={focus.includes(f)} onClick={() => toggleFocus(f)} />
+        {kind === 'program' && (
+          <Field label="Тренировок в неделю">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0,1fr))', gap: 6 }}>
+              {[1, 2, 3, 4, 5, 6].map((d) => (
+                <NumToggle key={d} value={d} active={days === d} onClick={() => setDays(d)} />
               ))}
             </div>
           </Field>
         )}
 
-        {mode === 'week' && (
-          <Field label="Тренировок в неделю">
-            <Stepper value={daysPerWeek} width={40} onStep={(d) => setDaysPerWeek((v) => Math.max(1, Math.min(7, v + d)))} />
+        <Field label="Длительность">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {MINUTE_PRESETS.map((m) => (
+              <Chip key={m} label={`${m} мин`} active={minutes === m} onClick={() => setMinutes(m)} />
+            ))}
+          </div>
+        </Field>
+
+        <Field label="Цель">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 8 }}>
+            {GOALS.map((g) => (
+              <GoalCard key={g.value} {...g} active={style === g.value} onClick={() => setStyle(g.value)} />
+            ))}
+          </div>
+        </Field>
+
+        {kind === 'workout' && (
+          <Field label="Интенсивность">
+            <Segmented<Intensity>
+              value={intensity}
+              onChange={setIntensity}
+              options={[{ value: 'light', label: 'Лёгкая' }, { value: 'medium', label: 'Средняя' }, { value: 'heavy', label: 'Тяжёлая' }]}
+            />
           </Field>
         )}
 
-        <Field label={`Длительность · ${durationMinutes} мин`}>
-          <input
-            type="range"
-            min={30}
-            max={180}
-            step={5}
-            value={durationMinutes}
-            onChange={(e) => setDurationMinutes(Number(e.target.value))}
-            style={{ width: '100%', accentColor: 'var(--volt)' }}
-          />
+        <Field label={kind === 'program' ? 'Акцент · необязательно' : 'Фокус · пусто — по восстановлению'}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {FOCUS_OPTIONS.map((f) => (
+              <Chip key={f} label={f} active={focus.includes(f)} onClick={() => setFocus((p) => toggle(p, f))} />
+            ))}
+          </div>
         </Field>
 
-        <Field label="Стиль">
-          <Segmented<Style> value={style} onChange={setStyle} options={STYLE_OPTS} />
+        <Field label="Силовые клиента · 1ПМ" hint="максимум на раз — от него считаются все веса">
+          <Card style={{ padding: '2px 12px' }}>
+            {rows ? (
+              <StrengthEditor
+                rows={rows}
+                history={info?.history as Partial<Record<Lift, number>> | undefined}
+                onEdit={(l, kg) => setEdited((p) => ({ ...p, [l]: kg ?? undefined }))}
+              />
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '12px 0' }}>
+                {LIFTS.map((l) => <Skeleton key={l} height={22} />)}
+              </div>
+            )}
+          </Card>
+          {hasEstimates && (
+            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
+              ≈ — оценка по анкете. Впишите реальные цифры или напишите в пожеланиях «жмёт 100 на 5» — пересчитаю в 1ПМ.
+            </div>
+          )}
         </Field>
 
-        <Field label="Интенсивность">
-          <Segmented<Intensity> value={intensity} onChange={setIntensity} options={INTENSITY_OPTS} />
-        </Field>
-
-        <Field label="Пожелания тренера">
+        <Field label="Пожелания и описание клиента">
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Например: без приседаний, акцент на верх…"
+            placeholder="Например: жмёт 200 кг, болит левое колено, хочет больше ягодиц…"
             rows={3}
+            maxLength={1000}
             style={{
-              width: '100%',
-              resize: 'vertical',
-              padding: '11px 12px',
-              borderRadius: 12,
-              background: 'var(--surface-2)',
-              border: '1px solid var(--line)',
-              color: 'var(--text)',
-              fontSize: 14,
-              fontFamily: 'inherit',
-              boxSizing: 'border-box',
+              width: '100%', resize: 'vertical', padding: '11px 12px', borderRadius: 12,
+              background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text)',
+              fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', lineHeight: 1.45,
             }}
           />
+          {found.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+              {found.map((f) => (
+                <span
+                  key={f.lift}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 9px', borderRadius: 8,
+                    background: 'var(--volt-soft)', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700,
+                    animation: 'pop-in .28s var(--ease-spring) both',
+                  }}
+                >
+                  <Icon name="check" size={12} strokeWidth={2.6} />
+                  {LIFT_RU[f.lift]} {fmtKg(f.kg)} кг — {edited[f.lift] != null ? 'но в поле ваша цифра' : 'учту'}
+                </span>
+              ))}
+            </div>
+          )}
         </Field>
 
-        <Button full onClick={generate} style={{ minHeight: 50, fontSize: 15 }}>
-          <Icon name="sparkles" size={17} />
-          Сгенерировать
-        </Button>
-        <div style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', marginTop: -6 }}>
-          AI предлагает — решение за тренером.
+        {kind === 'program' && (
+          <div>
+            <button
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-expanded={moreOpen}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 44, padding: 0, background: 'transparent', border: 0, color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+            >
+              <span style={{ display: 'grid', transform: moreOpen ? 'rotate(90deg)' : 'none', transition: 'transform .2s var(--ease-spring)' }}>
+                <Icon name="chevron" size={14} strokeWidth={2.4} />
+              </span>
+              Оборудование{equipment.length ? ` · ${equipment.length}` : ''}
+            </button>
+            {moreOpen && (
+              <div style={{ animation: 'fade-in .2s ease both' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {EQUIPMENT_OPTIONS.map((e) => (
+                    <Chip key={e} label={e} active={equipment.includes(e)} onClick={() => setEquipment((p) => toggle(p, e))} />
+                  ))}
+                </div>
+                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8 }}>
+                  Ничего не выбрано — по месту тренировок из карточки ({client?.environment === 'home' ? 'дом' : 'зал'}).
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div>
+          <Button full onClick={generate} disabled={!clientId} style={{ minHeight: 52, fontSize: 15 }} className="btn-volt">
+            <Icon name="sparkles" size={17} />
+            {kind === 'program' ? `Составить на ${weeks} ${weeksWord(weeks)}` : 'Составить тренировку'}
+          </Button>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', textAlign: 'center', marginTop: 8, lineHeight: 1.45 }}>
+            ИИ подбирает упражнения, веса считает приложение от 1ПМ. Решение — за тренером.
+          </div>
         </div>
       </div>
     </Sheet>
   );
 }
 
-/* ------------------------------ sub-views ------------------------------ */
+/* ================================ кусочки настройки ================================ */
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 8 }}>{label}</div>
+      <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-dim)', marginBottom: hint ? 2 : 8 }}>{label}</div>
+      {hint && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginBottom: 8 }}>{hint}</div>}
       {children}
     </div>
   );
 }
 
-function scheme(ex: GenExercise, setCount: number): string {
-  const first = ex.sets[0];
-  const reps = first == null ? '—'
-    : first.targetRepsMin != null && first.targetRepsMax != null
-      ? `${first.targetRepsMin}–${first.targetRepsMax}`
-      : first.targetRepsMin != null ? `${first.targetRepsMin}` : '—';
-  return `${setCount} × ${reps}`;
-}
-function weightOf(ex: GenExercise): string {
-  const first = ex.sets[0];
-  return first?.recommendedWeightKg != null ? `${first.recommendedWeightKg} кг` : '—';
-}
-
-function WorkoutResult({
-  workout, setCounts, dropped, onStepSets, onDrop,
-}: {
-  workout: GeneratedWorkout;
-  setCounts: Record<string, number>;
-  dropped: Set<string>;
-  onStepSets: (exId: string, dir: 1 | -1) => void;
-  onDrop: (exId: string) => void;
-}) {
-  const visible = workout.exercises.filter((ex) => !dropped.has(ex.exerciseId));
+function KindCard({ active, icon, title, hint, onClick }: { active: boolean; icon: IconName; title: string; hint: string; onClick: () => void }) {
   return (
-    <div>
-      <div style={{ marginBottom: 12 }}>
-        <div className="display" style={{ fontSize: 17, fontWeight: 700 }}>{workout.title}</div>
-        <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
-          {workout.goal} · ~{workout.estimatedDurationMinutes} мин
-        </div>
+    <button
+      onClick={() => { if (!active) haptics.selection(); onClick(); }}
+      aria-pressed={active}
+      aria-label={`${title} ${hint}`}
+      style={{
+        position: 'relative', overflow: 'hidden', textAlign: 'left', minHeight: 84, padding: 12, borderRadius: 16,
+        border: active ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+        background: active ? 'var(--volt-soft)' : 'var(--surface)',
+        color: 'var(--text)', transition: 'background .22s ease, border-color .22s ease, transform .1s ease',
+      }}
+    >
+      <span
+        style={{
+          display: 'grid', placeItems: 'center', width: 34, height: 34, borderRadius: 10, marginBottom: 8,
+          background: active ? 'var(--volt)' : 'var(--surface-2)', color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
+          transition: 'background .22s ease, color .22s ease',
+        }}
+      >
+        <Icon name={icon} size={18} strokeWidth={2.2} />
+      </span>
+      <div style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>{title}</div>
+      <div style={{ fontSize: 'var(--t-xs)', color: active ? 'var(--volt-text)' : 'var(--text-mute)', fontWeight: 700, marginTop: 1 }}>{hint}</div>
+    </button>
+  );
+}
+
+function GoalCard({ active, icon, title, hint, onClick }: { active: boolean; icon: IconName; title: string; hint: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={() => { if (!active) haptics.selection(); onClick(); }}
+      aria-pressed={active}
+      style={{
+        minWidth: 0, minHeight: 76, padding: '10px 8px', borderRadius: 14, textAlign: 'center',
+        border: active ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+        background: active ? 'var(--volt-soft)' : 'var(--surface)', color: 'var(--text)',
+        transition: 'background .22s ease, border-color .22s ease',
+      }}
+    >
+      <Icon name={icon} size={18} style={{ color: active ? 'var(--volt-text)' : 'var(--text-mute)' }} />
+      <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', marginTop: 4 }}>{title}</div>
+      <div style={{ fontSize: 10.5, color: 'var(--text-mute)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hint}</div>
+    </button>
+  );
+}
+
+function NumToggle({ value, active, onClick }: { value: number; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      onClick={() => { if (!active) haptics.selection(); onClick(); }}
+      aria-pressed={active}
+      aria-label={`${value} в неделю`}
+      className="mono"
+      style={{
+        minWidth: 0, minHeight: 44, borderRadius: 12, fontSize: 16, fontWeight: 800,
+        border: active ? '1.5px solid transparent' : '1px solid var(--line)',
+        background: active ? 'var(--volt)' : 'var(--surface)', color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
+        transition: 'background .22s ease, color .22s ease',
+      }}
+    >
+      {value}
+    </button>
+  );
+}
+
+/* ===================================== «думаю» ===================================== */
+
+function Thinking({ kind, weeks }: { kind: Kind; weeks: number }) {
+  const steps = kind === 'program'
+    ? ['Считаю рабочие веса от 1ПМ', 'Подбираю упражнения под цель и оборудование', `Раскладываю ${weeks} ${weeksWord(weeks)}: вход → набор → пик → разгрузка`, 'Проверяю ограничения и травмы']
+    : ['Смотрю восстановление мышц', 'Подбираю упражнения', 'Считаю веса от 1ПМ'];
+  const [done, setDone] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setDone((d) => Math.min(steps.length - 1, d + 1)), 900);
+    return () => clearInterval(t);
+  }, [steps.length]);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '26px 4px 12px' }}>
+      <div className="ai-orb" aria-hidden />
+      <div className="display" style={{ fontWeight: 800, fontSize: 17, marginTop: 18 }}>
+        {kind === 'program' ? 'Составляю программу…' : 'Составляю тренировку…'}
       </div>
-
-      {workout.coachNotes && (
-        <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)', marginBottom: 12 }}>
-          <div style={{ fontSize: 13, lineHeight: 1.5 }}>{workout.coachNotes}</div>
-        </Card>
-      )}
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {visible.map((ex) => {
-          const count = setCounts[ex.exerciseId] ?? ex.sets.length;
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 18, alignSelf: 'stretch' }}>
+        {steps.map((s, i) => {
+          const state = i < done ? 'done' : i === done ? 'now' : 'next';
           return (
-            <Card key={ex.exerciseId} style={{ padding: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>{ex.name}</div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
-                    {scheme(ex, count)} · {weightOf(ex)}
-                  </div>
-                </div>
-                <button
-                  onClick={() => onDrop(ex.exerciseId)}
-                  aria-label="удалить упражнение"
-                  style={{
-                    width: 28, height: 28, borderRadius: 8, flexShrink: 0, display: 'grid', placeItems: 'center',
-                    background: 'var(--surface-2)', border: '1px solid var(--line)',
-                    color: 'var(--text-mute)',
-                  }}
-                >
-                  <Icon name="close" size={15} strokeWidth={2.2} />
-                </button>
-              </div>
-
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.4 }}>{ex.reason}</div>
-
-              {ex.fatiguedNote && (
-                <div style={{ marginTop: 6 }}>
-                  <Pill bg="var(--fatigued)" color="#fff">{ex.fatiguedNote}</Pill>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
-                <span style={{ fontSize: 12, color: 'var(--text-dim)', fontWeight: 700 }}>Подходов</span>
-                <Stepper value={count} width={32} onStep={(d) => onStepSets(ex.exerciseId, d)} />
-              </div>
-            </Card>
+            <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 10, opacity: state === 'next' ? 0.45 : 1, transition: 'opacity .3s ease' }}>
+              <span
+                style={{
+                  width: 22, height: 22, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: state === 'done' ? 'var(--volt)' : 'var(--surface-2)', color: 'var(--volt-ink)',
+                  border: state === 'now' ? '2px solid var(--volt)' : '1px solid var(--line)',
+                  animation: state === 'done' ? 'check-pop .3s var(--ease-spring) both' : undefined,
+                }}
+              >
+                {state === 'done' && <Icon name="check" size={12} strokeWidth={3} />}
+              </span>
+              <span style={{ fontSize: 'var(--t-sm)', fontWeight: state === 'now' ? 700 : 500, color: state === 'next' ? 'var(--text-mute)' : 'var(--text)' }}>{s}</span>
+            </div>
           );
         })}
-        {visible.length === 0 && (
-          <div style={{ fontSize: 13, color: 'var(--text-mute)', textAlign: 'center', padding: 12 }}>
-            Все упражнения убраны.
-          </div>
-        )}
+      </div>
+    </div>
+  );
+}
+
+/* ================================ превью программы ================================ */
+
+function ProgramPreview({ draft }: { draft: ProgramDraft }) {
+  const [week, setWeek] = useState(1);
+  const cur = draft.weeks.find((w) => w.week === week) ?? draft.weeks[0]!;
+  const meta = draft.meta;
+  const baselines = meta.baselines as Record<string, { kg: number; source: string }> | undefined;
+  return (
+    <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div className="display" style={{ fontSize: 20, fontWeight: 800, minWidth: 0 }}>{draft.title}</div>
+          <Pill bg={meta.source === 'ai' ? 'var(--volt-soft)' : 'var(--surface-2)'} color={meta.source === 'ai' ? 'var(--volt-text)' : 'var(--text-mute)'}>
+            {meta.source === 'ai' ? 'ИИ' : 'по правилам'}
+          </Pill>
+        </div>
+        <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 3 }}>
+          {meta.weeks} {weeksWord(meta.weeks)} · {meta.daysPerWeek}×/нед · {STYLE_TITLE[meta.style]}{meta.minutesPerSession ? ` · ${meta.minutesPerSession} мин` : ''}
+        </div>
+        {meta.explanation && <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.5 }}>{meta.explanation}</div>}
       </div>
 
-      {workout.warnings.length > 0 && (
-        <Card accent="var(--fatigued)" style={{ marginTop: 12 }}>
-          {workout.warnings.map((w, i) => (
-            <div key={i} style={{ fontSize: 12, color: 'var(--text-dim)' }}>• {w}</div>
+      {baselines && (
+        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', margin: '0 -2px', padding: '0 2px 2px', scrollbarWidth: 'none' }}>
+          {LIFTS.filter((l) => baselines[l]).map((l) => (
+            <span
+              key={l}
+              style={{
+                flexShrink: 0, padding: '6px 9px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)',
+                fontSize: 'var(--t-xs)', color: 'var(--text-mute)',
+              }}
+            >
+              {LIFT_RU[l]} <b className="mono" style={{ color: baselines[l]!.source === 'derived' || baselines[l]!.source === 'estimate' ? 'var(--text-dim)' : 'var(--volt-text)' }}>{fmtKg(baselines[l]!.kg)}</b>
+            </span>
           ))}
+        </div>
+      )}
+
+      <Card style={{ padding: '12px 12px 10px' }}>
+        <PhaseChart weeks={draft.weeks.map((w) => ({ week: w.week, phase: w.phase }))} selected={week} onSelect={setWeek} height={46} />
+        <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, marginTop: 6 }}>
+          {cur.label}
+          {cur.phase && <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}> · {phaseHint(cur.phase)}</span>}
+        </div>
+      </Card>
+
+      <div key={week} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {cur.days.map((d, i) => <DayPreview key={i} day={d} index={i} />)}
+      </div>
+
+      {meta.warnings && meta.warnings.length > 0 && (
+        <Card accent="var(--partial)">
+          {meta.warnings.map((w, i) => <div key={i} style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45 }}>• {w}</div>)}
         </Card>
       )}
     </div>
   );
 }
 
-function PlanResult({
-  plan, sets, reps, dropped, onStepSets, onStepReps, onToggleDrop,
-}: {
-  plan: GeneratedPlan;
-  sets: Record<string, number>;
-  reps: Record<string, number>;
-  dropped: Set<string>;
-  onStepSets: (dayIndex: number, exerciseId: string, base: number, dir: 1 | -1) => void;
-  onStepReps: (dayIndex: number, exerciseId: string, base: number, dir: 1 | -1) => void;
-  onToggleDrop: (dayIndex: number, exerciseId: string) => void;
+function phaseHint(p: string): string {
+  if (p === 'intro') return 'вкатываемся, запас 3 повтора';
+  if (p === 'build') return 'рабочая, запас 2 повтора';
+  if (p === 'peak') return 'тяжёлая, запас 1–2 повтора';
+  if (p === 'deload') return 'объём −40 %, восстановление';
+  return WEEK_PHASE_RU[p as keyof typeof WEEK_PHASE_RU] ?? '';
+}
+
+export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
+  return (
+    <Card style={{ padding: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
+        <span className="mono" style={{ fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--volt-text)' }}>Д{index + 1}</span>
+        <span style={{ fontWeight: 800, fontSize: 'var(--t-md)', minWidth: 0, flex: 1 }}>{day.title}</span>
+        <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', flexShrink: 0 }}>{day.exercises.length} упр.</span>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {day.exercises.map((ex, i) => (
+          <div key={`${ex.exerciseId}_${i}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <TechniqueThumb mediaId={ex.mediaId} size={40} radius={10} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                {ex.role === 'main' && <span aria-label="основное" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--volt)', flexShrink: 0 }} />}
+                <span style={{ fontSize: 'var(--t-sm)', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</span>
+              </div>
+              {ex.note && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.note}</div>}
+            </div>
+            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+              <div className="mono" style={{ fontSize: 'var(--t-sm)', fontWeight: 800 }}>
+                {ex.sets}×{ex.reps}
+                {ex.weightKg != null && <span style={{ color: 'var(--volt-text)' }}> · {fmtKg(ex.weightKg)}</span>}
+              </div>
+              {ex.targetRpe != null && <div style={{ fontSize: 10.5, color: 'var(--text-mute)' }}>RPE {fmtKg(ex.targetRpe)}</div>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/* ================================ превью тренировки ================================ */
+
+function WorkoutPreview({ workout, busy, onRegenerate, onBack, onStart }: {
+  workout: GeneratedWorkout;
+  busy: boolean;
+  onRegenerate: () => void;
+  onBack: () => void;
+  onStart: (keep: GeneratedWorkout['exercises'], sets: Record<string, number>) => void;
 }) {
-  const key = (di: number, exId: string) => `${di}:${exId}`;
+  const [sets, setSets] = useState<Record<string, number>>(() => Object.fromEntries(workout.exercises.map((e) => [e.exerciseId, e.sets.length])));
+  const [dropped, setDropped] = useState<Set<string>>(new Set());
+  const keep = workout.exercises.filter((e) => !dropped.has(e.exerciseId));
   return (
     <div>
-      <div style={{ marginBottom: 12 }}>
-        <div className="display" style={{ fontSize: 17, fontWeight: 700 }}>{plan.title}</div>
-        <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.5 }}>{plan.explanation}</div>
-        <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
-          План можно править прямо здесь — подходы, повторы и лишние упражнения.
-        </div>
+      <div className="display" style={{ fontSize: 20, fontWeight: 800 }}>{workout.title}</div>
+      <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 3 }}>
+        {workout.goal} · ~{workout.estimatedDurationMinutes} мин · {keep.length} упр.
       </div>
+      {workout.coachNotes && <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.5 }}>{workout.coachNotes}</div>}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {plan.days.map((d, di) => {
-          const kept = d.exercises.filter((ex) => !dropped.has(key(di, ex.exerciseId)));
+      <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+        {keep.map((ex) => {
+          const s0 = ex.sets[0];
+          const reps = s0?.targetRepsMin != null && s0.targetRepsMax != null && s0.targetRepsMin !== s0.targetRepsMax
+            ? `${s0.targetRepsMin}–${s0.targetRepsMax}` : `${s0?.targetRepsMax ?? s0?.targetRepsMin ?? '—'}`;
           return (
-          <Card key={`${d.day}_${di}`} style={{ padding: 12, opacity: kept.length ? 1 : 0.5 }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-              <Pill bg="var(--volt-soft)" color="var(--volt-text)">{d.day}</Pill>
-              <span style={{ fontWeight: 700, fontSize: 14 }}>{d.title}</span>
-              <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-mute)' }}>
-                {kept.length ? `${kept.length} упр.` : 'день пропущен'}
-              </span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {d.exercises.map((ex) => {
-                const k = key(di, ex.exerciseId);
-                const isDropped = dropped.has(k);
-                const baseSets = ex.sets.length;
-                const baseReps = ex.sets[0]?.targetRepsMax ?? 8;
-                const nSets = sets[k] ?? baseSets;
-                const nReps = reps[k] ?? baseReps;
-                return (
-                  <div key={ex.exerciseId} style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: isDropped ? 0.4 : 1 }}>
-                    <span
-                      style={{
-                        flex: 1, minWidth: 0, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap', textDecoration: isDropped ? 'line-through' : 'none',
-                      }}
-                    >
-                      {ex.name}
-                    </span>
-                    <Stepper
-                      value={nSets}
-                      width={26}
-                      compact
-                      format={(v) => `${v}×`}
-                      onStep={(dir) => onStepSets(di, ex.exerciseId, baseSets, dir)}
-                    />
-                    <Stepper
-                      value={nReps}
-                      width={26}
-                      compact
-                      onStep={(dir) => onStepReps(di, ex.exerciseId, baseReps, dir)}
-                    />
-                    <button
-                      onClick={() => onToggleDrop(di, ex.exerciseId)}
-                      style={{
-                        width: 28, height: 28, borderRadius: 8, flexShrink: 0, display: 'grid', placeItems: 'center',
-                        border: '1px solid var(--line)', background: 'var(--surface-2)',
-                        color: isDropped ? 'var(--volt-text)' : 'var(--text-mute)',
-                      }}
-                      aria-label={isDropped ? 'Вернуть упражнение' : 'Убрать упражнение'}
-                    >
-                      <Icon name={isDropped ? 'refresh' : 'close'} size={14} strokeWidth={2.2} />
-                    </button>
+            <Card key={ex.exerciseId} style={{ padding: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <TechniqueThumb mediaId={mediaOf(ex.exerciseId)} size={44} radius={11} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-sm)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
+                  <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', marginTop: 2 }}>
+                    × {reps}{s0?.recommendedWeightKg != null ? <b style={{ color: 'var(--volt-text)' }}> · {fmtKg(s0.recommendedWeightKg)} кг</b> : ''}
+                    {s0?.targetRpe != null ? ` · RPE ${s0.targetRpe}` : ''}
                   </div>
-                );
-              })}
-            </div>
-          </Card>
+                </div>
+                <Stepper value={sets[ex.exerciseId] ?? ex.sets.length} width={24} compact format={(v) => `${v}×`}
+                  onStep={(d) => setSets((p) => ({ ...p, [ex.exerciseId]: Math.max(1, Math.min(8, (p[ex.exerciseId] ?? ex.sets.length) + d)) }))} />
+                <button
+                  onClick={() => setDropped((p) => new Set(p).add(ex.exerciseId))}
+                  aria-label={`Убрать «${ex.name}»`}
+                  style={{ width: 32, height: 44, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'transparent', border: 0, color: 'var(--text-mute)' }}
+                >
+                  <Icon name="close" size={15} strokeWidth={2.2} />
+                </button>
+              </div>
+              {ex.fatiguedNote && (
+                <div style={{ marginTop: 6 }}><Pill bg="var(--fatigued)" color="#fff">{ex.fatiguedNote}</Pill></div>
+              )}
+            </Card>
           );
         })}
+        {keep.length === 0 && <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', textAlign: 'center', padding: 12 }}>Все упражнения убраны.</div>}
       </div>
 
-      {plan.warnings.length > 0 && (
+      {workout.warnings.length > 0 && (
         <Card accent="var(--fatigued)" style={{ marginTop: 12 }}>
-          {plan.warnings.map((w, i) => (
-            <div key={i} style={{ fontSize: 12, color: 'var(--text-dim)' }}>• {w}</div>
-          ))}
+          {workout.warnings.map((w, i) => <div key={i} style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)' }}>• {w}</div>)}
         </Card>
       )}
+
+      <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+        <Button variant="surface" onClick={onBack} disabled={busy} style={{ flexShrink: 0 }}>
+          <Icon name="edit" size={15} />
+          Изменить
+        </Button>
+        <Button full onClick={() => onStart(keep, sets)} disabled={busy || keep.length === 0}>
+          {busy ? '…' : (<><Icon name="play" size={15} strokeWidth={2.4} />Начать тренировку</>)}
+        </Button>
+      </div>
+      <button
+        onClick={onRegenerate}
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 44, marginTop: 6, background: 'transparent', border: 0, color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+      >
+        <Icon name="refresh" size={14} />
+        Другой вариант
+      </button>
     </div>
   );
 }
