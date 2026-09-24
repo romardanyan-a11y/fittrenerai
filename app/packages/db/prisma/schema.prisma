@@ -94,6 +94,9 @@ model CoachProfile {
   renewalOffers     Boolean  @default(true)
   /// Итог недели клиентам в воскресенье вечером.
   weeklyRecaps      Boolean  @default(true)
+  /// Самозапись клиентов: { enabled, days: { "1": { from: "09:00", to: "21:00" }, … }, slotMinutes, minNoticeHours }.
+  /// Свободные окна = рабочие часы минус занятые записи тренера.
+  availability      Json?
 
   tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)

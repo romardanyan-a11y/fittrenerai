@@ -6,7 +6,7 @@ export type Overlay =
   | 'tech' | 'attach' | 'comments' | 'past' | 'ai'
   | 'package' | 'analytics' | 'report' | 'program' | 'notes' | 'referral' | 'photos'
   | 'schedule' | 'progressReport' | 'broadcast' | 'builder' | 'articles' | 'plates'
-  | 'analysis' | 'quickStart' | 'calendar';
+  | 'analysis' | 'quickStart' | 'calendar' | 'availability' | 'booking';
 
 interface OverlayState {
   open: Overlay | null;

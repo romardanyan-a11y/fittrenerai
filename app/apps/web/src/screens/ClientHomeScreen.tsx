@@ -125,6 +125,9 @@ function ClientHomeInner() {
     queryKey: ['notes', clientId],
     queryFn: () => api.getNotes(clientId),
   });
+  // самозапись: карточка есть, только если тренер открыл окна или у клиента уже есть записи
+  const { data: booking } = useQuery({ queryKey: ['booking-slots'], queryFn: () => api.getBookingSlots(), staleTime: 60_000 });
+  const nextBooking = booking?.mine[0];
   // тот же ключ, что и внутри CheckInCard — react-query дедуплицирует запрос
   /**
    * Идёт ли тренировка прямо сейчас. Опрашиваем раз в 8 секунд, пока экран открыт.
@@ -322,6 +325,24 @@ function ClientHomeInner() {
               </div>
             }
           />
+        )}
+
+        {/* записаться к тренеру самому — без переписки «а в четверг можно?» */}
+        {booking && (booking.enabled || nextBooking) && (
+          <Card onClick={() => show('booking')} style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt-soft)', color: 'var(--volt-text)' }}>
+              <Icon name="calendar" size={19} strokeWidth={2.2} />
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 15 }}>{nextBooking ? 'Моя запись' : 'Записаться к тренеру'}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {nextBooking
+                  ? `${new Date(nextBooking.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })}, ${new Date(nextBooking.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}${booking.enabled ? ' · ещё окна' : ''}`
+                  : `свободных окон: ${booking.days.reduce((n, d) => n + d.slots.length, 0)} на 2 недели`}
+              </div>
+            </div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </Card>
         )}
 
         {/* самочувствие сегодня — субъективный сигнал для тренера, отдельно от готовности по нагрузке */}

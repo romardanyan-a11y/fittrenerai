@@ -421,6 +421,26 @@ export const ProgramSessionSchema = z.object({
   mode: z.enum(['inperson', 'online']),
 });
 export type ProgramSession = z.infer<typeof ProgramSessionSchema>;
+
+/* ------------------------------ самозапись клиентов ------------------------------ */
+const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+/** Рабочие часы тренера: по дням недели (0 — вс … 6 — сб), длина слота, за сколько часов можно записаться. */
+export const AvailabilitySchema = z.object({
+  enabled: z.boolean(),
+  days: z.record(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.object({ from: HHMM, to: HHMM }).nullable()),
+  slotMinutes: z.union([z.literal(45), z.literal(60), z.literal(90)]),
+  minNoticeHours: z.number().int().min(0).max(72),
+});
+export type Availability = z.infer<typeof AvailabilitySchema>;
+export interface BookingDay { date: string; slots: string[] }
+export interface MyBooking { id: string; scheduledAt: string; title: string; selfBooked: boolean }
+export interface BookingSlots {
+  enabled: boolean;
+  coachName: string | null;
+  slotMinutes: number;
+  days: BookingDay[];
+  mine: MyBooking[];
+}
 export const ClientProgramSchema = z.object({
   id: z.string(),
   clientId: z.string(),

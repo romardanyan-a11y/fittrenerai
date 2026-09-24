@@ -24,7 +24,7 @@ function withTechnique(e: Exercise): Exercise {
   if (!t) return e;
   return { ...e, techniqueRu: t.steps.join(' '), techniqueJson: t };
 }
-import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone, BaselineInput, StrengthInfo, ProgramDraft, ProgramRequestInput, ProgramSchedule, ProgramScheduleInput, ProgramSession } from '@fit/shared';
+import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone, BaselineInput, StrengthInfo, ProgramDraft, ProgramRequestInput, ProgramSchedule, ProgramScheduleInput, ProgramSession, Availability, BookingDay } from '@fit/shared';
 import { ProgramRequestSchema } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES } from '@fit/shared';
 
@@ -145,6 +145,38 @@ function mockUnschedule(clientId: string): number {
   for (let i = schedule.length - 1; i >= 0; i--) if (future.has(schedule[i]!.id)) schedule.splice(i, 1);
   if (programs[clientId]) programs[clientId]!.schedule = null;
   return future.size;
+}
+
+/* ---- самозапись (мок): рабочие часы тренера и окна на 2 недели, по часам устройства ---- */
+let availability: Availability = {
+  enabled: true,
+  days: {
+    '0': null, '1': { from: '09:00', to: '21:00' }, '2': { from: '09:00', to: '21:00' }, '3': { from: '09:00', to: '21:00' },
+    '4': { from: '09:00', to: '21:00' }, '5': { from: '09:00', to: '21:00' }, '6': { from: '10:00', to: '14:00' },
+  },
+  slotMinutes: 60,
+  minNoticeHours: 12,
+};
+function mockFreeSlots(): BookingDay[] {
+  const out: BookingDay[] = [];
+  const now = Date.now();
+  const len = availability.slotMinutes * 60_000;
+  const busy = schedule.map((s) => Date.parse(s.scheduledAt));
+  for (let i = 0; i < 14; i++) {
+    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i);
+    const win = availability.days[String(d.getDay()) as keyof Availability['days']];
+    if (!win) continue;
+    const toM = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
+    const slots: string[] = [];
+    for (let m = toM(win.from); m + availability.slotMinutes <= toM(win.to); m += availability.slotMinutes) {
+      const at = new Date(d); at.setMinutes(m);
+      if (at.getTime() < now + availability.minNoticeHours * 3_600_000) continue;
+      if (busy.some((b) => at.getTime() < b + len && b < at.getTime() + len)) continue;
+      slots.push(`${p2(Math.floor(m / 60))}:${p2(m % 60)}`);
+    }
+    if (slots.length) out.push({ date: ymd(d), slots });
+  }
+  return out;
 }
 
 /** Не для силовой программы — как NOT_FOR_PROGRAMS на сервере. */
@@ -1408,6 +1440,37 @@ export const mockApi: Api = {
   async unscheduleProgram(clientId) {
     await delay(120);
     return { removed: mockUnschedule(clientId) };
+  },
+  async getAvailability() {
+    await delay(100);
+    return structuredClone(availability);
+  },
+  async setAvailability(av) {
+    await delay(200);
+    availability = structuredClone(av);
+    return structuredClone(availability);
+  },
+  async getBookingSlots() {
+    await delay(150);
+    const me = 'cl_anna';
+    const mine = schedule
+      .filter((s) => s.clientId === me && Date.parse(s.scheduledAt) >= Date.now())
+      .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
+      .map((s) => ({ id: s.id, scheduledAt: s.scheduledAt, title: s.title, selfBooked: s.id.startsWith('bk_') }));
+    return { enabled: availability.enabled, coachName: 'Илья Тренер', slotMinutes: availability.slotMinutes, days: availability.enabled ? mockFreeSlots() : [], mine };
+  },
+  async book(date, time) {
+    await delay(250);
+    if (!mockFreeSlots().find((d) => d.date === date)?.slots.includes(time)) throw new Error('SLOT_TAKEN');
+    const at = new Date(`${date}T${time}`).toISOString();
+    const s = { id: uid('bk'), clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Тренировка', scheduledAt: at, clientResponse: null };
+    schedule.push(s);
+    return { id: s.id, scheduledAt: at, title: s.title, selfBooked: true };
+  },
+  async cancelBooking(id) {
+    await delay(150);
+    const i = schedule.findIndex((s) => s.id === id);
+    if (i >= 0) schedule.splice(i, 1);
   },
   async getProgramAlternatives(clientId, exerciseId, week, day) {
     await delay(220);

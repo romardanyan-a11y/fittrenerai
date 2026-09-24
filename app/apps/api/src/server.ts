@@ -24,6 +24,7 @@ import { registerReminders } from './reminders.js';
 import { registerInvoices } from './invoices.js';
 import { registerCalendar } from './calendar.js';
 import { registerErrors } from './errors.js';
+import { registerBooking } from './booking.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, legacyBaseWeight, baselinesSummary } from './programs.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -1024,6 +1025,7 @@ registerReminders(app);
 registerInvoices(app);
 registerCalendar(app);
 registerPrograms(app);
+registerBooking(app);
 registerErrors(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));
