@@ -8,6 +8,17 @@ import type {
   StrengthInfo, BaselineInput, ProgramRequestInput, ProgramDraft, ProgramSchedule, ProgramScheduleInput,
 } from '@fit/shared';
 
+export interface ExerciseAlternative {
+  exerciseId: string;
+  name: string;
+  mediaId: string | null;
+  equipment: string[];
+  primaryMuscles: string[];
+  /** то же базовое движение — замена без потери смысла дня */
+  sameLift: boolean;
+  weightKg: number | null;
+}
+
 export interface ProgramScheduleResult {
   created: number;
   removed: number;
@@ -249,6 +260,10 @@ export interface Api {
   scheduleProgram(clientId: string, input: ProgramScheduleInput): Promise<ProgramScheduleResult>;
   /** Снять программу с расписания (будущие тренировки программы удаляются). */
   unscheduleProgram(clientId: string): Promise<{ removed: number }>;
+  /** Чем заменить упражнение дня программы: те же мышцы, сперва то же движение. */
+  getProgramAlternatives(clientId: string, exerciseId: string, week: number, day: number): Promise<{ list: ExerciseAlternative[]; otherDays: number[] }>;
+  /** Заменить упражнение во всех неделях: в этом дне или везде; вес пересчитывается. */
+  swapProgramExercise(clientId: string, body: { fromExerciseId: string; toExerciseId: string; day: number; scope: 'day' | 'all' }): Promise<ClientProgram & { replaced: number }>;
 
   /* достижения клиента + недельный разбор тренера */
   getGamification(clientId: string): Promise<Gamification>;

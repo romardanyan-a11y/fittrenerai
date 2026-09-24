@@ -305,6 +305,10 @@ export const liveApi: Api = {
   scheduleProgram: (clientId, input) =>
     req(`/clients/${clientId}/program/schedule`, { method: 'PUT', body: JSON.stringify(input) }),
   unscheduleProgram: (clientId) => req(`/clients/${clientId}/program/schedule`, { method: 'DELETE' }),
+  getProgramAlternatives: (clientId, exerciseId, week, day) =>
+    req(`/clients/${clientId}/program/alternatives?exerciseId=${encodeURIComponent(exerciseId)}&week=${week}&day=${day}`),
+  swapProgramExercise: (clientId, body) =>
+    req(`/clients/${clientId}/program/swap`, { method: 'POST', body: JSON.stringify(body) }),
 
   getAchievements: (clientId) => req(`/clients/${clientId}/achievements`),
   getGamification: (clientId) => req(`/clients/${clientId}/gamification`),

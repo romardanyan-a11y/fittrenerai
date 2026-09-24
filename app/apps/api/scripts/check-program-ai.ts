@@ -280,6 +280,47 @@ await call('PUT', `/clients/${sch.id}/program/schedule`, coachToken, { weekdays:
 await call('DELETE', `/clients/${sch.id}/program`, coachToken);
 expect('удалили программу — ушли и её тренировки', await prisma.workout.count({ where: { clientId: sch.id, status: 'planned' } }), 0);
 
+/* ---------- замена упражнения ---------- */
+console.log('замена упражнения в программе в один тап:');
+const swp = await prisma.client.create({
+  data: { tenantId: tenant.id, coachId: coach.id, fullName: 'Меняющий', sex: 'male', currentWeightKg: 85, experienceLevel: 'intermediate', environment: 'gym' },
+});
+await call('PUT', `/clients/${swp.id}/strength`, coachToken, { bench: 100, squat: 140, deadlift: 170 });
+const swd = (await call('POST', `/clients/${swp.id}/program/ai`, coachToken, { weeks: 4, daysPerWeek: 3, style: 'strength' })).json?.data;
+await call('PUT', `/clients/${swp.id}/program`, coachToken, swd);
+const benchDayIdx = swd.weeks[0].days.findIndex((d: any) => d.exercises.some((e: any) => e.exerciseId === 'ex_bench_press'));
+expect('в программе есть день с жимом', benchDayIdx >= 0, true);
+const alts = (await call('GET', `/clients/${swp.id}/program/alternatives?exerciseId=ex_bench_press&week=1&day=${benchDayIdx + 1}`, coachToken)).json?.data;
+expect('варианты есть', (alts?.list?.length ?? 0) >= 5, true);
+expect('первым — то же движение (жим)', alts?.list?.[0]?.sameLift, true);
+const dayIds = new Set(swd.weeks[0].days[benchDayIdx].exercises.map((e: any) => e.exerciseId));
+expect('без того, что уже есть в дне', alts?.list?.some((a: any) => dayIds.has(a.exerciseId)), false);
+expect('у всех — грудь среди главных мышц', alts?.list?.slice(0, 5).every((a: any) => a.primaryMuscles.includes('chest')), true);
+expect('клиенту варианты не отдаём', (await call('GET', `/clients/${swp.id}/program/alternatives?exerciseId=ex_bench_press&week=1&day=1`, clientToken)).json?.error?.code, 'FORBIDDEN');
+const pickAlt = alts.list.find((a: any) => a.weightKg) ?? alts.list[0];
+const sw = (await call('POST', `/clients/${swp.id}/program/swap`, coachToken, { fromExerciseId: 'ex_bench_press', toExerciseId: pickAlt.exerciseId, day: benchDayIdx + 1, scope: 'day' })).json?.data;
+expect('заменено во всех 4 неделях', sw?.replaced, 4);
+const swEx = (wk: number) => sw.weeks[wk - 1].days[benchDayIdx].exercises.find((e: any) => e.exerciseId === pickAlt.exerciseId);
+expect('имя и картинка нового', [swEx(1)?.name, swEx(1)?.mediaId ?? null], [pickAlt.name, pickAlt.mediaId]);
+expect('вес 1-й недели — как в предложении', swEx(1)?.weightKg ?? null, pickAlt.weightKg);
+const origEx = swd.weeks[0].days[benchDayIdx].exercises.find((e: any) => e.exerciseId === 'ex_bench_press');
+expect('подходы/повторы/RPE сохранены', [swEx(1)?.sets, swEx(1)?.reps, swEx(1)?.targetRpe], [origEx.sets, origEx.reps, origEx.targetRpe]);
+expect('жима в этом дне больше нет', sw.weeks.some((w: any) => w.days[benchDayIdx].exercises.some((e: any) => e.exerciseId === 'ex_bench_press')), false);
+expect('то же на себя — ошибка', (await call('POST', `/clients/${swp.id}/program/swap`, coachToken, { fromExerciseId: 'ex_bench_press', toExerciseId: 'ex_bench_press', day: 1, scope: 'all' })).json?.error?.code, 'BAD_REQUEST');
+expect('нечего заменять', (await call('POST', `/clients/${swp.id}/program/swap`, coachToken, { fromExerciseId: 'ex_bench_press', toExerciseId: pickAlt.exerciseId, day: benchDayIdx + 1, scope: 'day' })).json?.error?.code, 'NOTHING_TO_SWAP');
+// шаблон без силовых — вес в пропорции базовых весов, прогрессия недель сохраняется
+await call('POST', `/clients/${swp.id}/program`, coachToken, { templateKey: (await import('@fit/shared/data')).PROGRAM_TEMPLATES[0]!.key });
+const tp = (await call('GET', `/clients/${swp.id}/program`, coachToken)).json?.data;
+const tEx = tp.weeks[0].days[0].exercises.find((e: any) => e.weightKg);
+if (tEx) {
+  const tAlts = (await call('GET', `/clients/${swp.id}/program/alternatives?exerciseId=${tEx.exerciseId}&week=1&day=1`, coachToken)).json?.data;
+  const tPick = tAlts.list.find((a: any) => a.weightKg) ?? tAlts.list[0];
+  const tsw = (await call('POST', `/clients/${swp.id}/program/swap`, coachToken, { fromExerciseId: tEx.exerciseId, toExerciseId: tPick.exerciseId, day: 1, scope: 'all' })).json?.data;
+  const w1 = tsw.weeks[0].days[0].exercises.find((e: any) => e.exerciseId === tPick.exerciseId)?.weightKg;
+  const w3 = tsw.weeks[2].days[0].exercises.find((e: any) => e.exerciseId === tPick.exerciseId)?.weightKg;
+  expect('шаблон: замена с весом и ростом к 3-й неделе', tPick.weightKg == null || (w1 > 0 && w3 >= w1), true);
+}
+
 /* ---------- уборка ---------- */
 await prisma.clientProgram.deleteMany({ where: { tenantId: tenant.id } });
 await prisma.tenant.delete({ where: { id: tenant.id } });

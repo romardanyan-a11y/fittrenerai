@@ -147,6 +147,25 @@ function mockUnschedule(clientId: string): number {
   return future.size;
 }
 
+/** Не для силовой программы — как NOT_FOR_PROGRAMS на сервере. */
+const NOT_FOR_PROGRAMS_MOCK = new Set(['stretch', 'smr', 'cardio', 'plyo', 'olympic', 'strongman']);
+
+/** Вес замены — как на сервере: от силовых программы под то же RPE, иначе пропорция базовых весов. */
+function mockSwapWeight(
+  prog: ClientProgram, to: Exercise, from: Exercise | null,
+  ex: { reps: number; targetRpe?: number | null; weightKg: number | null }, m: LoadModel | null,
+): number | null {
+  if (!m) return null;
+  const b = prog.meta?.baselines as Record<string, { kg: number }> | undefined;
+  if (b && ex.targetRpe != null && LIFTS.every((l) => b[l]?.kg)) {
+    const base = Object.fromEntries(LIFTS.map((l) => [l, { kg: b[l]!.kg, source: 'coach' }])) as Baselines;
+    return workingWeight(m, base, ex.reps, ex.targetRpe);
+  }
+  const toBase = BASE_WEIGHTS[to.id] ?? 20;
+  const fromBase = from ? BASE_WEIGHTS[from.id] ?? (loadModelFor(from) ? 20 : 0) : 0;
+  return ex.weightKg && fromBase > 0 ? Math.round((ex.weightKg * toBase) / fromBase / 2.5) * 2.5 : toBase;
+}
+
 /** Новая программа встаёт в прежнее расписание, если сходится число тренировок в неделю. */
 function mockCarrySchedule(clientId: string, prev: ProgramSchedule | null | undefined) {
   if (prev) {
@@ -1389,6 +1408,54 @@ export const mockApi: Api = {
   async unscheduleProgram(clientId) {
     await delay(120);
     return { removed: mockUnschedule(clientId) };
+  },
+  async getProgramAlternatives(clientId, exerciseId, week, day) {
+    await delay(220);
+    const prog = programs[clientId];
+    const d = prog?.weeks.find((w) => w.week === week)?.days[day - 1];
+    const slot = d?.exercises.find((e) => e.exerciseId === exerciseId);
+    const orig = exerciseById(exerciseId);
+    if (!prog || !d || !slot || !orig) throw new Error('PROGRAM_NOT_FOUND');
+    const origModel = loadModelFor(orig);
+    const inDay = new Set(d.exercises.map((e) => e.exerciseId));
+    const list = EXERCISES
+      .filter((e) => !inDay.has(e.id) && e.primaryMuscles.length && orig.primaryMuscles.includes(e.primaryMuscles[0]!) && !NOT_FOR_PROGRAMS_MOCK.has(e.movementType ?? ''))
+      .map((e) => {
+        const m = loadModelFor(e);
+        const compound = (x: LoadModel) => x.ratio * (x.perHand ? 2 : 1) >= 0.6;
+        const sameLift = Boolean(origModel && m && m.lift === origModel.lift && compound(m) === compound(origModel));
+        return { e, m, sameLift, score: (sameLift ? 3 : 0) + (e.mediaId ? 0.6 : 0) + (isCoreExercise(e.slug) ? 0.5 : 0) };
+      })
+      .sort((a, b) => b.score - a.score || a.e.nameRu.localeCompare(b.e.nameRu, 'ru'))
+      .slice(0, 14)
+      .map(({ e, m, sameLift }) => ({
+        exerciseId: e.id, name: e.nameRu, mediaId: e.mediaId ?? null, equipment: e.equipment, primaryMuscles: e.primaryMuscles, sameLift,
+        weightKg: mockSwapWeight(prog, e, orig, slot, m),
+      }));
+    const otherDays = [...new Set(prog.weeks.flatMap((w) => w.days.map((x, i) => (i + 1 !== day && x.exercises.some((q) => q.exerciseId === exerciseId) ? i + 1 : 0))))].filter(Boolean).sort();
+    return { list, otherDays };
+  },
+  async swapProgramExercise(clientId, body) {
+    await delay(260);
+    const prog = programs[clientId];
+    const to = exerciseById(body.toExerciseId);
+    const from = exerciseById(body.fromExerciseId) ?? null;
+    if (!prog || !to) throw new Error('PROGRAM_NOT_FOUND');
+    const m = loadModelFor(to);
+    let replaced = 0;
+    const weeks = prog.weeks.map((w) => ({
+      ...w,
+      days: w.days.map((d, i) => (body.scope === 'day' && i + 1 !== body.day ? d : {
+        ...d,
+        exercises: d.exercises.map((ex) => {
+          if (ex.exerciseId !== body.fromExerciseId) return ex;
+          replaced += 1;
+          return { ...ex, exerciseId: to.id, name: to.nameRu, mediaId: to.mediaId ?? null, weightKg: mockSwapWeight(prog, to, from, ex, m) };
+        }),
+      })),
+    }));
+    programs[clientId] = { ...prog, weeks };
+    return { ...programs[clientId]!, replaced };
   },
   async draftProgram(clientId, input: ProgramRequestInput) {
     await delay(1400); // мок не ходит в ИИ — даём увидеть экран «составляю»

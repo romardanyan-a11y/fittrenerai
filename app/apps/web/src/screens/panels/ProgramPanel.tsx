@@ -13,6 +13,7 @@ import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
 import { currentProgramWeek, todaysProgramSession } from '../../lib/program.js';
 import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
+import { SwapExerciseSheet, type SwapTarget } from '../../components/SwapExerciseSheet.js';
 import { LIFTS, LIFT_RU } from '@fit/domain';
 
 /**
@@ -33,6 +34,7 @@ export function ProgramPanel() {
   const [weekPicked, setWeekPicked] = useState(false);
   const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState(false); // принудительно показать выбор шаблона
+  const [swap, setSwap] = useState<SwapTarget | null>(null);
 
   async function sendToClient() {
     setSending(true);
@@ -278,9 +280,11 @@ export function ProgramPanel() {
                 day={d}
                 onStart={() => startDay(shownWeek, di + 1)}
                 onSave={(updated) => saveDay(shownWeek, di, updated)}
+                onSwap={(ex) => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: shownWeek, day: di + 1 })}
               />
             ))}
           </div>
+          <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => setSwap(null)} />
 
           <SectionTitle>Управление</SectionTitle>
           <Button full onClick={sendToClient} disabled={sending} style={{ marginBottom: 8 }}>
@@ -313,7 +317,7 @@ export function ProgramPanel() {
   );
 }
 
-function DayCard({ day, onStart, onSave }: { day: ProgramDay; onStart: () => void; onSave: (day: ProgramDay) => Promise<void> }) {
+function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: () => void; onSave: (day: ProgramDay) => Promise<void>; onSwap: (ex: ProgramExercise) => void }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ProgramDay>(day);
@@ -422,6 +426,14 @@ function DayCard({ day, onStart, onSave }: { day: ProgramDay; onStart: () => voi
                 </span>
                 {ex.targetRpe != null && <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>RPE {ex.targetRpe}</span>}
               </span>
+              {/* замена в один тап: те же мышцы, вес пересчитан во всех неделях */}
+              <button
+                onClick={() => onSwap(ex)}
+                aria-label={`Заменить «${ex.name}»`}
+                style={{ width: 34, height: 34, flexShrink: 0, borderRadius: 9, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
+              >
+                <Icon name="refresh" size={15} />
+              </button>
             </div>
           ))}
         </div>

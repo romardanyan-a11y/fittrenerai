@@ -246,20 +246,20 @@ function catalogRows(): Promise<CatalogRow[]> {
   return catalogCache.rows;
 }
 
-export async function programCandidates(opts: {
+interface PoolOpts {
   tenantId: string;
   clientId: string;
   environment: string | null;
   equipment?: string[];
   avoidExerciseIds?: string[];
-  favoriteExerciseIds?: string[];
-  limit?: number;
-}): Promise<{ list: ProgramCandidate[]; constraintTexts: string[] }> {
+}
+
+/** Всё, что клиенту можно поставить в силовую программу: без запретов, чужого оборудования, растяжки. */
+async function candidatePool(opts: PoolOpts): Promise<{ all: ProgramCandidate[]; constraintTexts: string[] }> {
   const constraints = await prisma.clientConstraint.findMany({ where: { tenantId: opts.tenantId, clientId: opts.clientId, active: true } });
   const avoidTerms = constraints.filter((x) => x.type === 'avoid_exercise').map((x) => x.description.toLowerCase().trim()).filter(Boolean);
   const constraintTexts = constraints.map((x) => `${x.type === 'injury' ? 'травма' : x.type === 'avoid_exercise' ? 'не делать' : 'ограничение'}${x.bodyPart ? ` (${x.bodyPart})` : ''}: ${x.description}`);
   const avoidIds = new Set(opts.avoidExerciseIds ?? []);
-  const favorites = new Set(opts.favoriteExerciseIds ?? []);
 
   const chips = (opts.equipment ?? []).filter((e) => EQUIPMENT_CHIPS[e]);
   const allowed = chips.length
@@ -282,6 +282,15 @@ export async function programCandidates(opts: {
       loadable: model != null, model, mediaId: mediaIdFor(e.id, e.media[0]), core: isCoreExercise(e.slug),
     });
   }
+  return { all, constraintTexts };
+}
+
+export async function programCandidates(opts: PoolOpts & {
+  favoriteExerciseIds?: string[];
+  limit?: number;
+}): Promise<{ list: ProgramCandidate[]; constraintTexts: string[] }> {
+  const { all, constraintTexts } = await candidatePool(opts);
+  const favorites = new Set(opts.favoriteExerciseIds ?? []);
   const limit = opts.limit ?? 150;
   const core = all.filter((c) => c.core || favorites.has(c.id));
   const perMuscle = new Map<string, number>();
@@ -569,6 +578,148 @@ export async function adaptAndNotify(tenantId: string, clientId: string): Promis
   }
 }
 
+/* ------------------------------ замена упражнения ------------------------------ */
+
+/**
+ * Вариант базового движения (жим гантелей, в тренажёре, на наклонной — к жиму лёжа)
+ * или подсобка к нему (разводка, трицепс)? По доле от 1ПМ базового движения: у
+ * вариантов она от ~0,7, у подсобки — до ~0,45. «То же движение» — только внутри одного вида.
+ */
+const isCompound = (m: LoadModel) => m.ratio * (m.perHand ? 2 : 1) >= 0.6;
+const levelOfClient = (l: string | null | undefined): TrainingLevel => (l === 'beginner' || l === 'advanced' ? l : 'intermediate');
+const plate = (n: number) => Math.round(n / 2.5) * 2.5;
+
+/**
+ * Вес нового упражнения на месте старого. Программа с силовыми (ИИ v2) — от 1ПМ
+ * клиента под то же RPE и рост недели, как посчитал бы генератор. Шаблон без
+ * силовых — старый вес в пропорции базовых весов упражнений (прогрессия недель
+ * сохраняется). Своё тело — без веса.
+ */
+function swapWeight(
+  to: { id: string; nameEn: string; equipment: string[] },
+  from: { id: string; nameEn: string; equipment: string[] } | null,
+  ex: { reps: number; targetRpe?: number | null; weightKg: number | null },
+  growth: number,
+  baselines: Baselines | null,
+): number | null {
+  const m = loadModelFor(to);
+  if (!m) return null;
+  if (baselines && ex.targetRpe != null) return workingWeight(m, baselines, ex.reps, ex.targetRpe, growth);
+  const toBase = legacyBaseWeight(to);
+  const fromBase = from ? legacyBaseWeight(from) : 0;
+  if (ex.weightKg && fromBase > 0 && toBase > 0) return plate(ex.weightKg * (toBase / fromBase));
+  return toBase || null;
+}
+
+function programBaselines(meta: ProgramDraft['meta'] | null | undefined): Baselines | null {
+  const b = meta?.baselines as Record<string, { kg: number }> | undefined;
+  if (!b || !LIFTS.every((l) => b[l]?.kg)) return null;
+  return Object.fromEntries(LIFTS.map((l) => [l, { kg: b[l]!.kg, source: 'coach' }])) as Baselines;
+}
+
+export interface ExerciseAlternative {
+  exerciseId: string;
+  name: string;
+  mediaId: string | null;
+  equipment: string[];
+  primaryMuscles: string[];
+  /** то же базовое движение (жим, присед, тяга…) — замена без потери смысла дня */
+  sameLift: boolean;
+  weightKg: number | null;
+}
+
+/**
+ * Чем заменить упражнение программы: те же целевые мышцы, сперва то же базовое
+ * движение (штанга → гантели → тренажёр), с картинкой техники. Запреты клиента,
+ * чужое оборудование и то, что уже есть в этом дне, — не предлагаем.
+ */
+export async function exerciseAlternatives(tenantId: string, clientId: string, exerciseId: string, week: number, day: number) {
+  const program = await prisma.clientProgram.findFirst({ where: { tenantId, clientId } });
+  const client = await prisma.client.findFirst({ where: { id: clientId, tenantId } });
+  if (!program || !client) return null;
+  const weeks = program.plan as ProgramWeek[];
+  const d = weeks.find((w) => w.week === week)?.days[day - 1];
+  const slot = d?.exercises.find((e) => e.exerciseId === exerciseId);
+  if (!d || !slot) return null;
+  const rows = await catalogRows();
+  const orig = rows.find((r) => r.id === exerciseId);
+  const origPrimary = orig ? orig.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug) : [];
+  const origModel = orig ? loadModelFor(orig) : null;
+  const { all } = await candidatePool({ tenantId, clientId, environment: client.environment });
+  const inDay = new Set(d.exercises.map((e) => e.exerciseId));
+  const baselines = programBaselines(program.meta as ProgramDraft['meta']);
+  const growth = periodize(weeks.length, levelOfClient(client.experienceLevel))[week - 1]?.growth ?? 1;
+
+  const scored = all
+    .filter((c) => !inDay.has(c.id))
+    .map((c) => {
+      const overlap = origPrimary.length ? c.primaryMuscles.filter((m) => origPrimary.includes(m)).length / origPrimary.length : 0;
+      const sameLift = Boolean(origModel && c.model && c.model.lift === origModel.lift && isCompound(c.model) === isCompound(origModel));
+      const realMedia = Boolean(c.mediaId && !c.mediaId.startsWith('~'));
+      // главная мышца кандидата должна быть среди целевых — иначе это другое упражнение
+      const fits = origPrimary.includes(c.primaryMuscles[0]!) || overlap >= 0.5;
+      const score = (sameLift ? 3 : 0) + overlap * 2 + (realMedia ? 0.6 : 0) + (c.core ? 0.5 : 0) + (c.loadable === Boolean(origModel) ? 0.3 : 0);
+      return { c, fits, sameLift, score };
+    })
+    .filter((x) => x.fits)
+    .sort((a, b) => b.score - a.score || a.c.nameRu.localeCompare(b.c.nameRu, 'ru'))
+    .slice(0, 14);
+
+  const list: ExerciseAlternative[] = scored.map(({ c, sameLift }) => ({
+    exerciseId: c.id, name: c.nameRu, mediaId: c.mediaId, equipment: c.equipment, primaryMuscles: c.primaryMuscles, sameLift,
+    weightKg: swapWeight({ id: c.id, nameEn: c.nameEn, equipment: c.equipment }, orig ?? null, slot, growth, baselines),
+  }));
+  // в каких ещё днях стоит это упражнение — чтобы предложить заменить везде
+  const otherDays = new Set<number>();
+  for (const w of weeks) w.days.forEach((x, i) => { if (i + 1 !== day && x.exercises.some((e) => e.exerciseId === exerciseId)) otherDays.add(i + 1); });
+  return { list, otherDays: [...otherDays].sort((a, b) => a - b) };
+}
+
+/**
+ * Заменить упражнение во всех неделях — в этом дне (scope=day) или везде в
+ * программе (scope=all). Подходы/повторы/RPE остаются, вес пересчитывается под
+ * новое упражнение для каждой недели (с её ростом).
+ */
+export async function swapProgramExercise(
+  tenantId: string, clientId: string,
+  input: { fromExerciseId: string; toExerciseId: string; day: number; scope: 'day' | 'all' },
+) {
+  const program = await prisma.clientProgram.findFirst({ where: { tenantId, clientId } });
+  const client = await prisma.client.findFirst({ where: { id: clientId, tenantId } });
+  if (!program || !client) return { error: 'PROGRAM_NOT_FOUND' as const };
+  const [to, from] = await Promise.all([
+    prisma.exercise.findUnique({ where: { id: input.toExerciseId }, include: { media: { take: 1 } } }),
+    prisma.exercise.findUnique({ where: { id: input.fromExerciseId } }),
+  ]);
+  if (!to || NOT_FOR_PROGRAMS.has(to.movementType ?? '')) return { error: 'EXERCISE_NOT_FOUND' as const };
+  const weeks = program.plan as ProgramWeek[];
+  const baselines = programBaselines(program.meta as ProgramDraft['meta']);
+  const specs = periodize(weeks.length, levelOfClient(client.experienceLevel));
+  const mediaId = mediaIdFor(to.id, to.media[0]);
+  let replaced = 0;
+  const next = weeks.map((w) => ({
+    ...w,
+    days: w.days.map((d, i) => {
+      if (input.scope === 'day' && i + 1 !== input.day) return d;
+      return {
+        ...d,
+        exercises: d.exercises.map((ex) => {
+          if (ex.exerciseId !== input.fromExerciseId) return ex;
+          replaced += 1;
+          const { note: _note, ...rest } = ex;
+          return {
+            ...rest, exerciseId: to.id, name: to.nameRu, mediaId,
+            weightKg: swapWeight(to, from, ex, specs[w.week - 1]?.growth ?? 1, baselines),
+          };
+        }),
+      };
+    }),
+  }));
+  if (!replaced) return { error: 'NOTHING_TO_SWAP' as const };
+  const updated = await prisma.clientProgram.update({ where: { id: program.id }, data: { plan: next as object } });
+  return { program: updated, replaced };
+}
+
 /* ------------------------------------ роуты ------------------------------------ */
 
 export function registerPrograms(app: FastifyInstance) {
@@ -707,6 +858,39 @@ export function registerPrograms(app: FastifyInstance) {
       return fail(r.error, r.error === 'PROGRAM_NOT_FOUND' ? 'нет активной программы' : 'not found');
     }
     return ok(r);
+  });
+
+  // чем заменить упражнение дня программы — с картинками и пересчитанным весом
+  app.get('/clients/:id/program/alternatives', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const q = parse(z.object({
+      exerciseId: z.string().min(1).max(64),
+      week: z.coerce.number().int().min(1).max(16),
+      day: z.coerce.number().int().min(1).max(7),
+    }), req.query);
+    if (!q) return BAD();
+    const r = await exerciseAlternatives(c.tenantId, id, q.exerciseId, q.week, q.day);
+    if (!r) return fail('PROGRAM_NOT_FOUND', 'нет такого упражнения в программе');
+    return ok(r);
+  });
+
+  // заменить упражнение во всех неделях (в этом дне или везде)
+  app.post('/clients/:id/program/swap', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({
+      fromExerciseId: z.string().min(1).max(64),
+      toExerciseId: z.string().min(1).max(64),
+      day: z.number().int().min(1).max(7),
+      scope: z.enum(['day', 'all']),
+    }), req.body);
+    if (!body || body.fromExerciseId === body.toExerciseId) return BAD();
+    const r = await swapProgramExercise(c.tenantId, id, body);
+    if (r.error !== undefined) return fail(r.error, r.error === 'EXERCISE_NOT_FOUND' ? 'упражнение не найдено' : 'нечего заменять');
+    return ok({ ...programDto(r.program), replaced: r.replaced });
   });
 
   app.delete('/clients/:id/program/schedule', async (req) => {
