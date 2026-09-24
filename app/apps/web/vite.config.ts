@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 function exmediaTarget(path: string): string | null {
   const p = path.split('/').filter(Boolean); // ['exmedia', 'frame', id, n]
   if (p[1] === 'frame' && p[2] && p[3] != null) return `/gh/yuhonas/free-exercise-db@main/exercises/${p[2]}/${p[3]}.jpg`;
+  if (p[1] === 'ek' && /^\d{4}$/.test(p[2] ?? '') && (p[3] === 'relaxation' || p[3] === 'tension')) {
+    return `/gh/everkinetic/data@446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6/src/exercises/${p[2]}/${p[2]}-${p[3]}.svg`;
+  }
   return null;
 }
 

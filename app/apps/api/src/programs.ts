@@ -13,7 +13,7 @@ import {
 import { BASE_WEIGHTS, EXERCISES, isCoreExercise } from '@fit/shared/data';
 import { z } from 'zod';
 import { ok, fail, ctx, type Ctx } from './http.js';
-import { mediaIdFromMedia, programDto, PROGRAM_BODY_LIMIT } from './features.js';
+import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT } from './features.js';
 import { checkAndCountUsage } from './entitlements.js';
 import { generateMicrocycleAI, type AiCallMeta, type GenerateContext, type MicrocycleCandidate } from './ai.js';
 
@@ -54,6 +54,7 @@ const EQUIPMENT_CHIPS: Record<string, string[]> = {
   'Своё тело': ['bodyweight'],
 };
 const ALWAYS_AVAILABLE = ['bench', 'bodyweight', 'body weight'];
+const NOT_FOR_PROGRAMS = new Set(['stretch', 'smr', 'cardio', 'plyo', 'olympic', 'strongman']);
 
 type Level = TrainingLevel;
 const levelOf = (l: string | null | undefined): Level => (l === 'beginner' || l === 'advanced' ? l : 'intermediate');
@@ -229,14 +230,15 @@ export async function programCandidates(opts: {
   for (const e of exs) {
     const n = e.nameRu.toLowerCase();
     if (avoidIds.has(e.id) || avoidTerms.some((t) => n.includes(t) || t.includes(n))) continue;
-    if (/stretch|растяжк/i.test(`${e.nameEn} ${e.nameRu}`) || e.equipment.includes('cardio_machine')) continue;
+    // растяжка, МФР, кардио, плиометрика, тяжёлая атлетика и стронгмен — не для силовой программы
+    if (NOT_FOR_PROGRAMS.has(e.movementType ?? '') || /stretch|растяжк/i.test(`${e.nameEn} ${e.nameRu}`) || e.equipment.includes('cardio_machine')) continue;
     if (allowed && !e.equipment.every((q) => allowed.has(q))) continue;
     const primary = e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug);
     if (!primary.length) continue;
     const model = loadModelFor(e);
     all.push({
       id: e.id, nameRu: e.nameRu, nameEn: e.nameEn, primaryMuscles: primary, equipment: e.equipment,
-      loadable: model != null, model, mediaId: mediaIdFromMedia(e.media[0]), core: isCoreExercise(e.slug),
+      loadable: model != null, model, mediaId: mediaIdFor(e.id, e.media[0]), core: isCoreExercise(e.slug),
     });
   }
   const limit = opts.limit ?? 150;

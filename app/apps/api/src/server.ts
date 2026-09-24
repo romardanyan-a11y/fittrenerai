@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
-import { prisma } from '@fit/db';
+import { prisma, syncCatalogExtras } from '@fit/db';
 import {
   readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier, sortForCatalog,
   nutritionTargets, goalFromText,
@@ -18,7 +18,7 @@ import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, setupTelegramWebhook } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
-import { registerFeatures, onWorkoutCompleted, mediaIdFromMedia } from './features.js';
+import { registerFeatures, onWorkoutCompleted, mediaIdFor } from './features.js';
 import { registerMedia } from './media.js';
 import { registerReminders } from './reminders.js';
 import { registerInvoices } from './invoices.js';
@@ -587,6 +587,18 @@ app.delete('/measurements/:measurementId', async (req) => {
 });
 
 /* =============================== EXERCISES =============================== */
+/** Упражнения, у которых картинка техники реально покажется. Кэш на 10 минут: каталог меняется редко. */
+let picturedCache: { at: number; ids: string[] } | null = null;
+async function picturedExerciseIds(): Promise<string[]> {
+  if (picturedCache && Date.now() - picturedCache.at < 10 * 60_000) return picturedCache.ids;
+  const rows = await prisma.exercise.findMany({
+    select: { id: true, media: { take: 1, select: { externalUrl: true, storageProvider: true, storageKey: true } } },
+  });
+  const ids = rows.filter((r) => mediaIdFor(r.id, r.media[0])).map((r) => r.id);
+  picturedCache = { at: Date.now(), ids };
+  return ids;
+}
+
 app.get('/exercises/search', async (req) => {
   const { q, category } = req.query as { q?: string; category?: string };
   // Фильтр по категории идёт в SQL: раньше брались 200 произвольных упражнений из 1295
@@ -603,18 +615,20 @@ app.get('/exercises/search', async (req) => {
   // остальное было недостижимо иначе как поиском. При этом упражнения с показанной
   // техникой рассыпаны по всему алфавиту — наверху их почти не было.
   //
-  // Поэтому два запроса: сперва те, у кого вообще есть медиа, затем добор остальными.
-  // Так упражнения с превью гарантированно попадают в выдачу, где бы они ни стояли
-  // в алфавите, а не «если повезло с буквой».
+  // Поэтому два запроса: сперва те, у кого есть картинка, затем добор остальными.
+  // «Есть строка медиа» ≠ «есть картинка»: у большинства строк лишь текст техники,
+  // а картинка определяется по сопоставлениям (mediaIdFor) — поэтому первый запрос
+  // идёт по списку упражнений, у которых картинка реально покажется.
   const TAKE = 200;
+  const pictured = await picturedExerciseIds();
   const withMedia = await prisma.exercise.findMany({
-    where: { ...where, media: { some: {} } },
+    where: { ...where, id: { in: pictured } },
     include,
     orderBy: { nameRu: 'asc' },
     take: TAKE,
   });
   const rest = withMedia.length >= TAKE ? [] : await prisma.exercise.findMany({
-    where: { ...where, media: { none: {} } },
+    where: { ...where, id: { notIn: pictured } },
     include,
     orderBy: { nameRu: 'asc' },
     take: TAKE - withMedia.length,
@@ -626,7 +640,7 @@ app.get('/exercises/search', async (req) => {
     primaryMuscles: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
     secondaryMuscles: e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
     category: categoryOf(e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug)),
-    mediaId: mediaIdFromMedia(e.media[0]),
+    mediaId: mediaIdFor(e.id, e.media[0]),
     techniqueRu: e.media[0]?.description ?? null,
     techniqueJson: (e.media[0]?.techniqueJson as Exercise['techniqueJson']) ?? null,
   }));
@@ -652,7 +666,7 @@ app.get('/exercises/:id', async (req) => {
     equipment: e.equipment, primaryMuscles: primary,
     secondaryMuscles: e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
     category: categoryOf(primary),
-    mediaId: mediaIdFromMedia(e.media[0]),
+    mediaId: mediaIdFor(e.id, e.media[0]),
     techniqueRu: e.media[0]?.description ?? null,
     techniqueJson: (e.media[0]?.techniqueJson as Exercise['techniqueJson']) ?? null,
   });
@@ -830,7 +844,7 @@ app.post('/clients/:id/workouts', async (req) => {
       id: we.id, exerciseId: we.exerciseId, name: we.exercise.nameRu,
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
       muscleLoad: we.exercise.muscles.map((m) => ({ slug: m.muscleGroup.slug, contribution: Number(m.contribution) })),
-      mediaId: mediaIdFromMedia(we.exercise.media[0]),
+      mediaId: mediaIdFor(we.exerciseId, we.exercise.media[0]),
       orderIndex: we.orderIndex, supersetGroup: we.supersetGroup, prev: null,
       sets: we.sets.map((s) => ({
         id: s.id, setIndex: s.setIndex,
@@ -1058,4 +1072,9 @@ app.listen({ port: PORT, host: '0.0.0.0' }).then(async () => {
   app.log.info(`FitTrenerAI API on :${PORT} (AI ${aiLive ? 'live: Claude' : 'fallback: deterministic'})`);
   // регистрируем вебхук бота — без него ссылки-приглашения (?start=inv_…) не работают
   await setupTelegramWebhook((m) => app.log.info(m)).catch((e) => app.log.error({ e }, 'setupTelegramWebhook failed'));
+  // Расширение каталога (Everkinetic + free-exercise-db): прод-базу руками не сидят,
+  // поэтому недостающие упражнения досоздаются при старте. Уже созданные не трогаем.
+  await syncCatalogExtras(prisma)
+    .then((n) => { if (n) app.log.info(`catalog extras: +${n} exercises`); })
+    .catch((e) => app.log.error({ e }, 'syncCatalogExtras failed'));
 });

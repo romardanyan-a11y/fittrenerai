@@ -775,3 +775,19 @@ h1.display,
   100% { background: var(--surface); box-shadow: 0 0 0 0 transparent; }
 }
 .value-flash { animation: value-flash 0.9s ease-out; }
+
+/* Рисунки Everkinetic: чёрные линии на белом. На светлой теме белое «уходит»
+   через multiply, на тёмной — инвертируем и складываем через screen: остаются
+   светлые линии прямо на фоне карточки, без белого квадрата посреди тёмного UI. */
+.ek-art {
+  filter: invert(1);
+  mix-blend-mode: screen;
+}
+:root[data-theme='light'] .ek-art {
+  filter: none;
+  mix-blend-mode: multiply;
+}
+/* кадры плавно перетекают друг в друга — как гифка, только без рывка */
+.frame-fade {
+  transition: opacity 0.55s cubic-bezier(0.45, 0, 0.25, 1);
+}

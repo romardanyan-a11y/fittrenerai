@@ -1,4 +1,5 @@
 import type { Exercise } from '../dto.js';
+import { EK_MEDIA_MAP } from './ek-media-map.js';
 
 /**
  * MVP exercise catalog (~40, from 08_EXERCISE_SEED_DATA). RU+EN names.
@@ -6,7 +7,7 @@ import type { Exercise } from '../dto.js';
  * otherwise null — the UI shows the "нет видео" / "эталон не привязан" states and
  * the GIF pipeline gracefully falls back on broken files (README §Assets).
  */
-export const EXERCISES: Exercise[] = [
+const CURATED: Exercise[] = [
   // ── Грудь ──
   { id: 'ex_bench_press', slug: 'bench_press', nameRu: 'Жим лёжа', nameEn: 'Bench Press', movementType: 'push', equipment: ['barbell', 'bench'], primaryMuscles: ['chest'], secondaryMuscles: ['triceps', 'front_delts'], category: 'Грудь', mediaId: 'Barbell_Bench_Press_-_Medium_Grip' },
   { id: 'ex_db_bench', slug: 'dumbbell_bench_press', nameRu: 'Жим гантелей лёжа', nameEn: 'Dumbbell Bench Press', movementType: 'push', equipment: ['dumbbells', 'bench'], primaryMuscles: ['chest'], secondaryMuscles: ['triceps', 'front_delts'], category: 'Грудь', mediaId: 'Dumbbell_Bench_Press' },
@@ -59,6 +60,12 @@ export const EXERCISES: Exercise[] = [
   { id: 'ex_pallof', slug: 'pallof_press', nameRu: 'Жим Паллофа', nameEn: 'Pallof Press', movementType: 'core', equipment: ['cable'], primaryMuscles: ['obliques'], secondaryMuscles: ['abs'], category: 'Кор', mediaId: null },
   { id: 'ex_side_plank', slug: 'side_plank', nameRu: 'Боковая планка', nameEn: 'Side Plank', movementType: 'core', equipment: ['bodyweight'], primaryMuscles: ['obliques'], secondaryMuscles: ['abs'], category: 'Кор', mediaId: 'Side_Bridge' },
 ];
+
+/**
+ * Где есть рисунок Everkinetic — показываем его (единый стиль линий, два кадра
+ * «расслабление/напряжение»), иначе остаются кадры free-exercise-db.
+ */
+export const EXERCISES: Exercise[] = CURATED.map((e) => (EK_MEDIA_MAP[e.id] ? { ...e, mediaId: `e:${EK_MEDIA_MAP[e.id]}` } : e));
 
 /** Base working weights (kg) used by the deterministic generator fallback. */
 export const BASE_WEIGHTS: Record<string, number> = {
