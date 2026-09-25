@@ -28,7 +28,7 @@ type Intensity = 'light' | 'medium' | 'heavy';
 type Phase = 'setup' | 'thinking' | 'program' | 'workout';
 
 const WEEK_PRESETS = [1, 4, 8, 12];
-const MINUTE_PRESETS = [45, 60, 75, 90];
+const MINUTE_PRESETS = [30, 45, 60, 75, 90, 120, 150];
 const FOCUS_OPTIONS = ['Грудь', 'Спина', 'Ноги', 'Ягодицы', 'Плечи', 'Руки', 'Кор'];
 const EQUIPMENT_OPTIONS = ['Штанга', 'Гантели', 'Тренажёры', 'Турник', 'Эспандер', 'Гиря', 'Своё тело'];
 /** Подсказка «что тренировать сегодня» (TodayAdvice) → фокус генератора. */

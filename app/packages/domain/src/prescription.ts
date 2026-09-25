@@ -168,7 +168,7 @@ export function muscleFrequency(days: Day[], musclesOf: (id: string) => MuscleIn
 
 /** Сколько рабочих подходов влезает в тренировку: ~3 минуты на подход с отдыхом. */
 export function sessionSetBudget(minutes: number): number {
-  return clamp(Math.round(minutes / 3) + 1, 8, 30);
+  return clamp(Math.round(minutes / 3) + 1, 8, 40);
 }
 
 /** Акценты мастера («Грудь», «Ягодицы»…) → мышцы, которым добавить объёма. */

@@ -93,6 +93,8 @@ const packages: TrainingPackage[] = [
 
 /* ---- monthly client programs ---- */
 const programs: Record<string, ClientProgram> = {};
+/** Какой день программы тренировка закрывает — для «следующей по порядку» при плавающем графике. */
+const workoutProgramDay: Record<string, { week: number; day: number }> = {};
 /** тренировки программы в расписании (мок): как Workout planned + programWeek/programDay в live */
 const programSessions: Record<string, (ProgramSession & { title: string })[]> = {};
 
@@ -748,6 +750,7 @@ export const mockApi: Api = {
     // предзаполнение: шаблон | день программы | повтор прошлой
     let title = 'Новая тренировка';
     let fill: { exerciseId: string; sets: number; reps: number; weightKg: number | null }[] | null = null;
+    let programDayOfNext: { week: number; day: number } | null = null;
 
     const tpl = opts?.templateId ? templates.find((t) => t.id === opts.templateId) : null;
     if (tpl) {
@@ -760,6 +763,7 @@ export const mockApi: Api = {
         title = `${day.title} · нед. ${opts.programWeek}`;
         fill = day.exercises;
       }
+      programDayOfNext = { week: opts.programWeek, day: opts.programDay };
     } else if (opts?.repeatWorkoutId) {
       const prev = workouts[opts.repeatWorkoutId];
       if (prev) {
@@ -794,6 +798,7 @@ export const mockApi: Api = {
           ],
     };
     workouts[w.id] = w;
+    if (programDayOfNext) workoutProgramDay[w.id] = programDayOfNext;
     workoutStartedAt[w.id] = Date.now();
     return w;
   },
@@ -885,6 +890,9 @@ export const mockApi: Api = {
     if (!w) return { ok: true as const, report: null };
     w.status = 'completed';
     w.completedAt = new Date().toISOString();
+    const pd = workoutProgramDay[workoutId];
+    const prog = programs[w.clientId];
+    if (pd && prog) prog.lastDone = { ...pd, at: w.completedAt };
 
     const client = clients.find((c) => c.id === w.clientId);
 

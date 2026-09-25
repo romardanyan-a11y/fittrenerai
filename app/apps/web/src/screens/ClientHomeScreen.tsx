@@ -21,7 +21,7 @@ import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
 import { FirstProgramScreen } from './FirstProgramScreen.js';
-import { programProgress, todaysProgramSession, repsLabel } from '../lib/program.js';
+import { programProgress, todaysProgramSession, nextProgramDay, repsLabel } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
@@ -156,15 +156,17 @@ function ClientHomeInner() {
   });
   const lastNote = notes[0] ?? null;
   // «сегодняшний» день программы: по расписанию — тренировка, назначенная на сегодня
-  // (нет её — сегодня отдых); без расписания — ротация по дню недели внутри недели
+  // (нет её — сегодня отдых); без расписания (плавающий график) — следующая по порядку
   const { week: weekNo } = programProgress(program);
-  const curWeek = program?.weeks.find((w) => w.week === weekNo) ?? program?.weeks[0];
+  const floating = !program?.schedule;
+  const nextSeq = nextProgramDay(program);
+  const curWeek = program?.weeks.find((w) => w.week === (floating ? nextSeq.week : weekNo)) ?? program?.weeks[0];
   const progDays = curWeek?.days ?? [];
   const booked = todaysProgramSession(program);
   // программа пройдена (впереди записей нет) — как без расписания: день по кругу, а не вечный отдых
   const scheduled = Boolean(program?.schedule) && (program?.upcoming?.length ?? 0) > 0;
   const bookedWeek = booked ? program?.weeks.find((w) => w.week === booked.week) : undefined;
-  const todayIdx = booked ? booked.day - 1 : progDays.length ? new Date().getDay() % progDays.length : 0;
+  const todayIdx = booked ? booked.day - 1 : floating ? nextSeq.day - 1 : progDays.length ? new Date().getDay() % progDays.length : 0;
   const todayDay = booked ? bookedWeek?.days[booked.day - 1] ?? null : scheduled ? null : progDays[todayIdx] ?? null;
   const nextSession = scheduled && !booked ? program?.upcoming?.[0] ?? null : null;
   const nextSessionDay = nextSession ? program?.weeks.find((w) => w.week === nextSession.week)?.days[nextSession.day - 1] : undefined;
@@ -266,7 +268,7 @@ function ClientHomeInner() {
             </button>
           ) : undefined}
         >
-          {todayDay ? `Сегодня: ${todayDay.title}` : 'Тренировка на сегодня'}
+          {todayDay ? `${floating ? 'Следующая' : 'Сегодня'}: ${todayDay.title}` : 'Тренировка на сегодня'}
         </SectionTitle>
         {todayDay ? (
           <>

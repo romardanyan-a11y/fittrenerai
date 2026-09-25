@@ -1243,7 +1243,17 @@ export function registerFeatures(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const p = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
     if (!p) return ok(null);
-    return ok({ ...programDto(p), upcoming: p.schedule ? await upcomingSessions(c.tenantId, id) : [] });
+    // плавающий график: следующая тренировка — после последней сделанной, а не по дню недели
+    const last = await prisma.workout.findFirst({
+      where: { tenantId: c.tenantId, clientId: id, status: 'completed', programWeek: { not: null }, programDay: { not: null }, completedAt: { gte: p.createdAt } },
+      orderBy: { completedAt: 'desc' },
+      select: { programWeek: true, programDay: true, completedAt: true },
+    });
+    return ok({
+      ...programDto(p),
+      upcoming: p.schedule ? await upcomingSessions(c.tenantId, id) : [],
+      lastDone: last ? { week: last.programWeek!, day: last.programDay!, at: last.completedAt!.toISOString() } : null,
+    });
   });
 
   app.post('/clients/:id/program', async (req) => {

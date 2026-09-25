@@ -797,9 +797,9 @@ export function splitFor(daysPerWeek: number, _level: TrainingLevel = 'intermedi
   return ['push', 'pull', 'legs', 'push', 'pull', 'legs'];
 }
 
-/** Сколько упражнений влезает в тренировку: ~13 минут на упражнение, от 3 до 8. */
+/** Сколько упражнений влезает в тренировку: ~13 минут на упражнение, от 3 до 10 (2 часа и больше). */
 export function exercisesForMinutes(minutes: number): number {
-  return clamp(Math.round(minutes / 13), 3, 8);
+  return clamp(Math.round(minutes / 13), 3, 10);
 }
 
 /**
