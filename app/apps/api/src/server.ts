@@ -13,7 +13,7 @@ import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
 } from './ai.js';
-import { ok, fail, ctx } from './http.js';
+import { ok, fail, ctx, canAccessClient } from './http.js';
 import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, setupTelegramWebhook } from './telegram-bot.js';
@@ -648,6 +648,8 @@ app.delete('/measurements/:measurementId', async (req) => {
   const { measurementId } = req.params as { measurementId: string };
   const m = await prisma.bodyMeasurement.findFirst({ where: { id: measurementId, tenantId: c.tenantId } });
   if (!m) return fail('NOT_FOUND', 'not found');
+  // путь не под /clients — общий заслон его не видит: клиент удалял бы замеры соседа по залу
+  if (!(await canAccessClient(c, m.clientId))) return fail('FORBIDDEN', 'нельзя удалить чужой замер');
   await prisma.bodyMeasurement.delete({ where: { id: measurementId } });
   // если удалили самый свежий замер веса — синхронизируем currentWeightKg с новым последним,
   // иначе профиль клиента продолжает показывать вес из удалённой (ошибочной) записи
@@ -745,24 +747,28 @@ app.get('/exercises/:id', async (req) => {
   });
 });
 
+// Избранное: тренеры тенанта делят один список (userId = ''), у клиента — своё.
+// Раньше список был один на тенант, и звёздочка клиента правила список тренера.
+const favOwner = (c: { role: string; userId: string }) => (c.role === 'client' ? c.userId : '');
 app.get('/exercises/favorites', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-  const rows = await prisma.exerciseFavorite.findMany({ where: { tenantId: c.tenantId }, select: { exerciseId: true } });
+  const rows = await prisma.exerciseFavorite.findMany({ where: { tenantId: c.tenantId, userId: favOwner(c) }, select: { exerciseId: true } });
   return ok(rows.map((r) => r.exerciseId));
 });
 app.post('/exercises/:id/favorite', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
+  const userId = favOwner(c);
   await prisma.exerciseFavorite.upsert({
-    where: { tenantId_exerciseId: { tenantId: c.tenantId, exerciseId: id } },
-    update: {}, create: { tenantId: c.tenantId, exerciseId: id },
+    where: { tenantId_userId_exerciseId: { tenantId: c.tenantId, userId, exerciseId: id } },
+    update: {}, create: { tenantId: c.tenantId, userId, exerciseId: id },
   });
   return ok({ ok: true });
 });
 app.delete('/exercises/:id/favorite', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
-  await prisma.exerciseFavorite.deleteMany({ where: { tenantId: c.tenantId, exerciseId: id } });
+  await prisma.exerciseFavorite.deleteMany({ where: { tenantId: c.tenantId, userId: favOwner(c), exerciseId: id } });
   return ok({ ok: true });
 });
 
@@ -782,6 +788,8 @@ app.get('/exercises/:id/history', async (req) => {
   const { id } = req.params as { id: string };
   const { clientId } = req.query as { clientId?: string };
   if (!clientId) return ok({ timesPerformed: 0, bestE1rm: null, lastPerformances: [] });
+  // clientId приходит в query, а не в пути /clients/:id — клиент читал бы веса соседа по залу
+  if (!(await canAccessClient(c, clientId))) return fail('FORBIDDEN', 'нет доступа к истории другого клиента');
 
   const rows = await prisma.workoutSet.findMany({
     where: {
@@ -861,7 +869,9 @@ app.post('/clients/:id/workouts', async (req) => {
     prefill = { title: `${day.title} · нед. ${body.programWeek}`, source: 'template', exercises: day.exercises };
   } else if (body?.repeatWorkoutId) {
     const prev = await prisma.workout.findFirst({
-      where: { id: body.repeatWorkoutId, tenantId: c.tenantId },
+      // клиент повторяет только свою тренировку: заслон сверил id в пути, а не этот —
+      // иначе чужая тренировка (упражнения и веса) скопировалась бы к нему целиком
+      where: { id: body.repeatWorkoutId, tenantId: c.tenantId, ...(c.role === 'client' ? { clientId: id } : {}) },
       include: { exercises: { orderBy: { orderIndex: 'asc' }, include: { sets: { orderBy: { setIndex: 'asc' } } } } },
     });
     if (!prev) return fail('WORKOUT_NOT_FOUND', 'not found');
@@ -937,6 +947,8 @@ app.post('/workouts/:id/complete', async (req) => {
   const { id } = req.params as { id: string };
   const w = await prisma.workout.findFirst({ where: { id, tenantId: c.tenantId }, include: { exercises: { include: { exercise: { include: { muscles: { include: { muscleGroup: true } } } }, sets: true } } } });
   if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+  // клиент завершает только свою: чужое завершение списало бы занятие из пакета соседа
+  if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя завершить чужую тренировку');
   await prisma.workout.update({ where: { id }, data: { status: 'completed', completedAt: new Date() } });
 
   // recompute readiness from completed sets (06_AI_SYSTEM_SPEC)
@@ -970,6 +982,8 @@ app.post('/ai/parse-workout-text', AI_RATE, async (req) => {
   if (!body) return BAD();
   const client = await prisma.client.findFirst({ where: { id: body.clientId, tenantId: c.tenantId } });
   if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+  // clientId в теле, не в пути — клиент писал бы разбор в карточку соседа по залу
+  if (!(await canAccessClient(c, client.id))) return fail('FORBIDDEN', 'нет доступа к другому клиенту');
   const usage = await checkAndCountUsage(c.tenantId, 'ai_text_parse_count', 'ai_text_parse_monthly_limit');
   if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-парсинга исчерпан (${usage.limit}/мес). Обновите тариф.`);
   const { clientId, text } = body;
@@ -996,6 +1010,9 @@ app.post('/ai/parse-workout-text', AI_RATE, async (req) => {
  */
 app.post('/ai/transcribe', AI_RATE, async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  // clientId (в query) идёт только в журнал запросов ИИ — но и туда клиент пишет лишь о себе
+  const q = req.query as { clientId?: string };
+  if (q.clientId && !(await canAccessClient(c, q.clientId))) return fail('FORBIDDEN', 'нет доступа к другому клиенту');
   const file = await req.file();
   if (!file) return fail('NO_FILE', 'файл не передан');
   let buf: Buffer;
@@ -1007,7 +1024,6 @@ app.post('/ai/transcribe', AI_RATE, async (req) => {
   if (buf.length > 5 * 1024 * 1024) return fail('FILE_TOO_LARGE', 'запись больше 5 МБ');
 
   const { text, model } = await transcribe(buf, file.mimetype || 'audio/webm');
-  const q = req.query as { clientId?: string };
   if (q.clientId) {
     await prisma.aiRequest.create({
       data: { tenantId: c.tenantId, clientId: q.clientId, type: 'transcribe', status: text ? 'ok' : 'empty', model },

@@ -167,9 +167,12 @@ export function registerBilling(app: FastifyInstance) {
     );
   });
 
+  // Тариф — подписка тренера на его тенант. Клиент живёт в том же тенанте, поэтому
+  // без этих проверок видел бы тариф и число клиентов тренера, а то и отменял бы его подписку.
   app.get('/billing/subscription', async (req) => {
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { code, plan, sub } = await planForTenant(c.tenantId); // expiry-aware (lazy downgrade)
     const count = await prisma.client.count({ where: { tenantId: c.tenantId, status: 'active' } });
     return ok({
@@ -184,6 +187,7 @@ export function registerBilling(app: FastifyInstance) {
   app.post('/billing/create-checkout', async (req) => {
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { planCode } = (req.body ?? {}) as { planCode?: string };
     const plan = await prisma.plan.findUnique({ where: { code: planCode ?? '' } });
     if (!plan) return fail('PLAN_NOT_FOUND', 'unknown plan');
@@ -215,6 +219,7 @@ export function registerBilling(app: FastifyInstance) {
   app.post('/billing/cancel', async (req) => {
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     await prisma.subscription.updateMany({
       where: { tenantId: c.tenantId, status: 'active' },
       data: { cancelAtPeriodEnd: true },
@@ -269,6 +274,7 @@ export function registerBilling(app: FastifyInstance) {
     if (billingLive || process.env.NODE_ENV === 'production') return fail('NOT_AVAILABLE', 'stub confirmation is dev-only');
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { paymentId, planCode } = (req.body ?? {}) as { paymentId?: string; planCode?: string };
     const plan = planCode ? await prisma.plan.findUnique({ where: { code: planCode } }) : null;
     if (!plan) return fail('PLAN_NOT_FOUND', 'unknown plan');

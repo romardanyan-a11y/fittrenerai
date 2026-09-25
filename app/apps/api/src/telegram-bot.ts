@@ -167,6 +167,8 @@ export function registerTelegram(app: FastifyInstance) {
   app.get('/telegram/invite', async (req) => {
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
+    // кого звать к тренеру, решает сам тренер: по этой ссылке человек сразу становится его клиентом
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
     if (!coach) return fail('NO_COACH_PROFILE', 'нет профиля тренера');
     const code = makeInviteCode(coach.id);
@@ -318,6 +320,9 @@ export function registerTelegram(app: FastifyInstance) {
   app.post('/telegram/send-notification', async (req) => {
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
+    // «член тенанта» — это и все клиенты тренера: клиент слал бы от имени бота что угодно
+    // соседям по залу и самому тренеру. Интерфейс эту ручку не вызывает — только тренерам.
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { telegramUserId, text } = (req.body ?? {}) as { telegramUserId?: string; text?: string };
     if (!telegramUserId || !text || text.length > 2000) return fail('BAD_REQUEST', 'telegramUserId and text (≤2000) required');
     // only allow messaging members of THIS tenant (otherwise: authenticated spam relay)

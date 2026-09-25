@@ -14,7 +14,7 @@ import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema, AnalyzeWorkoutRequestSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek, type ProgramMeta, type ProgramSchedule,
 } from '@fit/shared';
-import { ok, fail, ctx } from './http.js';
+import { ok, fail, ctx, canAccessClient } from './http.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { sellPackage } from './invoices.js';
 import { localDate } from './time.js';
@@ -516,6 +516,8 @@ export function registerFeatures(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const w = await loadWorkout(id, c.tenantId);
     if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    // путь не под /clients, а в тенанте тренера лежат тренировки всех его клиентов
+    if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нет доступа к чужой тренировке');
     const dto = workoutDto(w);
     // fill prev (delta badges) from the last completed session per exercise
     await Promise.all(dto.exercises.map(async (ex) => {
@@ -532,6 +534,7 @@ export function registerFeatures(app: FastifyInstance) {
     if (!body) return BAD();
     const w = await loadWorkout(id, c.tenantId);
     if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя менять чужую тренировку');
     const ex = await prisma.exercise.findUnique({ where: { id: body.exerciseId } });
     if (!ex) return fail('EXERCISE_NOT_FOUND', 'not found');
     const scheme = DEFAULT_SET_SCHEME;
@@ -584,6 +587,8 @@ export function registerFeatures(app: FastifyInstance) {
     if (!body) return BAD();
     const w = await prisma.workout.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    // клиент сохраняет только свою тренировку — иначе переписал бы подходы соседа по залу
+    if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя менять чужую тренировку');
     // validate FK targets up-front → clean 4xx instead of a transaction blow-up
     const ids = [...new Set(body.exercises.map((e) => e.exerciseId))];
     const found = await prisma.exercise.findMany({ where: { id: { in: ids } }, select: { id: true } });
@@ -765,8 +770,10 @@ export function registerFeatures(app: FastifyInstance) {
   });
 
   // Заготовки сообщений для рассылки — чтобы не набирать одно и то же каждый раз.
+  // Рассылка — инструмент тренера; клиент в его тенанте читал, добавлял и удалял бы заготовки.
   app.get('/broadcast-templates', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const list = await prisma.broadcastTemplate.findMany({
       where: { tenantId: c.tenantId }, orderBy: { createdAt: 'desc' }, take: 50,
     });
@@ -775,6 +782,7 @@ export function registerFeatures(app: FastifyInstance) {
 
   app.post('/broadcast-templates', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const body = parse(z.object({
       title: z.string().min(1).max(80),
       text: z.string().min(1).max(2000),
@@ -788,6 +796,7 @@ export function registerFeatures(app: FastifyInstance) {
 
   app.delete('/broadcast-templates/:id', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { id } = req.params as { id: string };
     await prisma.broadcastTemplate.deleteMany({ where: { id, tenantId: c.tenantId } });
     return ok({ ok: true });
@@ -1009,6 +1018,8 @@ export function registerFeatures(app: FastifyInstance) {
   // dir=-1 отменяет последнюю отметку (опечатался/отменили занятие).
   app.post('/packages/:packageId/mark', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    // занятия отмечает тренер: клиент мог «вернуть» себе занятие или списать чужое
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { packageId } = req.params as { packageId: string };
     const body = parse(z.object({ dir: z.union([z.literal(1), z.literal(-1)]).default(1) }), req.body);
     if (!body) return BAD();
@@ -1024,8 +1035,11 @@ export function registerFeatures(app: FastifyInstance) {
   });
 
   /* ------------------------------ program templates ------------------------------ */
+  // Библиотека шаблонов — рабочий материал тренера; клиентскому интерфейсу список не нужен
+  // (назначенные тренировки клиент открывает через /workouts/:id/start).
   app.get('/templates', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const list = await prisma.workoutTemplate.findMany({ where: { tenantId: c.tenantId }, orderBy: { createdAt: 'desc' }, take: 50 });
     return ok(list.map((t) => ({
       id: t.id, title: t.title, exercises: t.exercises as TemplateExercise[], createdAt: t.createdAt.toISOString(),
@@ -1473,6 +1487,8 @@ export function registerFeatures(app: FastifyInstance) {
   /* ------------------------------ итоги недели (тренеру) ------------------------------ */
   app.get('/analytics/weekly', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    // сводка по всем клиентам тренера: имена, рекорды, недовосстановление — не для клиента
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const now = Date.now();
     const week = 7 * 86400000;
     const from = new Date(now - week);
@@ -1550,6 +1566,8 @@ export function registerFeatures(app: FastifyInstance) {
   /* ------------------------------ coach analytics ------------------------------ */
   app.get('/analytics/coach', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    // выручка, пакеты и «пропадающие» клиенты тренера — не для клиента
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const prevStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));

@@ -20,6 +20,12 @@ import { issueToken } from '../src/auth.js';
 process.env.NODE_ENV ||= 'development';
 const PORT = 8799;
 process.env.PORT = String(PORT);
+// Ручки медиа без токена бота отвечают «не настроено» ещё до проверки доступа —
+// ставим заведомо ненастоящий токен. Настоящий Telegram, общий чат медиа и живой
+// ИИ проверке не нужны: ни одно сообщение и ни один запрос к модели не должны уйти.
+process.env.TELEGRAM_BOT_TOKEN = 'local-fake-token';
+delete process.env.MEDIA_CHAT_ID;
+delete process.env.ANTHROPIC_API_KEY;
 
 // сервер поднимается импортом: он сам слушает порт на верхнем уровне модуля
 await import('../src/server.js');
@@ -70,6 +76,183 @@ for (const p of ['measurements', 'progress', 'notes', 'photos', 'readiness']) {
   expect(`/clients/<свой>/${p}`, await status(`/clients/${anna.client.id}/${p}`, anna.token), 200);
 }
 
+/* ---- Ручки НЕ под /clients: заслон их не видит, проверка в самих обработчиках ----
+ *
+ * Они сверяли только тенант. Отказ там приходит как error.code = FORBIDDEN при
+ * HTTP 200 (так отвечают все проверки внутри обработчиков), поэтому здесь смотрим
+ * на код ошибки, а не на статус. 'OK' — ответ без ошибки.
+ */
+const call = async (method: string, path: string, token: string, body?: unknown, form?: FormData) => {
+  const res = await fetch(base + path, {
+    method,
+    headers: { authorization: `Bearer ${token}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    body: form ?? (body !== undefined ? JSON.stringify(body) : undefined),
+  });
+  const j = (await res.json().catch(() => null)) as { data?: unknown; error?: { code?: string } | null } | null;
+  return { code: j?.error?.code ?? (res.ok ? 'OK' : `HTTP_${res.status}`), data: j?.data };
+};
+const code = async (method: string, path: string, token: string, body?: unknown, form?: FormData) =>
+  (await call(method, path, token, body, form)).code;
+
+// упражнение для тренировок: из каталога, а на пустой базе — своё, потом удалим
+const catalogExercise = await prisma.exercise.findFirst();
+const exercise = catalogExercise ?? await prisma.exercise.create({
+  data: { slug: `access-check-${Date.now()}`, nameRu: 'Проверочное', nameEn: 'Access check' },
+});
+const mkWorkout = async (tenantId: string, coachId: string, clientId: string, status: 'in_progress' | 'completed') => {
+  const w = await prisma.workout.create({
+    data: {
+      tenantId, clientId, coachId, title: 'Проверка', status, startedAt: new Date(),
+      ...(status === 'completed' ? { completedAt: new Date() } : {}),
+    },
+  });
+  const we = await prisma.workoutExercise.create({ data: { tenantId, workoutId: w.id, exerciseId: exercise.id, orderIndex: 1 } });
+  const set = await prisma.workoutSet.create({
+    data: { tenantId, workoutExerciseId: we.id, setIndex: 1, actualWeightKg: 50, actualReps: 8, completed: true },
+  });
+  const media = await prisma.workoutSetMedia.create({
+    data: {
+      tenantId, workoutSetId: set.id, clientId, workoutId: w.id, workoutExerciseId: we.id,
+      source: 'coach_upload', status: 'attached', telegramFileId: 'fake-file-id',
+    },
+  });
+  return { w, set, media };
+};
+
+const petrLive = await mkWorkout(tenant.id, coach.id, petr.client.id, 'in_progress');
+const petrDone = await mkWorkout(tenant.id, coach.id, petr.client.id, 'completed');
+const annaLive = await mkWorkout(tenant.id, coach.id, anna.client.id, 'in_progress');
+const annaDone = await mkWorkout(tenant.id, coach.id, anna.client.id, 'completed');
+const petrMeasure = await prisma.bodyMeasurement.findFirstOrThrow({ where: { clientId: petr.client.id } });
+const annaMeasure = await prisma.bodyMeasurement.create({ data: { tenantId: tenant.id, clientId: anna.client.id, measuredAt: new Date(), weightKg: 60 } });
+const petrPhoto = await prisma.progressPhoto.create({ data: { tenantId: tenant.id, clientId: petr.client.id, telegramFileId: 'fake-photo' } });
+const annaPhoto = await prisma.progressPhoto.create({ data: { tenantId: tenant.id, clientId: anna.client.id, telegramFileId: 'fake-photo' } });
+const petrPkg = await prisma.clientPackage.create({ data: { tenantId: tenant.id, clientId: petr.client.id, totalSessions: 10, priceRub: 10000 } });
+const coachTpl = await prisma.broadcastTemplate.create({ data: { tenantId: tenant.id, title: 'Оплата', text: 'Напоминаю об оплате' } });
+
+console.log('клиент и ЧУЖИЕ записи вне /clients — должно быть FORBIDDEN:');
+expect('GET /workouts/<чужая>', await code('GET', `/workouts/${petrLive.w.id}`, anna.token), 'FORBIDDEN');
+expect('добавить упражнение в чужую', await code('POST', `/workouts/${petrLive.w.id}/exercises`, anna.token, { exerciseId: exercise.id }), 'FORBIDDEN');
+expect('сохранить чужую пустой', await code('PATCH', `/workouts/${petrLive.w.id}`, anna.token, { exercises: [] }), 'FORBIDDEN');
+expect('  упражнения чужой на месте', await prisma.workoutExercise.count({ where: { workoutId: petrLive.w.id } }), 1);
+expect('завершить чужую', await code('POST', `/workouts/${petrLive.w.id}/complete`, anna.token), 'FORBIDDEN');
+expect('  чужая не завершена', (await prisma.workout.findUnique({ where: { id: petrLive.w.id } }))?.status, 'in_progress');
+expect('история упражнения соседа', await code('GET', `/exercises/${exercise.id}/history?clientId=${petr.client.id}`, anna.token), 'FORBIDDEN');
+expect('повторить чужую тренировку у себя', await code('POST', `/clients/${anna.client.id}/workouts`, anna.token, { repeatWorkoutId: petrDone.w.id }), 'WORKOUT_NOT_FOUND');
+expect('разбор текста в карточку соседа', await code('POST', '/ai/parse-workout-text', anna.token, { clientId: petr.client.id, text: 'присед 3х10 60' }), 'FORBIDDEN');
+expect('расшифровка голоса на соседа', await code('POST', `/ai/transcribe?clientId=${petr.client.id}`, anna.token), 'FORBIDDEN');
+expect('удалить чужой замер', await code('DELETE', `/measurements/${petrMeasure.id}`, anna.token), 'FORBIDDEN');
+expect('  чужой замер на месте', await prisma.bodyMeasurement.count({ where: { id: petrMeasure.id } }), 1);
+expect('править чужое фото', await code('PATCH', `/photos/${petrPhoto.id}`, anna.token, { note: 'x' }), 'FORBIDDEN');
+expect('удалить чужое фото', await code('DELETE', `/photos/${petrPhoto.id}`, anna.token), 'FORBIDDEN');
+expect('  чужое фото на месте', await prisma.progressPhoto.count({ where: { id: petrPhoto.id } }), 1);
+expect('видео чужого подхода', await code('GET', `/workout-sets/${petrLive.set.id}/media`, anna.token), 'FORBIDDEN');
+expect('залить видео в чужой подход', await code('POST', `/workout-sets/${petrLive.set.id}/media`, anna.token), 'FORBIDDEN');
+expect('удалить видео чужого подхода', await code('DELETE', `/workout-set-media/${petrLive.media.id}`, anna.token), 'FORBIDDEN');
+expect('  чужое видео на месте', await prisma.workoutSetMedia.count({ where: { id: petrLive.media.id } }), 1);
+
+console.log('клиент и инструменты ТРЕНЕРА — должно быть FORBIDDEN:');
+expect('заготовки рассылки: список', await code('GET', '/broadcast-templates', anna.token), 'FORBIDDEN');
+expect('заготовки рассылки: добавить', await code('POST', '/broadcast-templates', anna.token, { title: 'x', text: 'x' }), 'FORBIDDEN');
+expect('заготовки рассылки: удалить', await code('DELETE', `/broadcast-templates/${coachTpl.id}`, anna.token), 'FORBIDDEN');
+expect('  заготовка тренера на месте', await prisma.broadcastTemplate.count({ where: { id: coachTpl.id } }), 1);
+expect('отметить занятие в пакете', await code('POST', `/packages/${petrPkg.id}/mark`, anna.token, { dir: 1 }), 'FORBIDDEN');
+expect('  пакет не тронут', (await prisma.clientPackage.findUnique({ where: { id: petrPkg.id } }))?.usedSessions, 0);
+expect('шаблоны тренера', await code('GET', '/templates', anna.token), 'FORBIDDEN');
+expect('итоги недели по клиентам', await code('GET', '/analytics/weekly', anna.token), 'FORBIDDEN');
+expect('бизнес-аналитика', await code('GET', '/analytics/coach', anna.token), 'FORBIDDEN');
+expect('тариф тренера', await code('GET', '/billing/subscription', anna.token), 'FORBIDDEN');
+expect('оплата тарифа', await code('POST', '/billing/create-checkout', anna.token, { planCode: 'pro' }), 'FORBIDDEN');
+expect('отмена подписки тренера', await code('POST', '/billing/cancel', anna.token), 'FORBIDDEN');
+expect('подтверждение оплаты (dev)', await code('POST', '/billing/confirm-stub', anna.token, { paymentId: 'x', planCode: 'pro' }), 'FORBIDDEN');
+expect('ссылка-приглашение тренера', await code('GET', '/telegram/invite', anna.token), 'FORBIDDEN');
+// адресат — сосед по залу с Telegram (участник тенанта). Telegram у него только на время
+// этой проверки: дальше тренер завершает его тренировку, и отчёт ушёл бы в сеть
+const petrTg = `access-check-${Date.now()}`;
+await prisma.user.update({ where: { id: petr.user.id }, data: { telegramUserId: petrTg } });
+expect('сообщение от бота соседу по залу', await code('POST', '/telegram/send-notification', anna.token, { telegramUserId: petrTg, text: 'x' }), 'FORBIDDEN');
+await prisma.user.update({ where: { id: petr.user.id }, data: { telegramUserId: null } });
+expect('реферальная программа тренера', await code('GET', '/referral', anna.token), 'FORBIDDEN');
+
+console.log('клиент и СВОИ записи вне /clients — должно работать:');
+expect('список видео своего подхода', await code('GET', `/workout-sets/${annaLive.set.id}/media`, anna.token), 'OK');
+// дальше проверки доступа ручка упирается в отсутствие Telegram у тестового пользователя — значит, пустила
+expect('залить видео в свой подход', await code('POST', `/workout-sets/${annaLive.set.id}/media`, anna.token), 'NO_TELEGRAM');
+expect('удалить видео своего подхода', await code('DELETE', `/workout-set-media/${annaLive.media.id}`, anna.token), 'OK');
+expect('  своё видео удалено', await prisma.workoutSetMedia.count({ where: { id: annaLive.media.id } }), 0);
+const own = await call('GET', `/workouts/${annaLive.w.id}`, anna.token);
+expect('GET /workouts/<своя>', own.code, 'OK');
+expect('добавить упражнение в свою', await code('POST', `/workouts/${annaLive.w.id}/exercises`, anna.token, { exerciseId: exercise.id }), 'OK');
+const snap = own.data as { exercises: { id: string; exerciseId: string; orderIndex: number; sets: { id: string; setIndex: number; weight: number; reps: number; done: boolean }[] }[] };
+expect('сохранить свою', await code('PATCH', `/workouts/${annaLive.w.id}`, anna.token, {
+  exercises: snap.exercises.map((e) => ({ id: e.id, exerciseId: e.exerciseId, orderIndex: e.orderIndex, sets: e.sets.map((s) => ({ id: s.id, setIndex: s.setIndex, weight: s.weight, reps: s.reps, done: s.done })) })),
+}), 'OK');
+expect('завершить свою', await code('POST', `/workouts/${annaLive.w.id}/complete`, anna.token), 'OK');
+expect('история своего упражнения', await code('GET', `/exercises/${exercise.id}/history?clientId=${anna.client.id}`, anna.token), 'OK');
+expect('повторить свою тренировку', await code('POST', `/clients/${anna.client.id}/workouts`, anna.token, { repeatWorkoutId: annaDone.w.id }), 'OK');
+const parsed = await code('POST', '/ai/parse-workout-text', anna.token, { clientId: anna.client.id, text: 'присед 3х10 60' });
+expect('разбор текста в свою карточку пускает', parsed !== 'FORBIDDEN', true);
+// форма без файла: проверку доступа прошли, до распознавания речи не дошли
+const noFile = new FormData();
+noFile.append('note', 'без файла');
+expect('расшифровка голоса на себя пускает', await code('POST', `/ai/transcribe?clientId=${anna.client.id}`, anna.token, undefined, noFile), 'NO_FILE');
+expect('удалить свой замер', await code('DELETE', `/measurements/${annaMeasure.id}`, anna.token), 'OK');
+expect('править своё фото', await code('PATCH', `/photos/${annaPhoto.id}`, anna.token, { note: 'после' }), 'OK');
+expect('удалить своё фото', await code('DELETE', `/photos/${annaPhoto.id}`, anna.token), 'OK');
+expect('  своё фото удалено', await prisma.progressPhoto.count({ where: { id: annaPhoto.id } }), 0);
+
+console.log('тренер — проверки ему не мешают:');
+expect('чужая для клиента тренировка', await code('GET', `/workouts/${petrLive.w.id}`, coachToken), 'OK');
+expect('история упражнения клиента', await code('GET', `/exercises/${exercise.id}/history?clientId=${petr.client.id}`, coachToken), 'OK');
+expect('видео подхода клиента', await code('GET', `/workout-sets/${petrLive.set.id}/media`, coachToken), 'OK');
+expect('удалить видео подхода клиента', await code('DELETE', `/workout-set-media/${petrLive.media.id}`, coachToken), 'OK');
+expect('править фото клиента', await code('PATCH', `/photos/${petrPhoto.id}`, coachToken, { note: 'до' }), 'OK');
+expect('удалить фото клиента', await code('DELETE', `/photos/${petrPhoto.id}`, coachToken), 'OK');
+expect('удалить замер клиента', await code('DELETE', `/measurements/${petrMeasure.id}`, coachToken), 'OK');
+expect('отметить занятие', await code('POST', `/packages/${petrPkg.id}/mark`, coachToken, { dir: 1 }), 'OK');
+expect('заготовки рассылки', await code('GET', '/broadcast-templates', coachToken), 'OK');
+expect('шаблоны', await code('GET', '/templates', coachToken), 'OK');
+expect('итоги недели', await code('GET', '/analytics/weekly', coachToken), 'OK');
+expect('бизнес-аналитика', await code('GET', '/analytics/coach', coachToken), 'OK');
+expect('тариф', await code('GET', '/billing/subscription', coachToken), 'OK');
+expect('ссылка-приглашение', await code('GET', '/telegram/invite', coachToken), 'OK');
+expect('реферальная программа', await code('GET', '/referral', coachToken), 'OK');
+expect('завершить тренировку клиента', await code('POST', `/workouts/${petrLive.w.id}/complete`, coachToken), 'OK');
+
+// Занимающийся сам — владелец своего пространства и единственный клиент в нём:
+// проверки «только своё» и «только тренеру» не должны его задеть.
+console.log('занимающийся сам — всё своё доступно:');
+const selfTenant = await prisma.tenant.create({ data: { name: 'Сам', type: 'self' } });
+const selfUser = await prisma.user.create({ data: { displayName: 'Сам' } });
+await prisma.tenantMembership.create({ data: { tenantId: selfTenant.id, userId: selfUser.id, role: 'owner', status: 'active' } });
+const selfCoach = await prisma.coachProfile.create({ data: { tenantId: selfTenant.id, userId: selfUser.id } });
+const selfClient = await prisma.client.create({ data: { tenantId: selfTenant.id, coachId: selfCoach.id, userId: selfUser.id, fullName: 'Сам' } });
+const selfToken = await issueToken({ userId: selfUser.id, tenantId: selfTenant.id, role: 'owner' });
+const selfLive = await mkWorkout(selfTenant.id, selfCoach.id, selfClient.id, 'in_progress');
+const selfMeasure = await prisma.bodyMeasurement.create({ data: { tenantId: selfTenant.id, clientId: selfClient.id, measuredAt: new Date(), weightKg: 70 } });
+expect('своя тренировка', await code('GET', `/workouts/${selfLive.w.id}`, selfToken), 'OK');
+expect('видео своего подхода', await code('GET', `/workout-sets/${selfLive.set.id}/media`, selfToken), 'OK');
+expect('история своего упражнения', await code('GET', `/exercises/${exercise.id}/history?clientId=${selfClient.id}`, selfToken), 'OK');
+expect('удалить свой замер', await code('DELETE', `/measurements/${selfMeasure.id}`, selfToken), 'OK');
+expect('шаблоны', await code('GET', '/templates', selfToken), 'OK');
+expect('тариф', await code('GET', '/billing/subscription', selfToken), 'OK');
+expect('завершить свою', await code('POST', `/workouts/${selfLive.w.id}/complete`, selfToken), 'OK');
+expect('чужой тенант не виден', await code('GET', `/workouts/${petrLive.w.id}`, selfToken), 'WORKOUT_NOT_FOUND');
+
+// уборка этого блока: тренировки держат упражнение (без каскада), у фото, заготовок
+// и журнала ИИ нет связи с тенантом — сами они при удалении тенанта не уйдут
+for (const tid of [tenant.id, selfTenant.id]) {
+  await prisma.workout.deleteMany({ where: { tenantId: tid } });
+  await prisma.progressPhoto.deleteMany({ where: { tenantId: tid } });
+  await prisma.broadcastTemplate.deleteMany({ where: { tenantId: tid } });
+  await prisma.parsedWorkoutInput.deleteMany({ where: { tenantId: tid } });
+  await prisma.aiRequest.deleteMany({ where: { tenantId: tid } });
+  await prisma.usageCounter.deleteMany({ where: { tenantId: tid } });
+}
+await prisma.tenant.delete({ where: { id: selfTenant.id } });
+await prisma.user.delete({ where: { id: selfUser.id } });
+if (!catalogExercise) await prisma.exercise.delete({ where: { id: exercise.id } });
+
 console.log('тренер видит обоих — заслон не должен ему мешать:');
 expect('замеры Анны', await status(`/clients/${anna.client.id}/measurements`, coachToken), 200);
 expect('замеры Петра', await status(`/clients/${petr.client.id}/measurements`, coachToken), 200);
@@ -98,6 +281,21 @@ if (annaInjury) {
   expect('своя снята', (await prisma.clientConstraint.findUnique({ where: { id: annaInjury.id } }))?.active, false);
 }
 expect('тренер снимает у клиента', await send('DELETE', `/constraints/${petrInjury.id}`, coachToken), 200);
+
+// Избранное: у тренеров тенанта общий список, у клиента — свой. Раньше звёздочка
+// клиента правила список тренера и могла снять тренерские.
+console.log('избранное упражнений:');
+const favs = async (token: string) => ((await call('GET', '/exercises/favorites', token)).data as string[] | undefined) ?? [];
+expect('тренер отмечает', await code('POST', `/exercises/${exercise.id}/favorite`, coachToken), 'OK');
+expect('клиент не видит тренерское', (await favs(anna.token)).includes(exercise.id), false);
+expect('клиент снимает «своё» (у него его нет)', await code('DELETE', `/exercises/${exercise.id}/favorite`, anna.token), 'OK');
+expect('у тренера осталось', (await favs(coachToken)).includes(exercise.id), true);
+expect('клиент отмечает себе', await code('POST', `/exercises/${exercise.id}/favorite`, anna.token), 'OK');
+expect('у клиента появилось', (await favs(anna.token)).includes(exercise.id), true);
+expect('у другого клиента нет', (await favs(petr.token)).includes(exercise.id), false);
+expect('тренер снимает своё', await code('DELETE', `/exercises/${exercise.id}/favorite`, coachToken), 'OK');
+expect('у клиента осталось', (await favs(anna.token)).includes(exercise.id), true);
+await prisma.exerciseFavorite.deleteMany({ where: { tenantId: tenant.id } });
 
 await prisma.tenant.delete({ where: { id: tenant.id } });
 await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, anna.user.id, petr.user.id] } } });

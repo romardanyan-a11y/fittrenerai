@@ -532,10 +532,12 @@ model ReadinessScore {
 model ExerciseFavorite {
   id         String   @id @default(uuid())
   tenantId   String
+  /// '' — общий список тренеров тенанта; id пользователя — личное избранное клиента
+  userId     String   @default("")
   exerciseId String
   createdAt  DateTime @default(now())
 
-  @@unique([tenantId, exerciseId])
+  @@unique([tenantId, userId, exerciseId])
   @@index([tenantId])
 }
 
