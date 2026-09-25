@@ -301,7 +301,7 @@ export const liveApi: Api = {
   deleteBroadcastTemplate: async (id) => { await req(`/broadcast-templates/${id}`, { method: 'DELETE' }); },
 
   getNotes: (clientId) => req(`/clients/${clientId}/notes`),
-  addNote: (clientId, text) => req(`/clients/${clientId}/notes`, { method: 'POST', body: JSON.stringify({ text }) }),
+  addNote: (clientId, text, opts) => req(`/clients/${clientId}/notes`, { method: 'POST', body: JSON.stringify({ text, toClient: opts?.toClient }) }),
   updateNote: (noteId, text) => req(`/notes/${noteId}`, { method: 'PATCH', body: JSON.stringify({ text }) }),
   deleteNote: async (noteId) => { await req(`/notes/${noteId}`, { method: 'DELETE' }); },
   sendProgram: (clientId) => req(`/clients/${clientId}/program/send`, { method: 'POST' }),

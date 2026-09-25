@@ -1020,8 +1020,11 @@ export function registerFeatures(app: FastifyInstance) {
     })));
   });
 
+  // Шаблоны — общая библиотека тренера: клиент, сохранивший тренировку «как шаблон»,
+  // подкладывал её тренеру, а мог и переписать или удалить тренерские.
   app.post('/templates', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const body = parse(z.object({
       title: z.string().min(1).max(120),
       exercises: z.array(TemplateExerciseSchema).min(1).max(30),
@@ -1036,6 +1039,7 @@ export function registerFeatures(app: FastifyInstance) {
   // правка сохранённого шаблона (конструктор тренировки и правка недельного плана)
   app.put('/templates/:id', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { id } = req.params as { id: string };
     const body = parse(z.object({
       title: z.string().min(1).max(120),
@@ -1052,19 +1056,26 @@ export function registerFeatures(app: FastifyInstance) {
 
   app.delete('/templates/:id', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { id } = req.params as { id: string };
     await prisma.workoutTemplate.deleteMany({ where: { id, tenantId: c.tenantId } });
     return ok({ ok: true });
   });
 
   /* ------------------------------ заметки тренера (лента) ------------------------------ */
+  const noteDto = (n: { id: string; text: string; toClient: boolean; createdAt: Date }) =>
+    ({ id: n.id, text: n.text, toClient: n.toClient, createdAt: n.createdAt.toISOString() });
+
+  // Журнал личный: тренеру писали «видны только вам», а клиент читал всё. Теперь клиент
+  // получает только то, что тренер отправил ему сам («Сообщение клиенту»).
   app.get('/clients/:id/notes', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
     const list = await prisma.clientNote.findMany({
-      where: { tenantId: c.tenantId, clientId: id }, orderBy: { createdAt: 'desc' }, take: 100,
+      where: { tenantId: c.tenantId, clientId: id, ...(c.role === 'client' ? { toClient: true } : {}) },
+      orderBy: { createdAt: 'desc' }, take: 100,
     });
-    return ok(list.map((n) => ({ id: n.id, text: n.text, createdAt: n.createdAt.toISOString() })));
+    return ok(list.map(noteDto));
   });
 
   // Журнал ведёт тренер. Клиент мог писать, править и удалять записи тренера о себе —
@@ -1073,12 +1084,32 @@ export function registerFeatures(app: FastifyInstance) {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { id } = req.params as { id: string };
-    const body = parse(z.object({ text: z.string().min(1).max(2000) }), req.body);
+    const body = parse(z.object({ text: z.string().min(1).max(2000), toClient: z.boolean().optional() }), req.body);
     if (!body) return BAD();
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
-    const n = await prisma.clientNote.create({ data: { tenantId: c.tenantId, clientId: id, text: body.text } });
-    return ok({ id: n.id, text: n.text, createdAt: n.createdAt.toISOString() });
+    const toClient = body.toClient === true;
+    const n = await prisma.clientNote.create({ data: { tenantId: c.tenantId, clientId: id, text: body.text, toClient } });
+    // Сообщение клиенту дублируем в Telegram: в приложение он может не заходить днями.
+    // Не дошло (нет Telegram, бот заблокирован) — запись всё равно видна ему в приложении.
+    let delivered = false;
+    if (toClient) {
+      const tgId = await clientTelegramId(id, c.tenantId);
+      if (tgId) {
+        try {
+          const coach = await prisma.user.findUnique({ where: { id: c.userId }, select: { displayName: true } });
+          const res = await tgCall('sendMessage', {
+            chat_id: tgId,
+            text: `💬 ${coach?.displayName ?? 'Тренер'}:\n\n${body.text}`,
+            reply_markup: openAppKeyboard('Открыть приложение', '/me'),
+          }) as { ok?: boolean; skipped?: boolean };
+          delivered = res.ok === true && !res.skipped;
+        } catch {
+          // сеть до Telegram упала — запись уже сохранена, тренер увидит «не доставлено»
+        }
+      }
+    }
+    return ok({ ...noteDto(n), delivered });
   });
 
   // Раньше заметку можно было только удалить и написать заново — теряя дату первой записи.
@@ -1091,7 +1122,7 @@ export function registerFeatures(app: FastifyInstance) {
     const existing = await prisma.clientNote.findFirst({ where: { id: noteId, tenantId: c.tenantId } });
     if (!existing) return fail('NOTE_NOT_FOUND', 'not found');
     const n = await prisma.clientNote.update({ where: { id: noteId }, data: { text: body.text } });
-    return ok({ id: n.id, text: n.text, createdAt: n.createdAt.toISOString() });
+    return ok(noteDto(n));
   });
 
   /* -------------------- Ежедневное самочувствие клиента -------------------- */

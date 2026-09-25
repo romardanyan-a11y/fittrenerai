@@ -1,12 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
-import type { WorkoutExercise } from '@fit/shared';
+import type { Workout, WorkoutExercise } from '@fit/shared';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useGroup } from '../store/group.js';
-import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
 import { readinessColor, readinessTextColor, readinessStatus } from '@fit/domain';
 import { Card, Button, Chip, Pill, SectionTitle, Stepper, Avatar, EmptyState } from '../components/ui.js';
@@ -43,6 +42,10 @@ export function GroupWorkoutScreen() {
   const removeExercise = useGroup((s) => s.removeExercise);
   const clear = useGroup((s) => s.clear);
   const [finishing, setFinishing] = useState(false);
+  const confirm = useApp((s) => s.confirm);
+  // кто уже записан и чья тренировка уже начата — чтобы повтор после сбоя не плодил копии
+  const recorded = useRef(new Set<string>());
+  const started = useRef(new Map<string, Workout>());
 
   const { data: clients = [] } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients() });
   const [picked, setPicked] = useState<string[]>([]);
@@ -121,12 +124,19 @@ export function GroupWorkoutScreen() {
   }
 
   /* ------------------------------ ведение ------------------------------ */
+  // Каждому участнику пишется своя тренировка: начать → сохранить подходы → завершить.
+  // Раньше первая же ошибка (пропала связь) обрывала цикл: у одних тренировка записана,
+  // у других нет, а повторное «Завершить всем» записывало первым вторую копию. Теперь
+  // помним, кто уже записан и чья тренировка уже начата, и повтор доделывает остальных.
   async function finish() {
     if (finishing) return;
     setFinishing(true);
-    try {
-      for (const m of members) {
-        const w = await api.startWorkout(m.id);
+    const failed: string[] = [];
+    for (const m of members) {
+      if (recorded.current.has(m.id)) continue;
+      try {
+        const w = started.current.get(m.id) ?? await api.startWorkout(m.id);
+        started.current.set(m.id, w);
         const list: WorkoutExercise[] = exercises.map((e, i) => ({
           id: `we_${rnd()}`,
           exerciseId: e.exerciseId,
@@ -142,15 +152,39 @@ export function GroupWorkoutScreen() {
         }));
         await api.saveWorkout({ ...w, exercises: list });
         await api.completeWorkout(w.id);
+        recorded.current.add(m.id);
+      } catch {
+        failed.push(m.name);
       }
+    }
+    setFinishing(false);
+    if (failed.length === 0) {
       toast(`Готово — записано тренировок: ${members.length}`);
+      recorded.current.clear();
+      started.current.clear();
       clear();
       nav('/clients');
-    } catch (e) {
-      toast(errorText(e, 'Не удалось завершить'));
-    } finally {
-      setFinishing(false);
+      return;
     }
+    toast(`Не записано: ${failed.join(', ')}. Нажмите «Завершить всем» ещё раз — остальные уже сохранены`);
+  }
+
+  async function cancel() {
+    const saved = recorded.current.size;
+    const ok = await confirm({
+      title: 'Отменить совместную тренировку?',
+      message: saved > 0
+        ? `Уже записанные тренировки (${saved}) останутся, отметки остальных пропадут.`
+        : 'Все отметки подходов пропадут.',
+      confirmLabel: 'Отменить тренировку',
+      cancelLabel: 'Продолжить',
+      danger: true,
+    });
+    if (!ok) return;
+    recorded.current.clear();
+    started.current.clear();
+    clear();
+    nav('/clients');
   }
 
   const totalDone = exercises.reduce(
@@ -288,7 +322,7 @@ export function GroupWorkoutScreen() {
         </Button>
 
         <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <Button variant="surface" full onClick={() => { clear(); nav('/clients'); }}>Отменить</Button>
+          <Button variant="surface" full onClick={() => void cancel()}>Отменить</Button>
           <Button full disabled={finishing || exercises.length === 0} onClick={finish}>
             {finishing ? 'Записываю…' : (
               <>

@@ -6,7 +6,7 @@ import { computeDelta, caloriesBurned, formatClock, rpeColor, workoutToTsv, work
 import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
-import { useApp } from '../store/app.js';
+import { useApp, useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
 import { haptics, setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
@@ -65,6 +65,8 @@ export function WorkoutScreen() {
   // тренировку (жалоба: «после тренировки не получается сразу выйти на главный
   // экран»). Идём сразу на список/домой, а не на карточку клиента.
   const homeRoute = viewRole === 'client' ? '/me' : '/clients';
+  const isSelf = useIsSelf();
+  const coachedClient = viewRole === 'client' && !isSelf;
   const { data: weekLoad } = useQuery({
     queryKey: ['muscle-week', id],
     queryFn: () => api.getMuscleWeek(id),
@@ -513,19 +515,26 @@ export function WorkoutScreen() {
             />
           </div>
         )}
-        <ListCard style={{ background: 'var(--surface-2)' }}>
-          {workout.exercises.length > 0 && (
-            <MenuRow first icon="flame" title="Карта нагрузки" hint="какие мышцы уже нагружены сегодня и за неделю" onClick={() => setSheet('heat')} />
-          )}
-          {workout.exercises.length > 0 && (
-            <MenuRow icon="sparkles" title="Разобрать тренировку" hint="что получилось и что поправить" onClick={() => fromMenu(openAnalysis)} />
-          )}
-          {workout.exercises.length > 0 && (
-            <MenuRow icon="copy" title="Скопировать таблицей" hint="для гугл-таблицы или переписки" onClick={() => fromMenu(copyAsTable)} />
-          )}
-          <MenuRow first={workout.exercises.length === 0} icon="blocks" title="Сохранить как шаблон" hint="запустить такую же в один тап" onClick={() => fromMenu(() => void saveAsTemplate())} />
-          <MenuRow icon="note" title="Заметки о клиенте" hint="травмы, пожелания, наблюдения" onClick={() => fromMenu(() => show('comments', { clientId: id }))} />
-        </ListCard>
+        {(() => {
+          const has = workout.exercises.length > 0;
+          // Клиенту с тренером — ни шаблонов (они падали в библиотеку тренера), ни журнала
+          // тренера (он личный). Занимающемуся сам — свои шаблоны и свои заметки.
+          const rows = [
+            has && { icon: 'flame' as const, title: 'Карта нагрузки', hint: 'какие мышцы уже нагружены сегодня и за неделю', onClick: () => setSheet('heat') },
+            has && { icon: 'sparkles' as const, title: 'Разобрать тренировку', hint: 'что получилось и что поправить', onClick: () => fromMenu(openAnalysis) },
+            has && { icon: 'copy' as const, title: 'Скопировать таблицей', hint: 'для гугл-таблицы или переписки', onClick: () => fromMenu(copyAsTable) },
+            !coachedClient && { icon: 'blocks' as const, title: 'Сохранить как шаблон', hint: 'запустить такую же в один тап', onClick: () => fromMenu(() => void saveAsTemplate()) },
+            !coachedClient && (isSelf
+              ? { icon: 'note' as const, title: 'Мои заметки', hint: 'самочувствие, травмы, мысли', onClick: () => fromMenu(() => show('notes', { clientId: id })) }
+              : { icon: 'note' as const, title: 'Заметки о клиенте', hint: 'для себя или сообщение клиенту', onClick: () => fromMenu(() => show('notes', { clientId: id })) }),
+          ].filter((r) => !!r);
+          if (!rows.length) return <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>Добавь упражнение — здесь появятся разбор и карта нагрузки.</div>;
+          return (
+            <ListCard style={{ background: 'var(--surface-2)' }}>
+              {rows.map((r, i) => <MenuRow key={r.title} first={i === 0} icon={r.icon} title={r.title} hint={r.hint} onClick={r.onClick} />)}
+            </ListCard>
+          );
+        })()}
       </Sheet>
 
       <Sheet local open={sheet === 'text'} onClose={() => setSheet(null)} title="Текстом или голосом">
