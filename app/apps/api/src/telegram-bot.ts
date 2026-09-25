@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { makeShortCode, readShortCode, readLegacyCode } from './deeplink-code.js';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
@@ -52,35 +53,22 @@ export async function closeButtons(q: BotCallbackQuery, suffix: string) {
   }).catch(() => undefined);
 }
 // A well-known fallback secret in production would let anyone forge invites — refuse to boot.
-if (process.env.NODE_ENV === 'production' && !process.env.INVITE_SECRET) {
-  throw new Error('INVITE_SECRET must be set in production');
-}
 const SECRET = process.env.INVITE_SECRET ?? 'dev-invite-secret';
 
-const b64url = (b: Buffer) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-
-export function makeInviteCode(tenantId: string, coachId: string): string {
-  const payload = `${tenantId}:${coachId}`;
-  const sig = crypto.createHmac('sha256', SECRET).update(payload).digest();
-  return `inv_${b64url(Buffer.from(payload))}.${b64url(sig).slice(0, 16)}`;
+/** Код приглашения клиента — короткий, чтобы Telegram донёс его до бота (см. deeplink-code.ts). */
+export function makeInviteCode(coachId: string): string {
+  return makeShortCode('inv', coachId);
 }
 
-export function verifyInviteCode(code: string): { tenantId: string; coachId: string } | null {
-  if (!code.startsWith('inv_')) return null;
-  const body = code.slice(4);
-  const [dataB64, sig] = body.split('.');
-  if (!dataB64 || !sig) return null;
-  let payload: string;
-  try {
-    payload = Buffer.from(dataB64.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
-  } catch {
-    return null;
+/** Тренер и тенант по коду приглашения — новому короткому или старому длинному. */
+export async function resolveInviteCode(code: string): Promise<{ tenantId: string; coachId: string } | null> {
+  const coachId = readShortCode('inv', code);
+  if (coachId) {
+    const coach = await prisma.coachProfile.findUnique({ where: { id: coachId }, select: { tenantId: true } });
+    return coach ? { tenantId: coach.tenantId, coachId } : null;
   }
-  const expected = b64url(crypto.createHmac('sha256', SECRET).update(payload).digest()).slice(0, 16);
-  if (expected !== sig) return null;
-  const [tenantId, coachId] = payload.split(':');
-  if (!tenantId || !coachId) return null;
-  return { tenantId, coachId };
+  const legacy = readLegacyCode('inv', code);
+  return legacy ? { tenantId: legacy[0], coachId: legacy[1] } : null;
 }
 
 /**
@@ -93,11 +81,12 @@ export async function attachClientByInvite(
   tgId: string,
   displayName: string,
 ): Promise<{ tenantId: string; clientId: string } | null> {
-  const invite = verifyInviteCode(code);
+  const invite = await resolveInviteCode(code);
   if (!invite) return null;
   const tenant = await prisma.tenant.findUnique({ where: { id: invite.tenantId } });
   if (!tenant) return null;
-  const coach = await prisma.coachProfile.findFirst({ where: { tenantId: invite.tenantId } });
+  const coach = await prisma.coachProfile.findFirst({ where: { id: invite.coachId, tenantId: invite.tenantId } })
+    ?? await prisma.coachProfile.findFirst({ where: { tenantId: invite.tenantId } });
   if (!coach) return null;
 
   let user = await prisma.user.findUnique({ where: { telegramUserId: tgId } });
@@ -179,7 +168,8 @@ export function registerTelegram(app: FastifyInstance) {
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
     const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
-    const code = makeInviteCode(c.tenantId, coach?.id ?? c.userId);
+    if (!coach) return fail('NO_COACH_PROFILE', 'нет профиля тренера');
+    const code = makeInviteCode(coach.id);
     return ok({
       code,
       deeplink: `https://t.me/${BOT_USERNAME}?start=${code}`,

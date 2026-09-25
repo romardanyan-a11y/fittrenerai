@@ -128,8 +128,9 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   }
 
   // приглашённый клиент: t.me/<bot>/app?startapp=inv_… → HMAC-проверка + привязка к тенанту тренера
+  let invitedTenantId: string | null = null;
   if (startParam?.startsWith('inv_')) {
-    await attachClientByInvite(startParam, tgId, displayName);
+    invitedTenantId = (await attachClientByInvite(startParam, tgId, displayName))?.tenantId ?? null;
   }
 
   let user = await prisma.user.findUnique({ where: { telegramUserId: tgId } });
@@ -147,8 +148,19 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   // Своё пространство «занимаюсь сам» — последним: если человек потом пришёл к тренеру
   // по приглашению, он должен попадать к тренеру, а не залипать в самостоятельных.
   const memberships = await prisma.tenantMembership.findMany({ where: { userId: user.id }, include: { tenant: true } });
-  let membership = memberships.find((m) => (m.role === 'owner' || m.role === 'coach') && m.tenant.type !== SELF_TENANT)
-    ?? memberships.find((m) => m.role === 'client')
+  const coachM = memberships.find((m) => (m.role === 'owner' || m.role === 'coach') && m.tenant.type !== SELF_TENANT);
+  const clientM = (invitedTenantId && memberships.find((m) => m.role === 'client' && m.tenantId === invitedTenantId))
+    || memberships.find((m) => m.role === 'client');
+  // Пришёл по приглашению — ведём к пригласившему тренеру. И вообще: пустой кабинет
+  // тренера (ни одного клиента — обычно «Я тренер», нажатое по ошибке) не должен
+  // перебивать то, что человек — клиент у настоящего тренера.
+  let preferClient = Boolean(invitedTenantId && clientM?.tenantId === invitedTenantId);
+  if (!preferClient && coachM && clientM) {
+    preferClient = (await prisma.client.count({ where: { tenantId: coachM.tenantId, NOT: { userId: user.id } } })) === 0;
+  }
+  let membership = (preferClient ? clientM : coachM)
+    ?? coachM
+    ?? clientM
     ?? memberships.find((m) => m.tenant.type === SELF_TENANT)
     ?? memberships[0] ?? null;
   let createdOwnerTenant = false;

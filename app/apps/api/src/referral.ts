@@ -1,8 +1,9 @@
-import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
 import { tgCall } from './telegram-bot.js';
+import { makeShortCode, readShortCode, readLegacyCode } from './deeplink-code.js';
+import { SELF_TENANT } from '@fit/shared';
 
 /**
  * Реферальная петля: «Приведи тренера → месяц Pro + бейдж» (LAUNCH_PLAN, MVP+1).
@@ -13,36 +14,26 @@ import { tgCall } from './telegram-bot.js';
 
 const BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME ?? 'FitTrenerAIbot';
 // Тот же секрет, что и у клиентских инвайтов — префикс `ref_` разводит домены кодов.
-if (process.env.NODE_ENV === 'production' && !process.env.INVITE_SECRET) {
-  throw new Error('INVITE_SECRET must be set in production');
-}
-const SECRET = process.env.INVITE_SECRET ?? 'dev-invite-secret';
-
-const b64url = (b: Buffer) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const PLAN_RANK: Record<string, number> = { start: 0, pro: 1, studio: 2 };
 
-export function makeReferralCode(tenantId: string, userId: string): string {
-  const payload = `${tenantId}:${userId}`;
-  const sig = crypto.createHmac('sha256', SECRET).update(payload).digest();
-  return `ref_${b64url(Buffer.from(payload))}.${b64url(sig).slice(0, 16)}`;
+/** Реферальный код — короткий, чтобы Telegram донёс его до бота (см. deeplink-code.ts). */
+export function makeReferralCode(userId: string): string {
+  return makeShortCode('ref', userId);
 }
 
-export function verifyReferralCode(code: string): { tenantId: string; referrerUserId: string } | null {
-  if (!code.startsWith('ref_')) return null;
-  const body = code.slice(4);
-  const [dataB64, sig] = body.split('.');
-  if (!dataB64 || !sig) return null;
-  let payload: string;
-  try {
-    payload = Buffer.from(dataB64.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
-  } catch {
-    return null;
+/** Кто пригласил и его тренерский тенант — по новому короткому или старому длинному коду. */
+export async function verifyReferralCode(code: string): Promise<{ tenantId: string; referrerUserId: string } | null> {
+  const userId = readShortCode('ref', code);
+  if (userId) {
+    const m = await prisma.tenantMembership.findFirst({
+      where: { userId, role: { in: ['owner', 'coach'] }, tenant: { type: { not: SELF_TENANT } } },
+      orderBy: { createdAt: 'asc' },
+      select: { tenantId: true },
+    });
+    return m ? { tenantId: m.tenantId, referrerUserId: userId } : null;
   }
-  const expected = b64url(crypto.createHmac('sha256', SECRET).update(payload).digest()).slice(0, 16);
-  if (expected !== sig) return null;
-  const [tenantId, referrerUserId] = payload.split(':');
-  if (!tenantId || !referrerUserId) return null;
-  return { tenantId, referrerUserId };
+  const legacy = readLegacyCode('ref', code);
+  return legacy ? { tenantId: legacy[0], referrerUserId: legacy[1] } : null;
 }
 
 /**
@@ -85,7 +76,7 @@ export async function attachCoachByReferral(
   invitedUserId: string,
   invitedTenantId: string,
 ): Promise<boolean> {
-  const ref = verifyReferralCode(code);
+  const ref = await verifyReferralCode(code);
   if (!ref) return false;
   if (ref.referrerUserId === invitedUserId) return false; // само-реферал
   if (ref.tenantId === invitedTenantId) return false;
@@ -135,7 +126,7 @@ export function registerReferral(app: FastifyInstance) {
   app.get('/referral', async (req) => {
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
-    const code = makeReferralCode(c.tenantId, c.userId);
+    const code = makeReferralCode(c.userId);
     const [count, agg] = await Promise.all([
       prisma.referral.count({ where: { referrerTenantId: c.tenantId } }),
       prisma.referral.aggregate({ where: { referrerTenantId: c.tenantId }, _sum: { rewardMonths: true } }),
