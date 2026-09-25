@@ -20,6 +20,7 @@ import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
+import { FirstProgramScreen } from './FirstProgramScreen.js';
 import { programProgress, todaysProgramSession, repsLabel } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
 
@@ -64,13 +65,19 @@ function readinessBlurb(avg: number | null, checkin?: DailyCheckIn | null): stri
  */
 
 export function ClientHomeScreen() {
-  const [onboarded, setOnboarded] = useState(false);
+  // анкета → (занимается сам) своя программа → главная
+  const [stage, setStage] = useState<'auto' | 'firstProgram' | 'done'>('auto');
+  const isSelf = useIsSelf();
   const { data: me, isLoading } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
   // пока карточка грузится — ничего не мигаем (иначе мелькнёт домашний экран перед опеннингом)
   if (isLoading) return null;
   // реальный клиент (me != null) с незаполненным ключевым — опеннинг. В превью тренера me == null.
-  if (!onboarded && me != null && needsOnboarding(me)) {
-    return <ClientOnboardingScreen client={me} onDone={() => setOnboarded(true)} />;
+  if (stage === 'auto' && me != null && needsOnboarding(me)) {
+    return <ClientOnboardingScreen client={me} onDone={() => setStage(isSelf ? 'firstProgram' : 'done')} />;
+  }
+  // клиенту тренера программу составит тренер; занимающемуся сам — сразу своя
+  if (stage === 'firstProgram' && me != null) {
+    return <FirstProgramScreen client={me} onDone={() => setStage('done')} />;
   }
   return <ClientHomeInner />;
 }

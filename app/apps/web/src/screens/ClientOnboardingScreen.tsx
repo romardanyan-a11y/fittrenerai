@@ -63,7 +63,8 @@ export function ClientOnboardingScreen({ client, onDone, editing = false }: { cl
         birthDate: `${new Date().getFullYear() - age}-01-01`,
       });
       await qc.invalidateQueries({ queryKey: ['me-client'] });
-      toast(editing ? 'Анкета обновлена ✓' : 'Спасибо! Профиль заполнен ✓');
+      // занимающемуся сам дальше сразу составление программы — тост только перекрыл бы кнопку
+      if (editing || !isSelf) toast(editing ? 'Анкета обновлена ✓' : 'Спасибо! Профиль заполнен ✓');
       onDone();
     } catch (e) {
       toast(errorText(e, 'Не удалось сохранить — попробуйте ещё раз'));
