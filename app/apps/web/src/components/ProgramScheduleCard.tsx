@@ -16,15 +16,15 @@ import { Icon } from './Icon.js';
  * утренний план тренера, самостоятельные — клиенту на главную «сегодня по программе».
  */
 
-const WEEKDAYS: { value: number; label: string }[] = [
+export const WEEKDAYS: { value: number; label: string }[] = [
   { value: 1, label: 'Пн' }, { value: 2, label: 'Вт' }, { value: 3, label: 'Ср' }, { value: 4, label: 'Чт' },
   { value: 5, label: 'Пт' }, { value: 6, label: 'Сб' }, { value: 0, label: 'Вс' },
 ];
-const SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-const TIMES = ['07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00'];
+export const SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+export const TIMES = ['07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00'];
 
 /** Дни по умолчанию: через день, чтобы мышцы успевали восстановиться. */
-const DEFAULT_DAYS: Record<number, number[]> = {
+export const DEFAULT_DAYS: Record<number, number[]> = {
   1: [3], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [1, 2, 3, 4, 5, 6], 7: [0, 1, 2, 3, 4, 5, 6],
 };
 
@@ -32,11 +32,11 @@ const p2 = (n: number) => String(n).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const ddmm = (iso: string) => { const d = new Date(iso); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)}`; };
 const hhmm = (iso: string) => { const d = new Date(iso); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
-const workoutsWord = (n: number) =>
+export const workoutsWord = (n: number) =>
   n % 10 === 1 && n % 100 !== 11 ? 'тренировка'
     : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'тренировки' : 'тренировок';
 
-function startOptions(): { value: string; label: string }[] {
+export function startOptions(): { value: string; label: string }[] {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
   const monday = new Date(today); monday.setDate(today.getDate() + (((8 - today.getDay()) % 7) || 7));

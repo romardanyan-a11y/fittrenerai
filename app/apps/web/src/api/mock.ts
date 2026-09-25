@@ -588,6 +588,10 @@ export const mockApi: Api = {
   async becomeSelf(): Promise<Session> {
     await delay(150);
     storageSet('fit-mock-as', 'self');
+    // только что пришедший человек: анкета пустая, программы нет — как у настоящего новичка
+    const anna = clients.find((c) => c.id === 'cl_anna');
+    if (anna) { anna.primaryGoal = null; anna.experienceLevel = null; anna.environment = null; }
+    delete programs.cl_anna;
     return SELF_SESSION;
   },
   async becomeCoach(): Promise<Session> {

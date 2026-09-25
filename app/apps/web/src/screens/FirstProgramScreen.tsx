@@ -1,0 +1,365 @@
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { api } from '../api/index.js';
+import type { Client, ClientProgram } from '@fit/shared';
+import { useApp } from '../store/app.js';
+import { useWorkout } from '../store/workout.js';
+import { useTransitionNav } from '../lib/transitions.js';
+import { todaysProgramSession, repsLabel } from '../lib/program.js';
+import { errorText } from '../lib/errors.js';
+import { haptics } from '../platform/telegram.js';
+import { Button, Card, Chip } from '../components/ui.js';
+import { Icon } from '../components/Icon.js';
+import { TechniqueThumb } from '../components/TechniqueThumb.js';
+import { WEEKDAYS, DEFAULT_DAYS, SHORT, startOptions } from '../components/ProgramScheduleCard.js';
+
+type Step = 'plan' | 'days' | 'thinking' | 'ready' | 'error';
+
+const DURATIONS = [30, 45, 60, 75, 90];
+/** Время — сеткой, без прокрутки: выбранное по умолчанию 19:00 иначе пряталось за краем. */
+const TIMES = ['07:00', '08:00', '09:00', '12:00', '17:00', '18:00', '19:00', '20:00', '21:00'];
+const PROGRAM_WEEKS = 8;
+
+/** Сколько тренировок в неделю советуем: новичку хватает трёх, опытному — четыре. */
+function suggestedDays(level: string | null | undefined): number {
+  return level === 'advanced' ? 4 : 3;
+}
+
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Первые минуты занимающегося сам: сразу после анкеты — своя программа.
+ *
+ * Раньше после анкеты человек попадал на пустую главную с кнопкой «Составить
+ * программу», а дальше — мастер для тренеров с 1ПМ, неделями и оборудованием.
+ * Новичку это стена. Здесь три коротких вопроса (сколько раз, сколько минут,
+ * какие дни), остальное приложение решает само: программа на 8 недель, расписание
+ * с напоминаниями бота и кнопка «начать» — чтобы первая тренировка случилась,
+ * пока интерес горячий.
+ */
+export function FirstProgramScreen({ client, onDone }: { client: Client; onDone: () => void }) {
+  const qc = useQueryClient();
+  const go = useTransitionNav();
+  const toast = useApp((s) => s.toast);
+  const firstName = client.fullName.split(' ')[0] ?? client.fullName;
+
+  const [step, setStep] = useState<Step>('plan');
+  const [days, setDays] = useState(suggestedDays(client.experienceLevel));
+  const [minutes, setMinutes] = useState(60);
+  const [weekdays, setWeekdays] = useState<number[]>(DEFAULT_DAYS[suggestedDays(client.experienceLevel)] ?? [1, 3, 5]);
+  const [time, setTime] = useState('19:00');
+  const starts = startOptions();
+  const [start, setStart] = useState(starts[0]!.value);
+  const [program, setProgram] = useState<ClientProgram | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  function pickDays(n: number) {
+    haptics.selection();
+    setDays(n);
+    setWeekdays(DEFAULT_DAYS[n] ?? []);
+  }
+  function toggleWeekday(d: number) {
+    haptics.selection();
+    setWeekdays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
+  }
+
+  async function build(schedule: boolean) {
+    setStep('thinking');
+    setError(null);
+    try {
+      const draft = await api.draftProgram(client.id, { weeks: PROGRAM_WEEKS, daysPerWeek: days, minutesPerSession: minutes, focus: [], baselines: {}, equipment: [] });
+      await api.saveProgram(client.id, draft);
+      if (schedule) {
+        const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } })();
+        await api.scheduleProgram(client.id, { weekdays, time, startDate: start, mode: 'self', restart: true, tz });
+      }
+      await Promise.all([qc.invalidateQueries({ queryKey: ['program', client.id] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
+      setProgram(await api.getProgram(client.id));
+      haptics.success();
+      setStep('ready');
+    } catch (e) {
+      setError(e instanceof Error && e.message === 'LIMIT_REACHED'
+        ? 'Лимит составления программ на этот месяц исчерпан. Начни со свободной тренировки — программу можно будет составить позже.'
+        : errorText(e, 'Не получилось составить программу — проверь соединение и попробуй ещё раз.'));
+      setStep('error');
+    }
+  }
+
+  async function startFirst() {
+    if (!program) return;
+    const booked = todaysProgramSession(program);
+    try {
+      if (booked) {
+        const w = await api.startAssignedWorkout(booked.id);
+        useWorkout.getState().setWorkout(w);
+        onDone();
+        go(`/clients/${client.id}/workout`);
+      } else {
+        onDone();
+        go(`/clients/${client.id}/workout?pw=1&pd=1`);
+      }
+    } catch (e) {
+      toast(errorText(e, 'Не удалось начать тренировку'));
+    }
+  }
+
+  return (
+    <div
+      className="app-frame"
+      style={{
+        // поверх нижних вкладок: анкета уже заполнена, и вкладки появились —
+        // но пока человек не прошёл эти шаги, отвлекать их нечем
+        position: 'fixed', inset: 0, zIndex: 750, overflowY: 'auto', background: 'var(--bg)',
+        display: 'flex', flexDirection: 'column', padding: '24px 24px calc(24px + env(safe-area-inset-bottom, 0px))',
+      }}
+    >
+      {step === 'plan' && (
+        <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+          <Progress at={0} />
+          <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>Отлично, {firstName}!</div>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
+            Теперь составим твою программу. Два вопроса — остальное приложение сделает само.
+          </div>
+
+          <Label>Сколько раз в неделю готов(а) тренироваться?</Label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', gap: 6 }}>
+            {[2, 3, 4, 5, 6].map((n) => (
+              <BigChoice key={n} active={days === n} onClick={() => pickDays(n)} title={String(n)} hint={n === suggestedDays(client.experienceLevel) ? 'совет' : undefined} />
+            ))}
+          </div>
+          <Hint>
+            {days <= 3 ? 'Каждая тренировка — на всё тело: так каждая мышца работает несколько раз в неделю.'
+              : days === 4 ? 'Верх и низ тела по очереди — каждая мышца дважды в неделю.'
+              : 'Много тренировок — хорошо, если есть время восстанавливаться. Начать можно и с трёх.'}
+          </Hint>
+
+          <Label>Сколько минут на тренировку?</Label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', gap: 6 }}>
+            {DURATIONS.map((m) => (
+              <BigChoice key={m} active={minutes === m} onClick={() => { haptics.selection(); setMinutes(m); }} title={String(m)} hint="мин" />
+            ))}
+          </div>
+
+          <div style={{ flex: 1, minHeight: 24 }} />
+          <Button full onClick={() => setStep('days')} style={{ minHeight: 52 }}>Дальше</Button>
+          <button onClick={onDone} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
+            Пропустить — составлю позже
+          </button>
+        </div>
+      )}
+
+      {step === 'days' && (
+        <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+          <Progress at={1} />
+          <div className="display" style={{ fontSize: 22, fontWeight: 800 }}>Когда удобно?</div>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
+            Поставлю тренировки в расписание, а утром в день тренировки бот напомнит, что сегодня по плану.
+          </div>
+
+          <Label right={<span style={{ color: weekdays.length === days ? 'var(--volt-text)' : 'var(--partial)' }}>{weekdays.length} из {days}</span>}>Дни</Label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 4 }}>
+            {WEEKDAYS.map((d) => {
+              const on = weekdays.includes(d.value);
+              return (
+                <button
+                  key={d.value}
+                  onClick={() => toggleWeekday(d.value)}
+                  aria-pressed={on}
+                  style={{
+                    minHeight: 46, padding: 0, borderRadius: 12, fontSize: 14, fontWeight: 700,
+                    border: '1px solid', borderColor: on ? 'transparent' : 'var(--line)',
+                    background: on ? 'var(--volt)' : 'var(--surface)', color: on ? 'var(--volt-ink)' : 'var(--text-dim)',
+                  }}
+                >
+                  {d.label}
+                </button>
+              );
+            })}
+          </div>
+          <Hint>Лучше через день — мышцам нужно время на восстановление.</Hint>
+
+          <Label>Время</Label>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {TIMES.map((t) => <Chip key={t} label={t} active={time === t} onClick={() => setTime(t)} />)}
+          </div>
+
+          <Label>Начинаем</Label>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {starts.map((o) => <Chip key={o.value} label={o.label} active={start === o.value} onClick={() => setStart(o.value)} />)}
+          </div>
+
+          <div style={{ flex: 1, minHeight: 24 }} />
+          <div style={{ display: 'flex', gap: 10 }}>
+            <Button variant="surface" onClick={() => setStep('plan')} style={{ minWidth: 100 }}>← Назад</Button>
+            <Button full disabled={weekdays.length !== days} onClick={() => void build(true)} style={{ minHeight: 52 }}>
+              <Icon name="sparkles" size={16} />
+              Составить программу
+            </Button>
+          </div>
+          <button onClick={() => void build(false)} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
+            Без расписания — буду заходить сам
+          </button>
+        </div>
+      )}
+
+      {step === 'thinking' && <Thinking days={days} />}
+
+      {step === 'error' && (
+        <div style={{ margin: 'auto 0', textAlign: 'center' }}>
+          <div style={{ color: 'var(--partial)', display: 'grid', placeItems: 'center' }}><Icon name="warning" size={32} /></div>
+          <div style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-dim)', margin: '12px 0 20px' }}>{error}</div>
+          <Button full onClick={() => setStep('days')}>Попробовать ещё раз</Button>
+          <button onClick={onDone} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
+            На главную
+          </button>
+        </div>
+      )}
+
+      {step === 'ready' && program && <Ready program={program} onStart={() => void startFirst()} onHome={onDone} />}
+    </div>
+  );
+}
+
+function Ready({ program, onStart, onHome }: { program: ClientProgram; onStart: () => void; onHome: () => void }) {
+  const next = program.upcoming?.[0] ?? null;
+  const booked = todaysProgramSession(program);
+  const firstDay = next ? program.weeks.find((w) => w.week === next.week)?.days[next.day - 1] : program.weeks[0]?.days[0];
+  const today = !program.schedule || booked != null;
+  const when = next ? `${SHORT[new Date(next.scheduledAt).getDay()]}, ${new Date(next.scheduledAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} в ${hhmm(next.scheduledAt)}` : null;
+  return (
+    <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+      <div style={{ display: 'grid', placeItems: 'center', marginTop: 8 }}>
+        <span style={{ width: 64, height: 64, borderRadius: 20, display: 'grid', placeItems: 'center', background: 'var(--volt-grad)', color: 'var(--volt-ink)', boxShadow: 'var(--volt-glow)', animation: 'check-pop .5s var(--ease-spring) both' }}>
+          <Icon name="check" size={32} strokeWidth={2.6} />
+        </span>
+      </div>
+      <div className="display" style={{ fontSize: 24, fontWeight: 800, textAlign: 'center', marginTop: 16 }}>Программа готова</div>
+      <div style={{ fontSize: 14, color: 'var(--text-mute)', textAlign: 'center', marginTop: 6 }}>
+        {program.title} · {program.weeks.length} недель
+      </div>
+      {program.meta?.explanation && (
+        <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 14, textAlign: 'center' }}>{program.meta.explanation}</div>
+      )}
+
+      {firstDay && (
+        <Card style={{ marginTop: 18 }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--volt-text)', textTransform: 'uppercase', letterSpacing: 0.8 }}>
+            {today ? 'Первая тренировка — хоть сейчас' : `Первая тренировка — ${when}`}
+          </div>
+          <div style={{ fontWeight: 800, fontSize: 16, marginTop: 4 }}>{firstDay.title}</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+            {firstDay.exercises.slice(0, 6).map((ex, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <TechniqueThumb mediaId={ex.mediaId ?? null} size={36} radius={9} />
+                <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</span>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', flexShrink: 0 }}>{ex.sets}×{repsLabel(ex)}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <div style={{ flex: 1, minHeight: 24 }} />
+      {today ? (
+        <>
+          <Button full onClick={onStart} style={{ minHeight: 52 }}>
+            <Icon name="play" size={16} strokeWidth={2.4} />
+            Начать первую тренировку
+          </Button>
+          <button onClick={onHome} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
+            Позже — на главную
+          </button>
+        </>
+      ) : (
+        <>
+          <Button full onClick={onHome} style={{ minHeight: 52 }}>Отлично, на главную</Button>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10, lineHeight: 1.5 }}>
+            Утром в день тренировки бот напомнит, что сегодня по плану. Всё можно поменять во вкладке «Программа».
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Thinking({ days }: { days: number }) {
+  const steps = [
+    'Подбираю упражнения под цель и место',
+    `Раскладываю ${days} ${days < 5 ? 'тренировки' : 'тренировок'} в неделю`,
+    'Считаю объём на каждую мышцу',
+    'Рассчитываю стартовые веса',
+  ];
+  const [done, setDone] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setDone((d) => Math.min(steps.length - 1, d + 1)), 1400);
+    return () => clearInterval(t);
+  }, [steps.length]);
+  return (
+    <div style={{ margin: 'auto 0', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <div className="ai-orb" aria-hidden />
+      <div className="display" style={{ fontWeight: 800, fontSize: 18, marginTop: 18 }}>Составляю программу…</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 20, alignSelf: 'stretch' }}>
+        {steps.map((s, i) => {
+          const state = i < done ? 'done' : i === done ? 'now' : 'next';
+          return (
+            <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 10, opacity: state === 'next' ? 0.45 : 1, transition: 'opacity .3s ease' }}>
+              <span
+                style={{
+                  width: 22, height: 22, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center',
+                  background: state === 'done' ? 'var(--volt)' : 'var(--surface-2)', color: 'var(--volt-ink)',
+                  border: state === 'now' ? '2px solid var(--volt)' : '1px solid var(--line)',
+                }}
+              >
+                {state === 'done' && <Icon name="check" size={12} strokeWidth={3} />}
+              </span>
+              <span style={{ fontSize: 14, fontWeight: state === 'now' ? 700 : 500, color: state === 'next' ? 'var(--text-mute)' : 'var(--text)' }}>{s}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 20 }}>Обычно это занимает 10–20 секунд</div>
+    </div>
+  );
+}
+
+function Progress({ at }: { at: number }) {
+  return (
+    <div style={{ display: 'flex', gap: 6, marginBottom: 24 }}>
+      {[0, 1].map((i) => (
+        <div key={i} style={{ flex: 1, height: 4, borderRadius: 2, background: i <= at ? 'var(--volt)' : 'var(--line)', transition: 'background .2s' }} />
+      ))}
+    </div>
+  );
+}
+
+function Label({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, fontSize: 14, fontWeight: 800, margin: '22px 0 10px' }}>
+      <span>{children}</span>
+      {right && <span style={{ fontSize: 12, fontWeight: 700 }}>{right}</span>}
+    </div>
+  );
+}
+
+function Hint({ children }: { children: React.ReactNode }) {
+  return <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, marginTop: 8 }}>{children}</div>;
+}
+
+function BigChoice({ active, onClick, title, hint }: { active: boolean; onClick: () => void; title: string; hint?: string }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      style={{
+        minHeight: 64, padding: '8px 0', borderRadius: 14, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
+        border: active ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+        background: active ? 'var(--volt-soft)' : 'var(--surface)',
+        color: active ? 'var(--volt-text)' : 'var(--text)',
+        transition: 'background .15s ease, border-color .15s ease',
+      }}
+    >
+      <span className="display" style={{ fontSize: 22, fontWeight: 800, lineHeight: 1 }}>{title}</span>
+      <span style={{ fontSize: 10.5, fontWeight: 700, color: active ? 'var(--volt-text)' : 'var(--text-mute)', minHeight: 13 }}>{hint ?? ''}</span>
+    </button>
+  );
+}
