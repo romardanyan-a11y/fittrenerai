@@ -7,14 +7,16 @@ import { useApp } from '../store/app.js';
 import { Button, ListCard, ListRow, Segmented, textFieldStyle } from './ui.js';
 import { Icon } from './Icon.js';
 
-type Kind = Extract<ConstraintType, 'injury' | 'avoid_exercise' | 'limitation'>;
+type Kind = Extract<ConstraintType, 'injury' | 'avoid_exercise' | 'note'>;
 
 const KINDS: Array<{ value: Kind; label: string; prefix: string; placeholder: string }> = [
   { value: 'injury', label: 'Травма', prefix: 'Травма', placeholder: 'Например: болит правое плечо при жиме над головой' },
   // генератор выкидывает упражнения, в названии которых есть этот текст (programs.ts, avoidTerms)
   { value: 'avoid_exercise', label: 'Не делать', prefix: 'Не делать', placeholder: 'Упражнение, например: становая тяга' },
-  { value: 'limitation', label: 'Другое', prefix: 'Ограничение', placeholder: 'Например: не больше 45 минут, давление' },
+  // 'limitation' не берём: этот тип — то, что клиент написал о себе в анкете (ClientOnboardingScreen)
+  { value: 'note', label: 'Другое', prefix: 'Ограничение', placeholder: 'Например: не больше 45 минут, давление' },
 ];
+const PREFIX: Record<string, string> = { limitation: 'Со слов клиента' };
 
 /**
  * Травмы и ограничения клиента — по записи на каждое, сразу в базу.
@@ -64,7 +66,7 @@ export function ConstraintsEditor({ clientId }: { clientId: string }) {
           {list.map((c, i) => (
             <ListRow key={c.id} first={i === 0} style={{ alignItems: 'flex-start' }}>
               <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-md)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>
-                <span style={{ color: 'var(--text-mute)' }}>{KINDS.find((k) => k.value === c.type)?.prefix ?? 'Ограничение'}: </span>
+                <span style={{ color: 'var(--text-mute)' }}>{KINDS.find((k) => k.value === c.type)?.prefix ?? PREFIX[c.type] ?? 'Ограничение'}: </span>
                 {c.description}
               </div>
               <button

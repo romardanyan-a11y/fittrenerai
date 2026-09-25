@@ -1,20 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
-import { ARTICLES } from '@fit/shared/data';
-import { averageReadiness, readinessColor, readinessTextColor, daysUntilReadiness } from '@fit/domain';
-import { MUSCLE_GROUPS } from '@fit/shared/data';
-import type { Exercise, MuscleReadiness } from '@fit/shared';
+import { averageReadiness, readinessColor, readinessTextColor, pluralRu } from '@fit/domain';
+import type { Achievement, Exercise, NutritionDay } from '@fit/shared';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp, useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
-import { fmtRelativeDay, fmtRecoveryEta } from '../lib/dates.js';
+import { fmtRelativeDay } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
+import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
 import { StateRings } from '../components/StateRings.js';
-import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Pill, ScrollRow, CountUp } from '../components/ui.js';
+import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, ScrollRow, CountUp } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
@@ -33,29 +32,62 @@ function todayLabel(): string {
   return new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-function muscleName(slug: string): string {
-  return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
-}
-
 /**
  * Plain-language readiness explanation for the client. Готовность считается только
  * по нагрузке (объективно) — но если сегодняшнее самочувствие (сон/боль/энергия)
  * ему прямо противоречит, это честно показывается рядом, а не подмешивается в цифру.
  */
-function readinessBlurb(avg: number | null, checkin?: DailyCheckIn | null): string {
-  const base = avg == null
-    ? 'Пока нет данных о восстановлении — начнём собирать после первых тренировок.'
-    : avg >= 75
+function readinessBlurb(avg: number, checkin?: DailyCheckIn | null): string {
+  const base = avg >= 75
     ? 'Мышцы восстановились — можно тренироваться в полную силу.'
     : avg >= 50
     ? 'Восстановление неплохое — тренироваться можно, но без рекордов.'
     : 'Тело ещё устало — сегодня лучше лёгкая тренировка и побольше отдыха.';
-  if (!checkin || avg == null) return base;
+  if (!checkin) return base;
   const feelsBad = checkin.soreness <= 2 || checkin.sleepQuality <= 2 || checkin.energy <= 2;
   const feelsGreat = checkin.soreness >= 4 && checkin.sleepQuality >= 4 && checkin.energy >= 4;
   if (avg >= 50 && feelsBad) return `${base} Но по самочувствию сегодня не очень — доверяй себе, а не только цифре.`;
   if (avg < 50 && feelsGreat) return `${base} Хотя чувствуешь себя бодро — можно попробовать размяться полегче.`;
   return base;
+}
+
+/**
+ * Ближайшее закрытое достижение — то, до которого меньше всего осталось (по доле
+ * пути). Показываем одно: ряд серых значков «ещё не открыто» у новичка был просто
+ * стеной недоступного, а одна цель с «ещё 2 тренировки» — повод прийти.
+ */
+function nearestLocked(list: Achievement[]): (Achievement & { progress: { current: number; target: number } }) | null {
+  const open = list.filter((a): a is Achievement & { progress: { current: number; target: number } } =>
+    !a.unlocked && a.progress != null && a.progress.target > 0);
+  // sort стабильный: при равной доле (у новичка у всех 0) выигрывает первое по списку — «Первый шаг»
+  return [...open].sort((a, b) => b.progress.current / b.progress.target - a.progress.current / a.progress.target)[0] ?? null;
+}
+
+/** «ещё 2 тренировки», «ещё 3,5 т», «ещё 1 неделя подряд» — сколько осталось до достижения. */
+function achievementLeft(a: Achievement & { progress: { current: number; target: number } }): string {
+  const left = Math.max(0, a.progress.target - a.progress.current);
+  if (a.key === 'first' || /^w\d+$/.test(a.key)) return `ещё ${pluralRu(left, 'тренировка', 'тренировки', 'тренировок')}`;
+  if (/^t\d+$/.test(a.key)) return left >= 1000 ? `ещё ${String(Math.round(left / 100) / 10).replace('.', ',')} т` : `ещё ${left} кг`;
+  if (a.key.startsWith('streak')) return `ещё ${pluralRu(left, 'неделя', 'недели', 'недель')} подряд`;
+  return `${a.progress.current} из ${a.progress.target}`;
+}
+
+/**
+ * Ведёт ли человек питание. Сервер отдаёт только сегодняшний день, поэтому «вёл
+ * недавно» помним на устройстве: блок не должен пропадать каждое утро до первой
+ * записи. Не ведёт — блока нет вовсе (питание остаётся в «Я → Питание»): пустое
+ * кольцо «осталось 2000 ккал» новичку ничего не говорило.
+ */
+const FOOD_SEEN_DAYS = 7;
+function useLogsFood(clientId: string, nutrition: NutritionDay | undefined): boolean {
+  const today = (nutrition?.meals.length ?? 0) > 0;
+  const key = `fit-food-logged:${clientId}`;
+  useEffect(() => {
+    if (today) storageSet(key, new Date().toISOString());
+  }, [today, key]);
+  if (today) return true;
+  const last = Date.parse(storageGet(key) ?? '');
+  return Number.isFinite(last) && Date.now() - last < FOOD_SEEN_DAYS * 86_400_000;
 }
 
 /**
@@ -77,7 +109,7 @@ export function ClientHomeScreen() {
   }
   // клиенту тренера программу составит тренер; занимающемуся сам — сразу своя
   if (stage === 'firstProgram' && me != null) {
-    return <FirstProgramScreen client={me} onDone={() => setStage('done')} />;
+    return <FirstProgramScreen client={me} onboarding onDone={() => setStage('done')} />;
   }
   return <ClientHomeInner />;
 }
@@ -184,13 +216,14 @@ function ClientHomeInner() {
     }
   }
 
+  // null — данных о нагрузке ещё нет (новичок): карточки готовности тогда нет вовсе
   const avg = averageReadiness(readiness.map((r) => r.score));
 
-  const scored = readiness.filter((r): r is MuscleReadiness & { score: number } => r.score != null);
-  const ready = [...scored].filter((r) => r.score >= 75).sort((a, b) => b.score - a.score).slice(0, 4);
-  const tired = [...scored].filter((r) => r.score < 50).sort((a, b) => a.score - b.score).slice(0, 4);
+  const unlocked = achievements.filter((a) => a.unlocked);
+  const nextAchievement = nearestLocked(achievements);
 
-  const kcalLeft = nutrition ? Math.max(0, nutrition.targetKcal - nutrition.consumedKcal) : 0;
+  const logsFood = useLogsFood(clientId, nutrition);
+  const kcalLeft = nutrition ? Math.max(0, nutrition.targetKcal - nutrition.consumedKcal) : null;
 
   return (
     <>
@@ -206,11 +239,12 @@ function ClientHomeInner() {
               {!isSelf && coach?.name ? `Тренер: ${coach.name}` : todayLabel()}
             </div>
           </div>
-          <Avatar name={clientName} size={46} src={me?.avatarFileId ? photoUrl(me.avatarFileId) : null} dot={readinessColor(avg, theme)} />
+          {/* без цветной точки готовности: готовность — одной карточкой ниже, а не в четырёх местах */}
+          <Avatar name={clientName} size={46} src={me?.avatarFileId ? photoUrl(me.avatarFileId) : null} />
         </div>
 
         {/* Идёт тренировка — самое важное, что сейчас можно показать, поэтому
-            выше кольца готовности. Появляется сама, без действий клиента. */}
+            в самом верху. Появляется сама, без действий клиента. */}
         {activeWorkout && (
           <Card
             accent="var(--volt)"
@@ -242,24 +276,6 @@ function ClientHomeInner() {
             )}
           </Card>
         )}
-
-        {/* overall readiness ring */}
-        <Card>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <Ring value={avg ?? 0} max={100} size={108} stroke={11} color={readinessColor(avg, theme)}>
-              <div>
-                <div className="display" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, color: readinessTextColor(avg, theme) }}>
-                  {avg != null ? <CountUp value={avg} durationMs={900} /> : '—'}
-                </div>
-                <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 2 }}>готовность</div>
-              </div>
-            </Ring>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Общая готовность</div>
-              <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-dim)' }}>{readinessBlurb(avg, todayCheckin)}</div>
-            </div>
-          </div>
-        </Card>
 
         {/* today's workout — из реальной программы клиента, если она есть */}
         <SectionTitle
@@ -336,7 +352,8 @@ function ClientHomeInner() {
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
-              <Button full onClick={() => show('ai', { clientId, mode: 'program' })}>
+              {/* тот же короткий поток, что при первом входе; большая форма — внутри */}
+              <Button full onClick={() => show('newProgram')}>
                 <Icon name="sparkles" size={15} />
                 Составить программу
               </Button>
@@ -392,21 +409,32 @@ function ClientHomeInner() {
           <CheckInCard clientId={clientId} isSelf={isSelf} />
         </div>
 
-        {/* Карта восстановления — то же, что видит тренер.
-            Раньше клиенту доставались только два списка «готовы / устали», а
-            картинки с телом не было вовсе: попасть в неё из своего экрана было
-            неоткуда. Списки отвечают «какие мышцы», карта — «где они». */}
-        <SectionTitle icon="muscle">Восстановление по мышцам</SectionTitle>
-        <Card>
-          <MuscleMap readiness={readiness} sex={me?.sex ?? null} theme={theme} />
-          <ReadinessLegend />
-        </Card>
-
-        {/* ready / tired columns */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
-          <MuscleColumn title="Готовы" icon="check" rows={ready} empty="Пока никто не готов" theme={theme} />
-          <MuscleColumn title="Ещё устали" icon="sleep" rows={tired} empty="Все отдохнули" theme={theme} showEta />
-        </div>
+        {/* Готовность — одна карточка: кольцо, короткий вывод и карта тела.
+            Раньше одно и то же показывали четыре раза (точка на аватаре, кольцо,
+            карта, столбики «готовы / ещё устали»), и без данных столбики
+            противоречили друг другу. Пока данных нет (новичок) — карточки нет:
+            путь к данным — отметка самочувствия выше и первая тренировка. */}
+        {avg != null && (
+          <>
+            <SectionTitle icon="muscle">Готовность</SectionTitle>
+            <Card>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <Ring value={avg} max={100} size={84} stroke={9} color={readinessColor(avg, theme)}>
+                  <div className="display" style={{ fontSize: 24, fontWeight: 800, lineHeight: 1, color: readinessTextColor(avg, theme) }}>
+                    <CountUp value={avg} durationMs={900} />
+                  </div>
+                </Ring>
+                <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--text-dim)' }}>
+                  {readinessBlurb(avg, todayCheckin)}
+                </div>
+              </div>
+              <div style={{ marginTop: 14 }}>
+                <MuscleMap readiness={readiness} sex={me?.sex ?? null} theme={theme} />
+                <ReadinessLegend />
+              </div>
+            </Card>
+          </>
+        )}
 
         {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
         {assigned.length > 0 && (
@@ -445,8 +473,9 @@ function ClientHomeInner() {
           </>
         )}
 
-        {/* уровень, серия недель и мини-лига — ради возвращаемости, а не ради цифр */}
-        {game && (
+        {/* уровень, серия недель и мини-лига — ради возвращаемости, а не ради цифр.
+            Уровень — только когда есть опыт: «уровень 1, 0 XP» новичку ни о чём не говорит. */}
+        {game && game.xp > 0 && (
           <>
             <SectionTitle>Уровень</SectionTitle>
             <Card>
@@ -486,106 +515,96 @@ function ClientHomeInner() {
                 </div>
               )}
             </Card>
-
-            {game.league.length > 1 && (
-              <>
-                <SectionTitle icon="trophy">
-                  Лига недели
-                  {game.myPlace ? <span style={{ fontWeight: 400, textTransform: 'none' }}> · вы {game.myPlace}-й</span> : null}
-                </SectionTitle>
-                <Card style={{ padding: 10 }}>
-                  {game.league.slice(0, 5).map((row) => (
-                    <div
-                      key={row.clientId}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: 10, padding: '7px 4px',
-                        borderRadius: 10, background: row.isMe ? 'var(--volt-soft)' : 'transparent',
-                      }}
-                    >
-                      <span
-                        className="mono"
-                        style={{ width: 20, textAlign: 'center', fontWeight: 800, fontSize: 13, color: row.place <= 3 ? 'var(--volt-text)' : 'var(--text-mute)' }}
-                      >
-                        {row.place}
-                      </span>
-                      <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: row.isMe ? 800 : 600 }}>
-                        {row.isMe ? 'Вы' : row.name}
-                      </span>
-                      <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>
-                        {row.tonnage >= 1000 ? `${(row.tonnage / 1000).toFixed(1)} т` : `${row.tonnage} кг`}
-                      </span>
-                    </div>
-                  ))}
-                  <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 6, textAlign: 'center' }}>
-                    по поднятому весу за эту неделю · обновляется после тренировки
-                  </div>
-                </Card>
-              </>
-            )}
           </>
         )}
 
-        {/* achievements */}
-        {achievements.length > 0 && (
+        {game && game.league.length > 1 && (
           <>
-            <SectionTitle icon="trophy">Достижения</SectionTitle>
-            <ScrollRow gap={8}>
-              {[...achievements].sort((a, b) => Number(b.unlocked) - Number(a.unlocked)).map((a) => (
+            <SectionTitle icon="trophy">
+              Лига недели
+              {game.myPlace ? <span style={{ fontWeight: 400, textTransform: 'none' }}> · твоё место {game.myPlace}</span> : null}
+            </SectionTitle>
+            <Card style={{ padding: 10 }}>
+              {game.league.slice(0, 5).map((row) => (
                 <div
-                  key={a.key}
-                  title={a.description}
+                  key={row.clientId}
                   style={{
-                    flexShrink: 0, width: 92, padding: '10px 8px', borderRadius: 13, textAlign: 'center',
-                    border: a.unlocked ? '1px solid var(--volt)' : '1px solid var(--line)',
-                    background: a.unlocked ? 'var(--volt-soft)' : 'var(--surface)',
-                    opacity: a.unlocked ? 1 : 0.55,
+                    display: 'flex', alignItems: 'center', gap: 10, padding: '7px 4px',
+                    borderRadius: 10, background: row.isMe ? 'var(--volt-soft)' : 'transparent',
                   }}
                 >
                   <span
-                    style={{
-                      width: 34, height: 34, margin: '0 auto', borderRadius: 999, display: 'grid', placeItems: 'center',
-                      background: a.unlocked ? 'var(--volt-soft)' : 'var(--surface-2)',
-                      color: a.unlocked ? 'var(--volt-text)' : 'var(--text-mute)',
-                    }}
+                    className="mono"
+                    style={{ width: 20, textAlign: 'center', fontWeight: 800, fontSize: 13, color: row.place <= 3 ? 'var(--volt-text)' : 'var(--text-mute)' }}
                   >
-                    <Icon name={ACHIEVEMENT_ICON[a.key] ?? 'trophy'} size={17} />
+                    {row.place}
                   </span>
-                  <div style={{ fontSize: 11, fontWeight: 700, marginTop: 4, lineHeight: 1.25 }}>{a.title}</div>
-                  {!a.unlocked && a.progress && (
-                    <div className="mono" style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: 3 }}>
-                      {a.progress.current >= 1000 ? `${Math.round(a.progress.current / 1000)}к` : a.progress.current}
-                      /{a.progress.target >= 1000 ? `${Math.round(a.progress.target / 1000)}к` : a.progress.target}
-                    </div>
-                  )}
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: row.isMe ? 800 : 600 }}>
+                    {row.isMe ? 'Ты' : row.name}
+                  </span>
+                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+                    {row.tonnage >= 1000 ? `${(row.tonnage / 1000).toFixed(1)} т` : `${row.tonnage} кг`}
+                  </span>
                 </div>
               ))}
-            </ScrollRow>
+              <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 6, textAlign: 'center' }}>
+                по поднятому весу за эту неделю · обновляется после тренировки
+              </div>
+            </Card>
           </>
         )}
 
-        {/* полезные материалы — короткие статьи вместо голосовых объяснений на бегу */}
-        <SectionTitle
-          action={
-            <button onClick={() => show('articles')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt-text)', background: 'none' }}>
-              Все
-            </button>
-          }
-        >
-          Полезное
-        </SectionTitle>
-        <ScrollRow gap={10}>
-          {ARTICLES.slice(0, 4).map((a) => (
-            <Card
-              key={a.id}
-              onClick={() => show('articles', { articleId: a.id })}
-              style={{ width: 210, flexShrink: 0, padding: 13 }}
-            >
-              <Pill color={a.category === 'Питание' ? 'var(--ready)' : a.category === 'Восстановление' ? 'var(--partial)' : a.category === 'Мотивация' ? 'var(--fatigued)' : 'var(--volt-text)'}>{a.category}</Pill>
-              <div style={{ fontWeight: 700, fontSize: 13.5, lineHeight: 1.32, marginTop: 8 }}>{a.title}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>{a.minutes} мин чтения</div>
-            </Card>
-          ))}
-        </ScrollRow>
+        {/* Достижения: открытые — значками, из закрытых — одно ближайшее с тем, сколько
+            до него осталось. Ряд серых «ещё не открыто» раньше был просто стеной. */}
+        {(unlocked.length > 0 || nextAchievement) && (
+          <>
+            <SectionTitle icon="trophy">Достижения</SectionTitle>
+            {unlocked.length > 0 && (
+              <ScrollRow gap={8}>
+                {unlocked.map((a) => (
+                  <div
+                    key={a.key}
+                    title={a.description}
+                    style={{
+                      flexShrink: 0, width: 92, padding: '10px 8px', borderRadius: 13, textAlign: 'center',
+                      border: '1px solid var(--volt)', background: 'var(--volt-soft)',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 34, height: 34, margin: '0 auto', borderRadius: 999, display: 'grid', placeItems: 'center',
+                        background: 'var(--volt-soft)', color: 'var(--volt-text)',
+                      }}
+                    >
+                      <Icon name={ACHIEVEMENT_ICON[a.key] ?? 'trophy'} size={17} />
+                    </span>
+                    <div style={{ fontSize: 11, fontWeight: 700, marginTop: 4, lineHeight: 1.25 }}>{a.title}</div>
+                  </div>
+                ))}
+              </ScrollRow>
+            )}
+            {nextAchievement && (
+              <Card style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, marginTop: unlocked.length > 0 ? 8 : 0 }}>
+                <span
+                  style={{
+                    width: 38, height: 38, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
+                    background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-mute)',
+                  }}
+                >
+                  <Icon name={ACHIEVEMENT_ICON[nextAchievement.key] ?? 'trophy'} size={17} />
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.35 }}>
+                    {achievementLeft(nextAchievement)} до «{nextAchievement.title}»
+                  </div>
+                  <div style={{ marginTop: 6 }}>
+                    <ProgressBar value={nextAchievement.progress.current} max={nextAchievement.progress.target} />
+                  </div>
+                </div>
+              </Card>
+            )}
+          </>
+        )}
 
         {/* последнее сообщение тренера — только если оно есть: пустая карточка
             «тренер пока ничего не писал» занимала место зря. Все сообщения — во вкладке «Я». */}
@@ -606,73 +625,31 @@ function ClientHomeInner() {
           </>
         )}
 
-        {/* nutrition today */}
-        <SectionTitle>Питание сегодня</SectionTitle>
-        <Card onClick={() => show('nutrition', { clientId })}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <Ring value={nutrition?.consumedKcal ?? 0} max={nutrition?.targetKcal ?? 1} size={88} stroke={9} color="var(--volt-text)">
-              <div>
-                <div className="mono" style={{ fontSize: 18, fontWeight: 800, lineHeight: 1 }}>{kcalLeft}</div>
-                <div style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: 2 }}>осталось ккал</div>
+        {/* питание — только тем, кто его ведёт (см. useLogsFood). Пока данные грузятся,
+            блока нет совсем: раньше на это время рисовалось «0 ккал». */}
+        {nutrition && logsFood && (
+          <>
+            <SectionTitle>Питание сегодня</SectionTitle>
+            <Card onClick={() => show('nutrition', { clientId })}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                <Ring value={nutrition.consumedKcal} max={nutrition.targetKcal || 1} size={88} stroke={9} color="var(--volt-text)">
+                  <div>
+                    <div className="mono" style={{ fontSize: 18, fontWeight: 800, lineHeight: 1 }}>{kcalLeft}</div>
+                    <div style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: 2 }}>осталось ккал</div>
+                  </div>
+                </Ring>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <MacroBar label="Белки" current={nutrition.protein.current} target={nutrition.protein.target} color="var(--ready)" />
+                  <MacroBar label="Жиры" current={nutrition.fat.current} target={nutrition.fat.target} color="var(--partial)" />
+                  <MacroBar label="Углеводы" current={nutrition.carbs.current} target={nutrition.carbs.target} color="var(--volt-text)" />
+                </div>
               </div>
-            </Ring>
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <MacroBar label="Белки" current={nutrition?.protein.current ?? 0} target={nutrition?.protein.target ?? 0} color="var(--ready)" />
-              <MacroBar label="Жиры" current={nutrition?.fat.current ?? 0} target={nutrition?.fat.target ?? 0} color="var(--partial)" />
-              <MacroBar label="Углеводы" current={nutrition?.carbs.current ?? 0} target={nutrition?.carbs.target ?? 0} color="var(--volt-text)" />
-            </div>
-          </div>
-        </Card>
+            </Card>
+          </>
+        )}
 
       </div>
     </>
-  );
-}
-
-function MuscleColumn({
-  title,
-  icon,
-  rows,
-  empty,
-  theme,
-  showEta,
-}: {
-  title: string;
-  icon: IconName;
-  rows: Array<MuscleReadiness & { score: number }>;
-  empty: string;
-  theme: 'dark' | 'light';
-  showEta?: boolean;
-}) {
-  const mult = rows[0]?.recoveryMultiplier ?? 1;
-  return (
-    <Card style={{ padding: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 8 }}>
-        <Icon name={icon} size={14} strokeWidth={2} />
-        {title}
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {rows.map((r) => {
-          const eta = showEta ? daysUntilReadiness(r.muscle, r.score, 75, mult) : null;
-          return (
-            <div key={r.muscle} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {muscleName(r.muscle)}
-                </div>
-                {eta != null && eta > 0 && (
-                  <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>восстановится {fmtRecoveryEta(eta)}</div>
-                )}
-              </div>
-              <span className="mono" style={{ fontWeight: 700, fontSize: 13, color: readinessTextColor(r.score, theme) }}>
-                {r.score}
-              </span>
-            </div>
-          );
-        })}
-        {rows.length === 0 && <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{empty}</div>}
-      </div>
-    </Card>
   );
 }
 

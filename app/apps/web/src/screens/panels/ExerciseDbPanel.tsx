@@ -256,17 +256,21 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                 >
                   <Icon name="star" size={16} strokeWidth={1.8} style={isFav ? { fill: 'currentColor' } : undefined} />
                 </button>
-                {/* предпросмотр техники — посмотреть, что это за упражнение, НЕ добавляя его */}
-                <button
-                  onClick={(e) => { e.stopPropagation(); show('tech', { exercise: ex }); }}
-                  title="Посмотреть технику"
-                  style={{
-                    position: 'absolute', top: 4, right: 4, zIndex: 1, width: 32, height: 32, borderRadius: 9,
-                    display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.45)', border: 'none', color: '#fff',
-                  }}
-                >
-                  <Icon name="play" size={15} strokeWidth={2} />
-                </button>
+                {/* предпросмотр техники — посмотреть, что это за упражнение, НЕ добавляя его.
+                    В «Базе» (просмотр) кнопки нет: там тап по карточке и так открывает
+                    технику, и ▶ был вторым способом сделать то же самое. */}
+                {mode !== 'view' && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); show('tech', { exercise: ex }); }}
+                    title="Посмотреть технику"
+                    style={{
+                      position: 'absolute', top: 4, right: 4, zIndex: 1, width: 32, height: 32, borderRadius: 9,
+                      display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.45)', border: 'none', color: '#fff',
+                    }}
+                  >
+                    <Icon name="play" size={15} strokeWidth={2} />
+                  </button>
+                )}
                 <TechniqueThumb
                   mediaId={ex.mediaId ?? null}
                   label={muscleRu(ex.primaryMuscles[0])}

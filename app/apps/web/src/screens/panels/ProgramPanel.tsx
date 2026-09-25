@@ -36,6 +36,9 @@ export function ProgramPanel() {
   const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState(false); // принудительно показать выбор шаблона
   const [swap, setSwap] = useState<SwapTarget | null>(null);
+  // занимающемуся сам — тот же короткий поток, что при первом входе (большая форма
+  // там по ссылке «Больше настроек»); тренеру — сразу большая форма генератора
+  const openGenerator = () => (isSelf ? show('newProgram') : show('ai', { clientId, mode: 'program' }));
 
   async function sendToClient() {
     setSending(true);
@@ -137,7 +140,7 @@ export function ProgramPanel() {
         {/* Главный путь теперь — генератор: любой срок, веса от силовых клиента.
             Шаблоны остаются ниже для тех, кому нужен быстрый стандарт. */}
         <button
-          onClick={() => show('ai', { clientId, mode: 'program' })}
+          onClick={openGenerator}
           className="glow-volt"
           style={{
             position: 'relative', overflow: 'hidden', width: '100%', textAlign: 'left', padding: 16, marginBottom: 14,
@@ -151,7 +154,7 @@ export function ProgramPanel() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 800, fontSize: 'var(--t-lg)' }}>Составить с ИИ</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.4 }}>
-                1–16 недель, веса от {isSelf ? 'твоих силовых' : 'силовых клиента'}, разгрузки по плану
+                {isSelf ? 'два вопроса — и программа на 8 недель с разгрузками' : '1–16 недель, веса от силовых клиента, разгрузки по плану'}
               </div>
             </div>
             <Icon name="chevron" size={16} style={{ color: 'var(--volt-text)', flexShrink: 0 }} />
@@ -300,7 +303,7 @@ export function ProgramPanel() {
             )}
             </Button>
           )}
-          <Button variant="surface" full onClick={() => show('ai', { clientId, mode: 'program' })} style={{ marginBottom: 8 }}>
+          <Button variant="surface" full onClick={openGenerator} style={{ marginBottom: 8 }}>
             <Icon name="sparkles" size={15} />
             Составить с ИИ заново
           </Button>

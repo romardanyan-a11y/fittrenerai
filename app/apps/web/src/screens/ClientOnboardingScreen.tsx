@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
-import type { Client } from '@fit/shared';
+import type { Client, ClientConstraint, ConstraintType } from '@fit/shared';
 import { useApp, useIsSelf } from '../store/app.js';
 import { errorText } from '../lib/errors.js';
-import { Button, Segmented, Stepper } from '../components/ui.js';
+import { Button, Segmented, Stepper, TextField } from '../components/ui.js';
 
 /**
  * Опеннинг клиента: короткий опросник при первом входе. Ответы пишутся в карточку
- * клиента (её потом можно отредактировать — у тренера или сам клиент). Пока не
- * заполнено ключевое (цель/уровень/место) — показываем это вместо домашнего экрана.
+ * клиента (её потом можно отредактировать — у тренера или сам клиент в «Я → Моя
+ * анкета», одной страницей). Пока не заполнено ключевое (цель/уровень/место) —
+ * показываем это вместо домашнего экрана.
  */
 /**
  * Анкета ещё не заполнена?
@@ -23,7 +24,7 @@ export function needsOnboarding(client: { primaryGoal?: string | null; experienc
 }
 
 /** Возраст из хранимой даты рождения. null — если её ещё не заполняли. */
-function ageFromBirthDate(birthDate: string | null | undefined): number | null {
+export function ageFromBirthDate(birthDate: string | null | undefined): number | null {
   if (!birthDate) return null;
   const d = new Date(birthDate);
   if (Number.isNaN(d.getTime())) return null;
@@ -31,7 +32,42 @@ function ageFromBirthDate(birthDate: string | null | undefined): number | null {
   return years >= 10 && years <= 100 ? years : null;
 }
 
-export function ClientOnboardingScreen({ client, onDone, editing = false }: { client: Client; onDone: () => void; editing?: boolean }) {
+/**
+ * Приблизительная дата рождения по возрасту: точность до года для расчёта
+ * восстановления избыточна (замедление ~6% за десятилетие), а спрашивать
+ * точную дату — нет.
+ */
+export function birthDateFromAge(age: number): string {
+  return `${new Date().getFullYear() - age}-01-01`;
+}
+
+/**
+ * Цели на выбор. Цель, которую когда-то вписал тренер своими словами, тоже
+ * показываем — иначе при правке анкеты не подсвечено ничего и кажется, что
+ * цель потерялась.
+ */
+const BASE_GOALS = ['Похудение', 'Набор массы', 'Форма и тонус', 'Сила', 'Здоровье'];
+export function goalOptions(current: string | null | undefined): string[] {
+  return current && !BASE_GOALS.includes(current) ? [current, ...BASE_GOALS] : BASE_GOALS;
+}
+
+/**
+ * «Травмы и ограничения» из анкеты — это записи ClientConstraint (их же видит
+ * тренер в карточке клиента, и их читает генератор программ). Тип `limitation`
+ * закреплён за тем, что человек написал о себе сам: в анкете показываем только
+ * их. Записи тренера (injury / avoid_exercise / note — ConstraintsEditor) клиенту
+ * не показываем: туда же при переносе попали старые заметки тренера из карточки,
+ * которые писались как «для себя».
+ */
+export const ANKETA_CONSTRAINT_TYPE: ConstraintType = 'limitation';
+export function isAnketaConstraint(c: ClientConstraint): boolean {
+  return c.active !== false && c.type === ANKETA_CONSTRAINT_TYPE;
+}
+export const INJURY_PLACEHOLDER = 'Например: болит левое колено';
+/** Сервер принимает описание до 300 символов. */
+export const INJURY_MAX = 300;
+
+export function ClientOnboardingScreen({ client, onDone }: { client: Client; onDone: () => void }) {
   const toast = useApp((s) => s.toast);
   const isSelf = useIsSelf();
   const qc = useQueryClient();
@@ -46,28 +82,32 @@ export function ClientOnboardingScreen({ client, onDone, editing = false }: { cl
   // Возраст спрашиваем годами, а не датой: на телефоне выбирать дату рождения
   // из-за одного числа — лишняя морока. День рождения приложению и не нужен.
   const [age, setAge] = useState<number>(ageFromBirthDate(client.birthDate) ?? 30);
+  // необязательное: пусто — значит, ограничений нет
+  const [injuries, setInjuries] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // цель, которую когда-то вписал тренер своими словами, тоже показываем — иначе
-  // при правке анкеты не подсвечено ничего и кажется, что цель потерялась
-  const BASE_GOALS = ['Похудение', 'Набор массы', 'Форма и тонус', 'Сила', 'Здоровье'];
-  const GOALS = client.primaryGoal && !BASE_GOALS.includes(client.primaryGoal) ? [client.primaryGoal, ...BASE_GOALS] : BASE_GOALS;
+  const GOALS = goalOptions(client.primaryGoal);
 
   async function finish() {
     setSaving(true);
     try {
       await api.updateMyClient({
         sex, primaryGoal: goal, experienceLevel: level, environment, currentWeightKg: weight,
-        // храним приблизительную дату: точность до года для расчёта восстановления
-        // избыточна (замедление ~6% за десятилетие), а спрашивать точную дату — нет
-        birthDate: `${new Date().getFullYear() - age}-01-01`,
+        birthDate: birthDateFromAge(age),
       });
+      const text = injuries.trim();
+      if (text) {
+        await api.createConstraint(client.id, { type: ANKETA_CONSTRAINT_TYPE, description: text.slice(0, INJURY_MAX) });
+        // повторное «Готово» после сбоя ниже не должно записать ту же травму дважды
+        setInjuries('');
+        void qc.invalidateQueries({ queryKey: ['constraints', client.id] });
+      }
       await qc.invalidateQueries({ queryKey: ['me-client'] });
       // занимающемуся сам дальше сразу составление программы — тост только перекрыл бы кнопку
-      if (editing || !isSelf) toast(editing ? 'Анкета обновлена ✓' : 'Спасибо! Профиль заполнен ✓');
+      if (!isSelf) toast('Спасибо! Профиль заполнен ✓');
       onDone();
     } catch (e) {
-      toast(errorText(e, 'Не удалось сохранить — попробуйте ещё раз'));
+      toast(errorText(e, 'Не удалось сохранить — попробуй ещё раз'));
     } finally {
       setSaving(false);
     }
@@ -150,6 +190,24 @@ export function ClientOnboardingScreen({ client, onDone, editing = false }: { cl
             Возраст влияет на то, сколько мышцам нужно на восстановление,
             вес тела — на предлагаемые рабочие веса.
           </div>
+          {/* Необязательное поле на последнем шаге, а не отдельный шаг: у большинства
+              травм нет, и лишний экран «нет — дальше» только удлинил бы анкету. */}
+          <div style={{ marginTop: 4 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>
+              Травмы и ограничения <span style={{ fontWeight: 500, color: 'var(--text-mute)' }}>· если есть</span>
+            </div>
+            <TextField
+              value={injuries}
+              onChange={(e) => setInjuries(e.target.value)}
+              placeholder={INJURY_PLACEHOLDER}
+              maxLength={INJURY_MAX}
+              aria-label="Травмы и ограничения"
+              style={{ fontSize: 16 }}
+            />
+            <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-mute)', marginTop: 6 }}>
+              {isSelf ? 'Программа обойдёт упражнения, которые могут навредить.' : 'Тренер увидит, а программа обойдёт то, что может навредить.'}
+            </div>
+          </div>
         </div>
       ),
     },
@@ -159,8 +217,7 @@ export function ClientOnboardingScreen({ client, onDone, editing = false }: { cl
   const isLast = step === steps.length - 1;
 
   return (
-    // при правке из «Я» внизу остаётся панель вкладок — кнопки не должны уходить под неё
-    <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: 24, paddingBottom: editing ? 112 : 24 }}>
+    <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: 24 }}>
       {/* прогресс */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 24 }}>
         {steps.map((_, i) => (
@@ -170,13 +227,11 @@ export function ClientOnboardingScreen({ client, onDone, editing = false }: { cl
 
       {step === 0 && (
         <div style={{ marginBottom: 18 }}>
-          <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>{editing ? 'Моя анкета' : `Привет, ${firstName}! 👋`}</div>
+          <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>Привет, {firstName}! 👋</div>
           <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
-            {editing
-              ? 'Поменялась цель или место занятий — обнови, и новые программы учтут это.'
-              : isSelf
-                ? 'Пара вопросов — и приложение подберёт программу и рабочие веса под тебя.'
-                : 'Пара вопросов — и тренер подберёт всё точнее под тебя.'}
+            {isSelf
+              ? 'Пара вопросов — и приложение подберёт программу и рабочие веса под тебя.'
+              : 'Пара вопросов — и тренер подберёт всё точнее под тебя.'}
           </div>
         </div>
       )}
@@ -187,11 +242,9 @@ export function ClientOnboardingScreen({ client, onDone, editing = false }: { cl
       </div>
 
       <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-        {step > 0 ? (
+        {step > 0 && (
           <Button variant="surface" disabled={saving} onClick={() => setStep((s) => s - 1)} style={{ minWidth: 100 }}>← Назад</Button>
-        ) : editing ? (
-          <Button variant="surface" disabled={saving} onClick={onDone} style={{ minWidth: 100 }}>Отмена</Button>
-        ) : null}
+        )}
         <Button full disabled={saving} onClick={() => (isLast ? finish() : setStep((s) => s + 1))}>
           {saving ? 'Сохраняю…' : isLast ? 'Готово' : 'Дальше'}
         </Button>

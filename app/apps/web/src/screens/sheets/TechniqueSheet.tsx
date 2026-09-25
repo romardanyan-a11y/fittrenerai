@@ -12,6 +12,9 @@ import { Icon } from '../../components/Icon.js';
 /** A6 — Техника. Эталонный GIF + история клиента по упражнению. */
 export function TechniqueSheet() {
   const isClientRole = useApp((st) => st.session?.role === 'client');
+  // права — по роли в сессии (занимающийся сам формально владелец и видео грузит),
+  // а тексты — по тому, чьими глазами смотрят: клиенту и себе-тренеру на «ты»
+  const forClient = useApp((st) => st.viewRole === 'client');
   const { ctx, close } = useOverlay();
   const toast = useApp((s) => s.toast);
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : null;
@@ -79,9 +82,12 @@ export function TechniqueSheet() {
             <Icon name="video" size={34} />
           </div>
           <div style={{ fontWeight: 700, fontSize: 14, marginTop: 8 }}>Анимация недоступна</div>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>
-            Загрузите своё видео техники ниже.
-          </div>
+          {/* клиенту тренера грузить своё видео нечем — звать его «ниже» было бы обманом */}
+          {!isClientRole && (
+            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>
+              {forClient ? 'Загрузи своё видео техники ниже.' : 'Загрузите своё видео техники ниже.'}
+            </div>
+          )}
         </Card>
       )}
 
@@ -91,7 +97,7 @@ export function TechniqueSheet() {
       {/* моё видео техники (загруженное тренером) */}
       {/* клиенту — только посмотреть видео тренера, если оно есть; менять его может только тренер */}
       {(!isClientRole || customVideo?.fileId) && (
-        <CoachVideo exerciseId={exercise.id} fileId={customVideo?.fileId ?? null} readOnly={isClientRole} />
+        <CoachVideo exerciseId={exercise.id} fileId={customVideo?.fileId ?? null} readOnly={isClientRole} forClient={forClient} />
       )}
 
       {/* русская техника выполнения (из каталога): нумерованные шаги — где есть
@@ -134,11 +140,11 @@ export function TechniqueSheet() {
         </Card>
       )}
 
-      {/* client history */}
+      {/* история по упражнению: тренеру — клиента, клиенту и себе-тренеру — своя */}
       {clientId && (
         <>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.5, margin: '18px 2px 8px' }}>
-            История клиента
+            {forClient ? 'Моя история' : 'История клиента'}
           </div>
           {history == null ? (
             <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Загрузка…</div>
@@ -301,7 +307,7 @@ function TechniqueHeroVideo({ src, onFail }: { src: string; onFail: () => void }
 }
 
 /** Кастомное видео техники тренера: показ + загрузка/замена/удаление (хранится в Telegram). */
-function CoachVideo({ exerciseId, fileId, readOnly = false }: { exerciseId: string; fileId: string | null; readOnly?: boolean }) {
+function CoachVideo({ exerciseId, fileId, readOnly = false, forClient = false }: { exerciseId: string; fileId: string | null; readOnly?: boolean; forClient?: boolean }) {
   const toast = useApp((s) => s.toast);
   const qc = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -311,7 +317,7 @@ function CoachVideo({ exerciseId, fileId, readOnly = false }: { exerciseId: stri
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 20 * 1024 * 1024) { toast('Видео больше 20 МБ — снимите короче'); return; }
+    if (file.size > 20 * 1024 * 1024) { toast(forClient ? 'Видео больше 20 МБ — сними короче' : 'Видео больше 20 МБ — снимите короче'); return; }
     setBusy(true);
     try {
       await api.uploadExerciseVideo(exerciseId, file);
@@ -363,7 +369,9 @@ function CoachVideo({ exerciseId, fileId, readOnly = false }: { exerciseId: stri
       ) : (
         <>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 10, lineHeight: 1.5 }}>
-            Снимите короткое видео (до 20 сек) с правильной техникой — оно будет показываться на этом упражнении.
+            {forClient
+              ? 'Сними короткое видео (до 20 сек) с правильной техникой — оно будет показываться на этом упражнении.'
+              : 'Снимите короткое видео (до 20 сек) с правильной техникой — оно будет показываться на этом упражнении.'}
           </div>
           <Button full disabled={busy} onClick={() => inputRef.current?.click()}>
             {busy ? 'Загружаю…' : (

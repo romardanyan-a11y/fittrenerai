@@ -139,7 +139,7 @@ function ManualTab({ onDone }: { onDone: () => void }) {
       const lines = notes.split(/\n+/).map((l) => l.trim()).filter(Boolean);
       for (const line of lines) {
         try {
-          await api.createConstraint(c.id, { type: 'limitation', description: line.slice(0, 300) });
+          await api.createConstraint(c.id, { type: 'note', description: line.slice(0, 300) });
         } catch { /* клиент уже создан — ограничение тренер допишет в карточке */ }
       }
       await qc.invalidateQueries({ queryKey: ['clients'] });

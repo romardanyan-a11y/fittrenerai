@@ -36,7 +36,13 @@ function Confetti() {
   );
 }
 
-/** Итог тренировки: что уходит клиенту в Telegram (тоннаж, PR, стрик, остаток пакета). */
+/**
+ * Итог тренировки: что уходит клиенту в Telegram (тоннаж, PR, стрик, остаток пакета).
+ *
+ * Сервер шлёт итог в Telegram тому, чья это тренировка (клиенту), — и тогда,
+ * когда её завершил сам клиент или занимающийся сам. Им писать «отчёт клиенту»
+ * бессмысленно: клиент — это они; поэтому им те же факты, но на «ты».
+ */
 export function ReportSheet() {
   const { ctx, close } = useOverlay();
   const report = ctx.report as WorkoutReport | undefined;
@@ -44,15 +50,18 @@ export function ReportSheet() {
   const rep: WorkoutReport = report;
   const theme = useApp((st) => st.theme);
   const toast = useApp((s) => s.toast);
+  const forClient = useApp((s) => s.viewRole === 'client');
   const [sendingCard, setSendingCard] = useState(false);
   async function sendCard() {
     setSendingCard(true);
     try {
       const blob = await renderReportCard(rep);
       const r = await api.shareReportCard(blob, rep.text.slice(0, 200));
-      toast(r.sent ? 'Открытка отправлена вам в Telegram ✓' : 'Не удалось отправить');
+      toast(r.sent ? (forClient ? 'Открытка отправлена тебе в Telegram ✓' : 'Открытка отправлена вам в Telegram ✓') : 'Не удалось отправить');
     } catch (e) {
-      toast(e instanceof Error && e.message === 'NO_TELEGRAM' ? 'Подключите Telegram, чтобы получить открытку' : 'Не удалось отправить');
+      toast(e instanceof Error && e.message === 'NO_TELEGRAM'
+        ? (forClient ? 'Подключи Telegram, чтобы получить открытку' : 'Подключите Telegram, чтобы получить открытку')
+        : 'Не удалось отправить');
     } finally {
       setSendingCard(false);
     }
@@ -78,7 +87,7 @@ export function ReportSheet() {
     /* Эмодзи в заголовке экрана — единственный такой на всё приложение;
        остальные заголовки набраны шрифтом. Радость тут и так есть: конфетти
        на рекорде. */
-    <Panel open onClose={close} title="Тренировка завершена" subtitle="отчёт клиенту">
+    <Panel open onClose={close} title="Тренировка завершена" subtitle={forClient ? 'итог тренировки' : 'отчёт клиенту'}>
       {report.prs.length > 0 && <Confetti />}
       {/* KPI row */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
@@ -145,9 +154,10 @@ export function ReportSheet() {
       <Card style={{ padding: 12 }}>
         <div style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'pre-line', lineHeight: 1.5 }}>{report.text}</div>
         <div style={{ marginTop: 10, fontSize: 12, fontWeight: 700, color: report.sentToTelegram ? 'var(--ready)' : 'var(--text-mute)' }}>
-          {report.sentToTelegram
-            ? '✓ Отчёт отправлен клиенту в Telegram'
-            : 'ℹ Клиент получит отчёт, когда подключит Telegram'}
+          {forClient
+            // не ушло — значит, бот сейчас не смог написать; сама тренировка при этом сохранена
+            ? report.sentToTelegram ? '✓ Итог отправлен тебе в Telegram' : 'Тренировка сохранена в истории'
+            : report.sentToTelegram ? '✓ Отчёт отправлен клиенту в Telegram' : 'ℹ Клиент получит отчёт, когда подключит Telegram'}
         </div>
       </Card>
 

@@ -138,13 +138,19 @@ const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
 let total = 0;
 
 for (const theme of THEMES.length ? THEMES : ['dark', 'light']) {
-  const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  // Кнопки темы в шапке больше нет (тема — во вкладке «Я»), поэтому тему задаём
+  // так же, как её помнит приложение, — ключом в localStorage до старта страницы.
+  await context.addInitScript((t) => {
+    try { localStorage.setItem('fit-theme', t); } catch { /* хранилище недоступно */ }
+  }, theme);
+  const page = await context.newPage();
   await page.goto(BASE + '/clients', { waitUntil: 'networkidle' });
   await page.waitForTimeout(1200);
   const current = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
   if (current !== theme) {
-    await page.click('button[aria-label="Сменить тему"]');
-    await page.waitForTimeout(600);
+    console.log(`Не удалось включить тему ${theme} (на странице ${current}) — проверка недостоверна`);
+    process.exit(2);
   }
 
   let problems = 0;

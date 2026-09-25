@@ -42,7 +42,10 @@ export function MyProgramScreen() {
       : `/clients/${clientId}/workout?pw=${weekNo}&pd=${day}`);
   }
 
-  const openAi = () => show('ai', { clientId, mode: 'program' });
+  // Обе кнопки ниже — только у занимающегося сам: у него один путь составить
+  // программу, тот же короткий, что при первом входе (большая форма — внутри
+  // по ссылке «Больше настроек»). Раньше отсюда открывалась тренерская форма.
+  const newProgram = () => show('newProgram');
 
   return (
     <>
@@ -65,7 +68,7 @@ export function MyProgramScreen() {
           isSelf ? (
             <>
               <button
-                onClick={openAi}
+                onClick={newProgram}
                 className="glow-volt"
                 style={{
                   width: '100%', textAlign: 'left', padding: 18, borderRadius: 'var(--r-lg)',
@@ -77,8 +80,8 @@ export function MyProgramScreen() {
                 </span>
                 <div style={{ fontWeight: 800, fontSize: 18, marginTop: 14 }}>Составить программу с ИИ</div>
                 <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6, lineHeight: 1.5 }}>
-                  Под твою цель и место занятий, на 1–16 недель. Веса посчитаются от твоих силовых
-                  и будут расти от тренировки к тренировке.
+                  Два вопроса — и программа на 8 недель под твою цель и место занятий. Веса будут
+                  расти от тренировки к тренировке.
                 </div>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 14, fontWeight: 800, fontSize: 14, color: 'var(--volt-text)' }}>
                   Начать <Icon name="chevron" size={15} strokeWidth={2.4} />
@@ -145,7 +148,7 @@ export function MyProgramScreen() {
                     <Icon name="edit" size={15} />
                     Настроить
                   </Button>
-                  <Button variant="surface" onClick={openAi}>
+                  <Button variant="surface" onClick={newProgram}>
                     <Icon name="sparkles" size={15} />
                     Новая с ИИ
                   </Button>
