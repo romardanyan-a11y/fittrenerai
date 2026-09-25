@@ -638,11 +638,19 @@ function ClientHomeInner() {
                     <div style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: 2 }}>осталось ккал</div>
                   </div>
                 </Ring>
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <MacroBar label="Белки" current={nutrition.protein.current} target={nutrition.protein.target} color="var(--ready)" />
-                  <MacroBar label="Жиры" current={nutrition.fat.current} target={nutrition.fat.target} color="var(--partial)" />
-                  <MacroBar label="Углеводы" current={nutrition.carbs.current} target={nutrition.carbs.target} color="var(--volt-text)" />
-                </div>
+                {/* Б/Ж/У вписывать необязательно — пустые полоски «0/130 г» выглядели как
+                    недобор, хотя человек просто считает только калории */}
+                {nutrition.protein.current + nutrition.fat.current + nutrition.carbs.current > 0 ? (
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <MacroBar label="Белки" current={nutrition.protein.current} target={nutrition.protein.target} color="var(--ready)" />
+                    <MacroBar label="Жиры" current={nutrition.fat.current} target={nutrition.fat.target} color="var(--partial)" />
+                    <MacroBar label="Углеводы" current={nutrition.carbs.current} target={nutrition.carbs.target} color="var(--volt-text)" />
+                  </div>
+                ) : (
+                  <div style={{ flex: 1, fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
+                    {nutrition.consumedKcal} из {nutrition.targetKcal} ккал за сегодня
+                  </div>
+                )}
               </div>
             </Card>
           </>
