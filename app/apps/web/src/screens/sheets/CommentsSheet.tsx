@@ -19,6 +19,8 @@ export function CommentsSheet() {
   const qc = useQueryClient();
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
+  // клиенту — только почитать заметки тренера: писать в журнал тренера сервер ему не даст
+  const readOnly = useApp((s) => s.session?.role === 'client');
 
   const { data: notes = [], isLoading } = useQuery({
     queryKey: ['notes', clientId],
@@ -50,10 +52,10 @@ export function CommentsSheet() {
   }
 
   return (
-    <Sheet open onClose={close} title="Заметки к тренировке">
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: -6, marginBottom: 12 }}>
-        Видны только вам — попадают в общий журнал наблюдений о клиенте.
-      </div>
+    <Sheet open onClose={close} title={readOnly ? 'Заметки тренера' : 'Заметки к тренировке'}>
+      {!readOnly && <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: -6, marginBottom: 12 }}>
+        Попадают в общий журнал наблюдений о клиенте.
+      </div>}
 
       {isLoading && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '8px 0' }}>Загрузка…</div>}
 
@@ -75,12 +77,12 @@ export function CommentsSheet() {
         ))}
         {!isLoading && notes.length === 0 && (
           <div style={{ fontSize: 13, color: 'var(--text-mute)', textAlign: 'center', padding: 12 }}>
-            Пока нет заметок об этом клиенте.
+            {readOnly ? 'Тренер пока не оставлял заметок.' : 'Пока нет заметок об этом клиенте.'}
           </div>
         )}
       </div>
 
-      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+      {!readOnly && <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -101,7 +103,7 @@ export function CommentsSheet() {
         <Button onClick={send} disabled={!draft.trim() || saving} aria-label="Отправить" style={{ minWidth: 52, minHeight: 44, padding: 0 }}>
           <Icon name="send" size={17} />
         </Button>
-      </div>
+      </div>}
     </Sheet>
   );
 }

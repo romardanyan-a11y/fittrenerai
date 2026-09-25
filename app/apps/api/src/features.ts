@@ -1067,8 +1067,11 @@ export function registerFeatures(app: FastifyInstance) {
     return ok(list.map((n) => ({ id: n.id, text: n.text, createdAt: n.createdAt.toISOString() })));
   });
 
+  // Журнал ведёт тренер. Клиент мог писать, править и удалять записи тренера о себе —
+  // хук «только свои данные» проверял лишь чей это клиент, а не кто пишет.
   app.post('/clients/:id/notes', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { id } = req.params as { id: string };
     const body = parse(z.object({ text: z.string().min(1).max(2000) }), req.body);
     if (!body) return BAD();
@@ -1081,6 +1084,7 @@ export function registerFeatures(app: FastifyInstance) {
   // Раньше заметку можно было только удалить и написать заново — теряя дату первой записи.
   app.patch('/notes/:noteId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { noteId } = req.params as { noteId: string };
     const body = parse(z.object({ text: z.string().min(1).max(2000) }), req.body);
     if (!body) return BAD();
@@ -1145,6 +1149,7 @@ export function registerFeatures(app: FastifyInstance) {
 
   app.delete('/notes/:noteId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { noteId } = req.params as { noteId: string };
     await prisma.clientNote.deleteMany({ where: { id: noteId, tenantId: c.tenantId } });
     return ok({ ok: true });
