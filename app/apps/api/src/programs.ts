@@ -3,6 +3,7 @@ import { prisma } from '@fit/db';
 import {
   LIFTS, LIFT_RU, BASELINE_SOURCE_RU, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, expandProgram,
   buildMicrocycle, workingWeight, e1rmFromSet, usableForBaseline, periodize, E1RM_MIN, E1RM_MAX,
+  balanceWeeklyVolume, emphasisMuscles, workoutPrescription, isCompoundMovement,
   type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
 } from '@fit/domain';
 import {
@@ -27,9 +28,11 @@ import { generateMicrocycleAI, type AiCallMeta, type GenerateContext, type Micro
  *   1. Силовые (1ПМ по пяти базовым движениям) собираются из истории тренировок,
  *      сохранённых тренером цифр, текста пожеланий («жмёт 200») и ввода в мастере;
  *      недостающие выводятся из известных, а без цифр — оцениваются по анкете.
- *   2. Модель составляет один недельный шаблон: упражнения, роли, подходы, повторы.
+ *   2. Модель составляет один недельный шаблон: упражнения, их роли и подходы.
  *      Без ключа или при плохом ответе — детерминированный шаблон по сплиту.
- *   3. Код разворачивает шаблон на N недель с периодизацией и считает килограммы.
+ *   3. Код выравнивает недельный объём по мышцам, разворачивает шаблон на N недель
+ *      и сам назначает повторы, усилие, отдых и килограммы — по данным, а не по
+ *      «цели масса / сила» (см. packages/domain/src/prescription.ts).
  * Результат — черновик: тренер смотрит и сохраняет его клиенту отдельным запросом.
  */
 
@@ -62,7 +65,7 @@ const ALWAYS_AVAILABLE = ['bench', 'bodyweight', 'body weight'];
 const NOT_FOR_PROGRAMS = new Set(['stretch', 'smr', 'cardio', 'plyo', 'olympic', 'strongman']);
 
 type Level = TrainingLevel;
-const levelOf = (l: string | null | undefined): Level => (l === 'beginner' || l === 'advanced' ? l : 'intermediate');
+export const levelOf = (l: string | null | undefined): Level => (l === 'beginner' || l === 'advanced' ? l : 'intermediate');
 
 /* ------------------------------- силовые клиента ------------------------------- */
 
@@ -283,9 +286,10 @@ async function candidatePool(opts: PoolOpts): Promise<{ all: ProgramCandidate[];
     if (allowed && !e.equipment.every((q) => allowed.has(q))) continue;
     const primary = e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug);
     if (!primary.length) continue;
+    const secondary = e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug);
     const model = loadModelFor(e);
     all.push({
-      id: e.id, nameRu: e.nameRu, nameEn: e.nameEn, primaryMuscles: primary, equipment: e.equipment,
+      id: e.id, nameRu: e.nameRu, nameEn: e.nameEn, primaryMuscles: primary, secondaryMuscles: secondary, equipment: e.equipment,
       loadable: model != null, model, mediaId: mediaIdFor(e.id, e.media[0]), core: isCoreExercise(e.slug),
     });
   }
@@ -319,8 +323,6 @@ export async function programCandidates(opts: PoolOpts & {
 
 /* ------------------------------ сборка черновика ------------------------------ */
 
-const STYLE_TITLE: Record<string, string> = { strength: 'Сила', hypertrophy: 'Масса', endurance: 'Тонус' };
-
 export async function buildProgramDraft(
   c: Ctx,
   client: ClientRow,
@@ -336,14 +338,23 @@ export async function buildProgramDraft(
   const level = levelOf(client.experienceLevel);
   const clientCtx: GenerateContext = { goal: client.primaryGoal, environment: client.environment, constraints: constraintTexts };
 
-  const ai = await generateMicrocycleAI(req, candidates, strength.baselines, meta, clientCtx);
-  const micro = ai?.days ?? buildMicrocycle({
-    daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, style: req.style, level,
+  const ai = await generateMicrocycleAI(req, candidates, strength.baselines, meta, clientCtx, level);
+  const draftMicro = ai?.days ?? buildMicrocycle({
+    daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level,
     available: (id) => byId.has(id),
+  });
+  // Объём по мышцам считает код, а не модель: добираем подходы до нормы и снимаем
+  // лишнее — модель хорошо выбирает упражнения, но в арифметике недельного объёма ошибается.
+  const { days: micro, notes: volumeNotes } = balanceWeeklyVolume(draftMicro, {
+    level, minutes: req.minutesPerSession, emphasis: emphasisMuscles(req.focus),
+    musclesOf: (id) => {
+      const c = byId.get(id);
+      return c ? { primary: c.primaryMuscles, secondary: c.secondaryMuscles } : null;
+    },
   });
 
   const models = new Map<string, LoadModel | null>(candidates.map((x) => [x.id, x.model]));
-  const expanded = expandProgram({ micro, weeks: req.weeks, style: req.style, level, baselines: strength.baselines, models });
+  const expanded = expandProgram({ micro, weeks: req.weeks, level, baselines: strength.baselines, models });
   const catalog = new Map(EXERCISES.map((e) => [e.id, e]));
   const weeks: ProgramWeek[] = expanded.map((w) => ({
     week: w.week,
@@ -359,6 +370,8 @@ export async function buildProgramDraft(
         scheme: ex.scheme,
         sets: ex.sets,
         reps: ex.reps,
+        repsMin: ex.repsMin,
+        repsMax: ex.repsMax,
         weightKg: ex.weightKg,
         restSeconds: ex.restSeconds,
         targetRpe: ex.targetRpe,
@@ -368,24 +381,67 @@ export async function buildProgramDraft(
     })),
   }));
 
-  const title = ai?.title?.trim() || `${STYLE_TITLE[req.style]} · ${req.daysPerWeek}×/нед`;
+  const splitRu = req.daysPerWeek <= 3 ? 'всё тело' : req.daysPerWeek === 4 ? 'верх / низ' : req.daysPerWeek === 5 ? 'верх / низ + жим / тяга / ноги' : 'жим / тяга / ноги ×2';
+  // «масса / сила / тонус» в названии — ровно тот миф, от которого ушли
+  const aiTitle = ai?.title?.trim();
+  const title = aiTitle && !/(^|[^а-яё])(масс[аыуеой]?|сил[аыуеой]?|тонус[а-яё]*)(?![а-яё])/iu.test(aiTitle) ? aiTitle : `${req.daysPerWeek}×/нед · ${splitRu}`;
   const explanation = ai?.explanation?.trim()
-    || `Сплит на ${req.daysPerWeek} дн. в неделю: основные движения идут волной — вход, набор, пик${req.weeks >= 4 ? ', каждая 4-я неделя — разгрузка' : ''}.`;
+    || `Каждая мышца — дважды в неделю, объём в норме для твоего уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= 4 ? ', каждая 4-я неделя — разгрузка' : ''}.`;
   return {
-    templateKey: ai ? 'ai_v2' : 'rules_v2',
+    templateKey: ai ? 'ai_v3' : 'rules_v3',
     title: title.slice(0, 60),
     weeks,
     meta: {
       weeks: req.weeks,
       daysPerWeek: req.daysPerWeek,
-      style: req.style,
       minutesPerSession: req.minutesPerSession,
       baselines: strength.baselines,
       explanation,
-      warnings: ai?.warnings ?? [],
+      warnings: [...(ai?.warnings ?? []), ...volumeNotes].slice(0, 6),
       source: ai ? 'ai' : 'rules',
     },
   };
+}
+
+/* ------------------------- дозировка разовой тренировки ------------------------- */
+
+/**
+ * Повторы, усилие и отдых разовой тренировки после модели выставляет код — по
+ * тем же правилам, что в программе (prescription.ts): многосуставные 6–10
+ * (в тяжёлый день 4–6), изоляция 10–15, кор отдельно. Модель выбирает упражнения,
+ * их порядок и сколько подходов (меньше — если мышца не восстановилась).
+ */
+export function normalizeWorkoutDose(
+  result: GeneratedWorkout | GeneratedPlan,
+  info: ReadonlyMap<string, { primaryMuscles: string[]; secondaryMuscles: string[]; model: LoadModel | null }>,
+  intensity: 'light' | 'medium' | 'heavy',
+  level: TrainingLevel,
+): void {
+  const days = 'days' in result ? result.days : [{ exercises: result.exercises }];
+  for (const d of days) {
+    let heavySlots = 0;
+    for (const ex of d.exercises) {
+      const i = info.get(ex.exerciseId);
+      if (!i) continue;
+      const core = i.primaryMuscles.every((m) => m === 'abs' || m === 'obliques');
+      // многосуставность — по работающим мышцам: у выпадов с гантелями «доля от 1ПМ»
+      // маленькая, но это всё равно тяжёлое многосуставное движение
+      const compound = !core && ((i.model != null && isCompound(i.model)) || isCompoundMovement(i));
+      // тяжёлые 4–6 — только главным движениям (присед, жимы, становая), и не больше двух за день
+      const big = i.model != null && i.model.ratio >= 0.9 && i.model.lift !== 'row';
+      const heavySlot = compound && big && heavySlots < 2;
+      if (heavySlot && intensity === 'heavy') heavySlots += 1;
+      const dose = workoutPrescription({ compound, core, intensity, level, heavySlot });
+      // сколько подходов — решение модели (она видит усталость), но в разумных пределах
+      const count = ex.sets.length >= 2 && ex.sets.length <= dose.sets + 1 ? ex.sets.length : dose.sets;
+      const proto = ex.sets[0] ?? { recommendedWeightKg: null };
+      ex.sets = Array.from({ length: count }, (_, k) => ({
+        ...(ex.sets[k] ?? proto),
+        targetRepsMin: dose.repsMin, targetRepsMax: dose.repsMax, targetRpe: dose.rpe,
+      }));
+      ex.restSeconds = dose.restSeconds;
+    }
+  }
 }
 
 /* ------------------------- веса разовой тренировки от 1ПМ ------------------------- */
@@ -840,7 +896,7 @@ export function registerPrograms(app: FastifyInstance) {
     const usage = await checkAndCountUsage(c.tenantId, 'ai_workout_gen_count', 'ai_workout_generation_monthly_limit');
     if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-генерации исчерпан (${usage.limit}/мес). Обновите тариф.`);
     const body: ProgramRequest = {
-      weeks: 4, daysPerWeek: Math.min(6, q.daysPerWeek), minutesPerSession: q.minutesPerSession, style: 'hypertrophy',
+      weeks: 4, daysPerWeek: Math.min(6, q.daysPerWeek), minutesPerSession: q.minutesPerSession,
       focus: [], baselines: {}, note: q.note, equipment: q.equipment,
       favoriteExerciseIds: q.favoriteExerciseIds, avoidExerciseIds: q.avoidExerciseIds,
     };

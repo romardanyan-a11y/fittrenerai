@@ -10,10 +10,10 @@ import type {
   TrainingPackage, WorkoutTemplate, WorkoutReport, MuscleSlug,
 } from '@fit/shared';
 import {
-  e1rm, averageReadiness, suggestWeight, exerciseCount, setsForExercise, STYLE_SCHEME, caloriesBurned,
+  e1rm, averageReadiness, suggestWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, DEFAULT_SET_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
-  buildMicrocycle, expandProgram, type PartialBaselines, type Baselines, type LoadModel,
+  buildMicrocycle, expandProgram, balanceWeeklyVolume, emphasisMuscles, type PartialBaselines, type Baselines, type LoadModel,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
 
@@ -375,7 +375,7 @@ function applyMockStrength(result: GeneratedWorkout | GeneratedPlan, baselines: 
 }
 
 /** Build a WorkoutExercise with planned sets + a plausible "prev" for delta badges. */
-function makeWorkoutExercise(ex: Exercise, order: number, scheme = STYLE_SCHEME.hypertrophy): WorkoutExercise {
+function makeWorkoutExercise(ex: Exercise, order: number, scheme = DEFAULT_SET_SCHEME): WorkoutExercise {
   const base = BASE_WEIGHTS[ex.id] ?? 20;
   const prevWeight = Math.max(0, base - 2.5);
   return {
@@ -466,12 +466,11 @@ function parseText(text: string): ParsedWorkout {
 
 /* --------------------------- AI: workout generator ------------------------- */
 const muscleNameRu = (slug: string) => MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
-const styleNameRu = (s: GenerateWorkoutRequest['style']) =>
-  s === 'strength' ? 'Сила' : s === 'endurance' ? 'Выносливость' : 'Гипертрофия';
+const dayNameRu = (i: GenerateWorkoutRequest['intensity']) => (i === 'heavy' ? 'тяжёлый день' : i === 'light' ? 'лёгкий день' : 'рабочий день');
 
 function generate(req: GenerateWorkoutRequest, readiness: MuscleReadiness[], profile?: StrengthProfile): GeneratedWorkout {
-  const scheme = STYLE_SCHEME[req.style];
-  const styleRu = styleNameRu(req.style);
+  const styleRu = dayNameRu(req.intensity);
+  const level = profile?.level === 'beginner' || profile?.level === 'advanced' ? profile.level : 'intermediate';
   const readinessMap = new Map(readiness.map((r) => [r.muscle, r.score]));
   const focus = req.focus.filter((f) => f && f !== 'Авто');
 
@@ -490,16 +489,19 @@ function generate(req: GenerateWorkoutRequest, readiness: MuscleReadiness[], pro
     const rb = readinessMap.get(b.primaryMuscles[0]!) ?? 50;
     return rb - ra;
   });
-  const chosen = ranked.slice(0, count);
+  // многосуставные — первыми, изоляция — в конце
+  const chosen = ranked.slice(0, count).sort((a, b) => Number(isCompoundMovement(b)) - Number(isCompoundMovement(a)));
   const warnings: string[] = [];
 
   const exercises = chosen.map((ex, i) => {
     const primary = ex.primaryMuscles[0]!;
     const readinessScore = readinessMap.get(primary) ?? null;
-    const sets = setsForExercise(req.style, readinessScore);
+    const fatigued = isFatiguedForGen(readinessScore);
+    const core = ex.primaryMuscles.every((m) => m === 'abs' || m === 'obliques');
+    const dose = workoutPrescription({ compound: isCompoundMovement(ex), core, intensity: req.intensity, level, heavySlot: i < 2 });
+    const sets = fatigued ? Math.max(2, dose.sets - 1) : dose.sets;
     const base = BASE_WEIGHTS[ex.id] ?? 20;
-    const weight = base > 0 ? suggestWeight(base, req.style, req.intensity, profile) : null;
-    const fatigued = readinessScore != null && readinessScore < 45;
+    const weight = base > 0 ? suggestWeight(base, 'hypertrophy', req.intensity, profile) : null;
     if (fatigued) warnings.push(`${ex.nameRu}: целевая мышца утомлена (${readinessScore}) — снижен объём.`);
     return {
       exerciseId: ex.id,
@@ -507,15 +509,15 @@ function generate(req: GenerateWorkoutRequest, readiness: MuscleReadiness[], pro
       muscles: ex.primaryMuscles,
       orderIndex: i + 1,
       sets: Array.from({ length: sets }, () => ({
-        targetRepsMin: scheme.reps - 2,
-        targetRepsMax: scheme.reps,
+        targetRepsMin: dose.repsMin,
+        targetRepsMax: dose.repsMax,
         recommendedWeightKg: weight,
-        targetRpe: req.intensity === 'heavy' ? 9 : req.intensity === 'light' ? 7 : 8,
+        targetRpe: dose.rpe,
       })),
-      restSeconds: req.style === 'strength' ? 180 : 90,
+      restSeconds: dose.restSeconds,
       reason: fatigued
         ? `Лёгкий объём: ${muscleNameRu(primary)} ещё восстанавливается.`
-        : `${muscleNameRu(primary)} восстановлена — базовое движение под цель «${styleRu}».`,
+        : `${muscleNameRu(primary)} восстановлена.`,
       fatiguedNote: fatigued ? `Мышца «${muscleNameRu(primary)}» утомлена` : null,
     };
   });
@@ -1563,9 +1565,16 @@ export const mockApi: Api = {
       if (!ex || avoid.has(id)) return false;
       return !home || ex.equipment.every((q) => HOME_OK.has(q));
     };
-    const micro = buildMicrocycle({ daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, style: req.style, level, available });
+    const draftMicro = buildMicrocycle({ daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level, available });
+    const { days: micro, notes } = balanceWeeklyVolume(draftMicro, {
+      level, minutes: req.minutesPerSession, emphasis: emphasisMuscles(req.focus ?? []),
+      musclesOf: (id) => {
+        const e = exerciseById(id);
+        return e ? { primary: e.primaryMuscles, secondary: e.secondaryMuscles } : null;
+      },
+    });
     const models = new Map<string, LoadModel | null>(EXERCISES.map((e) => [e.id, loadModelFor(e)]));
-    const expanded = expandProgram({ micro, weeks: req.weeks, style: req.style, level, baselines: strength.baselines, models });
+    const expanded = expandProgram({ micro, weeks: req.weeks, level, baselines: strength.baselines, models });
     const weeks: ProgramWeek[] = expanded.map((w) => ({
       ...w,
       days: w.days.map((d) => ({
@@ -1577,16 +1586,16 @@ export const mockApi: Api = {
         })),
       })),
     }));
-    const styleTitle = req.style === 'strength' ? 'Сила' : req.style === 'endurance' ? 'Тонус' : 'Масса';
+    const splitRu = req.daysPerWeek <= 3 ? 'всё тело' : req.daysPerWeek === 4 ? 'верх / низ' : req.daysPerWeek === 5 ? 'верх / низ + жим / тяга / ноги' : 'жим / тяга / ноги ×2';
     const draft: ProgramDraft = {
-      templateKey: 'rules_v2',
-      title: `${styleTitle} · ${req.daysPerWeek}×/нед`,
+      templateKey: 'rules_v3',
+      title: `${req.daysPerWeek}×/нед · ${splitRu}`,
       weeks,
       meta: {
-        weeks: req.weeks, daysPerWeek: req.daysPerWeek, style: req.style, minutesPerSession: req.minutesPerSession,
+        weeks: req.weeks, daysPerWeek: req.daysPerWeek, minutesPerSession: req.minutesPerSession,
         baselines: strength.baselines,
-        explanation: `Сплит на ${req.daysPerWeek} дн.: основные движения идут волной — вход, набор, пик${req.weeks >= 4 ? ', каждая 4-я неделя — разгрузка' : ''}.`,
-        warnings: [], source: 'rules',
+        explanation: `Каждая мышца — дважды в неделю, объём в норме для уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= 4 ? ', каждая 4-я неделя — разгрузка' : ''}.`,
+        warnings: notes, source: 'rules',
       },
     };
     return draft;

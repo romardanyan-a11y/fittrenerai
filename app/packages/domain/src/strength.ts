@@ -20,6 +20,7 @@
  * в интерфейсе (мастер показывает найденные в тексте цифры, пока тренер печатает).
  */
 import { clamp } from './readiness.js';
+import { REST_BY_ZONE, heavyDayMap, repRange, rpeFor, setsForRole, targetReps, zoneOf, type RepZone } from './prescription.js';
 import { roundToPlate } from './units.js';
 
 export type Lift = 'bench' | 'squat' | 'deadlift' | 'ohp' | 'row';
@@ -458,6 +459,11 @@ export function workingWeight(model: LoadModel, baselines: Baselines, reps: numb
 
 /* --------------------------- программа на любой срок --------------------------- */
 
+/**
+ * @deprecated Цель «сила / масса / тонус» больше не выбирается и ни на что не влияет
+ * (см. prescription.ts): повторы задаёт роль упражнения и опыт человека. Тип оставлен
+ * только ради программ, сохранённых раньше.
+ */
 export type TrainingStyle = 'strength' | 'hypertrophy' | 'endurance';
 export type SlotRole = 'main' | 'secondary' | 'accessory' | 'core';
 export type TrainingLevel = 'beginner' | 'intermediate' | 'advanced';
@@ -539,7 +545,11 @@ export interface ExpandedExercise {
   exerciseId: string;
   scheme: 'strength' | 'hyper' | 'endurance' | 'core';
   sets: number;
+  /** Целевые повторы (середина диапазона): под них посчитан вес. */
   reps: number;
+  /** Диапазон повторов для двойной прогрессии: дошёл до верхней границы при целевом RPE — прибавляй вес. */
+  repsMin: number;
+  repsMax: number;
   weightKg: number | null;
   restSeconds: number;
   targetRpe: number | null;
@@ -553,80 +563,95 @@ export interface ExpandedWeek {
   days: { title: string; focus: string[]; exercises: ExpandedExercise[] }[];
 }
 
-const REST: Record<TrainingStyle, Record<SlotRole, number>> = {
-  strength: { main: 180, secondary: 150, accessory: 90, core: 45 },
-  hypertrophy: { main: 120, secondary: 90, accessory: 75, core: 45 },
-  endurance: { main: 75, secondary: 60, accessory: 45, core: 30 },
-};
-
-function schemeOf(role: SlotRole, style: TrainingStyle): ExpandedExercise['scheme'] {
-  if (role === 'core') return 'core';
-  if (style === 'endurance') return 'endurance';
-  if (style === 'strength' && (role === 'main' || role === 'secondary')) return 'strength';
-  return 'hyper';
+function schemeOf(zone: RepZone): ExpandedExercise['scheme'] {
+  return zone === 'core' ? 'core' : zone === 'heavy' ? 'strength' : 'hyper';
 }
+
+const WARMUP_NOTE = 'Разминка: 2–3 подхода по нарастающей (≈50 → 70 → 85 % рабочего)';
 
 /**
  * Недельный шаблон (его составляет модель или детерминированный сборщик) →
  * программа на N недель с весами. Веса считает только код: модель не видит
  * килограммов вовсе, поэтому «жмёт 200» не может потеряться по дороге.
  *
- * По неделям: основные движения идут по RPE недели (вход → набор → пик),
- * подсобка держится около RPE 8, в разгрузку объём −40 % и RPE 6.
- * В нечётных блоках основные движения — на повтор меньше (волна), а подсобка
- * меняется на запасной вариант, если он задан.
+ * Дозировку тоже задаёт код, а не «цель» (см. prescription.ts): повторы — по роли
+ * упражнения и опыту, основные движения идут волной «тяжёлый / объёмный день»,
+ * запас повторов тает по неделям блока (3 → 2 → 1), в разгрузку объём −40 % и RPE 6.
+ * Во втором, четвёртом… блоке волна переворачивается, а второстепенные упражнения
+ * меняются на запасные, если они заданы.
  */
 export function expandProgram(opts: {
   micro: MicroDay[];
   weeks: number;
-  style: TrainingStyle;
+  /** @deprecated не влияет на дозировку (см. prescription.ts) */
+  style?: TrainingStyle;
   level?: TrainingLevel;
   baselines: Baselines;
   /** Модель нагрузки по id упражнения (loadModelFor). Нет в карте — вес не считается. */
   models: ReadonlyMap<string, LoadModel | null>;
 }): ExpandedWeek[] {
-  const specs = periodize(opts.weeks, opts.level ?? 'intermediate');
-  return specs.map((spec) => ({
-    week: spec.week,
-    label: spec.label,
-    phase: spec.phase,
-    days: opts.micro.map((day) => ({
-      title: day.title,
-      focus: day.focus,
-      exercises: day.exercises.map((ex) => {
-        const deload = spec.phase === 'deload';
-        const odd = spec.block % 2 === 1;
-        const exerciseId = odd && ex.altExerciseId && (ex.role === 'accessory' || ex.role === 'secondary') ? ex.altExerciseId : ex.exerciseId;
-        const model = opts.models.get(exerciseId) ?? null;
-        const baseReps = clamp(Math.round(ex.reps), 1, 30);
-        const reps = ex.role === 'main' && odd && baseReps > 3 ? baseReps - 1 : baseReps;
-        const sets = deload ? Math.max(2, Math.round(ex.sets * 0.6)) : clamp(Math.round(ex.sets), 1, 8);
-        const rpe = ex.role === 'core'
-          ? null
-          : deload ? 6
-          : ex.role === 'main' ? spec.rpe
-          : ex.role === 'secondary' ? Math.max(6.5, spec.rpe - 0.5)
-          : Math.min(8.5, Math.max(7, spec.rpe));
-        const weightKg = model && rpe != null ? workingWeight(model, opts.baselines, reps, rpe, spec.growth) : null;
-        // своё тело прогрессирует повторами: +1 за рабочую неделю блока, в разгрузку −2
-        const bodyReps = !model && ex.role !== 'core'
-          ? deload ? Math.max(3, reps - 2) : reps + (spec.phase === 'build' ? 1 : spec.phase === 'peak' ? 2 : 0)
-          : reps;
+  const level = opts.level ?? 'intermediate';
+  const specs = periodize(opts.weeks, level);
+  return specs.map((spec) => {
+    const heavy = heavyDayMap(opts.micro, spec.block);
+    const deload = spec.phase === 'deload';
+    const odd = spec.block % 2 === 1;
+    return {
+      week: spec.week,
+      label: spec.label,
+      phase: spec.phase,
+      days: opts.micro.map((day, di) => {
+        let warmed = false;
         return {
-          exerciseId,
-          scheme: schemeOf(ex.role, opts.style),
-          sets,
-          reps: model ? reps : bodyReps,
-          weightKg,
-          // целое: схема программы требует целых секунд, а модель может прислать 67,5
-          restSeconds: ex.restSeconds && ex.restSeconds >= 20 && ex.restSeconds <= 600 ? Math.round(ex.restSeconds) : REST[opts.style][ex.role],
-          targetRpe: rpe,
-          role: ex.role,
-          ...(ex.note ? { note: ex.note } : {}),
+          title: day.title,
+          focus: day.focus,
+          exercises: day.exercises.map((ex, ei): ExpandedExercise => {
+            const exerciseId = odd && ex.altExerciseId && (ex.role === 'accessory' || ex.role === 'secondary') ? ex.altExerciseId : ex.exerciseId;
+            const model = opts.models.get(exerciseId) ?? null;
+            const zone = zoneOf(ex.role, heavy.get(`${di}:${ei}`) ?? true);
+            // кор (планка на время и т. п.) — как задано, если число вменяемое
+            let [lo, hi] = ex.role === 'core' && ex.reps >= 8 && ex.reps <= 60 ? [ex.reps, ex.reps] : repRange(zone, level);
+            if (ex.role === 'main' && model) {
+              // 3–5 повторов — только для главных движений (присед, жим лёжа, становая, жим
+              // стоя). Румынской тяге и тягам в наклоне тяжёлый день даёт 6–8: мелкие
+              // повторы там нагружают поясницу сильнее, чем дают силы.
+              const big = model.ratio >= 0.9 && model.lift !== 'row';
+              if (!big && zone === 'heavy') { lo += 2; hi += 2; }
+              // классическая становая — не больше 8: на длинных подходах первой ломается техника
+              if (big && model.lift === 'deadlift' && hi > 8) { lo = Math.max(5, lo - 2); hi = 8; }
+            }
+            // своё тело прогрессирует повторами: +1 за рабочую неделю блока, в разгрузку −2
+            if (!model && ex.role !== 'core') {
+              const inc = deload ? -2 : spec.phase === 'build' ? 1 : spec.phase === 'peak' ? 2 : 0;
+              lo = Math.max(3, lo + inc);
+              hi = Math.max(lo, hi + inc);
+            }
+            const reps = targetReps([lo, hi]);
+            const sets = deload ? Math.max(2, Math.round(ex.sets * 0.6)) : clamp(Math.round(ex.sets), 1, 8);
+            const rpe = rpeFor(ex.role, zone, spec.rpe, deload, level);
+            const weightKg = model && rpe != null ? workingWeight(model, opts.baselines, reps, rpe, spec.growth) : null;
+            // разминка — перед первой тяжёлой базой дня: сразу рабочий вес — прямой путь к травме
+            const warmup = ex.role === 'main' && model != null && !warmed && !deload;
+            if (warmup) warmed = true;
+            const note = warmup ? (ex.note ? `Сначала 2–3 разминочных подхода. ${ex.note}` : WARMUP_NOTE).slice(0, 300) : ex.note || null;
+            return {
+              exerciseId,
+              scheme: schemeOf(zone),
+              sets,
+              reps,
+              repsMin: lo,
+              repsMax: hi,
+              weightKg,
+              restSeconds: REST_BY_ZONE[zone],
+              targetRpe: rpe,
+              role: ex.role,
+              ...(note ? { note } : {}),
+            };
+          }),
         };
       }),
-    })),
-  }));
+    };
+  });
 }
 
 /* --------------------- детерминированный недельный шаблон --------------------- */
@@ -729,6 +754,18 @@ const DAYS: Record<string, { title: string; focus: string[]; slots: Slot[] }> = 
       ['core', 'ex_plank'],
     ],
   },
+  fullC: {
+    title: 'Всё тело В', focus: ['всё тело'],
+    slots: [
+      ['main', 'ex_leg_press', 'ex_bulgarian', 'ex_squat', 'ex_lunge'],
+      ['main', 'ex_incline_press', 'ex_db_bench', 'ex_machine_press', 'ex_pushup'],
+      ['secondary', 'ex_seated_row', 'ex_db_row', 'ex_barbell_row'],
+      ['accessory', 'ex_rdl', 'ex_leg_curl', 'ex_hip_thrust'],
+      ['accessory', 'ex_lat_raise'],
+      ['accessory', 'ex_hammer_curl', 'ex_db_curl', 'ex_french_press'],
+      ['core', 'ex_pallof', 'ex_side_plank', 'ex_plank'],
+    ],
+  },
   fullB: {
     title: 'Всё тело Б', focus: ['всё тело'],
     slots: [
@@ -743,22 +780,22 @@ const DAYS: Record<string, { title: string; focus: string[]; slots: Slot[] }> = 
   },
 };
 
-/** Раскладка дней по частоте: новичкам — всё тело, дальше верх/низ и жим/тяга/ноги. */
-export function splitFor(daysPerWeek: number, level: TrainingLevel = 'intermediate'): string[] {
+/**
+ * Раскладка дней: каждая мышца — не реже двух раз в неделю (так недельный объём
+ * распределяется, и каждая тренировка даёт стимул, а не «добивает» одну группу).
+ * Поэтому при 3 днях — всё тело, а не «жим / тяга / ноги», где мышца работает раз
+ * в неделю. `level` оставлен в сигнатуре для совместимости — от опыта теперь
+ * зависят дозировка и объём, а не сплит.
+ */
+export function splitFor(daysPerWeek: number, _level: TrainingLevel = 'intermediate'): string[] {
   const d = clamp(Math.round(daysPerWeek), 1, 6);
   if (d === 1) return ['fullA'];
-  if (d === 2) return level === 'beginner' ? ['fullA', 'fullB'] : ['upperA', 'lowerA'];
-  if (d === 3) return level === 'beginner' ? ['fullA', 'fullB', 'fullA'] : ['push', 'pull', 'legs'];
+  if (d === 2) return ['fullA', 'fullB'];
+  if (d === 3) return ['fullA', 'fullB', 'fullC'];
   if (d === 4) return ['upperA', 'lowerA', 'upperB', 'lowerB'];
-  if (d === 5) return ['push', 'pull', 'legs', 'upperB', 'lowerB'];
+  if (d === 5) return ['upperA', 'lowerA', 'push', 'pull', 'legs'];
   return ['push', 'pull', 'legs', 'push', 'pull', 'legs'];
 }
-
-const ROLE_SCHEME: Record<TrainingStyle, Record<SlotRole, [number, number]>> = {
-  strength: { main: [5, 5], secondary: [4, 6], accessory: [3, 10], core: [3, 12] },
-  hypertrophy: { main: [4, 8], secondary: [3, 10], accessory: [3, 12], core: [3, 15] },
-  endurance: { main: [3, 12], secondary: [3, 15], accessory: [3, 15], core: [3, 20] },
-};
 
 /** Сколько упражнений влезает в тренировку: ~13 минут на упражнение, от 3 до 8. */
 export function exercisesForMinutes(minutes: number): number {
@@ -773,7 +810,8 @@ export function exercisesForMinutes(minutes: number): number {
 export function buildMicrocycle(opts: {
   daysPerWeek: number;
   minutes: number;
-  style: TrainingStyle;
+  /** @deprecated не влияет на дозировку (см. prescription.ts) */
+  style?: TrainingStyle;
   level?: TrainingLevel;
   available: (exerciseId: string) => boolean;
 }): MicroDay[] {
@@ -793,12 +831,11 @@ export function buildMicrocycle(opts: {
       const id = choices[0];
       if (!id) continue;
       used.add(id);
-      const [sets, reps] = ROLE_SCHEME[opts.style][role];
       exercises.push({
         exerciseId: id,
         role,
-        sets: level === 'beginner' && role === 'main' ? Math.max(3, sets - 1) : sets,
-        reps,
+        sets: setsForRole(role, level),
+        reps: targetReps(repRange(zoneOf(role, true), level)),
         altExerciseId: choices.find((c) => c !== id && !exercises.some((e) => e.exerciseId === c)) ?? null,
       });
     }

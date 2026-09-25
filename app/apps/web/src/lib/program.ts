@@ -39,3 +39,15 @@ export function legacyPhase(week: number, total: number): 'intro' | 'build' | 'p
   if (total === 4 && week === 4) return 'deload';
   return week === 1 ? 'intro' : week === 3 ? 'peak' : 'build';
 }
+
+/** «3×6–8» — диапазон для двойной прогрессии; у старых программ — одно число. */
+export function repsLabel(ex: { reps: number; repsMin?: number | null; repsMax?: number | null }): string {
+  return ex.repsMin != null && ex.repsMax != null && ex.repsMin !== ex.repsMax ? `${ex.repsMin}–${ex.repsMax}` : String(ex.reps);
+}
+
+/** RPE → «запас 2»: сколько повторов оставить до отказа — понятнее, чем шкала RPE. */
+export function rirLabel(rpe: number | null | undefined): string | null {
+  if (rpe == null) return null;
+  const rir = Math.max(0, Math.round((10 - rpe) * 2) / 2);
+  return `запас ${String(rir).replace('.', ',')}`;
+}

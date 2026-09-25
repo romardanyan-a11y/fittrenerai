@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
-  e1rm, caloriesBurned, STYLE_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText,
+  e1rm, caloriesBurned, DEFAULT_SET_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText,
   computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
@@ -534,7 +534,7 @@ export function registerFeatures(app: FastifyInstance) {
     if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
     const ex = await prisma.exercise.findUnique({ where: { id: body.exerciseId } });
     if (!ex) return fail('EXERCISE_NOT_FOUND', 'not found');
-    const scheme = STYLE_SCHEME.hypertrophy;
+    const scheme = DEFAULT_SET_SCHEME;
     const base = BASE_WEIGHTS[ex.id] ?? 20;
     const we = await prisma.workoutExercise.create({
       data: {

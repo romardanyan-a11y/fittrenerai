@@ -346,7 +346,11 @@ export const ProgramExerciseSchema = z.object({
   mediaId: z.string().nullable().optional(),
   scheme: z.enum(['strength', 'hyper', 'endurance', 'core']),
   sets: z.number().int(),
+  /** Целевые повторы — под них посчитан вес. */
   reps: z.number().int(),
+  /** Диапазон для двойной прогрессии: дошёл до верхней границы при целевом RPE — прибавляй вес. */
+  repsMin: z.number().int().optional(),
+  repsMax: z.number().int().optional(),
   weightKg: z.number().nullable(),
   restSeconds: z.number().int(),
   /** Целевое RPE (ИИ v2): вес посчитан под него, тренер видит, насколько тяжело. */
@@ -370,7 +374,8 @@ export const ProgramWeekSchema = z.object({
 export const ProgramMetaSchema = z.object({
   weeks: z.number().int(),
   daysPerWeek: z.number().int(),
-  style: z.enum(['strength', 'hypertrophy', 'endurance']),
+  /** Только у старых программ: цель больше не выбирается. */
+  style: z.enum(['strength', 'hypertrophy', 'endurance']).optional(),
   minutesPerSession: z.number().int().optional(),
   /** 1ПМ по базовым движениям на момент составления и откуда они. */
   baselines: z.record(z.object({ kg: z.number(), source: z.string() })).optional(),

@@ -11,7 +11,7 @@ import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow } from '../.
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
-import { currentProgramWeek, todaysProgramSession, legacyPhase } from '../../lib/program.js';
+import { currentProgramWeek, todaysProgramSession, legacyPhase, repsLabel, rirLabel } from '../../lib/program.js';
 import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../../components/SwapExerciseSheet.js';
 import { LIFTS, LIFT_RU } from '@fit/domain';
@@ -364,7 +364,7 @@ function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
               <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
               <NumBox label="сет" value={ex.sets} min={1} max={12} onChange={(v) => patchEx(i, { sets: v })} />
-              <NumBox label="повт" value={ex.reps} min={1} max={50} onChange={(v) => patchEx(i, { reps: v })} />
+              <NumBox label="повт" value={ex.reps} min={1} max={50} onChange={(v) => patchEx(i, { reps: v, repsMin: undefined, repsMax: undefined })} />
               <NumBox label="кг" value={ex.weightKg ?? 0} min={0} max={500} step={2.5} onChange={(v) => patchEx(i, { weightKg: v || null })} />
               <button onClick={() => removeEx(i)} aria-label="Убрать" style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--fatigued)', display: 'grid', placeItems: 'center' }}>
                 <Icon name="close" size={14} strokeWidth={2.2} />
@@ -427,9 +427,9 @@ function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: (
               </div>
               <span style={{ textAlign: 'right', flexShrink: 0 }}>
                 <span className="mono" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>
-                  {ex.sets}×{ex.reps}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
+                  {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
                 </span>
-                {ex.targetRpe != null && <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>RPE {ex.targetRpe}</span>}
+                {ex.targetRpe != null && <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>{rirLabel(ex.targetRpe)}</span>}
               </span>
               {/* замена в один тап: те же мышцы, вес пересчитан во всех неделях */}
               <button
