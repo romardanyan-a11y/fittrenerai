@@ -8,7 +8,6 @@ import { useBuilder } from '../store/builder.js';
 import { Header } from '../components/Header.js';
 import { Pill, SectionTitle, ListCard, ListRow, Avatar, Button, Switch } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
-import { copyText } from '../lib/clipboard.js';
 import { errorText } from '../lib/errors.js';
 import { photoUrl } from '../lib/media.js';
 import { askPaymentDetails } from '../lib/coachSettings.js';
@@ -80,6 +79,9 @@ export function ProfileScreen() {
     }
   }
 
+  // «Рассылка клиентам» и «Пригласить клиента» жили и здесь, и на вкладке
+  // «Клиенты». Две двери в одну комнату путают: какая из них «правильная»?
+  // Остались там, где под рукой сами клиенты.
   const items: Array<{ icon: IconName; title: string; hint: string; onClick: () => void }> = [
     { icon: 'card', title: 'Тариф и оплата', hint: sub ? `${sub.planCode.toUpperCase()} · ${sub.currentClients}/${sub.maxClients} клиентов` : 'план и лимиты', onClick: () => show('billing') },
     { icon: 'blocks', title: 'Своя тренировка', hint: 'собрать шаблон: упражнения, подходы, вес', onClick: () => { useBuilder.getState().start(); show('builder'); } },
@@ -87,8 +89,6 @@ export function ProfileScreen() {
     { icon: 'gift', title: 'Пригласить тренера', hint: 'коллега придёт — обоим месяц Pro', onClick: () => show('referral') },
     { icon: 'chart', title: 'Мой бизнес', hint: 'выручка, удержание, загрузка недели', onClick: () => show('analytics') },
     { icon: 'calendar', title: 'Самозапись клиентов', hint: 'рабочие часы — клиенты сами выбирают время', onClick: () => show('availability') },
-    { icon: 'megaphone', title: 'Рассылка клиентам', hint: 'написать всем сразу', onClick: () => show('broadcast') },
-    { icon: 'link', title: 'Пригласить клиента', hint: 'ссылка или добавить вручную', onClick: () => show('invite') },
   ];
 
   return (
@@ -265,55 +265,22 @@ export function ProfileScreen() {
             <Pill>{coachSettings?.paymentDetails ? 'изменить' : 'указать'}</Pill>
           </ListRow>
 
-          <ListRow onClick={() => show('calendar')}>
-            <SettingIcon name="calendar" />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Календарь телефона</div>
-              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>расписание в Google или Apple Календаре</div>
-            </div>
-            <Icon name="chevron" size={16} color="var(--text-mute)" />
-          </ListRow>
-
-          {/* Свой Telegram-ID. Понадобился, когда нужно было включить режим «глазами
-              клиента»: он выдаётся по списку ID, а узнать свой было негде — приходилось
-              искать сторонних ботов. Заодно это первое, что спрашивают при разборе
-              проблемы с аккаунтом. */}
-          {session?.user.telegramUserId && (
-            <ListRow onClick={() => copyText(session.user.telegramUserId!, toast, 'ID')}>
-              <span
-                style={{
-                  width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
-                }}
-              >
-                <Icon name="copy" size={17} />
-              </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Мой Telegram-ID</div>
-                <div className="mono" style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
-                  {session.user.telegramUserId}
-                </div>
-              </div>
-              <Pill>копировать</Pill>
-            </ListRow>
-          )}
-
-          {/* Метка сборки — первое, что проверяют после выкладки: доехала ли новая
-              версия. Раньше висела в заголовке «Клиенты» у всех на виду; здесь она
-              там, где её ищут, и не мешает главному экрану. */}
-          <ListRow>
-            <SettingIcon name="bolt" />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Версия приложения</div>
-              <div className="mono" style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{__BUILD__}</div>
-            </div>
-          </ListRow>
+          {/* «Календарь телефона» переехал в «Расписание» (он был в обоих местах):
+              выгружают расписание — там его и ищут. «Мой Telegram-ID» убран: это
+              техническая строка, тренеру в работе она не нужна. */}
         </ListCard>
         {/* Лицензия рисунков (CC BY-SA 4.0) требует указать авторов — и это честно */}
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.5, margin: '12px 4px 0' }}>
           Рисунки упражнений — <a href="https://github.com/everkinetic/data" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>Everkinetic</a>,
           {' '}CC BY-SA 4.0 (фон убран под тему). Остальные рисунки сделаны по фото{' '}
           <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>free-exercise-db</a>, общественное достояние.
+        </div>
+        {/* Метка сборки — первое, что проверяют после выкладки: доехала ли новая
+            версия. Настройкой она не была, а в списке настроек выглядела как ещё
+            один пункт, который зачем-то надо понять. Внизу мелко — найдёт тот,
+            кто ищет, и не мешает остальным. */}
+        <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '8px 4px 0' }}>
+          версия {__BUILD__}
         </div>
       </div>
     </>

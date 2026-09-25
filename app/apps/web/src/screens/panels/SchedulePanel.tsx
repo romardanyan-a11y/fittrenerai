@@ -1,7 +1,6 @@
 import type React from 'react';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.js';
 import type { ScheduledSession } from '../../api/types.js';
 import { fmtTime } from '../../lib/dates.js';
@@ -10,7 +9,6 @@ import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Chip, SectionTitle, EmptyState, ScrollRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { ResponseBadge } from '../../components/ResponseBadge.js';
-import { sessionRoute } from '../../lib/startSession.js';
 
 
 /** Слоты времени под реальный график тренера: утро, день, вечер. */
@@ -43,7 +41,6 @@ function pickedDayLabel(value: string): string {
 /** Лёгкое расписание: планирование сессий (без напоминаний по времени). */
 export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
   const { ctx, close, show } = useOverlay();
-  const nav = useNavigate();
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
   const qc = useQueryClient();
@@ -181,11 +178,6 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
               <SessionCard
                 key={s.id}
                 session={s}
-                onStart={async () => {
-                  // тренировка начинается из самой записи — она уходит из расписания
-                  const to = await sessionRoute(s.clientId, s.id);
-                  if (to) { close(); nav(to); }
-                }}
                 onCancel={() => cancel(s.id)}
                 onReschedule={(iso, t) => reschedule(s.id, iso, t)}
               />
@@ -198,10 +190,9 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
 }
 
 function SessionCard({
-  session, onStart, onCancel, onReschedule,
+  session, onCancel, onReschedule,
 }: {
   session: ScheduledSession;
-  onStart: () => void;
   onCancel: () => void;
   onReschedule: (iso: string, title: string) => Promise<void>;
 }) {
@@ -261,17 +252,9 @@ function SessionCard({
           {session.clientResponse && <ResponseBadge response={session.clientResponse} />}
         </div>
       </div>
-      <button
-        onClick={onStart}
-        aria-label="Начать"
-        style={{ padding: '8px 12px', borderRadius: 10, border: 'none', background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 700, fontSize: 13, flexShrink: 0 }}
-      >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <Icon name="play" size={13} strokeWidth={2.4} />
-          {/* на самых узких экранах — только значок: иначе имени клиента не хватало места */}
-          <span className="hide-narrow">Начать</span>
-        </span>
-      </button>
+      {/* «Начать» тут больше нет: расписание — для планирования. Начинают
+          тренировку из «Сегодня» на вкладке «Клиенты» или из «+» внизу — там же,
+          где и все остальные старты. Третья такая же кнопка только путала. */}
       <button
         onClick={() => setEditing(true)}
         aria-label="Перенести или отменить"

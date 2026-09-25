@@ -70,28 +70,34 @@ const SCREENS = [
   ['/clients/cl_anna/workout', null],
   ['/profile', 'Тариф и оплата'],
   ['/profile', 'Мой бизнес'],
-  ['/profile', 'Рассылка клиентам'],
-  ['/profile', 'Пригласить клиента'],
+  // рассылка и приглашение клиента живут только на «Клиентах» (из «Я» убраны как дубли)
+  ['/clients', 'Рассылка'],
+  ['/clients', 'Добавить'],
   ['/profile', 'Своя тренировка'],
   ['/profile', 'Полезные материалы'],
+  // плитки «Программа» больше нет — клик попадает в карточку программы
   ['/clients/cl_anna', 'Программа'],
   ['/clients/cl_anna', 'Заметки'],
   ['/clients/cl_anna', 'Фото'],
   ['/clients/cl_anna', 'Прогресс'],
   ['/clients/cl_anna', 'Замеры'],
-  ['/clients/cl_anna', 'Ещё', 'Питание'],
+  ['/clients/cl_anna', 'Питание'],
   ['/clients/cl_anna', 'Ещё', 'Отчёт о прогрессе'],
   ['/clients/cl_anna', 'Ещё'],
   ['/clients/cl_anna/workout', 'Ещё'],
   ['/clients/cl_anna/workout', 'Текстом'],
+  // меню «⋯» упражнения в листе: замена, видео, суперсет, техника
+  ['/clients/cl_anna/workout', 'Действия с упражнением'],
   ['/clients', 'Тренировка'],
-  ['/profile', 'Календарь телефона'],
+  // «Календарь телефона» — только в расписании (из «Я» убран как дубль)
+  ['/schedule', 'в календарь телефона'],
   // последним: режим зала запоминается и дальше открывался бы на экране тренировки сам
   ['/clients/cl_anna/workout', 'Режим зала'],
   ['/clients/cl_anna', 'Пакет'],
   // ИИ-генератор: тренировка и программа (кнопки-карточки подписаны через aria-label)
-  ['/clients/cl_anna', 'Сгенерировать тренировку'],
-  ['/clients/cl_anna', 'Сгенерировать тренировку', 'Программа на любой срок'],
+  // вход в генератор на карточке клиента один — кнопка совета «Сегодня лучше всего»
+  ['/clients/cl_anna', 'Собрать тренировку на эти группы'],
+  ['/clients/cl_anna', 'Собрать тренировку на эти группы', 'Программа на любой срок'],
   ['/clients/cl_anna', 'Прогресс', 'Изменить'],
 ];
 
@@ -140,7 +146,10 @@ function clickByLabel(label) {
   const candidates = [...document.querySelectorAll('button, div[style], span')].filter(
     (e) => e.textContent.trim().startsWith(label) && e.textContent.trim().length < label.length + 60,
   );
-  const el = candidates.find((e) => e.tagName === 'BUTTON') ?? candidates[candidates.length - 1];
+  // последний шанс — начало aria-label: у кнопок вроде «Действия с упражнением
+  // «Жим лёжа»» подпись включает название, заранее известное только частично
+  const el = candidates.find((e) => e.tagName === 'BUTTON') ?? candidates[candidates.length - 1]
+    ?? document.querySelector(`[aria-label^="${label}"]`);
   if (!el) return false;
   el.click();
   return true;
