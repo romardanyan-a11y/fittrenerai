@@ -1,9 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { api } from '../api/index.js';
 import { rpeColor } from '@fit/domain';
-import { Icon } from './Icon.js';
+import { Icon, type IconName } from './Icon.js';
+import { Sheet, ListCard, ListRow } from './ui.js';
 import { SwipeToDelete } from './SwipeToDelete.js';
 import { useLongPress } from '../lib/longPress.js';
 import { useRisingEdge } from '../lib/motion.js';
@@ -29,9 +31,13 @@ const W_INDEX = 16;
 const W_RPE = 30;
 const W_DONE = 32;
 
+/** Метка суперсета упражнения (A1, A2…) — считает экран тренировки, общая с карточками. */
+export interface SupersetMark { tag: string | null; groupedWithPrev: boolean }
+
 export function WorkoutSheet({
   exercises,
   clientId,
+  supersets,
   onEditWeight,
   onEditReps,
   onCycleRpe,
@@ -42,9 +48,14 @@ export function WorkoutSheet({
   onOpenExercise,
   onPlates,
   onEditNote,
+  onReplace,
+  onAttach,
+  onToggleSuperset,
 }: {
   exercises: WorkoutExercise[];
   clientId: string;
+  /** по индексу упражнения, в том же порядке, что и exercises */
+  supersets: SupersetMark[];
   onEditWeight: (exId: string, setId: string, current: number) => void;
   onEditReps: (exId: string, setId: string, current: number) => void;
   onCycleRpe: (exId: string, setId: string) => void;
@@ -55,7 +66,13 @@ export function WorkoutSheet({
   onOpenExercise: (ex: WorkoutExercise) => void;
   onPlates: (exId: string, setId: string, current: number) => void;
   onEditNote: (exId: string, setId: string, current: string) => void;
+  onReplace: (ex: WorkoutExercise) => void;
+  onAttach: (ex: WorkoutExercise) => void;
+  onToggleSuperset: (ex: WorkoutExercise) => void;
 }) {
+  // Меню «⋯» у упражнения. Замена, видео к подходу и суперсет раньше были
+  // только в карточках, а по умолчанию открыт лист — и о них просто не знали.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   return (
     <div
       style={{
@@ -106,8 +123,20 @@ export function WorkoutSheet({
           onOpenExercise={onOpenExercise}
           onPlates={onPlates}
           onEditNote={onEditNote}
+          supersetTag={supersets[i]?.tag ?? null}
+          onMenu={() => setMenuFor(ex.id)}
         />
       ))}
+      <ExerciseMenu
+        exercises={exercises}
+        supersets={supersets}
+        exId={menuFor}
+        onClose={() => setMenuFor(null)}
+        onReplace={onReplace}
+        onAttach={onAttach}
+        onToggleSuperset={onToggleSuperset}
+        onTech={onOpenExercise}
+      />
       {/* Подсказка про долгий тап: жест невидим, а заметка на строке — половина
           того, зачем тренеры сидят в таблице. Одна строка внизу дешевле, чем
           функция, о которой никто не узнает. */}
@@ -140,6 +169,8 @@ function SheetExercise({
   onOpenExercise,
   onPlates,
   onEditNote,
+  supersetTag,
+  onMenu,
 }: {
   ex: WorkoutExercise;
   clientId: string;
@@ -154,6 +185,8 @@ function SheetExercise({
   onOpenExercise: (ex: WorkoutExercise) => void;
   onPlates: (exId: string, setId: string, current: number) => void;
   onEditNote: (exId: string, setId: string, current: string) => void;
+  supersetTag: string | null;
+  onMenu: () => void;
 }) {
   // История по упражнению — то, ради чего лист и затевался: решение о весе
   // принимается по прошлым тренировкам, и они должны быть на том же экране.
@@ -191,7 +224,20 @@ function SheetExercise({
           style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none', padding: 0 }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--t-md)', fontWeight: 700, letterSpacing: 'var(--tr-snug)' }}>
-            <span style={{ minWidth: 0 }}>{ex.name}</span>
+            {/* метка суперсета, как в карточках: без неё связку, собранную
+                через «⋯», в листе было бы не видно */}
+            {supersetTag && (
+              <span
+                aria-label={`Суперсет ${supersetTag}`}
+                style={{
+                  flexShrink: 0, minWidth: 22, height: 18, padding: '0 4px', borderRadius: 6, display: 'grid', placeItems: 'center',
+                  background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 11, fontWeight: 800,
+                }}
+              >
+                {supersetTag}
+              </span>
+            )}
+            <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{ex.name}</span>
             {allDone && (
               <span
                 key={finished}
@@ -231,6 +277,13 @@ function SheetExercise({
             <Icon name="dumbbell" size={15} />
           </button>
         )}
+        <button
+          onClick={onMenu}
+          aria-label={`Действия с упражнением «${ex.name}»`}
+          style={{ width: 28, height: 28, borderRadius: 8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+        >
+          <Icon name="more" size={16} />
+        </button>
         <button
           onClick={() => onRemoveExercise(ex.id)}
           aria-label={`Убрать ${ex.name}`}
@@ -291,6 +344,86 @@ function SheetExercise({
   );
 }
 
+/**
+ * Шторка «⋯» одного упражнения. Сами действия — те же функции экрана
+ * тренировки, что и у кнопок в карточках: поведение двух видов не должно
+ * разъезжаться (см. комментарий у действий в WorkoutScreen).
+ */
+function ExerciseMenu({
+  exercises,
+  supersets,
+  exId,
+  onClose,
+  onReplace,
+  onAttach,
+  onToggleSuperset,
+  onTech,
+}: {
+  exercises: WorkoutExercise[];
+  supersets: SupersetMark[];
+  exId: string | null;
+  onClose: () => void;
+  onReplace: (ex: WorkoutExercise) => void;
+  onAttach: (ex: WorkoutExercise) => void;
+  onToggleSuperset: (ex: WorkoutExercise) => void;
+  onTech: (ex: WorkoutExercise) => void;
+}) {
+  // пока шторка уезжает, её содержимое не должно пропасть раньше неё
+  const last = useRef<string | null>(exId);
+  if (exId) last.current = exId;
+  const index = exercises.findIndex((e) => e.id === (exId ?? last.current));
+  const ex = index >= 0 ? exercises[index] : undefined;
+  const prev = index > 0 ? exercises[index - 1] : undefined;
+  const linked = supersets[index]?.groupedWithPrev ?? false;
+
+  /** Сначала шторка уезжает, потом открывается следующая — не поверх неё. */
+  function run(action: (ex: WorkoutExercise) => void) {
+    if (!ex) return;
+    onClose();
+    setTimeout(() => action(ex), 180);
+  }
+
+  return createPortal(
+    <Sheet local open={exId != null && ex != null} onClose={onClose} title={ex?.name}>
+      {ex && (
+        <ListCard style={{ background: 'var(--surface-2)' }}>
+          <ActionRow first icon="refresh" title="Заменить" hint="другое упражнение, подходы и вес сохранятся" onClick={() => run(onReplace)} />
+          <ActionRow icon="video" title="Видео к подходу" hint="снять технику, прикрепится к последнему подходу" onClick={() => run(onAttach)} />
+          {prev && (
+            <ActionRow
+              icon="chain"
+              title={linked ? 'Разорвать суперсет' : 'Суперсет с предыдущим'}
+              hint={linked ? `снова отдельно от «${prev.name}», с отдыхом` : `подряд с «${prev.name}», без отдыха между`}
+              // связка меняется прямо в листе — показывать нечего, шторку просто закрываем
+              onClick={() => { onToggleSuperset(ex); onClose(); }}
+            />
+          )}
+          <ActionRow icon="play" title="Техника" hint="как выполнять и прошлые подходы" onClick={() => run(onTech)} />
+        </ListCard>
+      )}
+    </Sheet>,
+    document.body,
+  );
+}
+
+function ActionRow({ icon, title, hint, onClick, first }: { icon: IconName; title: string; hint: string; onClick: () => void; first?: boolean }) {
+  return (
+    <ListRow first={first} onClick={onClick}>
+      <span
+        style={{
+          width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
+          background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-dim)',
+        }}
+      >
+        <Icon name={icon} size={17} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
+        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1, overflowWrap: 'anywhere' }}>{hint}</div>
+      </div>
+    </ListRow>
+  );
+}
 
 function SheetSetRow({
   ex,

@@ -34,17 +34,21 @@ const ProfileScreen = lazy(() => import('./screens/ProfileScreen.js').then((m) =
 const MyProgramScreen = lazy(() => import('./screens/MyProgramScreen.js').then((m) => ({ default: m.MyProgramScreen })));
 const MyProfileScreen = lazy(() => import('./screens/MyProfileScreen.js').then((m) => ({ default: m.MyProfileScreen })));
 
-// Human-readable hints for the auth failure screen (никогда не молчим белым экраном).
+// Подсказка на экране ошибки входа (никогда не молчим белым экраном).
+// Экран видят и тренер, и клиент, и оба — в момент, когда что-то пошло не так.
+// Раньше главным текстом шли технические причины («подпись не сошлась», «токен
+// другого бота»), понятные только разработчику. Человеку нужно одно: что сделать
+// прямо сейчас. Код ошибки остаётся мелкой строкой внизу — для разбора по скриншоту.
 function authHint(code: string): string {
-  if (code === 'AUTH_REQUIRED') {
-    return isTelegram()
-      ? 'Telegram не передал данные входа. Обнови приложение или переоткрой из кнопки меню бота.'
-      : 'Это приложение открывается только внутри Telegram — через кнопку меню бота @FitTrenerAI_Bot.';
+  if (code === 'AUTH_REQUIRED' && !isTelegram()) {
+    return 'Приложение открывается только внутри Telegram — через кнопку меню бота @FitTrenerAI_Bot.';
   }
-  if (code === 'AUTH_INVALID') return 'Подпись Telegram не сошлась. Обычно это значит, что на сервере указан токен другого бота.';
-  if (code === 'NETWORK_ERROR' || code === 'BAD_RESPONSE') return 'Сервер недоступен. На бесплатном хостинге он «просыпается» 30–60 сек — подожди и нажми «Обновить».';
-  if (code === 'RATE_LIMITED') return 'Слишком много запросов. Подожди минуту и обнови.';
-  return 'Не удалось связаться с сервером. Попробуй обновить.';
+  if (code === 'AUTH_REQUIRED' || code === 'AUTH_INVALID') {
+    return 'Закройте приложение и откройте его заново из Telegram — кнопкой меню бота. Если не поможет, обновите Telegram.';
+  }
+  if (code === 'NETWORK_ERROR' || code === 'BAD_RESPONSE') return 'Сервер пока не отвечает — после простоя он просыпается до минуты. Подождите немного и нажмите «Обновить».';
+  if (code === 'RATE_LIMITED') return 'Слишком много попыток подряд. Подождите минуту и нажмите «Обновить».';
+  return 'Нажмите «Обновить». Если не поможет — откройте приложение заново из Telegram.';
 }
 
 export function App() {
@@ -90,7 +94,8 @@ export function App() {
           >
             Обновить
           </button>
-          <div style={{ color: 'var(--text-mute)', fontSize: 11, marginTop: 14, fontFamily: 'monospace' }}>код: {authErr}</div>
+          {/* код — не сообщение, а зацепка для поддержки: мелко и в самом низу */}
+          <div style={{ color: 'var(--text-mute)', fontSize: 10, marginTop: 22, overflowWrap: 'anywhere' }}>для поддержки: {authErr}</div>
         </div>
       </div>
     );

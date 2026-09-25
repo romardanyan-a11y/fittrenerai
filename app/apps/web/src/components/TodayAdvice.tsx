@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { adviseSplit, suggestDeload } from '@fit/domain';
 import { VOLUME_LANDMARKS } from '@fit/shared/data';
@@ -26,8 +27,22 @@ function weeklyReadinessBuckets(history: { date: string; avg: number }[]): [numb
  * какие группы восстановились, что за неделю недобрали и чего сегодня лучше не
  * трогать. Тренер остаётся автором решения, а не исполнителем алгоритма.
  */
-export function TodayAdvice({ clientId, onPick }: { clientId: string; onPick?: (splitKey: string) => void }) {
-  const { data: readiness = [] } = useQuery({
+export function TodayAdvice({
+  clientId,
+  onPick,
+  fallback = null,
+}: {
+  clientId: string;
+  onPick?: (splitKey: string) => void;
+  /**
+   * Что показать, когда совета нет — готовность не пришла (нет связи, ошибка
+   * сервера). У нового клиента совет есть: группы без данных считаются свежими.
+   * На карточке клиента это запасная кнопка генератора: вход в ИИ должен быть
+   * ровно один — либо здесь, либо там, но не оба сразу.
+   */
+  fallback?: React.ReactNode;
+}) {
+  const { data: readiness = [], isPending } = useQuery({
     queryKey: ['readiness', clientId],
     queryFn: () => api.getReadiness(clientId),
   });
@@ -40,12 +55,15 @@ export function TodayAdvice({ clientId, onPick }: { clientId: string; onPick?: (
     queryFn: () => api.getReadinessHistory(clientId),
   });
 
-  if (readiness.length === 0) return null;
+  // пока готовность грузится — пусто, а не запасной вариант: иначе он мелькнул
+  // бы на полсекунды и сменился советом
+  if (isPending) return null;
+  if (readiness.length === 0) return <>{fallback}</>;
   const advice = adviseSplit({
     readiness: Object.fromEntries(readiness.map((r) => [r.muscle, r.score])),
     weekLoad: weekLoad?.load ?? {},
   });
-  if (!advice) return null;
+  if (!advice) return <>{fallback}</>;
 
   // Авто-разгрузка: готовность падает 3 недели подряд И объём выше нормы сразу
   // у нескольких мышц — один из двух признаков сам по себе ни о чём не говорит.

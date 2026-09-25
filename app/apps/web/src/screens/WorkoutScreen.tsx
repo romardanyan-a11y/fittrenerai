@@ -363,6 +363,20 @@ export function WorkoutScreen() {
     if (okToRemove) removeExercise(exId);
   }
 
+  /* Действия над упражнением — тоже общие для карточек и листа. Раньше замена,
+     видео и суперсет были только в карточках, а по умолчанию открыт лист. */
+  function replaceExercise(ex: WorkoutExercise) {
+    show('db', { mode: 'replace', replaceExerciseId: ex.id, workoutId: workout!.id });
+  }
+  function attachVideo(ex: WorkoutExercise) {
+    const lastSet = ex.sets[ex.sets.length - 1];
+    show('attach', { setId: lastSet?.id, exId: ex.id });
+  }
+  // с clientId — чтобы в технике была и история по упражнению
+  function openTech(ex: WorkoutExercise) {
+    show('tech', { exercise: ex, clientId: id });
+  }
+
   function applyParsed(parsed: ParsedWorkout) {
     const baseOrder = useWorkout.getState().workout?.exercises.length ?? 0;
     let added = 0;
@@ -430,9 +444,13 @@ export function WorkoutScreen() {
             onAddSet={(exId) => addSet(exId)}
             onRemoveSet={(exId, setId) => removeSet(exId, setId)}
             onRemoveExercise={confirmRemoveExercise}
-            onOpenExercise={(ex) => show('tech', { exercise: ex, clientId: id })}
+            onOpenExercise={openTech}
             onPlates={openPlates}
             onEditNote={editNote}
+            supersets={supersetInfo}
+            onReplace={replaceExercise}
+            onAttach={attachVideo}
+            onToggleSuperset={(ex) => toggleSupersetWithPrev(ex.id)}
           />
         )}
 
@@ -467,12 +485,9 @@ export function WorkoutScreen() {
                   onAddSet={() => addSet(ex.id)}
                   onRemoveSet={(setId) => removeSet(ex.id, setId)}
                   onRemoveExercise={() => confirmRemoveExercise(ex.id)}
-                  onReplace={() => show('db', { mode: 'replace', replaceExerciseId: ex.id, workoutId: workout.id })}
-                  onAttach={() => {
-                    const lastSet = ex.sets[ex.sets.length - 1];
-                    show('attach', { setId: lastSet?.id, exId: ex.id });
-                  }}
-                  onTech={() => show('tech', { exercise: ex })}
+                  onReplace={() => replaceExercise(ex)}
+                  onAttach={() => attachVideo(ex)}
+                  onTech={() => openTech(ex)}
                   onEditNote={(setId, current) => editNote(ex.id, setId, current)}
                 />
               </div>

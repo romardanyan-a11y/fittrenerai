@@ -82,8 +82,6 @@ export function ClientProfileScreen() {
     const score = projectReadiness(r.muscle, r.score, previewDays, recoveryMult);
     return { ...r, score, status: readinessStatus(score) };
   });
-  const previewAvg = previewDays === 0 ? avg : averageReadiness(previewReadiness.map((r) => r.score));
-  const previewStatus = readinessStatus(previewAvg);
 
   const feelsBad = todayCheckin != null
     && (todayCheckin.soreness <= 2 || todayCheckin.sleepQuality <= 2 || todayCheckin.energy <= 2);
@@ -166,11 +164,23 @@ export function ClientProfileScreen() {
           <span style={{ color: 'var(--text-mute)', fontWeight: 700 }}>›</span>
         </Card>
 
-        {/* что тренировать сегодня: по восстановлению и недобору объёма за неделю */}
+        {/* что тренировать сегодня: по восстановлению и недобору объёма за неделю.
+            Это и есть вход в ИИ-генератор. Раньше ниже была ещё карточка-подсказка
+            со своей кнопкой «Сгенерировать тренировку» — две кнопки, открывающие
+            одно и то же. Теперь карточка — только запасной вариант, когда совета нет. */}
         <div style={{ marginTop: 12 }}>
           <TodayAdvice
             clientId={id}
             onPick={(splitKey) => show('ai', { clientId: id, focusSplit: splitKey })}
+            fallback={
+              <Card>
+                <div style={{ fontSize: 'var(--t-sm)', lineHeight: 1.5, marginBottom: 'var(--s-3)', color: 'var(--text-dim)' }}>{aiHint}</div>
+                <Button variant="surface" full onClick={() => show('ai', { clientId: id })}>
+                  <Icon name="sparkles" size={16} />
+                  Сгенерировать тренировку
+                </Button>
+              </Card>
+            }
           />
         </div>
 
@@ -181,13 +191,15 @@ export function ClientProfileScreen() {
             содержимого («Программа» как одно неразрывное слово) — на узких экранах
             это раздувало ряд и подписи наезжали друг на друга под overflow:hidden
             карточки (жалоба: «блок программа наехало всё друг на друга») */}
-        {/* Было восемь равных плиток — глаз не знал, куда смотреть. Остались пять,
-            которые открывают каждую неделю; редкое (питание, отчёт, своя
-            тренировка) — в «Ещё». */}
+        {/* Было восемь равных плиток — глаз не знал, куда смотреть. Остались те,
+            что открывают каждую неделю; редкое (отчёт, своя тренировка) — в «Ещё».
+            Плитки «Программа» нет: ниже есть карточка программы, которая ещё и
+            показывает, какая она, — две кнопки в одно место только путали. Её
+            клетку заняло «Питание»: сетка 3×2 без дырки. */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 2 }}>
-          <QuickAction icon="calendar" label="Программа" onClick={() => show('program', { clientId: id })} />
           <QuickAction icon="chart" label="Прогресс" onClick={() => show('progress', { clientId: id })} />
           <QuickAction icon="ruler" label="Замеры" onClick={() => show('measure', { clientId: id })} />
+          <QuickAction icon="apple" label="Питание" onClick={() => show('nutrition', { clientId: id })} />
           <QuickAction icon="note" label="Заметки" onClick={() => show('notes', { clientId: id })} />
           <QuickAction icon="camera" label="Фото" onClick={() => show('photos', { clientId: id })} />
           <QuickAction icon="more" label="Ещё" onClick={() => setMoreOpen(true)} />
@@ -195,34 +207,25 @@ export function ClientProfileScreen() {
         </ListCard>
 
         <Sheet local open={moreOpen} onClose={() => setMoreOpen(false)} title="Ещё">
+          {/* «Пакет и счета» здесь больше нет: то же открывает карточка пакета наверху */}
           <ListCard style={{ background: 'var(--surface-2)' }}>
-            <MoreRow first icon="apple" title="Питание" hint="дневник и план КБЖУ" onClick={() => fromMore(() => show('nutrition', { clientId: id }))} />
-            <MoreRow icon="doc" title="Отчёт о прогрессе" hint="карточка для клиента" onClick={() => fromMore(() => show('progressReport', { clientId: id }))} />
+            <MoreRow first icon="doc" title="Отчёт о прогрессе" hint="карточка для клиента" onClick={() => fromMore(() => show('progressReport', { clientId: id }))} />
             <MoreRow icon="blocks" title="Своя тренировка" hint="собрать с нуля и запустить" onClick={() => fromMore(() => { useBuilder.getState().start({ clientId: id }); show('builder'); })} />
-            <MoreRow icon="ticket" title="Пакет и счета" hint="продать пакет, выставить счёт в Telegram" onClick={() => fromMore(() => show('package', { clientId: id }))} />
           </ListCard>
         </Sheet>
 
-        {/* recovery card */}
+        {/* recovery card. Своего крупного числа готовности у неё больше нет: то же
+            среднее уже стоит кольцом в шапке, а два одинаковых числа на одном
+            экране заставляли сверять, какое из них «настоящее». */}
         <Card>
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 15 }}>Восстановление</div>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-                {previewDays === 0
-                  ? recoveryMult > 1.05 ? 'модель усталости · темп ниже среднего'
-                    : recoveryMult < 0.95 ? 'модель усталости · темп выше среднего'
-                    : 'модель усталости'
-                  : `прогноз через ${previewDays} дн — без новой нагрузки`}
-              </div>
-            </div>
-            <div style={{ textAlign: 'right', flexShrink: 0 }}>
-              <div className="display" style={{ fontSize: 30, fontWeight: 800, color: readinessTextColor(previewAvg, theme), lineHeight: 1 }}>
-                {previewAvg ?? '—'}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                {previewStatus ? readinessLabel(previewAvg) : 'нет данных'}
-              </div>
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: 15 }}>Восстановление</div>
+            <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+              {previewDays === 0
+                ? recoveryMult > 1.05 ? 'модель усталости · темп ниже среднего'
+                  : recoveryMult < 0.95 ? 'модель усталости · темп выше среднего'
+                  : 'модель усталости'
+                : `прогноз через ${previewDays} дн — без новой нагрузки`}
             </div>
           </div>
 
@@ -284,16 +287,6 @@ export function ClientProfileScreen() {
 
         {/* самочувствие сегодня — субъективный сигнал от клиента, отдельно от готовности по нагрузке */}
         <CheckInStrip clientId={id} />
-
-        {/* Подсказка AI — обычная карточка: раньше блок был залит акцентом и
-            спорил с главной кнопкой экрана. Акцент оставлен действию, не тексту. */}
-        <Card style={{ marginTop: 'var(--s-3)' }}>
-          <div style={{ fontSize: 'var(--t-sm)', lineHeight: 1.5, marginBottom: 'var(--s-3)', color: 'var(--text-dim)' }}>{aiHint}</div>
-          <Button variant="surface" full onClick={() => show('ai', { clientId: id })}>
-            <Icon name="sparkles" size={16} />
-            Сгенерировать тренировку
-          </Button>
-        </Card>
 
         {/* constraints */}
         {constraints.length > 0 && (
