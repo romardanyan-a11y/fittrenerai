@@ -853,7 +853,10 @@ export function registerFeatures(app: FastifyInstance) {
       protein: { current: sum((e) => e.protein), target: targets.protein },
       fat: { current: sum((e) => e.fat), target: targets.fat },
       carbs: { current: sum((e) => e.carbs), target: targets.carbs },
-      meals: entries.map((e) => ({ id: e.id, name: e.name, kcal: e.kcal, time: e.loggedAt.toTimeString().slice(0, 5) })),
+      meals: entries.map((e) => ({
+        id: e.id, name: e.name, kcal: e.kcal, time: e.loggedAt.toTimeString().slice(0, 5),
+        protein: e.protein, fat: e.fat, carbs: e.carbs,
+      })),
     });
   });
 

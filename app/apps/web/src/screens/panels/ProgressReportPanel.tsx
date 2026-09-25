@@ -1,18 +1,29 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import type { BodyMeasurement } from '@fit/shared';
 import { photoUrl } from '../../lib/media.js';
+import { errorText } from '../../lib/errors.js';
+import { renderProgressCard } from '../../lib/progressCard.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
 import { Panel, Card, Button, Pill } from '../../components/ui.js';
 import { Icon, ACHIEVEMENT_ICON } from '../../components/Icon.js';
 
-/** Отчёт-картинка о прогрессе клиента: сводка для отправки/скриншота. */
+/**
+ * Отчёт о прогрессе: карточка на экране и она же картинкой в Telegram (канвас,
+ * lib/progressCard.ts). Тренер отправляет её клиенту, клиент и тот, кто
+ * занимается сам, — себе в чат с ботом.
+ */
 export function ProgressReportPanel() {
   const { ctx, close } = useOverlay();
   const clientId = ctx.clientId as string;
   const toast = useApp((s) => s.toast);
+  // клиент и «сам себе» смотрят на свой прогресс: пишем им на «ты» и шлём картинку себе
+  const forClient = useApp((s) => s.viewRole === 'client');
+  const coachName = useApp((s) => s.session?.user.displayName ?? null);
+  const [sending, setSending] = useState(false);
 
   const { data: client } = useQuery({ queryKey: ['client', clientId], queryFn: () => api.getClient(clientId) });
   const { data: measurements = [] } = useQuery({ queryKey: ['measure', clientId], queryFn: () => api.getMeasurements(clientId) });
@@ -32,6 +43,41 @@ export function ProgressReportPanel() {
   const unlocked = achievements.filter((a) => a.unlocked);
   const periodLabel = sorted.length >= 2 ? periodBetween(sorted[0]!.measuredAt, sorted[sorted.length - 1]!.measuredAt) : null;
 
+  const empty = wDelta == null && circ.length === 0 && !beforePhoto && records.length === 0;
+
+  /** Та же карточка картинкой: тренер — клиенту, клиент — себе в Telegram. */
+  async function sendImage() {
+    if (!client) return;
+    setSending(true);
+    try {
+      const blob = await renderProgressCard({
+        name: client.fullName,
+        subtitle: [client.primaryGoal, periodLabel].filter(Boolean).join(' · ') || null,
+        weight: wDelta != null && firstW != null && lastW != null
+          ? { from: firstW, to: lastW, delta: wDelta }
+          : lastW != null ? { current: lastW } : null,
+        circumferences: circ,
+        photos: beforePhoto ? { before: photoUrl(beforePhoto.fileId), after: afterPhoto ? photoUrl(afterPhoto.fileId) : null } : null,
+        records: records.map((r) => ({ label: r.label, value: r.value })),
+        achievements: unlocked.length,
+      });
+      if (forClient) {
+        await api.shareReportCard(blob, 'Мой прогресс · FitTrenerAI');
+        toast('Картинка отправлена тебе в Telegram ✓');
+      } else {
+        const period = periodLabel ? ` · ${periodLabel}` : '';
+        await api.sendProgressCard(clientId, blob, `📊 Твой прогресс${period}${coachName ? ` — от тренера ${coachName}` : ''}`);
+        toast('Отчёт отправлен клиенту в Telegram ✓');
+      }
+    } catch (e) {
+      toast(forClient && e instanceof Error && e.message === 'NO_TELEGRAM'
+        ? 'Войди через Telegram, чтобы получить картинку'
+        : errorText(e, 'Не удалось отправить картинку'));
+    } finally {
+      setSending(false);
+    }
+  }
+
   function share() {
     const parts = [`📊 Прогресс — ${client?.fullName ?? 'клиент'}`];
     if (wDelta != null) parts.push(`Вес: ${firstW} → ${lastW} кг (${signed(wDelta)} кг)`);
@@ -42,8 +88,8 @@ export function ProgressReportPanel() {
   }
 
   return (
-    <Panel open onClose={close} title="Отчёт о прогрессе" subtitle="карточка для клиента">
-      {/* ── карточка отчёта (её и скриншотят) ── */}
+    <Panel open onClose={close} title="Отчёт о прогрессе" subtitle={forClient ? 'твоя карточка прогресса' : 'карточка для клиента'}>
+      {/* ── карточка отчёта: на экране для просмотра, в Telegram уходит её канвас-копия ── */}
       <Card style={{ padding: 16, background: 'var(--surface)', border: '1px solid var(--line)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
           <div>
@@ -127,18 +173,23 @@ export function ProgressReportPanel() {
           </div>
         )}
 
-        {wDelta == null && circ.length === 0 && !beforePhoto && records.length === 0 && (
+        {empty && (
           <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.5 }}>
-            Пока мало данных для отчёта. Добавьте замеры, фото-прогресс и проведите пару тренировок — карточка соберётся сама.
+            {forClient
+              ? 'Пока мало данных для отчёта. Добавь замеры, фото прогресса и проведи пару тренировок — карточка соберётся сама.'
+              : 'Пока мало данных для отчёта. Добавьте замеры, фото-прогресс и проведите пару тренировок — карточка соберётся сама.'}
           </div>
         )}
       </Card>
 
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', margin: '10px 0' }}>
-        Сделайте скриншот карточки, чтобы отправить как изображение
-      </div>
-      <Button full onClick={share}>
+      {/* Картинка вместо «сделайте скриншот»: рисуется сама и уходит в Telegram от бота */}
+      <Button full style={{ marginTop: 12 }} disabled={sending || empty || !client} onClick={() => void sendImage()}>
         <Icon name="send" size={16} />
+        {sending ? 'Отправляю…' : forClient ? 'Отправить себе в Telegram' : 'Отправить клиенту'}
+      </Button>
+      {/* текстовая сводка — чтобы переслать в любой чат (друзьям, в группу зала) */}
+      <Button full variant="surface" style={{ marginTop: 8 }} disabled={empty} onClick={share}>
+        <Icon name="link" size={16} />
         Поделиться сводкой
       </Button>
     </Panel>

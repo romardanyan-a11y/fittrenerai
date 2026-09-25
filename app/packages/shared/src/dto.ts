@@ -223,7 +223,11 @@ export const NutritionDaySchema = z.object({
   protein: z.object({ current: z.number(), target: z.number() }),
   fat: z.object({ current: z.number(), target: z.number() }),
   carbs: z.object({ current: z.number(), target: z.number() }),
-  meals: z.array(z.object({ id: z.string(), name: z.string(), kcal: z.number(), time: z.string() })),
+  // Б/Ж/У приёма — необязательные: их вписывают не всегда, а 0 в дневнике читался бы как «ноль белка»
+  meals: z.array(z.object({
+    id: z.string(), name: z.string(), kcal: z.number(), time: z.string(),
+    protein: z.number().optional(), fat: z.number().optional(), carbs: z.number().optional(),
+  })),
 });
 export type NutritionDay = z.infer<typeof NutritionDaySchema>;
 
@@ -247,6 +251,9 @@ export const NutritionPlanSchema = z.object({
   notes: z.string().nullable().optional(),
 });
 export type NutritionPlan = z.infer<typeof NutritionPlanSchema>;
+/** Последний сохранённый план клиента и когда его составили. */
+export const SavedNutritionPlanSchema = z.object({ plan: NutritionPlanSchema, savedAt: z.string() });
+export type SavedNutritionPlan = z.infer<typeof SavedNutritionPlanSchema>;
 
 /* --------------------------------- Progress --------------------------------- */
 export const ProgressSeriesSchema = z.object({

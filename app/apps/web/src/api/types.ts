@@ -6,7 +6,7 @@ import type {
   ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
   WorkoutAnalysis, AnalyzeWorkoutRequest, ConstraintType,
   StrengthInfo, BaselineInput, ProgramRequestInput, ProgramDraft, ProgramSchedule, ProgramScheduleInput,
-  Availability, BookingSlots, MyBooking,
+  Availability, BookingSlots, MyBooking, SavedNutritionPlan,
 } from '@fit/shared';
 
 export interface ExerciseAlternative {
@@ -207,6 +207,8 @@ export interface Api {
 
   /** Открытка с результатом тренировки (канвас на клиенте) → в свой Telegram через sendPhoto. */
   shareReportCard(image: Blob, caption?: string): Promise<{ sent: boolean }>;
+  /** Отчёт о прогрессе (канвас) → клиенту в Telegram. Только тренер. */
+  sendProgressCard(clientId: string, image: Blob, caption?: string): Promise<{ sent: boolean }>;
 
   /** Таймер отдыха закончился, пока приложение свёрнуто — просим бота напомнить в чат. */
   notifyRestOver(): Promise<{ sent: boolean }>;
@@ -295,7 +297,13 @@ export interface Api {
   getNutrition(clientId: string): Promise<NutritionDay>;
   addNutritionEntry(clientId: string, input: { name: string; kcal: number; protein?: number; fat?: number; carbs?: number }): Promise<{ id: string; name: string; kcal: number; time: string }>;
   deleteNutritionEntry(entryId: string): Promise<void>;
+  /** Составляет план и сразу сохраняет его как последний для клиента (клиенту тренера — FORBIDDEN). */
   generateNutritionPlan(clientId: string): Promise<NutritionPlan>;
+  getSavedNutritionPlan(clientId: string): Promise<SavedNutritionPlan | null>;
+  /** Сохранённый план — клиенту в Telegram. Только тренер. */
+  sendNutritionPlan(clientId: string): Promise<{ sent: boolean }>;
+  /** Статья из «Полезного» — клиенту в Telegram с кнопкой, открывающей её. Только тренер. */
+  sendArticle(clientId: string, articleId: string): Promise<{ sent: boolean }>;
   getProgress(clientId: string): Promise<ProgressSeries[]>;
 
   /* AI */

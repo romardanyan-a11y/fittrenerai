@@ -26,6 +26,7 @@ import { registerInvoices } from './invoices.js';
 import { registerCalendar } from './calendar.js';
 import { registerErrors } from './errors.js';
 import { registerBooking } from './booking.js';
+import { registerClientContent, saveNutritionPlan } from './client-content.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -1089,6 +1090,9 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
 
 app.post('/clients/:id/nutrition/plan', AI_RATE, async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  // Клиент тренера план себе не составляет: питание ведёт тренер (клиент видит сохранённый
+  // план у себя), да и AI-лимит тарифа — тренерский. «Занимающийся сам» — owner, его не трогаем.
+  if (c.role === 'client') return fail('FORBIDDEN', 'план питания составляет тренер');
   const { id } = req.params as { id: string };
   const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
   if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
@@ -1106,6 +1110,8 @@ app.post('/clients/:id/nutrition/plan', AI_RATE, async (req) => {
   });
   const meta: import('./ai.js').AiCallMeta = {};
   const plan = await generateNutritionAI(targets, { note: client.notes ?? undefined }, meta);
+  // сохраняем сразу: план переживает закрытие панели и виден клиенту (Н2)
+  await saveNutritionPlan(c.tenantId, id, plan);
   await prisma.aiRequest.create({
     data: {
       tenantId: c.tenantId, clientId: id, type: 'nutrition_plan', status: 'ok',
@@ -1126,6 +1132,7 @@ registerInvoices(app);
 registerCalendar(app);
 registerPrograms(app);
 registerBooking(app);
+registerClientContent(app);
 registerErrors(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));

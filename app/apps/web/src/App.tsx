@@ -14,6 +14,7 @@ import { TabBar } from './components/TabBar.js';
 import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
 import { RoleChoiceScreen } from './screens/RoleChoiceScreen.js';
 import { needsOnboarding } from './screens/ClientOnboardingScreen.js';
+import { useDeepLink } from './lib/deepLink.js';
 
 /**
  * Экраны, на которые попадают не сразу, грузятся отдельными файлами по требованию.
@@ -196,6 +197,8 @@ function AppRoutes() {
   const viewRole = useApp((s) => s.viewRole);
   const isClient = viewRole === 'client';
   usePreloadScreens(isClient);
+  // кнопка под сообщением бота («Читать», «Открыть питание») открывает нужную панель
+  useDeepLink();
   // тот же запрос, что и на экране клиента — react-query отдаёт его из кэша
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: isClient });
   const onboarding = isClient && needsOnboarding(me);

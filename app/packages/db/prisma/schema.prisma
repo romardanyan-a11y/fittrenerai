@@ -497,6 +497,20 @@ model NutritionEntry {
   @@index([tenantId, clientId, loggedAt])
 }
 
+// Последний AI-план питания клиента — один на клиента, «Другой вариант» его
+// перезаписывает. Раньше план жил только на экране: закрыл панель — и его нет,
+// а клиент своего плана не видел вовсе. Без связи с Client, как и NutritionEntry.
+model SavedNutritionPlan {
+  id        String   @id @default(uuid())
+  tenantId  String
+  clientId  String   @unique
+  plan      Json // NutritionPlan из @fit/shared
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
 // --------------------------------- Analytics --------------------------------
 model ReadinessScore {
   id            String   @id @default(uuid())

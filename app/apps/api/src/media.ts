@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
+import { openAppKeyboard } from './telegram-bot.js';
 
 /**
  * Кастомные видео техники на упражнения. Хранилище — Telegram (бесплатно):
@@ -360,6 +361,49 @@ export async function registerMedia(app: FastifyInstance) {
     if (!data.ok || !media) {
       app.log.error({ data }, 'sendPhoto (report card) failed');
       return fail('UPLOAD_FAILED', 'Telegram не принял картинку');
+    }
+    return ok({ sent: true });
+  });
+
+  /* ---------------- Отчёт о прогрессе — картинкой клиенту (Н3) ---------------- */
+  // Раньше тренеру предлагали «сделать скриншот карточки». Теперь канвас рисует
+  // картинку у тренера, а сервер отдаёт её клиенту в личку от бота — тот же
+  // sendPhoto, что у открытки выше, только получатель не сам пользователь, а клиент.
+  app.post('/clients/:id/progress-card', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
+    const { id } = req.params as { id: string };
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, include: { user: true } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const chatId = client.user?.telegramUserId;
+    if (!chatId) return fail('CLIENT_NO_TELEGRAM', 'клиент ещё не подключил Telegram — отправьте ему приглашение');
+
+    const file = await req.file();
+    if (!file) return fail('NO_FILE', 'файл не передан');
+    let buf: Buffer;
+    try {
+      buf = await file.toBuffer();
+    } catch {
+      return fail('FILE_TOO_LARGE', 'картинка больше 20 МБ');
+    }
+    if (file.file.truncated) return fail('FILE_TOO_LARGE', 'картинка больше 20 МБ');
+
+    const q = req.query as { caption?: string };
+    const caption = typeof q.caption === 'string' && q.caption.trim() ? q.caption.trim().slice(0, 1024) : 'Твой прогресс · FitTrenerAI';
+
+    const form = new FormData();
+    form.append('chat_id', chatId);
+    form.append('caption', caption);
+    // кнопка — в приложение, где цифры можно посмотреть подробнее
+    form.append('reply_markup', JSON.stringify(openAppKeyboard('📊 Открыть приложение', '/')));
+    form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/png' }), file.filename || 'progress.png');
+    const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const data = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+    if (!data?.ok) {
+      app.log.error({ data }, 'sendPhoto (progress card) failed');
+      // картинку сделали мы сами — не принял её, скорее всего, сам клиент (заблокировал бота)
+      return fail('SEND_FAILED', 'не удалось отправить в Telegram — возможно, клиент заблокировал бота');
     }
     return ok({ sent: true });
   });

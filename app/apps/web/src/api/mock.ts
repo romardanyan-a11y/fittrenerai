@@ -234,6 +234,8 @@ function nutritionDay(clientId: string): import('@fit/shared').NutritionDay {
   }
   return nutritionState[clientId]!;
 }
+/** Сохранённый AI-план питания (мок: в памяти, последний на клиента). */
+const savedNutritionPlans: Record<string, import('@fit/shared').SavedNutritionPlan> = {};
 
 /* ---- расписание (мок: in-memory planned-сессии) ----
    Две записи на сегодня — чтобы в демо был виден блок «Сегодня» на главной,
@@ -1000,7 +1002,8 @@ export const mockApi: Api = {
     await delay(150);
     const day = nutritionDay(clientId);
     const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    const meal = { id: uid('meal'), name: input.name, kcal: input.kcal, time };
+    // Б/Ж/У храним в самой записи: иначе при удалении приёма их нечего было бы вычесть
+    const meal = { id: uid('meal'), name: input.name, kcal: input.kcal, time, protein: input.protein, fat: input.fat, carbs: input.carbs };
     day.meals = [...day.meals, meal];
     day.consumedKcal += input.kcal;
     day.protein = { ...day.protein, current: day.protein.current + (input.protein ?? 0) };
@@ -1016,12 +1019,16 @@ export const mockApi: Api = {
       if (meal) {
         day.meals = day.meals.filter((m) => m.id !== entryId);
         day.consumedKcal = Math.max(0, day.consumedKcal - meal.kcal);
+        day.protein = { ...day.protein, current: Math.max(0, day.protein.current - (meal.protein ?? 0)) };
+        day.fat = { ...day.fat, current: Math.max(0, day.fat.current - (meal.fat ?? 0)) };
+        day.carbs = { ...day.carbs, current: Math.max(0, day.carbs.current - (meal.carbs ?? 0)) };
       }
     }
   },
-  async generateNutritionPlan(_clientId) {
+  async generateNutritionPlan(clientId) {
     await delay(700); // simulate AI
-    return {
+    // как и сервер, сразу сохраняем — план переживает закрытие панели
+    const plan: import('@fit/shared').NutritionPlan = {
       targetKcal: 2100, protein: 150, fat: 70, carbs: 210, goal: 'maintain',
       notes: 'Ориентировочный план — тренер корректирует под предпочтения (демо).',
       meals: [
@@ -1031,6 +1038,21 @@ export const mockApi: Api = {
         { name: 'Ужин', time: '19:30', kcal: 520, protein: 35, fat: 18, carbs: 50, items: ['Запечённая рыба', 'Овощи гриль', 'Немного риса'] },
       ],
     };
+    savedNutritionPlans[clientId] = { plan, savedAt: new Date().toISOString() };
+    return plan;
+  },
+  async getSavedNutritionPlan(clientId) {
+    await delay(80);
+    return savedNutritionPlans[clientId] ?? null;
+  },
+  async sendNutritionPlan(clientId) {
+    await delay(250);
+    if (!savedNutritionPlans[clientId]) throw new Error('PLAN_NOT_SAVED');
+    return { sent: true }; // mock: имитируем отправку в Telegram
+  },
+  async sendArticle(_clientId, _articleId) {
+    await delay(250);
+    return { sent: true };
   },
   async getProgress(clientId) {
     await delay(120);
@@ -1259,6 +1281,10 @@ export const mockApi: Api = {
     if (cl) cl.avatarFileId = null;
   },
   async shareReportCard() {
+    await delay(400);
+    return { sent: true };
+  },
+  async sendProgressCard() {
     await delay(400);
     return { sent: true };
   },
