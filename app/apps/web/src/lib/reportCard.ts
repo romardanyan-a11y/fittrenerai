@@ -4,7 +4,7 @@ const W = 1080;
 const H = 1350;
 
 /** Разбивает строку на строки по ширине — Canvas не умеет переносить текст сам. */
-function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, lineHeight: number): number {
+export function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, lineHeight: number): number {
   const words = text.split(' ');
   let line = '';
   let yy = y;

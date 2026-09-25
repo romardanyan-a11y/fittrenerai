@@ -853,7 +853,10 @@ export function registerFeatures(app: FastifyInstance) {
       protein: { current: sum((e) => e.protein), target: targets.protein },
       fat: { current: sum((e) => e.fat), target: targets.fat },
       carbs: { current: sum((e) => e.carbs), target: targets.carbs },
-      meals: entries.map((e) => ({ id: e.id, name: e.name, kcal: e.kcal, time: e.loggedAt.toTimeString().slice(0, 5) })),
+      meals: entries.map((e) => ({
+        id: e.id, name: e.name, kcal: e.kcal, time: e.loggedAt.toTimeString().slice(0, 5),
+        protein: e.protein, fat: e.fat, carbs: e.carbs,
+      })),
     });
   });
 
@@ -879,10 +882,19 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({ id: entry.id, name: entry.name, kcal: entry.kcal, time: entry.loggedAt.toTimeString().slice(0, 5) });
   });
 
+  // Маршрут не под /clients — общий заслон «клиент видит только своё» (preHandler в
+  // server.ts) его не касается. Без этой проверки клиент удалил бы еду соседа по залу,
+  // зная id записи. Клиенту — только записи своей карточки, тренеру — любые в тенанте.
   app.delete('/nutrition-entries/:entryId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { entryId } = req.params as { entryId: string };
-    await prisma.nutritionEntry.deleteMany({ where: { id: entryId, tenantId: c.tenantId } });
+    let clientId: string | undefined;
+    if (c.role === 'client') {
+      const own = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId }, select: { id: true } });
+      if (!own) return fail('FORBIDDEN', 'нет доступа');
+      clientId = own.id;
+    }
+    await prisma.nutritionEntry.deleteMany({ where: { id: entryId, tenantId: c.tenantId, ...(clientId ? { clientId } : {}) } });
     return ok({ ok: true });
   });
 

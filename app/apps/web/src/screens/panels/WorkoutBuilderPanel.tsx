@@ -2,11 +2,15 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.js';
-import { useApp } from '../../store/app.js';
+import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { useBuilder } from '../../store/builder.js';
+import { useWorkout } from '../../store/workout.js';
 import { errorText } from '../../lib/errors.js';
-import { Panel, Card, Button, Stepper, SectionTitle, EmptyState } from '../../components/ui.js';
+import { sessionRoute } from '../../lib/startSession.js';
+import { withTransition } from '../../lib/transitions.js';
+import { Panel, Card, Button, Stepper, SectionTitle, EmptyState, Sheet } from '../../components/ui.js';
+import { ClientPickList } from '../../components/ClientPicker.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon } from '../../components/Icon.js';
 
@@ -16,11 +20,14 @@ import { Icon } from '../../components/Icon.js';
  * тренировку можно было только через AI-генератор или «на ходу» во время занятия.
  */
 export function WorkoutBuilderPanel() {
-  const { close } = useOverlay();
+  const { close, closeNow } = useOverlay();
   const show = useOverlay((s) => s.show);
   const nav = useNavigate();
   const toast = useApp((s) => s.toast);
+  const isSelf = useIsSelf();
   const qc = useQueryClient();
+  // id сохранённого шаблона, пока тренер выбирает, с кем его начать
+  const [pickFor, setPickFor] = useState<string | null>(null);
 
   const { templateId, title, exercises, clientId } = useBuilder();
   const setTitle = useBuilder((s) => s.setTitle);
@@ -51,6 +58,39 @@ export function WorkoutBuilderPanel() {
     } finally {
       setSaving(false);
     }
+  }
+
+  /**
+   * Тренировка по этому шаблону — тем же путём, что и из карточки клиента
+   * (`workout?tpl=`). Если уже идёт другая, sessionRoute сначала спросит: вести
+   * можно одну, и новая молча не должна подменить начатую.
+   */
+  async function startWith(targetId: string, tplId: string) {
+    const active = useWorkout.getState().workout;
+    const to = await sessionRoute(targetId);
+    if (!to) return;
+    if (active?.clientId === targetId) toast('Тренировка уже идёт — открываю её');
+    const path = active ? to : `${to}?tpl=${encodeURIComponent(tplId)}`;
+    withTransition(() => { closeNow(); nav(path); }, 'forward');
+  }
+
+  /**
+   * «Начать». Раньше без клиента кнопка только сохраняла шаблон и просила
+   * «запустите его из карточки клиента» — то есть не начинала ничего. Теперь:
+   * открыт из карточки клиента — с ним; занимается сам — для себя; иначе
+   * спрашиваем «Кого тренируем?».
+   */
+  async function startNow() {
+    const id = await save();
+    if (!id) return;
+    if (clientId) { await startWith(clientId, id); return; }
+    if (isSelf) {
+      const me = await qc.fetchQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() }).catch(() => null);
+      if (me) await startWith(me.id, id);
+      else toast('Не удалось открыть твою карточку — попробуй ещё раз');
+      return;
+    }
+    setPickFor(id);
   }
 
   return (
@@ -148,16 +188,25 @@ export function WorkoutBuilderPanel() {
         <Button
           full
           disabled={saving || exercises.length === 0}
-          onClick={async () => {
-            const id = await save();
-            if (!id) return;
-            if (clientId) { close(); nav(`/clients/${clientId}/workout?tpl=${id}`); }
-            else toast('Шаблон сохранён — запустите его из карточки клиента');
-          }}
+          onClick={() => void startNow()}
         >
           Начать
         </Button>
       </div>
+
+      <Sheet local open={pickFor != null} onClose={() => setPickFor(null)} title="Кого тренируем?">
+        <ClientPickList
+          onPick={(id) => { if (pickFor) void startWith(id, pickFor); }}
+          empty={(
+            <EmptyState
+              icon="users"
+              title="Пока нет клиентов"
+              description="Шаблон сохранён. Добавьте клиента — и начнёте тренировку по нему."
+              action={<Button onClick={() => show('invite')}><Icon name="plus" size={16} /> Добавить клиента</Button>}
+            />
+          )}
+        />
+      </Sheet>
 
       {/* дистанционная тренировка: клиент выполнит сам, со своим таймером */}
       {clientId && (

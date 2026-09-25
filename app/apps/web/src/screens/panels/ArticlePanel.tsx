@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { ARTICLES, ARTICLE_CATEGORIES, type Article } from '@fit/shared/data';
+import { api } from '../../api/index.js';
+import { errorText } from '../../lib/errors.js';
+import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Chip, ScrollRow } from '../../components/ui.js';
+import { Panel, Card, Chip, ScrollRow, Sheet, Button, EmptyState } from '../../components/ui.js';
+import { ClientPickList } from '../../components/ClientPicker.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 
 /** Свой цвет на тему: одинаковые плашки превращали список в однотонную ленту. */
@@ -30,11 +34,19 @@ function TopicTile({ category, size = 44 }: { category: string; size?: number })
   );
 }
 
-/** Библиотека материалов: список с фильтром по теме и читалка статьи. */
+/**
+ * Библиотека материалов: список с фильтром по теме и читалка статьи.
+ *
+ * Открывают и тренер, и клиент, и тот, кто занимается сам (К6): тренеру это
+ * «материалы для клиентов», которые можно отправить клиенту в Telegram (Н4),
+ * остальным — просто почитать, без тренерских подписей.
+ */
 export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
   const { ctx, close } = useOverlay();
+  const forClient = useApp((s) => s.viewRole === 'client');
   const [openId, setOpenId] = useState<string | null>((ctx.articleId as string) ?? null);
   const [category, setCategory] = useState<string>('');
+  const [picking, setPicking] = useState(false);
 
   const article = openId ? ARTICLES.find((a) => a.id === openId) ?? null : null;
   if (article) {
@@ -46,14 +58,40 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
         subtitle={`${article.minutes} мин чтения`}
         variant={asTab && !openId ? 'tab' : 'overlay'}
       >
-        <ArticleBody article={article} onBack={() => setOpenId(null)} />
+        <ArticleBody
+          article={article}
+          onBack={() => setOpenId(null)}
+          aside={!forClient && (
+            <button
+              onClick={() => setPicking(true)}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--volt-text)', background: 'none' }}
+            >
+              <Icon name="send" size={15} /> Отправить
+            </button>
+          )}
+        />
+        {!forClient && (
+          <>
+            <Button full style={{ marginTop: 18 }} onClick={() => setPicking(true)}>
+              <Icon name="send" size={16} />
+              Отправить клиенту
+            </Button>
+            <SendArticleSheet open={picking} article={article} onClose={() => setPicking(false)} />
+          </>
+        )}
       </Panel>
     );
   }
 
   const list = category ? ARTICLES.filter((a) => a.category === category) : ARTICLES;
   return (
-    <Panel open onClose={close} title="Полезное" subtitle="короткие материалы для клиентов" variant={asTab ? 'tab' : 'overlay'}>
+    <Panel
+      open
+      onClose={close}
+      title="Полезное"
+      subtitle={forClient ? 'короткие материалы о тренировках и питании' : 'короткие материалы для клиентов'}
+      variant={asTab ? 'tab' : 'overlay'}
+    >
       <ScrollRow style={{ marginBottom: 12 }}>
         <Chip label="Все" active={category === ''} onClick={() => setCategory('')} />
         {ARTICLE_CATEGORIES.map((c) => (
@@ -105,20 +143,68 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
   );
 }
 
+/**
+ * «Кому отправить?» — тап по клиенту сразу шлёт ему статью в Telegram: заголовок,
+ * анонс и кнопку, которая открывает её в приложении. Шторка не закрывается сама —
+ * одну и ту же статью часто отдают нескольким клиентам подряд.
+ */
+function SendArticleSheet({ open, article, onClose }: { open: boolean; article: Article; onClose: () => void }) {
+  const toast = useApp((s) => s.toast);
+  const [sent, setSent] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function send(clientId: string) {
+    if (busy || sent[clientId]) return;
+    setBusy(clientId);
+    try {
+      await api.sendArticle(clientId, article.id);
+      setSent((s) => ({ ...s, [clientId]: true }));
+      toast('Статья отправлена клиенту в Telegram ✓');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось отправить'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Sheet local open={open} onClose={onClose} title="Кому отправить?">
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.45, margin: '-4px 0 12px' }}>
+        «{article.title}» придёт клиенту в Telegram — по кнопке статья откроется в приложении.
+      </div>
+      <ClientPickList
+        onPick={(id) => void send(id)}
+        trailing={(id) => (sent[id]
+          ? <Icon name="check" size={16} color="var(--ready)" strokeWidth={2.4} />
+          : busy === id
+            ? <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>…</span>
+            : <Icon name="send" size={16} color="var(--volt-text)" />)}
+        empty={<EmptyState icon="users" title="Пока нет клиентов" description="Пригласите клиента — и материалы можно будет отправлять ему прямо в Telegram." />}
+      />
+      <Button variant="surface" full style={{ marginTop: 12 }} onClick={onClose}>Готово</Button>
+    </Sheet>
+  );
+}
+
 /** Тело статьи: заголовки, абзацы, списки и врезки. */
-export function ArticleBody({ article, onBack }: { article: Article; onBack?: () => void }) {
+export function ArticleBody({ article, onBack, aside }: { article: Article; onBack?: () => void; aside?: React.ReactNode }) {
   return (
     <>
-      {onBack && (
-        <button
-          onClick={onBack}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12,
-            fontSize: 13, fontWeight: 700, color: 'var(--text-mute)', background: 'none',
-          }}
-        >
-          <Icon name="back" size={15} /> Все материалы
-        </button>
+      {(onBack || aside) && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
+          {onBack ? (
+            <button
+              onClick={onBack}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                fontSize: 13, fontWeight: 700, color: 'var(--text-mute)', background: 'none',
+              }}
+            >
+              <Icon name="back" size={15} /> Все материалы
+            </button>
+          ) : <span />}
+          {aside}
+        </div>
       )}
       <h1
         className="display"

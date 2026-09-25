@@ -143,6 +143,9 @@ export const liveApi: Api = {
   addNutritionEntry: (id, input) => req(`/clients/${id}/nutrition/entries`, { method: 'POST', body: JSON.stringify(input) }),
   deleteNutritionEntry: async (entryId) => { await req(`/nutrition-entries/${entryId}`, { method: 'DELETE' }); },
   generateNutritionPlan: (id) => req(`/clients/${id}/nutrition/plan`, { method: 'POST' }),
+  getSavedNutritionPlan: (id) => req(`/clients/${id}/nutrition/plan`),
+  sendNutritionPlan: (id) => req(`/clients/${id}/nutrition/plan/send`, { method: 'POST' }),
+  sendArticle: (id, articleId) => req(`/clients/${id}/articles/send`, { method: 'POST', body: JSON.stringify({ articleId }) }),
   getProgress: (id) => req(`/clients/${id}/progress`),
 
   parseWorkoutText: (clientId, text) =>
@@ -242,6 +245,19 @@ export const liveApi: Api = {
     form.append('photo', image, 'report.png');
     const qs = caption ? `?caption=${encodeURIComponent(caption)}` : '';
     const res = await fetch(`${BASE}/me/report-card${qs}`, {
+      method: 'POST', body: form,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      signal: reqTimeout(),
+    });
+    const body = (await res.json()) as ApiEnvelope<{ sent: boolean }>;
+    if (body.error) throw new Error(body.error.code);
+    return body.data as { sent: boolean };
+  },
+  sendProgressCard: async (clientId, image, caption) => {
+    const form = new FormData();
+    form.append('photo', image, 'progress.png');
+    const qs = caption ? `?caption=${encodeURIComponent(caption)}` : '';
+    const res = await fetch(`${BASE}/clients/${clientId}/progress-card${qs}`, {
       method: 'POST', body: form,
       headers: token ? { authorization: `Bearer ${token}` } : {},
       signal: reqTimeout(),

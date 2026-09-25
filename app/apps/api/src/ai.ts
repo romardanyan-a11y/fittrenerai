@@ -516,7 +516,8 @@ function nutritionPlanDeterministic(t: NutritionTargets): NutritionPlan {
   }));
   return {
     targetKcal: t.kcal, protein: t.protein, fat: t.fat, carbs: t.carbs, goal: t.goal, meals,
-    notes: 'Ориентировочный план — тренер корректирует под предпочтения и переносимость.',
+    // план видит и тренер, и клиент, и занимающийся сам — без «тренер скорректирует»
+    notes: 'Ориентировочный план: продукты можно менять на привычные, сохраняя калории и белок.',
   };
 }
 
