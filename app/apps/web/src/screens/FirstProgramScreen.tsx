@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import type { Client, ClientProgram } from '@fit/shared';
 import { useApp } from '../store/app.js';
+import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
 import { useTransitionNav } from '../lib/transitions.js';
+import { useMyClient } from '../lib/me.js';
 import { todaysProgramSession, repsLabel } from '../lib/program.js';
 import { errorText } from '../lib/errors.js';
-import { haptics } from '../platform/telegram.js';
+import { backButton, haptics } from '../platform/telegram.js';
 import { Button, Card, Chip, Segmented } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
@@ -37,12 +39,23 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: 
  * какие дни), остальное приложение решает само: программа на 8 недель, расписание
  * с напоминаниями бота и кнопка «начать» — чтобы первая тренировка случилась,
  * пока интерес горячий.
+ *
+ * Тот же поток открывается и потом, по любой кнопке «Составить программу» у
+ * занимающегося сам (оверлей «newProgram», см. NewProgramOverlay ниже): раньше там
+ * открывалась большая тренерская форма, и способов составить программу было два.
+ * Форма никуда не делась — она за ссылкой «Больше настроек».
+ *
+ * onboarding — первый вход (шаг после анкеты); иначе — по кнопке, поверх экрана.
  */
-export function FirstProgramScreen({ client, onDone }: { client: Client; onDone: () => void }) {
+export function FirstProgramScreen({ client, onDone, onboarding = false }: { client: Client; onDone: () => void; onboarding?: boolean }) {
   const qc = useQueryClient();
   const go = useTransitionNav();
   const toast = useApp((s) => s.toast);
+  const show = useOverlay((s) => s.show);
+  const closing = useOverlay((s) => s.closing) && !onboarding;
   const firstName = client.fullName.split(' ')[0] ?? client.fullName;
+  // программа уже есть — новая её заменит; человек должен знать это до «Составить»
+  const { data: current } = useQuery({ queryKey: ['program', client.id], queryFn: () => api.getProgram(client.id), enabled: !onboarding });
 
   const [step, setStep] = useState<Step>('plan');
   const [days, setDays] = useState(suggestedDays(client.experienceLevel));
@@ -66,6 +79,21 @@ export function FirstProgramScreen({ client, onDone }: { client: Client; onDone:
     setWeekdays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
   }
 
+  /** Полная форма генератора: срок, акценты, силовые, оборудование. */
+  function openFullForm() {
+    onDone();
+    show('ai', { clientId: client.id, mode: 'program' });
+  }
+
+  // Нативная «назад» Telegram, когда поток открыт по кнопке: со второго шага — на
+  // первый, иначе закрыть. Пока программа составляется, закрывать нечего: запрос
+  // уже ушёл, и программа всё равно сохранится.
+  useEffect(() => {
+    if (onboarding || step === 'thinking') return;
+    backButton.show(() => (step === 'days' ? setStep('plan') : onDone()));
+    return () => backButton.hide();
+  }, [onboarding, step, onDone]);
+
   async function build(schedule: boolean) {
     setStep('thinking');
     setError(null);
@@ -75,6 +103,10 @@ export function FirstProgramScreen({ client, onDone }: { client: Client; onDone:
       if (schedule) {
         const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } })();
         await api.scheduleProgram(client.id, { weekdays, time, startDate: start, mode: 'self', restart: true, tz });
+      } else if (current?.schedule) {
+        // новая программа встаёт в прежнее расписание; выбран плавающий график —
+        // значит, старые дни недели больше не нужны
+        await api.unscheduleProgram(client.id);
       }
       await Promise.all([qc.invalidateQueries({ queryKey: ['program', client.id] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
       setProgram(await api.getProgram(client.id));
@@ -106,6 +138,10 @@ export function FirstProgramScreen({ client, onDone }: { client: Client; onDone:
     }
   }
 
+  // по кнопке поток открывается и с вкладки «Программа» — «на главную» там было бы неправдой
+  const laterLabel = onboarding ? 'Позже — на главную' : 'Позже';
+  const doneLabel = onboarding ? 'Отлично, на главную' : 'Отлично';
+
   return (
     <div
       className="app-frame"
@@ -114,15 +150,26 @@ export function FirstProgramScreen({ client, onDone }: { client: Client; onDone:
         // но пока человек не прошёл эти шаги, отвлекать их нечем
         position: 'fixed', inset: 0, zIndex: 750, overflowY: 'auto', background: 'var(--bg)',
         display: 'flex', flexDirection: 'column', padding: '24px 24px calc(24px + env(safe-area-inset-bottom, 0px))',
+        // по кнопке — въезжает и уезжает, как остальные панели
+        ...(onboarding ? null : {
+          animation: closing ? 'panel-out .2s var(--ease-in) forwards' : 'panel-in .3s var(--ease-out)',
+          pointerEvents: closing ? 'none' as const : undefined,
+        }),
       }}
     >
       {step === 'plan' && (
         <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
           <Progress at={0} />
-          <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>Отлично, {firstName}!</div>
+          <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>{onboarding ? `Отлично, ${firstName}!` : 'Новая программа'}</div>
           <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
-            Теперь составим твою программу. Два вопроса — остальное приложение сделает само.
+            {onboarding ? 'Теперь составим твою программу. ' : ''}Два вопроса — остальное приложение сделает само.
           </div>
+          {current && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: 'var(--text-dim)', marginTop: 12, lineHeight: 1.45 }}>
+              <Icon name="warning" size={15} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 1 }} />
+              <span>Новая программа заменит текущую «{current.title}».</span>
+            </div>
+          )}
 
           <Label>Сколько раз в неделю готов(а) тренироваться?</Label>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', gap: 6 }}>
@@ -144,10 +191,19 @@ export function FirstProgramScreen({ client, onDone }: { client: Client; onDone:
           </div>
           {minutes >= 120 && <Hint>Длинная тренировка — больше упражнений и подходов. Следи за восстановлением: если к следующей тренировке не отдыхаешь, лучше короче.</Hint>}
 
+          {/* большая форма — для тех, кто хочет сам выбрать срок, акценты и силовые */}
+          <button
+            onClick={openFullForm}
+            style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 16, minHeight: 44, padding: 0, background: 'none', border: 0, color: 'var(--volt-text)', fontSize: 13, fontWeight: 700 }}
+          >
+            Больше настроек
+            <Icon name="chevron" size={13} strokeWidth={2.4} />
+          </button>
+
           <div style={{ flex: 1, minHeight: 24 }} />
           <Button full onClick={() => setStep('days')} style={{ minHeight: 52 }}>Дальше</Button>
           <button onClick={onDone} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
-            Пропустить — составлю позже
+            {onboarding ? 'Пропустить — составлю позже' : 'Отмена'}
           </button>
         </div>
       )}
@@ -226,17 +282,28 @@ export function FirstProgramScreen({ client, onDone }: { client: Client; onDone:
           <div style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-dim)', margin: '12px 0 20px' }}>{error}</div>
           <Button full onClick={() => setStep('days')}>Попробовать ещё раз</Button>
           <button onClick={onDone} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
-            На главную
+            {onboarding ? 'На главную' : 'Закрыть'}
           </button>
         </div>
       )}
 
-      {step === 'ready' && program && <Ready program={program} onStart={() => void startFirst()} onHome={onDone} />}
+      {step === 'ready' && program && <Ready program={program} onStart={() => void startFirst()} onHome={onDone} laterLabel={laterLabel} doneLabel={doneLabel} />}
     </div>
   );
 }
 
-function Ready({ program, onStart, onHome }: { program: ClientProgram; onStart: () => void; onHome: () => void }) {
+/** Короткое составление по кнопке — оверлей «newProgram» поверх любого экрана. */
+export function NewProgramOverlay() {
+  const close = useOverlay((s) => s.close);
+  const { me } = useMyClient();
+  // кнопки ведут сюда только занимающегося сам — у него своя карточка есть всегда
+  if (!me) return null;
+  return <FirstProgramScreen client={me} onDone={close} />;
+}
+
+function Ready({ program, onStart, onHome, laterLabel, doneLabel }: {
+  program: ClientProgram; onStart: () => void; onHome: () => void; laterLabel: string; doneLabel: string;
+}) {
   const next = program.upcoming?.[0] ?? null;
   const booked = todaysProgramSession(program);
   const firstDay = next ? program.weeks.find((w) => w.week === next.week)?.days[next.day - 1] : program.weeks[0]?.days[0];
@@ -283,12 +350,12 @@ function Ready({ program, onStart, onHome }: { program: ClientProgram; onStart: 
             Начать первую тренировку
           </Button>
           <button onClick={onHome} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
-            Позже — на главную
+            {laterLabel}
           </button>
         </>
       ) : (
         <>
-          <Button full onClick={onHome} style={{ minHeight: 52 }}>Отлично, на главную</Button>
+          <Button full onClick={onHome} style={{ minHeight: 52 }}>{doneLabel}</Button>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10, lineHeight: 1.5 }}>
             Утром в день тренировки бот напомнит, что сегодня по плану. Всё можно поменять во вкладке «Программа».
           </div>

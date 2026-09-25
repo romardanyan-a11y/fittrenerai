@@ -527,11 +527,26 @@ app.post('/clients/:id/constraints', async (req) => {
   return ok({ id: row.id, type: row.type, bodyPart: row.bodyPart, description: row.description, severity: row.severity, active: row.active });
 });
 
-// мягкое удаление (active:false), а не DELETE-строка — история ограничений видна тренеру
-app.delete('/constraints/:constraintId', async (req) => {
+// мягкое удаление (active:false), а не DELETE-строка — история ограничений видна тренеру.
+//
+// Травмы теперь правит и сам клиент (анкета в «Я»). Этот маршрут не под /clients,
+// поэтому общий заслон «клиент видит только своё» (preHandler выше) его не
+// касается: без проверки здесь клиент снял бы ограничение соседа по залу, зная
+// его id. Клиенту — только записи своей карточки; тренеру (и занимающемуся сам,
+// он владелец своего пространства) — любые в своём тенанте, как и раньше.
+app.delete('/constraints/:constraintId', async (req, reply) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { constraintId } = req.params as { constraintId: string };
-  await prisma.clientConstraint.updateMany({ where: { id: constraintId, tenantId: c.tenantId }, data: { active: false } });
+  let clientId: string | undefined;
+  if (c.role === 'client') {
+    const own = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId }, select: { id: true } });
+    const row = await prisma.clientConstraint.findFirst({ where: { id: constraintId, tenantId: c.tenantId }, select: { clientId: true } });
+    if (!own || !row || row.clientId !== own.id) {
+      return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к ограничениям другого клиента'));
+    }
+    clientId = own.id;
+  }
+  await prisma.clientConstraint.updateMany({ where: { id: constraintId, tenantId: c.tenantId, ...(clientId ? { clientId } : {}) }, data: { active: false } });
   return ok({ ok: true });
 });
 

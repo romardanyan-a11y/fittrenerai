@@ -10,7 +10,7 @@ import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
 import { Avatar, ListCard, ListRow, Pill, SectionTitle, Switch } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
-import { ClientOnboardingScreen } from './ClientOnboardingScreen.js';
+import { AnketaEditPanel } from './AnketaEditPanel.js';
 
 const GOAL_HINT: Record<string, string> = { home: 'дома', studio: 'в студии', gym: 'в зале' };
 const LEVEL_RU: Record<string, string> = { beginner: 'новичок', intermediate: 'средний уровень', advanced: 'опытный' };
@@ -37,8 +37,6 @@ export function MyProfileScreen() {
   const { data: game } = useQuery({ queryKey: ['gamification', clientId], queryFn: () => api.getGamification(clientId) });
   // итоги недели шлёт тот же механизм, что тренерам — у занимающегося сам он и «тренер»
   const { data: settings } = useQuery({ queryKey: ['coach-settings'], queryFn: () => api.getCoachSettings(), enabled: isSelf });
-
-  if (editing && me) return <ClientOnboardingScreen client={me} editing onDone={() => setEditing(false)} />;
 
   const name = me?.fullName ?? session?.user.displayName ?? 'Я';
   const avatar = me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null;
@@ -86,13 +84,16 @@ export function MyProfileScreen() {
   return (
     <>
       <Header />
+      {/* анкета — одной страницей поверх «Я», а не мастер первого входа заново */}
+      {editing && me && <AnketaEditPanel client={me} onClose={() => setEditing(false)} />}
       <div className="screen stagger-in" style={{ paddingBottom: 96 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '4px 0 16px' }}>
           <Avatar name={name} size={60} src={avatar} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <h1 className="display" style={{ fontSize: 22, fontWeight: 800, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</h1>
             <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 3 }}>
-              {game ? `Уровень ${game.level} · ${game.title}` : isSelf ? 'Занимаюсь сам' : coach?.name ? `Тренер: ${coach.name}` : ''}
+              {/* уровень — когда есть опыт, как и на главной: «Уровень 1» с нулём XP ни о чём */}
+              {game && game.xp > 0 ? `Уровень ${game.level} · ${game.title}` : isSelf ? 'Занимаюсь сам' : coach?.name ? `Тренер: ${coach.name}` : ''}
             </div>
           </div>
         </div>
@@ -106,7 +107,7 @@ export function MyProfileScreen() {
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1, lineHeight: 1.4 }}>
                 {me?.primaryGoal
                   ? [me.primaryGoal, me.experienceLevel ? LEVEL_RU[me.experienceLevel] : null, me.environment ? GOAL_HINT[me.environment] : null].filter(Boolean).join(' · ')
-                  : 'цель, опыт, где тренируешься'}
+                  : 'цель, опыт, где тренируешься, травмы'}
               </div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -125,6 +126,20 @@ export function MyProfileScreen() {
               <Icon name="chevron" size={16} color="var(--text-mute)" />
             </ListRow>
           ))}
+        </ListCard>
+
+        {/* статьи — чтение, а не настройка: раньше строка пряталась в «Настройках»
+            между темой и версией, а на главной занимала целый блок */}
+        <ListCard style={{ marginTop: 10 }}>
+          <ListRow first onClick={() => show('articles')}>
+            {/* не «book»: книжка уже у «Заметок» строкой выше */}
+            <RowIcon name="news" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Полезное</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>короткие статьи: тренировки, питание, сон</div>
+            </div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </ListRow>
         </ListCard>
 
         <SectionTitle>{isSelf ? 'Тренер' : 'Мой тренер'}</SectionTitle>
@@ -179,22 +194,12 @@ export function MyProfileScreen() {
               <Switch label="Итоги недели в Telegram" on={settings?.weeklyRecaps ?? true} onChange={(on) => void setRecaps(on)} />
             </ListRow>
           )}
-          <ListRow onClick={() => show('articles')}>
-            <RowIcon name="book" />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Полезное</div>
-              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>короткие статьи: тренировки, питание, сон</div>
-            </div>
-            <Icon name="chevron" size={16} color="var(--text-mute)" />
-          </ListRow>
-          <ListRow>
-            <RowIcon name="bolt" />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Версия приложения</div>
-              <div className="mono" style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{__BUILD__}</div>
-            </div>
-          </ListRow>
         </ListCard>
+
+        {/* версия нужна только поддержке («какая у тебя сборка?») — не отдельной строкой настроек */}
+        <div className="mono" style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 24 }}>
+          версия {__BUILD__}
+        </div>
       </div>
     </>
   );

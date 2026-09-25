@@ -70,6 +70,9 @@ export function AiGeneratorSheet() {
   const toast = useApp((s) => s.toast);
   const isSelf = useIsSelf();
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : '';
+  // занимающийся сам составляет себе: «ИИ-тренер для <своё имя>» читалось как
+  // тренерский инструмент, открытый по ошибке
+  const sheetTitle = isSelf ? 'Составить с ИИ' : 'ИИ-тренер';
 
   // Прошлые параметры подставляются, когда придут данные с сервера (на холодном
   // Render — до минуты). Если тренер уже начал заполнять — его ввод не трогаем.
@@ -178,7 +181,7 @@ export function AiGeneratorSheet() {
       haptics.success();
       void qc.invalidateQueries({ queryKey: ['strength', clientId] });
     } catch (e) {
-      toast(errorText(e, 'Не удалось составить — попробуйте ещё раз'));
+      toast(errorText(e, isSelf ? 'Не удалось составить — попробуй ещё раз' : 'Не удалось составить — попробуйте ещё раз'));
       setPhase('setup');
     }
   }
@@ -230,7 +233,7 @@ export function AiGeneratorSheet() {
   /* ----------------------------------- экраны ----------------------------------- */
   if (phase === 'thinking') {
     return (
-      <Sheet open onClose={close} title="ИИ-тренер">
+      <Sheet open onClose={close} title={sheetTitle}>
         <Thinking kind={kind} weeks={weeks} />
       </Sheet>
     );
@@ -276,9 +279,9 @@ export function AiGeneratorSheet() {
 
   /* ----------------------------------- настройка ----------------------------------- */
   return (
-    <Sheet open onClose={close} title="ИИ-тренер">
+    <Sheet open onClose={close} title={sheetTitle}>
       <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-        {client && (
+        {client && !isSelf && (
           <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: -6 }}>
             для <b style={{ color: 'var(--text)' }}>{client.fullName}</b>
           </div>
@@ -383,7 +386,9 @@ export function AiGeneratorSheet() {
           </Card>
           {hasEstimates && (
             <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
-              ≈ — оценка по анкете. Впишите реальные цифры или напишите в пожеланиях «жмёт 100 на 5» — пересчитаю в 1ПМ.
+              {isSelf
+                ? '≈ — оценка по анкете. Впиши реальные цифры или напиши в пожеланиях «жму 100 на 5» — пересчитаю в 1ПМ.'
+                : '≈ — оценка по анкете. Впишите реальные цифры или напишите в пожеланиях «жмёт 100 на 5» — пересчитаю в 1ПМ.'}
             </div>
           )}
         </Field>
@@ -413,7 +418,7 @@ export function AiGeneratorSheet() {
                   }}
                 >
                   <Icon name="check" size={12} strokeWidth={2.6} />
-                  {LIFT_RU[f.lift]} {fmtKg(f.kg)} кг — {edited[f.lift] != null ? 'но в поле ваша цифра' : 'учту'}
+                  {LIFT_RU[f.lift]} {fmtKg(f.kg)} кг — {edited[f.lift] != null ? (isSelf ? 'но в поле твоя цифра' : 'но в поле ваша цифра') : 'учту'}
                 </span>
               ))}
             </div>
@@ -440,7 +445,7 @@ export function AiGeneratorSheet() {
                   ))}
                 </div>
                 <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8 }}>
-                  Ничего не выбрано — по месту тренировок из карточки ({client?.environment === 'home' ? 'дом' : 'зал'}).
+                  Ничего не выбрано — по месту тренировок из {isSelf ? 'анкеты' : 'карточки'} ({client?.environment === 'home' ? 'дом' : 'зал'}).
                 </div>
               </div>
             )}

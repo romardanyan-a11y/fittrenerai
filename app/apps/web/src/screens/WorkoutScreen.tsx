@@ -496,7 +496,13 @@ export function WorkoutScreen() {
         </div>
 
         {workout.exercises.length === 0 && (
-          <EmptyState icon="dumbbell" title="Пока нет упражнений" description="Добавьте из базы или надиктуйте: «жим 60 на 8, 3 подхода»." />
+          <EmptyState
+            icon="dumbbell"
+            title="Пока нет упражнений"
+            description={viewRole === 'client'
+              ? 'Добавь из базы или надиктуй: «жим 60 на 8, 3 подхода».'
+              : 'Добавьте из базы или надиктуйте: «жим 60 на 8, 3 подхода».'}
+          />
         )}
 
         {/* Добавить — два пути рядом: из базы (точнее) и текстом/голосом (быстрее) */}

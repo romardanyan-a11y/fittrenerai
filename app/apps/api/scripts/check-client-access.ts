@@ -75,6 +75,30 @@ expect('замеры Анны', await status(`/clients/${anna.client.id}/measure
 expect('замеры Петра', await status(`/clients/${petr.client.id}/measurements`, coachToken), 200);
 expect('список клиентов', await status('/clients', coachToken), 200);
 
+// Травмы и ограничения клиент теперь правит сам (анкета). Удаление живёт не под
+// /clients — общий заслон его не видит, проверка в самом обработчике.
+const send = async (method: string, path: string, token: string, body?: unknown) =>
+  (await fetch(base + path, {
+    method,
+    headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })).status;
+const petrInjury = await prisma.clientConstraint.create({
+  data: { tenantId: tenant.id, clientId: petr.client.id, type: 'injury', description: 'Колено' },
+});
+console.log('травмы и ограничения:');
+expect('клиент добавляет себе', await send('POST', `/clients/${anna.client.id}/constraints`, anna.token, { type: 'limitation', description: 'Болит плечо' }), 200);
+expect('клиент добавляет чужому', await send('POST', `/clients/${petr.client.id}/constraints`, anna.token, { type: 'limitation', description: 'x' }), 403);
+expect('клиент снимает чужую', await send('DELETE', `/constraints/${petrInjury.id}`, anna.token), 403);
+expect('чужая осталась активной', (await prisma.clientConstraint.findUnique({ where: { id: petrInjury.id } }))?.active, true);
+const annaInjury = await prisma.clientConstraint.findFirst({ where: { clientId: anna.client.id } });
+expect('своя запись появилась', annaInjury != null, true);
+if (annaInjury) {
+  expect('клиент снимает свою', await send('DELETE', `/constraints/${annaInjury.id}`, anna.token), 200);
+  expect('своя снята', (await prisma.clientConstraint.findUnique({ where: { id: annaInjury.id } }))?.active, false);
+}
+expect('тренер снимает у клиента', await send('DELETE', `/constraints/${petrInjury.id}`, coachToken), 200);
+
 await prisma.tenant.delete({ where: { id: tenant.id } });
 await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, anna.user.id, petr.user.id] } } });
 await prisma.$disconnect();

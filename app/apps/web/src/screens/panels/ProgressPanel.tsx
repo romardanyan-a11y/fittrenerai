@@ -94,6 +94,8 @@ export function ProgressPanel() {
 function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo }) {
   const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
+  // силовые видит и занимающийся сам (он себе тренер) — ему подсказка на «ты»
+  const forClient = useApp((s) => s.viewRole === 'client');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Partial<Record<Lift, number>>>({});
   const [saving, setSaving] = useState(false);
@@ -183,7 +185,9 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
       )}
       {!editing && confirmed.length < LIFTS.length && (
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '8px 4px 0', lineHeight: 1.45 }}>
-          ≈ — оценка: по тренировкам цифры посчитаются сами, а если знаете реальные — впишите, и появится уровень силы.
+          {forClient
+            ? '≈ — оценка: по тренировкам цифры посчитаются сами, а если знаешь реальные — впиши, и появится уровень силы.'
+            : '≈ — оценка: по тренировкам цифры посчитаются сами, а если знаете реальные — впишите, и появится уровень силы.'}
         </div>
       )}
     </>

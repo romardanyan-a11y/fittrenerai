@@ -7,7 +7,6 @@ import { errorText } from '../../lib/errors.js';
 import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { photoUrl } from '../../lib/media.js';
 import { Panel, Card, Button, Stepper, SectionTitle, ListCard, ListRow } from '../../components/ui.js';
 import { TrendChart } from '../../components/TrendChart.js';
 import { SwipeToDelete } from '../../components/SwipeToDelete.js';
@@ -40,6 +39,8 @@ export function MeasurePanel() {
   const show = useOverlay((st) => st.show);
   const clientId = ctx.clientId as string;
   const toast = useApp((s) => s.toast);
+  // клиент и занимающийся сам меряют себя сами — у них свои тексты и своя камера
+  const forClient = useApp((s) => s.viewRole === 'client');
   const qc = useQueryClient();
 
   const [form, setForm] = useState<Form>({});
@@ -113,8 +114,10 @@ export function MeasurePanel() {
       } as never);
       await qc.invalidateQueries({ queryKey: ['measurements', clientId] });
       toast('Замер сохранён ✓');
-      // фото и замер — про одно и то же: предлагаем снять сразу, пока клиент рядом
-      photoInputRef.current?.click();
+      // Тренеру фото и замер — про одно и то же: предлагаем снять сразу, пока
+      // клиент рядом. Сам себе человек меряется не для фото: камера, открывшаяся
+      // без спроса, выглядела как сбой — у него она только по кнопке 📷.
+      if (!forClient) photoInputRef.current?.click();
     } catch (e) {
       toast(errorText(e, 'Не удалось сохранить замер'));
     } finally {
@@ -204,43 +207,24 @@ export function MeasurePanel() {
               </Button>
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, textAlign: 'center' }}>
-              После сохранения предложим сделать фото — так замер и снимок будут за одну дату
+              {forClient
+                ? 'Фото к замеру — кнопкой с камерой: снимок встанет на ту же дату'
+                : 'После сохранения предложим сделать фото — так замер и снимок будут за одну дату'}
             </div>
           </>
         )}
       </Card>
 
-      {photos.length > 0 && (
-        <>
-          <SectionTitle
-            action={
-              <button
-                onClick={() => show('photos', { clientId })}
-                style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt)', background: 'none' }}
-              >
-                Все фото
-              </button>
-            }
-          >
-            Фото прогресса
-          </SectionTitle>
-          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
-            {photos.slice(-8).reverse().map((p) => (
-              <img
-                key={p.id}
-                src={photoUrl(p.fileId)}
-                alt={p.takenAt.slice(0, 10)}
-                loading="lazy"
-                onClick={() => show('photos', { clientId })}
-                style={{
-                  width: 72, height: 92, objectFit: 'cover', borderRadius: 10,
-                  border: '1px solid var(--line)', flexShrink: 0, display: 'block',
-                }}
-              />
-            ))}
-          </div>
-        </>
-      )}
+      {/* Сами фото — в разделе «Фото»; здесь раньше была их полоска-дубль.
+          Осталась одна строка-переход, чтобы не держать снимки в двух местах. */}
+      <ListCard style={{ marginTop: 12 }}>
+        <ListRow first onClick={() => show('photos', { clientId })}>
+          <Icon name="camera" size={17} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />
+          <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 'var(--t-md)' }}>Фото прогресса</span>
+          <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>{photos.length > 0 ? `${photos.length} фото` : 'пока нет'}</span>
+          <Icon name="chevron" size={16} color="var(--text-mute)" />
+        </ListRow>
+      </ListCard>
 
       <SectionTitle>Динамика</SectionTitle>
       <MeasureTrends history={history} zones={zones} />
@@ -347,6 +331,7 @@ function MeasureRow({ m, prev, zones, first, onDelete }: { m: BodyMeasurement; p
 function ZoneEditor({ clientId, zones, onDone }: { clientId: string; zones: MeasurementZone[]; onDone: () => void }) {
   const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
+  const forClient = useApp((s) => s.viewRole === 'client');
   const [draft, setDraft] = useState<MeasurementZone[]>(zones);
   const [custom, setCustom] = useState('');
   const [saving, setSaving] = useState(false);
@@ -358,7 +343,7 @@ function ZoneEditor({ clientId, zones, onDone }: { clientId: string; zones: Meas
   }
 
   async function save() {
-    if (draft.length === 0) { toast('Оставьте хотя бы одну зону'); return; }
+    if (draft.length === 0) { toast(forClient ? 'Оставь хотя бы одну зону' : 'Оставьте хотя бы одну зону'); return; }
     setSaving(true);
     try {
       await api.setMeasurementZones(clientId, draft);

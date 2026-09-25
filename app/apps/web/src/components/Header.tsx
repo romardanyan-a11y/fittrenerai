@@ -1,18 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useApp } from '../store/app.js';
 import { useNavigate } from 'react-router-dom';
-import { backButton, haptics } from '../platform/telegram.js';
-import { revealTheme, useTransitionNav } from '../lib/transitions.js';
+import { backButton } from '../platform/telegram.js';
+import { useTransitionNav } from '../lib/transitions.js';
 import { Icon } from './Icon.js';
 
-/** App header: brand logo (volt), optional back, theme toggle, owner→client preview toggle. */
+/**
+ * Шапка: логотип, при необходимости «назад» и переключатель превью для админа.
+ *
+ * Кнопки темы здесь больше нет. Она висела на каждом экране, включая тренировку,
+ * хотя тему меняют раз в жизни, — и отнимала у шапки место под то, что нужно
+ * сейчас. Тема живёт во вкладке «Я» (строка «Тема») у всех ролей.
+ */
 export function Header({ back, title }: { back?: boolean; title?: string }) {
   const nav = useNavigate();
   const go = useTransitionNav();
-  // иконка темы докручивается только после нажатия, а не при каждом входе на экран
-  const [spins, setSpins] = useState(0);
-  const theme = useApp((s) => s.theme);
-  const toggleTheme = useApp((s) => s.toggleTheme);
   const session = useApp((s) => s.session);
   const viewRole = useApp((s) => s.viewRole);
   const setViewRole = useApp((s) => s.setViewRole);
@@ -41,6 +43,8 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
         alignItems: 'center',
         gap: 10,
         padding: 'calc(12px + env(safe-area-inset-top, 0px)) 14px 8px',
+        // высота прежняя, как с кнопкой темы: иначе контент под шапкой подпрыгнул бы
+        minHeight: 'calc(58px + env(safe-area-inset-top, 0px))',
         position: 'sticky',
         top: 0,
         zIndex: 50,
@@ -101,30 +105,6 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
           {viewRole === 'client' ? '← Выйти из превью' : 'Глазами клиента'}
         </button>
       )}
-      <button
-        onClick={(e) => {
-          haptics.selection();
-          setSpins((n) => n + 1);
-          // новая тема растекается кругом от самой кнопки
-          const r = e.currentTarget.getBoundingClientRect();
-          revealTheme(toggleTheme, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
-        }}
-        aria-label="Сменить тему"
-        style={{
-          width: 38,
-          height: 38,
-          borderRadius: 'var(--r-md)',
-          border: '1px solid var(--line)',
-          background: 'var(--surface)',
-          color: 'var(--text-dim)',
-          display: 'grid',
-          placeItems: 'center',
-        }}
-      >
-        <span key={spins} style={{ display: 'grid', placeItems: 'center', animation: spins ? 'theme-icon-in .5s var(--ease-spring)' : undefined }}>
-          <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
-        </span>
-      </button>
     </header>
   );
 }

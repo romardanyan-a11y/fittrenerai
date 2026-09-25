@@ -65,6 +65,8 @@ const SCREENS = [
   ['/me', null],
   ['/me/program', null],
   ['/me/profile', null],
+  // анкета клиента — одной страницей (раньше правка перезапускала мастер первого входа)
+  ['/me/profile', 'Моя анкета'],
   ['/group-workout', null],
   ['/clients/cl_anna', null],
   ['/clients/cl_anna/workout', null],
