@@ -282,6 +282,21 @@ if (annaInjury) {
 }
 expect('тренер снимает у клиента', await send('DELETE', `/constraints/${petrInjury.id}`, coachToken), 200);
 
+// Избранное: у тренеров тенанта общий список, у клиента — свой. Раньше звёздочка
+// клиента правила список тренера и могла снять тренерские.
+console.log('избранное упражнений:');
+const favs = async (token: string) => ((await call('GET', '/exercises/favorites', token)).data as string[] | undefined) ?? [];
+expect('тренер отмечает', await code('POST', `/exercises/${exercise.id}/favorite`, coachToken), 'OK');
+expect('клиент не видит тренерское', (await favs(anna.token)).includes(exercise.id), false);
+expect('клиент снимает «своё» (у него его нет)', await code('DELETE', `/exercises/${exercise.id}/favorite`, anna.token), 'OK');
+expect('у тренера осталось', (await favs(coachToken)).includes(exercise.id), true);
+expect('клиент отмечает себе', await code('POST', `/exercises/${exercise.id}/favorite`, anna.token), 'OK');
+expect('у клиента появилось', (await favs(anna.token)).includes(exercise.id), true);
+expect('у другого клиента нет', (await favs(petr.token)).includes(exercise.id), false);
+expect('тренер снимает своё', await code('DELETE', `/exercises/${exercise.id}/favorite`, coachToken), 'OK');
+expect('у клиента осталось', (await favs(anna.token)).includes(exercise.id), true);
+await prisma.exerciseFavorite.deleteMany({ where: { tenantId: tenant.id } });
+
 await prisma.tenant.delete({ where: { id: tenant.id } });
 await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, anna.user.id, petr.user.id] } } });
 await prisma.$disconnect();
