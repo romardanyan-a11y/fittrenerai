@@ -18,6 +18,8 @@ export function NotesPanel() {
   const qc = useQueryClient();
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
+  // журнал ведёт тренер: клиенту — только почитать (править записи тренера сервер не даст)
+  const readOnly = useApp((s) => s.session?.role === 'client');
 
   const { data: notes = [] } = useQuery({
     queryKey: ['notes', clientId],
@@ -63,8 +65,8 @@ export function NotesPanel() {
   }
 
   return (
-    <Panel open onClose={close} title="Заметки о клиенте" subtitle="журнал наблюдений">
-      <Card style={{ padding: 12 }}>
+    <Panel open onClose={close} title={readOnly ? 'Заметки тренера' : 'Заметки о клиенте'} subtitle={readOnly ? 'что тренер отметил на тренировках' : 'журнал наблюдений'}>
+      {!readOnly && <Card style={{ padding: 12 }}>
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -84,7 +86,7 @@ export function NotesPanel() {
             </>
           )}
         </Button>
-      </Card>
+      </Card>}
 
       {/* Заметки были стопкой отдельных карточек с тенями — журнал наблюдений
           читается как список, а не как набор плиток. */}
@@ -94,28 +96,28 @@ export function NotesPanel() {
             <ListRow
               key={n.id}
               first={i === 0}
-              onClick={() => edit(n.id, n.text)}
+              onClick={readOnly ? undefined : () => edit(n.id, n.text)}
               style={{ alignItems: 'flex-start' }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 'var(--t-md)', lineHeight: 1.45 }}>{n.text}</div>
                 <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5 }}>
-                  {fmtDateTime(n.createdAt)} · тап — изменить
+                  {fmtDateTime(n.createdAt)}{readOnly ? '' : ' · тап — изменить'}
                 </div>
               </div>
-              <button
+              {!readOnly && <button
                 onClick={(e) => { e.stopPropagation(); remove(n.id); }}
                 title="Удалить"
                 style={{ width: 28, height: 28, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
               >
                 <Icon name="close" size={15} strokeWidth={2.2} />
-              </button>
+              </button>}
             </ListRow>
           ))}
           {notes.length === 0 && (
             <ListRow first>
               <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>
-                Пока нет заметок. Записывайте наблюдения — они помогут вести клиента.
+                {readOnly ? 'Тренер пока не оставлял заметок.' : 'Пока нет заметок. Записывайте наблюдения — они помогут вести клиента.'}
               </span>
             </ListRow>
           )}

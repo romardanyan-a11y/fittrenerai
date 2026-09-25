@@ -46,8 +46,11 @@ export async function registerMedia(app: FastifyInstance) {
   });
 
   // загрузка: multipart video → Telegram sendVideo → сохранить file_id
+  // Видео техники — одно на упражнение для всего тенанта: менять его может только тренер,
+  // иначе клиент подменил бы эталон у всех клиентов тренера.
   app.post('/exercises/:exerciseId/video', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
     const { exerciseId } = req.params as { exerciseId: string };
 
@@ -91,6 +94,7 @@ export async function registerMedia(app: FastifyInstance) {
 
   app.delete('/exercises/:exerciseId/video', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { exerciseId } = req.params as { exerciseId: string };
     await prisma.exerciseVideo.deleteMany({ where: { tenantId: c.tenantId, exerciseId } });
     return ok({ ok: true });

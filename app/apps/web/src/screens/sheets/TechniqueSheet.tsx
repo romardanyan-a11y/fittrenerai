@@ -11,6 +11,7 @@ import { Icon } from '../../components/Icon.js';
 
 /** A6 — Техника. Эталонный GIF + история клиента по упражнению. */
 export function TechniqueSheet() {
+  const isClientRole = useApp((st) => st.session?.role === 'client');
   const { ctx, close } = useOverlay();
   const toast = useApp((s) => s.toast);
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : null;
@@ -88,7 +89,10 @@ export function TechniqueSheet() {
       <MuscleLoadCard exercise={exercise} />
 
       {/* моё видео техники (загруженное тренером) */}
-      <CoachVideo exerciseId={exercise.id} fileId={customVideo?.fileId ?? null} />
+      {/* клиенту — только посмотреть видео тренера, если оно есть; менять его может только тренер */}
+      {(!isClientRole || customVideo?.fileId) && (
+        <CoachVideo exerciseId={exercise.id} fileId={customVideo?.fileId ?? null} readOnly={isClientRole} />
+      )}
 
       {/* русская техника выполнения (из каталога): нумерованные шаги — где есть
           структура (techniqueJson), иначе легаси-текст-полотно как раньше */}
@@ -297,7 +301,7 @@ function TechniqueHeroVideo({ src, onFail }: { src: string; onFail: () => void }
 }
 
 /** Кастомное видео техники тренера: показ + загрузка/замена/удаление (хранится в Telegram). */
-function CoachVideo({ exerciseId, fileId }: { exerciseId: string; fileId: string | null }) {
+function CoachVideo({ exerciseId, fileId, readOnly = false }: { exerciseId: string; fileId: string | null; readOnly?: boolean }) {
   const toast = useApp((s) => s.toast);
   const qc = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -335,7 +339,7 @@ function CoachVideo({ exerciseId, fileId }: { exerciseId: string; fileId: string
     <Card style={{ marginTop: 10, padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
             <Icon name="video" size={15} />
-            Моё видео техники
+            {readOnly ? 'Видео тренера' : 'Моё видео техники'}
           </div>
       {fileId ? (
         <>
@@ -346,7 +350,7 @@ function CoachVideo({ exerciseId, fileId }: { exerciseId: string; fileId: string
             playsInline
             style={{ width: '100%', borderRadius: 12, background: '#000', maxHeight: 320, display: 'block' }}
           />
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          {!readOnly && <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <Button variant="surface" full disabled={busy} onClick={() => inputRef.current?.click()}>
               {busy ? '…' : 'Заменить'}
             </Button>
@@ -354,7 +358,7 @@ function CoachVideo({ exerciseId, fileId }: { exerciseId: string; fileId: string
               <Icon name="trash" size={15} />
               Удалить
             </Button>
-          </div>
+          </div>}
         </>
       ) : (
         <>
