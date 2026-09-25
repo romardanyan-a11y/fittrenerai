@@ -20,7 +20,7 @@ import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
-import { programProgress, todaysProgramSession } from '../lib/program.js';
+import { programProgress, todaysProgramSession, repsLabel } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
@@ -278,7 +278,7 @@ function ClientHomeInner() {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
                       <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
-                        {ex.sets}×{ex.reps}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
+                        {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
                       </div>
                     </div>
                   </Card>

@@ -1,0 +1,124 @@
+import { describe, it, expect } from 'vitest';
+import { balanceWeeklyVolume, heavyDayMap, repRange, rpeFor, weeklyMuscleSets, emphasisMuscles, type MuscleInfo } from './prescription.js';
+import { expandProgram, completeBaselines, type MicroDay, type LoadModel } from './strength.js';
+
+const M: Record<string, MuscleInfo> = {
+  squat: { primary: ['quads', 'glutes'], secondary: ['hamstrings'] },
+  bench: { primary: ['chest'], secondary: ['triceps', 'front_delts'] },
+  row: { primary: ['lats'], secondary: ['biceps', 'rear_delts'] },
+  rdl: { primary: ['hamstrings', 'glutes'], secondary: ['lower_back'] },
+  raise: { primary: ['side_delts'], secondary: [] },
+  curl: { primary: ['biceps'], secondary: [] },
+  press: { primary: ['triceps'], secondary: [] },
+  fly: { primary: ['chest'], secondary: [] },
+  plank: { primary: ['abs'], secondary: [] },
+};
+const musclesOf = (id: string) => M[id] ?? null;
+
+describe('дозировка без «массы / силы»', () => {
+  it('повторы задаёт роль и опыт', () => {
+    expect(repRange('heavy', 'intermediate')).toEqual([4, 6]);
+    expect(repRange('heavy', 'beginner')).toEqual([6, 8]); // новичку тяжёлое — умеренно
+    expect(repRange('light', 'intermediate')).toEqual([10, 15]);
+  });
+  it('изоляция ближе к отказу, тяжёлая база — с запасом, разгрузка — RPE 6', () => {
+    expect(rpeFor('accessory', 'light', 8.5, false)).toBe(9);
+    expect(rpeFor('main', 'heavy', 9, false, 'intermediate')).toBe(8.5);
+    expect(rpeFor('main', 'volume', 8, true)).toBe(6);
+    expect(rpeFor('core', 'core', 8, false)).toBeNull();
+  });
+  it('волна: одно движение дважды в неделю — тяжело, потом объёмно; во втором блоке наоборот', () => {
+    const days = [
+      { exercises: [{ exerciseId: 'squat', role: 'main' }, { exerciseId: 'bench', role: 'main' }] },
+      { exercises: [{ exerciseId: 'squat', role: 'main' }, { exerciseId: 'row', role: 'main' }] },
+    ];
+    const b0 = heavyDayMap(days, 0);
+    expect([b0.get('0:0'), b0.get('1:0')]).toEqual([true, false]);
+    expect(b0.get('0:1')).toBe(false); // во дне не две тяжёлых базы подряд
+    const b1 = heavyDayMap(days, 1);
+    expect([b1.get('0:0'), b1.get('1:0')]).toEqual([false, true]);
+  });
+  it('акценты мастера → мышцы', () => {
+    expect(emphasisMuscles(['Ягодицы'])).toEqual(['glutes']);
+    expect(emphasisMuscles(['Руки'])).toEqual(['biceps', 'triceps']);
+  });
+});
+
+describe('недельный объём по мышцам', () => {
+  const day = (ex: Array<[string, 'main' | 'secondary' | 'accessory' | 'core', number]>) => ({
+    title: 'd', focus: [], exercises: ex.map(([exerciseId, role, sets]) => ({ exerciseId, role, sets, reps: 8 })),
+  });
+  const week: MicroDay[] = [
+    day([['squat', 'main', 3], ['bench', 'main', 3], ['row', 'secondary', 3], ['raise', 'accessory', 2], ['curl', 'accessory', 2], ['plank', 'core', 2]]),
+    day([['rdl', 'main', 3], ['bench', 'main', 3], ['row', 'secondary', 3], ['fly', 'accessory', 2], ['press', 'accessory', 2], ['plank', 'core', 2]]),
+  ];
+
+  it('основная мышца — целый подход, вспомогательная — половина, кор не считается', () => {
+    const v = weeklyMuscleSets(week, musclesOf);
+    expect(v.get('chest')).toBe(3 + 3 + 2);
+    expect(v.get('back')).toBe(6); // широчайшие считаются спиной
+    expect(v.get('triceps')).toBe(1.5 + 1.5 + 2);
+    expect(v.has('abs')).toBe(false);
+  });
+
+  it('добирает недобор до нормы за счёт изоляции, не ломая раскладку', () => {
+    const before = weeklyMuscleSets(week, musclesOf);
+    const { days } = balanceWeeklyVolume(week, { level: 'intermediate', minutes: 75, musclesOf });
+    const after = weeklyMuscleSets(days, musclesOf);
+    expect(before.get('chest')).toBeLessThan(10);
+    expect(after.get('chest')).toBeGreaterThanOrEqual(10);
+    expect(after.get('side_delts')!).toBeGreaterThan(before.get('side_delts')!);
+    expect(days.flatMap((d) => d.exercises.map((e) => e.exerciseId))).toEqual(week.flatMap((d) => d.exercises.map((e) => e.exerciseId)));
+    expect(days.every((d) => d.exercises.every((e) => e.sets <= 5))).toBe(true);
+    expect(week[0]!.exercises[3]!.sets).toBe(2); // исходник не мутирован
+  });
+
+  it('с акцентом на грудь груди достаётся больше', () => {
+    const plain = weeklyMuscleSets(balanceWeeklyVolume(week, { minutes: 90, musclesOf }).days, musclesOf).get('chest')!;
+    const focus = weeklyMuscleSets(balanceWeeklyVolume(week, { minutes: 90, musclesOf, emphasis: ['chest'] }).days, musclesOf).get('chest')!;
+    expect(focus).toBeGreaterThan(plain);
+  });
+
+  it('честно говорит, чего не хватает', () => {
+    const noLegs: MicroDay[] = [day([['bench', 'main', 3], ['row', 'main', 3]]), day([['bench', 'main', 3], ['row', 'main', 3]])];
+    const { notes } = balanceWeeklyVolume(noLegs, { minutes: 60, musclesOf });
+    expect(notes.join(' ')).toMatch(/квадрицепс/);
+  });
+});
+
+describe('развёртка: разминка и диапазоны', () => {
+  const bench: LoadModel = { lift: 'bench', ratio: 1, perHand: false, step: 2.5 };
+  const models = new Map<string, LoadModel | null>([['bench', bench], ['fly', { ...bench, ratio: 0.16, perHand: true, step: 2 }]]);
+  const baselines = completeBaselines({ bench: { kg: 100, source: 'coach' } });
+  it('перед первой базой дня — разминка, у изоляции — 10–15 и отдых 75 с', () => {
+    const micro: MicroDay[] = [{ title: 'Жим', focus: [], exercises: [
+      { exerciseId: 'bench', role: 'main', sets: 3, reps: 5 },
+      { exerciseId: 'fly', role: 'accessory', sets: 3, reps: 12 },
+    ] }];
+    const [w1] = expandProgram({ micro, weeks: 4, baselines, models });
+    const [main, fly] = w1!.days[0]!.exercises;
+    expect(main!.note).toMatch(/Разминка/);
+    expect(fly).toMatchObject({ repsMin: 10, repsMax: 15, restSeconds: 75 });
+    expect(fly!.note).toBeUndefined();
+  });
+});
+
+describe('безопасность базы', () => {
+  const baselines = completeBaselines({ bench: { kg: 100, source: 'coach' } });
+  const deadlift: LoadModel = { lift: 'deadlift', ratio: 1, perHand: false, step: 2.5 };
+  const rdl: LoadModel = { lift: 'deadlift', ratio: 0.75, perHand: false, step: 2.5 };
+  const models = new Map<string, LoadModel | null>([['dl', deadlift], ['rdl', rdl]]);
+  const micro: MicroDay[] = [
+    { title: 'А', focus: [], exercises: [{ exerciseId: 'rdl', role: 'main', sets: 3, reps: 5 }] },
+    { title: 'Б', focus: [], exercises: [{ exerciseId: 'dl', role: 'main', sets: 3, reps: 5 }] },
+  ];
+  it('румынская в тяжёлый день — 6–8, а не 4–6; становая в объёмный — не больше 8', () => {
+    const [w1] = expandProgram({ micro, weeks: 4, baselines, models });
+    expect(w1!.days[0]!.exercises[0]).toMatchObject({ repsMin: 6, repsMax: 8 }); // день 0 — тяжёлый
+    expect(w1!.days[1]!.exercises[0]!.repsMax).toBeLessThanOrEqual(8); // день 1 — объёмный
+  });
+  it('подсказка модели не теряет напоминание о разминке', () => {
+    const [w1] = expandProgram({ micro: [{ title: 'А', focus: [], exercises: [{ exerciseId: 'dl', role: 'main', sets: 3, reps: 5, note: 'Спина прямая' }] }], weeks: 4, baselines, models });
+    expect(w1!.days[0]!.exercises[0]!.note).toBe('Сначала 2–3 разминочных подхода. Спина прямая');
+  });
+});

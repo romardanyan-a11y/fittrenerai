@@ -242,7 +242,7 @@ describe('развёртка недельного шаблона в програ
   const baselines = completeBaselines({ bench: { kg: 200, source: 'coach' } });
 
   it('12 недель — 12 недель, веса растут к пику и падают в разгрузку', () => {
-    const plan = expandProgram({ micro, weeks: 12, style: 'strength', baselines, models });
+    const plan = expandProgram({ micro, weeks: 12, baselines, models });
     expect(plan).toHaveLength(12);
     const w = plan.map((wk) => wk.days[0]!.exercises[0]!);
     expect(w[0]!.weightKg!).toBeLessThan(w[1]!.weightKg!);
@@ -252,17 +252,18 @@ describe('развёртка недельного шаблона в програ
     expect(w[0]!.weightKg).toBeGreaterThan(150); // «жмёт 200» дошло до программы
   });
 
-  it('второй блок: основное движение на повтор меньше, подсобка меняется на запасную', () => {
-    const plan = expandProgram({ micro, weeks: 8, style: 'hypertrophy', baselines, models });
-    expect(plan[4]!.days[0]!.exercises[0]!.reps).toBe(4);
+  it('база идёт волной: в первом блоке тяжёлый день 4–6, во втором — объёмный 6–10; подсобка меняется на запасную', () => {
+    const plan = expandProgram({ micro, weeks: 8, baselines, models });
+    expect(plan[0]!.days[0]!.exercises[0]).toMatchObject({ repsMin: 4, repsMax: 6, reps: 5, scheme: 'strength', restSeconds: 180 });
+    expect(plan[4]!.days[0]!.exercises[0]).toMatchObject({ repsMin: 6, repsMax: 10, reps: 8 });
     expect(plan[4]!.days[0]!.exercises[1]!.exerciseId).toBe('fly2');
     expect(plan[0]!.days[0]!.exercises[1]!.exerciseId).toBe('fly');
   });
 
   it('упражнение со своим весом растёт повторами, а не килограммами', () => {
-    const plan = expandProgram({ micro, weeks: 4, style: 'hypertrophy', baselines, models });
+    const plan = expandProgram({ micro, weeks: 4, baselines, models });
     const reps = plan.map((wk) => wk.days[0]!.exercises[2]!);
-    expect(reps.map((r) => r.reps)).toEqual([12, 13, 14, 10]);
+    expect(reps.map((r) => r.reps)).toEqual([13, 14, 15, 11]);
     expect(reps.every((r) => r.weightKg === null)).toBe(true);
   });
 });
@@ -270,13 +271,16 @@ describe('развёртка недельного шаблона в програ
 describe('недельный шаблон без модели', () => {
   const gym = () => true;
   it('раскладка по частоте', () => {
-    expect(splitFor(3, 'beginner')).toEqual(['fullA', 'fullB', 'fullA']);
+    // каждая мышца — дважды в неделю: при 3 днях всё тело, а не «жим / тяга / ноги»
+    expect(splitFor(3, 'beginner')).toEqual(['fullA', 'fullB', 'fullC']);
+    expect(splitFor(3, 'advanced')).toEqual(['fullA', 'fullB', 'fullC']);
+    expect(splitFor(5)).toEqual(['upperA', 'lowerA', 'push', 'pull', 'legs']);
     expect(splitFor(4)).toEqual(['upperA', 'lowerA', 'upperB', 'lowerB']);
     expect(splitFor(9)).toHaveLength(6);
   });
 
   it('число упражнений по времени, без повторов в дне', () => {
-    const days = buildMicrocycle({ daysPerWeek: 3, minutes: 60, style: 'hypertrophy', available: gym });
+    const days = buildMicrocycle({ daysPerWeek: 3, minutes: 60, available: gym });
     expect(days).toHaveLength(3);
     for (const d of days) {
       expect(d.exercises.length).toBe(5);
@@ -287,7 +291,7 @@ describe('недельный шаблон без модели', () => {
 
   it('дома без штанги — гантели и своё тело', () => {
     const home = new Set(['ex_db_bench', 'ex_pushup', 'ex_db_shoulder_press', 'ex_lat_raise', 'ex_db_row', 'ex_db_curl', 'ex_lunge', 'ex_bulgarian', 'ex_plank', 'ex_crunch']);
-    const days = buildMicrocycle({ daysPerWeek: 2, minutes: 45, style: 'hypertrophy', level: 'beginner', available: (id) => home.has(id) });
+    const days = buildMicrocycle({ daysPerWeek: 2, minutes: 45, level: 'beginner', available: (id) => home.has(id) });
     const ids = days.flatMap((d) => d.exercises.map((e) => e.exerciseId));
     expect(ids.every((id) => home.has(id))).toBe(true);
     expect(ids).toContain('ex_db_bench');

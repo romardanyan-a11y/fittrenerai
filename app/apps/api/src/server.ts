@@ -26,7 +26,7 @@ import { registerInvoices } from './invoices.js';
 import { registerCalendar } from './calendar.js';
 import { registerErrors } from './errors.js';
 import { registerBooking } from './booking.js';
-import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, legacyBaseWeight, baselinesSummary } from './programs.js';
+import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
@@ -1022,7 +1022,7 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
   });
   const candidates = pool.map((e) => ({
     id: e.id, slug: e.id, nameRu: e.nameRu, nameEn: e.nameEn, movementType: null, equipment: e.equipment,
-    primaryMuscles: e.primaryMuscles, secondaryMuscles: [] as string[], category: '', mediaId: e.mediaId,
+    primaryMuscles: e.primaryMuscles, secondaryMuscles: e.secondaryMuscles, category: '', mediaId: e.mediaId,
     baseWeight: legacyBaseWeight(e),
   })) as never[];
 
@@ -1057,7 +1057,9 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
   const result = body.mode === 'week'
     ? await generateWeekAI(body, readiness, candidates, meta, profile, clientCtx)
     : await generateAI(body, readiness, candidates, meta, profile, clientCtx);
-  applyStrengthWeights(result, new Map(pool.map((e) => [e.id, e])), strength.baselines, body.intensity);
+  const poolById = new Map(pool.map((e) => [e.id, e]));
+  normalizeWorkoutDose(result, poolById, body.intensity, levelOf(client.experienceLevel));
+  applyStrengthWeights(result, poolById, strength.baselines, body.intensity);
   const basis = `Веса — от силовых клиента: ${baselinesSummary(strength.baselines)}.`;
   if ('days' in result) result.explanation = `${result.explanation} ${basis}`.trim();
   else result.coachNotes = `${result.coachNotes ? `${result.coachNotes} ` : ''}${basis}`;

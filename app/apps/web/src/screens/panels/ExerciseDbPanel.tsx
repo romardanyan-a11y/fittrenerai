@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import { BASE_WEIGHTS, resolveMuscleSplit } from '@fit/shared/data';
-import { STYLE_SCHEME } from '@fit/domain';
+import { DEFAULT_SET_SCHEME } from '@fit/domain';
 import type { Exercise, MuscleSlug, WorkoutExercise } from '@fit/shared';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
@@ -117,7 +117,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
       if (mode !== 'view') { toast(`${ex.nameRu} убрано`); return; }
     }
     if (mode === 'group') {
-      const scheme = STYLE_SCHEME.hypertrophy;
+      const scheme = DEFAULT_SET_SCHEME;
       useGroup.getState().addExercise({
         exerciseId: ex.id, name: ex.nameRu, mediaId: ex.mediaId ?? null,
         sets: scheme.sets, reps: scheme.reps, weight: BASE_WEIGHTS[ex.id] ?? 0,
@@ -127,7 +127,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
     }
     if (mode === 'pick') {
       // конструктор: кладём упражнение в стор с плановой схемой — правки в самой панели
-      const scheme = STYLE_SCHEME.hypertrophy;
+      const scheme = DEFAULT_SET_SCHEME;
       useBuilder.getState().addExercise({
         exerciseId: ex.id,
         name: ex.nameRu,
@@ -142,7 +142,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
     if (mode === 'add') {
       // добавляем в СТОР тренировки (клиентски) — так упражнение сразу видно на экране
       // и попадёт в сохранение при завершении (saveWorkout шлёт снимок стора)
-      const scheme = STYLE_SCHEME.hypertrophy;
+      const scheme = DEFAULT_SET_SCHEME;
       const base = BASE_WEIGHTS[ex.id] ?? 0;
       const rnd = () => Math.random().toString(36).slice(2, 8);
       const we: WorkoutExercise = {

@@ -1,3 +1,4 @@
+import { repsLabel, rirLabel } from '../../lib/program.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,7 +24,6 @@ const rnd = () => Math.random().toString(36).slice(2, 8);
 const mediaOf = (exId: string) => EXERCISES.find((e) => e.id === exId)?.mediaId ?? null;
 
 type Kind = 'workout' | 'program';
-type Style = 'strength' | 'hypertrophy' | 'endurance';
 type Intensity = 'light' | 'medium' | 'heavy';
 type Phase = 'setup' | 'thinking' | 'program' | 'workout';
 
@@ -34,12 +34,16 @@ const EQUIPMENT_OPTIONS = ['Штанга', 'Гантели', 'Тренажёры
 /** Подсказка «что тренировать сегодня» (TodayAdvice) → фокус генератора. */
 const SPLIT_FOCUS: Record<string, string[]> = { push: ['Грудь', 'Плечи'], pull: ['Спина'], legs: ['Ноги'], core: ['Кор'] };
 
-const GOALS: { value: Style; title: string; hint: string; icon: IconName }[] = [
-  { value: 'strength', title: 'Сила', hint: '3–6 повторов', icon: 'bolt' },
-  { value: 'hypertrophy', title: 'Масса', hint: '6–12 повторов', icon: 'muscle' },
-  { value: 'endurance', title: 'Тонус', hint: '12–20 повторов', icon: 'flame' },
+/**
+ * Цели «Сила / Масса / Тонус» здесь больше нет: это миф, мышцы растут в широком
+ * диапазоне повторов, если подход близок к отказу, а сила — от тяжёлых подходов.
+ * Каждая программа даёт и то и другое (см. packages/domain/src/prescription.ts).
+ */
+const METHOD_POINTS: { icon: IconName; text: string }[] = [
+  { icon: 'calendar', text: 'Каждая мышца — дважды в неделю, объём по норме для уровня' },
+  { icon: 'bolt', text: 'База волной: тяжёлый день на силу, объёмный — на рост' },
+  { icon: 'target', text: 'Изоляция 10–15 повторов, запас 3 → 2 → 1 повтор, потом разгрузка' },
 ];
-const STYLE_TITLE: Record<Style, string> = { strength: 'Сила', hypertrophy: 'Масса', endurance: 'Тонус' };
 
 export function weeksWord(n: number): string {
   const m10 = n % 10, m100 = n % 100;
@@ -76,7 +80,6 @@ export function AiGeneratorSheet() {
   const [customWeeks, setCustomWeeksRaw] = useState(false);
   const [days, setDaysRaw] = useState(3);
   const [minutes, setMinutesRaw] = useState(60);
-  const [style, setStyleRaw] = useState<Style>('hypertrophy');
   const [intensity, setIntensity] = useState<Intensity>('medium');
   const [focus, setFocus] = useState<string[]>(SPLIT_FOCUS[String(ctx.focusSplit ?? '')] ?? []);
   const [equipment, setEquipmentRaw] = useState<string[]>([]);
@@ -85,7 +88,6 @@ export function AiGeneratorSheet() {
   const setCustomWeeks = touch(setCustomWeeksRaw);
   const setDays = touch(setDaysRaw);
   const setMinutes = touch(setMinutesRaw);
-  const setStyle = touch(setStyleRaw);
   const setEquipment = touch(setEquipmentRaw);
   const setNote = touch(setNoteRaw);
   const [edited, setEdited] = useState<Partial<Record<Lift, number>>>({});
@@ -108,7 +110,7 @@ export function AiGeneratorSheet() {
     if (prefilled.current || !info) return;
     prefilled.current = true;
     if (touched.current) return;
-    const last = info.lastRequest as Partial<{ weeks: number; daysPerWeek: number; minutesPerSession: number; style: Style; equipment: string[] }> | null | undefined;
+    const last = info.lastRequest as Partial<{ weeks: number; daysPerWeek: number; minutesPerSession: number; equipment: string[] }> | null | undefined;
     if (!last) return;
     if (typeof last.weeks === 'number' && last.weeks >= 1 && last.weeks <= MAX_PROGRAM_WEEKS) {
       setWeeksRaw(last.weeks);
@@ -116,7 +118,6 @@ export function AiGeneratorSheet() {
     }
     if (typeof last.daysPerWeek === 'number') setDaysRaw(Math.max(1, Math.min(6, last.daysPerWeek)));
     if (typeof last.minutesPerSession === 'number' && MINUTE_PRESETS.includes(last.minutesPerSession)) setMinutesRaw(last.minutesPerSession);
-    if (last.style === 'strength' || last.style === 'hypertrophy' || last.style === 'endurance') setStyleRaw(last.style);
     if (Array.isArray(last.equipment)) setEquipmentRaw(last.equipment.filter((e) => EQUIPMENT_OPTIONS.includes(e)));
   }, [info]);
 
@@ -160,14 +161,14 @@ export function AiGeneratorSheet() {
     try {
       if (kind === 'program') {
         const d = await api.draftProgram(clientId, {
-          weeks, daysPerWeek: days, minutesPerSession: minutes, style, focus, baselines,
+          weeks, daysPerWeek: days, minutesPerSession: minutes, focus, baselines,
           ...(note.trim() ? { note: note.trim() } : {}), equipment,
         });
         setDraft(d);
         setPhase('program');
       } else {
         const r = await api.generateWorkout({
-          clientId, mode: 'single', focus, durationMinutes: Math.max(30, minutes), daysPerWeek: 3, style, intensity, baselines,
+          clientId, mode: 'single', focus, durationMinutes: Math.max(30, minutes), daysPerWeek: 3, intensity, baselines,
           ...(note.trim() ? { note: note.trim() } : {}),
         });
         if ('days' in r) throw new Error('unexpected plan');
@@ -331,16 +332,25 @@ export function AiGeneratorSheet() {
           </div>
         </Field>
 
-        <Field label="Цель">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 8 }}>
-            {GOALS.map((g) => (
-              <GoalCard key={g.value} {...g} active={style === g.value} onClick={() => setStyle(g.value)} />
-            ))}
-          </div>
-        </Field>
+        {kind === 'program' && (
+          <Card style={{ padding: '12px 14px' }}>
+            <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', marginBottom: 8 }}>Как составим</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              {METHOD_POINTS.map((m) => (
+                <div key={m.text} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 'var(--t-xs)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
+                  <Icon name={m.icon} size={14} style={{ color: 'var(--volt-text)', flexShrink: 0, marginTop: 1 }} />
+                  <span>{m.text}</span>
+                </div>
+              ))}
+            </div>
+            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
+              Отдельных программ «на массу» и «на силу» нет — хорошая программа даёт и то и другое. Похудение решает питание, а не повторы.
+            </div>
+          </Card>
+        )}
 
         {kind === 'workout' && (
-          <Field label="Интенсивность">
+          <Field label="Интенсивность" hint="по самочувствию: в тяжёлый день база 4–6 повторов, в лёгкий — дальше от отказа">
             <Segmented<Intensity>
               value={intensity}
               onChange={setIntensity}
@@ -491,25 +501,6 @@ function KindCard({ active, icon, title, hint, onClick }: { active: boolean; ico
   );
 }
 
-function GoalCard({ active, icon, title, hint, onClick }: { active: boolean; icon: IconName; title: string; hint: string; onClick: () => void }) {
-  return (
-    <button
-      onClick={() => { if (!active) haptics.selection(); onClick(); }}
-      aria-pressed={active}
-      style={{
-        minWidth: 0, minHeight: 76, padding: '10px 8px', borderRadius: 14, textAlign: 'center',
-        border: active ? '1.5px solid var(--volt)' : '1px solid var(--line)',
-        background: active ? 'var(--volt-soft)' : 'var(--surface)', color: 'var(--text)',
-        transition: 'background .22s ease, border-color .22s ease',
-      }}
-    >
-      <Icon name={icon} size={18} style={{ color: active ? 'var(--volt-text)' : 'var(--text-mute)' }} />
-      <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', marginTop: 4 }}>{title}</div>
-      <div style={{ fontSize: 10.5, color: 'var(--text-mute)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hint}</div>
-    </button>
-  );
-}
-
 function NumToggle({ value, active, onClick }: { value: number; active: boolean; onClick: () => void }) {
   return (
     <button
@@ -587,7 +578,7 @@ function ProgramPreview({ draft }: { draft: ProgramDraft }) {
           </Pill>
         </div>
         <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 3 }}>
-          {meta.weeks} {weeksWord(meta.weeks)} · {meta.daysPerWeek}×/нед · {STYLE_TITLE[meta.style]}{meta.minutesPerSession ? ` · ${meta.minutesPerSession} мин` : ''}
+          {meta.weeks} {weeksWord(meta.weeks)} · {meta.daysPerWeek}×/нед{meta.minutesPerSession ? ` · ${meta.minutesPerSession} мин` : ''}
         </div>
         {meta.explanation && <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.5 }}>{meta.explanation}</div>}
       </div>
@@ -658,10 +649,10 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
             </div>
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
               <div className="mono" style={{ fontSize: 'var(--t-sm)', fontWeight: 800 }}>
-                {ex.sets}×{ex.reps}
+                {ex.sets}×{repsLabel(ex)}
                 {ex.weightKg != null && <span style={{ color: 'var(--volt-text)' }}> · {fmtKg(ex.weightKg)}</span>}
               </div>
-              {ex.targetRpe != null && <div style={{ fontSize: 10.5, color: 'var(--text-mute)' }}>RPE {fmtKg(ex.targetRpe)}</div>}
+              {ex.targetRpe != null && <div style={{ fontSize: 10.5, color: 'var(--text-mute)' }}>{rirLabel(ex.targetRpe)}</div>}
             </div>
           </div>
         ))}

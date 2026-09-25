@@ -6,7 +6,7 @@ import { useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { useMyClient } from '../lib/me.js';
-import { programProgress, todaysProgramSession, legacyPhase } from '../lib/program.js';
+import { programProgress, todaysProgramSession, legacyPhase, repsLabel } from '../lib/program.js';
 import { Header } from '../components/Header.js';
 import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
@@ -219,7 +219,7 @@ function DayCard({ day, index, today, onStart, onTech }: {
               </button>
               <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
               <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', flexShrink: 0 }}>
-                {ex.sets}×{ex.reps}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
+                {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
               </span>
             </div>
           ))}

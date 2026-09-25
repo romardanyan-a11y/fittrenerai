@@ -116,7 +116,8 @@ export const GenerateWorkoutRequestSchema = z.object({
   focus: z.array(z.string()).default([]),
   durationMinutes: z.number().min(30).max(180).default(60),
   daysPerWeek: z.number().min(1).max(7).default(3),
-  style: z.enum(['strength', 'hypertrophy', 'endurance']).default('hypertrophy'),
+  /** @deprecated цель «сила / масса / тонус» больше не выбирается и игнорируется (prescription.ts) */
+  style: z.enum(['strength', 'hypertrophy', 'endurance']).optional(),
   intensity: z.enum(['light', 'medium', 'heavy']).default('medium'),
   note: z.string().optional(),
   /** Силовые, от которых считать веса (ИИ v2). Пусто — из карточки/истории/анкеты. */
@@ -147,7 +148,8 @@ export const ProgramRequestSchema = z.object({
   weeks: z.number().int().min(1).max(16),
   daysPerWeek: z.number().int().min(1).max(6),
   minutesPerSession: z.number().int().min(20).max(150).default(60),
-  style: z.enum(['strength', 'hypertrophy', 'endurance']).default('hypertrophy'),
+  /** @deprecated цель «сила / масса / тонус» больше не выбирается и игнорируется (prescription.ts) */
+  style: z.enum(['strength', 'hypertrophy', 'endurance']).optional(),
   focus: z.array(z.string().max(40)).max(8).default([]),
   baselines: BaselineInputSchema.default({}),
   note: z.string().max(1000).optional(),
@@ -163,8 +165,10 @@ export type ProgramRequestInput = z.input<typeof ProgramRequestSchema>;
 export const MicroExerciseAISchema = z.object({
   exerciseId: z.string(),
   role: z.enum(PROGRAM_ROLES),
-  sets: z.number().int().min(1).max(8),
-  reps: z.number().int().min(1).max(30),
+  sets: z.number().min(1).max(8),
+  // повторы всё равно выставляет код (prescription.ts); у планки модель пишет секунды —
+  // потолок 30 отбрасывал из-за одного «60» весь ответ модели
+  reps: z.number().min(1).max(300),
   restSeconds: z.number().nullable(),
   note: z.string(),
   altExerciseId: z.string().nullable(),
