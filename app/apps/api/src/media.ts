@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { prisma } from '@fit/db';
-import { ok, fail, ctx } from './http.js';
+import { ok, fail, ctx, canAccessClient } from './http.js';
 import { openAppKeyboard } from './telegram-bot.js';
 
 /**
@@ -186,6 +186,8 @@ export async function registerMedia(app: FastifyInstance) {
     const raw = (req.body ?? {}) as { weightKg?: unknown; note?: unknown; takenAt?: unknown };
     const existing = await prisma.progressPhoto.findFirst({ where: { id: photoId, tenantId: c.tenantId } });
     if (!existing) return fail('PHOTO_NOT_FOUND', 'not found');
+    // путь не под /clients — без этой проверки клиент правил бы фото соседа по залу
+    if (!(await canAccessClient(c, existing.clientId))) return fail('FORBIDDEN', 'нельзя менять чужое фото');
     const data: { weightKg?: number | null; note?: string | null; takenAt?: Date } = {};
     if ('weightKg' in raw) {
       if (raw.weightKg === null) data.weightKg = null;
@@ -214,7 +216,9 @@ export async function registerMedia(app: FastifyInstance) {
   app.delete('/photos/:photoId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { photoId } = req.params as { photoId: string };
-    // удаляем только фото своего тенанта
+    // удаляем только фото своего тенанта, а клиент — только своё
+    const photo = await prisma.progressPhoto.findFirst({ where: { id: photoId, tenantId: c.tenantId }, select: { clientId: true } });
+    if (photo && !(await canAccessClient(c, photo.clientId))) return fail('FORBIDDEN', 'нельзя удалить чужое фото');
     await prisma.progressPhoto.deleteMany({ where: { id: photoId, tenantId: c.tenantId } });
     return ok({ ok: true });
   });
@@ -414,6 +418,12 @@ export async function registerMedia(app: FastifyInstance) {
   app.get('/workout-sets/:setId/media', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { setId } = req.params as { setId: string };
+    // видео подхода — часть чужой тренировки; клиенту — только подходы своих тренировок
+    const set = await prisma.workoutSet.findFirst({
+      where: { id: setId, tenantId: c.tenantId },
+      select: { workoutExercise: { select: { workout: { select: { clientId: true } } } } },
+    });
+    if (set && !(await canAccessClient(c, set.workoutExercise.workout.clientId))) return fail('FORBIDDEN', 'нет доступа к чужому подходу');
     const rows = await prisma.workoutSetMedia.findMany({
       where: { workoutSetId: setId, tenantId: c.tenantId, status: 'attached' },
       orderBy: { createdAt: 'desc' },
@@ -431,6 +441,8 @@ export async function registerMedia(app: FastifyInstance) {
       include: { workoutExercise: { include: { workout: true } } },
     });
     if (!set) return fail('SET_NOT_FOUND', 'подход не найден');
+    // клиент прикрепляет видео только к своим подходам
+    if (!(await canAccessClient(c, set.workoutExercise.workout.clientId))) return fail('FORBIDDEN', 'нельзя менять чужую тренировку');
 
     const user = await prisma.user.findUnique({ where: { id: c.userId } });
     const chatId = MEDIA_CHAT_ID ?? user?.telegramUserId;
@@ -474,6 +486,9 @@ export async function registerMedia(app: FastifyInstance) {
   app.delete('/workout-set-media/:mediaId', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { mediaId } = req.params as { mediaId: string };
+    // клиент удаляет видео только со своих подходов, не с чужих
+    const media = await prisma.workoutSetMedia.findFirst({ where: { id: mediaId, tenantId: c.tenantId }, select: { clientId: true } });
+    if (media && !(await canAccessClient(c, media.clientId))) return fail('FORBIDDEN', 'нельзя удалить чужое видео');
     await prisma.workoutSetMedia.deleteMany({ where: { id: mediaId, tenantId: c.tenantId } });
     return ok({ ok: true });
   });

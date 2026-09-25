@@ -126,6 +126,9 @@ export function registerReferral(app: FastifyInstance) {
   app.get('/referral', async (req) => {
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
+    // «Пригласи тренера» — программа для тренеров, а счётчики считаются по тенанту:
+    // клиенту отдались бы приглашения и заработанные месяцы его тренера
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const code = makeReferralCode(c.userId);
     const [count, agg] = await Promise.all([
       prisma.referral.count({ where: { referrerTenantId: c.tenantId } }),
