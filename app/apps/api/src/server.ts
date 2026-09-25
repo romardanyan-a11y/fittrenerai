@@ -747,24 +747,28 @@ app.get('/exercises/:id', async (req) => {
   });
 });
 
+// Избранное: тренеры тенанта делят один список (userId = ''), у клиента — своё.
+// Раньше список был один на тенант, и звёздочка клиента правила список тренера.
+const favOwner = (c: { role: string; userId: string }) => (c.role === 'client' ? c.userId : '');
 app.get('/exercises/favorites', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-  const rows = await prisma.exerciseFavorite.findMany({ where: { tenantId: c.tenantId }, select: { exerciseId: true } });
+  const rows = await prisma.exerciseFavorite.findMany({ where: { tenantId: c.tenantId, userId: favOwner(c) }, select: { exerciseId: true } });
   return ok(rows.map((r) => r.exerciseId));
 });
 app.post('/exercises/:id/favorite', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
+  const userId = favOwner(c);
   await prisma.exerciseFavorite.upsert({
-    where: { tenantId_exerciseId: { tenantId: c.tenantId, exerciseId: id } },
-    update: {}, create: { tenantId: c.tenantId, exerciseId: id },
+    where: { tenantId_userId_exerciseId: { tenantId: c.tenantId, userId, exerciseId: id } },
+    update: {}, create: { tenantId: c.tenantId, userId, exerciseId: id },
   });
   return ok({ ok: true });
 });
 app.delete('/exercises/:id/favorite', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
-  await prisma.exerciseFavorite.deleteMany({ where: { tenantId: c.tenantId, exerciseId: id } });
+  await prisma.exerciseFavorite.deleteMany({ where: { tenantId: c.tenantId, userId: favOwner(c), exerciseId: id } });
   return ok({ ok: true });
 });
 
