@@ -6,7 +6,7 @@ import { useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { useMyClient } from '../lib/me.js';
-import { programProgress, todaysProgramSession, legacyPhase, repsLabel } from '../lib/program.js';
+import { programProgress, todaysProgramSession, nextProgramDay, legacyPhase, repsLabel } from '../lib/program.js';
 import { Header } from '../components/Header.js';
 import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
@@ -32,6 +32,9 @@ export function MyProgramScreen() {
   const shownWeek = picked ?? nowWeek;
   const week = program?.weeks.find((w) => w.week === shownWeek) ?? program?.weeks[0];
   const booked = todaysProgramSession(program);
+  // плавающий график: подсвечиваем следующую по порядку, а не «сегодняшнюю»
+  const floating = !!program && !program.schedule;
+  const nextSeq = nextProgramDay(program);
 
   function startDay(weekNo: number, day: number) {
     go(booked && booked.week === weekNo && booked.day === day
@@ -126,7 +129,8 @@ export function MyProgramScreen() {
                   key={`${shownWeek}-${i}`}
                   day={d}
                   index={i}
-                  today={booked ? booked.week === shownWeek && booked.day === i + 1 : false}
+                  today={booked ? booked.week === shownWeek && booked.day === i + 1 : floating && nextSeq.week === shownWeek && nextSeq.day === i + 1}
+                  todayLabel={floating ? 'следующая' : 'сегодня'}
                   onStart={() => startDay(shownWeek, i + 1)}
                   onTech={(exercise) => show('tech', { exercise })}
                 />
@@ -158,8 +162,8 @@ export function MyProgramScreen() {
   );
 }
 
-function DayCard({ day, index, today, onStart, onTech }: {
-  day: ProgramDay; index: number; today: boolean; onStart: () => void; onTech: (e: Exercise) => void;
+function DayCard({ day, index, today, todayLabel, onStart, onTech }: {
+  day: ProgramDay; index: number; today: boolean; todayLabel: string; onStart: () => void; onTech: (e: Exercise) => void;
 }) {
   const [open, setOpen] = useState(today);
   return (
@@ -181,7 +185,7 @@ function DayCard({ day, index, today, onStart, onTech }: {
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {day.title}{today ? <span style={{ color: 'var(--volt-text)', fontWeight: 800 }}> · сегодня</span> : null}
+              {day.title}{today ? <span style={{ color: 'var(--volt-text)', fontWeight: 800 }}> · {todayLabel}</span> : null}
             </span>
             <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-mute)', marginTop: 2 }}>
               {day.exercises.length} упр.{day.focus.length ? ` · ${day.focus.join(' · ')}` : ''}

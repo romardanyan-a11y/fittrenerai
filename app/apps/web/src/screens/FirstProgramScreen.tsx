@@ -8,14 +8,15 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { todaysProgramSession, repsLabel } from '../lib/program.js';
 import { errorText } from '../lib/errors.js';
 import { haptics } from '../platform/telegram.js';
-import { Button, Card, Chip } from '../components/ui.js';
+import { Button, Card, Chip, Segmented } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { WEEKDAYS, DEFAULT_DAYS, SHORT, startOptions } from '../components/ProgramScheduleCard.js';
 
 type Step = 'plan' | 'days' | 'thinking' | 'ready' | 'error';
 
-const DURATIONS = [30, 45, 60, 75, 90];
+// до 150: бодибилдеру на объёмной программе и 2 часов бывает мало для «90 максимум»
+const DURATIONS = [30, 45, 60, 75, 90, 120, 150];
 /** Время — сеткой, без прокрутки: выбранное по умолчанию 19:00 иначе пряталось за краем. */
 const TIMES = ['07:00', '08:00', '09:00', '12:00', '17:00', '18:00', '19:00', '20:00', '21:00'];
 const PROGRAM_WEEKS = 8;
@@ -48,6 +49,8 @@ export function FirstProgramScreen({ client, onDone }: { client: Client; onDone:
   const [minutes, setMinutes] = useState(60);
   const [weekdays, setWeekdays] = useState<number[]>(DEFAULT_DAYS[suggestedDays(client.experienceLevel)] ?? [1, 3, 5]);
   const [time, setTime] = useState('19:00');
+  // плавающий график: без дней недели — на главной всегда следующая по порядку
+  const [floatingMode, setFloatingMode] = useState(false);
   const starts = startOptions();
   const [start, setStart] = useState(starts[0]!.value);
   const [program, setProgram] = useState<ClientProgram | null>(null);
@@ -134,11 +137,12 @@ export function FirstProgramScreen({ client, onDone }: { client: Client; onDone:
           </Hint>
 
           <Label>Сколько минут на тренировку?</Label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 6 }}>
             {DURATIONS.map((m) => (
               <BigChoice key={m} active={minutes === m} onClick={() => { haptics.selection(); setMinutes(m); }} title={String(m)} hint="мин" />
             ))}
           </div>
+          {minutes >= 120 && <Hint>Длинная тренировка — больше упражнений и подходов. Следи за восстановлением: если к следующей тренировке не отдыхаешь, лучше короче.</Hint>}
 
           <div style={{ flex: 1, minHeight: 24 }} />
           <Button full onClick={() => setStep('days')} style={{ minHeight: 52 }}>Дальше</Button>
@@ -152,7 +156,20 @@ export function FirstProgramScreen({ client, onDone }: { client: Client; onDone:
         <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
           <Progress at={1} />
           <div className="display" style={{ fontSize: 22, fontWeight: 800 }}>Когда удобно?</div>
-          <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
+          <div style={{ marginTop: 14 }}>
+            <Segmented<'fixed' | 'floating'>
+              value={floatingMode ? 'floating' : 'fixed'}
+              onChange={(v) => { haptics.selection(); setFloatingMode(v === 'floating'); }}
+              options={[{ value: 'fixed', label: 'По дням недели' }, { value: 'floating', label: 'Плавающий график' }]}
+            />
+          </div>
+          {floatingMode ? (
+            <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 14, lineHeight: 1.55 }}>
+              Программа не привязана к дням недели: на главной всегда <b style={{ color: 'var(--text)' }}>следующая тренировка по порядку</b>. Пропустил день — ничего не сдвигается и не теряется, продолжишь с того же места.
+            </div>
+          ) : (
+          <>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 12, lineHeight: 1.5 }}>
             Поставлю тренировки в расписание, а утром в день тренировки бот напомнит, что сегодня по плану.
           </div>
 
@@ -187,18 +204,17 @@ export function FirstProgramScreen({ client, onDone }: { client: Client; onDone:
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {starts.map((o) => <Chip key={o.value} label={o.label} active={start === o.value} onClick={() => setStart(o.value)} />)}
           </div>
+          </>
+          )}
 
           <div style={{ flex: 1, minHeight: 24 }} />
           <div style={{ display: 'flex', gap: 10 }}>
             <Button variant="surface" onClick={() => setStep('plan')} style={{ minWidth: 100 }}>← Назад</Button>
-            <Button full disabled={weekdays.length !== days} onClick={() => void build(true)} style={{ minHeight: 52 }}>
+            <Button full disabled={!floatingMode && weekdays.length !== days} onClick={() => void build(!floatingMode)} style={{ minHeight: 52 }}>
               <Icon name="sparkles" size={16} />
               Составить программу
             </Button>
           </div>
-          <button onClick={() => void build(false)} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
-            Без расписания — буду заходить сам
-          </button>
         </div>
       )}
 

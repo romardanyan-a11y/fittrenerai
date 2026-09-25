@@ -1,18 +1,36 @@
 import type { ClientProgram } from '@fit/shared';
 
+type ProgramLike = Pick<ClientProgram, 'createdAt' | 'weeks' | 'schedule' | 'upcoming' | 'lastDone'>;
+
 /**
- * Какая неделя программы идёт сейчас: считаем от даты составления. Раньше клиенту
- * всегда показывалась первая неделя — на месячных шаблонах это было терпимо,
- * а на программе в 12 недель клиент бы три месяца видел веса вводной недели.
- *
- * Пройденная программа идёт по кругу, а не залипает на последней неделе: у
- * 4-недельного шаблона последняя — разгрузка, и вечная разгрузка хуже повтора.
+ * Следующая по порядку тренировка программы — для «плавающего графика» (без
+ * расписания): день после последнего сделанного. Раньше без расписания день
+ * брался по дню недели, и при плавающем графике тренировки перескакивали: в
+ * понедельник «День 1», пропустил до четверга — уже «День 3», а «День 2» потерян.
+ * Пройденная программа идёт по кругу.
  */
-export function programProgress(program: Pick<ClientProgram, 'createdAt' | 'weeks' | 'schedule' | 'upcoming'> | null | undefined, now = new Date()): { week: number; round: number } {
+export function nextProgramDay(program: Pick<ClientProgram, 'weeks' | 'lastDone'> | null | undefined): { week: number; day: number } {
+  const weeks = program?.weeks ?? [];
+  if (!weeks.length) return { week: 1, day: 1 };
+  const last = program?.lastDone;
+  if (!last) return { week: weeks[0]!.week, day: 1 };
+  const idx = weeks.findIndex((w) => w.week === last.week);
+  const perWeek = weeks[idx]?.days.length ?? weeks[0]!.days.length;
+  if (idx >= 0 && last.day < perWeek) return { week: last.week, day: last.day + 1 };
+  return { week: weeks[(idx + 1) % weeks.length]!.week, day: 1 };
+}
+
+/**
+ * Какая неделя программы идёт сейчас. В расписании — неделя ближайшей записи;
+ * без расписания — неделя следующей по порядку тренировки (nextProgramDay): при
+ * плавающем графике неделя сменяется, когда сделаны её тренировки, а не по календарю.
+ */
+export function programProgress(program: ProgramLike | null | undefined, now = new Date()): { week: number; round: number } {
   if (!program || program.weeks.length === 0) return { week: 1, round: 1 };
   // программа в расписании: идёт неделя ближайшей несделанной тренировки
   const next = program.schedule ? program.upcoming?.[0] : undefined;
   if (next) return { week: next.week, round: 1 };
+  if (!program.schedule) return { week: nextProgramDay(program).week, round: 1 };
   // «YYYY-MM-DD» — дата по часам тренера; считаем её местной полуночью, а не UTC
   const m = program.createdAt.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return { week: 1, round: 1 };
@@ -23,7 +41,7 @@ export function programProgress(program: Pick<ClientProgram, 'createdAt' | 'week
   return { week: (passed % len) + 1, round: Math.floor(passed / len) + 1 };
 }
 
-export function currentProgramWeek(program: Pick<ClientProgram, 'createdAt' | 'weeks' | 'schedule' | 'upcoming'> | null | undefined, now = new Date()): number {
+export function currentProgramWeek(program: ProgramLike | null | undefined, now = new Date()): number {
   return programProgress(program, now).week;
 }
 

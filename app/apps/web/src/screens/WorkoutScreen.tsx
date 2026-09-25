@@ -167,6 +167,7 @@ export function WorkoutScreen() {
         await api.saveWorkout(current);
         setSendFailed(false);
         useWorkout.getState().clear();
+        void qc.invalidateQueries();
         nav(homeRoute, { replace: true });
         toast('Изменения сохранены ✓');
         return;
@@ -176,6 +177,10 @@ export function WorkoutScreen() {
       const res = await api.completeWorkout(current.id);
       setSendFailed(false);
       useWorkout.getState().clear();
+      // После тренировки меняется почти всё: готовность, уровень, достижения, рекорды,
+      // следующий день программы. Кэш «свежий» 30 с — без сброса главная показывала
+      // старое ровно в тот момент, когда человек смотрит на результат.
+      void qc.invalidateQueries();
       nav(homeRoute, { replace: true });
       if (res.report) {
         show('report', { report: res.report });

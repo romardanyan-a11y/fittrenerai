@@ -457,6 +457,8 @@ export const ClientProgramSchema = z.object({
   schedule: ProgramScheduleSchema.nullable().optional(),
   /** Ближайшие тренировки программы из расписания (с начала сегодняшнего дня). */
   upcoming: z.array(ProgramSessionSchema).optional(),
+  /** Последний сделанный день программы — без расписания («плавающий график») следующий идёт за ним. */
+  lastDone: z.object({ week: z.number().int(), day: z.number().int(), at: z.string() }).nullable().optional(),
 });
 /** Черновик программы от генератора: ещё не сохранён клиенту. */
 export const ProgramDraftSchema = z.object({
