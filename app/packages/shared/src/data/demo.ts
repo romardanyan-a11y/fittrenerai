@@ -42,7 +42,7 @@ export const DEMO_CLIENTS: Client[] = [
 export const DEMO_CONSTRAINTS: Record<string, { type: string; description: string; bodyPart?: string }[]> = {
   cl_anna: [{ type: 'injury', description: 'Боль в правом плече при жиме над головой', bodyPart: 'shoulders' }],
   cl_mikhail: [],
-  cl_dmitry: [{ type: 'limitation', description: 'Избегать осевой нагрузки на позвоночник', bodyPart: 'lower_back' }],
+  cl_dmitry: [{ type: 'note', description: 'Избегать осевой нагрузки на позвоночник', bodyPart: 'lower_back' }],
 };
 
 export const DEMO_RECENT: Record<string, WorkoutSummary[]> = {

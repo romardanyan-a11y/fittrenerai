@@ -53,13 +53,15 @@ export function goalOptions(current: string | null | undefined): string[] {
 
 /**
  * «Травмы и ограничения» из анкеты — это записи ClientConstraint (их же видит
- * тренер в карточке клиента, и их читает генератор программ). Свободный текст
- * человека — не обязательно травма («не могу прыгать»), поэтому пишем его как
- * ограничение; в анкете показываем и то и другое.
+ * тренер в карточке клиента, и их читает генератор программ). Тип `limitation`
+ * закреплён за тем, что человек написал о себе сам: в анкете показываем только
+ * их. Записи тренера (injury / avoid_exercise / note — ConstraintsEditor) клиенту
+ * не показываем: туда же при переносе попали старые заметки тренера из карточки,
+ * которые писались как «для себя».
  */
 export const ANKETA_CONSTRAINT_TYPE: ConstraintType = 'limitation';
 export function isAnketaConstraint(c: ClientConstraint): boolean {
-  return c.active !== false && (c.type === 'injury' || c.type === 'limitation');
+  return c.active !== false && c.type === ANKETA_CONSTRAINT_TYPE;
 }
 export const INJURY_PLACEHOLDER = 'Например: болит левое колено';
 /** Сервер принимает описание до 300 символов. */
