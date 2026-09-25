@@ -259,8 +259,9 @@ let broadcastTemplates: import('./types.js').BroadcastTemplate[] = [
 /* ---- coach notes (demo seed) ---- */
 const notes: Record<string, ClientNote[]> = {
   cl_anna: [
-    { id: 'n1', text: 'Жалуется на правое плечо при жиме над головой — заменил на жим в тренажёре.', createdAt: '2026-06-28T10:00:00.000Z' },
-    { id: 'n2', text: 'Отлично прогрессирует в приседе, +5 кг за 2 недели.', createdAt: '2026-06-20T10:00:00.000Z' },
+    { id: 'n3', text: 'Анна, отличная неделя! В четверг попробуем присед 52,5 кг — выспись накануне.', toClient: true, createdAt: '2026-07-01T09:00:00.000Z' },
+    { id: 'n1', text: 'Жалуется на правое плечо при жиме над головой — заменил на жим в тренажёре.', toClient: false, createdAt: '2026-06-28T10:00:00.000Z' },
+    { id: 'n2', text: 'Отлично прогрессирует в приседе, +5 кг за 2 недели.', toClient: false, createdAt: '2026-06-20T10:00:00.000Z' },
   ],
 };
 
@@ -1400,11 +1401,12 @@ export const mockApi: Api = {
     await delay(80);
     return notes[clientId] ?? [];
   },
-  async addNote(clientId, text) {
+  async addNote(clientId, text, opts) {
     await delay(120);
-    const n: ClientNote = { id: uid('n'), text, createdAt: new Date().toISOString() };
+    const n: ClientNote = { id: uid('n'), text, toClient: opts?.toClient === true, createdAt: new Date().toISOString() };
     notes[clientId] = [n, ...(notes[clientId] ?? [])];
-    return n;
+    // в демо Telegram нет — считаем, что сообщение дошло
+    return { ...n, delivered: n.toClient };
   },
   async updateNote(noteId, text) {
     await delay(120);

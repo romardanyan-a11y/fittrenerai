@@ -477,6 +477,10 @@ export type ProgramExercise = z.infer<typeof ProgramExerciseSchema>;
 export const ClientNoteSchema = z.object({
   id: z.string(),
   text: z.string(),
+  /** «Сообщение клиенту» — видно клиенту и ушло ему в Telegram; иначе личная заметка тренера */
+  toClient: z.boolean().optional(),
+  /** только в ответе на создание: дошло ли сообщение в Telegram */
+  delivered: z.boolean().optional(),
   createdAt: z.string(),
 });
 export type ClientNote = z.infer<typeof ClientNoteSchema>;

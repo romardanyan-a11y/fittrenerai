@@ -3,74 +3,120 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
 import { fmtDateTime } from '../../lib/dates.js';
-import { useApp } from '../../store/app.js';
+import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, ListCard, ListRow } from '../../components/ui.js';
+import { Panel, Card, Button, ListCard, ListRow, Pill, Segmented } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
-/** Лента заметок тренера о клиенте: датированный журнал вместо одного поля. */
+type Mode = 'self' | 'client';
+
+/**
+ * Одно окно заметок на всё приложение (раньше их было два: этот журнал и шторка
+ * «Заметки к тренировке» с тем же содержимым, но другим видом).
+ *
+ * Кто что видит:
+ * - тренер — свой личный журнал о клиенте + «Сообщение клиенту», которое уходит
+ *   клиенту в Telegram и появляется у него в приложении;
+ * - клиент с тренером — только сообщения тренера (личные записи ему не отдаёт сервер;
+ *   здесь фильтр ещё раз — для просмотра «Глазами клиента», где сессия тренерская);
+ * - занимающийся сам — собственный дневник: самочувствие, травмы, мысли.
+ */
 export function NotesPanel() {
   const { ctx, close } = useOverlay();
   const clientId = ctx.clientId as string;
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
   const prompt = useApp((s) => s.prompt);
+  const isSelf = useIsSelf();
+  const clientView = useApp((s) => s.viewRole === 'client');
   const qc = useQueryClient();
   const [text, setText] = useState('');
+  const [mode, setMode] = useState<Mode>('self');
   const [saving, setSaving] = useState(false);
-  // журнал ведёт тренер: клиенту — только почитать (править записи тренера сервер не даст)
-  const readOnly = useApp((s) => s.session?.role === 'client');
 
-  const { data: notes = [] } = useQuery({
+  const readOnly = clientView && !isSelf;
+  const coach = !clientView && !isSelf;
+
+  const { data: all = [] } = useQuery({
     queryKey: ['notes', clientId],
     queryFn: () => api.getNotes(clientId),
   });
+  const notes = readOnly ? all.filter((n) => n.toClient) : all;
 
   async function add() {
-    if (!text.trim()) return;
+    const body = text.trim();
+    if (!body) return;
     setSaving(true);
     try {
-      await api.addNote(clientId, text.trim());
+      const toClient = coach && mode === 'client';
+      const n = await api.addNote(clientId, body, { toClient });
       setText('');
       await qc.invalidateQueries({ queryKey: ['notes', clientId] });
-      toast('Заметка добавлена ✓');
-    } catch {
-      toast('Не удалось сохранить');
+      if (!toClient) toast('Заметка сохранена ✓');
+      else toast(n.delivered ? 'Отправлено клиенту ✓' : 'Сохранено. В Telegram не дошло — клиент увидит в приложении');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить'));
     } finally {
       setSaving(false);
     }
   }
 
-  async function remove(id: string) {
-    const ok = await confirm({ title: 'Удалить заметку?', message: 'Запись будет удалена без возможности восстановить.' });
+  async function remove(id: string, toClient: boolean) {
+    const ok = await confirm({
+      title: toClient ? 'Удалить сообщение?' : 'Удалить заметку?',
+      message: toClient
+        ? 'Оно пропадёт из приложения клиента. Сообщение в Telegram останется.'
+        : 'Запись будет удалена без возможности восстановить.',
+    });
     if (!ok) return;
     try {
       await api.deleteNote(id);
       await qc.invalidateQueries({ queryKey: ['notes', clientId] });
     } catch (e) {
-      toast(errorText(e, 'Не удалось удалить заметку'));
+      toast(errorText(e, 'Не удалось удалить'));
     }
   }
 
   async function edit(id: string, current: string) {
-    const next = await prompt({ title: 'Изменить заметку', defaultValue: current, confirmLabel: 'Сохранить', maxLength: 2000, multiline: true });
+    const next = await prompt({ title: 'Изменить запись', defaultValue: current, confirmLabel: 'Сохранить', maxLength: 2000, multiline: true });
     if (next == null || next === current) return;
     try {
       await api.updateNote(id, next);
       await qc.invalidateQueries({ queryKey: ['notes', clientId] });
-      toast('Заметка обновлена ✓');
+      toast('Сохранено ✓');
     } catch (e) {
       toast(errorText(e, 'Не удалось сохранить'));
     }
   }
 
+  const title = readOnly ? 'Сообщения тренера' : isSelf ? 'Мои заметки' : 'Заметки о клиенте';
+  const subtitle = readOnly ? 'советы и комментарии к тренировкам'
+    : isSelf ? 'самочувствие, травмы, мысли'
+    : 'заметки видны только вам';
+  const placeholder = isSelf ? 'Как спалось, что болело, что получилось…'
+    : mode === 'client' ? 'Например: «Отличная неделя! В четверг пробуем присед 60 кг»'
+    : 'Что заметили на тренировке? Травмы, прогресс, предпочтения…';
+  const empty = readOnly ? 'Тренер пока ничего не писал.'
+    : isSelf ? 'Пока пусто. Записывай, как себя чувствуешь — потом легко понять, что помогает.'
+    : 'Пока нет заметок. Записывайте наблюдения — клиент их не видит.';
+
   return (
-    <Panel open onClose={close} title={readOnly ? 'Заметки тренера' : 'Заметки о клиенте'} subtitle={readOnly ? 'что тренер отметил на тренировках' : 'журнал наблюдений'}>
+    <Panel open onClose={close} title={title} subtitle={subtitle}>
       {!readOnly && <Card style={{ padding: 12 }}>
+        {coach && (
+          <div style={{ marginBottom: 10 }}>
+            <Segmented<Mode>
+              options={[{ value: 'self', label: 'Для себя' }, { value: 'client', label: 'Клиенту' }]}
+              value={mode}
+              onChange={setMode}
+            />
+          </div>
+        )}
         <textarea
+          id="note-text"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Что заметили на тренировке? Травмы, прогресс, предпочтения…"
+          placeholder={placeholder}
           rows={3}
           style={{
             width: '100%', resize: 'vertical', minHeight: 64, padding: 10, borderRadius: 10,
@@ -78,19 +124,27 @@ export function NotesPanel() {
             fontSize: 14, fontFamily: 'inherit', lineHeight: 1.4,
           }}
         />
+        {coach && mode === 'client' && (
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.4 }}>
+            Придёт клиенту в Telegram и появится у него на главной.
+          </div>
+        )}
         <Button full disabled={saving || !text.trim()} onClick={add} style={{ marginTop: 10 }}>
-          {saving ? '…' : (
+          {saving ? '…' : coach && mode === 'client' ? (
+            <>
+              <Icon name="send" size={15} />
+              Отправить клиенту
+            </>
+          ) : (
             <>
               <Icon name="plus" size={15} strokeWidth={2.2} />
-              Добавить заметку
+              Сохранить заметку
             </>
           )}
         </Button>
       </Card>}
 
-      {/* Заметки были стопкой отдельных карточек с тенями — журнал наблюдений
-          читается как список, а не как набор плиток. */}
-      <div style={{ marginTop: 12 }}>
+      <div style={{ marginTop: readOnly ? 0 : 12 }}>
         <ListCard>
           {notes.map((n, i) => (
             <ListRow
@@ -100,14 +154,21 @@ export function NotesPanel() {
               style={{ alignItems: 'flex-start' }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 'var(--t-md)', lineHeight: 1.45 }}>{n.text}</div>
+                {coach && n.toClient && (
+                  <Pill color="var(--volt-text)" bg="var(--volt-soft)" style={{ marginBottom: 6 }}>
+                    <Icon name="send" size={11} />
+                    клиенту
+                  </Pill>
+                )}
+                <div style={{ fontSize: 'var(--t-md)', lineHeight: 1.45, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{n.text}</div>
                 <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5 }}>
                   {fmtDateTime(n.createdAt)}{readOnly ? '' : ' · тап — изменить'}
                 </div>
               </div>
               {!readOnly && <button
-                onClick={(e) => { e.stopPropagation(); remove(n.id); }}
+                onClick={(e) => { e.stopPropagation(); void remove(n.id, n.toClient === true); }}
                 title="Удалить"
+                aria-label="Удалить"
                 style={{ width: 28, height: 28, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
               >
                 <Icon name="close" size={15} strokeWidth={2.2} />
@@ -116,9 +177,7 @@ export function NotesPanel() {
           ))}
           {notes.length === 0 && (
             <ListRow first>
-              <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>
-                {readOnly ? 'Тренер пока не оставлял заметок.' : 'Пока нет заметок. Записывайте наблюдения — они помогут вести клиента.'}
-              </span>
+              <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>{empty}</span>
             </ListRow>
           )}
         </ListCard>

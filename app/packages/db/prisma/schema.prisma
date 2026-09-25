@@ -194,6 +194,9 @@ model ClientNote {
   tenantId  String
   clientId  String
   text      String
+  /// true — «Сообщение клиенту»: клиент видит его у себя и получает в Telegram.
+  /// false — личная заметка тренера, клиенту не показывается.
+  toClient  Boolean  @default(false)
   createdAt DateTime @default(now())
 
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)

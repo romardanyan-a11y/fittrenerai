@@ -154,7 +154,8 @@ function ClientHomeInner() {
     queryKey: ['checkin-today', clientId],
     queryFn: () => api.getTodayCheckIn(clientId),
   });
-  const lastNote = notes[0] ?? null;
+  // сервер отдаёт клиенту только «Сообщения клиенту»; фильтр здесь — для просмотра «Глазами клиента»
+  const lastNote = notes.find((n) => n.toClient) ?? null;
   // «сегодняшний» день программы: по расписанию — тренировка, назначенная на сегодня
   // (нет её — сегодня отдых); без расписания (плавающий график) — следующая по порядку
   const { week: weekNo } = programProgress(program);
@@ -586,12 +587,12 @@ function ClientHomeInner() {
           ))}
         </ScrollRow>
 
-        {/* последняя заметка тренера — только если она есть: пустая карточка
-            «тренер пока не оставлял заметок» занимала место зря. Весь журнал — во вкладке «Я». */}
+        {/* последнее сообщение тренера — только если оно есть: пустая карточка
+            «тренер пока ничего не писал» занимала место зря. Все сообщения — во вкладке «Я». */}
         {!isSelf && lastNote && (
           <>
             <SectionTitle>От тренера</SectionTitle>
-            <Card accent="var(--volt)" onClick={() => show('comments', { clientId })}>
+            <Card accent="var(--volt)" onClick={() => show('notes', { clientId })}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <Avatar name={coach?.name ?? 'Тренер'} size={36} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
                 <div style={{ flex: 1, minWidth: 0 }}>

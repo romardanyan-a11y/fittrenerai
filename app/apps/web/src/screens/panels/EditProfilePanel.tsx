@@ -9,6 +9,7 @@ import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Segmented, Stepper, SectionTitle, textFieldStyle, Avatar } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { photoUrl } from '../../lib/media.js';
+import { ConstraintsEditor } from '../../components/ConstraintsEditor.js';
 
 export function EditProfilePanel() {
   const { ctx, close } = useOverlay();
@@ -22,7 +23,6 @@ export function EditProfilePanel() {
   const [goal, setGoal] = useState('');
   const [level, setLevel] = useState<ExperienceLevel>('beginner');
   const [environment, setEnvironment] = useState<Environment>('gym');
-  const [notes, setNotes] = useState('');
   const [weightKg, setWeightKg] = useState(80);
   const [saving, setSaving] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -34,7 +34,6 @@ export function EditProfilePanel() {
     setGoal(client.primaryGoal ?? '');
     setLevel(client.experienceLevel ?? 'beginner');
     setEnvironment((client.environment as Environment) ?? 'gym');
-    setNotes(client.notes ?? '');
     setWeightKg(client.currentWeightKg ?? 80);
   }, [client]);
 
@@ -76,7 +75,6 @@ export function EditProfilePanel() {
         primaryGoal: goal,
         experienceLevel: level,
         environment,
-        notes,
         currentWeightKg: weightKg,
       });
       await qc.invalidateQueries({ queryKey: ['client', clientId] });
@@ -162,14 +160,9 @@ export function EditProfilePanel() {
       />
       <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Влияет на подбор упражнений в программах и AI-генерации.</div>
 
-      <SectionTitle icon="warning">Ограничения / травмы</SectionTitle>
-      <textarea
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-        placeholder="Травмы, противопоказания, пожелания…"
-        rows={4}
-        style={{ ...textFieldStyle, resize: 'vertical', minHeight: 90 }}
-      />
+      <SectionTitle icon="warning">Травмы и ограничения</SectionTitle>
+      {/* сохраняются сразу, не по «Сохранить»: каждая запись — отдельная строка в базе */}
+      <ConstraintsEditor clientId={clientId} />
 
       <SectionTitle>Вес тела</SectionTitle>
       <Card style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

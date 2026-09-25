@@ -241,7 +241,8 @@ export interface Api {
 
   /* заметки тренера о клиенте (лента) */
   getNotes(clientId: string): Promise<ClientNote[]>;
-  addNote(clientId: string, text: string): Promise<ClientNote>;
+  /** toClient — «Сообщение клиенту»: клиент увидит его в приложении и получит в Telegram */
+  addNote(clientId: string, text: string, opts?: { toClient?: boolean }): Promise<ClientNote>;
   updateNote(noteId: string, text: string): Promise<ClientNote>;
   deleteNote(noteId: string): Promise<void>;
   sendProgram(clientId: string): Promise<{ sent: boolean }>;

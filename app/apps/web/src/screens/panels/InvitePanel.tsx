@@ -133,8 +133,15 @@ function ManualTab({ onDone }: { onDone: () => void }) {
         fullName: fullName.trim(),
         sex, experienceLevel: level, environment,
         primaryGoal: goal.trim() || undefined,
-        notes: notes.trim() || undefined,
       });
+      // Травмы — не в текстовое поле карточки (его не читает ИИ), а в ограничения:
+      // по строке на запись, как их потом показывает и правит карточка клиента.
+      const lines = notes.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+      for (const line of lines) {
+        try {
+          await api.createConstraint(c.id, { type: 'limitation', description: line.slice(0, 300) });
+        } catch { /* клиент уже создан — ограничение тренер допишет в карточке */ }
+      }
       await qc.invalidateQueries({ queryKey: ['clients'] });
       toast(`${c.fullName} добавлен ✓`);
       onDone();
@@ -190,11 +197,11 @@ function ManualTab({ onDone }: { onDone: () => void }) {
         ]}
       />
 
-      <SectionTitle icon="warning">Ограничения / заметки</SectionTitle>
+      <SectionTitle icon="warning">Травмы и ограничения</SectionTitle>
       <textarea
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
-        placeholder="Травмы, противопоказания, пожелания…"
+        placeholder={'Каждое с новой строки, например:\nболит правое плечо\nне делать становую'}
         rows={3}
         style={{ ...inputStyle, resize: 'vertical', minHeight: 74 }}
       />

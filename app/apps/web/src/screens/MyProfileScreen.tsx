@@ -48,7 +48,8 @@ export function MyProfileScreen() {
     { panel: 'measure', icon: 'scale', title: 'Замеры', hint: 'вес и обхваты' },
     { panel: 'photos', icon: 'camera', title: 'Фото', hint: 'как меняется тело' },
     { panel: 'nutrition', icon: 'apple', title: 'Питание', hint: 'калории и БЖУ за день' },
-    { panel: 'notes', icon: 'book', title: 'Заметки', hint: isSelf ? 'самочувствие, травмы, мысли' : 'журнал тренера' },
+    // клиенту с тренером журнал тренера не показываем — его сообщения лежат в «Мой тренер»
+    ...(isSelf ? [{ panel: 'notes' as Overlay, icon: 'book' as IconName, title: 'Мои заметки', hint: 'самочувствие, травмы, мысли' }] : []),
   ];
 
   async function joinCoach() {
@@ -146,10 +147,10 @@ export function MyProfileScreen() {
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>видит твои тренировки и самочувствие</div>
                 </div>
               </ListRow>
-              <ListRow onClick={() => show('comments', { clientId })}>
+              <ListRow onClick={() => show('notes', { clientId })}>
                 <RowIcon name="note" />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Заметки тренера</div>
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Сообщения тренера</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>советы и комментарии к тренировкам</div>
                 </div>
                 <Icon name="chevron" size={16} color="var(--text-mute)" />

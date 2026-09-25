@@ -3,7 +3,7 @@ import { prefersReducedMotion } from '../lib/motion.js';
 
 export type Overlay =
   | 'progress' | 'measure' | 'nutrition' | 'edit' | 'invite' | 'billing' | 'db'
-  | 'tech' | 'attach' | 'comments' | 'past' | 'ai'
+  | 'tech' | 'attach' | 'past' | 'ai'
   | 'package' | 'analytics' | 'report' | 'program' | 'notes' | 'referral' | 'photos'
   | 'schedule' | 'progressReport' | 'broadcast' | 'builder' | 'articles' | 'plates'
   | 'analysis' | 'quickStart' | 'calendar' | 'availability' | 'booking';
