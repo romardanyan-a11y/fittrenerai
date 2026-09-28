@@ -234,6 +234,13 @@ expect('своя тренировка', await code('GET', `/workouts/${selfLive.
 expect('видео своего подхода', await code('GET', `/workout-sets/${selfLive.set.id}/media`, selfToken), 'OK');
 expect('история своего упражнения', await code('GET', `/exercises/${exercise.id}/history?clientId=${selfClient.id}`, selfToken), 'OK');
 expect('удалить свой замер', await code('DELETE', `/measurements/${selfMeasure.id}`, selfToken), 'OK');
+// ИИ-тренер в чате — только у занимающихся сами; ключа ИИ в проверке нет — лимит не тратится
+expect('чат: свой', await code('GET', `/clients/${selfClient.id}/coach-chat`, selfToken), 'OK');
+expect('чат без ключа ИИ — «недоступен»', await code('POST', `/clients/${selfClient.id}/coach-chat`, selfToken, { text: 'Как дела?' }), 'AI_UNAVAILABLE');
+expect('чат: лимит не потрачен', ((await call('GET', `/clients/${selfClient.id}/coach-chat`, selfToken)).data as { used?: number } | undefined)?.used, 0);
+expect('чат: клиенту тренера закрыт', await code('GET', `/clients/${anna.client.id}/coach-chat`, anna.token), 'FORBIDDEN');
+expect('чат: тренеру для клиента закрыт', await code('POST', `/clients/${anna.client.id}/coach-chat`, coachToken, { text: 'x' }), 'FORBIDDEN');
+expect('чат: чужой человек', await status(`/clients/${selfClient.id}/coach-chat`, anna.token), 403);
 expect('шаблоны', await code('GET', '/templates', selfToken), 'OK');
 expect('тариф', await code('GET', '/billing/subscription', selfToken), 'OK');
 expect('завершить свою', await code('POST', `/workouts/${selfLive.w.id}/complete`, selfToken), 'OK');

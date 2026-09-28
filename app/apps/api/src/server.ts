@@ -28,6 +28,7 @@ import { registerErrors } from './errors.js';
 import { registerBooking } from './booking.js';
 import { registerClientContent, saveNutritionPlan } from './client-content.js';
 import { registerHabits } from './habits.js';
+import { registerCoachChat } from './coach-chat.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -1153,6 +1154,7 @@ registerPrograms(app);
 registerBooking(app);
 registerClientContent(app);
 registerHabits(app);
+registerCoachChat(app);
 registerErrors(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));

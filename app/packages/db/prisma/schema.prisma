@@ -134,6 +134,7 @@ model Client {
   user         User?             @relation(fields: [userId], references: [id])
   constraints  ClientConstraint[]
   habitDays    ClientHabitDay[]
+  coachChat    CoachChatMessage[]
   workouts     Workout[]
   readiness    ReadinessScore[]
   measurements BodyMeasurement[]
@@ -786,4 +787,19 @@ model ClientHabitDay {
 
   @@unique([clientId, date])
   @@index([tenantId, clientId])
+}
+
+/// ИИ-тренер в чате — только у занимающихся сами (у клиента тренера есть живой тренер).
+model CoachChatMessage {
+  id        String   @id @default(uuid())
+  tenantId  String
+  clientId  String
+  /// user | assistant
+  role      String
+  text      String
+  createdAt DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, createdAt])
 }

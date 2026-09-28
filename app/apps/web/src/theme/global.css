@@ -232,6 +232,11 @@ select:focus-visible {
    Прозрачность стартует не с нуля, а с 0.4 — то же правило, что у panel-in:
    подмороженная на первом кадре анимация не должна оставлять невидимый, но
    нажимаемый блок. Бледный — да, пропавший — нет. */
+/* три точки «тренер думает» в чате */
+@keyframes typing-dot {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.35; }
+  40% { transform: translateY(-4px); opacity: 1; }
+}
 @keyframes rise-in {
   from {
     opacity: 0.4;

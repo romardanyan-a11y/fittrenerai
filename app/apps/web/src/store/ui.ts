@@ -12,7 +12,9 @@ export type Overlay =
   /** «+» у клиента: собрать самому / ИИ / повторить / пустая */
   | 'newWorkout'
   /** тема и цвет акцента */
-  | 'appearance';
+  | 'appearance'
+  /** ИИ-тренер в чате (только занимающимся сами) */
+  | 'coach';
 
 interface OverlayState {
   open: Overlay | null;

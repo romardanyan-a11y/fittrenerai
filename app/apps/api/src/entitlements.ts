@@ -40,6 +40,8 @@ export async function planForTenant(tenantId: string) {
 const SELF_LIMITS: Record<string, number> = {
   ai_workout_generation_monthly_limit: 10,
   ai_text_parse_monthly_limit: 60,
+  // ИИ-тренер в чате — пара вопросов в день; решение владельца (сентябрь 2026)
+  ai_coach_chat_monthly_limit: 100,
   max_clients: 1,
 };
 
@@ -92,4 +94,23 @@ export async function checkAndCountUsage(
     create: { tenantId, periodStart: start, periodEnd: end, metric, value: count },
   });
   return { allowed: true, used: used + count, limit };
+}
+
+/** Вернуть списанное, если запрос к модели не удался: человек не должен платить лимитом за ошибку. */
+export async function refundUsage(tenantId: string, metric: string, now = new Date(), count = 1) {
+  const { start } = monthWindow(now);
+  await prisma.usageCounter.updateMany({
+    where: { tenantId, periodStart: start, metric, value: { gte: count } },
+    data: { value: { decrement: count } },
+  });
+}
+
+/** Сколько уже потрачено в этом месяце и какой лимит — для подписи «осталось N». */
+export async function usageThisMonth(tenantId: string, metric: string, limitKey: string, now = new Date()) {
+  const { start } = monthWindow(now);
+  const [row, limit] = await Promise.all([
+    prisma.usageCounter.findUnique({ where: { tenantId_periodStart_metric: { tenantId, periodStart: start, metric } } }),
+    entitlement(tenantId, limitKey, -1),
+  ]);
+  return { used: row?.value ?? 0, limit };
 }
