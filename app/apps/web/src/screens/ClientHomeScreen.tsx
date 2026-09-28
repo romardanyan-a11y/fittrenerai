@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
 import { averageReadiness, readinessColor, readinessTextColor, pluralRu } from '@fit/domain';
-import type { Achievement, Exercise, NutritionDay } from '@fit/shared';
+import type { Achievement, NutritionDay } from '@fit/shared';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp, useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
@@ -14,14 +14,13 @@ import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
 import { StateRings } from '../components/StateRings.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, ScrollRow, CountUp } from '../components/ui.js';
-import { WeekMomentumCard, ProgressMomentumCard } from '../components/Momentum.js';
-import { TechniqueThumb } from '../components/TechniqueThumb.js';
+import { RingsCard, WeekStrip, DayHero, ProgressMomentumCard, dayLetter } from '../components/Momentum.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
 import { FirstProgramScreen } from './FirstProgramScreen.js';
-import { programProgress, todaysProgramSession, nextProgramDay, repsLabel } from '../lib/program.js';
+import { programProgress, todaysProgramSession, nextProgramDay } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
@@ -220,6 +219,20 @@ function ClientHomeInner() {
 
   // null — данных о нагрузке ещё нет (новичок): карточки готовности тогда нет вовсе
   const avg = averageReadiness(readiness.map((r) => r.score));
+  // самочувствие сегодня в процентах: среднее сна, мышц и энергии (1–5); не отмечено — прочерк
+  const wellbeing = todayCheckin
+    ? Math.round(((todayCheckin.sleepQuality + todayCheckin.soreness + todayCheckin.energy) / 15) * 100)
+    : null;
+  // буквы дней программы в полосе недели: записи из расписания, попавшие на эту неделю
+  const plannedLetters: Record<number, string> = {};
+  if (momentum) {
+    const weekStart = new Date(`${momentum.week.start}T00:00:00`).getTime();
+    for (const sess of program?.upcoming ?? []) {
+      const d = new Date(sess.scheduledAt);
+      const idx = Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - weekStart) / 86_400_000);
+      if (idx >= 0 && idx < 7) plannedLetters[idx] = dayLetter(sess.day);
+    }
+  }
 
   const unlocked = achievements.filter((a) => a.unlocked);
   const nextAchievement = nearestLocked(achievements);
@@ -279,56 +292,43 @@ function ClientHomeInner() {
           </Card>
         )}
 
-        {/* цель недели и серия — первым делом: «ещё одна до цели» зовёт тренироваться.
-            Новичку без единой тренировки не показываем: ему — первая программа. */}
-        {momentum && (momentum.daysSinceLast != null || momentum.streakWeeks > 0) && <WeekMomentumCard m={momentum} />}
+        {/* кольца недели и полоса дней — как в «Роме»: движение к цели видно сразу */}
+        {momentum && (
+          <div style={{ marginBottom: 14 }}>
+            <RingsCard m={momentum} wellbeing={wellbeing} readiness={avg} />
+            <WeekStrip m={momentum} planned={plannedLetters} />
+          </div>
+        )}
 
         {/* today's workout — из реальной программы клиента, если она есть */}
-        <SectionTitle
+        {!todayDay && <SectionTitle
           action={program ? (
             <button onClick={() => go('/me/program', 'tab')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt-text)', background: 'none' }}>
               Программа
             </button>
           ) : undefined}
         >
-          {todayDay ? `${floating ? 'Следующая' : 'Сегодня'}: ${todayDay.title}` : 'Тренировка на сегодня'}
-        </SectionTitle>
+          Тренировка на сегодня
+        </SectionTitle>}
         {todayDay ? (
-          <>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {todayDay.exercises.map((ex, i) => {
-                const exercise: Exercise = {
-                  id: ex.exerciseId, slug: ex.exerciseId, nameRu: ex.name, nameEn: ex.name,
-                  movementType: null, equipment: [], primaryMuscles: [], secondaryMuscles: [],
-                  category: '', mediaId: ex.mediaId ?? null,
-                };
-                return (
-                  <Card key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-                    <button onClick={() => show('tech', { exercise })} style={{ padding: 0, background: 'transparent', border: 'none', lineHeight: 0 }} title="Эталон техники">
-                      <TechniqueThumb mediaId={ex.mediaId ?? null} size={48} />
-                    </button>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
-                      <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
-                        {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
-                      </div>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-            <Button full style={{ marginTop: 12, minHeight: 50 }} onClick={() => void startToday()}>
-              <Icon name="play" size={15} strokeWidth={2.2} />
-              Начать тренировку
-            </Button>
-            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
-              {booked
+          <DayHero
+            day={todayDay}
+            dayNumber={booked ? booked.day : todayIdx + 1}
+            week={booked ? booked.week : curWeek?.week ?? 1}
+            phase={(booked ? bookedWeek : curWeek)?.phase ?? null}
+            minutes={program?.meta?.minutesPerSession ?? null}
+            readiness={avg}
+            onStart={() => void startToday()}
+            onOpen={() => go('/me/program', 'tab')}
+            note={[
+              booked
                 ? `По расписанию — в ${new Date(booked.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}${booked.mode === 'inperson' ? ', с тренером' : ''}.`
-                : ''}
-              {isSelf ? ' Веса следующих недель подстроятся по результату.' : booked ? ' Тренер увидит результат и рекорды.' : 'Проведи тренировку сам — тренер увидит результат и рекорды.'}
-            </div>
-          </>
-        ) : scheduled ? (
+                : floating ? 'Следующая по порядку — график плавающий.' : '',
+              isSelf ? 'Веса следующих недель подстроятся по результату.' : 'Тренер увидит результат и рекорды.',
+            ].filter(Boolean).join(' ')}
+          />
+        ) : null}
+        {todayDay ? null : scheduled ? (
           // программа в расписании, но сегодня тренировки нет — это отдых, а не «программы нет»
           <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--ready)' }}>

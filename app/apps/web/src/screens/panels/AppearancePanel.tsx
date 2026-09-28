@@ -13,17 +13,17 @@ import { Icon, type IconName } from '../../components/Icon.js';
  */
 
 const MODES: Array<{ value: ThemePref; label: string; icon: IconName; bg: string; card: string }> = [
-  { value: 'dark', label: 'Тёмная', icon: 'moon', bg: '#0a0b0f', card: '#1a1d26' },
-  { value: 'light', label: 'Светлая', icon: 'sun', bg: '#f2f1ec', card: '#ffffff' },
-  { value: 'auto', label: 'Как в Telegram', icon: 'bolt', bg: 'linear-gradient(135deg, #0a0b0f 50%, #f2f1ec 50%)', card: 'transparent' },
+  { value: 'dark', label: 'Тёмная', icon: 'moon', bg: '#121518', card: '#252a30' },
+  { value: 'light', label: 'Светлая', icon: 'sun', bg: '#f0f1ee', card: '#ffffff' },
+  { value: 'auto', label: 'Как в Telegram', icon: 'bolt', bg: 'linear-gradient(135deg, #121518 50%, #f0f1ee 50%)', card: 'transparent' },
 ];
 
 /** Образцы — цвет кнопки акцента в тёмной и светлой теме (как в theme/tokens.css). */
 const ACCENT_INFO: Array<{ value: Accent; label: string; hint: string; dark: string; light: string }> = [
-  { value: 'volt', label: 'Вольт', hint: 'фирменный салатовый', dark: '#ccff33', light: '#a8d20a' },
+  { value: 'graphite', label: 'Графит', hint: 'спокойный, по умолчанию', dark: '#eff1ed', light: '#121416' },
+  { value: 'volt', label: 'Вольт', hint: 'яркий салатовый', dark: '#ccff33', light: '#a8d20a' },
   { value: 'sky', label: 'Небо', hint: 'спокойный голубой', dark: '#5cc2ff', light: '#1577c9' },
   { value: 'iris', label: 'Ирис', hint: 'мягкий фиолетовый', dark: '#b09bff', light: '#6a4cf5' },
-  { value: 'graphite', label: 'Графит', hint: 'строгий, без цвета', dark: '#eef1f6', light: '#1b1e25' },
 ];
 
 export function AppearancePanel() {

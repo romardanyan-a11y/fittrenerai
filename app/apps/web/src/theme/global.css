@@ -339,6 +339,31 @@ h1.display,
   z-index: -1;
 }
 
+/* Клиентская панель — плавающая «таблетка» (стиль «Ромы»): сама панель прозрачная,
+   парит только скруглённая подложка с размытием. */
+.tab-bar.tab-pill {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+}
+.tab-bar.tab-pill::before {
+  display: none;
+}
+.tab-pill-in {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 26px;
+  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22), inset 0 0 0 1px var(--line);
+}
+
 /* Главная кнопка в нижней панели: держим в одну строку, но на очень узких
    экранах разрешаем перенос — лучше две строки, чем текст за краем. */
 .cta-tight {
@@ -390,7 +415,8 @@ h1.display,
   overflow: hidden;
   text-overflow: ellipsis;
 }
-@media (max-width: 359px) {
+/* Golos Text чуть шире прежнего шрифта: на 360px «Передняя дельта · штанга» уже не влезала */
+@media (max-width: 389px) {
   .cat-meta {
     white-space: normal;
   }
@@ -805,4 +831,36 @@ h1.display,
 /* кадры плавно перетекают друг в друга — как гифка, только без рывка */
 .frame-fade {
   transition: opacity 0.55s cubic-bezier(0.45, 0, 0.25, 1);
+}
+
+/* Большая карточка дня (стиль «Ромы»): полупрозрачное кольцо в углу медленно
+   вращается — живой, но не отвлекающий фон. */
+.day-hero-ring {
+  position: absolute;
+  right: -70px;
+  top: -70px;
+  width: 230px;
+  height: 230px;
+  border-radius: 50%;
+  border: 28px solid rgba(255, 255, 255, 0.13);
+  border-top-color: rgba(255, 255, 255, 0.3);
+  box-shadow: inset 0 0 0 26px rgba(255, 255, 255, 0.06);
+  animation: day-hero-spin 26s linear infinite;
+  pointer-events: none;
+}
+@keyframes day-hero-spin {
+  to { transform: rotate(360deg); }
+}
+.day-hero {
+  transition: transform 0.22s var(--ease-spring);
+}
+.day-hero:active {
+  transform: scale(0.985);
+}
+.day-hero:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .day-hero-ring { animation: none; }
 }

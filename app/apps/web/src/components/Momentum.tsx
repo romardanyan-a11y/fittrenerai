@@ -1,66 +1,225 @@
 import type { Momentum } from '@fit/domain';
-import { Card, Ring, SectionTitle } from './ui.js';
+import type { ProgramDay } from '@fit/shared';
+import { Card, SectionTitle } from './ui.js';
 import { Icon } from './Icon.js';
+import { repsLabel } from '../lib/program.js';
 
-const DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+/*
+ * Главная клиента в стиле «Ромы» (выбор владельца, сентябрь 2026): кольца недели,
+ * полоса дней и большая цветная карточка тренировки. Кольца и полоса — про
+ * движение к цели (ради них возвращаются), карточка — одно главное действие.
+ */
+
+const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const DAY_LETTERS = ['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж'];
 const fmtKg = (n: number) => String(n).replace('.', ',');
 const weeksRu = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'неделя' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'недели' : 'недель');
-const workoutsRu = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'тренировка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'тренировки' : 'тренировок');
+const plural = (n: number, one: string, few: string, many: string) =>
+  n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+
+export const dayLetter = (dayNumber: number) => DAY_LETTERS[(dayNumber - 1) % DAY_LETTERS.length] ?? String(dayNumber);
+
+/* ------------------------------- кольца ------------------------------- */
+
+interface RingRow { label: string; value: number | null; max: number; shown: string; unit?: string; color: string }
 
 /**
- * «Эта неделя»: сколько сделано из цели, по каким дням, и серия недель подряд.
- * Близкая достижимая цель («ещё одна до цели недели») тянет открыть приложение
- * сильнее, чем абстрактные очки. Серия — неделями: отдых между тренировками
- * не должен её рвать.
+ * Три кольца, как в «Роме» (и в Apple Fitness): тренировки недели, самочувствие,
+ * готовность мышц. Кольцо, которое почти замкнулось, — сильный повод сделать
+ * последний шаг сегодня.
  */
-export function WeekMomentumCard({ m }: { m: Momentum }) {
-  const { done, goal, days } = m.week;
-  const left = Math.max(0, goal - done);
-  const todayIdx = (new Date().getDay() + 6) % 7;
-  const title = left === 0 ? 'Цель недели выполнена' : done === 0 ? `Цель недели — ${goal} ${workoutsRu(goal)}` : `Ещё ${left} до цели недели`;
-  const sub = m.streakAtRisk
-    ? `Серия ${m.streakWeeks} ${weeksRu(m.streakWeeks)} подряд — потренируйся на этой неделе, чтобы её не прервать`
-    : m.streakWeeks > 1
-      ? `${m.streakWeeks} ${weeksRu(m.streakWeeks)} подряд без пропусков`
-      : left === 0 ? 'Отличная неделя — дальше можно отдыхать или добрать объём' : 'Каждая тренировка приближает к цели';
+export function RingsCard({ m, wellbeing, readiness }: { m: Momentum; wellbeing: number | null; readiness: number | null }) {
+  const rows: RingRow[] = [
+    { label: 'Тренировки недели', value: m.week.done, max: m.week.goal, shown: String(m.week.done), unit: `/${m.week.goal}`, color: 'var(--rg1)' },
+    { label: 'Самочувствие', value: wellbeing, max: 100, shown: wellbeing == null ? '—' : String(wellbeing), unit: wellbeing == null ? undefined : '%', color: 'var(--rg2)' },
+    { label: 'Готовность мышц', value: readiness, max: 100, shown: readiness == null ? '—' : String(readiness), unit: readiness == null ? undefined : '%', color: 'var(--rg3)' },
+  ];
+  const size = 124;
+  const stroke = 12;
   return (
-    <Card style={{ marginBottom: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-        <Ring value={Math.min(done, goal)} max={goal} size={58} stroke={6} color={left === 0 ? 'var(--ready)' : 'var(--volt)'}>
-          <span className="mono" style={{ fontWeight: 800, fontSize: 15 }}>{done}/{goal}</span>
-        </Ring>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>{title}</div>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, fontSize: 'var(--t-sm)', color: m.streakAtRisk ? 'var(--partial)' : 'var(--text-mute)', marginTop: 3, lineHeight: 1.4 }}>
-            {m.streakWeeks > 0 && <Icon name="flame" size={13} strokeWidth={2.2} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 2 }} />}
-            <span>{sub}</span>
-          </div>
-        </div>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4, marginTop: 12 }}>
-        {DAYS.map((d, i) => {
-          const on = (days[i] ?? 0) > 0;
-          const today = i === todayIdx;
+    // на самых узких экранах (320px) подписи уходят под кольца, а не сжимаются
+    <Card style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 16, padding: '16px 18px' }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden style={{ flexShrink: 0, transform: 'rotate(-90deg)' }}>
+        {rows.map((r, i) => {
+          const rad = size / 2 - stroke / 2 - i * (stroke + 3);
+          const c = 2 * Math.PI * rad;
+          const pct = r.value == null ? 0 : Math.max(0, Math.min(1, r.value / r.max));
           return (
-            <div key={d} style={{ textAlign: 'center' }}>
-              <div
-                style={{
-                  height: 26, borderRadius: 8, display: 'grid', placeItems: 'center',
-                  background: on ? 'var(--volt)' : 'var(--surface-2)',
-                  color: on ? 'var(--volt-ink)' : 'transparent',
-                  border: today && !on ? '1.5px solid var(--volt)' : '1px solid var(--line)',
-                }}
-              >
-                {on && <Icon name="check" size={13} strokeWidth={2.8} />}
-              </div>
-              <div style={{ fontSize: 10, marginTop: 3, color: today ? 'var(--text)' : 'var(--text-mute)', fontWeight: today ? 800 : 600 }}>{d}</div>
-            </div>
+            <g key={r.label}>
+              <circle cx={size / 2} cy={size / 2} r={rad} fill="none" stroke={r.color} strokeOpacity={0.18} strokeWidth={stroke} />
+              <circle
+                cx={size / 2} cy={size / 2} r={rad} fill="none" stroke={r.color} strokeWidth={stroke} strokeLinecap="round"
+                strokeDasharray={c} strokeDashoffset={c * (1 - pct)}
+                style={{ transition: 'stroke-dashoffset 1.1s var(--ease-out)' }}
+              />
+            </g>
           );
         })}
+      </svg>
+      <div style={{ flex: '1 1 150px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 11 }}>
+        {rows.map((r) => (
+          <div key={r.label} style={{ display: 'grid', gridTemplateColumns: '10px 1fr auto', gap: 9, alignItems: 'center' }}>
+            <i style={{ width: 10, height: 10, borderRadius: 999, background: r.color }} />
+            <span style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.2 }}>{r.label}</span>
+            <b className="display" style={{ fontSize: 18, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+              {r.shown}{r.unit && <small style={{ fontFamily: 'var(--font-ui)', fontSize: 12, color: 'var(--text-mute)', fontWeight: 600 }}>{r.unit}</small>}
+            </b>
+          </div>
+        ))}
       </div>
     </Card>
   );
 }
+
+/* ------------------------------- неделя ------------------------------- */
+
+/**
+ * Полоса недели: числа, сделанные дни — зелёные, сегодня — в обводке, под числом —
+ * буква дня программы, если на этот день стоит тренировка.
+ */
+export function WeekStrip({ m, planned }: { m: Momentum; planned: Record<number, string> }) {
+  const todayIdx = (new Date().getDay() + 6) % 7;
+  const start = new Date(`${m.week.start}T12:00:00`);
+  return (
+    <Card style={{ padding: '12px 8px', marginTop: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }}>
+        {WD.map((d, i) => {
+          const date = new Date(start.getTime() + i * 86_400_000).getDate();
+          const done = (m.week.days[i] ?? 0) > 0;
+          const today = i === todayIdx;
+          return (
+            <div key={d} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
+              <span style={{ fontSize: 12, color: 'var(--text-mute)', fontWeight: 500 }}>{d}</span>
+              <span
+                style={{
+                  width: 38, height: 38, maxWidth: '100%', borderRadius: 999, display: 'grid', placeItems: 'center',
+                  fontWeight: 700, fontSize: 15, fontVariantNumeric: 'tabular-nums',
+                  background: done ? 'var(--c-green)' : 'transparent',
+                  color: done ? '#fff' : 'var(--text)',
+                  boxShadow: today && !done ? 'inset 0 0 0 2px var(--text)' : undefined,
+                }}
+              >
+                {done ? <Icon name="check" size={17} strokeWidth={2.8} /> : date}
+              </span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-mute)', height: 14 }}>{planned[i] ?? ''}</span>
+            </div>
+          );
+        })}
+      </div>
+      {(m.streakWeeks > 0 || m.week.done > 0) && (
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, margin: '8px 8px 0', fontSize: 'var(--t-sm)', lineHeight: 1.4, color: m.streakAtRisk ? 'var(--partial)' : 'var(--text-mute)' }}>
+          {m.streakWeeks > 0 && <Icon name="flame" size={13} strokeWidth={2.2} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 2 }} />}
+          <span>
+            {m.streakAtRisk
+              ? `Серия ${m.streakWeeks} ${weeksRu(m.streakWeeks)} подряд — потренируйся на этой неделе, чтобы её не прервать`
+              : m.week.done >= m.week.goal
+                ? `Цель недели выполнена${m.streakWeeks > 1 ? ` · ${m.streakWeeks} ${weeksRu(m.streakWeeks)} подряд` : ''}`
+                : `Ещё ${m.week.goal - m.week.done} до цели недели${m.streakWeeks > 1 ? ` · ${m.streakWeeks} ${weeksRu(m.streakWeeks)} подряд` : ''}`}
+          </span>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/* ------------------------------- карточка дня ------------------------------- */
+
+const PHASE_COLOR: Record<string, string> = {
+  intro: 'var(--c-blue)', build: 'var(--c-blue)', peak: 'var(--c-red)', deload: 'var(--c-green)',
+};
+const PHASE_RU: Record<string, string> = { intro: 'вход', build: 'набор', peak: 'интенсив', deload: 'разгрузка' };
+
+/**
+ * Большая карточка тренировки, как «День А» в «Роме»: цвет — фаза программы,
+ * крупно — что за день, списком — первые упражнения с весами, внизу — одна кнопка.
+ */
+export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note, onStart, onOpen }: {
+  day: ProgramDay;
+  dayNumber: number;
+  week: number;
+  phase?: string | null;
+  minutes?: number | null;
+  readiness: number | null;
+  note?: string | null;
+  onStart: () => void;
+  onOpen: () => void;
+}) {
+  const color = PHASE_COLOR[phase ?? ''] ?? 'var(--c-blue)';
+  const sets = day.exercises.reduce((a, e) => a + e.sets, 0);
+  const shown = day.exercises.slice(0, 4);
+  const more = day.exercises.length - shown.length;
+  const title = day.title.split(':')[0]!.trim();
+  // подзаголовок — то, что после двоеточия («Жим: грудь · плечи»), иначе фокус дня,
+  // если он не повторяет заголовок («Всё тело А» / «всё тело»)
+  const focus = day.focus.join(', ');
+  const subtitle = day.title.includes(':')
+    ? day.title.split(':').slice(1).join(':').trim()
+    : title.toLowerCase().includes(focus.toLowerCase()) ? '' : focus;
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
+      className="day-hero"
+      style={{
+        position: 'relative', overflow: 'hidden', borderRadius: 26, padding: '20px 20px 18px', color: '#fff', cursor: 'pointer',
+        // тёмнее самого цвета: на чистом голубом мелкий белый текст читался бы плохо
+        background: `linear-gradient(150deg, color-mix(in srgb, ${color} 82%, #000) 0%, color-mix(in srgb, ${color} 50%, #000) 100%)`,
+      }}
+    >
+      <span aria-hidden className="day-hero-ring" />
+      <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.9 }}>
+            Неделя {week}{phase && PHASE_RU[phase] ? `, ${PHASE_RU[phase]}` : ''} · день {dayLetter(dayNumber)}
+          </div>
+          <div className="display" style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.08, marginTop: 10, textWrap: 'balance' }}>{title}</div>
+          {subtitle && <div style={{ fontSize: 16, fontWeight: 600, marginTop: 6 }}>{subtitle}</div>}
+          <div style={{ fontSize: 14, opacity: 0.85, marginTop: 3 }}>
+            {day.exercises.length} {plural(day.exercises.length, 'упражнение', 'упражнения', 'упражнений')}, {sets} {plural(sets, 'подход', 'подхода', 'подходов')}
+            {minutes ? `, около ${minutes} мин` : ''}
+          </div>
+        </div>
+        {readiness != null && (
+          <span title="Готовность мышц" style={{ position: 'relative', width: 50, height: 50, flexShrink: 0 }}>
+            <svg width={50} height={50} viewBox="0 0 50 50" style={{ transform: 'rotate(-90deg)' }} aria-hidden>
+              <circle cx={25} cy={25} r={21} fill="none" stroke="rgba(255,255,255,.24)" strokeWidth={4.5} />
+              <circle cx={25} cy={25} r={21} fill="none" stroke="#fff" strokeWidth={4.5} strokeLinecap="round"
+                strokeDasharray={2 * Math.PI * 21} strokeDashoffset={2 * Math.PI * 21 * (1 - readiness / 100)} />
+            </svg>
+            <b style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 13.5, fontWeight: 800 }}>{readiness}</b>
+          </span>
+        )}
+      </div>
+      <div style={{ position: 'relative', marginTop: 14, borderTop: '1px solid rgba(255,255,255,.22)', paddingTop: 8 }}>
+        {shown.map((e, i) => (
+          <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14.5, padding: '3px 0' }}>
+            <span style={{ fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.name}</span>
+            <b style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+              {e.weightKg ? `${fmtKg(e.weightKg)} × ${e.reps}` : `${e.sets} × ${repsLabel(e)}`}
+            </b>
+          </div>
+        ))}
+        {more > 0 && <div style={{ fontSize: 14.5, opacity: 0.8, padding: '3px 0' }}>и ещё {more}</div>}
+      </div>
+      <button
+        onClick={(e) => { e.stopPropagation(); onStart(); }}
+        style={{
+          position: 'relative', marginTop: 16, width: '100%', height: 52, borderRadius: 16, border: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+          background: 'rgba(255,255,255,.96)', color: '#121416', fontWeight: 700, fontSize: 16,
+        }}
+      >
+        Начать тренировку
+        <Icon name="chevron" size={18} strokeWidth={2.4} />
+      </button>
+      {note && <div style={{ position: 'relative', fontSize: 12.5, opacity: 0.85, marginTop: 10, lineHeight: 1.4 }}>{note}</div>}
+    </div>
+  );
+}
+
+/* ------------------------------- прогресс ------------------------------- */
 
 /**
  * «Прогресс за месяц»: лучший подход сейчас против месяца назад. Плюс 5 кг в
@@ -83,7 +242,7 @@ export function ProgressMomentumCard({ m }: { m: Momentum }) {
               </div>
               <span
                 className="mono"
-                style={{ flexShrink: 0, padding: '5px 9px', borderRadius: 9, fontWeight: 800, fontSize: 'var(--t-sm)', background: 'var(--volt-soft)', color: 'var(--volt-text)' }}
+                style={{ flexShrink: 0, padding: '5px 9px', borderRadius: 9, fontWeight: 800, fontSize: 'var(--t-sm)', background: 'color-mix(in srgb, var(--c-green) 16%, transparent)', color: 'var(--ready)' }}
               >
                 +{fmtKg(p.gainKg)} кг
               </span>

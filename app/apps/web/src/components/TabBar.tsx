@@ -61,6 +61,9 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   if (!isTabRoute(pathname)) return null;
 
   const active = !!workout;
+  // у клиента — плавающая «таблетка», как в «Роме»: активная вкладка залита цветом
+  // текста, панель парит над контентом. У тренера — прежняя панель.
+  const pill = forClient;
   const tabs = forClient ? CLIENT_TABS : TABS;
   const left = tabs.slice(0, 2);
   const right = tabs.slice(2);
@@ -85,8 +88,8 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
           alignItems: 'center',
           justifyContent: 'center',
           gap: 4,
-          borderRadius: 14,
-          color: on ? 'var(--volt-text)' : 'var(--text-mute)',
+          borderRadius: pill ? 20 : 14,
+          color: on ? (pill ? 'var(--bg)' : 'var(--volt-text)') : 'var(--text-mute)',
           transition: 'color .2s ease',
         }}
       >
@@ -94,7 +97,7 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
         {on && (
           <span
             aria-hidden
-            style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 14, background: 'var(--volt-soft)', animation: 'tab-pill-in .42s var(--ease-spring)' }}
+            style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: pill ? 20 : 14, background: pill ? 'var(--text)' : 'var(--volt-soft)', animation: 'tab-pill-in .42s var(--ease-spring)' }}
           />
         )}
         <span key={on ? 'on' : 'off'} style={{ position: 'relative', display: 'grid', animation: on ? 'icon-bounce .5s var(--ease-out)' : undefined }}>
@@ -105,27 +108,8 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
     );
   };
 
-  return (
-    <nav
-      className="tab-bar"
-      style={{
-        position: 'fixed',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        bottom: 0,
-        width: '100%',
-        maxWidth: 420,
-        display: 'flex',
-        alignItems: 'flex-end',
-        gap: 2,
-        padding: '8px 10px calc(8px + env(safe-area-inset-bottom, 0px))',
-        borderTop: '1px solid var(--line)',
-        zIndex: 700,
-      }}
-    >
-      {left.map(tab)}
-
-      {/* центральная кнопка тренировки */}
+  // центральная кнопка тренировки
+  const center = (
       <button
         onClick={() => {
           haptics.impact('medium');
@@ -148,18 +132,20 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
           alignItems: 'center',
           gap: 4,
           background: 'none',
-          marginTop: -18,
+          // в «таблетке» кнопка не торчит над панелью — она внутри, как остальные
+          marginTop: pill ? 0 : -18,
+          ...(pill ? { minHeight: 52, justifyContent: 'center' } : {}),
         }}
       >
         {/* 64px с отрицательными полями: в раскладке это те же 54px кнопки, но
             кольцу прогресса есть место — не вылезает за свой блок */}
-        <span style={{ position: 'relative', width: 64, height: 64, margin: -5, display: 'grid', placeItems: 'center' }}>
-          {active && <ProgressHalo value={progress} />}
+        <span style={{ position: 'relative', width: pill ? 26 : 64, height: pill ? 26 : 64, margin: pill ? 0 : -5, display: 'grid', placeItems: 'center' }}>
+          {active && !pill && <ProgressHalo value={progress} />}
           <span
             key={active ? 'active' : pressBump}
             style={{
-              width: 54,
-              height: 54,
+              width: pill ? 26 : 54,
+              height: pill ? 26 : 54,
               borderRadius: 999,
               display: 'grid',
               placeItems: 'center',
@@ -170,7 +156,7 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
               animation: active ? 'pulse-volt 2.4s ease-in-out infinite' : 'plus-press .32s ease',
             }}
           >
-            <Icon name={active ? 'play' : 'plus'} size={active ? 22 : 24} strokeWidth={2} />
+            <Icon name={active ? 'play' : 'plus'} size={pill ? 15 : active ? 22 : 24} strokeWidth={2.2} />
           </span>
         </span>
         <span
@@ -180,7 +166,46 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
           {active ? clock(elapsed) : 'Тренировка'}
         </span>
       </button>
+  );
 
+  if (pill) {
+    return (
+      <nav
+        className="tab-bar tab-pill"
+        style={{
+          position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 420,
+          padding: '0 12px calc(10px + env(safe-area-inset-bottom, 0px))', zIndex: 700,
+        }}
+      >
+        <div className="tab-pill-in">
+          {left.map(tab)}
+          {center}
+          {right.map(tab)}
+        </div>
+      </nav>
+    );
+  }
+
+  return (
+    <nav
+      className="tab-bar"
+      style={{
+        position: 'fixed',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        bottom: 0,
+        width: '100%',
+        maxWidth: 420,
+        display: 'flex',
+        alignItems: 'flex-end',
+        gap: 2,
+        padding: '8px 10px calc(8px + env(safe-area-inset-bottom, 0px))',
+        borderTop: '1px solid var(--line)',
+        zIndex: 700,
+      }}
+    >
+      {left.map(tab)}
+      {center}
       {right.map(tab)}
     </nav>
   );
