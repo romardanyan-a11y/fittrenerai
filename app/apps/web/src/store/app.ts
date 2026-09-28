@@ -1,9 +1,14 @@
 import { create } from 'zustand';
 import { SELF_TENANT, type Session, type Role } from '@fit/shared';
-import { syncTelegramChrome } from '../platform/telegram.js';
+import { syncTelegramChrome, telegramColorScheme, onTelegramThemeChanged, isTelegram } from '../platform/telegram.js';
 import { storageGet, storageSet } from '../lib/storage.js';
 
 type Theme = 'dark' | 'light';
+/** Что выбрал человек: конкретная тема или «как в Telegram» (в браузере — как в системе). */
+export type ThemePref = Theme | 'auto';
+/** Цвет акцента — data-accent на <html>, палитры в theme/tokens.css. */
+export type Accent = 'volt' | 'sky' | 'iris' | 'graphite';
+export const ACCENTS: Accent[] = ['volt', 'sky', 'iris', 'graphite'];
 
 interface Toast {
   id: string;
@@ -39,9 +44,12 @@ interface PromptState extends PromptOptions {
 }
 
 interface AppState {
+  /** действующая тема (для «как в Telegram» — уже решённая) */
   theme: Theme;
-  setTheme: (t: Theme) => void;
-  toggleTheme: () => void;
+  themePref: ThemePref;
+  setTheme: (t: ThemePref) => void;
+  accent: Accent;
+  setAccent: (a: Accent) => void;
 
   session: Session | null;
   setSession: (s: Session) => void;
@@ -71,17 +79,44 @@ function applyThemeAttr(t: Theme) {
   syncTelegramChrome(t);
 }
 
-const storedTheme = (storageGet('fit-theme') as Theme) || 'dark';
-applyThemeAttr(storedTheme);
+function systemTheme(): Theme {
+  if (isTelegram()) return telegramColorScheme() ?? 'dark';
+  try {
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+const resolveTheme = (p: ThemePref): Theme => (p === 'auto' ? systemTheme() : p);
+
+function applyAccentAttr(a: Accent) {
+  // «Вольт» — палитра по умолчанию в :root, атрибут не нужен
+  if (a === 'volt') document.documentElement.removeAttribute('data-accent');
+  else document.documentElement.setAttribute('data-accent', a);
+}
+
+const rawPref = storageGet('fit-theme');
+const storedPref: ThemePref = rawPref === 'light' || rawPref === 'auto' ? rawPref : 'dark';
+const rawAccent = storageGet('fit-accent') as Accent | null;
+const storedAccent: Accent = rawAccent && ACCENTS.includes(rawAccent) ? rawAccent : 'volt';
+applyThemeAttr(resolveTheme(storedPref));
+applyAccentAttr(storedAccent);
 
 export const useApp = create<AppState>((set, get) => ({
-  theme: storedTheme,
-  setTheme: (t) => {
-    storageSet('fit-theme', t);
+  theme: resolveTheme(storedPref),
+  themePref: storedPref,
+  setTheme: (p) => {
+    storageSet('fit-theme', p);
+    const t = resolveTheme(p);
     applyThemeAttr(t);
-    set({ theme: t });
+    set({ theme: t, themePref: p });
   },
-  toggleTheme: () => get().setTheme(get().theme === 'dark' ? 'light' : 'dark'),
+  accent: storedAccent,
+  setAccent: (a) => {
+    storageSet('fit-accent', a);
+    applyAccentAttr(a);
+    set({ accent: a });
+  },
 
   session: null,
   // занимающийся сам формально владелец (так ему доступны инструменты тренера над собой),
@@ -126,4 +161,18 @@ export const useApp = create<AppState>((set, get) => ({
 /** Человек занимается сам, без тренера: тексты «тренер увидит / составит» ему не про него. */
 export function useIsSelf(): boolean {
   return useApp((s) => s.session?.tenant.type === SELF_TENANT);
+}
+
+/* «Как в Telegram»: тема меняется вслед за Telegram (или системой в браузере) на лету */
+function followSystem() {
+  const st = useApp.getState();
+  if (st.themePref !== 'auto') return;
+  const t = systemTheme();
+  if (t !== st.theme) { applyThemeAttr(t); useApp.setState({ theme: t }); }
+}
+onTelegramThemeChanged(followSystem);
+try {
+  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', followSystem);
+} catch {
+  /* старый браузер — без живого переключения */
 }

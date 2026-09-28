@@ -416,10 +416,10 @@ h1.display,
 
 @keyframes pulse-volt {
   0%, 100% {
-    box-shadow: 0 6px 22px rgba(204, 255, 51, 0.22);
+    box-shadow: 0 6px 22px rgba(var(--volt-rgb), 0.22);
   }
   50% {
-    box-shadow: 0 6px 30px rgba(204, 255, 51, 0.45);
+    box-shadow: 0 6px 30px rgba(var(--volt-rgb), 0.45);
   }
 }
 
@@ -525,10 +525,10 @@ h1.display,
    к началу строки — глаз сам ведёт к следующему подходу. */
 @keyframes done-ring {
   0% {
-    box-shadow: 0 0 0 0 rgba(204, 255, 51, 0.65);
+    box-shadow: 0 0 0 0 rgba(var(--volt-rgb), 0.65);
   }
   100% {
-    box-shadow: 0 0 0 9px rgba(204, 255, 51, 0);
+    box-shadow: 0 0 0 9px rgba(var(--volt-rgb), 0);
   }
 }
 @keyframes row-sweep {
@@ -546,7 +546,7 @@ h1.display,
   bottom: 0;
   left: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, var(--volt-soft) 35%, rgba(204, 255, 51, 0.28) 50%, var(--volt-soft) 65%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, var(--volt-soft) 35%, rgba(var(--volt-rgb), 0.28) 50%, var(--volt-soft) 65%, transparent 100%);
   animation: row-sweep 0.6s var(--ease-out) 1 both;
   /* под цифрами, над фоном строки (у строки isolation: isolate) */
   z-index: -1;

@@ -10,7 +10,9 @@ export type Overlay =
   /** короткое составление программы у занимающегося сам (FirstProgramScreen по кнопке) */
   | 'newProgram'
   /** «+» у клиента: собрать самому / ИИ / повторить / пустая */
-  | 'newWorkout';
+  | 'newWorkout'
+  /** тема и цвет акцента */
+  | 'appearance';
 
 interface OverlayState {
   open: Overlay | null;

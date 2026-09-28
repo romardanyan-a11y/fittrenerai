@@ -19,11 +19,15 @@ const LEVEL_RU: Record<string, string> = { beginner: 'новичок', intermedi
  * Вкладка «Я» у клиента. Раньше «мои данные», заметки и питание лежали в самом
  * низу главной, а анкету после первого входа поменять было негде.
  */
+const THEME_RU = { dark: 'тёмная', light: 'светлая', auto: 'как в Telegram' } as const;
+const ACCENT_RU = { volt: 'вольт', sky: 'небо', iris: 'ирис', graphite: 'графит' } as const;
+
 export function MyProfileScreen() {
   const isSelf = useIsSelf();
   const session = useApp((s) => s.session);
   const theme = useApp((s) => s.theme);
-  const toggleTheme = useApp((s) => s.toggleTheme);
+  const themePref = useApp((s) => s.themePref);
+  const accent = useApp((s) => s.accent);
   const toast = useApp((s) => s.toast);
   const prompt = useApp((s) => s.prompt);
   const setSession = useApp((s) => s.setSession);
@@ -176,13 +180,13 @@ export function MyProfileScreen() {
 
         <SectionTitle>Настройки</SectionTitle>
         <ListCard>
-          <ListRow first onClick={toggleTheme}>
+          <ListRow first onClick={() => show('appearance')}>
             <RowIcon name={theme === 'dark' ? 'moon' : 'sun'} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Тема</div>
-              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{theme === 'dark' ? 'тёмная' : 'светлая'}</div>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Оформление</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{THEME_RU[themePref]} · {ACCENT_RU[accent]}</div>
             </div>
-            <Pill>сменить</Pill>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>
           {isSelf && (
             <ListRow>
