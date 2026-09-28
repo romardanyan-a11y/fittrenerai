@@ -65,14 +65,14 @@ const status = async (path: string, token: string) =>
   (await fetch(base + path, { headers: { authorization: `Bearer ${token}` } })).status;
 
 console.log('клиент и ЧУЖИЕ данные — должно быть 403:');
-for (const p of ['measurements', 'progress', 'notes', 'photos', 'readiness']) {
+for (const p of ['measurements', 'progress', 'lifts', 'notes', 'photos', 'readiness']) {
   expect(`/clients/<чужой>/${p}`, await status(`/clients/${petr.client.id}/${p}`, anna.token), 403);
 }
 expect('/clients (весь список тренера)', await status('/clients', anna.token), 403);
 expect('карточка чужого клиента', await status(`/clients/${petr.client.id}`, anna.token), 403);
 
 console.log('клиент и СВОИ данные — должно открываться:');
-for (const p of ['measurements', 'progress', 'notes', 'photos', 'readiness']) {
+for (const p of ['measurements', 'progress', 'lifts', 'notes', 'photos', 'readiness']) {
   expect(`/clients/<свой>/${p}`, await status(`/clients/${anna.client.id}/${p}`, anna.token), 200);
 }
 
@@ -241,6 +241,21 @@ expect('чужой тенант не виден', await code('GET', `/workouts/$
 
 // уборка этого блока: тренировки держат упражнение (без каскада), у фото, заготовок
 // и журнала ИИ нет связи с тенантом — сами они при удалении тенанта не уйдут
+// «Расчётный максимум» считается по завершённым тренировкам клиента: самый ранний день — старт
+console.log('силовые «старт → сейчас»:');
+const pastWorkout = async (daysAgo: number, kg: number) => {
+  const at = new Date(Date.now() - daysAgo * 86_400_000);
+  const w = await prisma.workout.create({ data: { tenantId: tenant.id, clientId: anna.client.id, coachId: coach.id, title: 'Проверка', status: 'completed', startedAt: at, completedAt: at } });
+  const we = await prisma.workoutExercise.create({ data: { tenantId: tenant.id, workoutId: w.id, exerciseId: exercise.id, orderIndex: 1 } });
+  await prisma.workoutSet.create({ data: { tenantId: tenant.id, workoutExerciseId: we.id, setIndex: 1, actualWeightKg: kg, actualReps: 8, completed: true } });
+};
+await pastWorkout(20, 40);
+await pastWorkout(10, 45);
+const lifts = ((await call('GET', `/clients/${anna.client.id}/lifts`, anna.token)).data as Array<{ exerciseId: string; start: number; sessions: number }> | undefined) ?? [];
+const lift = lifts.find((l) => l.exerciseId === exercise.id);
+expect('старт — самый ранний день (40 × 8)', lift?.start, 51);
+expect('дней с упражнением не меньше двух', (lift?.sessions ?? 0) >= 2, true);
+
 for (const tid of [tenant.id, selfTenant.id]) {
   await prisma.workout.deleteMany({ where: { tenantId: tid } });
   await prisma.progressPhoto.deleteMany({ where: { tenantId: tid } });
@@ -312,6 +327,7 @@ expect('у чужого ничего не появилось', await prisma.clie
 expect('клиент добавляет свою привычку', await code('PUT', `/clients/${anna.client.id}/habits/config`, anna.token, { off: ['noalc'], on: ['creatine'], custom: [{ id: 'custom_nosugar', title: 'Без сладкого', emoji: '🍬' }] }), 'OK');
 expect('свою можно отметить', await code('POST', `/clients/${anna.client.id}/habits/toggle`, anna.token, { habitId: 'custom_nosugar', on: true }), 'OK');
 expect('тренер смотрит клиента', await code('GET', `/clients/${anna.client.id}/habits`, coachToken), 'OK');
+
 
 await prisma.tenant.delete({ where: { id: tenant.id } });
 await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, anna.user.id, petr.user.id] } } });

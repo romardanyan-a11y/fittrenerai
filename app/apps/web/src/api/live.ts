@@ -317,6 +317,7 @@ export const liveApi: Api = {
   deleteBroadcastTemplate: async (id) => { await req(`/broadcast-templates/${id}`, { method: 'DELETE' }); },
 
   getMomentum: (clientId) => req(`/clients/${clientId}/momentum`),
+  getLifts: (clientId) => req(`/clients/${clientId}/lifts`),
   getHabits: (clientId) => req(`/clients/${clientId}/habits`),
   toggleHabit: (clientId, habitId, on, date) =>
     req(`/clients/${clientId}/habits/toggle`, { method: 'POST', body: JSON.stringify({ habitId, on, ...(date ? { date } : {}) }) }),

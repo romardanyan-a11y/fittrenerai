@@ -1,4 +1,4 @@
-import type { Momentum } from '@fit/domain';
+import type { LiftTrend, Momentum } from '@fit/domain';
 import type { HabitsConfig } from '@fit/shared/data';
 
 export interface HabitsState {
@@ -324,6 +324,8 @@ export interface Api {
   setHabitsConfig(clientId: string, config: HabitsConfig): Promise<HabitsConfig>;
   /** цель недели, серия недель, прогресс в весах за месяц — для главной */
   getMomentum(clientId: string): Promise<Momentum>;
+  /** «Расчётный максимум на раз» по упражнениям за полгода — плитки «Прогресса» */
+  getLifts(clientId: string): Promise<LiftTrend[]>;
 
   /* AI */
   parseWorkoutText(clientId: string, text: string): Promise<ParsedWorkout>;

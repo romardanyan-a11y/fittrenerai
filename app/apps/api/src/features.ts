@@ -7,7 +7,7 @@ import {
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
   strengthLevel, LIFTS, LIFT_RU, type Lift, type StrengthLevel,
-  computeMomentum, type MomentumWorkout,
+  computeMomentum, type MomentumWorkout, liftTrends,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
@@ -1422,6 +1422,31 @@ export function registerFeatures(app: FastifyInstance) {
     const plan = program?.plan as { days: unknown[] }[] | undefined;
     const goal = meta?.daysPerWeek ?? plan?.[0]?.days.length ?? 3;
     return ok(computeMomentum(list, localDate(now), goal));
+  });
+
+  // «Расчётный максимум на раз» — плитки «Прогресса»: старт → сейчас по упражнениям (lifts.ts)
+  app.get('/clients/:id/lifts', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    // полгода — видно путь от начала цикла, а старые пробы не тянут «старт» в прошлое
+    const ws = await prisma.workout.findMany({
+      where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: new Date(Date.now() - 183 * 86_400_000) } },
+      orderBy: { completedAt: 'desc' },
+      take: 200,
+      select: {
+        completedAt: true,
+        exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true } }, sets: { select: { actualWeightKg: true, actualReps: true, completed: true } } } },
+      },
+    });
+    return ok(liftTrends(ws.map((w) => ({
+      date: localDate(w.completedAt!),
+      exercises: w.exercises.map((e) => ({
+        exerciseId: e.exerciseId, name: e.exercise.nameRu,
+        sets: e.sets.map((s) => ({ weight: Number(s.actualWeightKg ?? 0), reps: s.actualReps ?? 0, done: s.completed })),
+      })),
+    }))));
   });
 
   app.get('/clients/:id/gamification', async (req) => {
