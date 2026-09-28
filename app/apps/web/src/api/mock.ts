@@ -13,7 +13,7 @@ import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, DEFAULT_SET_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
-  computeMomentum, type MomentumWorkout,
+  computeMomentum, type MomentumWorkout, liftTrends,
   buildMicrocycle, expandProgram, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
@@ -743,6 +743,30 @@ export const mockApi: Api = {
     ];
     const goal = programs[clientId]?.weeks[0]?.days.length ?? 3;
     return computeMomentum(list, today, goal);
+  },
+  async getLifts(clientId) {
+    await delay(100);
+    const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    // демо: десять недель базовых движений с ровным ростом и разгрузкой на седьмой,
+    // плюс то, что сделано в этой сессии, — плитки выглядят как у живого человека
+    const demo: Array<[string, number, number]> = clientId === 'cl_anna'
+      ? [['ex_squat', 60, 1.25], ['ex_bench_press', 40, 0.75], ['ex_deadlift', 75, 1.25], ['ex_lat_pulldown', 40, 0.75], ['ex_ohp', 25, 0.25], ['ex_hip_thrust', 60, 2.5]]
+      : [];
+    const history: MomentumWorkout[] = [...Array(10).keys()].map((week) => ({
+      date: ago(70 - week * 7),
+      exercises: demo.map(([id, base, step]) => ({
+        exerciseId: id,
+        name: exerciseById(id)?.nameRu ?? id,
+        sets: [{ weight: week === 6 ? base + step * 4 : base + step * week, reps: week === 6 ? 5 : 6, done: true }],
+      })),
+    }));
+    const done = Object.values(workouts)
+      .filter((w) => w.clientId === clientId && w.status === 'completed' && w.completedAt)
+      .map((w) => ({
+        date: w.completedAt!.slice(0, 10),
+        exercises: w.exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.name, sets: e.sets.map((s) => ({ weight: s.weight, reps: s.reps, done: s.done })) })),
+      }));
+    return liftTrends([...history, ...done]);
   },
 
   async searchExercises(q?: string, category?: string) {

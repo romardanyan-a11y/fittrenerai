@@ -8,14 +8,16 @@ import type { BaselineInput, StrengthInfo } from '@fit/shared';
 import { Panel, Card, Segmented, SectionTitle, EmptyState, Button } from '../../components/ui.js';
 import { TrendChart } from '../../components/TrendChart.js';
 import { StrengthEditor } from '../../components/StrengthEditor.js';
+import { LiftTiles } from '../../components/LiftTiles.js';
 import { Icon } from '../../components/Icon.js';
 import { errorText } from '../../lib/errors.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
 
 /**
- * Прогресс клиента: сперва силовые (1ПМ в пяти базовых движениях и уровень
- * относительно веса тела), потом динамика по неделям и личные рекорды.
+ * Прогресс клиента: сперва плитки «старт → сейчас» по частым упражнениям, силовые
+ * для тренера (1ПМ в пяти базовых движениях и уровень относительно веса тела),
+ * потом динамика по неделям и личные рекорды.
  *
  * Раньше здесь был только график и список рекордов — экран не отвечал на главный
  * вопрос клиента «а я вообще сильный?». Уровень по нормативам отвечает на него
@@ -45,6 +47,8 @@ export function ProgressPanel() {
   return (
     <Panel open onClose={close} title="Прогресс" subtitle="сила · динамика · рекорды">
       <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column' }}>
+        {/* первым — «старт → сейчас» по упражнениям, как в «Роме»: ответ «я расту?» без графиков */}
+        <LiftTiles clientId={clientId} />
         {strength && <StrengthCard clientId={clientId} info={strength} />}
 
         {series.length === 0 && !isLoading ? (
