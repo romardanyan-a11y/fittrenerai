@@ -12,6 +12,7 @@ import {
 } from '@fit/shared';
 import {
   suggestWeight, personalizeBaseWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, analyzeWorkout, exercisesForMinutes,
+  splitFor, splitFrequency, splitDescription, deloadEvery,
   LIFTS, LIFT_RU, type AnalysisContext, type NutritionTargets, type StrengthProfile, type Baselines, type MicroDay,
 } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
@@ -742,14 +743,22 @@ export async function generateMicrocycleAI(
   try {
     const perDay = exercisesForMinutes(req.minutesPerSession);
     const strength = LIFTS.map((l) => `${LIFT_RU[l]} ${baselines[l].kg}`).join(', ');
-    const splitHint = req.daysPerWeek <= 3 ? 'всё тело в каждый день (разные вариации движений по дням)'
+    // человек выбрал схему — строим по ней; «Авто» — наша рекомендация по числу дней
+    const chosen = req.split !== 'auto' && splitFor(req.daysPerWeek, level, req.split).join() !== splitFor(req.daysPerWeek, level, 'auto').join();
+    const freq = splitFrequency(chosen ? req.split : 'auto', req.daysPerWeek);
+    const splitHint = chosen
+      ? `${splitDescription(req.split, req.daysPerWeek)} — выбор клиента, строго соблюдай эту раскладку по дням`
+      : req.daysPerWeek <= 3 ? 'всё тело в каждый день (разные вариации движений по дням)'
       : req.daysPerWeek === 4 ? 'верх / низ ×2'
       : req.daysPerWeek === 5 ? 'верх / низ + жим / тяга / ноги'
       : 'жим / тяга / ноги ×2';
+    const freqText = freq === 1 ? 'каждая мышца работает раз в неделю — дай ей в этот день достаточный объём'
+      : freq === 3 ? 'каждая мышца работает трижды в неделю — умеренный объём за тренировку'
+      : 'каждая мышца работает дважды в неделю';
     const sys = `Ты — опытный персональный тренер, работающий по современной доказательной базе. Составь НЕДЕЛЬНЫЙ ШАБЛОН программы: ровно ${req.daysPerWeek} тренировочных дн. по ~${req.minutesPerSession} мин (${perDay}–${perDay + 1} упражнений в день). Клиент: ${LEVEL_RU[level] ?? level}.
 ${EVIDENCE_RULES}
-Рекомендуемая раскладка для ${req.daysPerWeek} дн.: ${splitHint} — так каждая мышца работает дважды в неделю.
-Приложение само развернёт шаблон на ${req.weeks} нед. и само назначит повторы, запас повторов, отдых и рабочие веса от 1ПМ клиента: базовые движения пойдут волной (тяжёлый день 4–6 повторов, объёмный 6–10), второстепенные 8–12, изоляция 10–15, запас повторов по неделям 3 → 2 → 1, затем разгрузка. Поэтому веса НЕ указывай; reps ставь ориентировочно, главное — выбор упражнений, их роли и подходы.
+${chosen ? 'Раскладка' : 'Рекомендуемая раскладка'} для ${req.daysPerWeek} дн.: ${splitHint} — ${freqText}.
+Приложение само развернёт шаблон на ${req.weeks} нед. и само назначит повторы, запас повторов, отдых и рабочие веса от 1ПМ клиента: базовые движения пойдут волной (тяжёлый день 4–6 повторов, объёмный 6–10), второстепенные 8–12, изоляция 10–15, запас повторов по неделям 3 → 2 → 1, разгрузка каждую ${deloadEvery(level)}-ю неделю. Поэтому веса НЕ указывай; reps ставь ориентировочно, главное — выбор упражнений, их роли и подходы.
 role: main — базовое многосуставное движение (1–2 в день, одно и то же main можно ставить в два дня недели — код сделает один день тяжёлым, другой объёмным), secondary — второстепенное многосуставное, accessory — изоляция, core — пресс/кор. Порядок в дне: main → secondary → accessory → core.
 sets: main 3–4, secondary 3, accessory 2–3, core 2–3 — недельный объём по мышцам код потом доведёт до нормы, но раскладка должна покрывать ВСЕ крупные группы (грудь, спина, квадрицепс, бицепс бедра/ягодицы, дельты) и руки/икры по возможности.
 Используй ТОЛЬКО упражнения из candidates: exerciseId — строго их id. loadable=false — упражнение со своим весом, его прогресс идёт повторами.

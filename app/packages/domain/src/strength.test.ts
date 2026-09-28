@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseStrengthFromText, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor,
-  percentOf1RM, workingWeight, periodize, expandProgram, buildMicrocycle, splitFor, e1rmFromSet, strengthLevel, usableForBaseline,
+  percentOf1RM, workingWeight, periodize, expandProgram, buildMicrocycle, splitFor, splitsFor, splitFrequency, deloadEvery, e1rmFromSet, strengthLevel, usableForBaseline,
   type LoadModel, type MicroDay,
 } from './strength.js';
 
@@ -208,15 +208,31 @@ describe('рабочий вес от 1ПМ', () => {
 });
 
 describe('периодизация на любой срок', () => {
-  it('блоки по 4 недели: вход → набор → пик → разгрузка', () => {
-    const w = periodize(8);
+  it('опытному — блоки по 4 недели: вход → набор → интенсив → разгрузка', () => {
+    const w = periodize(8, 'advanced');
     expect(w.map((x) => x.phase)).toEqual(['intro', 'build', 'peak', 'deload', 'intro', 'build', 'peak', 'deload']);
     expect(w[4]!.growth).toBeGreaterThan(w[0]!.growth);
     expect(w[3]!.rpe).toBe(6);
+    expect(w[2]!.label).toBe('Неделя 3 — интенсив');
+  });
+
+  it('чем меньше опыт, тем реже разгрузка: средний — раз в 5 недель, новичок — в 6', () => {
+    expect(periodize(10, 'intermediate').map((x) => x.phase)).toEqual(
+      ['intro', 'build', 'build', 'peak', 'deload', 'intro', 'build', 'build', 'peak', 'deload'],
+    );
+    expect(periodize(6, 'beginner').map((x) => x.phase)).toEqual(['intro', 'build', 'build', 'build', 'peak', 'deload']);
+    expect(deloadEvery('beginner')).toBe(6);
+  });
+
+  it('запас повторов тает от входа к интенсиву', () => {
+    const rpe = periodize(5, 'intermediate').map((x) => x.rpe);
+    expect(rpe).toEqual([7, 7.5, 8, 8.5, 6]);
+    const beg = periodize(5, 'beginner').map((x) => x.rpe);
+    for (let i = 1; i < beg.length; i++) expect(beg[i]!).toBeGreaterThanOrEqual(beg[i - 1]!);
   });
 
   it('короткая программа без разгрузки, одна неделя — рабочая', () => {
-    expect(periodize(3).map((x) => x.phase)).toEqual(['intro', 'build', 'peak']);
+    expect(periodize(3).map((x) => x.phase)).toEqual(['intro', 'build', 'build']);
     expect(periodize(1)[0]).toMatchObject({ phase: 'build', label: 'Неделя 1 — набор' });
   });
 
@@ -241,29 +257,32 @@ describe('развёртка недельного шаблона в програ
   const models = new Map<string, LoadModel | null>([['bench', bench], ['fly', fly], ['fly2', fly], ['pushup', null]]);
   const baselines = completeBaselines({ bench: { kg: 200, source: 'coach' } });
 
-  it('12 недель — 12 недель, веса растут к пику и падают в разгрузку', () => {
+  it('12 недель — 12 недель, веса растут к интенсиву и падают в разгрузку', () => {
+    // средний уровень: блок 5 недель, разгрузка — 5-я
     const plan = expandProgram({ micro, weeks: 12, baselines, models });
     expect(plan).toHaveLength(12);
     const w = plan.map((wk) => wk.days[0]!.exercises[0]!);
     expect(w[0]!.weightKg!).toBeLessThan(w[1]!.weightKg!);
     expect(w[1]!.weightKg!).toBeLessThan(w[2]!.weightKg!);
-    expect(w[3]!.weightKg!).toBeLessThan(w[0]!.weightKg!);
-    expect(w[3]!.sets).toBe(3); // разгрузка: 5 × 0,6
+    expect(w[2]!.weightKg!).toBeLessThan(w[3]!.weightKg!);
+    expect(w[4]!.weightKg!).toBeLessThan(w[0]!.weightKg!);
+    expect(w[4]!.sets).toBe(3); // разгрузка: 5 × 0,6
     expect(w[0]!.weightKg).toBeGreaterThan(150); // «жмёт 200» дошло до программы
   });
 
   it('база идёт волной: в первом блоке тяжёлый день 4–6, во втором — объёмный 6–10; подсобка меняется на запасную', () => {
     const plan = expandProgram({ micro, weeks: 8, baselines, models });
     expect(plan[0]!.days[0]!.exercises[0]).toMatchObject({ repsMin: 4, repsMax: 6, reps: 5, scheme: 'strength', restSeconds: 180 });
-    expect(plan[4]!.days[0]!.exercises[0]).toMatchObject({ repsMin: 6, repsMax: 10, reps: 8 });
-    expect(plan[4]!.days[0]!.exercises[1]!.exerciseId).toBe('fly2');
+    // второй блок начинается с 6-й недели (блок среднего уровня — 5 недель)
+    expect(plan[5]!.days[0]!.exercises[0]).toMatchObject({ repsMin: 6, repsMax: 10, reps: 8 });
+    expect(plan[5]!.days[0]!.exercises[1]!.exerciseId).toBe('fly2');
     expect(plan[0]!.days[0]!.exercises[1]!.exerciseId).toBe('fly');
   });
 
   it('упражнение со своим весом растёт повторами, а не килограммами', () => {
-    const plan = expandProgram({ micro, weeks: 4, baselines, models });
+    const plan = expandProgram({ micro, weeks: 5, baselines, models });
     const reps = plan.map((wk) => wk.days[0]!.exercises[2]!);
-    expect(reps.map((r) => r.reps)).toEqual([13, 14, 15, 11]);
+    expect(reps.map((r) => r.reps)).toEqual([13, 14, 14, 15, 11]);
     expect(reps.every((r) => r.weightKg === null)).toBe(true);
   });
 });
@@ -277,6 +296,23 @@ describe('недельный шаблон без модели', () => {
     expect(splitFor(5)).toEqual(['upperA', 'lowerA', 'push', 'pull', 'legs']);
     expect(splitFor(4)).toEqual(['upperA', 'lowerA', 'upperB', 'lowerB']);
     expect(splitFor(9)).toHaveLength(6);
+  });
+
+  it('схема на выбор: только там, где она возможна при таком числе дней', () => {
+    expect(splitsFor(3)).toEqual(['auto', 'fullbody', 'ppl']);
+    expect(splitsFor(4)).toEqual(['auto', 'fullbody', 'upperlower', 'bodypart']);
+    expect(splitFor(3, 'intermediate', 'ppl')).toEqual(['push', 'pull', 'legs']);
+    expect(splitFor(5, 'intermediate', 'bodypart')).toEqual(['chestTri', 'backBi', 'legs', 'shoulders', 'arms']);
+    // невозможная комбинация — тихо «Авто»
+    expect(splitFor(3, 'intermediate', 'bodypart')).toEqual(['fullA', 'fullB', 'fullC']);
+    expect(splitFrequency('bodypart', 5)).toBe(1);
+    expect(splitFrequency('auto', 4)).toBe(2);
+  });
+
+  it('по группам мышц — дни собираются из доступных упражнений', () => {
+    const micro = buildMicrocycle({ daysPerWeek: 5, minutes: 60, split: 'bodypart', available: () => true });
+    expect(micro.map((d) => d.title)).toEqual(['Грудь · трицепс', 'Спина · бицепс', 'Ноги: квадрицепс · ягодицы · бицепс бедра', 'Плечи', 'Руки']);
+    for (const d of micro) expect(d.exercises.length).toBeGreaterThanOrEqual(3);
   });
 
   it('число упражнений по времени, без повторов в дне', () => {

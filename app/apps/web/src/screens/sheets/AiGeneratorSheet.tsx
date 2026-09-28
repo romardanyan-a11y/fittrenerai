@@ -14,7 +14,8 @@ import type { ExerciseAlternative } from '../../api/types.js';
 import { equipmentRu, muscleRu } from '../../lib/exerciseLabels.js';
 import {
   LIFTS, LIFT_RU, periodize, parseStrengthFromText, completeBaselines, mergeBaselines, WEEK_PHASE_RU, MAX_PROGRAM_WEEKS,
-  type Lift, type PartialBaselines, type TrainingLevel,
+  splitsFor, splitFrequency, deloadEvery, SPLIT_RU,
+  type Lift, type PartialBaselines, type TrainingLevel, type SplitStyle,
 } from '@fit/domain';
 import { Sheet, Card, Button, Chip, Segmented, Stepper, Pill, Skeleton } from '../../components/ui.js';
 import { Icon, type IconName } from '../../components/Icon.js';
@@ -44,10 +45,19 @@ const SPLIT_FOCUS: Record<string, string[]> = { push: ['Грудь', 'Плечи
  * Каждая программа даёт и то и другое (см. packages/domain/src/prescription.ts).
  */
 const METHOD_POINTS: { icon: IconName; text: string }[] = [
-  { icon: 'calendar', text: 'Каждая мышца — дважды в неделю, объём по норме для уровня' },
+  { icon: 'calendar', text: 'Недельный объём на мышцу — по норме для уровня' },
   { icon: 'bolt', text: 'База волной: тяжёлый день на силу, объёмный — на рост' },
   { icon: 'target', text: 'Изоляция 10–15 повторов, запас 3 → 2 → 1 повтор, потом разгрузка' },
 ];
+
+/** Подсказка под схемой: чем она отличается — честно, без «правильной» и «неправильной». */
+const SPLIT_HINT: Record<SplitStyle, string> = {
+  auto: 'Подберём по числу дней так, чтобы каждая мышца работала дважды в неделю.',
+  fullbody: 'Каждая тренировка — на всё тело. Удобно при 2–4 днях: пропуск одного дня почти не сбивает план.',
+  upperlower: 'Верх и низ по очереди — каждая мышца дважды в неделю, тренировки короче.',
+  ppl: 'Жим, тяга, ноги по очереди. При 6 днях — каждая мышца дважды в неделю, при 3 — раз.',
+  bodypart: 'Классика бодибилдинга: день на группу мышц. Мышца работает раз в неделю, но большим объёмом — при равном объёме растёт почти так же.',
+};
 
 export function weeksWord(n: number): string {
   const m10 = n % 10, m100 = n % 100;
@@ -86,6 +96,7 @@ export function AiGeneratorSheet() {
   const [weeks, setWeeksRaw] = useState(8);
   const [customWeeks, setCustomWeeksRaw] = useState(false);
   const [days, setDaysRaw] = useState(3);
+  const [split, setSplitRaw] = useState<SplitStyle>('auto');
   const [minutes, setMinutesRaw] = useState(60);
   const [intensity, setIntensity] = useState<Intensity>('medium');
   const [focus, setFocus] = useState<string[]>(SPLIT_FOCUS[String(ctx.focusSplit ?? '')] ?? []);
@@ -94,6 +105,10 @@ export function AiGeneratorSheet() {
   const setWeeks = touch(setWeeksRaw);
   const setCustomWeeks = touch(setCustomWeeksRaw);
   const setDays = touch(setDaysRaw);
+  const setSplit = touch(setSplitRaw);
+  // схема, невозможная при новом числе дней, возвращается к «Авто»
+  const splitOptions = splitsFor(days);
+  const effSplit: SplitStyle = splitOptions.includes(split) ? split : 'auto';
   const setMinutes = touch(setMinutesRaw);
   const setEquipment = touch(setEquipmentRaw);
   const setNote = touch(setNoteRaw);
@@ -117,13 +132,14 @@ export function AiGeneratorSheet() {
     if (prefilled.current || !info) return;
     prefilled.current = true;
     if (touched.current) return;
-    const last = info.lastRequest as Partial<{ weeks: number; daysPerWeek: number; minutesPerSession: number; equipment: string[] }> | null | undefined;
+    const last = info.lastRequest as Partial<{ weeks: number; daysPerWeek: number; minutesPerSession: number; equipment: string[]; split: SplitStyle }> | null | undefined;
     if (!last) return;
     if (typeof last.weeks === 'number' && last.weeks >= 1 && last.weeks <= MAX_PROGRAM_WEEKS) {
       setWeeksRaw(last.weeks);
       setCustomWeeksRaw(!WEEK_PRESETS.includes(last.weeks));
     }
     if (typeof last.daysPerWeek === 'number') setDaysRaw(Math.max(1, Math.min(6, last.daysPerWeek)));
+    if (typeof last.split === 'string') setSplitRaw(last.split);
     if (typeof last.minutesPerSession === 'number' && MINUTE_PRESETS.includes(last.minutesPerSession)) setMinutesRaw(last.minutesPerSession);
     if (Array.isArray(last.equipment)) setEquipmentRaw(last.equipment.filter((e) => EQUIPMENT_OPTIONS.includes(e)));
   }, [info]);
@@ -168,7 +184,7 @@ export function AiGeneratorSheet() {
     try {
       if (kind === 'program') {
         const d = await api.draftProgram(clientId, {
-          weeks, daysPerWeek: days, minutesPerSession: minutes, focus, baselines,
+          weeks, daysPerWeek: days, minutesPerSession: minutes, focus, baselines, split: effSplit,
           ...(note.trim() ? { note: note.trim() } : {}), equipment,
         });
         setDraft(d);
@@ -318,7 +334,7 @@ export function AiGeneratorSheet() {
               <PhaseChart weeks={specs.map((s) => ({ week: s.week, phase: s.phase }))} height={52} />
               <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
                 {weeks} {weeksWord(weeks)} · {weeks * days} тренировок
-                {deloads > 0 ? ` · ${deloads} ${deloads === 1 ? 'разгрузка' : 'разгрузки'}` : ' · без разгрузки — короткий блок'}
+                {deloads > 0 ? ` · ${deloads} ${deloads === 1 ? 'разгрузка' : 'разгрузки'} (каждая ${deloadEvery(level)}-я неделя — по уровню)` : ' · без разгрузки — короткий блок'}
               </div>
             </Card>
           </Field>
@@ -330,6 +346,20 @@ export function AiGeneratorSheet() {
               {[1, 2, 3, 4, 5, 6].map((d) => (
                 <NumToggle key={d} value={d} active={days === d} onClick={() => setDays(d)} />
               ))}
+            </div>
+          </Field>
+        )}
+
+        {kind === 'program' && splitOptions.length > 1 && (
+          <Field label="Схема">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {splitOptions.map((sp) => (
+                <Chip key={sp} label={sp === 'auto' ? 'Авто · советую' : SPLIT_RU[sp]} active={effSplit === sp} onClick={() => setSplit(sp)} />
+              ))}
+            </div>
+            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
+              {SPLIT_HINT[effSplit]}
+              {effSplit !== 'auto' && splitFrequency(effSplit, days) === 1 ? ' Каждая мышца — раз в неделю.' : ''}
             </div>
           </Field>
         )}
@@ -536,7 +566,7 @@ function NumToggle({ value, active, onClick }: { value: number; active: boolean;
 
 function Thinking({ kind, weeks }: { kind: Kind; weeks: number }) {
   const steps = kind === 'program'
-    ? ['Считаю рабочие веса от 1ПМ', 'Подбираю упражнения под цель и оборудование', `Раскладываю ${weeks} ${weeksWord(weeks)}: вход → набор → пик → разгрузка`, 'Проверяю ограничения и травмы']
+    ? ['Считаю рабочие веса от 1ПМ', 'Подбираю упражнения под цель и оборудование', `Раскладываю ${weeks} ${weeksWord(weeks)}: вход → набор → интенсив → разгрузка`, 'Проверяю ограничения и травмы']
     : ['Смотрю восстановление мышц', 'Подбираю упражнения', 'Считаю веса от 1ПМ'];
   const [done, setDone] = useState(0);
   useEffect(() => {

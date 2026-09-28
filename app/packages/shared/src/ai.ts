@@ -156,6 +156,8 @@ export const ProgramRequestSchema = z.object({
   equipment: z.array(z.string().max(40)).max(12).default([]),
   favoriteExerciseIds: z.array(z.string()).max(5).default([]),
   avoidExerciseIds: z.array(z.string()).max(5).default([]),
+  /** схема недели (splitFor в @fit/domain); «auto» — наша рекомендация по числу дней */
+  split: z.enum(['auto', 'fullbody', 'upperlower', 'ppl', 'bodypart']).default('auto'),
 });
 export type ProgramRequest = z.infer<typeof ProgramRequestSchema>;
 /** То, что шлёт интерфейс: поля с умолчаниями можно не указывать. */

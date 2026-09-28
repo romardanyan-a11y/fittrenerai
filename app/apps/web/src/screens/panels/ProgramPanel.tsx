@@ -19,7 +19,7 @@ import { LIFTS, LIFT_RU } from '@fit/domain';
 /**
  * Программа клиента: составленная ИИ-генератором на любой срок (1–16 недель)
  * или готовый шаблон на 4 недели. Недели — столбиками по фазам (вход → набор →
- * пик → разгрузка), любой день запускается как тренировка (там тренер свободно
+ * интенсив → разгрузка), любой день запускается как тренировка (там тренер свободно
  * правит).
  */
 export function ProgramPanel() {
@@ -237,7 +237,7 @@ export function ProgramPanel() {
       {isLoading && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: 8 }}>Загрузка…</div>}
       {program && (
         <>
-          {/* Недели — столбиками по фазам: видно, где пик и где разгрузка.
+          {/* Недели — столбиками по фазам: видно, где интенсив и где разгрузка.
               Раньше это был ряд кнопок 1–4, на 12 неделях он бы не влез. */}
           <Card style={{ padding: '12px 12px 10px', marginBottom: 10 }}>
             <PhaseChart
@@ -364,14 +364,20 @@ function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: (
         />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {draft.exercises.map((ex, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-              <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
-              <NumBox label="сет" value={ex.sets} min={1} max={12} onChange={(v) => patchEx(i, { sets: v })} />
-              <NumBox label="повт" value={ex.reps} min={1} max={50} onChange={(v) => patchEx(i, { reps: v, repsMin: undefined, repsMax: undefined })} />
-              <NumBox label="кг" value={ex.weightKg ?? 0} min={0} max={500} step={2.5} onChange={(v) => patchEx(i, { weightKg: v || null })} />
-              <button onClick={() => removeEx(i)} aria-label="Убрать" style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--fatigued)', display: 'grid', placeItems: 'center' }}>
-                <Icon name="close" size={14} strokeWidth={2.2} />
-              </button>
+            <div key={i} style={{ padding: '6px 8px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
+                <button onClick={() => removeEx(i)} aria-label="Убрать" style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--fatigued)', display: 'grid', placeItems: 'center' }}>
+                  <Icon name="close" size={14} strokeWidth={2.2} />
+                </button>
+              </div>
+              {/* отдых тоже правится: его подхватит таймер отдыха на тренировке */}
+              <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                <NumBox label="сет" value={ex.sets} min={1} max={12} onChange={(v) => patchEx(i, { sets: v })} />
+                <NumBox label="повт" value={ex.reps} min={1} max={50} onChange={(v) => patchEx(i, { reps: v, repsMin: undefined, repsMax: undefined })} />
+                <NumBox label="кг" value={ex.weightKg ?? 0} min={0} max={500} step={2.5} onChange={(v) => patchEx(i, { weightKg: v || null })} />
+                <NumBox label="отдых, с" value={ex.restSeconds} min={15} max={600} step={15} onChange={(v) => patchEx(i, { restSeconds: v })} />
+              </div>
             </div>
           ))}
           {draft.exercises.length === 0 && (

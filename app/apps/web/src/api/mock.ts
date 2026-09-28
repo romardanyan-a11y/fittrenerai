@@ -13,7 +13,7 @@ import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, DEFAULT_SET_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
-  buildMicrocycle, expandProgram, balanceWeeklyVolume, emphasisMuscles, type PartialBaselines, type Baselines, type LoadModel,
+  buildMicrocycle, expandProgram, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
 
@@ -752,7 +752,7 @@ export const mockApi: Api = {
     await delay(160);
     // предзаполнение: шаблон | день программы | повтор прошлой
     let title = 'Новая тренировка';
-    let fill: { exerciseId: string; sets: number; reps: number; weightKg: number | null }[] | null = null;
+    let fill: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number | null }[] | null = null;
     let programDayOfNext: { week: number; day: number } | null = null;
 
     const tpl = opts?.templateId ? templates.find((t) => t.id === opts.templateId) : null;
@@ -773,7 +773,7 @@ export const mockApi: Api = {
         title = prev.title ?? 'Повтор тренировки';
         fill = prev.exercises.map((we) => ({
           exerciseId: we.exerciseId, sets: we.sets.length,
-          reps: we.sets[0]?.reps ?? 8, weightKg: we.sets[0]?.weight ?? null,
+          reps: we.sets[0]?.reps ?? 8, weightKg: we.sets[0]?.weight ?? null, restSeconds: we.restSeconds ?? null,
         }));
       }
     }
@@ -790,6 +790,7 @@ export const mockApi: Api = {
             const ex = exerciseById(te.exerciseId);
             if (!ex) return [];
             const we = makeWorkoutExercise(ex, i + 1);
+            we.restSeconds = te.restSeconds ?? null;
             we.sets = Array.from({ length: te.sets }, (_, si) => ({
               id: uid('set'), setIndex: si + 1, weight: te.weightKg ?? 0, reps: te.reps, rpe: null, done: false,
             }));
@@ -1629,7 +1630,7 @@ export const mockApi: Api = {
       if (!ex || avoid.has(id)) return false;
       return !home || ex.equipment.every((q) => HOME_OK.has(q));
     };
-    const draftMicro = buildMicrocycle({ daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level, available });
+    const draftMicro = buildMicrocycle({ daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level, split: req.split, available });
     const { days: micro, notes } = balanceWeeklyVolume(draftMicro, {
       level, minutes: req.minutesPerSession, emphasis: emphasisMuscles(req.focus ?? []),
       musclesOf: (id) => {
@@ -1650,15 +1651,19 @@ export const mockApi: Api = {
         })),
       })),
     }));
-    const splitRu = req.daysPerWeek <= 3 ? 'всё тело' : req.daysPerWeek === 4 ? 'верх / низ' : req.daysPerWeek === 5 ? 'верх / низ + жим / тяга / ноги' : 'жим / тяга / ноги ×2';
+    const split = req.split !== 'auto' && splitFor(req.daysPerWeek, level, req.split).join() !== splitFor(req.daysPerWeek, level, 'auto').join() ? req.split : 'auto';
+    const splitRu = split !== 'auto' ? SPLIT_RU[split].toLowerCase()
+      : req.daysPerWeek <= 3 ? 'всё тело' : req.daysPerWeek === 4 ? 'верх / низ' : req.daysPerWeek === 5 ? 'верх / низ + жим / тяга / ноги' : 'жим / тяга / ноги ×2';
+    const freq = splitFrequency(split, req.daysPerWeek);
+    const every = deloadEvery(level);
     const draft: ProgramDraft = {
       templateKey: 'rules_v3',
       title: `${req.daysPerWeek}×/нед · ${splitRu}`,
       weeks,
       meta: {
-        weeks: req.weeks, daysPerWeek: req.daysPerWeek, minutesPerSession: req.minutesPerSession,
+        weeks: req.weeks, daysPerWeek: req.daysPerWeek, minutesPerSession: req.minutesPerSession, split,
         baselines: strength.baselines,
-        explanation: `Каждая мышца — дважды в неделю, объём в норме для уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= 4 ? ', каждая 4-я неделя — разгрузка' : ''}.`,
+        explanation: `${freq === 1 ? 'Каждая мышца — раз в неделю, но большим объёмом' : freq === 3 ? 'Каждая мышца — трижды в неделю понемногу' : 'Каждая мышца — дважды в неделю'}, объём в норме для уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= every ? `, каждая ${every}-я неделя — разгрузка` : ''}.`,
         warnings: notes, source: 'rules',
       },
     };
