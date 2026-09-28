@@ -82,6 +82,14 @@ for (const [cid, list] of Object.entries(DEMO_CONSTRAINTS)) {
   constraints[cid] = list.map((c) => ({ id: uid('con'), active: true, ...c } as ClientConstraint));
 }
 const measurements: Record<string, BodyMeasurement[]> = JSON.parse(JSON.stringify(DEMO_MEASUREMENTS));
+// утренние взвешивания Анны за две недели — чтобы в «Весе тела» было среднее, разница и кривая
+{
+  const anna = (measurements.cl_anna ??= []);
+  const kg = [62.4, 62.1, 62.6, 62.2, 61.9, 62.3, 62.0, 61.8, 61.6, 61.9, 61.5];
+  const daysAgo = [13, 12, 10, 9, 8, 6, 5, 4, 2, 1, 0];
+  daysAgo.forEach((d, i) => anna.unshift({ id: `m_bw_${d}`, measuredAt: new Date(Date.now() - d * 86_400_000).toISOString(), weightKg: kg[i]! }));
+  anna.sort((x, y) => y.measuredAt.localeCompare(x.measuredAt));
+}
 const workouts: Record<string, Workout> = {};
 const workoutStartedAt: Record<string, number> = {};
 const favoriteExerciseIds = new Set<string>();

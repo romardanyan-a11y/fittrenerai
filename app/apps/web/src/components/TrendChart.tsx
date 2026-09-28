@@ -184,7 +184,8 @@ export function TrendChart({
                   fontSize={9.5}
                   fill="var(--text-mute)"
                 >
-                  {fmt(v)}{unit}
+                  {/* без единицы: она есть в крупной цифре над графиком, а «61,5 кг» не влезало в поле слева */}
+                  {fmt(v)}
                 </text>
               )}
             </g>

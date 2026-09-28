@@ -9,6 +9,7 @@ import { Panel, Card, Segmented, SectionTitle, EmptyState, Button } from '../../
 import { TrendChart } from '../../components/TrendChart.js';
 import { StrengthEditor } from '../../components/StrengthEditor.js';
 import { LiftTiles } from '../../components/LiftTiles.js';
+import { BodyWeightCard } from '../../components/BodyWeightCard.js';
 import { Icon } from '../../components/Icon.js';
 import { errorText } from '../../lib/errors.js';
 
@@ -49,6 +50,8 @@ export function ProgressPanel() {
       <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column' }}>
         {/* первым — «старт → сейчас» по упражнениям, как в «Роме»: ответ «я расту?» без графиков */}
         <LiftTiles clientId={clientId} />
+        {/* вес — средним за неделю, как в «Роме»: разовое взвешивание врёт из-за воды */}
+        <BodyWeightCard clientId={clientId} />
         {strength && <StrengthCard clientId={clientId} info={strength} />}
 
         {series.length === 0 && !isLoading ? (
