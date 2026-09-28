@@ -1312,15 +1312,20 @@ export function registerFeatures(app: FastifyInstance) {
     const p = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
     if (!p) return ok(null);
     // плавающий график: следующая тренировка — после последней сделанной, а не по дню недели
-    const last = await prisma.workout.findFirst({
+    // все пройденные дни этой программы: вкладка «Программа» отмечает их зелёным
+    // (как буквы дней в «Роме»), последний — для плавающего графика
+    const done = await prisma.workout.findMany({
       where: { tenantId: c.tenantId, clientId: id, status: 'completed', programWeek: { not: null }, programDay: { not: null }, completedAt: { gte: p.createdAt } },
       orderBy: { completedAt: 'desc' },
       select: { programWeek: true, programDay: true, completedAt: true },
+      take: 200,
     });
+    const last = done[0];
     return ok({
       ...programDto(p),
       upcoming: p.schedule ? await upcomingSessions(c.tenantId, id) : [],
       lastDone: last ? { week: last.programWeek!, day: last.programDay!, at: last.completedAt!.toISOString() } : null,
+      doneDays: [...new Set(done.map((w) => `${w.programWeek}:${w.programDay}`))],
     });
   });
 

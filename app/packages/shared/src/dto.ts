@@ -470,6 +470,8 @@ export const ClientProgramSchema = z.object({
   upcoming: z.array(ProgramSessionSchema).optional(),
   /** Последний сделанный день программы — без расписания («плавающий график») следующий идёт за ним. */
   lastDone: z.object({ week: z.number().int(), day: z.number().int(), at: z.string() }).nullable().optional(),
+  /** пройденные дни программы «неделя:день» — для отметок во вкладке «Программа» */
+  doneDays: z.array(z.string()).optional(),
 });
 /** Черновик программы от генератора: ещё не сохранён клиенту. */
 export const ProgramDraftSchema = z.object({

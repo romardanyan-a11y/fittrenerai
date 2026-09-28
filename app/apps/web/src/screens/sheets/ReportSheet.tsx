@@ -87,18 +87,20 @@ export function ReportSheet() {
     /* Эмодзи в заголовке экрана — единственный такой на всё приложение;
        остальные заголовки набраны шрифтом. Радость тут и так есть: конфетти
        на рекорде. */
-    <Panel open onClose={close} title="Тренировка завершена" subtitle={forClient ? 'итог тренировки' : 'отчёт клиенту'}>
+    <Panel open onClose={close} title={forClient ? 'Итог' : 'Тренировка завершена'} subtitle={forClient ? undefined : 'отчёт клиенту'}>
       {report.prs.length > 0 && <Confetti />}
+      {/* клиенту — как в «Роме»: большая галочка, три плитки, рекорды зелёной карточкой */}
+      {forClient && <ClientSummary report={rep} />}
       {/* KPI row */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+      {!forClient && <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         <Kpi value={`${report.doneSets}/${report.totalSets}`} label="подходы" />
         <CountUpKpi target={report.tonnageKg} label="кг тоннаж" />
         {report.durationMinutes != null && <CountUpKpi target={report.durationMinutes} label="минут" />}
         {report.calories != null && <CountUpKpi target={report.calories} label="ккал" prefix="~" />}
-      </div>
+      </div>}
 
       {/* PRs */}
-      {report.prs.length > 0 && (
+      {!forClient && report.prs.length > 0 && (
         <Card style={{ border: '1px solid var(--volt)', background: 'var(--volt-soft)', marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
             <Icon name="trophy" size={15} />
@@ -117,7 +119,7 @@ export function ReportSheet() {
       )}
 
       {/* streak */}
-      {report.streakWeeks > 1 && (
+      {!forClient && report.streakWeeks > 1 && (
         <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, padding: 12 }}>
           <span style={{ color: 'var(--partial)', display: 'grid', placeItems: 'center' }}><Icon name="flame" size={24} /></span>
           <div>
@@ -152,8 +154,9 @@ export function ReportSheet() {
 
       {/* telegram status */}
       <Card style={{ padding: 12 }}>
-        <div style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'pre-line', lineHeight: 1.5 }}>{report.text}</div>
-        <div style={{ marginTop: 10, fontSize: 12, fontWeight: 700, color: report.sentToTelegram ? 'var(--ready)' : 'var(--text-mute)' }}>
+        {/* клиенту текст сообщения не дублируем: те же цифры уже крупно наверху */}
+        {!forClient && <div style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'pre-line', lineHeight: 1.5 }}>{report.text}</div>}
+        <div style={{ marginTop: forClient ? 0 : 10, fontSize: 12, fontWeight: 700, color: report.sentToTelegram ? 'var(--ready)' : 'var(--text-mute)' }}>
           {forClient
             // не ушло — значит, бот сейчас не смог написать; сама тренировка при этом сохранена
             ? report.sentToTelegram ? '✓ Итог отправлен тебе в Telegram' : 'Тренировка сохранена в истории'
@@ -171,6 +174,15 @@ export function ReportSheet() {
         <Icon name="send" size={16} />
         Поделиться результатом
       </Button>
+
+      {forClient && (
+        <button
+          onClick={close}
+          style={{ width: '100%', height: 58, marginTop: 14, borderRadius: 18, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 17, fontWeight: 700 }}
+        >
+          На главную
+        </button>
+      )}
 
       {/* карточка-картинка: канвас на клиенте → sendPhoto себе в Telegram (Ф4.4.7) */}
       <Button
@@ -199,4 +211,53 @@ function Kpi({ value, label }: { value: string; label: string }) {
 function CountUpKpi({ target, label, prefix = '' }: { target: number; label: string; prefix?: string }) {
   const value = useCountUp(target);
   return <Kpi value={`${prefix}${value}`} label={label} />;
+}
+
+/** Итог клиенту: галочка, три плитки (минуты, подходы, тонны), рекорды — как в «Роме». */
+function ClientSummary({ report }: { report: WorkoutReport }) {
+  const all = report.doneSets >= report.totalSets;
+  const tons = Math.round(report.tonnageKg / 100) / 10;
+  return (
+    <>
+      <div style={{ textAlign: 'center', padding: '12px 0 8px' }}>
+        <div style={{ width: 76, height: 76, borderRadius: 999, background: 'var(--c-green)', color: '#fff', display: 'grid', placeItems: 'center', margin: '0 auto 14px', animation: 'badge-pop .7s var(--ease-spring)' }}>
+          <Icon name="check" size={40} strokeWidth={2.6} />
+        </div>
+        <h2 className="display" style={{ fontSize: 24, fontWeight: 700, margin: 0 }}>{all ? 'Тренировка закончена' : 'Почти всё'}</h2>
+        {report.streakWeeks > 1 && (
+          <p style={{ color: 'var(--text-mute)', margin: '6px 0 0', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Icon name="flame" size={14} style={{ color: 'var(--partial)' }} /> {report.streakWeeks} нед. подряд — серия не прерывается
+          </p>
+        )}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, margin: '12px 0' }}>
+        <Tile value={report.durationMinutes != null ? String(report.durationMinutes) : '—'} label="минут" />
+        <Tile value={String(report.doneSets)} label={`подходов из ${report.totalSets}`} />
+        <Tile value={String(tons).replace('.', ',')} label="тонн тоннаж" />
+      </div>
+      {report.prs.length > 0 && (
+        <Card style={{ marginBottom: 12 }}>
+          <h3 style={{ margin: '0 0 8px', fontSize: 17 }}>Новые рекорды</h3>
+          {report.prs.map((p, i) => (
+            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0' }}>
+              <span style={{ flex: 1, fontSize: 14.5, fontWeight: 600, color: 'var(--ready)' }}>{p.exercise}</span>
+              <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
+                {p.prevE1rm != null ? `+${Math.round((p.e1rm - p.prevE1rm) * 2) / 2} кг` : `${p.e1rm} кг`}
+              </span>
+            </div>
+          ))}
+          <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--text-mute)' }}>Расчётный максимум на раз выше, чем когда-либо раньше.</p>
+        </Card>
+      )}
+    </>
+  );
+}
+
+function Tile({ value, label }: { value: string; label: string }) {
+  return (
+    <div style={{ background: 'var(--surface)', borderRadius: 18, padding: '13px 12px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}>
+      <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+      <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
+    </div>
+  );
 }

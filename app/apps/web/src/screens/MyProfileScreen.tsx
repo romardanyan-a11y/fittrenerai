@@ -103,16 +103,26 @@ export function MyProfileScreen() {
       {/* анкета — одной страницей поверх «Я», а не мастер первого входа заново */}
       {editing && me && <AnketaEditPanel client={me} onClose={() => setEditing(false)} />}
       <div className="screen stagger-in" style={{ paddingBottom: 96 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '4px 0 16px' }}>
-          <Avatar name={name} size={60} src={avatar} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h1 className="display" style={{ fontSize: 22, fontWeight: 800, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</h1>
-            <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 3 }}>
+        {/* шапка как в «Роме»: подпись сверху, крупное имя, аватар справа */}
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
+          <div style={{ minWidth: 0 }}>
+            <p style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
               {/* уровень — когда есть опыт, как и на главной: «Уровень 1» с нулём XP ни о чём */}
-              {game && game.xp > 0 ? `Уровень ${game.level} · ${game.title}` : isSelf ? 'Занимаюсь сам' : coach?.name ? `Тренер: ${coach.name}` : ''}
-            </div>
+              {game && game.xp > 0 ? `Уровень ${game.level} · ${game.title}` : isSelf ? 'Занимаюсь сам' : coach?.name ? `Тренер: ${coach.name}` : 'Профиль'}
+            </p>
+            <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0, overflowWrap: 'anywhere' }}>{name}</h1>
           </div>
+          <Avatar name={name} size={56} src={avatar} />
         </div>
+
+        {/* три цифры за всё время — то, что накоплено и жалко бросать */}
+        {game && game.workouts > 0 && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 16 }}>
+            <StatTile value={String(game.workouts)} label="тренировок" />
+            <StatTile value={String(game.streakWeeks)} label="недель подряд" />
+            <StatTile value={String(Math.round(game.tonnage / 100) / 10).replace('.', ',')} label="тонн поднято" />
+          </div>
+        )}
 
         {/* анкета — от неё зависят программы и рабочие веса, поэтому первой */}
         <ListCard>
@@ -241,5 +251,15 @@ function RowIcon({ name }: { name: IconName }) {
     >
       <Icon name={name} size={17} />
     </span>
+  );
+}
+
+function StatTile({ value, label }: { value: string; label: string }) {
+  return (
+    // поля поуже: на 320px «тренировок» не влезало в плитку
+    <div style={{ background: 'var(--surface)', borderRadius: 18, padding: '13px 9px 12px 11px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}>
+      <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+      <span style={{ display: 'block', fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
+    </div>
   );
 }
