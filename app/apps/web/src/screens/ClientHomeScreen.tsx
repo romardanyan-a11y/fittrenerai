@@ -15,6 +15,7 @@ import { Header } from '../components/Header.js';
 import { StateRings } from '../components/StateRings.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, ScrollRow, CountUp } from '../components/ui.js';
 import { RingsCard, WeekStrip, DayHero, ProgressMomentumCard, dayLetter } from '../components/Momentum.js';
+import { HabitsCard, habitsPercent } from '../components/Habits.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
@@ -137,6 +138,7 @@ function ClientHomeInner() {
     queryFn: () => api.getNutrition(clientId),
   });
   const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
+  const { data: habitsState } = useQuery({ queryKey: ['habits', clientId], queryFn: () => api.getHabits(clientId) });
   const { data: recent = [] } = useQuery({
     queryKey: ['recent', clientId],
     queryFn: () => api.getRecentWorkouts(clientId),
@@ -219,10 +221,8 @@ function ClientHomeInner() {
 
   // null — данных о нагрузке ещё нет (новичок): карточки готовности тогда нет вовсе
   const avg = averageReadiness(readiness.map((r) => r.score));
-  // самочувствие сегодня в процентах: среднее сна, мышц и энергии (1–5); не отмечено — прочерк
-  const wellbeing = todayCheckin
-    ? Math.round(((todayCheckin.sleepQuality + todayCheckin.soreness + todayCheckin.energy) / 15) * 100)
-    : null;
+  // кольцо «Режим дня» — доля привычек, отмеченных сегодня (тот же запрос, что в карточке ниже)
+  const habitsPct = habitsPercent(habitsState);
   // буквы дней программы в полосе недели: записи из расписания, попавшие на эту неделю
   const plannedLetters: Record<number, string> = {};
   if (momentum) {
@@ -295,7 +295,7 @@ function ClientHomeInner() {
         {/* кольца недели и полоса дней — как в «Роме»: движение к цели видно сразу */}
         {momentum && (
           <div style={{ marginBottom: 14 }}>
-            <RingsCard m={momentum} wellbeing={wellbeing} readiness={avg} />
+            <RingsCard m={momentum} habits={habitsPct} readiness={avg} />
             <WeekStrip m={momentum} planned={plannedLetters} />
           </div>
         )}
@@ -391,6 +391,9 @@ function ClientHomeInner() {
             }
           />
         )}
+
+        {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
+        <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} />
 
         {/* записаться к тренеру самому — без переписки «а в четверг можно?» */}
         {!isSelf && booking && (booking.enabled || nextBooking) && (

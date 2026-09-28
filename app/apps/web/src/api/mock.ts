@@ -250,6 +250,14 @@ const schedule: import('./types.js').ScheduledSession[] = [
   { id: 'sch_demo1', clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Верх тела', scheduledAt: todayAt(1), clientResponse: 'confirmed' },
   { id: 'sch_demo2', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Тренировка', scheduledAt: todayAt(3), clientResponse: null },
 ];
+// «Режим дня» в демо: вчера и позавчера кое-что отмечено — видно серию
+const mockHabitDays: Record<string, Record<string, string[]>> = {
+  cl_anna: {
+    [new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)]: ['sleep', 'protein', 'water'],
+    [new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)]: ['sleep', 'protein', 'steps', 'noalc'],
+  },
+};
+const mockHabitsConfig: Record<string, import('@fit/shared/data').HabitsConfig> = {};
 let coachSettings: import('./types.js').CoachSettings = { morningPlan: true, paymentDetails: null, renewalOffers: true, weeklyRecaps: true, comebackNudges: true };
 /** запись расписания → тренировка, которая из неё началась (идемпотентный старт) */
 const startedSessions = new Map<string, Promise<Workout>>();
@@ -692,6 +700,25 @@ export const mockApi: Api = {
   async getRecentWorkouts(clientId) {
     await delay(100);
     return DEMO_RECENT[clientId] ?? [];
+  },
+  async getHabits(clientId) {
+    await delay(80);
+    const today = new Date().toISOString().slice(0, 10);
+    return { today, config: mockHabitsConfig[clientId] ?? { off: [], on: [], custom: [] }, days: { ...(mockHabitDays[clientId] ?? {}) } };
+  },
+  async toggleHabit(clientId, habitId, on, date) {
+    await delay(60);
+    const d = date ?? new Date().toISOString().slice(0, 10);
+    const days = (mockHabitDays[clientId] ??= {});
+    const set = new Set(days[d] ?? []);
+    if (on) set.add(habitId); else set.delete(habitId);
+    days[d] = [...set];
+    return { date: d, done: days[d]! };
+  },
+  async setHabitsConfig(clientId, config) {
+    await delay(80);
+    mockHabitsConfig[clientId] = config;
+    return config;
   },
   async getMomentum(clientId) {
     await delay(90);

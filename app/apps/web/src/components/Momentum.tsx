@@ -24,14 +24,15 @@ export const dayLetter = (dayNumber: number) => DAY_LETTERS[(dayNumber - 1) % DA
 interface RingRow { label: string; value: number | null; max: number; shown: string; unit?: string; color: string }
 
 /**
- * Три кольца, как в «Роме» (и в Apple Fitness): тренировки недели, самочувствие,
+ * Три кольца, как в «Роме» (и в Apple Fitness): тренировки недели, режим дня,
  * готовность мышц. Кольцо, которое почти замкнулось, — сильный повод сделать
  * последний шаг сегодня.
  */
-export function RingsCard({ m, wellbeing, readiness }: { m: Momentum; wellbeing: number | null; readiness: number | null }) {
+export function RingsCard({ m, habits, readiness }: { m: Momentum; habits: number | null; readiness: number | null }) {
   const rows: RingRow[] = [
     { label: 'Тренировки недели', value: m.week.done, max: m.week.goal, shown: String(m.week.done), unit: `/${m.week.goal}`, color: 'var(--rg1)' },
-    { label: 'Самочувствие', value: wellbeing, max: 100, shown: wellbeing == null ? '—' : String(wellbeing), unit: wellbeing == null ? undefined : '%', color: 'var(--rg2)' },
+    // как в «Роме»: второе кольцо — режим дня (привычки за сегодня)
+    { label: 'Режим дня', value: habits, max: 100, shown: habits == null ? '—' : String(habits), unit: habits == null ? undefined : '%', color: 'var(--rg2)' },
     { label: 'Готовность мышц', value: readiness, max: 100, shown: readiness == null ? '—' : String(readiness), unit: readiness == null ? undefined : '%', color: 'var(--rg3)' },
   ];
   const size = 124;

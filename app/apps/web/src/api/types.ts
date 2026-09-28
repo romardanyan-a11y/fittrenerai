@@ -1,4 +1,12 @@
 import type { Momentum } from '@fit/domain';
+import type { HabitsConfig } from '@fit/shared/data';
+
+export interface HabitsState {
+  today: string;
+  config: HabitsConfig;
+  /** «YYYY-MM-DD» → отмеченные привычки */
+  days: Record<string, string[]>;
+}
 import type {
   Client, CreateClient, ClientConstraint, MuscleReadiness, WorkoutSummary, Workout,
   BodyMeasurement, MeasurementZone, Gamification, AssignedWorkout, NutritionDay, NutritionPlan, ProgressSeries, Plan, Subscription, Exercise, Session,
@@ -310,6 +318,10 @@ export interface Api {
   /** Статья из «Полезного» — клиенту в Telegram с кнопкой, открывающей её. Только тренер. */
   sendArticle(clientId: string, articleId: string): Promise<{ sent: boolean }>;
   getProgress(clientId: string): Promise<ProgressSeries[]>;
+  /** «Режим дня»: отметки привычек за 4 недели и выбор привычек */
+  getHabits(clientId: string): Promise<HabitsState>;
+  toggleHabit(clientId: string, habitId: string, on: boolean, date?: string): Promise<{ date: string; done: string[] }>;
+  setHabitsConfig(clientId: string, config: HabitsConfig): Promise<HabitsConfig>;
   /** цель недели, серия недель, прогресс в весах за месяц — для главной */
   getMomentum(clientId: string): Promise<Momentum>;
 

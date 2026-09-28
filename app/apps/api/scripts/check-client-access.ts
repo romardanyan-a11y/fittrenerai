@@ -297,6 +297,22 @@ expect('тренер снимает своё', await code('DELETE', `/exercises/
 expect('у клиента осталось', (await favs(anna.token)).includes(exercise.id), true);
 await prisma.exerciseFavorite.deleteMany({ where: { tenantId: tenant.id } });
 
+// «Режим дня»: отметки и выбор привычек — только свои; тренер смотрит клиента
+console.log('режим дня:');
+expect('клиент видит свой', await code('GET', `/clients/${anna.client.id}/habits`, anna.token), 'OK');
+expect('клиент отмечает свою', await code('POST', `/clients/${anna.client.id}/habits/toggle`, anna.token, { habitId: 'sleep', on: true }), 'OK');
+const annaHabits = (await call('GET', `/clients/${anna.client.id}/habits`, anna.token)).data as { today: string; days: Record<string, string[]> };
+expect('отметка сохранилась', annaHabits.days[annaHabits.today], ['sleep']);
+expect('неизвестная привычка', await code('POST', `/clients/${anna.client.id}/habits/toggle`, anna.token, { habitId: 'hack', on: true }), 'HABIT_NOT_FOUND');
+expect('задним числом нельзя', await code('POST', `/clients/${anna.client.id}/habits/toggle`, anna.token, { habitId: 'sleep', on: true, date: '2020-01-01' }), 'BAD_DATE');
+expect('клиент читает чужой', await status(`/clients/${petr.client.id}/habits`, anna.token), 403);
+expect('клиент отмечает чужому', await send('POST', `/clients/${petr.client.id}/habits/toggle`, anna.token, { habitId: 'sleep', on: true }), 403);
+expect('клиент настраивает чужому', await send('PUT', `/clients/${petr.client.id}/habits/config`, anna.token, { off: ['sleep'], on: [], custom: [] }), 403);
+expect('у чужого ничего не появилось', await prisma.clientHabitDay.count({ where: { clientId: petr.client.id } }), 0);
+expect('клиент добавляет свою привычку', await code('PUT', `/clients/${anna.client.id}/habits/config`, anna.token, { off: ['noalc'], on: ['creatine'], custom: [{ id: 'custom_nosugar', title: 'Без сладкого', emoji: '🍬' }] }), 'OK');
+expect('свою можно отметить', await code('POST', `/clients/${anna.client.id}/habits/toggle`, anna.token, { habitId: 'custom_nosugar', on: true }), 'OK');
+expect('тренер смотрит клиента', await code('GET', `/clients/${anna.client.id}/habits`, coachToken), 'OK');
+
 await prisma.tenant.delete({ where: { id: tenant.id } });
 await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, anna.user.id, petr.user.id] } } });
 await prisma.$disconnect();

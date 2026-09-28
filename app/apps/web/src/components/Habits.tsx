@@ -1,0 +1,284 @@
+import type React from 'react';
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { HABITS, activeHabits, habitTitle, type HabitDef, type HabitsConfig } from '@fit/shared/data';
+import { api } from '../api/index.js';
+import type { HabitsState } from '../api/types.js';
+import { useApp } from '../store/app.js';
+import { haptics } from '../platform/telegram.js';
+import { errorText } from '../lib/errors.js';
+import { Card, Sheet, ListCard, ListRow, Switch, textFieldStyle, Button } from './ui.js';
+import { Icon } from './Icon.js';
+
+/**
+ * «Режим дня» — привычки пузырьками, как в «Роме»: тап — отметить за сегодня,
+ * долгое нажатие — «почему это важно» с исследованиями. Возвращаться в приложение
+ * каждый день хочется, когда есть что отметить каждый день, а не только в дни
+ * тренировок.
+ */
+
+type Item = { id: string; title: string; short: string; emoji: string; color: string; def?: HabitDef };
+
+export function habitItems(state: HabitsState | undefined, weightKg: number | null | undefined): Item[] {
+  return activeHabits(state?.config).map((a) => (a.def
+    ? { id: a.id, title: habitTitle(a.def, weightKg), short: a.def.short, emoji: a.def.emoji, color: a.def.color, def: a.def }
+    : { id: a.id, title: a.custom!.title, short: a.custom!.title, emoji: a.custom!.emoji, color: '#7E878F' }));
+}
+
+/** Доля отмеченных сегодня, 0–100 (для кольца «Режим дня» на главной). */
+export function habitsPercent(state: HabitsState | undefined): number | null {
+  if (!state) return null;
+  const items = activeHabits(state.config);
+  if (!items.length) return null;
+  const done = new Set(state.days[state.today] ?? []);
+  return Math.round((items.filter((i) => done.has(i.id)).length / items.length) * 100);
+}
+
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+function streakOf(state: HabitsState, id: string): number {
+  let d = state.today;
+  if (!(state.days[d] ?? []).includes(id)) d = addDays(d, -1);
+  let n = 0;
+  while ((state.days[d] ?? []).includes(id) && n < 60) { n += 1; d = addDays(d, -1); }
+  return n;
+}
+
+export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg: number | null | undefined }) {
+  const qc = useQueryClient();
+  const toast = useApp((s) => s.toast);
+  const { data: state } = useQuery({ queryKey: ['habits', clientId], queryFn: () => api.getHabits(clientId) });
+  const [guide, setGuide] = useState<Item | null>(null);
+  const [config, setConfig] = useState(false);
+  const [popped, setPopped] = useState<string | null>(null);
+  const press = useRef<{ t: ReturnType<typeof setTimeout> | null; fired: boolean }>({ t: null, fired: false });
+
+  if (!state) return null;
+  const items = habitItems(state, weightKg);
+  const done = new Set(state.days[state.today] ?? []);
+  const n = items.filter((i) => done.has(i.id)).length;
+
+  async function toggle(it: Item) {
+    const on = !done.has(it.id);
+    haptics.impact(on ? 'light' : 'soft');
+    // сразу на экране, запрос — следом: отметка не должна «думать»
+    const next = new Set(done);
+    if (on) next.add(it.id); else next.delete(it.id);
+    qc.setQueryData<HabitsState>(['habits', clientId], (prev) => (prev ? { ...prev, days: { ...prev.days, [prev.today]: [...next] } } : prev));
+    if (on) { setPopped(it.id); setTimeout(() => setPopped(null), 600); }
+    if (on && items.every((i) => next.has(i.id))) { haptics.success(); toast('Все привычки на сегодня выполнены 🔥'); }
+    try {
+      await api.toggleHabit(clientId, it.id, on);
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить'));
+    }
+    void qc.invalidateQueries({ queryKey: ['habits', clientId] });
+  }
+
+  const startPress = (it: Item) => {
+    press.current.fired = false;
+    press.current.t = setTimeout(() => { press.current.fired = true; haptics.impact('medium'); setGuide(it); }, 480);
+  };
+  const endPress = () => { if (press.current.t) clearTimeout(press.current.t); };
+
+  return (
+    <>
+      <Card style={{ marginTop: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+          <div style={{ minWidth: 0 }}>
+            <h3 style={{ margin: '0 0 2px', fontSize: 17 }}>Режим дня</h3>
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-mute)' }}>Сон, белок и вода ускоряют восстановление</p>
+          </div>
+          <span style={{ fontSize: 13, color: 'var(--text-mute)', whiteSpace: 'nowrap' }}>
+            <b className="display" style={{ fontSize: 20, color: 'var(--text)' }}>{n}</b>/{items.length}
+          </span>
+        </div>
+        <div style={{ height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden', margin: '-2px 0 12px' }}>
+          <i style={{ display: 'block', height: '100%', borderRadius: 3, width: `${items.length ? (n / items.length) * 100 : 0}%`, background: 'linear-gradient(90deg, var(--rg2), color-mix(in srgb, var(--rg2) 60%, var(--rg3)))', transition: 'width .6s var(--ease-out)' }} />
+        </div>
+        {/* пять пузырьков помещаются в строку на обычном телефоне; больше — ряд листается */}
+        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', margin: '0 -16px', padding: '6px 16px 4px' }}>
+          {items.map((it) => {
+            const on = done.has(it.id);
+            return (
+              <button
+                key={it.id}
+                aria-pressed={on}
+                aria-label={`${it.title}${on ? ' — отмечено' : ''}. Долгое нажатие — почему это важно`}
+                onPointerDown={() => startPress(it)}
+                onPointerUp={endPress}
+                onPointerLeave={endPress}
+                onContextMenu={(e) => e.preventDefault()}
+                onClick={() => { if (!press.current.fired) void toggle(it); }}
+                style={{ flex: '1 0 58px', maxWidth: 76, border: 0, background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: 0, userSelect: 'none', WebkitUserSelect: 'none' }}
+              >
+                <span
+                  style={{
+                    position: 'relative', width: 56, height: 56, borderRadius: 999, display: 'grid', placeItems: 'center', fontSize: 26,
+                    background: on ? `radial-gradient(circle at 32% 26%, color-mix(in srgb, ${it.color} 45%, #fff), ${it.color} 70%)` : 'var(--surface-2)',
+                    boxShadow: on ? `0 0 0 3px var(--surface), 0 0 0 5px ${it.color}, 0 8px 18px color-mix(in srgb, ${it.color} 38%, transparent)` : undefined,
+                    transition: 'transform .35s var(--ease-spring), box-shadow .3s, background .3s',
+                    animation: popped === it.id ? 'badge-pop .6s var(--ease-spring)' : undefined,
+                  }}
+                >
+                  {it.emoji}
+                  <span
+                    aria-hidden
+                    style={{
+                      position: 'absolute', right: -3, bottom: -3, width: 22, height: 22, borderRadius: 999, background: 'var(--c-green)', color: '#fff',
+                      display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--surface)',
+                      transform: on ? 'scale(1)' : 'scale(0)', transition: 'transform .35s var(--ease-spring)',
+                    }}
+                  >
+                    <Icon name="check" size={12} strokeWidth={3} />
+                  </span>
+                </span>
+                <span style={{ fontSize: 12, fontWeight: 600, color: on ? 'var(--text)' : 'var(--text-mute)', textAlign: 'center', lineHeight: 1.2 }}>{it.short}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ display: 'flex', gap: 16, marginTop: 8 }}>
+          <button onClick={() => setGuide(items.find((i) => i.def) ?? null)} style={linkBtn}>
+            Почему это важно <Icon name="chevron" size={14} strokeWidth={2.4} />
+          </button>
+          <button onClick={() => setConfig(true)} style={{ ...linkBtn, color: 'var(--text-mute)' }}>Настроить</button>
+        </div>
+      </Card>
+
+      {createPortal(
+        <Sheet local open={guide != null} onClose={() => setGuide(null)} title={guide?.title}>
+          {guide && <HabitGuide item={guide} state={state} all={items} onPick={setGuide} />}
+        </Sheet>,
+        document.body,
+      )}
+      {createPortal(
+        <Sheet local open={config} onClose={() => setConfig(false)} title="Мои привычки">
+          <HabitsConfigEditor clientId={clientId} state={state} weightKg={weightKg} />
+        </Sheet>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+/** «Почему это важно»: зачем, что показывают исследования, как делать, и неделя отметок. */
+function HabitGuide({ item, state, all, onPick }: { item: Item; state: HabitsState; all: Item[]; onPick: (it: Item) => void }) {
+  const streak = streakOf(state, item.id);
+  const week = Array.from({ length: 7 }, (_, i) => addDays(state.today, i - 6));
+  return (
+    <div>
+      {/* переключатель между привычками — чтобы прочитать про все подряд */}
+      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', margin: '0 0 12px' }}>
+        {all.filter((i) => i.def).map((i) => (
+          <button
+            key={i.id}
+            onClick={() => onPick(i)}
+            aria-pressed={i.id === item.id}
+            style={{ flex: '0 0 auto', height: 36, padding: '0 12px', borderRadius: 999, border: 0, fontSize: 13.5, fontWeight: 600, background: i.id === item.id ? 'var(--text)' : 'var(--surface-2)', color: i.id === item.id ? 'var(--bg)' : 'var(--text)' }}
+          >
+            {i.emoji} {i.short}
+          </button>
+        ))}
+      </div>
+      <div style={{ background: 'var(--surface)', borderRadius: 20, padding: '14px 16px' }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <span style={{ width: 46, height: 46, borderRadius: 14, background: item.color, display: 'grid', placeItems: 'center', fontSize: 24, flexShrink: 0 }}>{item.emoji}</span>
+          <div>
+            <b style={{ display: 'block', fontSize: 16, marginBottom: 3 }}>{item.title}</b>
+            <span style={{ fontSize: 13, color: streak > 0 ? 'var(--ready)' : 'var(--text-mute)', fontWeight: 600 }}>
+              {streak > 0 ? `${streak} ${streak === 1 ? 'день' : streak < 5 ? 'дня' : 'дней'} подряд` : 'сегодня ещё не отмечено'}
+            </span>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 4, marginTop: 12 }} aria-label="Последние 7 дней">
+          {week.map((d) => (
+            <i key={d} style={{ flex: 1, height: 9, borderRadius: 3, background: (state.days[d] ?? []).includes(item.id) ? item.color : 'var(--surface-2)', boxShadow: d === state.today ? '0 0 0 1.5px var(--text)' : undefined }} />
+          ))}
+        </div>
+        {item.def ? (
+          <>
+            <p style={para}>{item.def.why}</p>
+            <p style={{ ...para, color: 'var(--text-dim)' }}><b style={{ color: 'var(--text)' }}>Исследования.</b> {item.def.evidence}</p>
+            <p style={para}><b>Как.</b> {item.def.how}</p>
+          </>
+        ) : (
+          <p style={{ ...para, color: 'var(--text-mute)' }}>Своя привычка — отмечай её каждый день, чтобы держать серию.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Какие привычки включены + своя привычка. */
+function HabitsConfigEditor({ clientId, state, weightKg }: { clientId: string; state: HabitsState; weightKg: number | null | undefined }) {
+  const qc = useQueryClient();
+  const toast = useApp((s) => s.toast);
+  const [title, setTitle] = useState('');
+  const cfg = state.config;
+  const isOn = (h: HabitDef) => (h.defaultOn ? !cfg.off.includes(h.id) : cfg.on.includes(h.id));
+
+  async function save(next: HabitsConfig) {
+    qc.setQueryData<HabitsState>(['habits', clientId], (prev) => (prev ? { ...prev, config: next } : prev));
+    try {
+      await api.setHabitsConfig(clientId, next);
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить'));
+    }
+    void qc.invalidateQueries({ queryKey: ['habits', clientId] });
+  }
+
+  function setStd(h: HabitDef, on: boolean) {
+    const off = new Set(cfg.off); const onSet = new Set(cfg.on);
+    if (h.defaultOn) { if (on) off.delete(h.id); else off.add(h.id); } else { if (on) onSet.add(h.id); else onSet.delete(h.id); }
+    void save({ ...cfg, off: [...off], on: [...onSet] });
+  }
+
+  function addCustom() {
+    const t = title.trim().slice(0, 40);
+    if (!t) return;
+    if (cfg.custom.length >= 8) { toast('Своих привычек — до восьми'); return; }
+    const id = `custom_${Math.random().toString(36).slice(2, 10)}`;
+    void save({ ...cfg, custom: [...cfg.custom, { id, title: t, emoji: '✅' }] });
+    setTitle('');
+  }
+
+  return (
+    <div>
+      <p style={{ margin: '-4px 0 10px', fontSize: 13.5, color: 'var(--text-mute)' }}>Включи нужные или добавь свою.</p>
+      <ListCard style={{ background: 'var(--surface-2)' }}>
+        {HABITS.map((h, i) => (
+          <ListRow key={h.id} first={i === 0}>
+            <span style={{ fontSize: 20, width: 28, textAlign: 'center', flexShrink: 0 }}>{h.emoji}</span>
+            <span style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14.5 }}>{habitTitle(h, weightKg)}</span>
+            <Switch label={habitTitle(h, weightKg)} on={isOn(h)} onChange={(v) => setStd(h, v)} />
+          </ListRow>
+        ))}
+        {cfg.custom.map((c) => (
+          <ListRow key={c.id}>
+            <span style={{ fontSize: 20, width: 28, textAlign: 'center', flexShrink: 0 }}>{c.emoji}</span>
+            <span style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14.5 }}>{c.title}</span>
+            <button onClick={() => void save({ ...cfg, custom: cfg.custom.filter((x) => x.id !== c.id) })} style={{ ...linkBtn, color: 'var(--fatigued)' }}>Удалить</button>
+          </ListRow>
+        ))}
+      </ListCard>
+      <label htmlFor="habit-new" style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', margin: '16px 0 6px 2px' }}>Своя привычка</label>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input
+          id="habit-new"
+          value={title}
+          maxLength={40}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') addCustom(); }}
+          placeholder="Например: без сладкого"
+          style={{ ...textFieldStyle, flex: 1, minWidth: 0 }}
+        />
+        <Button onClick={addCustom} disabled={!title.trim()}>Добавить</Button>
+      </div>
+    </div>
+  );
+}
+
+const linkBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 2, border: 0, background: 'transparent', color: 'var(--c-blue)', fontWeight: 600, fontSize: 14, padding: '6px 0' };
+const para: React.CSSProperties = { fontSize: 14.5, margin: '10px 0 0', lineHeight: 1.5 };
