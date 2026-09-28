@@ -20,6 +20,7 @@ import { Card, Button, Pill, Stepper, Ring, Skeleton, EmptyState, ProgressBar, S
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwipeToDelete } from '../components/SwipeToDelete.js';
 import { GymMode } from '../components/GymMode.js';
+import { FocusWorkout } from '../components/FocusWorkout.js';
 import { useRisingEdge } from '../lib/motion.js';
 
 const DEFAULT_BODY_KG = 80;
@@ -65,6 +66,7 @@ export function WorkoutScreen() {
   // тренировку (жалоба: «после тренировки не получается сразу выйти на главный
   // экран»). Идём сразу на список/домой, а не на карточку клиента.
   const homeRoute = viewRole === 'client' ? '/me' : '/clients';
+  const clientView = viewRole === 'client';
   const isSelf = useIsSelf();
   const coachedClient = viewRole === 'client' && !isSelf;
   const { data: weekLoad } = useQuery({
@@ -84,6 +86,13 @@ export function WorkoutScreen() {
     storageSet('fit.workout.gym', on ? '1' : '0');
   }, []);
   const exitGym = useCallback(() => setGym(false), [setGym]);
+  // Клиент (и занимающийся сам) по умолчанию тренируется «по одному упражнению» —
+  // как в «Роме». Тренеру нужна вся картина — у него лист. Выбор «списком» запоминается.
+  const [focusPref, setFocusPref] = useState(() => storageGet('fit.workout.focus') !== '0');
+  const setFocus = useCallback((on: boolean) => {
+    setFocusPref(on);
+    storageSet('fit.workout.focus', on ? '1' : '0');
+  }, []);
   // Вид тренировки: «лист» (таблица) по умолчанию — ради него всё и затевалось,
   // карточки остаются для тех, кому важнее крупные кнопки и фото техники.
   // через lib/storage, а не localStorage напрямую: в Telegram Web (чужой iframe)
@@ -426,9 +435,9 @@ export function WorkoutScreen() {
             </div>
           )}
           {workout.exercises.length > 0 && !editWorkoutId && (
-            <Button variant="surface" full onClick={() => setGym(true)} style={{ marginTop: 12, minHeight: 42, fontSize: 'var(--t-sm)' }}>
+            <Button variant="surface" full onClick={() => (clientView ? setFocus(true) : setGym(true))} style={{ marginTop: 12, minHeight: 42, fontSize: 'var(--t-sm)' }}>
               <Icon name="expand" size={16} />
-              Режим зала — по одному подходу, крупно
+              {clientView ? 'По одному упражнению — крупно' : 'Режим зала — по одному подходу, крупно'}
             </Button>
           )}
         </Card>
@@ -568,7 +577,7 @@ export function WorkoutScreen() {
 
       {/* Таймер отдыха: сворачивается в узкую полоску, чтобы не закрывать подходы */}
       {/* в режиме зала отдых показывает он сам — док под ним не нужен */}
-      {rest.active && !gym && (
+      {rest.active && !gym && !(clientView && focusPref && !editWorkoutId) && (
         <div
           style={{
             position: 'fixed',
@@ -745,9 +754,23 @@ export function WorkoutScreen() {
         </div>
       )}
 
+      {clientView && focusPref && !editWorkoutId && (
+        <FocusWorkout
+          title={workout.title ?? 'Тренировка'}
+          onExit={() => nav(homeRoute)}
+          onList={() => setFocus(false)}
+          onAdd={() => show('db', { mode: 'add', workoutId: workout.id })}
+          onFinish={() => void finishOrSave()}
+          finishing={completing}
+          onTech={(ex) => show('tech', { exercise: ex, clientId: id })}
+          onEditWeight={editWeight}
+          onEditReps={editReps}
+        />
+      )}
+
       {/* без упражнений режиму зала нечего показывать, а закрыл бы он всё —
           вместе с кнопкой «+ Упражнение» */}
-      {gym && !editWorkoutId && workout.exercises.length > 0 && (
+      {gym && !editWorkoutId && workout.exercises.length > 0 && !(clientView && focusPref) && (
         <GymMode
           onExit={exitGym}
           // закрываем только на экране, выбор не сбрасываем: следующая тренировка

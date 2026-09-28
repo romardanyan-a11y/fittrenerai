@@ -75,7 +75,7 @@ interface AppState {
 function applyThemeAttr(t: Theme) {
   document.documentElement.setAttribute('data-theme', t);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', t === 'dark' ? '#0c0d10' : '#ece9e1');
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#121518' : '#f0f1ee');
   syncTelegramChrome(t);
 }
 
@@ -98,7 +98,9 @@ function applyAccentAttr(a: Accent) {
 const rawPref = storageGet('fit-theme');
 const storedPref: ThemePref = rawPref === 'light' || rawPref === 'auto' ? rawPref : 'dark';
 const rawAccent = storageGet('fit-accent') as Accent | null;
-const storedAccent: Accent = rawAccent && ACCENTS.includes(rawAccent) ? rawAccent : 'volt';
+// по умолчанию — «Графит»: спокойные кнопки цвета текста, как в «Роме» (выбор владельца,
+// сентябрь 2026); салатовый «Вольт» — по выбору в «Оформлении»
+const storedAccent: Accent = rawAccent && ACCENTS.includes(rawAccent) ? rawAccent : 'graphite';
 applyThemeAttr(resolveTheme(storedPref));
 applyAccentAttr(storedAccent);
 

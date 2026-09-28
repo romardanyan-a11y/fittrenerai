@@ -38,6 +38,8 @@ interface WorkoutState {
   setSetWeight: (exId: string, setId: string, value: number) => void;
   setSetReps: (exId: string, setId: string, value: number) => void;
   cycleSetRpe: (exId: string, setId: string) => void;
+  /** «Как прошло?» по упражнению: одна оценка тяжести на все сделанные подходы */
+  rateExercise: (exId: string, rpe: number) => void;
   /** заметка к подходу; пустая строка стирает её */
   setSetNote: (exId: string, setId: string, note: string) => void;
   toggleSetDone: (exId: string, setId: string) => void;
@@ -168,6 +170,12 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     if (!w) return;
     haptics.selection();
     set({ workout: mapExercise(w, exId, (ex) => mapSet(ex, setId, (s) => ({ ...s, rpe: cycleRpe(s.rpe) }))) });
+  },
+  rateExercise: (exId, rpe) => {
+    const w = get().workout;
+    if (!w) return;
+    haptics.selection();
+    set({ workout: mapExercise(w, exId, (ex) => ({ ...ex, sets: ex.sets.map((s) => (s.done ? { ...s, rpe } : s)) })) });
   },
   setSetNote: (exId, setId, note) => {
     const w = get().workout;

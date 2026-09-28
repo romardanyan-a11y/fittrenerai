@@ -4,26 +4,28 @@
 :root[data-theme='dark'] {
   /* Поверхности: холодный сине-серый ряд вместо нейтрально-серого — так карточки
      читаются слоями даже без границ, как в Hevy/Whoop. */
-  --bg: #0a0b0f;
-  --bg-elev: #0f1116;
+  /* Нейтрали — из «Ромы» (сентябрь 2026): графитовый, а не почти чёрный, карточки
+     отделяются от фона тоном, а не тенью. Было #0a0b0f / #14161d. */
+  --bg: #121518;
+  --bg-elev: #161a1e;
   /* Глубина сверху: экран не выглядит плоской заливкой, но и не пестрит */
-  --bg-grad: radial-gradient(130% 55% at 50% 0%, #14161d 0%, #0a0b0f 58%);
+  --bg-grad: radial-gradient(130% 55% at 50% 0%, #1a1e24 0%, #121518 58%);
   /* Едва заметный акцентный подсвет за шапкой — «электричество» в фоне */
   --bg-accent: radial-gradient(80% 30% at 50% 0%, rgba(204, 255, 51, 0.05), transparent 70%);
-  --surface: #14161d;
-  --surface-2: #1a1d26;
-  --raised: #21252f;
-  --line: rgba(255, 255, 255, 0.07);
+  --surface: #1c2025;
+  --surface-2: #252a30;
+  --raised: #2a3037;
+  --line: rgba(255, 255, 255, 0.08);
   --line-2: rgba(255, 255, 255, 0.04);
   /* тонкий световой кант сверху карточки — даёт объём без тяжёлых теней */
   --edge: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 
-  --text: #f4f6f9;
-  --text-dim: #a8aebc;
+  --text: #eff1ed;
+  --text-dim: #c0c6cb;
   /* было #6b7180 — 3.1:1 на приподнятой карточке: мелкие подписи («был 57.5×10»,
      «время», «ккал») читались хуже, чем должны. Этот тон держит 4.5:1 на всех
      четырёх поверхностях тёмной темы. */
-  --text-mute: #868d9c;
+  --text-mute: #99a1a8;
 
   --volt: #ccff33;
   /* каналы акцента — для rgba() в анимациях global.css: так они меняют цвет вместе с темой */
@@ -48,7 +50,18 @@
   --card-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.45), var(--edge);
 
   /* стекло для липких панелей — фон просвечивает и размывается */
-  --glass: rgba(10, 11, 15, 0.72);
+  --glass: rgba(18, 21, 24, 0.78);
+
+  /* Цвета со смыслом (как блины на штанге): фаза программы в карточке дня и т. п.
+     Не акцент и не статус готовности — просто различимые цвета. */
+  --c-blue: #5690f2;
+  --c-yellow: #efc03e;
+  --c-red: #ec5347;
+  --c-green: #3fb673;
+  /* кольца на главной (тренировки недели / самочувствие / готовность) — как в «Роме» */
+  --rg1: #ff375f;
+  --rg2: #8be33a;
+  --rg3: #38c6f4;
 
   --r-sm: 10px;
   --r-md: 14px;
@@ -100,26 +113,26 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
 
   --font-display: 'Unbounded', system-ui, sans-serif;
-  --font-ui: 'Manrope', system-ui, sans-serif;
+  --font-ui: 'Golos Text', 'Manrope', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 :root[data-theme='light'] {
-  --bg: #f2f1ec;
-  --bg-elev: #f7f6f2;
-  --bg-grad: radial-gradient(130% 55% at 50% 0%, #fbfaf6 0%, #f2f1ec 58%);
+  --bg: #f0f1ee;
+  --bg-elev: #f5f6f3;
+  --bg-grad: radial-gradient(130% 55% at 50% 0%, #f8f9f6 0%, #f0f1ee 58%);
   --bg-accent: radial-gradient(80% 30% at 50% 0%, rgba(150, 200, 0, 0.07), transparent 70%);
   --surface: #ffffff;
-  --surface-2: #f4f3ee;
+  --surface-2: #f3f4f1;
   --raised: #ffffff;
-  --line: rgba(15, 18, 26, 0.09);
-  --line-2: rgba(15, 18, 26, 0.05);
+  --line: rgba(18, 20, 22, 0.1);
+  --line-2: rgba(18, 20, 22, 0.05);
   --edge: inset 0 1px 0 rgba(255, 255, 255, 0.8);
 
-  --text: #12151c;
-  --text-dim: #4e5563;
+  --text: #121416;
+  --text-dim: #3f454b;
   /* было #878d9b — 2.9:1 на фоне карточки, мелкие подписи читались с трудом */
-  --text-mute: #646a78;
+  --text-mute: #5e656c;
 
   --volt: #a8d20a;
   --volt-rgb: 150, 200, 0;
@@ -139,10 +152,18 @@
   --idle: #ddd9cf;
 
   --shadow: 0 18px 44px rgba(40, 40, 70, 0.18);
-  --card-shadow: 0 1px 2px rgba(20, 24, 40, 0.06), var(--edge);
+  --card-shadow: 0 1px 2px rgba(18, 20, 22, 0.04), 0 8px 24px rgba(18, 20, 22, 0.06);
   --card-shadow-hover: 0 10px 26px rgba(20, 24, 40, 0.1), var(--edge);
 
-  --glass: rgba(242, 241, 236, 0.78);
+  --glass: rgba(240, 241, 238, 0.82);
+
+  --c-blue: #2c66d6;
+  --c-yellow: #e0a91c;
+  --c-red: #d0392e;
+  --c-green: #1f9457;
+  --rg1: #f2294e;
+  --rg2: #4dbb1b;
+  --rg3: #139fda;
 }
 
 /* ── Цвет акцента: выбирается в «Я → Оформление» (data-accent на <html>) ──
@@ -200,23 +221,23 @@
 }
 
 :root[data-accent='graphite'] {
-  --volt: #eef1f6;
+  --volt: #eff1ed;
   --volt-2: #cfd5df;
-  --volt-text: #eef1f6;
-  --volt-ink: #0b0c10;
-  --volt-rgb: 238, 241, 246;
+  --volt-text: #eff1ed;
+  --volt-ink: #101315;
+  --volt-rgb: 239, 241, 237;
   --volt-soft: rgba(238, 241, 246, 0.1);
   --volt-glow: 0 6px 22px rgba(238, 241, 246, 0.12);
-  --volt-grad: linear-gradient(135deg, #ffffff 0%, #cfd5df 100%);
+  --volt-grad: linear-gradient(135deg, #f4f6f2 0%, #e2e5e0 100%);
   --bg-accent: radial-gradient(80% 30% at 50% 0%, rgba(238, 241, 246, 0.04), transparent 70%);
 }
 
 :root[data-accent='graphite'][data-theme='light'] {
-  --volt: #1b1e25;
+  --volt: #121416;
   --volt-2: #2b2f38;
-  --volt-text: #1b1e25;
+  --volt-text: #121416;
   --volt-ink: #ffffff;
-  --volt-rgb: 27, 30, 37;
+  --volt-rgb: 18, 20, 22;
   --volt-soft: rgba(27, 30, 37, 0.08);
   --volt-glow: 0 6px 22px rgba(27, 30, 37, 0.18);
   --volt-grad: linear-gradient(135deg, #2b2f38 0%, #16181d 100%);

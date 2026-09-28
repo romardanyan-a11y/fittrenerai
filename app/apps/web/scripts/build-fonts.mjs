@@ -21,6 +21,8 @@ const WEB = path.resolve(fileURLToPath(import.meta.url), '../..');
 const FAMILIES = [
   { pkg: 'unbounded', from: 'Unbounded Variable', to: 'Unbounded' },
   { pkg: 'manrope', from: 'Manrope Variable', to: 'Manrope' },
+  // основной текст с сентября 2026 (стиль «Ромы»); Manrope оставлен как запасной
+  { pkg: 'golos-text', from: 'Golos Text Variable', to: 'Golos Text' },
   { pkg: 'jetbrains-mono', from: 'JetBrains Mono Variable', to: 'JetBrains Mono' },
 ];
 /** Остальные (greek, vietnamese) приложению не нужны — это лишние файлы в сборке. */
