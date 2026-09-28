@@ -46,6 +46,8 @@ export function MyProfileScreen() {
   const avatar = me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null;
 
   const data: Array<{ panel: Overlay; icon: IconName; title: string; hint: string }> = [
+    // ИИ-тренер — только занимающимся сами (решение владельца: у клиента есть живой тренер)
+    ...(isSelf ? [{ panel: 'coach' as Overlay, icon: 'sparkles' as IconName, title: 'Тренер', hint: 'ИИ отвечает по твоим данным' }] : []),
     { panel: 'progress', icon: 'chart', title: 'Динамика', hint: 'рабочие веса, объём, силовые' },
     { panel: 'measure', icon: 'scale', title: 'Замеры', hint: 'вес и обхваты' },
     { panel: 'photos', icon: 'camera', title: 'Фото', hint: 'как меняется тело' },

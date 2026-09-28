@@ -1,6 +1,17 @@
 import type { LiftTrend, Momentum } from '@fit/domain';
 import type { HabitsConfig } from '@fit/shared/data';
 
+/** Реплика в чате с ИИ-тренером (только у занимающихся сами). */
+export interface CoachChatMessage { id: string; role: 'user' | 'assistant'; text: string; at: string }
+export interface CoachChatState {
+  /** ИИ подключён на сервере */
+  available: boolean;
+  /** вопросов в этом месяце: сколько задано и лимит (−1 — без лимита) */
+  used: number;
+  limit: number;
+  messages: CoachChatMessage[];
+}
+
 export interface HabitsState {
   today: string;
   config: HabitsConfig;
@@ -322,6 +333,10 @@ export interface Api {
   getHabits(clientId: string): Promise<HabitsState>;
   toggleHabit(clientId: string, habitId: string, on: boolean, date?: string): Promise<{ date: string; done: string[] }>;
   setHabitsConfig(clientId: string, config: HabitsConfig): Promise<HabitsConfig>;
+  /** ИИ-тренер в чате: переписка и лимит; вопрос → обе реплики; «новый разговор» */
+  getCoachChat(clientId: string): Promise<CoachChatState>;
+  askCoach(clientId: string, text: string): Promise<{ used: number; limit: number; messages: CoachChatMessage[] }>;
+  clearCoachChat(clientId: string): Promise<void>;
   /** цель недели, серия недель, прогресс в весах за месяц — для главной */
   getMomentum(clientId: string): Promise<Momentum>;
   /** «Расчётный максимум на раз» по упражнениям за полгода — плитки «Прогресса» */

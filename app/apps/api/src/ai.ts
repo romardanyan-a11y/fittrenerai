@@ -205,6 +205,45 @@ async function callModel<S extends z.ZodTypeAny>(opts: {
   return { data: opts.schema.parse(json), model, usage };
 }
 
+/* ------------------------------- ИИ-тренер в чате ------------------------------- */
+/**
+ * Ответ тренера текстом, а не JSON: это разговор. Модель — AI_MODEL_CHAT, иначе та же
+ * дешёвая, что для генерации. Контекст (анкета, программа, журнал) идёт первым
+ * сообщением, как в «Роме»: так история переписки не смешивается с данными.
+ */
+const MODEL_CHAT = process.env.AI_MODEL_CHAT ?? MODEL_GEN;
+
+export async function coachChatAI(opts: {
+  system: string;
+  context: string;
+  history: { role: 'user' | 'assistant'; text: string }[];
+  question: string;
+}): Promise<{ text: string; model: string; usage: { inputTokens: number; outputTokens: number } }> {
+  if (!apiKey) throw new Error('NO_CLIENT');
+  const turns = [
+    { role: 'user' as const, content: `Данные из трекера:\n\n${opts.context}` },
+    { role: 'assistant' as const, content: 'Данные вижу. Жду вопрос.' },
+    ...opts.history.map((m) => ({ role: m.role, content: m.text })),
+    { role: 'user' as const, content: opts.question },
+  ];
+  const maxTokens = 900;
+  if (isClaudeModel(MODEL_CHAT)) {
+    const res = await client!.messages.create({ model: MODEL_CHAT, max_tokens: maxTokens, system: opts.system, messages: turns });
+    const text = res.content.map((c) => (c.type === 'text' ? c.text : '')).join('').trim();
+    return { text, model: MODEL_CHAT, usage: { inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens } };
+  }
+  const data = await postChatCompletions({
+    model: MODEL_CHAT,
+    maxTokens,
+    messages: [{ role: 'system', content: opts.system }, ...turns],
+  });
+  return {
+    text: (data.choices?.[0]?.message?.content ?? '').trim(),
+    model: MODEL_CHAT,
+    usage: { inputTokens: data.usage?.prompt_tokens ?? 0, outputTokens: data.usage?.completion_tokens ?? 0 },
+  };
+}
+
 /* ------------------------------- расшифровка речи (Ф2.4) ------------------------------- */
 /**
  * Модель для расшифровки — всегда через /v1/chat/completions (мультимодальный вход

@@ -258,6 +258,26 @@ const mockHabitDays: Record<string, Record<string, string[]>> = {
   },
 };
 const mockHabitsConfig: Record<string, import('@fit/shared/data').HabitsConfig> = {};
+
+/* ИИ-тренер в демо: заготовленные ответы по ключевым словам — без сети и без трат */
+const mockCoachChat: Record<string, import('./types.js').CoachChatMessage[]> = {};
+let mockCoachUsed = 3;
+function mockCoachReply(text: string): string {
+  const t = text.toLowerCase();
+  if (/болит|боль|плеч|колен|спин/.test(t)) {
+    return 'Острую боль не терпи: упражнение, которое её вызывает, на эту неделю убери.\n— Жим над головой замени на жим гантелей сидя под углом 60° — плечу проще.\n— Если боль держится дольше двух недель или есть онемение — к спортивному врачу.\nЗамену выбери кнопкой «Заменить» в тренировке.';
+  }
+  if (/вес|сколько|ставить|жим|присед/.test(t)) {
+    return 'В жиме лёжа у тебя 3 подхода по 8 с 52,5 кг, последний был тяжеловат. Сегодня оставь 52,5 кг и добери до 8 во всех подходах. Получится — в следующий раз +2,5 кг. Присед идёт ровно: 72,5 кг на 6, можно 75.';
+  }
+  if (/ест|пита|белок|перед|после/.test(t)) {
+    return 'За 1,5–2 часа до тренировки — обычная еда с углеводами и белком: рис или гречка с курицей.\nПосле — 30–40 г белка в ближайшие пару часов: творог, яйца, мясо или протеин.\nЗа день держи белок около 100 г при твоём весе.';
+  }
+  if (/прогресс|раст|стоит|плато/.test(t)) {
+    return 'За два месяца присед +12 %, жим +9 % — это хороший темп. Жим последние две недели стоит: проверь сон (в режиме дня он отмечен 3 дня из 7) и не добавляй вес, пока не сделаешь все подходы по 8.';
+  }
+  return 'Это демо-режим: здесь ответы заготовлены. В приложении тренер видит твою анкету, программу, последние тренировки и режим дня — и отвечает по ним. Спроси про веса, технику, замены, восстановление или питание.';
+}
 let coachSettings: import('./types.js').CoachSettings = { morningPlan: true, paymentDetails: null, renewalOffers: true, weeklyRecaps: true, comebackNudges: true };
 /** запись расписания → тренировка, которая из неё началась (идемпотентный старт) */
 const startedSessions = new Map<string, Promise<Workout>>();
@@ -714,6 +734,23 @@ export const mockApi: Api = {
     if (on) set.add(habitId); else set.delete(habitId);
     days[d] = [...set];
     return { date: d, done: days[d]! };
+  },
+  async getCoachChat(clientId) {
+    await delay(80);
+    return { available: true, used: mockCoachUsed, limit: 100, messages: [...(mockCoachChat[clientId] ?? [])] };
+  },
+  async askCoach(clientId, text) {
+    await delay(900); // «думает»
+    mockCoachUsed += 1;
+    const at = new Date().toISOString();
+    const q = { id: `m_${Date.now()}_q`, role: 'user' as const, text, at };
+    const a = { id: `m_${Date.now()}_a`, role: 'assistant' as const, text: mockCoachReply(text), at };
+    (mockCoachChat[clientId] ??= []).push(q, a);
+    return { used: mockCoachUsed, limit: 100, messages: [q, a] };
+  },
+  async clearCoachChat(clientId) {
+    await delay(60);
+    mockCoachChat[clientId] = [];
   },
   async setHabitsConfig(clientId, config) {
     await delay(80);

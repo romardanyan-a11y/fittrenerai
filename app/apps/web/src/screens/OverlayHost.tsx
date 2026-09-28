@@ -40,6 +40,7 @@ const QuickStartSheet = lazy(() => import('./sheets/QuickStartSheet.js').then((m
 const CalendarSheet = lazy(() => import('./sheets/CalendarSheet.js').then((m) => ({ default: m.CalendarSheet })));
 const AvailabilityPanel = lazy(() => import('./panels/AvailabilityPanel.js').then((m) => ({ default: m.AvailabilityPanel })));
 const BookingSheet = lazy(() => import('./sheets/BookingSheet.js').then((m) => ({ default: m.BookingSheet })));
+const CoachChatPanel = lazy(() => import('./panels/CoachChatPanel.js').then((m) => ({ default: m.CoachChatPanel })));
 
 /** Renders the single active panel/sheet driven by the overlay store. */
 export function OverlayHost() {
@@ -48,6 +49,7 @@ export function OverlayHost() {
     <Suspense fallback={null}>
       {open === 'db' && <ExerciseDbPanel />}
       {open === 'progress' && <ProgressPanel />}
+      {open === 'coach' && <CoachChatPanel />}
       {open === 'measure' && <MeasurePanel />}
       {open === 'nutrition' && <NutritionPanel />}
       {open === 'edit' && <EditProfilePanel />}

@@ -16,6 +16,7 @@ import { StateRings } from '../components/StateRings.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, ScrollRow, CountUp } from '../components/ui.js';
 import { RingsCard, WeekStrip, DayHero, ProgressMomentumCard, dayLetter } from '../components/Momentum.js';
 import { HabitsCard, habitsPercent } from '../components/Habits.js';
+import { CoachAskCard } from '../components/CoachAskCard.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
@@ -395,6 +396,9 @@ function ClientHomeInner() {
         {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
         <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} />
 
+        {/* ИИ-тренер — только тем, кто занимается сам: у клиента тренера есть живой тренер */}
+        {isSelf && <CoachAskCard clientId={clientId} />}
+
         {/* записаться к тренеру самому — без переписки «а в четверг можно?» */}
         {!isSelf && booking && (booking.enabled || nextBooking) && (
           <Card onClick={() => show('booking')} style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -403,7 +407,8 @@ function ClientHomeInner() {
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 800, fontSize: 15 }}>{nextBooking ? 'Моя запись' : 'Записаться к тренеру'}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {/* переносится, а не обрезается: «свободных окон: 113…» не влезало в 320px */}
+              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.3 }}>
                 {nextBooking
                   ? `${new Date(nextBooking.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })}, ${new Date(nextBooking.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}${booking.enabled ? ' · ещё окна' : ''}`
                   : `свободных окон: ${booking.days.reduce((n, d) => n + d.slots.length, 0)} на 2 недели`}
