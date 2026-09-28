@@ -151,6 +151,8 @@ export const WorkoutExerciseSchema = z.object({
   orderIndex: z.number(),
   /** метка суперсета: упражнения с одинаковой меткой выполняются связкой */
   supersetGroup: z.string().nullable().optional(),
+  /** отдых после подхода, сек: из программы (по роли упражнения) или как выбрал человек в таймере */
+  restSeconds: z.number().int().nullable().optional(),
   /** previous-session best for delta badge */
   prev: z.object({ weight: z.number(), reps: z.number() }).nullable().optional(),
   sets: z.array(WorkoutSetSchema),
@@ -373,7 +375,7 @@ export const ProgramDaySchema = z.object({
 export const ProgramWeekSchema = z.object({
   week: z.number().int(),
   label: z.string(),
-  /** Фаза периодизации: вход / набор / пик / разгрузка (ИИ v2). */
+  /** Фаза периодизации: вход / набор / интенсив / разгрузка (ИИ v2). */
   phase: z.enum(['intro', 'build', 'peak', 'deload']).optional(),
   days: z.array(ProgramDaySchema),
 });
@@ -389,6 +391,8 @@ export const ProgramMetaSchema = z.object({
   explanation: z.string().optional(),
   warnings: z.array(z.string()).optional(),
   source: z.enum(['ai', 'rules']).optional(),
+  /** выбранная схема недели (auto — по числу дней) */
+  split: z.enum(['auto', 'fullbody', 'upperlower', 'ppl', 'bodypart']).optional(),
   /** «Живая программа»: как веса подстраивались по факту тренировок. */
   adjustments: z.array(z.object({
     at: z.string(),

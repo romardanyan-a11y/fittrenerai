@@ -472,13 +472,15 @@ export type WeekPhase = 'intro' | 'build' | 'peak' | 'deload';
 export const WEEK_PHASE_RU: Record<WeekPhase, string> = {
   intro: 'вход',
   build: 'набор',
-  peak: 'пик',
+  // было «пик» — это термин подводки к соревнованиям; здесь это просто самая
+  // тяжёлая неделя блока (запас 1 повтор), поэтому «интенсив»
+  peak: 'интенсив',
   deload: 'разгрузка',
 };
 
 export interface WeekSpec {
   week: number;
-  /** Номер блока с нуля: каждые 4 недели — новый блок. */
+  /** Номер блока с нуля (длина блока зависит от уровня — см. BLOCK_BY_LEVEL). */
   block: number;
   phase: WeekPhase;
   /** Целевое RPE основных движений на этой неделе. */
@@ -495,30 +497,59 @@ const RPE_BY_LEVEL: Record<TrainingLevel, [number, number, number]> = {
 };
 const GROWTH_PER_BLOCK: Record<TrainingLevel, number> = { beginner: 0.03, intermediate: 0.02, advanced: 0.01 };
 
+/**
+ * Блок (мезоцикл) по уровню. Структура «вход → набор → интенсив → разгрузка» —
+ * это прогрессия по запасу повторов внутри мезоцикла (RIR 3 → 1), она хорошо
+ * обоснована. А вот частота разгрузок — нет: прямых данных мало (консенсус
+ * тренеров Bell et al., 2023 — обычно раз в 4–8 недель; в Coleman et al., 2024
+ * неделя разгрузки не дала лишнего роста). Разумно: чем тяжелее и объёмнее
+ * тренировки, тем чаще. Поэтому новичку — раз в 6 недель, среднему — в 5,
+ * опытному — в 4. Раньше у всех была каждая 4-я неделя.
+ */
+const BLOCK_BY_LEVEL: Record<TrainingLevel, WeekPhase[]> = {
+  beginner: ['intro', 'build', 'build', 'build', 'peak', 'deload'],
+  intermediate: ['intro', 'build', 'build', 'peak', 'deload'],
+  advanced: ['intro', 'build', 'peak', 'deload'],
+};
+/** Через сколько недель разгрузка — для текстов («каждая 5-я неделя — разгрузка»). */
+export function deloadEvery(level: TrainingLevel = 'intermediate'): number {
+  return (BLOCK_BY_LEVEL[level] ?? BLOCK_BY_LEVEL.intermediate).length;
+}
+
 export const MAX_PROGRAM_WEEKS = 16;
 
 /**
- * Разметка срока на недели. Классика линейно-волновой периодизации:
- * блоки по 4 недели — вход, набор, пик, разгрузка. Короткие программы (до 3 недель)
- * идут без разгрузки: отдыхать ещё не от чего. Если срок не кратен четырём,
- * последний блок просто короче — программа заканчивается на рабочей неделе.
+ * Разметка срока на недели: блоки «вход → набор → интенсив → разгрузка», длина
+ * блока — по уровню (BLOCK_BY_LEVEL). Запас повторов тает от входа к интенсиву,
+ * в разгрузку RPE 6 и объём −40 %. Короткая программа, не дошедшая до разгрузки,
+ * без неё: отдыхать ещё не от чего. Последний блок может быть короче — программа
+ * заканчивается на рабочей неделе.
  */
 export function periodize(weeks: number, level: TrainingLevel = 'intermediate'): WeekSpec[] {
   const n = clamp(Math.round(weeks), 1, MAX_PROGRAM_WEEKS);
   const rpe = RPE_BY_LEVEL[level] ?? RPE_BY_LEVEL.intermediate;
+  const pattern = BLOCK_BY_LEVEL[level] ?? BLOCK_BY_LEVEL.intermediate;
+  const builds = pattern.filter((p) => p === 'build').length;
   const out: WeekSpec[] = [];
   for (let i = 0; i < n; i++) {
-    const block = Math.floor(i / 4);
-    const inBlock = i % 4;
-    const phase: WeekPhase = inBlock === 3 ? 'deload' : inBlock === 0 ? 'intro' : inBlock === 1 ? 'build' : 'peak';
+    const block = Math.floor(i / pattern.length);
+    const inBlock = i % pattern.length;
+    const phase: WeekPhase = n === 1 ? 'build' : pattern[inBlock]!;
+    // недели набора плавно ведут RPE от входа к набору: 7 → 7,5 → 8 …
+    const buildIdx = pattern.slice(0, inBlock + 1).filter((p) => p === 'build').length;
+    const weekRpe = n === 1 ? rpe[1]
+      : phase === 'deload' ? 6
+      : phase === 'intro' ? rpe[0]
+      : phase === 'peak' ? rpe[2]
+      : Math.round((rpe[0] + ((rpe[1] - rpe[0]) * buildIdx) / builds) * 2) / 2;
     const growth = Math.min(1.1, 1 + block * (GROWTH_PER_BLOCK[level] ?? 0.02));
     out.push({
       week: i + 1,
       block,
-      phase: n === 1 ? 'build' : phase,
-      rpe: n === 1 ? rpe[1] : phase === 'deload' ? 6 : rpe[inBlock]!,
+      phase,
+      rpe: weekRpe,
       growth,
-      label: `Неделя ${i + 1} — ${WEEK_PHASE_RU[n === 1 ? 'build' : phase]}`,
+      label: `Неделя ${i + 1} — ${WEEK_PHASE_RU[phase]}`,
     });
   }
   return out;
@@ -778,7 +809,113 @@ const DAYS: Record<string, { title: string; focus: string[]; slots: Slot[] }> = 
       ['core', 'ex_crunch', 'ex_hanging_leg_raise'],
     ],
   },
+  // ── «по группам мышц»: каждая группа раз в неделю, зато объёмом ──
+  chestTri: {
+    title: 'Грудь · трицепс', focus: ['грудь', 'трицепс'],
+    slots: [
+      ['main', 'ex_bench_press', 'ex_db_bench', 'ex_machine_press', 'ex_pushup'],
+      ['secondary', 'ex_incline_press', 'ex_db_bench', 'ex_machine_press'],
+      ['accessory', 'ex_cable_fly', 'ex_db_fly'],
+      ['accessory', 'ex_dips', 'ex_machine_press'],
+      ['accessory', 'ex_tricep_pushdown', 'ex_french_press'],
+      ['accessory', 'ex_french_press', 'ex_tricep_pushdown'],
+      ['core', 'ex_crunch', 'ex_plank'],
+    ],
+  },
+  backBi: {
+    title: 'Спина · бицепс', focus: ['спина', 'бицепс'],
+    slots: [
+      ['main', 'ex_barbell_row', 'ex_tbar', 'ex_db_row', 'ex_seated_row'],
+      ['secondary', 'ex_pullup', 'ex_lat_pulldown'],
+      ['accessory', 'ex_seated_row', 'ex_db_row', 'ex_lat_pulldown'],
+      ['accessory', 'ex_lat_pulldown', 'ex_db_row'],
+      ['accessory', 'ex_barbell_curl', 'ex_db_curl'],
+      ['accessory', 'ex_hammer_curl', 'ex_db_curl'],
+      ['core', 'ex_hanging_leg_raise', 'ex_plank'],
+    ],
+  },
+  shoulders: {
+    title: 'Плечи', focus: ['плечи'],
+    slots: [
+      ['main', 'ex_ohp', 'ex_db_shoulder_press'],
+      ['secondary', 'ex_db_shoulder_press', 'ex_ohp'],
+      ['accessory', 'ex_lat_raise'],
+      ['accessory', 'ex_rear_fly', 'ex_face_pull'],
+      ['accessory', 'ex_face_pull', 'ex_rear_fly'],
+      ['core', 'ex_pallof', 'ex_side_plank', 'ex_plank'],
+    ],
+  },
+  arms: {
+    title: 'Руки', focus: ['бицепс', 'трицепс'],
+    slots: [
+      ['secondary', 'ex_dips', 'ex_french_press'],
+      ['accessory', 'ex_barbell_curl', 'ex_db_curl'],
+      ['accessory', 'ex_french_press', 'ex_tricep_pushdown'],
+      ['accessory', 'ex_hammer_curl', 'ex_db_curl'],
+      ['accessory', 'ex_tricep_pushdown', 'ex_french_press'],
+      ['core', 'ex_crunch', 'ex_hanging_leg_raise'],
+    ],
+  },
 };
+
+/**
+ * Схема недели. «Авто» — наша рекомендация по числу дней. Остальное — выбор
+ * человека: при равном недельном объёме частота (раз или два в неделю на мышцу)
+ * почти не меняет рост мышц (Schoenfeld et al., 2019; Pelland et al., 2024),
+ * так что удобная схема — законный выбор, а не ошибка. Мы только честно
+ * предупреждаем, где мышца работает раз в неделю.
+ */
+export type SplitStyle = 'auto' | 'fullbody' | 'upperlower' | 'ppl' | 'bodypart';
+export const SPLIT_STYLES: SplitStyle[] = ['auto', 'fullbody', 'upperlower', 'ppl', 'bodypart'];
+export const SPLIT_RU: Record<SplitStyle, string> = {
+  auto: 'Авто',
+  fullbody: 'Всё тело',
+  upperlower: 'Верх / низ',
+  ppl: 'Жим / тяга / ноги',
+  bodypart: 'По группам мышц',
+};
+
+const SPLIT_DAYS: Record<Exclude<SplitStyle, 'auto'>, Partial<Record<number, string[]>>> = {
+  fullbody: {
+    1: ['fullA'], 2: ['fullA', 'fullB'], 3: ['fullA', 'fullB', 'fullC'], 4: ['fullA', 'fullB', 'fullC', 'fullA'],
+  },
+  upperlower: {
+    2: ['upperA', 'lowerA'], 4: ['upperA', 'lowerA', 'upperB', 'lowerB'],
+    6: ['upperA', 'lowerA', 'upperB', 'lowerB', 'upperA', 'lowerA'],
+  },
+  ppl: { 3: ['push', 'pull', 'legs'], 6: ['push', 'pull', 'legs', 'push', 'pull', 'legs'] },
+  bodypart: {
+    4: ['chestTri', 'backBi', 'legs', 'shoulders'],
+    5: ['chestTri', 'backBi', 'legs', 'shoulders', 'arms'],
+  },
+};
+
+/** Какие схемы возможны при таком числе дней («Авто» — всегда). */
+export function splitsFor(daysPerWeek: number): SplitStyle[] {
+  const d = clamp(Math.round(daysPerWeek), 1, 6);
+  return SPLIT_STYLES.filter((s) => s === 'auto' || Boolean(SPLIT_DAYS[s][d]));
+}
+
+/** Сколько раз в неделю работает каждая крупная мышца при этой схеме. */
+export function splitFrequency(style: SplitStyle, daysPerWeek: number): 1 | 2 | 3 {
+  const d = clamp(Math.round(daysPerWeek), 1, 6);
+  const s = style === 'auto' || !SPLIT_DAYS[style][d] ? autoStyle(d) : style;
+  if (s === 'bodypart' || (s === 'ppl' && d < 6)) return 1;
+  if (s === 'fullbody' && d >= 3) return 3;
+  if (d === 1) return 1;
+  return 2;
+}
+
+function autoStyle(d: number): Exclude<SplitStyle, 'auto'> {
+  return d <= 3 ? 'fullbody' : d === 4 ? 'upperlower' : 'ppl';
+}
+
+/** Короткое описание схемы — для названия программы и подсказки модели. */
+export function splitDescription(style: SplitStyle, daysPerWeek: number): string {
+  const d = clamp(Math.round(daysPerWeek), 1, 6);
+  const keys = splitFor(d, 'intermediate', style);
+  return keys.map((k) => DAYS[k]!.title.split(':')[0]!.trim()).join(' / ');
+}
 
 /**
  * Раскладка дней: каждая мышца — не реже двух раз в неделю (так недельный объём
@@ -787,8 +924,11 @@ const DAYS: Record<string, { title: string; focus: string[]; slots: Slot[] }> = 
  * в неделю. `level` оставлен в сигнатуре для совместимости — от опыта теперь
  * зависят дозировка и объём, а не сплит.
  */
-export function splitFor(daysPerWeek: number, _level: TrainingLevel = 'intermediate'): string[] {
+export function splitFor(daysPerWeek: number, _level: TrainingLevel = 'intermediate', style: SplitStyle = 'auto'): string[] {
   const d = clamp(Math.round(daysPerWeek), 1, 6);
+  // выбранная схема, если она возможна при таком числе дней; иначе — «Авто»
+  const chosen = style !== 'auto' ? SPLIT_DAYS[style][d] : undefined;
+  if (chosen) return [...chosen];
   if (d === 1) return ['fullA'];
   if (d === 2) return ['fullA', 'fullB'];
   if (d === 3) return ['fullA', 'fullB', 'fullC'];
@@ -813,11 +953,13 @@ export function buildMicrocycle(opts: {
   /** @deprecated не влияет на дозировку (см. prescription.ts) */
   style?: TrainingStyle;
   level?: TrainingLevel;
+  /** схема недели; по умолчанию «Авто» */
+  split?: SplitStyle;
   available: (exerciseId: string) => boolean;
 }): MicroDay[] {
   const level = opts.level ?? 'intermediate';
   const limit = exercisesForMinutes(opts.minutes);
-  const split = splitFor(opts.daysPerWeek, level);
+  const split = splitFor(opts.daysPerWeek, level, opts.split ?? 'auto');
   const seen = new Map<string, number>();
   return split.map((key) => {
     const tpl = DAYS[key]!;

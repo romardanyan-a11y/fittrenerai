@@ -245,6 +245,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
       mediaId: mediaIdFor(we.exerciseId, we.exercise.media[0]),
       orderIndex: we.orderIndex,
       supersetGroup: we.supersetGroup,
+      restSeconds: we.restSeconds,
       prev: null as { weight: number; reps: number } | null, // filled below where needed
       sets: we.sets.map((s) => ({
         id: s.id,
@@ -571,6 +572,7 @@ export function registerFeatures(app: FastifyInstance) {
       exerciseId: z.string().min(1).max(64),
       orderIndex: z.number().int().min(1),
       supersetGroup: z.string().max(16).nullable().optional(),
+      restSeconds: z.number().int().min(15).max(600).nullable().optional(),
       sets: z.array(SaveSetSchema).max(20),
     })).max(30),
   });
@@ -608,12 +610,15 @@ export function registerFeatures(app: FastifyInstance) {
         const we = isKnownEx
           ? await tx.workoutExercise.update({
               where: { id: ex.id! },
-              data: { exerciseId: ex.exerciseId, orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null },
+              data: {
+                exerciseId: ex.exerciseId, orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null,
+                ...(ex.restSeconds !== undefined ? { restSeconds: ex.restSeconds } : {}),
+              },
             })
           : await tx.workoutExercise.create({
               data: {
                 tenantId: c.tenantId, workoutId: id, exerciseId: ex.exerciseId,
-                orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null,
+                orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null, restSeconds: ex.restSeconds ?? null,
               },
             });
 

@@ -22,6 +22,8 @@ interface WorkoutState {
   restEndsAtMs: number | null;
   /** когда отдых начался — чтобы смена пресета меняла длительность, а не сбрасывала отсчёт */
   restStartedAtMs: number | null;
+  /** упражнение, после подхода которого идёт отдых — смена пресета запоминается ему */
+  restExId: string | null;
   rest: RestTimer;
   attachedMedia: Record<string, boolean>; // setId -> has media
   /** если включено — когда отдых заканчивается со свёрнутым приложением, бот шлёт сообщение в Telegram */
@@ -106,6 +108,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   startedAtMs: null,
   restEndsAtMs: null,
   restStartedAtMs: null,
+  restExId: null,
   rest: { active: false, left: 0, total: REST_DEFAULT },
   attachedMedia: {},
   restNotifyEnabled: false,
@@ -194,12 +197,17 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
       const grp = cur?.supersetGroup ?? null;
       const hasNextInGroup = grp != null
         && next.exercises.some((e) => e.supersetGroup === grp && e.orderIndex > (cur?.orderIndex ?? 0));
+      // отдых — свой у каждого упражнения: из программы (3 мин после тяжёлой базы,
+      // минута после пресса) или тот, что человек выбрал в таймере в прошлый раз.
+      // Раньше всегда было 2 минуты, а назначенный программой отдых терялся.
+      const dur = cur?.restSeconds ?? REST_DEFAULT;
       set(hasNextInGroup
-        ? { rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null }
+        ? { rest: { active: false, left: 0, total: dur }, restEndsAtMs: null, restExId: null }
         : {
-            rest: { active: true, left: REST_DEFAULT, total: REST_DEFAULT },
-            restEndsAtMs: Date.now() + REST_DEFAULT * 1000,
+            rest: { active: true, left: dur, total: dur },
+            restEndsAtMs: Date.now() + dur * 1000,
             restStartedAtMs: Date.now(),
+            restExId: exId,
           });
     }
   },
@@ -352,12 +360,17 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     const startedAt = st.restStartedAtMs ?? Date.now();
     const endsAt = startedAt + sec * 1000;
     const left = Math.ceil((endsAt - Date.now()) / 1000);
+    // выбранный отдых запоминается упражнению: следующие его подходы — с ним же
+    const w = st.workout;
+    const workout = w && st.restExId
+      ? { ...w, exercises: w.exercises.map((e) => (e.id === st.restExId ? { ...e, restSeconds: sec } : e)) }
+      : w;
     if (left <= 0) {
       // новая длительность уже прошла — отдых закончен
-      set({ rest: { active: false, left: 0, total: sec }, restEndsAtMs: null, restStartedAtMs: null });
+      set({ workout, rest: { active: false, left: 0, total: sec }, restEndsAtMs: null, restStartedAtMs: null });
       return;
     }
-    set({ rest: { active: true, left, total: sec }, restEndsAtMs: endsAt, restStartedAtMs: startedAt });
+    set({ workout, rest: { active: true, left, total: sec }, restEndsAtMs: endsAt, restStartedAtMs: startedAt });
   },
   skipRest: () => set((st) => ({ rest: { ...st.rest, active: false, left: 0 }, restEndsAtMs: null, restStartedAtMs: null })),
   toggleRestNotify: () => { haptics.selection(); set((st) => ({ restNotifyEnabled: !st.restNotifyEnabled })); },
@@ -374,6 +387,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     startedAtMs: st.startedAtMs,
     restEndsAtMs: st.restEndsAtMs,
     restStartedAtMs: st.restStartedAtMs,
+    restExId: st.restExId,
     rest: st.rest,
     attachedMedia: st.attachedMedia,
     restNotifyEnabled: st.restNotifyEnabled,

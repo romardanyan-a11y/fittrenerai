@@ -2,8 +2,8 @@ import { haptics } from '../platform/telegram.js';
 
 export type WeekPhase = 'intro' | 'build' | 'peak' | 'deload';
 
-const PHASE_RU: Record<WeekPhase, string> = { intro: 'вход', build: 'набор', peak: 'пик', deload: 'разгрузка' };
-/** Высота столбика — «тяжесть» недели: пик выше всех, разгрузка ниже всех. */
+const PHASE_RU: Record<WeekPhase, string> = { intro: 'вход', build: 'набор', peak: 'интенсив', deload: 'разгрузка' };
+/** Высота столбика — «тяжесть» недели: интенсив выше всех, разгрузка ниже всех. */
 const HEIGHT: Record<WeekPhase, number> = { intro: 0.55, build: 0.76, peak: 1, deload: 0.34 };
 // color-mix не годится: старые Android-webview Telegram его не знают, и столбик
 // пропал бы совсем. Оттенок фазы — прозрачностью цветного слоя.

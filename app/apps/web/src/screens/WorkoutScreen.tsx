@@ -593,7 +593,7 @@ export function WorkoutScreen() {
               background: 'var(--glass)',
               backdropFilter: 'blur(18px) saturate(160%)',
               WebkitBackdropFilter: 'blur(18px) saturate(160%)',
-              border: `1px solid ${rest.left <= 5 ? 'var(--fatigued)' : 'rgba(204,255,51,.35)'}`,
+              border: `1px solid ${rest.left <= 5 ? 'var(--fatigued)' : 'rgba(var(--volt-rgb), .35)'}`,
               boxShadow: 'var(--shadow)',
             }}
           >
@@ -644,7 +644,8 @@ export function WorkoutScreen() {
               </button>
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
-              {REST_PRESETS.map((sec) => (
+              {/* назначенный программой отдых (например, 150с) — тоже кнопкой, чтобы было видно, какой идёт */}
+              {(REST_PRESETS.includes(rest.total) ? REST_PRESETS : [...REST_PRESETS, rest.total].sort((x, y) => x - y)).map((sec) => (
                 <button
                   key={sec}
                   onClick={() => setRestPreset(sec)}
@@ -965,7 +966,7 @@ function ExerciseCard({
                   padding: '6px 8px',
                   borderRadius: 'var(--r-sm)',
                   background: s.done ? 'var(--volt-soft)' : 'var(--surface-2)',
-                  border: `1px solid ${s.done ? 'rgba(204,255,51,.28)' : 'var(--line-2)'}`,
+                  border: `1px solid ${s.done ? 'rgba(var(--volt-rgb), .28)' : 'var(--line-2)'}`,
                   transition: 'background .2s ease, border-color .2s ease',
                   rowGap: 6,
                   position: 'relative',

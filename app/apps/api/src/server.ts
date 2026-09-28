@@ -853,7 +853,7 @@ app.post('/clients/:id/workouts', async (req) => {
   if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
 
   // источники предзаполнения: шаблон | день месячной программы | повтор прошлой тренировки
-  type Prefill = { title: string; source: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null }[] };
+  type Prefill = { title: string; source: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number | null }[] };
   let prefill: Prefill | null = null;
 
   const tpl = body?.templateId
@@ -863,7 +863,7 @@ app.post('/clients/:id/workouts', async (req) => {
     prefill = { title: tpl.title, source: 'template', exercises: tpl.exercises as Prefill['exercises'] };
   } else if (body?.programWeek && body?.programDay) {
     const prog = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
-    const day = (prog?.plan as { days: { title: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null }[] }[] }[] | undefined)
+    const day = (prog?.plan as { days: { title: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number }[] }[] }[] | undefined)
       ?.[body.programWeek - 1]?.days[body.programDay - 1];
     if (!day) return fail('PROGRAM_DAY_NOT_FOUND', 'нет такого дня в программе');
     prefill = { title: `${day.title} · нед. ${body.programWeek}`, source: 'template', exercises: day.exercises };
@@ -883,6 +883,7 @@ app.post('/clients/:id/workouts', async (req) => {
         sets: Math.max(1, we.sets.length),
         reps: we.sets[0]?.actualReps ?? we.sets[0]?.plannedReps ?? 8,
         weightKg: we.sets[0] ? Number(we.sets[0].actualWeightKg ?? we.sets[0].plannedWeightKg ?? 0) || null : null,
+        restSeconds: we.restSeconds,
       })),
     };
   }
@@ -909,7 +910,8 @@ app.post('/clients/:id/workouts', async (req) => {
       const ex = await prisma.exercise.findUnique({ where: { id: te.exerciseId } });
       if (!ex) continue;
       const we = await prisma.workoutExercise.create({
-        data: { tenantId: c.tenantId, workoutId: w.id, exerciseId: ex.id, orderIndex: order++ },
+        // отдых из программы (3 мин на тяжёлую базу, минута на пресс) — в таймер тренировки
+        data: { tenantId: c.tenantId, workoutId: w.id, exerciseId: ex.id, orderIndex: order++, restSeconds: te.restSeconds ?? null },
       });
       await prisma.workoutSet.createMany({
         data: Array.from({ length: te.sets }, (_, i) => ({
@@ -931,7 +933,7 @@ app.post('/clients/:id/workouts', async (req) => {
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
       muscleLoad: we.exercise.muscles.map((m) => ({ slug: m.muscleGroup.slug, contribution: Number(m.contribution) })),
       mediaId: mediaIdFor(we.exerciseId, we.exercise.media[0]),
-      orderIndex: we.orderIndex, supersetGroup: we.supersetGroup, prev: null,
+      orderIndex: we.orderIndex, supersetGroup: we.supersetGroup, restSeconds: we.restSeconds, prev: null,
       sets: we.sets.map((s) => ({
         id: s.id, setIndex: s.setIndex,
         weight: Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0),

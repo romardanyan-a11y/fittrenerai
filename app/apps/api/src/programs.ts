@@ -3,7 +3,7 @@ import { prisma } from '@fit/db';
 import {
   LIFTS, LIFT_RU, BASELINE_SOURCE_RU, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, expandProgram,
   buildMicrocycle, workingWeight, e1rmFromSet, usableForBaseline, periodize, E1RM_MIN, E1RM_MAX,
-  balanceWeeklyVolume, emphasisMuscles, workoutPrescription, isCompoundMovement,
+  balanceWeeklyVolume, emphasisMuscles, workoutPrescription, isCompoundMovement, splitFor, splitFrequency, deloadEvery, SPLIT_RU,
   type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
 } from '@fit/domain';
 import {
@@ -340,7 +340,7 @@ export async function buildProgramDraft(
 
   const ai = await generateMicrocycleAI(req, candidates, strength.baselines, meta, clientCtx, level);
   const draftMicro = ai?.days ?? buildMicrocycle({
-    daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level,
+    daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level, split: req.split,
     available: (id) => byId.has(id),
   });
   // Объём по мышцам считает код, а не модель: добираем подходы до нормы и снимаем
@@ -381,12 +381,19 @@ export async function buildProgramDraft(
     })),
   }));
 
-  const splitRu = req.daysPerWeek <= 3 ? 'всё тело' : req.daysPerWeek === 4 ? 'верх / низ' : req.daysPerWeek === 5 ? 'верх / низ + жим / тяга / ноги' : 'жим / тяга / ноги ×2';
+  // схема по факту (невозможная при таком числе дней превращается в «Авто»)
+  const splitKeys = splitFor(req.daysPerWeek, level, req.split).join(',');
+  const autoKeys = splitFor(req.daysPerWeek, level, 'auto').join(',');
+  const split = req.split !== 'auto' && splitKeys !== autoKeys ? req.split : 'auto';
+  const splitRu = split !== 'auto' ? SPLIT_RU[split].toLowerCase()
+    : req.daysPerWeek <= 3 ? 'всё тело' : req.daysPerWeek === 4 ? 'верх / низ' : req.daysPerWeek === 5 ? 'верх / низ + жим / тяга / ноги' : 'жим / тяга / ноги ×2';
+  const freq = splitFrequency(split, req.daysPerWeek);
+  const every = deloadEvery(level);
   // «масса / сила / тонус» в названии — ровно тот миф, от которого ушли
   const aiTitle = ai?.title?.trim();
   const title = aiTitle && !/(^|[^а-яё])(масс[аыуеой]?|сил[аыуеой]?|тонус[а-яё]*)(?![а-яё])/iu.test(aiTitle) ? aiTitle : `${req.daysPerWeek}×/нед · ${splitRu}`;
   const explanation = ai?.explanation?.trim()
-    || `Каждая мышца — дважды в неделю, объём в норме для твоего уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= 4 ? ', каждая 4-я неделя — разгрузка' : ''}.`;
+    || `${freq === 1 ? 'Каждая мышца — раз в неделю, но большим объёмом' : freq === 3 ? 'Каждая мышца — трижды в неделю понемногу' : 'Каждая мышца — дважды в неделю'}, объём в норме для твоего уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= every ? `, каждая ${every}-я неделя — разгрузка` : ''}.`;
   return {
     templateKey: ai ? 'ai_v3' : 'rules_v3',
     title: title.slice(0, 60),
@@ -394,6 +401,7 @@ export async function buildProgramDraft(
     meta: {
       weeks: req.weeks,
       daysPerWeek: req.daysPerWeek,
+      split,
       minutesPerSession: req.minutesPerSession,
       baselines: strength.baselines,
       explanation,
@@ -921,7 +929,7 @@ export function registerPrograms(app: FastifyInstance) {
     const body: ProgramRequest = {
       weeks: 4, daysPerWeek: Math.min(6, q.daysPerWeek), minutesPerSession: q.minutesPerSession,
       focus: [], baselines: {}, note: q.note, equipment: q.equipment,
-      favoriteExerciseIds: q.favoriteExerciseIds, avoidExerciseIds: q.avoidExerciseIds,
+      favoriteExerciseIds: q.favoriteExerciseIds, avoidExerciseIds: q.avoidExerciseIds, split: 'auto',
     };
     const meta: AiCallMeta = {};
     const draft = await buildProgramDraft(c, client, body, meta);
