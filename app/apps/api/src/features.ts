@@ -7,6 +7,7 @@ import {
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
   strengthLevel, LIFTS, LIFT_RU, type Lift, type StrengthLevel,
+  computeMomentum, type MomentumWorkout,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
@@ -1378,6 +1379,46 @@ export function registerFeatures(app: FastifyInstance) {
    * Геймификация клиента: опыт, уровень, серия недель и мини-лига внутри тренера.
    * Считается на лету по завершённым тренировкам — отдельных таблиц не заводим.
    */
+  // «Импульс» для главной: цель недели, серия недель, прогресс в весах за месяц (momentum.ts)
+  app.get('/clients/:id/momentum', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const now = new Date();
+    const since = new Date(now.getTime() - 60 * 86_400_000);
+    // подходы — только за два окна сравнения; для серии хватает дат за год
+    const [recent, older, program] = await Promise.all([
+      prisma.workout.findMany({
+        where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: since } },
+        select: {
+          completedAt: true,
+          exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true } }, sets: { select: { actualWeightKg: true, actualReps: true, completed: true } } } },
+        },
+      }),
+      prisma.workout.findMany({
+        where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { lt: since, gte: new Date(now.getTime() - 400 * 86_400_000) } },
+        select: { completedAt: true },
+      }),
+      prisma.clientProgram.findFirst({ where: { tenantId: c.tenantId, clientId: id }, select: { plan: true, meta: true } }),
+    ]);
+    const list: MomentumWorkout[] = [
+      ...recent.map((w) => ({
+        date: localDate(w.completedAt!),
+        exercises: w.exercises.map((e) => ({
+          exerciseId: e.exerciseId, name: e.exercise.nameRu,
+          sets: e.sets.map((s) => ({ weight: Number(s.actualWeightKg ?? 0), reps: s.actualReps ?? 0, done: s.completed })),
+        })),
+      })),
+      ...older.map((w) => ({ date: localDate(w.completedAt!), exercises: [] })),
+    ];
+    // цель недели — из программы (дней в неделю), без программы — 3 тренировки
+    const meta = program?.meta as { daysPerWeek?: number } | null | undefined;
+    const plan = program?.plan as { days: unknown[] }[] | undefined;
+    const goal = meta?.daysPerWeek ?? plan?.[0]?.days.length ?? 3;
+    return ok(computeMomentum(list, localDate(now), goal));
+  });
+
   app.get('/clients/:id/gamification', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };

@@ -1,0 +1,108 @@
+import { prisma } from '@fit/db';
+import { SELF_TENANT, type ProgramWeek } from '@fit/shared';
+import { tgCall, openAppKeyboard } from './telegram-bot.js';
+import { localDate, localHour } from './time.js';
+
+/**
+ * «Вернись»: бот зовёт на тренировку того, кто занимается сам и пропал.
+ *
+ * Тренированных клиентов зовёт тренер, а у занимающегося сам никого нет — и
+ * перерыв в 4–5 дней чаще всего и становится концом тренировок: не решение
+ * бросить, а просто выпала привычка. Одно доброе напоминание с конкретной
+ * следующей тренировкой возвращает лучше, чем ничего.
+ *
+ * Бережно: вечером, не раньше 4 дней без тренировки, не больше двух раз за один
+ * перерыв (на 4-й и 10–14-й день), ничего — если тренировка уже стоит в расписании
+ * (про неё и так придёт напоминание). Выключается в «Я → Настройки».
+ */
+
+const FIRST_AFTER_DAYS = 4;
+const SECOND_FROM_DAYS = 10;
+const GIVE_UP_AFTER_DAYS = 14;
+const HOUR_FROM = 18;
+const HOUR_TO = 20;
+const DAY = 86_400_000;
+
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / DAY);
+
+/** Следующий день программы после последнего сделанного — та же логика, что nextProgramDay во фронте. */
+function nextDayTitle(plan: ProgramWeek[], last: { programWeek: number | null; programDay: number | null } | null): string | null {
+  if (!plan.length) return null;
+  if (!last?.programWeek || !last.programDay) return plan[0]?.days[0]?.title ?? null;
+  const idx = plan.findIndex((w) => w.week === last.programWeek);
+  const perWeek = plan[idx]?.days.length ?? plan[0]!.days.length;
+  if (idx >= 0 && last.programDay < perWeek) return plan[idx]!.days[last.programDay]?.title ?? null;
+  return plan[(idx + 1) % plan.length]?.days[0]?.title ?? null;
+}
+
+export async function runComebackNudges(now = new Date()) {
+  const hour = localHour(now);
+  if (hour < HOUR_FROM || hour >= HOUR_TO) return { skipped: 'hour' as const, sent: 0 };
+  const today = localDate(now);
+  const recentLimit = new Date(now.getTime() - (GIVE_UP_AFTER_DAYS + 1) * DAY);
+
+  const candidates = await prisma.client.findMany({
+    where: {
+      status: 'active',
+      tenant: { type: SELF_TENANT },
+      coach: { comebackNudges: true },
+      user: { telegramUserId: { not: null } },
+      // был хоть раз и пропал недавно: давно бросивших не дёргаем
+      workouts: { some: { status: 'completed', completedAt: { gte: recentLimit } } },
+    },
+    include: { user: true },
+    take: 500,
+  });
+
+  let sent = 0;
+  for (const cl of candidates) {
+    const tgId = cl.user?.telegramUserId;
+    if (!tgId) continue;
+    const last = await prisma.workout.findFirst({
+      where: { clientId: cl.id, status: 'completed' },
+      orderBy: { completedAt: 'desc' },
+      select: { completedAt: true, programWeek: true, programDay: true },
+    });
+    if (!last?.completedAt) continue;
+    const idle = daysBetween(localDate(last.completedAt), today);
+    if (idle < FIRST_AFTER_DAYS || idle > GIVE_UP_AFTER_DAYS) continue;
+
+    const nudged = cl.comebackNudgedAt;
+    const first = !nudged || nudged < last.completedAt;
+    const second = !first && idle >= SECOND_FROM_DAYS && now.getTime() - nudged!.getTime() >= 6 * DAY;
+    if (!first && !second) continue;
+
+    // тренировка уже в расписании на ближайшие два дня — про неё напомнит обычное напоминание
+    const planned = await prisma.workout.count({
+      where: { clientId: cl.id, status: 'planned', scheduledAt: { gte: now, lt: new Date(now.getTime() + 2 * DAY) } },
+    });
+    if (planned > 0) continue;
+
+    // занимаем до отправки: параллельный проход (cron Cloudflare + GitHub) этого клиента не возьмёт
+    const claimed = await prisma.client.updateMany({
+      where: { id: cl.id, comebackNudgedAt: nudged ?? null },
+      data: { comebackNudgedAt: now },
+    });
+    if (claimed.count === 0) continue;
+
+    const program = await prisma.clientProgram.findFirst({ where: { clientId: cl.id }, select: { plan: true } });
+    const nextTitle = nextDayTitle((program?.plan ?? []) as ProgramWeek[], last);
+    const name = cl.fullName.split(' ')[0];
+    const text = first
+      ? [
+          `💪 ${name ? `${name}, у` : 'У'}же ${idle} ${idle < 5 ? 'дня' : 'дней'} без тренировки — самое время вернуться.`,
+          nextTitle ? `Следующая по программе: «${nextTitle}».` : 'Можно начать с короткой — 30 минут тоже считаются.',
+        ].join('\n')
+      : [
+          `${name ? `${name}, д` : 'Д'}авно не виделись 🙂`,
+          'Даже короткая тренировка на 20–30 минут сохраняет форму и возвращает привычку.',
+          nextTitle ? `Ждёт: «${nextTitle}».` : '',
+        ].filter(Boolean).join('\n');
+    const res = (await tgCall('sendMessage', {
+      chat_id: tgId, text, reply_markup: openAppKeyboard('▶️ Начать', '/me'),
+    }).catch(() => null)) as { ok?: boolean } | null;
+    if (res?.ok) sent += 1;
+    // не дошло (бот заблокирован) — отметку не снимаем: иначе будем стучаться каждый час
+  }
+  return { sent };
+}

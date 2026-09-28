@@ -18,3 +18,4 @@ export * from './gym.js';
 export * from './strength.js';
 export * from './birthdays.js';
 export * from './prescription.js';
+export * from './momentum.js';

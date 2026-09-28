@@ -1,3 +1,4 @@
+import type { Momentum } from '@fit/domain';
 import type {
   Client, CreateClient, ClientConstraint, MuscleReadiness, WorkoutSummary, Workout,
   BodyMeasurement, MeasurementZone, Gamification, AssignedWorkout, NutritionDay, NutritionPlan, ProgressSeries, Plan, Subscription, Exercise, Session,
@@ -94,6 +95,8 @@ export interface CoachSettings {
   renewalOffers: boolean;
   /** итог недели клиентам в воскресенье вечером */
   weeklyRecaps: boolean;
+  /** занимающемуся сам: бот зовёт вернуться после нескольких дней без тренировки */
+  comebackNudges: boolean;
 }
 
 /** Счёт клиенту за пакет, отправленный в Telegram (оплата переводом, подтверждает тренер). */
@@ -307,6 +310,8 @@ export interface Api {
   /** Статья из «Полезного» — клиенту в Telegram с кнопкой, открывающей её. Только тренер. */
   sendArticle(clientId: string, articleId: string): Promise<{ sent: boolean }>;
   getProgress(clientId: string): Promise<ProgressSeries[]>;
+  /** цель недели, серия недель, прогресс в весах за месяц — для главной */
+  getMomentum(clientId: string): Promise<Momentum>;
 
   /* AI */
   parseWorkoutText(clientId: string, text: string): Promise<ParsedWorkout>;

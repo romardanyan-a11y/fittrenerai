@@ -201,6 +201,7 @@ const SettingsSchema = z.object({
   paymentDetails: z.string().max(500).nullable().optional(),
   renewalOffers: z.boolean().optional(),
   weeklyRecaps: z.boolean().optional(),
+  comebackNudges: z.boolean().optional(),
 });
 
 type CoachInfo = Awaited<ReturnType<typeof coachOf>>;
@@ -431,6 +432,7 @@ export function registerInvoices(app: FastifyInstance) {
     return ok({
       morningPlan: coach?.morningPlan ?? true, paymentDetails: coach?.paymentDetails ?? null,
       renewalOffers: coach?.renewalOffers ?? true, weeklyRecaps: coach?.weeklyRecaps ?? true,
+      comebackNudges: coach?.comebackNudges ?? true,
     });
   });
 
@@ -449,11 +451,13 @@ export function registerInvoices(app: FastifyInstance) {
         ...(body.paymentDetails !== undefined ? { paymentDetails: body.paymentDetails?.trim() || null } : {}),
         ...(body.renewalOffers !== undefined ? { renewalOffers: body.renewalOffers } : {}),
         ...(body.weeklyRecaps !== undefined ? { weeklyRecaps: body.weeklyRecaps } : {}),
+        ...(body.comebackNudges !== undefined ? { comebackNudges: body.comebackNudges } : {}),
       },
     });
     return ok({
       morningPlan: updated.morningPlan, paymentDetails: updated.paymentDetails,
       renewalOffers: updated.renewalOffers, weeklyRecaps: updated.weeklyRecaps,
+      comebackNudges: updated.comebackNudges,
     });
   });
 

@@ -13,6 +13,7 @@ import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, DEFAULT_SET_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
+  computeMomentum, type MomentumWorkout,
   buildMicrocycle, expandProgram, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
@@ -249,7 +250,7 @@ const schedule: import('./types.js').ScheduledSession[] = [
   { id: 'sch_demo1', clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Верх тела', scheduledAt: todayAt(1), clientResponse: 'confirmed' },
   { id: 'sch_demo2', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Тренировка', scheduledAt: todayAt(3), clientResponse: null },
 ];
-let coachSettings: import('./types.js').CoachSettings = { morningPlan: true, paymentDetails: null, renewalOffers: true, weeklyRecaps: true };
+let coachSettings: import('./types.js').CoachSettings = { morningPlan: true, paymentDetails: null, renewalOffers: true, weeklyRecaps: true, comebackNudges: true };
 /** запись расписания → тренировка, которая из неё началась (идемпотентный старт) */
 const startedSessions = new Map<string, Promise<Workout>>();
 const invoices: import('./types.js').PackageInvoice[] = [];
@@ -691,6 +692,30 @@ export const mockApi: Api = {
   async getRecentWorkouts(clientId) {
     await delay(100);
     return DEMO_RECENT[clientId] ?? [];
+  },
+  async getMomentum(clientId) {
+    await delay(90);
+    const today = new Date().toISOString().slice(0, 10);
+    const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    // демо: прошлые тренировки из списка «недавние» + месяц назад те же упражнения чуть легче
+    const bench = { exerciseId: 'ex_bench_press', name: 'Жим лёжа' };
+    const squat = { exerciseId: 'ex_squat', name: 'Приседания со штангой' };
+    const list: MomentumWorkout[] = [
+      ...(DEMO_RECENT[clientId] ?? []).map((r, i) => ({
+        date: ago(r.daysAgo),
+        exercises: i === 0 ? [{ ...bench, sets: [{ weight: 52.5, reps: 8, done: true }] }, { ...squat, sets: [{ weight: 70, reps: 6, done: true }] }] : [],
+      })),
+      { date: ago(33), exercises: [{ ...bench, sets: [{ weight: 47.5, reps: 8, done: true }] }, { ...squat, sets: [{ weight: 62.5, reps: 6, done: true }] }] },
+      { date: ago(12), exercises: [] }, { date: ago(19), exercises: [] }, { date: ago(26), exercises: [] },
+      ...Object.values(workouts)
+        .filter((w) => w.clientId === clientId && w.status === 'completed' && w.completedAt)
+        .map((w) => ({
+          date: w.completedAt!.slice(0, 10),
+          exercises: w.exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.name, sets: e.sets.map((s) => ({ weight: s.weight, reps: s.reps, done: s.done })) })),
+        })),
+    ];
+    const goal = programs[clientId]?.weeks[0]?.days.length ?? 3;
+    return computeMomentum(list, today, goal);
   },
 
   async searchExercises(q?: string, category?: string) {

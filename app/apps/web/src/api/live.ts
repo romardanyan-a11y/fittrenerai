@@ -316,6 +316,7 @@ export const liveApi: Api = {
   saveBroadcastTemplate: (title, text) => req('/broadcast-templates', { method: 'POST', body: JSON.stringify({ title, text }) }),
   deleteBroadcastTemplate: async (id) => { await req(`/broadcast-templates/${id}`, { method: 'DELETE' }); },
 
+  getMomentum: (clientId) => req(`/clients/${clientId}/momentum`),
   getNotes: (clientId) => req(`/clients/${clientId}/notes`),
   addNote: (clientId, text, opts) => req(`/clients/${clientId}/notes`, { method: 'POST', body: JSON.stringify({ text, toClient: opts?.toClient }) }),
   updateNote: (noteId, text) => req(`/notes/${noteId}`, { method: 'PATCH', body: JSON.stringify({ text }) }),

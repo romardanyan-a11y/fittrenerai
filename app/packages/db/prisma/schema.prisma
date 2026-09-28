@@ -94,6 +94,8 @@ model CoachProfile {
   renewalOffers     Boolean  @default(true)
   /// Итог недели клиентам в воскресенье вечером.
   weeklyRecaps      Boolean  @default(true)
+  /// «вернись» — напомнить занимающемуся сам, если он пропал на несколько дней
+  comebackNudges    Boolean  @default(true)
   /// Самозапись клиентов: { enabled, days: { "1": { from: "09:00", to: "21:00" }, … }, slotMinutes, minNoticeHours }.
   /// Свободные окна = рабочие часы минус занятые записи тренера.
   availability      Json?
@@ -154,6 +156,8 @@ model Client {
   strengthBaselines Json?
   /// Воскресенье (YYYY-MM-DD, APP_TIMEZONE), за которое итог недели уже ушёл.
   weeklyRecapSentOn String?
+  /// когда бот последний раз звал вернуться (не больше двух раз за перерыв)
+  comebackNudgedAt  DateTime?
 }
 
 // Кастомное видео техники, загруженное тренером на упражнение (в пределах тенанта).
