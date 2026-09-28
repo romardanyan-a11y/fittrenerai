@@ -706,6 +706,29 @@ export async function exerciseAlternatives(tenantId: string, clientId: string, e
   const d = weeks.find((w) => w.week === week)?.days[day - 1];
   const slot = d?.exercises.find((e) => e.exerciseId === exerciseId);
   if (!d || !slot) return null;
+  const baselines = programBaselines(program.meta as ProgramDraft['meta']);
+  const growth = periodize(weeks.length, levelOfClient(client.experienceLevel))[week - 1]?.growth ?? 1;
+  const list = await rankAlternatives(tenantId, client, exerciseId, new Set(d.exercises.map((e) => e.exerciseId)), slot, growth, baselines);
+  // в каких ещё днях стоит это упражнение — чтобы предложить заменить везде
+  const otherDays = new Set<number>();
+  for (const w of weeks) w.days.forEach((x, i) => { if (i + 1 !== day && x.exercises.some((e) => e.exerciseId === exerciseId)) otherDays.add(i + 1); });
+  return { list, otherDays: [...otherDays].sort((a, b) => a - b) };
+}
+
+/**
+ * Подбор замены: те же целевые мышцы, сперва то же базовое движение, с картинкой
+ * техники и пересчитанным весом. Общий для программы и для разовой тренировки ИИ
+ * (там замена нужна до старта, программы может не быть вовсе).
+ */
+async function rankAlternatives(
+  tenantId: string,
+  client: { id: string; environment: string | null; questionnaire: unknown },
+  exerciseId: string,
+  exclude: Set<string>,
+  slot: { reps: number; targetRpe?: number | null; weightKg: number | null },
+  growth: number,
+  baselines: Baselines | null,
+): Promise<ExerciseAlternative[]> {
   const rows = await catalogRows();
   const orig = rows.find((r) => r.id === exerciseId);
   const origPrimary = orig ? orig.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug) : [];
@@ -714,16 +737,12 @@ export async function exerciseAlternatives(tenantId: string, clientId: string, e
   // гантели» штанга и тренажёр в замену не годятся
   const q = (client.questionnaire && typeof client.questionnaire === 'object' ? client.questionnaire : {}) as { equipment?: unknown; avoidExerciseIds?: unknown };
   const { all } = await candidatePool({
-    tenantId, clientId, environment: client.environment,
+    tenantId, clientId: client.id, environment: client.environment,
     equipment: Array.isArray(q.equipment) ? q.equipment.filter((x): x is string => typeof x === 'string') : undefined,
     avoidExerciseIds: Array.isArray(q.avoidExerciseIds) ? q.avoidExerciseIds.filter((x): x is string => typeof x === 'string') : undefined,
   });
-  const inDay = new Set(d.exercises.map((e) => e.exerciseId));
-  const baselines = programBaselines(program.meta as ProgramDraft['meta']);
-  const growth = periodize(weeks.length, levelOfClient(client.experienceLevel))[week - 1]?.growth ?? 1;
-
   const scored = all
-    .filter((c) => !inDay.has(c.id))
+    .filter((c) => c.id !== exerciseId && !exclude.has(c.id))
     .map((c) => {
       const overlap = origPrimary.length ? c.primaryMuscles.filter((m) => origPrimary.includes(m)).length / origPrimary.length : 0;
       const sameLift = Boolean(origModel && c.model && c.model.lift === origModel.lift && isCompound(c.model) === isCompound(origModel));
@@ -736,15 +755,19 @@ export async function exerciseAlternatives(tenantId: string, clientId: string, e
     .filter((x) => x.fits)
     .sort((a, b) => b.score - a.score || a.c.nameRu.localeCompare(b.c.nameRu, 'ru'))
     .slice(0, 14);
-
-  const list: ExerciseAlternative[] = scored.map(({ c, sameLift }) => ({
+  return scored.map(({ c, sameLift }) => ({
     exerciseId: c.id, name: c.nameRu, mediaId: c.mediaId, equipment: c.equipment, primaryMuscles: c.primaryMuscles, sameLift,
     weightKg: swapWeight({ id: c.id, nameEn: c.nameEn, equipment: c.equipment }, orig ?? null, slot, growth, baselines),
   }));
-  // в каких ещё днях стоит это упражнение — чтобы предложить заменить везде
-  const otherDays = new Set<number>();
-  for (const w of weeks) w.days.forEach((x, i) => { if (i + 1 !== day && x.exercises.some((e) => e.exerciseId === exerciseId)) otherDays.add(i + 1); });
-  return { list, otherDays: [...otherDays].sort((a, b) => a - b) };
+}
+
+/** Замена в разовой тренировке ИИ (ещё не начатой): без программы, вес — в пропорции к предложенному. */
+export async function workoutAlternatives(
+  tenantId: string, clientId: string, exerciseId: string, exclude: string[], slot: { reps: number; weightKg: number | null },
+) {
+  const client = await prisma.client.findFirst({ where: { id: clientId, tenantId } });
+  if (!client) return null;
+  return rankAlternatives(tenantId, client, exerciseId, new Set(exclude), slot, 1, null);
 }
 
 /**
@@ -952,6 +975,24 @@ export function registerPrograms(app: FastifyInstance) {
     const r = await exerciseAlternatives(c.tenantId, id, q.exerciseId, q.week, q.day);
     if (!r) return fail('PROGRAM_NOT_FOUND', 'нет такого упражнения в программе');
     return ok(r);
+  });
+
+  // чем заменить упражнение в разовой тренировке ИИ до старта (программы может не быть)
+  app.get('/clients/:id/workout-alternatives', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const q = parse(z.object({
+      exerciseId: z.string().min(1).max(64),
+      exclude: z.string().max(2000).optional(),
+      reps: z.coerce.number().int().min(1).max(300).default(10),
+      weightKg: z.coerce.number().min(0).max(1000).optional(),
+    }), req.query);
+    if (!q) return BAD();
+    const exclude = (q.exclude ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 30);
+    const list = await workoutAlternatives(c.tenantId, id, q.exerciseId, exclude, { reps: q.reps, weightKg: q.weightKg || null });
+    if (!list) return fail('CLIENT_NOT_FOUND', 'not found');
+    return ok({ list });
   });
 
   // заменить упражнение во всех неделях (в этом дне или везде)

@@ -13,6 +13,7 @@ import { backButton, haptics } from '../platform/telegram.js';
 import { Button, Card, Chip, Segmented } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
+import { SwapExerciseSheet, type SwapTarget } from '../components/SwapExerciseSheet.js';
 import { WEEKDAYS, DEFAULT_DAYS, SHORT, startOptions } from '../components/ProgramScheduleCard.js';
 
 type Step = 'plan' | 'days' | 'thinking' | 'ready' | 'error';
@@ -287,7 +288,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
         </div>
       )}
 
-      {step === 'ready' && program && <Ready program={program} onStart={() => void startFirst()} onHome={onDone} laterLabel={laterLabel} doneLabel={doneLabel} />}
+      {step === 'ready' && program && <Ready program={program} clientId={client.id} onSwapped={() => void api.getProgram(client.id).then(setProgram).catch(() => {})} onStart={() => void startFirst()} onHome={onDone} laterLabel={laterLabel} doneLabel={doneLabel} />}
     </div>
   );
 }
@@ -301,9 +302,11 @@ export function NewProgramOverlay() {
   return <FirstProgramScreen client={me} onDone={close} />;
 }
 
-function Ready({ program, onStart, onHome, laterLabel, doneLabel }: {
-  program: ClientProgram; onStart: () => void; onHome: () => void; laterLabel: string; doneLabel: string;
+function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, doneLabel }: {
+  program: ClientProgram; clientId: string; onSwapped: () => void; onStart: () => void; onHome: () => void; laterLabel: string; doneLabel: string;
 }) {
+  // не понравилось упражнение — меняется прямо здесь, до первой тренировки
+  const [swap, setSwap] = useState<SwapTarget | null>(null);
   const next = program.upcoming?.[0] ?? null;
   const booked = todaysProgramSession(program);
   const firstDay = next ? program.weeks.find((w) => w.week === next.week)?.days[next.day - 1] : program.weeks[0]?.days[0];
@@ -336,11 +339,20 @@ function Ready({ program, onStart, onHome, laterLabel, doneLabel }: {
                 <TechniqueThumb mediaId={ex.mediaId ?? null} size={36} radius={9} />
                 <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</span>
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', flexShrink: 0 }}>{ex.sets}×{repsLabel(ex)}</span>
+                <button
+                  onClick={() => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: next?.week ?? 1, day: next?.day ?? 1 })}
+                  aria-label={`Заменить «${ex.name}»`}
+                  style={{ width: 30, height: 30, flexShrink: 0, borderRadius: 9, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
+                >
+                  <Icon name="refresh" size={13} />
+                </button>
               </div>
             ))}
           </div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: 10 }}>Не подходит упражнение — замени его кнопкой ↻.</div>
         </Card>
       )}
+      <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => { setSwap(null); onSwapped(); }} />
 
       <div style={{ flex: 1, minHeight: 24 }} />
       {today ? (

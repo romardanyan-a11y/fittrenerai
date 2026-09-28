@@ -9,6 +9,7 @@ import { useWorkout } from '../../store/workout.js';
 import { errorText } from '../../lib/errors.js';
 import { sessionRoute } from '../../lib/startSession.js';
 import { withTransition } from '../../lib/transitions.js';
+import type { WorkoutExercise } from '@fit/shared';
 import { Panel, Card, Button, Stepper, SectionTitle, EmptyState, Sheet } from '../../components/ui.js';
 import { ClientPickList } from '../../components/ClientPicker.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
@@ -19,12 +20,17 @@ import { Icon } from '../../components/Icon.js';
  * сохраняет как шаблон и при желании сразу запускает с клиентом. До этого создать
  * тренировку можно было только через AI-генератор или «на ходу» во время занятия.
  */
+const rnd = () => Math.random().toString(36).slice(2, 8);
+
 export function WorkoutBuilderPanel() {
   const { close, closeNow } = useOverlay();
   const show = useOverlay((s) => s.show);
   const nav = useNavigate();
   const toast = useApp((s) => s.toast);
   const isSelf = useIsSelf();
+  // клиент и занимающийся сам собирают тренировку для себя: без шаблонов (библиотека
+  // шаблонов — тренерская) и без «отправить клиенту», только «Начать»
+  const clientView = useApp((s) => s.viewRole === 'client');
   const qc = useQueryClient();
   // id сохранённого шаблона, пока тренер выбирает, с кем его начать
   const [pickFor, setPickFor] = useState<string | null>(null);
@@ -80,7 +86,41 @@ export function WorkoutBuilderPanel() {
    * открыт из карточки клиента — с ним; занимается сам — для себя; иначе
    * спрашиваем «Кого тренируем?».
    */
+  /**
+   * Клиенту — сразу тренировка из собранного, без шаблона: сохранять шаблоны ему
+   * нельзя (они общие у тренера), да и незачем — прошлую можно «Повторить».
+   */
+  async function startDirect(targetId: string) {
+    if (exercises.length === 0) { toast('Добавь хотя бы одно упражнение'); return; }
+    const to = await sessionRoute(targetId);
+    if (!to) return;
+    if (useWorkout.getState().workout) { withTransition(() => { closeNow(); nav(to); }, 'forward'); return; }
+    setSaving(true);
+    try {
+      const w = await api.startWorkout(targetId);
+      const list: WorkoutExercise[] = exercises.map((e, i) => ({
+        id: `we_${rnd()}`, exerciseId: e.exerciseId, name: e.name, muscles: [], mediaId: e.mediaId,
+        orderIndex: i + 1, prev: null,
+        sets: Array.from({ length: e.sets }, (_, si) => ({
+          id: `set_${rnd()}`, setIndex: si + 1, weight: e.weightKg ?? 0, reps: e.reps, rpe: null, done: false,
+        })),
+      }));
+      useWorkout.getState().setWorkout({ ...w, title: title.trim() || w.title, exercises: list });
+      withTransition(() => { closeNow(); nav(`/clients/${targetId}/workout`); }, 'forward');
+    } catch (err) {
+      toast(errorText(err, 'Не удалось начать тренировку'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function startNow() {
+    if (clientView) {
+      const me = clientId ?? (await qc.fetchQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() }).catch(() => null))?.id;
+      if (me) await startDirect(me);
+      else toast('Не удалось открыть твою карточку — попробуй ещё раз');
+      return;
+    }
     const id = await save();
     if (!id) return;
     if (clientId) { await startWith(clientId, id); return; }
@@ -98,7 +138,7 @@ export function WorkoutBuilderPanel() {
       open
       onClose={close}
       title={templateId ? 'Правка тренировки' : 'Своя тренировка'}
-      subtitle={exercises.length ? `${exercises.length} упр. · ${totalSets} подходов` : 'соберите из базы'}
+      subtitle={exercises.length ? `${exercises.length} упр. · ${totalSets} подходов` : clientView ? 'собери из базы' : 'соберите из базы'}
     >
       <input
         value={title}
@@ -115,7 +155,9 @@ export function WorkoutBuilderPanel() {
         <EmptyState
           icon="blocks"
           title="Тренировка пустая"
-          description="Добавьте упражнения из базы — подходы, повторы и вес задаются тут же."
+          description={clientView
+            ? 'Добавь упражнения из базы — подходы, повторы и вес задаются тут же.'
+            : 'Добавьте упражнения из базы — подходы, повторы и вес задаются тут же.'}
         />
       )}
 
@@ -182,9 +224,11 @@ export function WorkoutBuilderPanel() {
       </Button>
 
       <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
-        <Button variant="surface" full disabled={saving} onClick={() => void save()}>
-          {saving ? 'Сохраняю…' : 'Сохранить'}
-        </Button>
+        {!clientView && (
+          <Button variant="surface" full disabled={saving} onClick={() => void save()}>
+            {saving ? 'Сохраняю…' : 'Сохранить'}
+          </Button>
+        )}
         <Button
           full
           disabled={saving || exercises.length === 0}
@@ -209,7 +253,7 @@ export function WorkoutBuilderPanel() {
       </Sheet>
 
       {/* дистанционная тренировка: клиент выполнит сам, со своим таймером */}
-      {clientId && (
+      {clientId && !clientView && (
         <Button
           variant="surface"
           full
