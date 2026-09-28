@@ -340,18 +340,19 @@ function BirthdayStrip({ clients, onCongratulate }: { clients: Client[]; onCongr
   const soon = list.filter((x) => x.b.daysUntil > 0);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 'var(--s-4)' }}>
+      {/* одной строкой, а не крупной карточкой: раньше она сдвигала список клиентов
+          за край первого экрана — а открывают экран ради списка */}
       {todays.map(({ c, b }) => (
-        <Card key={c.id} style={{ position: 'relative', overflow: 'hidden', padding: 12 }}>
-          <span aria-hidden className="float-soft" style={{ position: 'absolute', right: 10, top: 6, fontSize: 40, opacity: 0.9 }}>🎂</span>
-          <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--volt-text)', textTransform: 'uppercase', letterSpacing: 1.1 }}>
-            День рождения сегодня
+        <Card key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px' }}>
+          <span aria-hidden style={{ fontSize: 22, flexShrink: 0 }}>🎂</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {/* переносится, а не обрезается: на 320px с кнопкой рядом имя не влезало в строку */}
+            <div style={{ fontWeight: 800, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{c.fullName}</div>
+            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>день рождения сегодня · {yearsRu(b.turns)}</div>
           </div>
-          <div style={{ fontWeight: 800, fontSize: 'var(--t-lg)', marginTop: 4, paddingRight: 48 }}>{c.fullName}</div>
-          <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>исполнилось {yearsRu(b.turns)}</div>
-          {/* вторичная: акцент на этом экране у «Начать» тренировку из записи */}
-          <Button variant="surface" onClick={() => onCongratulate(c)} style={{ marginTop: 10, minHeight: 40 }}>
+          <Button variant="surface" onClick={() => onCongratulate(c)} aria-label={`Поздравить ${c.fullName} в Telegram`} style={{ minHeight: 36, padding: '0 12px', flexShrink: 0 }}>
             <Icon name="send" size={14} />
-            Поздравить в Telegram
+            Поздравить
           </Button>
         </Card>
       ))}

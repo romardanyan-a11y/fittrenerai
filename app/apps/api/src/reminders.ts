@@ -6,6 +6,7 @@ import { tgCall, onBotCallback, closeButtons, openAppKeyboard, type BotCallbackQ
 import { ok } from './http.js';
 import { runRenewalOffers } from './invoices.js';
 import { runWeeklyRecaps } from './recaps.js';
+import { runComebackNudges } from './comeback.js';
 import { NOT_SELF_PROGRAM } from './program-schedule.js';
 
 /**
@@ -372,6 +373,7 @@ async function runAllNotifications(now: Date, log?: (e: unknown) => void) {
       return h >= RENEWAL_FROM && h < RENEWAL_TO ? runRenewalOffers(now) : { skipped: 'hour' };
     }),
     weeklyRecap: await safe(() => runWeeklyRecaps(now)),
+    comeback: await safe(() => runComebackNudges(now)),
   };
 }
 

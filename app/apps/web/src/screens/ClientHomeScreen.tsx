@@ -14,6 +14,7 @@ import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
 import { StateRings } from '../components/StateRings.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, ScrollRow, CountUp } from '../components/ui.js';
+import { WeekMomentumCard, ProgressMomentumCard } from '../components/Momentum.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
@@ -136,6 +137,7 @@ function ClientHomeInner() {
     queryKey: ['nutrition', clientId],
     queryFn: () => api.getNutrition(clientId),
   });
+  const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
   const { data: recent = [] } = useQuery({
     queryKey: ['recent', clientId],
     queryFn: () => api.getRecentWorkouts(clientId),
@@ -276,6 +278,10 @@ function ClientHomeInner() {
             )}
           </Card>
         )}
+
+        {/* цель недели и серия — первым делом: «ещё одна до цели» зовёт тренироваться.
+            Новичку без единой тренировки не показываем: ему — первая программа. */}
+        {momentum && (momentum.daysSinceLast != null || momentum.streakWeeks > 0) && <WeekMomentumCard m={momentum} />}
 
         {/* today's workout — из реальной программы клиента, если она есть */}
         <SectionTitle
@@ -436,6 +442,9 @@ function ClientHomeInner() {
           </>
         )}
 
+        {/* прирост в весах за месяц — то, чего не видно в зеркале */}
+        {momentum && <ProgressMomentumCard m={momentum} />}
+
         {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
         {assigned.length > 0 && (
           <>
@@ -494,17 +503,7 @@ function ClientHomeInner() {
                     {game.xpToNext != null ? `до следующего уровня ${game.xpToNext} XP` : 'максимальный уровень'}
                   </div>
                 </div>
-                {game.streakWeeks > 0 && (
-                  <div style={{ textAlign: 'center', flexShrink: 0 }}>
-                    <div className="display" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 20, fontWeight: 800 }}>
-                      <Icon name="flame" size={17} strokeWidth={2} style={{ color: 'var(--partial)' }} />
-                      {game.streakWeeks}
-                    </div>
-                    <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>
-                      {game.streakWeeks === 1 ? 'неделя' : game.streakWeeks < 5 ? 'недели' : 'недель'} подряд
-                    </div>
-                  </div>
-                )}
+                {/* серия недель — в карточке «Эта неделя» наверху, здесь не дублируем */}
               </div>
               {game.xpForLevel != null && (
                 <div style={{ marginTop: 10 }}>

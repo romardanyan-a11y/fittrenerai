@@ -1,0 +1,41 @@
+import { describe, it, expect } from 'vitest';
+import { computeMomentum, type MomentumWorkout } from './momentum.js';
+
+const w = (date: string, weight = 0, reps = 0, id = 'bench'): MomentumWorkout => ({
+  date,
+  exercises: weight ? [{ exerciseId: id, name: 'Жим лёжа', sets: [{ weight, reps, done: true }] }] : [],
+});
+
+describe('импульс: неделя, серия, прогресс', () => {
+  // 2026-09-30 — среда
+  it('неделя с понедельника: сколько сделано из цели и по каким дням', () => {
+    const m = computeMomentum([w('2026-09-28'), w('2026-09-30'), w('2026-09-27')], '2026-09-30', 3);
+    expect(m.week.start).toBe('2026-09-28');
+    expect(m.week.days).toEqual([1, 0, 1, 0, 0, 0, 0]);
+    expect(m.week.done).toBe(2);
+    expect(m.week.goal).toBe(3);
+  });
+
+  it('серия неделями; пустая текущая неделя не рвёт серию, но о ней предупреждаем', () => {
+    const m = computeMomentum([w('2026-09-24'), w('2026-09-16'), w('2026-09-08')], '2026-09-30', 3);
+    expect(m.streakWeeks).toBe(3);
+    expect(m.streakAtRisk).toBe(true);
+    const gap = computeMomentum([w('2026-09-24'), w('2026-09-08')], '2026-09-30', 3);
+    expect(gap.streakWeeks).toBe(1);
+  });
+
+  it('прогресс — лучший подход за месяц против прошлого месяца, шум отсекаем', () => {
+    const m = computeMomentum([
+      w('2026-08-20', 60, 8), w('2026-09-25', 65, 8),
+      w('2026-08-20', 100, 5, 'squat'), w('2026-09-25', 102.5, 4, 'squat'), // по силе на месте
+    ], '2026-09-30', 3);
+    expect(m.progress).toHaveLength(1);
+    expect(m.progress[0]).toMatchObject({ exerciseId: 'bench', before: { weight: 60, reps: 8 }, after: { weight: 65, reps: 8 } });
+    expect(m.progress[0]!.gainKg).toBeGreaterThanOrEqual(5);
+  });
+
+  it('без тренировок — ничего не ломается', () => {
+    const m = computeMomentum([], '2026-09-30', 3);
+    expect(m).toMatchObject({ streakWeeks: 0, streakAtRisk: false, daysSinceLast: null, progress: [] });
+  });
+});
