@@ -65,6 +65,15 @@ export function getInitData(): string {
   }
 }
 
+/** Telegram сменил тему (пользователь переключил её в настройках) — для режима «Как в Telegram». */
+export function onTelegramThemeChanged(cb: () => void): void {
+  try {
+    WebApp.onEvent?.('themeChanged', cb);
+  } catch {
+    /* not in Telegram — no-op */
+  }
+}
+
 /** Telegram colour scheme, if available ('dark' | 'light'). */
 export function telegramColorScheme(): 'dark' | 'light' | null {
   try {

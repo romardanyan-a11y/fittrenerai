@@ -783,7 +783,9 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
         {existing && (
           <Button variant="surface" full disabled={saving} onClick={() => setEditing(false)}>Отмена</Button>
         )}
-        <Button full disabled={saving} onClick={submit}>{saving ? 'Сохраняю…' : 'Отметить'}</Button>
+        {/* не акцентная: главная кнопка экрана — тренировка выше; две одинаково яркие
+            кнопки подряд спорили, куда жать */}
+        <Button variant="surface" full disabled={saving} onClick={submit}>{saving ? 'Сохраняю…' : 'Отметить'}</Button>
       </div>
     </Card>
   );

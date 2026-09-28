@@ -348,7 +348,8 @@ function BirthdayStrip({ clients, onCongratulate }: { clients: Client[]; onCongr
           </div>
           <div style={{ fontWeight: 800, fontSize: 'var(--t-lg)', marginTop: 4, paddingRight: 48 }}>{c.fullName}</div>
           <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>исполнилось {yearsRu(b.turns)}</div>
-          <Button onClick={() => onCongratulate(c)} style={{ marginTop: 10, minHeight: 40 }}>
+          {/* вторичная: акцент на этом экране у «Начать» тренировку из записи */}
+          <Button variant="surface" onClick={() => onCongratulate(c)} style={{ marginTop: 10, minHeight: 40 }}>
             <Icon name="send" size={14} />
             Поздравить в Telegram
           </Button>

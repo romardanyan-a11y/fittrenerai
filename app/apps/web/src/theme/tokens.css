@@ -26,6 +26,8 @@
   --text-mute: #868d9c;
 
   --volt: #ccff33;
+  /* каналы акцента — для rgba() в анимациях global.css: так они меняют цвет вместе с темой */
+  --volt-rgb: 204, 255, 51;
   --volt-2: #a3e635;
   /* акцент, когда он работает текстом или иконкой на поверхности карточки.
      В тёмной теме совпадает с --volt; в светлой вольт на белом даёт контраст
@@ -120,12 +122,14 @@
   --text-mute: #646a78;
 
   --volt: #a8d20a;
+  --volt-rgb: 150, 200, 0;
   --volt-2: #8fbb06;
   --volt-text: #556f04;
   --volt-ink: #12160a;
   --volt-soft: rgba(150, 200, 0, 0.15);
   --volt-glow: 0 6px 20px rgba(150, 200, 0, 0.25);
-  --volt-grad: linear-gradient(135deg, #b6e015 0%, #8fbb06 100%);
+  /* было к #8fbb06 — на светлом фоне кнопка уходила в болотный */
+  --volt-grad: linear-gradient(135deg, #c2ea2a 0%, #a8d20a 100%);
 
   /* статусы в светлой теме тоже работают текстом («+1 за период», «осталось 2 из 10»),
      поэтому взяты тона, которые держат 4.5:1 на белом, а не только различимы как точки */
@@ -139,4 +143,82 @@
   --card-shadow-hover: 0 10px 26px rgba(20, 24, 40, 0.1), var(--edge);
 
   --glass: rgba(242, 241, 236, 0.78);
+}
+
+/* ── Цвет акцента: выбирается в «Я → Оформление» (data-accent на <html>) ──
+   По умолчанию (нет атрибута) — «Вольт», фирменный салатовый. Каждый набор задан
+   для тёмной и светлой темы: в светлой акцент темнее и с белым текстом на кнопке,
+   чтобы подписи держали 4.5:1 (проверяет scripts/check-contrast.mjs).
+   Статусные цвета (готов / частично / устал) от акцента не зависят — это смысл, а не украшение. */
+
+:root[data-accent='sky'] {
+  --volt: #5cc2ff;
+  --volt-2: #38a9f0;
+  --volt-text: #7fcfff;
+  --volt-ink: #04121d;
+  --volt-rgb: 92, 194, 255;
+  --volt-soft: rgba(92, 194, 255, 0.14);
+  --volt-glow: 0 6px 22px rgba(92, 194, 255, 0.24);
+  --volt-grad: linear-gradient(135deg, #8ad4ff 0%, #38a9f0 100%);
+  --bg-accent: radial-gradient(80% 30% at 50% 0%, rgba(92, 194, 255, 0.06), transparent 70%);
+}
+
+:root[data-accent='sky'][data-theme='light'] {
+  --volt: #1577c9;
+  --volt-2: #0f66ad;
+  --volt-text: #0f5fa3;
+  --volt-ink: #ffffff;
+  --volt-rgb: 21, 119, 201;
+  --volt-soft: rgba(21, 119, 201, 0.12);
+  --volt-glow: 0 6px 22px rgba(21, 119, 201, 0.25);
+  --volt-grad: linear-gradient(135deg, #1577c9 0%, #0f66ad 100%);
+  --bg-accent: radial-gradient(80% 30% at 50% 0%, rgba(21, 119, 201, 0.06), transparent 70%);
+}
+
+:root[data-accent='iris'] {
+  --volt: #b09bff;
+  --volt-2: #9178ff;
+  --volt-text: #c0b0ff;
+  --volt-ink: #150b33;
+  --volt-rgb: 176, 155, 255;
+  --volt-soft: rgba(176, 155, 255, 0.15);
+  --volt-glow: 0 6px 22px rgba(176, 155, 255, 0.26);
+  --volt-grad: linear-gradient(135deg, #c6b7ff 0%, #9178ff 100%);
+  --bg-accent: radial-gradient(80% 30% at 50% 0%, rgba(176, 155, 255, 0.07), transparent 70%);
+}
+
+:root[data-accent='iris'][data-theme='light'] {
+  --volt: #6a4cf5;
+  --volt-2: #5838e0;
+  --volt-text: #5a3fd6;
+  --volt-ink: #ffffff;
+  --volt-rgb: 106, 76, 245;
+  --volt-soft: rgba(106, 76, 245, 0.12);
+  --volt-glow: 0 6px 22px rgba(106, 76, 245, 0.25);
+  --volt-grad: linear-gradient(135deg, #6a4cf5 0%, #5838e0 100%);
+  --bg-accent: radial-gradient(80% 30% at 50% 0%, rgba(106, 76, 245, 0.06), transparent 70%);
+}
+
+:root[data-accent='graphite'] {
+  --volt: #eef1f6;
+  --volt-2: #cfd5df;
+  --volt-text: #eef1f6;
+  --volt-ink: #0b0c10;
+  --volt-rgb: 238, 241, 246;
+  --volt-soft: rgba(238, 241, 246, 0.1);
+  --volt-glow: 0 6px 22px rgba(238, 241, 246, 0.12);
+  --volt-grad: linear-gradient(135deg, #ffffff 0%, #cfd5df 100%);
+  --bg-accent: radial-gradient(80% 30% at 50% 0%, rgba(238, 241, 246, 0.04), transparent 70%);
+}
+
+:root[data-accent='graphite'][data-theme='light'] {
+  --volt: #1b1e25;
+  --volt-2: #2b2f38;
+  --volt-text: #1b1e25;
+  --volt-ink: #ffffff;
+  --volt-rgb: 27, 30, 37;
+  --volt-soft: rgba(27, 30, 37, 0.08);
+  --volt-glow: 0 6px 22px rgba(27, 30, 37, 0.18);
+  --volt-grad: linear-gradient(135deg, #2b2f38 0%, #16181d 100%);
+  --bg-accent: radial-gradient(80% 30% at 50% 0%, rgba(27, 30, 37, 0.03), transparent 70%);
 }

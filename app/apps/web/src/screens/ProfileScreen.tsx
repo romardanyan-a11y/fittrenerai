@@ -14,10 +14,14 @@ import { askPaymentDetails } from '../lib/coachSettings.js';
 import { useQueryClient } from '@tanstack/react-query';
 
 /** Вкладка «Я»: тариф, деньги, рост и настройки тренера в одном месте. */
+const THEME_RU = { dark: 'тёмная', light: 'светлая', auto: 'как в Telegram' } as const;
+const ACCENT_RU = { volt: 'вольт', sky: 'небо', iris: 'ирис', graphite: 'графит' } as const;
+
 export function ProfileScreen() {
   const session = useApp((s) => s.session);
   const theme = useApp((s) => s.theme);
-  const toggleTheme = useApp((s) => s.toggleTheme);
+  const themePref = useApp((s) => s.themePref);
+  const accent = useApp((s) => s.accent);
   const show = useOverlay((s) => s.show);
   const { data: sub } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
@@ -192,7 +196,7 @@ export function ProfileScreen() {
 
         <SectionTitle>Настройки</SectionTitle>
         <ListCard>
-          <ListRow first onClick={toggleTheme}>
+          <ListRow first onClick={() => show('appearance')}>
             <span
               style={{
                 width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
@@ -202,12 +206,12 @@ export function ProfileScreen() {
               <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={17} />
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Тема</div>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Оформление</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
-                {theme === 'dark' ? 'тёмная' : 'светлая'}
+                {THEME_RU[themePref]} · {ACCENT_RU[accent]}
               </div>
             </div>
-            <Pill>сменить</Pill>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>
 
           {/* Утренний план приходит в бота: «Сегодня 3 тренировки: 10:00 — Анна ✅».
