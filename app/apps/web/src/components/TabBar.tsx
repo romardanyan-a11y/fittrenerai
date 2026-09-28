@@ -133,9 +133,9 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
           else {
             setPressBump((b) => b + 1);
             // Без идущей тренировки тренеру — шторка «Кого тренируем?» (записанные
-            // на сегодня сверху, тап сразу открывает тренировку). Клиенту — сразу
-            // его тренировка: выбирать ему не из кого.
-            if (forClient) go(`/clients/${me?.id ?? PREVIEW_CLIENT_ID}/workout`);
+            // на сегодня сверху, тап сразу открывает тренировку). Клиенту — «Новая
+            // тренировка»: собрать самому, ИИ, повторить прошлую или начать пустую.
+            if (forClient) show('newWorkout', { clientId: me?.id ?? PREVIEW_CLIENT_ID });
             else show('quickStart');
           }
         }}

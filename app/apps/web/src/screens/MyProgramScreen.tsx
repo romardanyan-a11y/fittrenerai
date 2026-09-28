@@ -13,6 +13,7 @@ import { Icon } from '../components/Icon.js';
 import { PhaseChart, PHASE_RU } from '../components/PhaseChart.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
+import { SwapExerciseSheet, type SwapTarget } from '../components/SwapExerciseSheet.js';
 
 /**
  * Вкладка «Программа» у клиента. Раньше программа была одной карточкой в середине
@@ -27,6 +28,9 @@ export function MyProgramScreen() {
   const { clientId } = useMyClient();
   const { data: program, isLoading } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId) });
   const [picked, setPicked] = useState<number | null>(null);
+  // замена упражнения — у того, кто занимается сам: программа его. Программу клиента
+  // с тренером меняет тренер; клиент может заменить упражнение прямо в тренировке.
+  const [swap, setSwap] = useState<SwapTarget | null>(null);
 
   const { week: nowWeek, round } = programProgress(program);
   const shownWeek = picked ?? nowWeek;
@@ -92,7 +96,7 @@ export function MyProgramScreen() {
                 Готовые шаблоны на 4 недели
               </Button>
               <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, marginTop: 14, textAlign: 'center' }}>
-                Не хочешь программу — жми «+» внизу и тренируйся свободно.
+                Не хочешь программу — жми «+» внизу: соберёшь тренировку сам или попросишь ИИ.
               </div>
             </>
           ) : (
@@ -136,6 +140,7 @@ export function MyProgramScreen() {
                   todayLabel={floating ? 'следующая' : 'сегодня'}
                   onStart={() => startDay(shownWeek, i + 1)}
                   onTech={(exercise) => show('tech', { exercise })}
+                  onSwap={isSelf ? (ex) => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: shownWeek, day: i + 1 }) : undefined}
                 />
               ))}
             </div>
@@ -154,19 +159,21 @@ export function MyProgramScreen() {
                   </Button>
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
-                  В «Настроить» — заменить упражнение, поправить подходы и веса дня, выбрать шаблон или удалить программу.
+                  Заменить упражнение — кнопка ↻ рядом с ним. В «Настроить» — подходы и веса дня, шаблоны, удаление программы.
                 </div>
               </>
             )}
           </>
         )}
       </div>
+      {isSelf && clientId && <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => setSwap(null)} />}
     </>
   );
 }
 
-function DayCard({ day, index, today, todayLabel, onStart, onTech }: {
+function DayCard({ day, index, today, todayLabel, onStart, onTech, onSwap }: {
   day: ProgramDay; index: number; today: boolean; todayLabel: string; onStart: () => void; onTech: (e: Exercise) => void;
+  onSwap?: (ex: ProgramDay['exercises'][number]) => void;
 }) {
   const [open, setOpen] = useState(today);
   return (
@@ -228,6 +235,16 @@ function DayCard({ day, index, today, todayLabel, onStart, onTech }: {
               <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', flexShrink: 0 }}>
                 {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
               </span>
+              {/* нет стойки, болит плечо, не нравится — те же мышцы, вес пересчитан */}
+              {onSwap && (
+                <button
+                  onClick={() => onSwap(ex)}
+                  aria-label={`Заменить «${ex.name}»`}
+                  style={{ width: 32, height: 32, flexShrink: 0, borderRadius: 9, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
+                >
+                  <Icon name="refresh" size={14} />
+                </button>
+              )}
             </div>
           ))}
         </div>

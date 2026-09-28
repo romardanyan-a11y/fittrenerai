@@ -8,7 +8,9 @@ export type Overlay =
   | 'schedule' | 'progressReport' | 'broadcast' | 'builder' | 'articles' | 'plates'
   | 'analysis' | 'quickStart' | 'calendar' | 'availability' | 'booking'
   /** короткое составление программы у занимающегося сам (FirstProgramScreen по кнопке) */
-  | 'newProgram';
+  | 'newProgram'
+  /** «+» у клиента: собрать самому / ИИ / повторить / пустая */
+  | 'newWorkout';
 
 interface OverlayState {
   open: Overlay | null;

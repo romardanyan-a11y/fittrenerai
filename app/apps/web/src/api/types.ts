@@ -268,6 +268,8 @@ export interface Api {
   unscheduleProgram(clientId: string): Promise<{ removed: number }>;
   /** Чем заменить упражнение дня программы: те же мышцы, сперва то же движение. */
   getProgramAlternatives(clientId: string, exerciseId: string, week: number, day: number): Promise<{ list: ExerciseAlternative[]; otherDays: number[] }>;
+  /** чем заменить упражнение разовой тренировки ИИ до старта (без программы) */
+  getWorkoutAlternatives(clientId: string, exerciseId: string, opts: { exclude: string[]; reps: number; weightKg: number | null }): Promise<{ list: ExerciseAlternative[] }>;
   /** Рабочие часы тренера для самозаписи клиентов. */
   getAvailability(): Promise<Availability>;
   setAvailability(av: Availability): Promise<Availability>;

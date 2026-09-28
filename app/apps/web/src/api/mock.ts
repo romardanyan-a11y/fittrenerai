@@ -1568,6 +1568,30 @@ export const mockApi: Api = {
     const otherDays = [...new Set(prog.weeks.flatMap((w) => w.days.map((x, i) => (i + 1 !== day && x.exercises.some((q) => q.exerciseId === exerciseId) ? i + 1 : 0))))].filter(Boolean).sort();
     return { list, otherDays };
   },
+  async getWorkoutAlternatives(_clientId, exerciseId, opts) {
+    await delay(200);
+    const orig = exerciseById(exerciseId);
+    if (!orig) return { list: [] };
+    const origModel = loadModelFor(orig);
+    const skip = new Set([exerciseId, ...opts.exclude]);
+    const compound = (x: LoadModel) => x.ratio * (x.perHand ? 2 : 1) >= 0.6;
+    const list = EXERCISES
+      .filter((e) => !skip.has(e.id) && e.primaryMuscles.length && orig.primaryMuscles.includes(e.primaryMuscles[0]!) && !NOT_FOR_PROGRAMS_MOCK.has(e.movementType ?? ''))
+      .map((e) => {
+        const m = loadModelFor(e);
+        const sameLift = Boolean(origModel && m && m.lift === origModel.lift && compound(m) === compound(origModel));
+        return { e, m, sameLift, score: (sameLift ? 3 : 0) + (e.mediaId ? 0.6 : 0) + (isCoreExercise(e.slug) ? 0.5 : 0) };
+      })
+      .sort((a, b) => b.score - a.score || a.e.nameRu.localeCompare(b.e.nameRu, 'ru'))
+      .slice(0, 14)
+      .map(({ e, m, sameLift }) => {
+        const toBase = BASE_WEIGHTS[e.id] ?? 20;
+        const fromBase = BASE_WEIGHTS[orig.id] ?? (origModel ? 20 : 0);
+        const weightKg = !m ? null : opts.weightKg && fromBase > 0 ? Math.round((opts.weightKg * toBase) / fromBase / 2.5) * 2.5 : toBase;
+        return { exerciseId: e.id, name: e.nameRu, mediaId: e.mediaId ?? null, equipment: e.equipment, primaryMuscles: e.primaryMuscles, sameLift, weightKg };
+      });
+    return { list };
+  },
   async swapProgramExercise(clientId, body) {
     await delay(260);
     const prog = programs[clientId];

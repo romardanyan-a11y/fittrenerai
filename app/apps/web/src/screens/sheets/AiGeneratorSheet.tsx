@@ -1,5 +1,6 @@
 import { repsLabel, rirLabel } from '../../lib/program.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOverlay } from '../../store/ui.js';
@@ -7,7 +8,10 @@ import { useApp, useIsSelf } from '../../store/app.js';
 import { useWorkout } from '../../store/workout.js';
 import { api } from '../../api/index.js';
 import { EXERCISES } from '@fit/shared/data';
-import type { GeneratedWorkout, WorkoutExercise, ProgramDraft, ProgramDay, BaselineInput } from '@fit/shared';
+import type { GeneratedWorkout, WorkoutExercise, ProgramDraft, ProgramDay, BaselineInput, MuscleSlug } from '@fit/shared';
+import { MUSCLE_SLUGS } from '@fit/shared';
+import type { ExerciseAlternative } from '../../api/types.js';
+import { equipmentRu, muscleRu } from '../../lib/exerciseLabels.js';
 import {
   LIFTS, LIFT_RU, periodize, parseStrengthFromText, completeBaselines, mergeBaselines, WEEK_PHASE_RU, MAX_PROGRAM_WEEKS,
   type Lift, type PartialBaselines, type TrainingLevel,
@@ -243,6 +247,9 @@ export function AiGeneratorSheet() {
     return (
       <Sheet open onClose={close} title="Программа готова">
         <ProgramPreview draft={draft} />
+        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '10px 2px 0', lineHeight: 1.45 }}>
+          Любое упражнение можно будет заменить после сохранения — кнопкой ↻ рядом с ним.
+        </div>
         {current && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 'var(--t-sm)', color: 'var(--text-dim)', margin: '14px 2px 0', lineHeight: 1.45 }}>
             <Icon name="warning" size={15} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 1 }} />
@@ -272,7 +279,7 @@ export function AiGeneratorSheet() {
   if (phase === 'workout' && workout) {
     return (
       <Sheet open onClose={close} title="Тренировка готова">
-        <WorkoutPreview workout={workout} busy={busy} onRegenerate={generate} onBack={() => setPhase('setup')} onStart={startWorkout} />
+        <WorkoutPreview clientId={clientId} workout={workout} busy={busy} onRegenerate={generate} onBack={() => setPhase('setup')} onStart={startWorkout} />
       </Sheet>
     );
   }
@@ -668,14 +675,20 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
 
 /* ================================ превью тренировки ================================ */
 
-function WorkoutPreview({ workout, busy, onRegenerate, onBack, onStart }: {
+function WorkoutPreview({ clientId, workout: generated, busy, onRegenerate, onBack, onStart }: {
+  clientId: string;
   workout: GeneratedWorkout;
   busy: boolean;
   onRegenerate: () => void;
   onBack: () => void;
   onStart: (keep: GeneratedWorkout['exercises'], sets: Record<string, number>) => void;
 }) {
-  const [sets, setSets] = useState<Record<string, number>>(() => Object.fromEntries(workout.exercises.map((e) => [e.exerciseId, e.sets.length])));
+  // Упражнения можно заменить до старта (нет тренажёра, не нравится, болит) —
+  // поэтому держим свою копию, а не показываем ответ ИИ как есть
+  const [workout, setWorkout] = useState(generated);
+  useEffect(() => { setWorkout(generated); }, [generated]);
+  const [swapping, setSwapping] = useState<GeneratedWorkout['exercises'][number] | null>(null);
+  const [sets, setSets] = useState<Record<string, number>>(() => Object.fromEntries(generated.exercises.map((e) => [e.exerciseId, e.sets.length])));
   const [dropped, setDropped] = useState<Set<string>>(new Set());
   const keep = workout.exercises.filter((e) => !dropped.has(e.exerciseId));
   return (
@@ -702,14 +715,31 @@ function WorkoutPreview({ workout, busy, onRegenerate, onBack, onStart }: {
                     {s0?.targetRpe != null ? ` · RPE ${s0.targetRpe}` : ''}
                   </div>
                 </div>
-                <Stepper value={sets[ex.exerciseId] ?? ex.sets.length} width={24} compact format={(v) => `${v}×`}
-                  onStep={(d) => setSets((p) => ({ ...p, [ex.exerciseId]: Math.max(1, Math.min(8, (p[ex.exerciseId] ?? ex.sets.length) + d)) }))} />
                 <button
                   onClick={() => setDropped((p) => new Set(p).add(ex.exerciseId))}
                   aria-label={`Убрать «${ex.name}»`}
                   style={{ width: 32, height: 44, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'transparent', border: 0, color: 'var(--text-mute)' }}
                 >
                   <Icon name="close" size={15} strokeWidth={2.2} />
+                </button>
+              </div>
+              {/* подходы и замена — второй строкой: в одной с названием на 375px
+                  название сжималось до «Тяга …» */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, paddingLeft: 54 }}>
+                <Stepper value={sets[ex.exerciseId] ?? ex.sets.length} width={24} compact format={(v) => `${v}×`}
+                  onStep={(d) => setSets((p) => ({ ...p, [ex.exerciseId]: Math.max(1, Math.min(8, (p[ex.exerciseId] ?? ex.sets.length) + d)) }))} />
+                <span style={{ flex: 1 }} />
+                <button
+                  onClick={() => setSwapping(ex)}
+                  aria-label={`Заменить «${ex.name}»`}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: '0 12px', borderRadius: 10,
+                    border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)',
+                    fontSize: 'var(--t-sm)', fontWeight: 700,
+                  }}
+                >
+                  <Icon name="refresh" size={14} />
+                  Заменить
                 </button>
               </div>
               {ex.fatiguedNote && (
@@ -726,6 +756,30 @@ function WorkoutPreview({ workout, busy, onRegenerate, onBack, onStart }: {
           {workout.warnings.map((w, i) => <div key={i} style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)' }}>• {w}</div>)}
         </Card>
       )}
+
+      <WorkoutSwapSheet
+        clientId={clientId}
+        target={swapping}
+        exclude={workout.exercises.map((e) => e.exerciseId)}
+        onClose={() => setSwapping(null)}
+        onPick={(alt) => {
+          const from = swapping;
+          if (!from) return;
+          setWorkout((w) => ({
+            ...w,
+            exercises: w.exercises.map((e) => (e.exerciseId !== from.exerciseId ? e : {
+              ...e, exerciseId: alt.exerciseId, name: alt.name, fatiguedNote: null,
+              muscles: alt.primaryMuscles.filter((m): m is MuscleSlug => (MUSCLE_SLUGS as readonly string[]).includes(m)),
+              sets: e.sets.map((s) => ({ ...s, recommendedWeightKg: alt.weightKg })),
+            })),
+          }));
+          setSets((p) => {
+            const { [from.exerciseId]: n, ...rest } = p;
+            return { ...rest, [alt.exerciseId]: n ?? from.sets.length };
+          });
+          setSwapping(null);
+        }}
+      />
 
       <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
         <Button variant="surface" onClick={onBack} disabled={busy} style={{ flexShrink: 0 }}>
@@ -744,5 +798,70 @@ function WorkoutPreview({ workout, busy, onRegenerate, onBack, onStart }: {
         Другой вариант
       </button>
     </div>
+  );
+}
+
+/**
+ * Чем заменить упражнение в тренировке ИИ до старта: те же мышцы, сперва то же
+ * движение, вес — в пропорции к предложенному. Шторка поверх шторки генератора.
+ */
+function WorkoutSwapSheet({ clientId, target, exclude, onClose, onPick }: {
+  clientId: string;
+  target: GeneratedWorkout['exercises'][number] | null;
+  exclude: string[];
+  onClose: () => void;
+  onPick: (alt: ExerciseAlternative) => void;
+}) {
+  const last = useRef(target);
+  if (target) last.current = target;
+  const shown = target ?? last.current;
+  const s0 = target?.sets[0];
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['workout-alts', clientId, target?.exerciseId],
+    queryFn: () => api.getWorkoutAlternatives(clientId, target!.exerciseId, {
+      exclude, reps: s0?.targetRepsMax ?? s0?.targetRepsMin ?? 10, weightKg: s0?.recommendedWeightKg ?? null,
+    }),
+    enabled: Boolean(target),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  return createPortal(
+    <Sheet local open={Boolean(target)} onClose={onClose} title={shown ? `Заменить «${shown.name}»` : undefined}>
+      <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', lineHeight: 1.45, margin: '-6px 0 10px' }}>
+        Те же мышцы, сначала то же движение. Подходы и повторы останутся.
+      </div>
+      {isLoading && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {[0, 1, 2, 3].map((i) => <Skeleton key={i} height={60} radius={14} />)}
+        </div>
+      )}
+      {isError && <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', padding: '12px 2px' }}>Не удалось загрузить варианты — проверьте соединение.</div>}
+      {data && data.list.length === 0 && (
+        <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', padding: '12px 2px' }}>Нечем заменить: нет упражнений на те же мышцы с доступным оборудованием.</div>
+      )}
+      <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {data?.list.map((a) => (
+          <button
+            key={a.exerciseId}
+            onClick={() => onPick(a)}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: 10,
+              borderRadius: 14, border: '1px solid', borderColor: a.sameLift ? 'var(--volt)' : 'var(--line)',
+              background: a.sameLift ? 'var(--volt-soft)' : 'var(--surface-2)', color: 'var(--text)',
+            }}
+          >
+            <TechniqueThumb mediaId={a.mediaId} size={48} radius={11} animate={false} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</div>
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {a.sameLift ? 'то же движение · ' : ''}{muscleRu(a.primaryMuscles[0])} · {equipmentRu(a.equipment)}
+              </div>
+            </div>
+            {a.weightKg ? <span className="mono" style={{ flexShrink: 0, fontSize: 'var(--t-sm)', fontWeight: 800, color: 'var(--text-dim)' }}>{fmtKg(a.weightKg)} кг</span> : null}
+          </button>
+        ))}
+      </div>
+    </Sheet>,
+    document.body,
   );
 }

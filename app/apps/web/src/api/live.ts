@@ -345,6 +345,11 @@ export const liveApi: Api = {
   cancelBooking: async (id) => { await req(`/me/bookings/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
   getProgramAlternatives: (clientId, exerciseId, week, day) =>
     req(`/clients/${clientId}/program/alternatives?exerciseId=${encodeURIComponent(exerciseId)}&week=${week}&day=${day}`),
+  getWorkoutAlternatives: (clientId, exerciseId, opts) => {
+    const q = new URLSearchParams({ exerciseId, exclude: opts.exclude.join(','), reps: String(opts.reps) });
+    if (opts.weightKg) q.set('weightKg', String(opts.weightKg));
+    return req(`/clients/${clientId}/workout-alternatives?${q.toString()}`);
+  },
   swapProgramExercise: (clientId, body) =>
     req(`/clients/${clientId}/program/swap`, { method: 'POST', body: JSON.stringify(body) }),
 
