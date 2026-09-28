@@ -921,7 +921,10 @@ export const mockApi: Api = {
     w.completedAt = new Date().toISOString();
     const pd = workoutProgramDay[workoutId];
     const prog = programs[w.clientId];
-    if (pd && prog) prog.lastDone = { ...pd, at: w.completedAt };
+    if (pd && prog) {
+      prog.lastDone = { ...pd, at: w.completedAt };
+      prog.doneDays = [...new Set([...(prog.doneDays ?? []), `${pd.week}:${pd.day}`])];
+    }
 
     const client = clients.find((c) => c.id === w.clientId);
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
-import type { Exercise, ProgramDay } from '@fit/shared';
+import type { ClientProgram, Exercise, ProgramDay } from '@fit/shared';
 import { useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
@@ -10,7 +10,9 @@ import { programProgress, todaysProgramSession, nextProgramDay, legacyPhase, rep
 import { Header } from '../components/Header.js';
 import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
-import { PhaseChart, PHASE_RU } from '../components/PhaseChart.js';
+import { PHASE_RU } from '../components/PhaseChart.js';
+import { dayLetter } from '../components/Momentum.js';
+import { weeksWord } from './sheets/AiGeneratorSheet.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../components/SwapExerciseSheet.js';
@@ -39,6 +41,7 @@ export function MyProgramScreen() {
   // плавающий график: подсвечиваем следующую по порядку, а не «сегодняшнюю»
   const floating = !!program && !program.schedule;
   const nextSeq = nextProgramDay(program);
+  const doneSet = new Set(program?.doneDays ?? []);
 
   function startDay(weekNo: number, day: number) {
     go(booked && booked.week === weekNo && booked.day === day
@@ -108,34 +111,27 @@ export function MyProgramScreen() {
           )
         ) : (
           <>
-            <Card style={{ padding: '12px 12px 10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700 }}>
-                  {week?.label ?? `Неделя ${shownWeek}`}
-                  {week?.phase && !week.label ? <span style={{ color: 'var(--text-mute)', fontWeight: 600 }}> · {PHASE_RU[week.phase]}</span> : null}
-                </div>
-                {shownWeek === nowWeek && program.weeks.length > 1 && <Pill color="var(--volt-text)" bg="var(--volt-soft)">сейчас</Pill>}
-                {!isSelf && <Pill color="var(--text-mute)" bg="var(--surface-2)">от тренера</Pill>}
-              </div>
-              {program.weeks.length > 1 && (
-                <PhaseChart
-                  weeks={program.weeks.map((w) => ({ week: w.week, phase: w.phase ?? legacyPhase(w.week, program.weeks.length) }))}
-                  selected={shownWeek}
-                  onSelect={setPicked}
-                  height={40}
-                />
-              )}
-            </Card>
+            {/* как «План» в «Роме»: сперва — дни выбранной недели (открыть, начать),
+                ниже — вся программа по фазам с буквами дней; сделанные — зелёные */}
+            <p style={{ margin: '-4px 2px 14px', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+              {scheduleHint(program)} Нажми на букву дня, чтобы открыть его.
+            </p>
 
-            {isSelf && <div style={{ marginTop: 10 }}><ProgramScheduleCard clientId={clientId} program={program} /></div>}
-
-            <SectionTitle>Тренировки недели</SectionTitle>
+            <SectionTitle
+              action={shownWeek !== nowWeek ? (
+                <button onClick={() => setPicked(null)} style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-blue)', background: 'none' }}>к текущей</button>
+              ) : undefined}
+            >
+              {`Неделя ${shownWeek}`}{week?.phase ? ` · ${PHASE_RU[week.phase]}` : ''}{shownWeek === nowWeek && program.weeks.length > 1 ? ' · сейчас' : ''}
+            </SectionTitle>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {week?.days.map((d, i) => (
                 <DayCard
                   key={`${shownWeek}-${i}`}
                   day={d}
                   index={i}
+                  done={doneSet.has(`${shownWeek}:${i + 1}`)}
+                  minutes={program.meta?.minutesPerSession ?? null}
                   today={booked ? booked.week === shownWeek && booked.day === i + 1 : floating && nextSeq.week === shownWeek && nextSeq.day === i + 1}
                   todayLabel={floating ? 'следующая' : 'сегодня'}
                   onStart={() => startDay(shownWeek, i + 1)}
@@ -144,6 +140,17 @@ export function MyProgramScreen() {
                 />
               ))}
             </div>
+
+            {isSelf && <div style={{ marginTop: 12 }}><ProgramScheduleCard clientId={clientId} program={program} /></div>}
+
+            <SectionTitle>{`Вся программа · ${program.weeks.length} ${weeksWord(program.weeks.length)}`}</SectionTitle>
+            <PhaseCards
+              program={program}
+              nowWeek={nowWeek}
+              shownWeek={shownWeek}
+              done={doneSet}
+              onPick={(w) => { setPicked(w === nowWeek ? null : w); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            />
 
             {isSelf && (
               <>
@@ -171,34 +178,37 @@ export function MyProgramScreen() {
   );
 }
 
-function DayCard({ day, index, today, todayLabel, onStart, onTech, onSwap }: {
-  day: ProgramDay; index: number; today: boolean; todayLabel: string; onStart: () => void; onTech: (e: Exercise) => void;
+function DayCard({ day, index, done, minutes, today, todayLabel, onStart, onTech, onSwap }: {
+  day: ProgramDay; index: number; done: boolean; minutes: number | null; today: boolean; todayLabel: string;
+  onStart: () => void; onTech: (e: Exercise) => void;
   onSwap?: (ex: ProgramDay['exercises'][number]) => void;
 }) {
   const [open, setOpen] = useState(today);
   return (
-    <Card style={{ padding: 12, border: today ? '1.5px solid var(--volt)' : undefined }}>
+    <Card style={{ padding: 12, border: today ? '1.5px solid var(--text)' : undefined }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <button
           onClick={() => setOpen(!open)}
           style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 12, padding: 0, background: 'none', border: 0, color: 'inherit', textAlign: 'left' }}
         >
+          {/* буква дня, как в «Роме»: сделан — зелёная, следующий/сегодня — в зелёной обводке */}
           <span
-            className="mono"
+            className="display"
             style={{
-              width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14,
-              background: today ? 'var(--volt)' : 'var(--surface-2)', color: today ? 'var(--volt-ink)' : 'var(--text-dim)',
-              border: today ? 'none' : '1px solid var(--line)',
+              width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 17,
+              background: done ? 'var(--c-green)' : today ? 'transparent' : 'var(--surface-2)',
+              color: done ? '#fff' : today ? 'var(--c-green)' : 'var(--text)',
+              boxShadow: today && !done ? 'inset 0 0 0 2.5px var(--c-green)' : undefined,
             }}
           >
-            {index + 1}
+            {dayLetter(index + 1)}
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {day.title}{today ? <span style={{ color: 'var(--volt-text)', fontWeight: 800 }}> · {todayLabel}</span> : null}
+              {day.title}{today ? <span style={{ color: 'var(--c-green)', fontWeight: 800 }}> · {todayLabel}</span> : null}
             </span>
-            <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-mute)', marginTop: 2 }}>
-              {day.exercises.length} упр.{day.focus.length ? ` · ${day.focus.join(' · ')}` : ''}
+            <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>
+              {done ? 'сделана · ' : ''}{day.exercises.length} упр.{minutes ? ` · около ${minutes} мин` : ''}
             </span>
           </span>
           <span style={{ color: 'var(--text-mute)', display: 'grid', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .18s ease' }}>
@@ -210,8 +220,8 @@ function DayCard({ day, index, today, todayLabel, onStart, onTech, onSwap }: {
           aria-label={`Начать «${day.title}»`}
           style={{
             width: 40, height: 40, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center',
-            border: today ? 'none' : '1px solid var(--volt)',
-            background: today ? 'var(--volt-grad)' : 'var(--volt-soft)', color: today ? 'var(--volt-ink)' : 'var(--volt-text)',
+            border: today ? 'none' : '1px solid var(--line)',
+            background: today ? 'var(--text)' : 'var(--surface-2)', color: today ? 'var(--bg)' : 'var(--text)',
           }}
         >
           <Icon name="play" size={16} strokeWidth={2.4} />
@@ -250,5 +260,95 @@ function DayCard({ day, index, today, todayLabel, onStart, onTech, onSwap }: {
         </div>
       )}
     </Card>
+  );
+}
+
+/* ------------------------------- вся программа по фазам ------------------------------- */
+
+const PHASE_COLOR: Record<string, string> = {
+  intro: 'var(--c-blue)', build: 'var(--c-blue)', peak: 'var(--c-red)', deload: 'var(--c-green)',
+};
+const PHASE_ABOUT: Record<string, string> = {
+  intro: 'Веса умеренные, запас 3 повтора — втягиваемся и отлаживаем технику.',
+  build: 'Основная работа: запас повторов уменьшается от недели к неделе.',
+  peak: 'Самая тяжёлая неделя блока: запас 1 повтор.',
+  deload: 'Объём −40 %, лёгкие веса — тело восстанавливается и растёт.',
+};
+const WEEKDAY_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+
+function scheduleHint(program: ClientProgram): string {
+  const sc = program.schedule;
+  if (!sc) return 'Плавающий график: тренируйся, когда удобно — дни идут по порядку.';
+  const days = [...sc.weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => WEEKDAY_SHORT[d]).join(', ');
+  return `По расписанию: ${days} в ${sc.time}.`;
+}
+
+function fmtRange(start: Date, days: number): string {
+  const end = new Date(start.getTime() + days * 86_400_000);
+  const f = (d: Date) => `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return `${f(start)}–${f(end)}`;
+}
+
+/**
+ * Фазы карточками с цветной полосой, внутри — недели и буквы дней, как в «Роме».
+ * Буква: сделан — залита зелёным; тап — показать эту неделю наверху.
+ */
+function PhaseCards({ program, nowWeek, shownWeek, done, onPick }: {
+  program: ClientProgram; nowWeek: number; shownWeek: number; done: Set<string>; onPick: (week: number) => void;
+}) {
+  const weeks = program.weeks;
+  const groups: { phase: string; weeks: typeof weeks }[] = [];
+  for (const w of weeks) {
+    const ph = w.phase ?? legacyPhase(w.week, weeks.length);
+    const g = groups[groups.length - 1];
+    if (g && g.phase === ph) g.weeks.push(w);
+    else groups.push({ phase: ph, weeks: [w] });
+  }
+  const m = program.createdAt.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const start = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {groups.map((g, gi) => (
+        <section key={gi} style={{ background: 'var(--surface)', borderRadius: 22, overflow: 'hidden', boxShadow: 'var(--card-shadow)' }}>
+          <div style={{ position: 'relative', padding: '15px 16px 10px' }}>
+            <span aria-hidden style={{ position: 'absolute', left: 0, top: 16, bottom: 10, width: 5, borderRadius: '0 4px 4px 0', background: PHASE_COLOR[g.phase] ?? 'var(--c-blue)' }} />
+            <h3 style={{ margin: 0, fontSize: 16.5, textTransform: 'capitalize' }}>{PHASE_RU[g.phase as keyof typeof PHASE_RU] ?? g.phase}</h3>
+            <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.4 }}>{PHASE_ABOUT[g.phase] ?? ''}</p>
+          </div>
+          {g.weeks.map((w) => {
+            const now = w.week === nowWeek;
+            const shown = w.week === shownWeek;
+            return (
+              <div key={w.week} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', borderTop: '1px solid var(--line)', background: shown && !now ? 'var(--surface-2)' : undefined }}>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, lineHeight: 1.25, fontWeight: now ? 700 : 500 }}>
+                  Неделя {w.week}
+                  <small style={{ display: 'block', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 500 }}>
+                    {start ? fmtRange(new Date(start.getTime() + (w.week - 1) * 7 * 86_400_000), 6) : ''}{now ? (start ? ', сейчас' : 'сейчас') : ''}
+                  </small>
+                </span>
+                <span style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                  {w.days.map((_, di) => {
+                    const isDone = done.has(`${w.week}:${di + 1}`);
+                    return (
+                      <button
+                        key={di}
+                        onClick={() => onPick(w.week)}
+                        aria-label={`Неделя ${w.week}, день ${dayLetter(di + 1)}${isDone ? ', сделан' : ''}`}
+                        style={{
+                          width: 34, height: 34, borderRadius: 10, border: 0, fontSize: 13, fontWeight: 700,
+                          background: isDone ? 'var(--c-green)' : 'var(--surface-2)', color: isDone ? '#fff' : 'var(--text-mute)',
+                        }}
+                      >
+                        {dayLetter(di + 1)}
+                      </button>
+                    );
+                  })}
+                </span>
+              </div>
+            );
+          })}
+        </section>
+      ))}
+    </div>
   );
 }
