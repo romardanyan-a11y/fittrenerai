@@ -133,6 +133,7 @@ model Client {
   coach        CoachProfile      @relation(fields: [coachId], references: [id])
   user         User?             @relation(fields: [userId], references: [id])
   constraints  ClientConstraint[]
+  habitDays    ClientHabitDay[]
   workouts     Workout[]
   readiness    ReadinessScore[]
   measurements BodyMeasurement[]
@@ -158,6 +159,8 @@ model Client {
   weeklyRecapSentOn String?
   /// когда бот последний раз звал вернуться (не больше двух раз за перерыв)
   comebackNudgedAt  DateTime?
+  /// «Режим дня»: какие привычки включены и свои (HabitsConfig из @fit/shared)
+  habitsConfig      Json?
 }
 
 // Кастомное видео техники, загруженное тренером на упражнение (в пределах тенанта).
@@ -767,4 +770,20 @@ model ClientError {
   lastSeenAt  DateTime @default(now())
 
   @@index([lastSeenAt])
+}
+
+// «Режим дня» — отметки привычек за день (id привычек из HABITS или свои custom_*)
+model ClientHabitDay {
+  id        String   @id @default(uuid())
+  tenantId  String
+  clientId  String
+  /// местная дата «YYYY-MM-DD»
+  date      String
+  done      String[] @default([])
+  updatedAt DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, date])
+  @@index([tenantId, clientId])
 }

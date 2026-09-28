@@ -317,6 +317,10 @@ export const liveApi: Api = {
   deleteBroadcastTemplate: async (id) => { await req(`/broadcast-templates/${id}`, { method: 'DELETE' }); },
 
   getMomentum: (clientId) => req(`/clients/${clientId}/momentum`),
+  getHabits: (clientId) => req(`/clients/${clientId}/habits`),
+  toggleHabit: (clientId, habitId, on, date) =>
+    req(`/clients/${clientId}/habits/toggle`, { method: 'POST', body: JSON.stringify({ habitId, on, ...(date ? { date } : {}) }) }),
+  setHabitsConfig: (clientId, config) => req(`/clients/${clientId}/habits/config`, { method: 'PUT', body: JSON.stringify(config) }),
   getNotes: (clientId) => req(`/clients/${clientId}/notes`),
   addNote: (clientId, text, opts) => req(`/clients/${clientId}/notes`, { method: 'POST', body: JSON.stringify({ text, toClient: opts?.toClient }) }),
   updateNote: (noteId, text) => req(`/notes/${noteId}`, { method: 'PATCH', body: JSON.stringify({ text }) }),

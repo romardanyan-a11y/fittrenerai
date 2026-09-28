@@ -13,3 +13,4 @@ export * from './articles.js';
 export * from './muscle-splits.js';
 export * from './curated-technique.js';
 export * from './volume-landmarks.js';
+export * from './habits.js';
