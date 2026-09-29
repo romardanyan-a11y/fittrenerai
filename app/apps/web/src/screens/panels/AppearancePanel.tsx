@@ -4,7 +4,7 @@ import { haptics } from '../../platform/telegram.js';
 import { Panel, Card, Button, Pill, Ring, SectionTitle } from '../../components/ui.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
-import { XDB_ENABLED, useArtStyle, type ArtStyle } from '../../lib/exerciseArt.js';
+import { xdbEnabled, useArtStyle, type ArtStyle } from '../../lib/exerciseArt.js';
 
 /**
  * «Оформление»: тема (тёмная / светлая / как в Telegram) и цвет акцента.
@@ -95,7 +95,7 @@ export function AppearancePanel() {
       </div>
 
       {/* только когда подключены анимации ExerciseDB (lib/exerciseArt.ts) */}
-      {XDB_ENABLED && <ArtStylePicker />}
+      {xdbEnabled() && <ArtStylePicker />}
 
       <SectionTitle>Как это выглядит</SectionTitle>
       <Card>

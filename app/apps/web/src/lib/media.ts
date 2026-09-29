@@ -10,7 +10,8 @@
  *               чтобы все картинки каталога были в одном стиле, а не фото
  *               вперемешку с рисунками. Лежат в public/exdraw/<id>/<0|1>.webp.
  * Префикс '~' — картинка похожего движения (см. isSimilarMedia).
- * Анимации exercisedb (© Gym Visual) не используем, пока не куплена лицензия.
+ *   'g:<key>' — анимация ExerciseDB (© Gym Visual; разрешение правообладателя — 29.09.2026),
+ *               адрес и перекраска — lib/exerciseArt.ts, раздаёт воркер (/exmedia/xdb).
  *
  * Грузим с того же origin через воркер (/exmedia/*): прямой внешний CDN у части
  * клиентов в РФ режется DPI, из-за чего техника не открывалась.
@@ -44,6 +45,7 @@ function bare(mediaId: string): string {
 /** Чья картинка — лицензия Everkinetic требует подписи, фото PD подписываем из вежливости. */
 export function mediaCredit(mediaId: string | null | undefined): { text: string; href: string } | null {
   if (mediaKind(mediaId) !== 'drawing') return null;
+  if (bare(mediaId!).startsWith('g:')) return { text: 'Анимация: Gym Visual · ExerciseDB', href: 'https://gymvisual.com' };
   return bare(mediaId!).startsWith('e:')
     ? { text: 'Рисунок: Everkinetic · CC BY-SA 4.0', href: 'https://github.com/everkinetic/data' }
     : { text: 'Рисунок по фото free-exercise-db · общественное достояние', href: 'https://github.com/yuhonas/free-exercise-db' };
@@ -62,6 +64,8 @@ export function frameUrls(mediaId: string | null | undefined): string[] {
     const ek = encodeURIComponent(id.slice(2));
     return [`/exmedia/ek/${ek}/relaxation`, `/exmedia/ek/${ek}/tension`];
   }
+  // анимация ExerciseDB — одна гифка, анимируется сама
+  if (id.startsWith('g:')) return [`/exmedia/xdb/${encodeURIComponent(id.slice(2))}.gif`];
   return [`/exdraw/${encodeURIComponent(id)}/0.webp`, `/exdraw/${encodeURIComponent(id)}/1.webp`];
 }
 

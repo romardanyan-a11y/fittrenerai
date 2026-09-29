@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 function exmediaTarget(path: string): string | null {
   const p = path.split('/').filter(Boolean); // ['exmedia', 'frame', id, n]
   if (p[1] === 'frame' && p[2] && p[3] != null) return `/gh/yuhonas/free-exercise-db@main/exercises/${p[2]}/${p[3]}.jpg`;
+  if (p[1] === 'xdb' && /^[A-Za-z0-9]{4,16}\.gif$/.test(p[2] ?? '')) return `/gh/bootstrapping-lab/exercisedb-api@main/media/${p[2]}`;
   if (p[1] === 'ek' && /^\d{4}$/.test(p[2] ?? '') && (p[3] === 'relaxation' || p[3] === 'tension')) {
     return `/gh/everkinetic/data@446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6/src/exercises/${p[2]}/${p[2]}-${p[3]}.svg`;
   }
@@ -28,9 +29,12 @@ export default defineConfig(({ mode }) => {
   plugins: [react()],
   define: {
     __BUILD__: JSON.stringify(BUILD),
-    // адрес анимаций ExerciseDB — константой: без него код подбора и таблицы сопоставления
-    // целиком выпадают из сборки (см. src/lib/exerciseArt.ts)
-    __XDB_BASE__: JSON.stringify((process.env.VITE_XDB_MEDIA_BASE ?? loadEnv(mode, r('.'), 'VITE_').VITE_XDB_MEDIA_BASE ?? '').replace(/\/$/, '')),
+    // адрес анимаций ExerciseDB (разрешение правообладателя — 29.09.2026): по умолчанию свой
+    // /exmedia/xdb через воркер; VITE_XDB_MEDIA_BASE=off — выключить (см. src/lib/exerciseArt.ts)
+    __XDB_BASE__: JSON.stringify((() => {
+      const v = (process.env.VITE_XDB_MEDIA_BASE ?? loadEnv(mode, r('.'), 'VITE_').VITE_XDB_MEDIA_BASE ?? '/exmedia/xdb').replace(/\/$/, '');
+      return v === 'off' ? '' : v;
+    })()),
   },
   build: {
     // По умолчанию Vite целится в es2020/safari14. Мини-апп открывают и со старых

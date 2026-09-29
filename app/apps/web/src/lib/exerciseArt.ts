@@ -3,15 +3,16 @@ import { CURATED_PD_MEDIA, PD_EXERCISE_MAP, PD_MEDIA_MAP } from '@fit/shared/dat
 
 /**
  * Анимации ExerciseDB (© Gym Visual) и их перекраска в «синий рентген», как у Symmetry.
+ * Владелец получил разрешение правообладателя на использование и перекраску (29.09.2026).
  *
- * Включаются ТОЛЬКО адресом VITE_XDB_MEDIA_BASE (при сборке). В рабочей сборке он не задан — там
- * этих картинок нет вовсе (лицензия не куплена). После покупки: файлы в своё хранилище
- * (лицензия разрешает self-hosted), адрес — в сборку. До покупки — только локальная
- * тестовая сборка владельца «для себя», не выкладывается (см. HANDOFF).
+ * Адрес — константа сборки __XDB_BASE__ (vite.config.ts): по умолчанию свой /exmedia/xdb
+ * через воркер (прямой CDN у части клиентов в РФ режется); VITE_XDB_MEDIA_BASE=off —
+ * выключить, тогда подбор и таблицы выпадают из сборки. С сервера упражнения приходят уже
+ * с ключом «g:<key>»; по id упражнения подбираем — для демо и там, где ключа нет.
  */
-// __XDB_BASE__ — константа сборки (vite.config.ts): при пустой условия ниже известны заранее,
-// и сборщик выбрасывает весь подбор вместе с таблицами (иначе +30 КБ всем)
-export const XDB_ENABLED = __XDB_BASE__ !== '';
+export function xdbEnabled(): boolean {
+  return __XDB_BASE__ !== '';
+}
 
 /** media_id ExerciseDB по id картинки free-exercise-db: та же таблица PD_MEDIA_MAP, наоборот. */
 const BY_PD: Record<string, string> | null = __XDB_BASE__
@@ -25,6 +26,8 @@ const BY_PD: Record<string, string> | null = __XDB_BASE__
  */
 export function xdbGifUrl(mediaId: string | null | undefined, exerciseId?: string | null): string | null {
   if (!__XDB_BASE__ || !BY_PD) return null;
+  // с сервера — уже ключ анимации
+  if (mediaId?.startsWith('g:')) return `${__XDB_BASE__}/${encodeURIComponent(mediaId.slice(2))}.gif`;
   const byExercise = exerciseId
     ? PD_EXERCISE_MAP[exerciseId] ?? CURATED_PD_MEDIA[exerciseId] ?? null
     : null;
