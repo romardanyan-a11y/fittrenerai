@@ -69,6 +69,28 @@ function InviteTab() {
         </Button>
       </div>
 
+      {/* короткий код — продиктовать голосом или на тренировке: клиент вводит его сам */}
+      {invite?.spokenCode && (
+        <>
+          <SectionTitle>Или код</SectionTitle>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div
+              className="mono"
+              aria-label="Код приглашения"
+              style={{ flex: 1, minWidth: 0, padding: '12px 14px', borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', fontSize: 18, fontWeight: 800, letterSpacing: 1, overflowWrap: 'anywhere' }}
+            >
+              {invite.spokenCode.replace(/^(...)(...)$/, '$1 $2')}
+            </div>
+            <Button variant="surface" onClick={() => copyLink(invite.spokenCode!, toast)} aria-label="Копировать код">
+              <Icon name="copy" size={15} />
+            </Button>
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.45 }}>
+            Клиент вводит его в приложении: «Я → Появился тренер?», а если у него уже есть тренер — «Я → Сменить тренера».
+          </div>
+        </>
+      )}
+
       {/* Код доезжает до нас, только когда клиент открывает ИМЕННО эту ссылку.
           Если он уже запускал бота раньше и просто нажал «Начать» в чате — код
           не передаётся, и человек попадает в приложение как незнакомец: у него

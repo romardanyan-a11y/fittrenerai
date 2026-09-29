@@ -142,6 +142,8 @@ export interface Api {
   becomeSelf(): Promise<Session>;
   /** guest ввёл код/ссылку приглашения — привязка к тренеру, возвращает клиентскую сессию */
   redeemInvite(code: string): Promise<Session>;
+  /** Открепиться от тренера: история остаётся у него, человек переходит в «занимаюсь сам». */
+  leaveCoach(): Promise<Session>;
 
   /* clients */
   listClients(search?: string): Promise<Client[]>;
@@ -376,7 +378,7 @@ export interface Api {
   confirmStubPayment(paymentId: string, planCode: string): Promise<{ ok: true }>;
 
   /* telegram invite deeplink */
-  getInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string }>;
+  getInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string; spokenCode?: string }>;
 
   /* реферальная петля: «приведи тренера → месяц Pro + бейдж» */
   getReferral(): Promise<{

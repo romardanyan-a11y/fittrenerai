@@ -719,6 +719,11 @@ export const mockApi: Api = {
       role: 'owner', sessionToken: 'demo-token',
     };
   },
+  async leaveCoach(): Promise<Session> {
+    await delay(150);
+    storageSet('fit-mock-as', 'self');
+    return SELF_SESSION;
+  },
   async redeemInvite(_code: string): Promise<Session> {
     await delay(150);
     return {
@@ -1386,6 +1391,7 @@ export const mockApi: Api = {
     const code = `inv_${Math.random().toString(36).slice(2, 10)}`;
     return {
       code,
+      spokenCode: 'K7M2QX',
       deeplink: `https://t.me/FitTrenerAIbot?start=${code}`,
       miniAppLink: `https://t.me/FitTrenerAIbot/app?startapp=${code}`,
     };

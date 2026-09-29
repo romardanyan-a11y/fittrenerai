@@ -3,6 +3,7 @@ import { makeShortCode, readShortCode, readLegacyCode } from './deeplink-code.js
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
+import { afterAttach } from './coach-link.js';
 
 /**
  * Telegram bot channel (ADR-001): login/notifications/deeplinks only — no business logic.
@@ -91,7 +92,39 @@ export function makeInviteCode(coachId: string): string {
 }
 
 /** Тренер и тенант по коду приглашения — новому короткому или старому длинному. */
+// без 0/O, 1/I/L — чтобы не путались на слух и на экране
+const SPOKEN_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const SPOKEN_RE = /^[A-HJKMNP-Z2-9]{6}$/;
+
+/** Нормализовать то, что человек ввёл как короткий код: пробелы, дефисы, регистр. */
+export function spokenCode(input: string): string | null {
+  const c = input.replace(/[\s-]+/g, '').toUpperCase();
+  return SPOKEN_RE.test(c) ? c : null;
+}
+
+/** Короткий код тренера — один на тренера, создаётся при первом открытии приглашения. */
+export async function spokenInviteCode(tenantId: string, coachId: string): Promise<string> {
+  const existing = await prisma.coachInviteCode.findUnique({ where: { coachId } });
+  if (existing) return existing.code;
+  for (let i = 0; i < 8; i += 1) {
+    const code = Array.from(crypto.randomBytes(6), (b) => SPOKEN_ALPHABET[b % SPOKEN_ALPHABET.length]).join('');
+    try {
+      await prisma.coachInviteCode.create({ data: { code, tenantId, coachId } });
+      return code;
+    } catch {
+      const again = await prisma.coachInviteCode.findUnique({ where: { coachId } });
+      if (again) return again.code; // параллельный запрос успел создать
+    }
+  }
+  throw new Error('INVITE_CODE_EXHAUSTED');
+}
+
 export async function resolveInviteCode(code: string): Promise<{ tenantId: string; coachId: string } | null> {
+  const spoken = spokenCode(code);
+  if (spoken) {
+    const row = await prisma.coachInviteCode.findUnique({ where: { code: spoken } });
+    return row ? { tenantId: row.tenantId, coachId: row.coachId } : null;
+  }
   const coachId = readShortCode('inv', code);
   if (coachId) {
     const coach = await prisma.coachProfile.findUnique({ where: { id: coachId }, select: { tenantId: true } });
@@ -124,14 +157,14 @@ export async function attachClientByInvite(
     user = await prisma.user.create({ data: { telegramUserId: tgId, displayName } });
   }
 
-  // membership клиента в тенанте тренера (идемпотентно)
+  // membership клиента в тенанте тренера (идемпотентно); вернулся к прежнему тренеру — снова активен
   await prisma.tenantMembership.upsert({
     where: { tenantId_userId: { tenantId: invite.tenantId, userId: user.id } },
-    update: {},
+    update: { status: 'active' },
     create: { tenantId: invite.tenantId, userId: user.id, role: 'client', status: 'active' },
   });
 
-  // Client-карточка (одна на userId в тенанте)
+  // Client-карточка (одна на userId в тенанте); из архива — обратно в список тренера
   let client = await prisma.client.findFirst({ where: { tenantId: invite.tenantId, userId: user.id } });
   if (!client) {
     client = await prisma.client.create({
@@ -140,7 +173,11 @@ export async function attachClientByInvite(
         fullName: displayName || 'Клиент из Telegram',
       },
     });
+  } else if (client.status !== 'active') {
+    client = await prisma.client.update({ where: { id: client.id }, data: { status: 'active' } });
   }
+  // от прежних тренеров — открепить, анкету — перенести (см. coach-link.ts)
+  await afterAttach(user.id, invite.tenantId, client.id);
   return { tenantId: invite.tenantId, clientId: client.id };
 }
 
@@ -204,6 +241,8 @@ export function registerTelegram(app: FastifyInstance) {
     const code = makeInviteCode(coach.id);
     return ok({
       code,
+      // продиктовать вслух: клиент вводит его в «Я» → «Появился тренер?» / «Сменить тренера»
+      spokenCode: await spokenInviteCode(c.tenantId, coach.id),
       deeplink: `https://t.me/${BOT_USERNAME}?start=${code}`,
       // главный мини-апп (без /app): открывается по startapp, короткое имя не нужно.
       // /app требует named-mini-app «app» через /newapp — которого может не быть → ошибка у клиента.
@@ -312,7 +351,7 @@ export function registerTelegram(app: FastifyInstance) {
       const known = from?.id
         ? await prisma.user.findUnique({
             where: { telegramUserId: String(from.id) },
-            include: { memberships: true },
+            include: { memberships: { where: { status: 'active' } } },
           })
         : null;
       const roles = known?.memberships.map((m) => m.role) ?? [];

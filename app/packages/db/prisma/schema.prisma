@@ -851,3 +851,14 @@ model CoachChatMessage {
 
   @@index([clientId, createdAt])
 }
+
+/// Короткий код приглашения тренера — 6 символов без похожих букв, чтобы продиктовать
+/// вслух. Ссылка-приглашение длинная (подписанный id), для голоса не годится.
+model CoachInviteCode {
+  code      String   @id
+  tenantId  String
+  coachId   String   @unique
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+}

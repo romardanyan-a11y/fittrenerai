@@ -177,7 +177,7 @@ expect('в 13:00 не шлём', (await runMorningPlans(new Date('2031-03-11T10:
 /* ---------- настройки тренера ---------- */
 console.log('настройки тренера:');
 const settings = await call('PATCH', '/me/coach-settings', coachToken, { morningPlan: true, paymentDetails: '  СБП +7 900 000-00-00, Сбербанк  ' });
-expect('сохранились', settings.json?.data, { morningPlan: true, paymentDetails: 'СБП +7 900 000-00-00, Сбербанк', renewalOffers: true, weeklyRecaps: true });
+expect('сохранились', settings.json?.data, { morningPlan: true, paymentDetails: 'СБП +7 900 000-00-00, Сбербанк', renewalOffers: true, weeklyRecaps: true, comebackNudges: true });
 expect('клиенту нельзя', (await call('GET', '/me/coach-settings', annaToken)).json?.error?.code, 'FORBIDDEN');
 
 /* ---------- счёт ---------- */

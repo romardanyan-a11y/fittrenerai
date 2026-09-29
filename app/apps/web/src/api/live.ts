@@ -131,6 +131,11 @@ export const liveApi: Api = {
     token = s.sessionToken;
     return s;
   },
+  async leaveCoach() {
+    const s = await req<import('@fit/shared').Session>('/me/leave-coach', { method: 'POST' });
+    token = s.sessionToken;
+    return s;
+  },
   async redeemInvite(code) {
     const s = await req<import('@fit/shared').Session>('/auth/redeem-invite', { method: 'POST', body: JSON.stringify({ code }) });
     token = s.sessionToken;
