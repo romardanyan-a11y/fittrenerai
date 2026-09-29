@@ -17,6 +17,7 @@ import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Scro
 import { RingsCard, WeekStrip, DayHero, ProgressMomentumCard, dayLetter } from '../components/Momentum.js';
 import { HabitsCard, habitsPercent } from '../components/Habits.js';
 import { CoachAskCard } from '../components/CoachAskCard.js';
+import { WaterCard } from '../components/WaterCard.js';
 import { DayPreview } from '../components/DayPreview.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
@@ -419,6 +420,10 @@ function ClientHomeInner() {
 
         {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
         <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} />
+        {/* вода стаканами — рядом с привычками: на норме привычка «Вода» отмечается сама */}
+        {nutrition?.water && (
+          <WaterCard clientId={clientId} glasses={nutrition.water.glasses} goal={nutrition.water.goal} editable style={{ marginTop: 12 }} />
+        )}
 
         {/* ИИ-тренер — только тем, кто занимается сам: у клиента тренера есть живой тренер */}
         {isSelf && <CoachAskCard clientId={clientId} />}

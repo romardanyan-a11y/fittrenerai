@@ -325,7 +325,13 @@ export interface Api {
   getNutrition(clientId: string, date?: string): Promise<NutritionDay>;
   addNutritionEntry(clientId: string, input: { name: string; kcal: number; protein?: number; fat?: number; carbs?: number; meal?: MealSlot; date?: string }): Promise<{ id: string; name: string; kcal: number; time: string }>;
   /** Распознанное по фото или тексту — после правки граммов. */
-  addNutritionItems(clientId: string, input: { items: FoodItem[]; meal: MealSlot; source: 'photo' | 'text'; date?: string }): Promise<{ count: number }>;
+  addNutritionItems(clientId: string, input: { items: FoodItem[]; meal: MealSlot; source: 'photo' | 'text'; photoId?: string; date?: string }): Promise<{ count: number }>;
+  /** Комментарий тренера к приёму пищи за день; пустой текст — убрать. Клиенту приходит в Telegram. */
+  commentMeal(clientId: string, input: { date: string; meal: MealSlot; text: string }): Promise<void>;
+  /** Вода за день стаканами по 250 мл; на норме привычка «Вода» отмечается сама. */
+  setWater(clientId: string, glasses: number, date?: string): Promise<{ glasses: number; goal: number }>;
+  /** Вечернее «в дневнике пусто» в Telegram — только своё. */
+  setFoodReminders(clientId: string, on: boolean): Promise<void>;
   /** Еда по фото: черновик с граммами и КБЖУ, в дневник не пишет. */
   recognizeFoodPhoto(clientId: string, photo: Blob): Promise<FoodRecognition>;
   /** «2 яйца и тост с маслом» → то же, что по фото. */

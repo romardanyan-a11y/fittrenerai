@@ -343,12 +343,14 @@ export async function recognizeFoodAI(
   meta: AiCallMeta = {},
 ): Promise<{ items: FoodItem[]; note: string | null; notFood: boolean } | null> {
   if (!apiKey) { meta.fallback = 'no_key'; return null; }
+  const said = (input.text ?? '').replace(/[«»]/g, '"').trim().slice(0, 500);
+  // к фото человек может приписать подпись («это 300 г», «без масла») — она уточняет оценку
   const content = input.image
     ? [
-        { type: 'text', text: 'Что на фото и сколько здесь калорий?' },
+        { type: 'text', text: said ? `Что на фото и сколько здесь калорий? Подпись человека: «${said}»` : 'Что на фото и сколько здесь калорий?' },
         { type: 'image_url', image_url: { url: `data:${input.image.mime};base64,${input.image.data.toString('base64')}` } },
       ]
-    : `Что я съел: «${(input.text ?? '').replace(/[«»]/g, '"').slice(0, 500)}»`;
+    : `Что я съел: «${said}»`;
   const messages = [{ role: 'system', content: FOOD_RULES }, { role: 'user', content }];
   try {
     let data: ChatCompletionsResponse;

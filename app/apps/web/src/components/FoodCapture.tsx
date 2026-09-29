@@ -58,12 +58,14 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
   const [meal, setMeal] = useState<MealSlot>('lunch');
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
+  // фото сохранено на сервере — привяжем к записям, чтобы тренер видел тарелку
+  const [photoId, setPhotoId] = useState<string | null>(null);
   const run = useRef(0);
 
   useEffect(() => {
     if (!source) return;
     setShown(source);
-    setBase([]); setGrams([]); setRemoved(new Set()); setNote(null); setError(''); setText('');
+    setBase([]); setGrams([]); setRemoved(new Set()); setNote(null); setError(''); setText(''); setPhotoId(null);
     setMeal(date === localToday() ? mealSlotAt(new Date().getHours()) : 'lunch');
     if (source.kind === 'photo') {
       const url = URL.createObjectURL(source.file);
@@ -86,6 +88,7 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
         : await api.recognizeFoodText(clientId, typed ?? '');
       if (id !== run.current) return;
       setLeft(res.left);
+      setPhotoId(res.photoId ?? null);
       if (res.notFood || res.items.length === 0) {
         setError(src.kind === 'photo' ? 'Не вижу на фото еды. Сфотографируй тарелку сверху, чтобы она была целиком.' : 'Не понял, что за еда. Напиши чуть подробнее — например, «гречка 200 г и котлета».');
         setPhase('error');
@@ -111,7 +114,9 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
     if (!shown || !items.length) return;
     setSaving(true);
     try {
-      await api.addNutritionItems(clientId, { items, meal, source: shown.kind, date: date === localToday() ? undefined : date });
+      await api.addNutritionItems(clientId, {
+        items, meal, source: shown.kind, photoId: photoId ?? undefined, date: date === localToday() ? undefined : date,
+      });
       await qc.invalidateQueries({ queryKey: ['nutrition', clientId] });
       haptics.success();
       toast(`${MEAL_RU[meal]}: +${total.kcal} ккал ✓`);

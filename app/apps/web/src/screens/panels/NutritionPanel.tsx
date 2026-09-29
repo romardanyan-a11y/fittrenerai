@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MealSlot, NutritionPlan, SavedNutritionPlan } from '@fit/shared';
 import { mealSlotAt } from '@fit/domain';
@@ -7,10 +7,13 @@ import { errorText } from '../../lib/errors.js';
 import { fmtDateLong } from '../../lib/dates.js';
 import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField, ListCard, ListRow, Segmented } from '../../components/ui.js';
+import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField, ListCard, ListRow, Segmented, Switch } from '../../components/ui.js';
+import { WaterCard } from '../../components/WaterCard.js';
+import { photoUrl } from '../../lib/media.js';
 import { Icon } from '../../components/Icon.js';
 import { FoodReviewSheet, MEAL_ORDER, MEAL_RU, localToday, type FoodSource } from '../../components/FoodCapture.js';
-import { haptics } from '../../platform/telegram.js';
+import { haptics, backButton } from '../../platform/telegram.js';
+import { createPortal } from 'react-dom';
 
 /**
  * Питание: дневник по дням и приёмам пищи, счётчик калорий по фото и тексту,
@@ -28,6 +31,7 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
   const clientId = ownId ?? (ctx.clientId as string);
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
+  const prompt = useApp((s) => s.prompt);
   const forClient = useApp((s) => s.viewRole === 'client');
   const isSelf = useIsSelf();
   const canGenerate = !forClient || isSelf;
@@ -68,6 +72,8 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
 
   // счётчик калорий: фото (камера или галерея) или текст → шторка с граммами
   const [source, setSource] = useState<FoodSource | null>(null);
+  // фото тарелки крупно — тренеру, чтобы разглядеть, что клиент ел на самом деле
+  const [viewPhoto, setViewPhoto] = useState<string | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   function onPick(e: React.ChangeEvent<HTMLInputElement>) {
@@ -147,6 +153,36 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
     }
   }
 
+  async function editComment(slot: MealSlot, current: string | undefined) {
+    const text = await prompt({
+      title: `Комментарий к ${MEAL_RU_OF[slot]}`,
+      message: 'Клиент увидит его в дневнике, и он придёт ему в Telegram. Пустое поле — убрать.',
+      placeholder: 'Например: хороший обед, добавь овощей',
+      defaultValue: current ?? '',
+      confirmLabel: 'Отправить',
+      maxLength: 600,
+      multiline: true,
+    });
+    if (text == null) return;
+    try {
+      await api.commentMeal(clientId, { date, meal: slot, text });
+      await qc.invalidateQueries({ queryKey: ['nutrition', clientId] });
+      toast(text.trim() ? 'Комментарий отправлен клиенту ✓' : 'Комментарий убран');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить'));
+    }
+  }
+
+  async function setReminders(on: boolean) {
+    try {
+      await api.setFoodReminders(clientId, on);
+      await qc.invalidateQueries({ queryKey: ['nutrition', clientId] });
+      toast(on ? 'Напомню вечером, если за день ничего не записано' : 'Вечерние напоминания выключены');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить'));
+    }
+  }
+
   async function removeMeal(id: string, name: string) {
     const ok = await confirm({ title: `Удалить «${name}»?` });
     if (!ok) return;
@@ -176,10 +212,14 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
   const hasMacros = day.protein.current + day.fat.current + day.carbs.current > 0;
   const isToday = date === today;
   const week = weekDay?.week ?? day.week ?? [];
-  const bySlot = MEAL_ORDER.map((slot) => ({
-    slot,
-    meals: day.meals.filter((m) => (m.meal ?? mealSlotAt(Number(m.time.slice(0, 2)) || 12)) === slot),
-  })).filter((g) => g.meals.length > 0);
+  const photoFile = new Map((day.photos ?? []).map((p) => [p.id, p.fileId]));
+  const bySlot = MEAL_ORDER.map((slot) => {
+    const meals = day.meals.filter((m) => (m.meal ?? mealSlotAt(Number(m.time.slice(0, 2)) || 12)) === slot);
+    const photos = [...new Set(meals.map((m) => m.photoId).filter((p): p is string => !!p && photoFile.has(p)))];
+    return { slot, meals, photos, comment: day.comments?.find((c) => c.meal === slot) };
+  }).filter((g) => g.meals.length > 0 || g.comment);
+  // вода — за сегодня и вчера (забыл вечером); тренер только смотрит
+  const waterEditable = forClient && date >= shiftDate(today, -1);
 
   return (
     <Panel open onClose={close} title="Питание" subtitle={subtitle} variant={asTab ? 'tab' : 'overlay'}>
@@ -224,6 +264,17 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
           )}
         </Card>
 
+        {day.water && (forClient || day.water.glasses > 0) && (
+          <WaterCard
+            clientId={clientId}
+            date={isToday ? undefined : date}
+            glasses={day.water.glasses}
+            goal={day.water.goal}
+            editable={waterEditable}
+            style={{ marginTop: 12 }}
+          />
+        )}
+
         {/* счётчик калорий — тому, кто ест: клиенту и занимающемуся самому */}
         {forClient && (
           <Card style={{ marginTop: 12, padding: 14 }}>
@@ -254,32 +305,69 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
         )}
 
         {/* дневник — по приёмам пищи, как в тарелке дня: завтрак, обед, перекус, ужин */}
-        {bySlot.map(({ slot, meals }) => (
+        {bySlot.map(({ slot, meals, photos, comment }) => (
           <section key={slot} aria-label={MEAL_RU[slot]}>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, margin: '20px 2px 8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, margin: '20px 2px 8px' }}>
               <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{MEAL_RU[slot]}</h3>
-              <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>{meals.reduce((t, m) => t + m.kcal, 0)} ккал</span>
-            </div>
-            <ListCard>
-              {meals.map((meal, i) => (
-                <ListRow key={meal.id} first={i === 0}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 'var(--t-md)', fontWeight: 700, overflowWrap: 'anywhere' }}>{meal.name}</div>
-                    <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
-                      {[meal.grams ? `${meal.grams} г` : meal.time, mealMacros(meal)].filter(Boolean).join(' · ')}
-                    </div>
-                  </div>
-                  <span className="mono" style={{ fontSize: 'var(--t-md)', fontWeight: 700, flexShrink: 0 }}>{meal.kcal} ккал</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>{meals.reduce((t, m) => t + m.kcal, 0)} ккал</span>
+                {!forClient && (
                   <button
-                    onClick={() => void removeMeal(meal.id, meal.name)}
-                    aria-label={`Удалить: ${meal.name}`}
-                    style={{ width: 36, height: 36, marginRight: -8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+                    onClick={() => void editComment(slot, comment?.text)}
+                    aria-label={`Комментарий к ${MEAL_RU_OF[slot]}`}
+                    style={{ width: 36, height: 36, borderRadius: 10, border: 0, background: 'none', color: comment ? 'var(--volt-text)' : 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
                   >
-                    <Icon name="close" size={15} strokeWidth={2.2} />
+                    <Icon name="note" size={17} />
                   </button>
-                </ListRow>
-              ))}
-            </ListCard>
+                )}
+              </span>
+            </div>
+            {/* тарелки — тренер видит, что клиент ел на самом деле, а не только цифры */}
+            {photos.length > 0 && (
+              <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+                {photos.map((pid) => (
+                  <button
+                    key={pid}
+                    onClick={() => setViewPhoto(photoUrl(photoFile.get(pid)!))}
+                    aria-label="Фото тарелки крупно"
+                    style={{ width: 72, height: 72, padding: 0, border: 0, borderRadius: 16, overflow: 'hidden', background: 'var(--surface-2)', flexShrink: 0 }}
+                  >
+                    <img src={photoUrl(photoFile.get(pid)!)} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                  </button>
+                ))}
+              </div>
+            )}
+            {meals.length > 0 && (
+              <ListCard>
+                {meals.map((meal, i) => (
+                  <ListRow key={meal.id} first={i === 0}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 'var(--t-md)', fontWeight: 700, overflowWrap: 'anywhere' }}>{meal.name}</div>
+                      <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
+                        {[meal.grams ? `${meal.grams} г` : meal.time, mealMacros(meal)].filter(Boolean).join(' · ')}
+                      </div>
+                    </div>
+                    <span className="mono" style={{ fontSize: 'var(--t-md)', fontWeight: 700, flexShrink: 0 }}>{meal.kcal} ккал</span>
+                    <button
+                      onClick={() => void removeMeal(meal.id, meal.name)}
+                      aria-label={`Удалить: ${meal.name}`}
+                      style={{ width: 36, height: 36, marginRight: -8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+                    >
+                      <Icon name="close" size={15} strokeWidth={2.2} />
+                    </button>
+                  </ListRow>
+                ))}
+              </ListCard>
+            )}
+            {comment && (
+              <div style={{ display: 'flex', gap: 10, marginTop: 8, padding: '10px 12px', borderRadius: 14, background: 'var(--volt-soft)', border: '1px solid var(--line)' }}>
+                <Icon name="note" size={16} />
+                <div style={{ minWidth: 0, fontSize: 13.5, lineHeight: 1.45 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 2 }}>{forClient ? 'Тренер' : 'Ваш комментарий'}</div>
+                  <div style={{ overflowWrap: 'anywhere' }}>{comment.text}</div>
+                </div>
+              </div>
+            )}
           </section>
         ))}
 
@@ -331,6 +419,19 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
             <Icon name="plus" size={16} strokeWidth={2.2} />
             {forClient ? 'Записать вручную' : 'Добавить приём пищи'}
           </Button>
+        )}
+
+        {/* вечернее «в дневнике пусто» — выключается и кнопкой под сообщением бота; включить — здесь */}
+        {forClient && day.reminders !== undefined && (
+          <Card style={{ marginTop: 14, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>Напоминать вечером</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+                В 20:00, если за день ничего не записано. Фото еды можно слать прямо в чат бота.
+              </div>
+            </div>
+            <Switch label="Напоминать вечером" on={day.reminders} onChange={(v) => void setReminders(v)} />
+          </Card>
         )}
 
         {/* План питания: последний сохранённый. Клиент тренера видит его только для чтения. */}
@@ -415,7 +516,36 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
       </div>
 
       {forClient && <FoodReviewSheet clientId={clientId} date={date} source={source} onClose={() => setSource(null)} />}
+      {viewPhoto && <PhotoView src={viewPhoto} onClose={() => setViewPhoto(null)} />}
     </Panel>
+  );
+}
+
+const MEAL_RU_OF: Record<MealSlot, string> = { breakfast: 'завтраку', lunch: 'обеду', snack: 'перекусу', dinner: 'ужину' };
+
+/** Фото тарелки на весь экран; закрывается тапом и кнопкой «назад» Telegram. */
+function PhotoView({ src, onClose }: { src: string; onClose: () => void }) {
+  useEffect(() => {
+    backButton.show(onClose);
+    return () => backButton.hide();
+  }, [onClose]);
+  return createPortal(
+    <div
+      role="dialog"
+      aria-label="Фото тарелки"
+      onClick={onClose}
+      style={{ position: 'fixed', inset: 0, zIndex: 950, background: 'rgba(0,0,0,.88)', display: 'grid', placeItems: 'center', padding: 16, animation: 'fade-in .18s ease' }}
+    >
+      <img src={src} alt="Фото тарелки" style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: 18, objectFit: 'contain' }} />
+      <button
+        onClick={onClose}
+        aria-label="Закрыть"
+        style={{ position: 'fixed', top: 'calc(14px + env(safe-area-inset-top, 0px))', right: 14, width: 44, height: 44, borderRadius: 999, border: 0, background: 'rgba(255,255,255,.14)', color: '#fff', display: 'grid', placeItems: 'center' }}
+      >
+        <Icon name="close" size={20} strokeWidth={2.2} />
+      </button>
+    </div>,
+    document.body,
   );
 }
 

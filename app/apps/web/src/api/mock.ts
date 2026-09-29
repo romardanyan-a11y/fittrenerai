@@ -2,7 +2,7 @@ import type { Api } from './types.js';
 import {
   EXERCISES, BASE_WEIGHTS, EXERCISE_ALIASES, PLANS, MUSCLE_GROUPS, isCoreExercise,
   DEMO_CLIENTS, DEMO_CONSTRAINTS, DEMO_RECENT, DEMO_MEASUREMENTS, DEMO_NUTRITION,
-  DEMO_PROGRESS, buildReadiness, DEMO_READINESS,
+  DEMO_PROGRESS, buildReadiness, DEMO_READINESS, waterGoalGlasses,
 } from '@fit/shared/data';
 import type {
   Client, ClientConstraint, Workout, WorkoutExercise, BodyMeasurement, Exercise,
@@ -249,8 +249,10 @@ function foodLogOf(clientId: string): MockFood[] {
   if (!foodLog[clientId]) {
     const base = DEMO_NUTRITION[clientId] ?? DEMO_NUTRITION.cl_anna!;
     const today = localDay();
-    const seeded: MockFood[] = base.meals.map((m) => ({
+    const seeded: MockFood[] = base.meals.map((m, i) => ({
       ...withMacros(m.kcal), ...m, meal: m.meal ?? mealSlotAt(Number(m.time.slice(0, 2))), date: today,
+      // у Анны обед записан по фото — чтобы в демо было видно тарелку и комментарий тренера
+      ...(clientId === 'cl_anna' && i === 1 ? { source: 'photo' as const, photoId: 'ph_demo_lunch', grams: 350 } : {}),
     }));
     // прошлые дни — чтобы в демо ожила полоска недели; один день пропущен, как в жизни
     const past: MockFood[] = [[-1, 0.96], [-2, 1.07], [-3, 0.84], [-5, 1.0], [-6, 0.91]].flatMap(([off, k]) => {
@@ -287,8 +289,30 @@ function nutritionDay(clientId: string, date?: string): import('@fit/shared').Nu
       const iso = d.toLocaleDateString('en-CA');
       return { date: iso, kcal: kcalOn(iso) };
     }),
+    photos: [...new Set(meals.map((m) => m.photoId).filter((p): p is string => !!p && !!mealPhotos[p]))].map((id) => ({ id, fileId: mealPhotos[id]! })),
+    comments: [...(mealComments[clientId]?.[day] ?? [])],
+    water: { glasses: mockWater[clientId]?.[day] ?? 0, goal: waterGoalGlasses(weightOf(clientId)) },
+    reminders: mockFoodReminders[clientId] ?? true,
   };
 }
+/**
+ * Фото тарелок в демо. Настоящих фото еды у демо нет — рисуем тарелку сами (SVG),
+ * чужие снимки брать нельзя. Сфотографированное в демо живёт как blob: до перезагрузки.
+ */
+const DEMO_PLATE = `data:image/svg+xml;utf8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#d9cdb8"/>' +
+  '<circle cx="60" cy="60" r="48" fill="#f7f4ee"/><circle cx="60" cy="60" r="38" fill="#fffdf8"/>' +
+  '<ellipse cx="46" cy="58" rx="20" ry="16" fill="#efe6cf"/><ellipse cx="74" cy="52" rx="16" ry="11" fill="#d99a5b"/>' +
+  '<circle cx="72" cy="74" r="7" fill="#6aa84f"/><circle cx="82" cy="70" r="6" fill="#93c47d"/></svg>',
+)}`;
+const mealPhotos: Record<string, string> = { ph_demo_lunch: DEMO_PLATE };
+const mealComments: Record<string, Record<string, Array<{ meal: import('@fit/shared').MealSlot; text: string; at: string }>>> = {
+  cl_anna: { [localDay()]: [{ meal: 'lunch', text: 'Хороший обед 👍 Добавь горсть овощей — клетчатки маловато.', at: new Date().toISOString() }] },
+};
+const mockWater: Record<string, Record<string, number>> = { cl_anna: { [localDay()]: 5 } };
+const mockFoodReminders: Record<string, boolean> = {};
+const weightOf = (clientId: string) => clients.find((c) => c.id === clientId)?.currentWeightKg ?? null;
+
 /** Демо-распознавание: сколько осталось в месяце, как на сервере. */
 let foodAiLeft = 120;
 const nowTime = () => new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -1198,14 +1222,40 @@ export const mockApi: Api = {
     const date = input.date && input.date < today ? input.date : today;
     const time = date === today ? nowTime() : '12:00';
     for (const i of input.items) {
-      foodLogOf(clientId).push({ id: uid('meal'), ...i, time, meal: input.meal, source: input.source, date });
+      foodLogOf(clientId).push({ id: uid('meal'), ...i, time, meal: input.meal, source: input.source, photoId: input.photoId ?? null, date });
     }
     return { count: input.items.length };
   },
-  async recognizeFoodPhoto(_clientId, _photo) {
+  async commentMeal(clientId, input) {
+    await delay(120);
+    const byDate = (mealComments[clientId] ??= {});
+    const list = (byDate[input.date] ?? []).filter((c) => c.meal !== input.meal);
+    if (input.text.trim()) list.push({ meal: input.meal, text: input.text.trim(), at: new Date().toISOString() });
+    byDate[input.date] = list;
+  },
+  async setWater(clientId, glasses, date) {
+    await delay(60);
+    const d = date ?? localDay();
+    (mockWater[clientId] ??= {})[d] = glasses;
+    const goal = waterGoalGlasses(weightOf(clientId));
+    // как на сервере: дошёл до нормы — привычка «Вода» отмечена сама
+    const days = (mockHabitDays[clientId] ??= {});
+    const set = new Set(days[d] ?? []);
+    if (glasses >= goal) set.add('water'); else set.delete('water');
+    days[d] = [...set];
+    return { glasses, goal };
+  },
+  async setFoodReminders(clientId, on) {
+    await delay(80);
+    mockFoodReminders[clientId] = on;
+  },
+  async recognizeFoodPhoto(_clientId, photo) {
     await delay(1400); // как живая модель: пара секунд
     foodAiLeft = Math.max(0, foodAiLeft - 1);
+    const photoId = uid('ph');
+    mealPhotos[photoId] = URL.createObjectURL(photo);
     return {
+      photoId,
       items: [
         { name: 'Гречка отварная', grams: 180, kcal: 198, protein: 7, fat: 2, carbs: 38 },
         { name: 'Куриная грудка запечённая', grams: 150, kcal: 248, protein: 46, fat: 6, carbs: 0 },
