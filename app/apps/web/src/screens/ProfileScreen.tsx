@@ -34,7 +34,7 @@ export function ProfileScreen() {
 
   type Toggle = 'morningPlan' | 'renewalOffers' | 'weeklyRecaps';
   const TOGGLE_TOAST: Record<Toggle, [string, string]> = {
-    morningPlan: ['Утренний план включён — пришлём в 7–12 утра, если есть тренировки', 'Утренний план выключен'],
+    morningPlan: ['Утренняя сводка включена — пришлём в 7–12 утра, если есть что сказать', 'Утренняя сводка выключена'],
     renewalOffers: ['Бот сам предложит клиенту продление, когда останется 1–2 занятия', 'Предложения продления выключены'],
     weeklyRecaps: ['Клиенты получат итог недели в воскресенье вечером', 'Итоги недели клиентам выключены'],
   };
@@ -216,17 +216,18 @@ export function ProfileScreen() {
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>
 
-          {/* Утренний план приходит в бота: «Сегодня 3 тренировки: 10:00 — Анна ✅».
-              Кому не нужно — выключает здесь, не отписываясь от бота целиком. */}
+          {/* Утренняя сводка приходит в бота — вкладка «Сегодня» коротко: тренировки дня,
+              дни рождения, пакеты на исходе, кто пропал. Кому не нужно — выключает здесь,
+              не отписываясь от бота целиком. */}
           <ListRow>
             <SettingIcon name="sun" />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Утренний план в Telegram</div>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Утренняя сводка в Telegram</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
-                список тренировок на день, кто подтвердил
+                тренировки дня, дни рождения, пакеты, кто пропал
               </div>
             </div>
-            <Switch label="Утренний план в Telegram" on={coachSettings?.morningPlan ?? true} onChange={(on) => void setToggle('morningPlan', on)} />
+            <Switch label="Утренняя сводка в Telegram" on={coachSettings?.morningPlan ?? true} onChange={(on) => void setToggle('morningPlan', on)} />
           </ListRow>
 
           {/* Продление, о котором не вспомнили вовремя, — пропущенная неделя, а то и
