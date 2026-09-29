@@ -231,9 +231,38 @@ export const NutritionDaySchema = z.object({
   meals: z.array(z.object({
     id: z.string(), name: z.string(), kcal: z.number(), time: z.string(),
     protein: z.number().optional(), fat: z.number().optional(), carbs: z.number().optional(),
+    // приём пищи: у старых записей его нет — сервер берёт по времени записи
+    meal: z.enum(['breakfast', 'lunch', 'snack', 'dinner']).optional(),
+    grams: z.number().nullable().optional(),
+    source: z.enum(['manual', 'photo', 'text']).nullable().optional(),
   })),
+  /** день дневника «YYYY-MM-DD» по часам человека */
+  date: z.string().optional(),
+  /** семь дней, заканчивая `date`: сколько съедено — для полоски недели */
+  week: z.array(z.object({ date: z.string(), kcal: z.number() })).optional(),
 });
 export type NutritionDay = z.infer<typeof NutritionDaySchema>;
+export type MealSlot = 'breakfast' | 'lunch' | 'snack' | 'dinner';
+
+/** Еда, распознанная ИИ по фото или тексту: порция в граммах и её КБЖУ. */
+export const FoodItemSchema = z.object({
+  name: z.string().min(1).max(80),
+  grams: z.number().int().min(1).max(3000),
+  kcal: z.number().int().min(0).max(5000),
+  protein: z.number().int().min(0).max(500),
+  fat: z.number().int().min(0).max(500),
+  carbs: z.number().int().min(0).max(1000),
+});
+export type FoodItem = z.infer<typeof FoodItemSchema>;
+export interface FoodRecognition {
+  items: FoodItem[];
+  /** что на фото не видно, но сильно меняет калории (масло, соус, сахар) */
+  note: string | null;
+  /** на фото не еда — показываем это, а не пустой список */
+  notFood: boolean;
+  /** сколько распознаваний осталось в этом месяце */
+  left: number | null;
+}
 
 /* AI-план питания: примерный дневной рацион под цель/КБЖУ (тренер подтверждает) */
 export const NutritionPlanMealSchema = z.object({

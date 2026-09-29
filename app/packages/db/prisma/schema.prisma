@@ -501,6 +501,12 @@ model NutritionEntry {
   protein   Int      @default(0)
   fat       Int      @default(0)
   carbs     Int      @default(0)
+  /// приём пищи: breakfast | lunch | snack | dinner; у старых записей пусто — берём по времени
+  meal      String?
+  /// порция в граммах — у распознанного по фото или тексту
+  grams     Int?
+  /// откуда запись: manual | photo | text
+  source    String?
   loggedAt  DateTime @default(now())
   createdAt DateTime @default(now())
 

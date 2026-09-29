@@ -13,7 +13,7 @@ import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, DEFAULT_SET_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
-  computeMomentum, type MomentumWorkout, liftTrends,
+  computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt,
   buildMicrocycle, expandProgram, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
 } from '@fit/domain';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
@@ -234,15 +234,64 @@ function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/* ---- дневник питания (мок: изменяемая копия демо-дня) ---- */
-const nutritionState: Record<string, import('@fit/shared').NutritionDay> = {};
-function nutritionDay(clientId: string): import('@fit/shared').NutritionDay {
-  if (!nutritionState[clientId]) {
-    const base = DEMO_NUTRITION[clientId] ?? DEMO_NUTRITION.cl_anna!;
-    nutritionState[clientId] = { ...base, meals: [...base.meals] };
-  }
-  return nutritionState[clientId]!;
+/* ---- дневник питания (мок: записи по дням; сегодня — демо-день) ---- */
+type NutritionMeal = import('@fit/shared').NutritionDay['meals'][number];
+type MockFood = NutritionMeal & { date: string };
+const foodLog: Record<string, MockFood[]> = {};
+function localDay(offset = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return d.toLocaleDateString('en-CA');
 }
+// у демо-приёмов нет Б/Ж/У — раскладываем калории в типичной пропорции 28/28/44
+const withMacros = (kcal: number) => ({ protein: Math.round((kcal * 0.28) / 4), fat: Math.round((kcal * 0.28) / 9), carbs: Math.round((kcal * 0.44) / 4) });
+function foodLogOf(clientId: string): MockFood[] {
+  if (!foodLog[clientId]) {
+    const base = DEMO_NUTRITION[clientId] ?? DEMO_NUTRITION.cl_anna!;
+    const today = localDay();
+    const seeded: MockFood[] = base.meals.map((m) => ({
+      ...withMacros(m.kcal), ...m, meal: m.meal ?? mealSlotAt(Number(m.time.slice(0, 2))), date: today,
+    }));
+    // прошлые дни — чтобы в демо ожила полоска недели; один день пропущен, как в жизни
+    const past: MockFood[] = [[-1, 0.96], [-2, 1.07], [-3, 0.84], [-5, 1.0], [-6, 0.91]].flatMap(([off, k]) => {
+      const total = Math.round(base.targetKcal * k!);
+      return ([['breakfast', 'Каша с ягодами', '08:40', 0.25], ['lunch', 'Суп и второе', '13:20', 0.4], ['dinner', 'Рыба с овощами', '19:30', 0.35]] as const)
+        .map(([meal, name, time, share]) => {
+          const kcal = Math.round(total * share);
+          return { id: uid('meal'), name, kcal, time, meal, date: localDay(off!), source: 'manual' as const, ...withMacros(kcal) };
+        });
+    });
+    foodLog[clientId] = [...past, ...seeded];
+  }
+  return foodLog[clientId]!;
+}
+function nutritionDay(clientId: string, date?: string): import('@fit/shared').NutritionDay {
+  const base = DEMO_NUTRITION[clientId] ?? DEMO_NUTRITION.cl_anna!;
+  const day = date ?? localDay();
+  const log = foodLogOf(clientId);
+  const meals: NutritionMeal[] = log.filter((m) => m.date === day).map(({ date: _d, ...m }) => m);
+  const sum = (f: (m: NutritionMeal) => number) => meals.reduce((t, m) => t + f(m), 0);
+  const kcalOn = (d: string) => log.filter((m) => m.date === d).reduce((t, m) => t + m.kcal, 0);
+  const at = new Date(`${day}T12:00:00`);
+  return {
+    date: day,
+    targetKcal: base.targetKcal,
+    consumedKcal: sum((m) => m.kcal),
+    protein: { current: sum((m) => m.protein ?? 0), target: base.protein.target },
+    fat: { current: sum((m) => m.fat ?? 0), target: base.fat.target },
+    carbs: { current: sum((m) => m.carbs ?? 0), target: base.carbs.target },
+    meals,
+    week: Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(at);
+      d.setDate(d.getDate() + i - 6);
+      const iso = d.toLocaleDateString('en-CA');
+      return { date: iso, kcal: kcalOn(iso) };
+    }),
+  };
+}
+/** Демо-распознавание: сколько осталось в месяце, как на сервере. */
+let foodAiLeft = 120;
+const nowTime = () => new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 /** Сохранённый AI-план питания (мок: в памяти, последний на клиента). */
 const savedNutritionPlans: Record<string, import('@fit/shared').SavedNutritionPlan> = {};
 
@@ -1126,35 +1175,68 @@ export const mockApi: Api = {
       return;
     }
   },
-  async getNutrition(clientId) {
+  async getNutrition(clientId, date) {
     await delay(120);
-    return nutritionDay(clientId);
+    return nutritionDay(clientId, date);
   },
   async addNutritionEntry(clientId, input) {
     await delay(150);
-    const day = nutritionDay(clientId);
-    const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    const today = localDay();
+    const date = input.date && input.date < today ? input.date : today;
+    const time = date === today ? nowTime() : '12:00';
     // Б/Ж/У храним в самой записи: иначе при удалении приёма их нечего было бы вычесть
-    const meal = { id: uid('meal'), name: input.name, kcal: input.kcal, time, protein: input.protein, fat: input.fat, carbs: input.carbs };
-    day.meals = [...day.meals, meal];
-    day.consumedKcal += input.kcal;
-    day.protein = { ...day.protein, current: day.protein.current + (input.protein ?? 0) };
-    day.fat = { ...day.fat, current: day.fat.current + (input.fat ?? 0) };
-    day.carbs = { ...day.carbs, current: day.carbs.current + (input.carbs ?? 0) };
-    return meal;
+    const meal: MockFood = {
+      id: uid('meal'), name: input.name, kcal: input.kcal, time, protein: input.protein, fat: input.fat, carbs: input.carbs,
+      meal: input.meal ?? mealSlotAt(new Date().getHours()), source: 'manual', date,
+    };
+    foodLogOf(clientId).push(meal);
+    return { id: meal.id, name: meal.name, kcal: meal.kcal, time };
+  },
+  async addNutritionItems(clientId, input) {
+    await delay(180);
+    const today = localDay();
+    const date = input.date && input.date < today ? input.date : today;
+    const time = date === today ? nowTime() : '12:00';
+    for (const i of input.items) {
+      foodLogOf(clientId).push({ id: uid('meal'), ...i, time, meal: input.meal, source: input.source, date });
+    }
+    return { count: input.items.length };
+  },
+  async recognizeFoodPhoto(_clientId, _photo) {
+    await delay(1400); // как живая модель: пара секунд
+    foodAiLeft = Math.max(0, foodAiLeft - 1);
+    return {
+      items: [
+        { name: 'Гречка отварная', grams: 180, kcal: 198, protein: 7, fat: 2, carbs: 38 },
+        { name: 'Куриная грудка запечённая', grams: 150, kcal: 248, protein: 46, fat: 6, carbs: 0 },
+        { name: 'Салат из огурцов и помидоров', grams: 120, kcal: 30, protein: 1, fat: 0, carbs: 6 },
+      ],
+      note: 'Заправки в салате не видно — если там масло, это ещё около 90 ккал.',
+      notFood: false,
+      left: foodAiLeft,
+    };
+  },
+  async recognizeFoodText(_clientId, text) {
+    await delay(900);
+    // демо: знакомые слова — по справочнику, остальное — типичной порцией
+    const known: Array<[RegExp, import('@fit/shared').FoodItem]> = [
+      [/яйц/i, { name: 'Яйца варёные, 2 шт', grams: 110, kcal: 157, protein: 14, fat: 11, carbs: 1 }],
+      [/тост|хлеб/i, { name: 'Тост из белого хлеба', grams: 30, kcal: 79, protein: 3, fat: 1, carbs: 15 }],
+      [/масл/i, { name: 'Сливочное масло', grams: 10, kcal: 75, protein: 0, fat: 8, carbs: 0 }],
+      [/банан/i, { name: 'Банан', grams: 120, kcal: 107, protein: 1, fat: 0, carbs: 26 }],
+      [/творог/i, { name: 'Творог 5%', grams: 150, kcal: 181, protein: 26, fat: 8, carbs: 4 }],
+      [/овсян|каш/i, { name: 'Овсяная каша на молоке', grams: 250, kcal: 255, protein: 9, fat: 8, carbs: 36 }],
+      [/кофе|капучино|латте/i, { name: 'Капучино', grams: 250, kcal: 110, protein: 6, fat: 5, carbs: 9 }],
+    ];
+    foodAiLeft = Math.max(0, foodAiLeft - 1);
+    const items = known.filter(([re]) => re.test(text)).map(([, i]) => i);
+    if (!items.length) items.push({ name: text.trim().slice(0, 40) || 'Блюдо', grams: 250, kcal: 320, protein: 18, fat: 12, carbs: 34 });
+    return { items, note: null, notFood: false, left: foodAiLeft };
   },
   async deleteNutritionEntry(entryId) {
     await delay(80);
-    for (const clientId of Object.keys(nutritionState)) {
-      const day = nutritionState[clientId]!;
-      const meal = day.meals.find((m) => m.id === entryId);
-      if (meal) {
-        day.meals = day.meals.filter((m) => m.id !== entryId);
-        day.consumedKcal = Math.max(0, day.consumedKcal - meal.kcal);
-        day.protein = { ...day.protein, current: Math.max(0, day.protein.current - (meal.protein ?? 0)) };
-        day.fat = { ...day.fat, current: Math.max(0, day.fat.current - (meal.fat ?? 0)) };
-        day.carbs = { ...day.carbs, current: Math.max(0, day.carbs.current - (meal.carbs ?? 0)) };
-      }
+    for (const clientId of Object.keys(foodLog)) {
+      foodLog[clientId] = foodLog[clientId]!.filter((m) => m.id !== entryId);
     }
   },
   async generateNutritionPlan(clientId) {

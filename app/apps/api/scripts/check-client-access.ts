@@ -371,6 +371,58 @@ expect('самочувствие всех клиентов (для «Сегод�
 expect('самочувствие всех клиентов — тренеру', await code('GET', '/checkins/today', coachToken), 'OK');
 
 
+// Дневник питания: запись по фото/тексту и вручную, дни по часам телефона, лимит распознаваний
+console.log('питание:');
+{
+  const tz = 'Europe/Moscow';
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: tz });
+  const yest = new Date(Date.now() - 86_400_000).toLocaleDateString('en-CA', { timeZone: tz });
+  type Day = { consumedKcal: number; meals: Array<{ id: string; name: string; meal: string; grams: number | null; source: string | null }>; week: Array<{ date: string; kcal: number }>; date: string };
+  const day = async (date?: string, zone = tz) =>
+    (await call('GET', `/clients/${anna.client.id}/nutrition?tz=${encodeURIComponent(zone)}${date ? `&date=${date}` : ''}`, anna.token)).data as Day;
+  const item = { name: 'Гречка', grams: 180, kcal: 198, protein: 7, fat: 2, carbs: 38 };
+  expect('еда соседу', await send('POST', `/clients/${petr.client.id}/nutrition/items`, anna.token, { items: [item], meal: 'lunch', source: 'photo', tz }), 403);
+  expect('распознать за соседа', await send('POST', `/clients/${petr.client.id}/nutrition/recognize/text`, anna.token, { text: 'гречка' }), 403);
+  expect('дневник соседа', await status(`/clients/${petr.client.id}/nutrition`, anna.token), 403);
+  expect('своё распознанное', await code('POST', `/clients/${anna.client.id}/nutrition/items`, anna.token, { items: [item, { ...item, name: 'Котлета', kcal: 250 }], meal: 'snack', source: 'photo', tz }), 'OK');
+  const d0 = await day();
+  expect('  день — сегодня по часам телефона', d0.date, today);
+  expect('  калории сложились', d0.consumedKcal, 448);
+  expect('  приём, граммы и источник', d0.meals.map((m) => [m.meal, m.grams, m.source]), [['snack', 180, 'photo'], ['snack', 180, 'photo']]);
+  expect('задним числом', await code('POST', `/clients/${anna.client.id}/nutrition/entries`, anna.token, { name: 'Ужин', kcal: 600, meal: 'dinner', date: yest, tz }), 'OK');
+  const d1 = await day(yest);
+  expect('  запись на вчера', d1.meals.map((m) => [m.name, m.meal, m.source]), [['Ужин', 'dinner', 'manual']]);
+  expect('  сегодня не задело', (await day()).consumedKcal, 448);
+  expect('  неделя видит оба дня', (await day()).week.filter((w) => w.kcal > 0).map((w) => [w.date, w.kcal]), [[yest, 600], [today, 448]]);
+  expect('завтрашняя дата — это сегодня', (await day('2999-01-01')).date, today);
+  expect('чужой приём пищи', await code('POST', `/clients/${anna.client.id}/nutrition/items`, anna.token, { items: [item], meal: 'brunch', source: 'photo' }), 'BAD_REQUEST');
+  expect('граммы без меры', await code('POST', `/clients/${anna.client.id}/nutrition/items`, anna.token, { items: [{ ...item, grams: 99999 }], meal: 'lunch', source: 'photo' }), 'BAD_REQUEST');
+  // день по часовому поясу: 01:30 по Москве — это ещё «вчера» по UTC и уже ужин
+  const night = await prisma.nutritionEntry.create({ data: { tenantId: tenant.id, clientId: anna.client.id, name: 'Ночной перекус', kcal: 100, loggedAt: new Date('2026-01-10T22:30:00Z') } });
+  expect('  01:30 МСК — 11 января в Москве', (await day('2026-01-11')).meals.map((m) => [m.name, m.meal]), [['Ночной перекус', 'dinner']]);
+  expect('  и 10 января по UTC', (await day('2026-01-10', 'UTC')).meals.map((m) => m.name), ['Ночной перекус']);
+  expect('  неизвестный пояс — Москва', (await day('2026-01-11', 'Mars/Olympus')).meals.map((m) => m.name), ['Ночной перекус']);
+  // распознавание: ключа ИИ в проверке нет — ответ «недоступно», лимит возвращается
+  const metric = `food_ai:${anna.client.id}`;
+  expect('распознать без ключа ИИ', await code('POST', `/clients/${anna.client.id}/nutrition/recognize/text`, anna.token, { text: 'гречка с котлетой' }), 'AI_UNAVAILABLE');
+  const used = await prisma.usageCounter.findFirst({ where: { tenantId: tenant.id, metric } });
+  expect('  лимит не потрачен', used?.value ?? 0, 0);
+  await prisma.usageCounter.updateMany({ where: { tenantId: tenant.id, metric }, data: { value: 120 } });
+  expect('лимит исчерпан', await code('POST', `/clients/${anna.client.id}/nutrition/recognize/text`, anna.token, { text: 'гречка' }), 'LIMIT_REACHED');
+  expect('  у соседа свой лимит', await code('POST', `/clients/${petr.client.id}/nutrition/recognize/text`, coachToken, { text: 'гречка' }), 'AI_UNAVAILABLE');
+  expect('фото без файла', await code('POST', `/clients/${anna.client.id}/nutrition/recognize/photo`, anna.token, undefined, noFile), 'NO_FILE');
+  const txt = new FormData();
+  txt.append('photo', new Blob(['not an image'], { type: 'text/plain' }), 'x.txt');
+  expect('не картинка', await code('POST', `/clients/${anna.client.id}/nutrition/recognize/photo`, anna.token, undefined, txt), 'BAD_FILE');
+  // удаление: сосед не может, тренер может
+  const petrFood = await prisma.nutritionEntry.create({ data: { tenantId: tenant.id, clientId: petr.client.id, name: 'Каша', kcal: 300 } });
+  await code('DELETE', `/nutrition-entries/${petrFood.id}`, anna.token);
+  expect('  чужая еда на месте', await prisma.nutritionEntry.count({ where: { id: petrFood.id } }), 1);
+  expect('тренер удаляет еду клиента', await code('DELETE', `/nutrition-entries/${night.id}`, coachToken), 'OK');
+  expect('тренер видит дневник клиента', await code('GET', `/clients/${anna.client.id}/nutrition?date=${yest}`, coachToken), 'OK');
+}
+
+
 await prisma.tenant.delete({ where: { id: tenant.id } });
 await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, anna.user.id, petr.user.id] } } });
 await prisma.$disconnect();

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
-  e1rm, caloriesBurned, DEFAULT_SET_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText, type ActivityLevel,
+  e1rm, caloriesBurned, DEFAULT_SET_SCHEME, buildProgram, buildAchievements,
   computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
@@ -855,90 +855,6 @@ export function registerFeatures(app: FastifyInstance) {
         daysAgo: w.completedAt ? Math.floor((now - w.completedAt.getTime()) / 86400000) : 0,
       };
     }));
-  });
-
-  /* -------------------- Дневник питания (реальные записи за сегодня) -------------------- */
-  // Цели ккал/БЖУ считаются on-the-fly из профиля клиента (та же формула, что и AI-план
-  // питания) — не хранятся отдельно, поэтому не могут разъехаться с фактическим весом/целью.
-  function todayWindow() {
-    const start = new Date(); start.setHours(0, 0, 0, 0);
-    const end = new Date(start); end.setDate(end.getDate() + 1);
-    return { start, end };
-  }
-  async function clientTargets(client: { currentWeightKg: unknown; heightCm: unknown; sex: string | null; birthDate: Date | null; primaryGoal: string | null; activityLevel?: string | null }) {
-    const age = client.birthDate
-      ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000))
-      : null;
-    return nutritionTargets({
-      weightKg: client.currentWeightKg ? Number(client.currentWeightKg) : 75,
-      heightCm: client.heightCm ? Number(client.heightCm) : null,
-      sex: (client.sex as 'male' | 'female' | null) ?? null,
-      age, goal: goalFromText(client.primaryGoal),
-      activity: (client.activityLevel as ActivityLevel | null | undefined) ?? null,
-    });
-  }
-
-  app.get('/clients/:id/nutrition', async (req) => {
-    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    const { id } = req.params as { id: string };
-    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
-    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
-    const targets = await clientTargets(client);
-    const { start, end } = todayWindow();
-    const entries = await prisma.nutritionEntry.findMany({
-      where: { tenantId: c.tenantId, clientId: id, loggedAt: { gte: start, lt: end } },
-      orderBy: { loggedAt: 'asc' },
-    });
-    const sum = (f: (e: (typeof entries)[number]) => number) => entries.reduce((t, e) => t + f(e), 0);
-    return ok({
-      targetKcal: targets.kcal,
-      consumedKcal: sum((e) => e.kcal),
-      protein: { current: sum((e) => e.protein), target: targets.protein },
-      fat: { current: sum((e) => e.fat), target: targets.fat },
-      carbs: { current: sum((e) => e.carbs), target: targets.carbs },
-      meals: entries.map((e) => ({
-        id: e.id, name: e.name, kcal: e.kcal, time: e.loggedAt.toTimeString().slice(0, 5),
-        protein: e.protein, fat: e.fat, carbs: e.carbs,
-      })),
-    });
-  });
-
-  app.post('/clients/:id/nutrition/entries', async (req) => {
-    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    const { id } = req.params as { id: string };
-    const body = parse(z.object({
-      name: z.string().min(1).max(120),
-      kcal: z.number().int().min(0).max(5000),
-      protein: z.number().int().min(0).max(500).optional(),
-      fat: z.number().int().min(0).max(500).optional(),
-      carbs: z.number().int().min(0).max(1000).optional(),
-    }), req.body);
-    if (!body) return BAD();
-    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
-    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
-    const entry = await prisma.nutritionEntry.create({
-      data: {
-        tenantId: c.tenantId, clientId: id, name: body.name.trim(), kcal: body.kcal,
-        protein: body.protein ?? 0, fat: body.fat ?? 0, carbs: body.carbs ?? 0,
-      },
-    });
-    return ok({ id: entry.id, name: entry.name, kcal: entry.kcal, time: entry.loggedAt.toTimeString().slice(0, 5) });
-  });
-
-  // Маршрут не под /clients — общий заслон «клиент видит только своё» (preHandler в
-  // server.ts) его не касается. Без этой проверки клиент удалил бы еду соседа по залу,
-  // зная id записи. Клиенту — только записи своей карточки, тренеру — любые в тенанте.
-  app.delete('/nutrition-entries/:entryId', async (req) => {
-    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    const { entryId } = req.params as { entryId: string };
-    let clientId: string | undefined;
-    if (c.role === 'client') {
-      const own = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId }, select: { id: true } });
-      if (!own) return fail('FORBIDDEN', 'нет доступа');
-      clientId = own.id;
-    }
-    await prisma.nutritionEntry.deleteMany({ where: { id: entryId, tenantId: c.tenantId, ...(clientId ? { clientId } : {}) } });
-    return ok({ ok: true });
   });
 
   // Progress — weight series from real measurements + e1RM records from real workouts

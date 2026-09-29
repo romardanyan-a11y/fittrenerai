@@ -81,17 +81,17 @@ export const DEMO_NUTRITION: Record<string, NutritionDay> = {
     targetKcal: 1900, consumedKcal: 1240,
     protein: { current: 92, target: 130 }, fat: { current: 41, target: 60 }, carbs: { current: 120, target: 190 },
     meals: [
-      { id: 'me1', name: 'Завтрак: овсянка + яйца', kcal: 420, time: '08:30' },
-      { id: 'me2', name: 'Обед: курица + рис', kcal: 560, time: '13:00' },
-      { id: 'me3', name: 'Перекус: творог', kcal: 260, time: '16:30' },
+      { id: 'me1', name: 'Овсянка + яйца', kcal: 420, time: '08:30' },
+      { id: 'me2', name: 'Курица + рис', kcal: 560, time: '13:00' },
+      { id: 'me3', name: 'Творог', kcal: 260, time: '16:30' },
     ],
   },
   cl_mikhail: {
     targetKcal: 3200, consumedKcal: 2380,
     protein: { current: 180, target: 220 }, fat: { current: 70, target: 90 }, carbs: { current: 240, target: 360 },
     meals: [
-      { id: 'me4', name: 'Завтрак: омлет 5 яиц', kcal: 620, time: '07:30' },
-      { id: 'me5', name: 'Обед: говядина + гречка', kcal: 880, time: '13:00' },
+      { id: 'me4', name: 'Омлет 5 яиц', kcal: 620, time: '07:30' },
+      { id: 'me5', name: 'Говядина + гречка', kcal: 880, time: '13:00' },
       { id: 'me6', name: 'Гейнер', kcal: 880, time: '17:00' },
     ],
   },
@@ -99,9 +99,9 @@ export const DEMO_NUTRITION: Record<string, NutritionDay> = {
     targetKcal: 1700, consumedKcal: 1520,
     protein: { current: 110, target: 120 }, fat: { current: 48, target: 55 }, carbs: { current: 150, target: 160 },
     meals: [
-      { id: 'me7', name: 'Завтрак: тост + авокадо', kcal: 380, time: '09:00' },
-      { id: 'me8', name: 'Обед: индейка + овощи', kcal: 520, time: '14:00' },
-      { id: 'me9', name: 'Ужин: рыба + салат', kcal: 620, time: '19:30' },
+      { id: 'me7', name: 'Тост + авокадо', kcal: 380, time: '09:00' },
+      { id: 'me8', name: 'Индейка + овощи', kcal: 520, time: '14:00' },
+      { id: 'me9', name: 'Рыба + салат', kcal: 620, time: '19:30' },
     ],
   },
 };

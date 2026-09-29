@@ -1,16 +1,20 @@
-import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { NutritionPlan, SavedNutritionPlan } from '@fit/shared';
+import { useRef, useState } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { MealSlot, NutritionPlan, SavedNutritionPlan } from '@fit/shared';
+import { mealSlotAt } from '@fit/domain';
 import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
 import { fmtDateLong } from '../../lib/dates.js';
 import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField, ListCard, ListRow } from '../../components/ui.js';
+import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField, ListCard, ListRow, Segmented } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
+import { FoodReviewSheet, MEAL_ORDER, MEAL_RU, localToday, type FoodSource } from '../../components/FoodCapture.js';
+import { haptics } from '../../platform/telegram.js';
 
 /**
- * Питание: дневник за сегодня и сохранённый AI-план.
+ * Питание: дневник по дням и приёмам пищи, счётчик калорий по фото и тексту,
+ * сохранённый AI-план. У клиента — вкладка, у тренера — панель из карточки клиента.
  *
  * Открывают трое, и говорить с ними надо по-разному (К6): тренер смотрит на
  * клиента («вы», «клиент»), клиент и тот, кто занимается сам, — на себя («ты»).
@@ -18,9 +22,10 @@ import { Icon } from '../../components/Icon.js';
  * чтения — его ведёт тренер, да и AI-лимит тарифа тренерский (сервер это
  * тоже не пропустит).
  */
-export function NutritionPanel() {
+export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; clientId?: string } = {}) {
   const { ctx, close } = useOverlay();
-  const clientId = ctx.clientId as string;
+  // вкладка «Питание» у клиента передаёт свой id; из карточки клиента у тренера — через оверлей
+  const clientId = ownId ?? (ctx.clientId as string);
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
   const forClient = useApp((s) => s.viewRole === 'client');
@@ -28,9 +33,19 @@ export function NutritionPanel() {
   const canGenerate = !forClient || isSelf;
   const qc = useQueryClient();
 
+  const today = localToday();
+  // полоска недели заканчивается weekEnd; выбранный день — date (внутри этой недели)
+  const [weekEnd, setWeekEnd] = useState(today);
+  const [date, setDate] = useState(today);
   const { data: day, isLoading } = useQuery({
-    queryKey: ['nutrition', clientId],
-    queryFn: () => api.getNutrition(clientId),
+    queryKey: ['nutrition', clientId, date],
+    queryFn: () => api.getNutrition(clientId, date === today ? undefined : date),
+    placeholderData: keepPreviousData,
+  });
+  const { data: weekDay } = useQuery({
+    queryKey: ['nutrition', clientId, weekEnd],
+    queryFn: () => api.getNutrition(clientId, weekEnd === today ? undefined : weekEnd),
+    placeholderData: keepPreviousData,
   });
   // план сохраняется на сервере при составлении — панель показывает последний
   const { data: saved, isLoading: planLoading } = useQuery({
@@ -48,7 +63,32 @@ export function NutritionPanel() {
   const [mealProtein, setMealProtein] = useState('');
   const [mealFat, setMealFat] = useState('');
   const [mealCarbs, setMealCarbs] = useState('');
+  const [mealSlot, setMealSlot] = useState<MealSlot>(() => mealSlotAt(new Date().getHours()));
   const [saving, setSaving] = useState(false);
+
+  // счётчик калорий: фото (камера или галерея) или текст → шторка с граммами
+  const [source, setSource] = useState<FoodSource | null>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
+  function onPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    // сброс — чтобы то же фото можно было выбрать ещё раз после ошибки
+    e.target.value = '';
+    if (file) setSource({ kind: 'photo', file });
+  }
+
+  function pickDay(d: string) {
+    if (d === date) return;
+    haptics.selection();
+    setDate(d);
+  }
+  function shiftWeek(dir: -1 | 1) {
+    haptics.selection();
+    const next = shiftDate(weekEnd, dir * 7);
+    const end = next > today ? today : next;
+    setWeekEnd(end);
+    setDate(end);
+  }
 
   async function generatePlan() {
     setGenLoading(true);
@@ -78,7 +118,7 @@ export function NutritionPanel() {
 
   async function addMeal() {
     const kcal = Number(mealKcal.replace(',', '.'));
-    if (!mealName.trim()) { toast(forClient ? 'Напиши название приёма пищи' : 'Укажите название приёма пищи'); return; }
+    if (!mealName.trim()) { toast(forClient ? 'Напиши, что за еда' : 'Укажите, что за еда'); return; }
     if (!Number.isFinite(kcal) || kcal <= 0) { toast(forClient ? 'Укажи калорийность' : 'Укажите калорийность'); return; }
     if (kcal > 5000) { toast(forClient ? 'Больше 5000 ккал за приём — проверь число' : 'Больше 5000 ккал за приём — проверьте число'); return; }
     // Б/Ж/У — по желанию: пустое поле не отправляем вовсе, а не шлём 0
@@ -92,11 +132,14 @@ export function NutritionPanel() {
     }
     setSaving(true);
     try {
-      await api.addNutritionEntry(clientId, { name: mealName.trim(), kcal: Math.round(kcal), protein, fat, carbs });
+      await api.addNutritionEntry(clientId, {
+        name: mealName.trim(), kcal: Math.round(kcal), protein, fat, carbs, meal: mealSlot,
+        date: date === today ? undefined : date,
+      });
       await qc.invalidateQueries({ queryKey: ['nutrition', clientId] });
       setMealName(''); setMealKcal(''); setMealProtein(''); setMealFat(''); setMealCarbs('');
       setAdding(false);
-      toast('Приём пищи добавлен ✓');
+      toast(`${MEAL_RU[mealSlot]}: +${Math.round(kcal)} ккал ✓`);
     } catch (e) {
       toast(errorText(e, 'Не удалось добавить'));
     } finally {
@@ -104,8 +147,8 @@ export function NutritionPanel() {
     }
   }
 
-  async function removeMeal(id: string) {
-    const ok = await confirm({ title: 'Удалить приём пищи?' });
+  async function removeMeal(id: string, name: string) {
+    const ok = await confirm({ title: `Удалить «${name}»?` });
     if (!ok) return;
     try {
       await api.deleteNutritionEntry(id);
@@ -115,9 +158,12 @@ export function NutritionPanel() {
     }
   }
 
+  const subtitle = forClient ? 'калории · БЖУ · приёмы пищи' : 'дневник клиента';
+
   if (isLoading || !day) {
     return (
-      <Panel open onClose={close} title="Питание" subtitle="дневник на сегодня">
+      <Panel open onClose={close} title="Питание" subtitle={subtitle} variant={asTab ? 'tab' : 'overlay'}>
+        <Skeleton height={86} radius={16} style={{ marginBottom: 12 }} />
         <Skeleton height={190} radius={16} style={{ marginBottom: 12 }} />
         <Skeleton height={100} radius={16} />
       </Panel>
@@ -125,183 +171,331 @@ export function NutritionPanel() {
   }
 
   const remaining = Math.max(0, day.targetKcal - day.consumedKcal);
-  // Б/Ж/У раньше вписать было нельзя, и полоски всегда стояли пустыми. Теперь их
-  // вписывают по желанию — показываем полоски, только когда за день есть что показать
+  const over = day.consumedKcal - day.targetKcal;
+  // Б/Ж/У вписывают не всегда — полоски показываем, когда за день есть что показать
   const hasMacros = day.protein.current + day.fat.current + day.carbs.current > 0;
+  const isToday = date === today;
+  const week = weekDay?.week ?? day.week ?? [];
+  const bySlot = MEAL_ORDER.map((slot) => ({
+    slot,
+    meals: day.meals.filter((m) => (m.meal ?? mealSlotAt(Number(m.time.slice(0, 2)) || 12)) === slot),
+  })).filter((g) => g.meals.length > 0);
 
   return (
-    <Panel open onClose={close} title="Питание" subtitle="дневник на сегодня">
-      <Card style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-        <Ring value={day.consumedKcal} max={day.targetKcal} size={150} stroke={12}>
-          <div>
-            <div className="display" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1 }}>{remaining}</div>
-            <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>осталось ккал</div>
-          </div>
-        </Ring>
-        <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-          {day.consumedKcal} / {day.targetKcal} ккал
-        </div>
-      </Card>
-
-      {hasMacros && (
-        <>
-          <SectionTitle>Б · Ж · У</SectionTitle>
-          <Card style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <Macro label="Белки" cur={day.protein.current} target={day.protein.target} color="var(--volt-text)" />
-            <Macro label="Жиры" cur={day.fat.current} target={day.fat.target} color="var(--partial)" />
-            <Macro label="Углеводы" cur={day.carbs.current} target={day.carbs.target} color="var(--ready)" />
-          </Card>
-        </>
-      )}
-
-      <SectionTitle>Приёмы пищи</SectionTitle>
-      {/* Дневник приёмов пищи — список, а не стопка карточек: читают его подряд
-          и сравнивают калории столбиком. */}
-      {day.meals.length > 0 && (
-        <ListCard>
-          {day.meals.map((meal, i) => (
-            <ListRow key={meal.id} first={i === 0}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 'var(--t-md)', fontWeight: 700 }}>{meal.name}</div>
-                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
-                  {meal.time}{mealMacros(meal) ? ` · ${mealMacros(meal)}` : ''}
-                </div>
-              </div>
-              <span className="mono" style={{ fontSize: 'var(--t-md)', fontWeight: 700, flexShrink: 0 }}>{meal.kcal} ккал</span>
-              <button
-                onClick={() => removeMeal(meal.id)}
-                title="Удалить"
-                style={{ width: 28, height: 28, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
-              >
-                <Icon name="close" size={15} strokeWidth={2.2} />
-              </button>
-            </ListRow>
-          ))}
-        </ListCard>
-      )}
-      {day.meals.length === 0 && !adding && (
-        <EmptyState
-          icon="apple"
-          title="Записей пока нет"
-          description={!forClient
-            ? 'Добавьте первый приём пищи вручную или сгенерируйте план ниже.'
-            : isSelf
-              ? 'Запиши первый приём пищи — хватит названия и калорий. Или составь план ниже.'
-              : 'Запиши первый приём пищи — хватит названия и калорий. Тренер увидит твой дневник.'}
+    <Panel open onClose={close} title="Питание" subtitle={subtitle} variant={asTab ? 'tab' : 'overlay'}>
+      <div className={asTab ? 'stagger-in' : undefined} style={{ display: 'flex', flexDirection: 'column' }}>
+        {/* неделя: видно, в какие дни записывал и сколько съел, — тап открывает день */}
+        <WeekStrip
+          week={week}
+          target={day.targetKcal}
+          selected={date}
+          today={today}
+          onPick={pickDay}
+          onPrev={() => shiftWeek(-1)}
+          onNext={weekEnd < today ? () => shiftWeek(1) : undefined}
         />
-      )}
 
-      {adding ? (
-        <Card style={{ marginTop: 10 }}>
-          <TextField value={mealName} onChange={(e) => setMealName(e.target.value)} placeholder="Например: Овсянка с бананом" autoFocus />
-          <TextField
-            value={mealKcal}
-            onChange={(e) => setMealKcal(e.target.value)}
-            placeholder="Калорийность, ккал"
-            inputMode="numeric"
-            style={{ marginTop: 8 }}
-          />
-          {/* Б/Ж/У — по желанию: калорий хватает, но с ними оживают полоски выше */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 8 }}>
-            <TextField value={mealProtein} onChange={(e) => setMealProtein(e.target.value)} placeholder="Б, г" inputMode="numeric" aria-label="Белки, г" />
-            <TextField value={mealFat} onChange={(e) => setMealFat(e.target.value)} placeholder="Ж, г" inputMode="numeric" aria-label="Жиры, г" />
-            <TextField value={mealCarbs} onChange={(e) => setMealCarbs(e.target.value)} placeholder="У, г" inputMode="numeric" aria-label="Углеводы, г" />
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
-            Белки, жиры и углеводы — по желанию
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-            <Button variant="surface" full disabled={saving} onClick={() => setAdding(false)}>Отмена</Button>
-            <Button full disabled={saving} onClick={addMeal}>{saving ? 'Сохраняю…' : 'Добавить'}</Button>
-          </div>
-        </Card>
-      ) : (
-        <Button full variant="surface" style={{ marginTop: 12 }} onClick={() => setAdding(true)}>
-          <Icon name="plus" size={16} strokeWidth={2.2} />
-          Добавить приём пищи
-        </Button>
-      )}
-
-      {/* План питания: последний сохранённый. Клиент тренера видит его только для чтения. */}
-      <SectionTitle icon="sparkles">{canGenerate ? 'AI-план питания' : 'План питания от тренера'}</SectionTitle>
-      {planLoading && <Skeleton height={120} radius={16} />}
-
-      {!planLoading && !plan && canGenerate && (
-        <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)' }}>
-          <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>
-            {forClient
-              ? 'Соберу примерный рацион на день под твою цель и вес — с калориями и БЖУ. План сохранится здесь, его можно пересобрать.'
-              : 'Соберу примерный рацион на день под цель и вес клиента — с калориями и БЖУ. Вы скорректируете под предпочтения. План сохранится, и клиент увидит его у себя.'}
-          </div>
-          <Button full disabled={genLoading} onClick={generatePlan}>
-            {genLoading ? 'Составляю…' : (
-            <>
-              <Icon name="sparkles" size={16} />
-              Составить план
-            </>
-          )}
-          </Button>
-        </Card>
-      )}
-
-      {!planLoading && !plan && !canGenerate && (
-        <Card style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-dim)' }}>
-          Тренер пока не составил тебе план питания. Когда составит — он появится здесь.
-        </Card>
-      )}
-
-      {plan && saved && (
-        <>
-          <Card>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
-              <span style={{ fontWeight: 700, fontSize: 14 }}>Цель: {goalRu(plan.goal)}</span>
-              <span className="mono display" style={{ fontSize: 18, fontWeight: 800 }}>{plan.targetKcal} ккал</span>
+        <Card style={{ marginTop: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+            <Ring value={day.consumedKcal} max={day.targetKcal || 1} size={116} stroke={10}>
+              <div>
+                <div className="display" style={{ fontSize: 24, fontWeight: 800, lineHeight: 1 }}>{over > 0 ? `+${over}` : remaining}</div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-mute)', marginTop: 3 }}>{over > 0 ? 'сверх нормы' : 'осталось ккал'}</div>
+              </div>
+            </Ring>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>{dayLabel(date, today)}</div>
+              <div className="display" style={{ fontSize: 22, fontWeight: 800, marginTop: 2, lineHeight: 1.1 }}>{day.consumedKcal}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>из {day.targetKcal} ккал</div>
+              {!hasMacros && (
+                <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.4, marginTop: 8 }}>
+                  Норма — по {forClient ? 'твоей анкете' : 'анкете клиента'}: вес, рост, активность и цель
+                </div>
+              )}
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginBottom: 8 }}>составлен {fmtDateLong(saved.savedAt)}</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <MacroPill label="Б" value={plan.protein} color="var(--volt-text)" />
-              <MacroPill label="Ж" value={plan.fat} color="var(--partial)" />
-              <MacroPill label="У" value={plan.carbs} color="var(--ready)" />
+          </div>
+          {/* Б/Ж/У — тремя колонками под кольцом: рядом с ним на узком телефоне цифры налезали на подписи */}
+          {hasMacros && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginTop: 14 }}>
+              <Macro label="Белки" cur={day.protein.current} target={day.protein.target} color="var(--volt-text)" />
+              <Macro label="Жиры" cur={day.fat.current} target={day.fat.target} color="var(--partial)" />
+              <Macro label="Углеводы" cur={day.carbs.current} target={day.carbs.target} color="var(--ready)" />
+            </div>
+          )}
+        </Card>
+
+        {/* счётчик калорий — тому, кто ест: клиенту и занимающемуся самому */}
+        {forClient && (
+          <Card style={{ marginTop: 12, padding: 14 }}>
+            <div style={{ fontWeight: 700, fontSize: 15 }}>Сколько калорий на тарелке?</div>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
+              Сфотографируй еду — посчитаю калории и БЖУ. Граммы потом можно поправить.
+            </div>
+            {/* на узком телефоне «Написать» уходит второй строкой, а не обрезает «Сфотографировать» */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+              <Button full onClick={() => { haptics.impact('light'); cameraRef.current?.click(); }} style={{ flex: '1.4 1 196px' }}>
+                <Icon name="camera" size={17} />
+                Сфотографировать
+              </Button>
+              <Button full variant="surface" onClick={() => { haptics.selection(); setSource({ kind: 'text' }); }} style={{ flex: '1 1 110px' }}>
+                <Icon name="edit" size={16} />
+                Написать
+              </Button>
+            </div>
+            <button
+              onClick={() => galleryRef.current?.click()}
+              style={{ display: 'block', margin: '10px auto 0', minHeight: 32, padding: '4px 10px', background: 'none', border: 0, fontSize: 13, fontWeight: 600, color: 'var(--text-dim)' }}
+            >
+              или выбрать фото из галереи
+            </button>
+            <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onPick} />
+            <input ref={galleryRef} type="file" accept="image/*" hidden onChange={onPick} />
+          </Card>
+        )}
+
+        {/* дневник — по приёмам пищи, как в тарелке дня: завтрак, обед, перекус, ужин */}
+        {bySlot.map(({ slot, meals }) => (
+          <section key={slot} aria-label={MEAL_RU[slot]}>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, margin: '20px 2px 8px' }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{MEAL_RU[slot]}</h3>
+              <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>{meals.reduce((t, m) => t + m.kcal, 0)} ккал</span>
+            </div>
+            <ListCard>
+              {meals.map((meal, i) => (
+                <ListRow key={meal.id} first={i === 0}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 'var(--t-md)', fontWeight: 700, overflowWrap: 'anywhere' }}>{meal.name}</div>
+                    <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
+                      {[meal.grams ? `${meal.grams} г` : meal.time, mealMacros(meal)].filter(Boolean).join(' · ')}
+                    </div>
+                  </div>
+                  <span className="mono" style={{ fontSize: 'var(--t-md)', fontWeight: 700, flexShrink: 0 }}>{meal.kcal} ккал</span>
+                  <button
+                    onClick={() => void removeMeal(meal.id, meal.name)}
+                    aria-label={`Удалить: ${meal.name}`}
+                    style={{ width: 36, height: 36, marginRight: -8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+                  >
+                    <Icon name="close" size={15} strokeWidth={2.2} />
+                  </button>
+                </ListRow>
+              ))}
+            </ListCard>
+          </section>
+        ))}
+
+        {day.meals.length === 0 && !adding && (
+          <div style={{ marginTop: 16 }}>
+            <EmptyState
+              icon="apple"
+              title={isToday ? 'Сегодня записей пока нет' : 'В этот день записей нет'}
+              description={!forClient
+                ? 'Клиент ещё не записывал еду за этот день.'
+                : isToday
+                  ? isSelf
+                    ? 'Сфотографируй первую тарелку — калории посчитаю сам.'
+                    : 'Сфотографируй первую тарелку — калории посчитаю сам. Тренер увидит твой дневник.'
+                  : 'Можно записать задним числом: сфотографируй или напиши — запишу на этот день.'}
+            />
+          </div>
+        )}
+
+        {adding ? (
+          <Card style={{ marginTop: 14 }}>
+            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>Вручную</div>
+            <Segmented options={MEAL_ORDER.map((m) => ({ value: m, label: MEAL_RU[m] }))} value={mealSlot} onChange={setMealSlot} />
+            <TextField value={mealName} onChange={(e) => setMealName(e.target.value)} placeholder="Например: Овсянка с бананом" aria-label="Что за еда" autoFocus style={{ marginTop: 10 }} />
+            <TextField
+              value={mealKcal}
+              onChange={(e) => setMealKcal(e.target.value)}
+              placeholder="Калорийность, ккал"
+              aria-label="Калорийность, ккал"
+              inputMode="numeric"
+              style={{ marginTop: 8 }}
+            />
+            {/* Б/Ж/У — по желанию: калорий хватает, но с ними оживают полоски выше */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 8 }}>
+              <TextField value={mealProtein} onChange={(e) => setMealProtein(e.target.value)} placeholder="Б, г" inputMode="numeric" aria-label="Белки, г" />
+              <TextField value={mealFat} onChange={(e) => setMealFat(e.target.value)} placeholder="Ж, г" inputMode="numeric" aria-label="Жиры, г" />
+              <TextField value={mealCarbs} onChange={(e) => setMealCarbs(e.target.value)} placeholder="У, г" inputMode="numeric" aria-label="Углеводы, г" />
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
+              Белки, жиры и углеводы — по желанию
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+              <Button variant="surface" full disabled={saving} onClick={() => setAdding(false)}>Отмена</Button>
+              <Button full disabled={saving} onClick={addMeal}>{saving ? 'Сохраняю…' : 'Добавить'}</Button>
             </div>
           </Card>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-            {plan.meals.map((m, i) => (
-              <Card key={i} style={{ padding: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                  <span style={{ fontWeight: 700, fontSize: 14 }}>{m.name} <span style={{ fontSize: 11, color: 'var(--text-mute)', fontWeight: 500 }}>{m.time}</span></span>
-                  <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>{m.kcal} ккал</span>
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{m.items.join(' · ')}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>Б {m.protein} · Ж {m.fat} · У {m.carbs} г</div>
-              </Card>
-            ))}
-          </div>
-          {plan.notes && <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.5 }}>{plan.notes}</div>}
+        ) : (
+          <Button full variant="surface" style={{ marginTop: 14 }} onClick={() => { setMealSlot(isToday ? mealSlotAt(new Date().getHours()) : 'lunch'); setAdding(true); }}>
+            <Icon name="plus" size={16} strokeWidth={2.2} />
+            {forClient ? 'Записать вручную' : 'Добавить приём пищи'}
+          </Button>
+        )}
 
-          {/* тренеру главное — отдать план клиенту; до этого он жил только на экране тренера */}
-          {!forClient && (
-            <Button full style={{ marginTop: 12 }} disabled={sendingPlan || genLoading} onClick={() => void sendPlan()}>
-              <Icon name="send" size={15} />
-              {sendingPlan ? 'Отправляю…' : 'Отправить клиенту в Telegram'}
-            </Button>
-          )}
-          <div style={{ display: 'flex', gap: 8, marginTop: forClient ? 12 : 8 }}>
-            {canGenerate && (
-              <Button variant="surface" full disabled={genLoading} onClick={generatePlan}>{genLoading ? '…' : (
+        {/* План питания: последний сохранённый. Клиент тренера видит его только для чтения. */}
+        <SectionTitle icon="sparkles">{canGenerate ? 'AI-план питания' : 'План питания от тренера'}</SectionTitle>
+        {planLoading && <Skeleton height={120} radius={16} />}
+
+        {!planLoading && !plan && canGenerate && (
+          <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)' }}>
+            <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>
+              {forClient
+                ? 'Соберу примерный рацион на день под твою цель и вес — с калориями и БЖУ. План сохранится здесь, его можно пересобрать.'
+                : 'Соберу примерный рацион на день под цель и вес клиента — с калориями и БЖУ. Вы скорректируете под предпочтения. План сохранится, и клиент увидит его у себя.'}
+            </div>
+            <Button full disabled={genLoading} onClick={generatePlan}>
+              {genLoading ? 'Составляю…' : (
               <>
-                <Icon name="refresh" size={15} />
-                Другой вариант
+                <Icon name="sparkles" size={16} />
+                Составить план
               </>
-            )}</Button>
             )}
-            <Button variant="surface" full onClick={() => { navigator.clipboard?.writeText(planToText(plan)).then(() => toast('План скопирован ✓'), () => toast('Не удалось скопировать')); }}>
-              <Icon name="copy" size={15} />
-              Скопировать
             </Button>
-          </div>
-        </>
-      )}
+          </Card>
+        )}
+
+        {!planLoading && !plan && !canGenerate && (
+          <Card style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-dim)' }}>
+            Тренер пока не составил тебе план питания. Когда составит — он появится здесь.
+          </Card>
+        )}
+
+        {plan && saved && (
+          <>
+            <Card>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+                <span style={{ fontWeight: 700, fontSize: 14 }}>Цель: {goalRu(plan.goal)}</span>
+                <span className="mono display" style={{ fontSize: 18, fontWeight: 800 }}>{plan.targetKcal} ккал</span>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-mute)', marginBottom: 8 }}>составлен {fmtDateLong(saved.savedAt)}</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <MacroPill label="Б" value={plan.protein} color="var(--volt-text)" />
+                <MacroPill label="Ж" value={plan.fat} color="var(--partial)" />
+                <MacroPill label="У" value={plan.carbs} color="var(--ready)" />
+              </div>
+            </Card>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+              {plan.meals.map((m, i) => (
+                <Card key={i} style={{ padding: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                    <span style={{ fontWeight: 700, fontSize: 14 }}>{m.name} <span style={{ fontSize: 11, color: 'var(--text-mute)', fontWeight: 500 }}>{m.time}</span></span>
+                    <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>{m.kcal} ккал</span>
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{m.items.join(' · ')}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>Б {m.protein} · Ж {m.fat} · У {m.carbs} г</div>
+                </Card>
+              ))}
+            </div>
+            {plan.notes && <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.5 }}>{plan.notes}</div>}
+
+            {/* тренеру главное — отдать план клиенту; до этого он жил только на экране тренера */}
+            {!forClient && (
+              <Button full style={{ marginTop: 12 }} disabled={sendingPlan || genLoading} onClick={() => void sendPlan()}>
+                <Icon name="send" size={15} />
+                {sendingPlan ? 'Отправляю…' : 'Отправить клиенту в Telegram'}
+              </Button>
+            )}
+            <div style={{ display: 'flex', gap: 8, marginTop: forClient ? 12 : 8 }}>
+              {canGenerate && (
+                <Button variant="surface" full disabled={genLoading} onClick={generatePlan}>{genLoading ? '…' : (
+                <>
+                  <Icon name="refresh" size={15} />
+                  Другой вариант
+                </>
+              )}</Button>
+              )}
+              <Button variant="surface" full onClick={() => { navigator.clipboard?.writeText(planToText(plan)).then(() => toast('План скопирован ✓'), () => toast('Не удалось скопировать')); }}>
+                <Icon name="copy" size={15} />
+                Скопировать
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {forClient && <FoodReviewSheet clientId={clientId} date={date} source={source} onClose={() => setSource(null)} />}
     </Panel>
+  );
+}
+
+const WD_RU = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+
+/** «2026-09-29» ± n дней — календарно, в полдень, чтобы переход на летнее время не сдвигал дату. */
+function shiftDate(date: string, n: number): string {
+  const d = new Date(`${date}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return d.toLocaleDateString('en-CA');
+}
+
+function dayLabel(date: string, today: string): string {
+  if (date === today) return 'Сегодня';
+  if (date === shiftDate(today, -1)) return 'Вчера';
+  return new Date(`${date}T12:00:00`).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
+}
+
+/**
+ * Семь дней столбиками: высота — сколько съедено от нормы. Пустой день видно сразу —
+ * это и есть главный вопрос дневника: «а я вообще записываю?».
+ */
+function WeekStrip({ week, target, selected, today, onPick, onPrev, onNext }: {
+  week: Array<{ date: string; kcal: number }>;
+  target: number;
+  selected: string;
+  today: string;
+  onPick: (d: string) => void;
+  onPrev: () => void;
+  onNext?: () => void;
+}) {
+  if (!week.length) return null;
+  const first = new Date(`${week[0]!.date}T12:00:00`);
+  const last = new Date(`${week[week.length - 1]!.date}T12:00:00`);
+  const range = first.getMonth() === last.getMonth()
+    ? `${first.getDate()}–${last.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}`
+    : `${first.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} – ${last.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}`;
+  const navBtn: React.CSSProperties = { width: 36, height: 36, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'none', border: 0, color: 'var(--text-dim)' };
+  return (
+    <Card style={{ padding: '10px 10px 12px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+        <button onClick={onPrev} aria-label="Прошлая неделя" style={navBtn}>
+          <span style={{ display: 'grid', transform: 'rotate(180deg)' }}><Icon name="chevron" size={18} /></span>
+        </button>
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dim)' }}>{range}</span>
+        <button onClick={onNext} disabled={!onNext} aria-label="Следующая неделя" style={{ ...navBtn, opacity: onNext ? 1 : 0.3 }}>
+          <Icon name="chevron" size={18} />
+        </button>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }}>
+        {week.map((d) => {
+          const on = d.date === selected;
+          const dt = new Date(`${d.date}T12:00:00`);
+          const share = target > 0 ? Math.min(1, d.kcal / target) : 0;
+          // перебор больше 10% — оранжевым: видно без цифр
+          const color = d.kcal > target * 1.1 ? 'var(--partial)' : 'var(--volt-text)';
+          return (
+            <button
+              key={d.date}
+              onClick={() => onPick(d.date)}
+              aria-label={`${dt.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}: ${d.kcal} ккал`}
+              aria-pressed={on}
+              style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, padding: '6px 0 7px',
+                borderRadius: 14, border: 0, minWidth: 0,
+                background: on ? 'var(--text)' : 'transparent',
+                color: on ? 'var(--bg)' : 'var(--text-dim)',
+                transition: 'background .2s ease, color .2s ease',
+              }}
+            >
+              <span style={{ fontSize: 11, fontWeight: 600, opacity: on ? 0.8 : 1 }}>{d.date === today ? 'Сег' : WD_RU[dt.getDay()]}</span>
+              <span aria-hidden style={{ position: 'relative', width: 10, height: 34, borderRadius: 999, background: on ? 'color-mix(in srgb, var(--bg) 22%, transparent)' : 'var(--surface-2)', overflow: 'hidden' }}>
+                <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${Math.round(share * 100)}%`, borderRadius: 999, background: on ? 'var(--bg)' : color, transition: 'height .4s var(--ease-out)' }} />
+              </span>
+              <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>{dt.getDate()}</span>
+            </button>
+          );
+        })}
+      </div>
+    </Card>
   );
 }
 
@@ -338,11 +532,9 @@ function planToText(plan: NutritionPlan): string {
 
 function Macro({ label, cur, target, color }: { label: string; cur: number; target: number; color: string }) {
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-        <span style={{ fontSize: 13, fontWeight: 600 }}>{label}</span>
-        <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{cur} / {target} г</span>
-      </div>
+    <div style={{ minWidth: 0 }}>
+      <div style={{ fontSize: 12.5, fontWeight: 600 }}>{label}</div>
+      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', margin: '2px 0 6px', whiteSpace: 'nowrap' }}>{cur} / {target} г</div>
       <ProgressBar value={cur} max={target} color={color} />
     </div>
   );
