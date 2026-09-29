@@ -142,6 +142,8 @@ export interface Api {
   becomeSelf(): Promise<Session>;
   /** guest ввёл код/ссылку приглашения — привязка к тренеру, возвращает клиентскую сессию */
   redeemInvite(code: string): Promise<Session>;
+  /** Открепиться от тренера: история остаётся у него, человек переходит в «занимаюсь сам». */
+  leaveCoach(): Promise<Session>;
 
   /* clients */
   listClients(search?: string): Promise<Client[]>;
@@ -178,6 +180,8 @@ export interface Api {
   addExerciseToWorkout(workoutId: string, exerciseId: string): Promise<Workout>;
   saveWorkout(workout: Workout): Promise<Workout>;
   completeWorkout(workoutId: string): Promise<{ ok: true; report?: WorkoutReport | null }>;
+  /** Выйти, не завершая, и отменить: из расписания — вернётся в расписание, разовая — отменена. */
+  cancelWorkout(workoutId: string): Promise<{ status: 'planned' | 'cancelled' }>;
 
   /* training packages («осталось N из M») */
   getPackages(clientId: string): Promise<TrainingPackage[]>;
@@ -374,7 +378,7 @@ export interface Api {
   confirmStubPayment(paymentId: string, planCode: string): Promise<{ ok: true }>;
 
   /* telegram invite deeplink */
-  getInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string }>;
+  getInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string; spokenCode?: string }>;
 
   /* реферальная петля: «приведи тренера → месяц Pro + бейдж» */
   getReferral(): Promise<{

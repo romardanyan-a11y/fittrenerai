@@ -1,0 +1,123 @@
+import type { FastifyInstance } from 'fastify';
+import { prisma } from '@fit/db';
+import { SELF_TENANT } from '@fit/shared';
+import { ok, fail, ctx } from './http.js';
+import { issueToken, revokeUserTenantSessions } from './auth.js';
+import { tgCall } from './telegram-bot.js';
+
+/**
+ * Смена тренера: открепиться (и заниматься самому) или перейти к другому по его
+ * ссылке или коду. Раньше уйти от тренера было нельзя вовсе, а второе приглашение
+ * добавляло второго тренера — и вход открывал случайного из них.
+ *
+ * История тренировок остаётся у прежнего тренера (это его рабочие записи), карточка у
+ * него уходит в архив, доступ закрывается. С человеком переезжает анкета — рост, вес,
+ * цель, уровень, оборудование: новому тренеру и режиму «сам» не нужно спрашивать заново.
+ */
+
+const PROFILE_FIELDS = [
+  'sex', 'birthDate', 'heightCm', 'currentWeightKg', 'experienceLevel', 'primaryGoal',
+  'environment', 'activityLevel', 'questionnaire', 'habitsConfig', 'timeZone',
+] as const;
+
+/** Перенести анкету в карточку: заполняем пустое, своё у новой карточки не трогаем. */
+export async function carryProfile(toClientId: string, userId: string, exceptTenantId: string) {
+  const [to, from] = await Promise.all([
+    prisma.client.findUnique({ where: { id: toClientId } }),
+    prisma.client.findFirst({ where: { userId, NOT: { tenantId: exceptTenantId } }, orderBy: { updatedAt: 'desc' } }),
+  ]);
+  if (!to || !from) return;
+  const data: Record<string, unknown> = {};
+  for (const k of PROFILE_FIELDS) {
+    const cur = (to as Record<string, unknown>)[k];
+    const val = (from as Record<string, unknown>)[k];
+    if ((cur == null || cur === '') && val != null) data[k] = val;
+  }
+  if (Object.keys(data).length) await prisma.client.update({ where: { id: to.id }, data });
+}
+
+/**
+ * Уйти от тренера: доступ закрыт, карточка в архиве, тренеру — сообщение.
+ * Клиентские сессии в этом тенанте гасим сразу — иначе открытое приложение ещё
+ * сутки ходило бы к прежнему тренеру.
+ */
+export async function leaveCoachTenant(userId: string, tenantId: string, reason: 'left' | 'switched') {
+  const m = await prisma.tenantMembership.findFirst({ where: { userId, tenantId, role: 'client', status: 'active' } });
+  if (!m) return false;
+  await prisma.tenantMembership.update({ where: { id: m.id }, data: { status: 'left' } });
+  const card = await prisma.client.findFirst({ where: { tenantId, userId } });
+  if (card) await prisma.client.update({ where: { id: card.id }, data: { status: 'archived' } });
+  await revokeUserTenantSessions(userId, tenantId);
+  // тренеру — чтобы узнал сразу, а не по пропавшей из списка карточке
+  const coaches = await prisma.tenantMembership.findMany({
+    where: { tenantId, role: { in: ['owner', 'coach'] }, status: 'active' },
+    include: { user: { select: { telegramUserId: true } } },
+  });
+  const name = card?.fullName ?? 'Клиент';
+  const g = (m: string, f: string, any: string) => (card?.sex === 'male' ? m : card?.sex === 'female' ? f : any);
+  for (const co of coaches) {
+    if (!co.user.telegramUserId) continue;
+    await tgCall('sendMessage', {
+      chat_id: co.user.telegramUserId,
+      text: reason === 'switched'
+        ? `${name} ${g('перешёл', 'перешла', 'перешёл(а)')} к другому тренеру. История тренировок осталась у вас — карточка в архиве.`
+        : `${name} ${g('отключился', 'отключилась', 'отключился(ась)')} от вас и теперь ${g('занимается сам', 'занимается сама', 'занимается самостоятельно')}. История тренировок осталась у вас — карточка в архиве.`,
+    }).catch(() => undefined);
+  }
+  return true;
+}
+
+/**
+ * Пришёл к новому тренеру по ссылке или коду: от прежних тренеров открепляем (вход не
+ * должен открывать случайного из двух), анкету переносим в новую карточку.
+ */
+export async function afterAttach(userId: string, tenantId: string, clientId: string) {
+  const others = await prisma.tenantMembership.findMany({
+    where: { userId, role: 'client', status: 'active', NOT: { tenantId } }, select: { tenantId: true },
+  });
+  for (const o of others) await leaveCoachTenant(userId, o.tenantId, 'switched');
+  await carryProfile(clientId, userId, tenantId);
+}
+
+export function registerCoachLink(app: FastifyInstance) {
+  // открепиться от тренера → «занимаюсь сам» (своё пространство найдётся или появится)
+  app.post('/me/leave-coach', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role !== 'client') return fail('FORBIDDEN', 'тренера нет — открепляться не от кого');
+    const user = await prisma.user.findUnique({ where: { id: c.userId } });
+    if (!user) return fail('AUTH_REQUIRED', 'login');
+    if (!(await leaveCoachTenant(user.id, c.tenantId, 'left'))) return fail('NOT_ATTACHED', 'вы уже не у этого тренера');
+
+    const membership = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('become-self'), hashtext(${user.id}))`;
+      const existing = await tx.tenantMembership.findFirst({
+        where: { userId: user.id, tenant: { type: SELF_TENANT } }, include: { tenant: true },
+      });
+      if (existing) {
+        if (existing.status !== 'active') await tx.tenantMembership.update({ where: { id: existing.id }, data: { status: 'active' } });
+        return existing;
+      }
+      const displayName = user.displayName ?? 'Спортсмен';
+      const tenant = await tx.tenant.create({ data: { name: `${displayName} · Сам`, type: SELF_TENANT } });
+      const m = await tx.tenantMembership.create({
+        data: { tenantId: tenant.id, userId: user.id, role: 'owner', status: 'active' }, include: { tenant: true },
+      });
+      const coach = await tx.coachProfile.create({
+        data: { tenantId: tenant.id, userId: user.id, morningPlan: false, renewalOffers: false },
+      });
+      await tx.client.create({
+        data: { tenantId: tenant.id, coachId: coach.id, userId: user.id, fullName: displayName, status: 'active' },
+      });
+      return m;
+    });
+    const self = await prisma.client.findFirst({ where: { tenantId: membership.tenantId, userId: user.id } });
+    if (self) await carryProfile(self.id, user.id, membership.tenantId);
+
+    const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
+    return ok({
+      user: { id: user.id, displayName: user.displayName ?? 'Спортсмен', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
+      tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
+      role: membership.role, sessionToken: token,
+    });
+  });
+}

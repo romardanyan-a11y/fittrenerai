@@ -131,6 +131,11 @@ export const liveApi: Api = {
     token = s.sessionToken;
     return s;
   },
+  async leaveCoach() {
+    const s = await req<import('@fit/shared').Session>('/me/leave-coach', { method: 'POST' });
+    token = s.sessionToken;
+    return s;
+  },
   async redeemInvite(code) {
     const s = await req<import('@fit/shared').Session>('/auth/redeem-invite', { method: 'POST', body: JSON.stringify({ code }) });
     token = s.sessionToken;
@@ -176,6 +181,7 @@ export const liveApi: Api = {
     req(`/workouts/${workoutId}/exercises`, { method: 'POST', body: JSON.stringify({ exerciseId }) }),
   saveWorkout: (w) => req(`/workouts/${w.id}`, { method: 'PATCH', body: JSON.stringify(w) }),
   completeWorkout: (id) => req(`/workouts/${id}/complete`, { method: 'POST' }),
+  cancelWorkout: (id) => req(`/workouts/${id}/cancel`, { method: 'POST' }),
 
   getMeasurements: (id) => req(`/clients/${id}/measurements`),
   getMeasurementZones: (id) => req(`/clients/${id}/measurement-zones`),

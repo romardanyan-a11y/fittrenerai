@@ -84,7 +84,7 @@ export async function registerEmail(email: string, password: string, displayName
 export async function loginEmail(email: string, password: string): Promise<AuthResult> {
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user?.passwordHash || !verifyPassword(password, user.passwordHash)) return { ok: false, error: 'INVALID_CREDENTIALS' };
-  const membership = await prisma.tenantMembership.findFirst({ where: { userId: user.id }, include: { tenant: true } });
+  const membership = await prisma.tenantMembership.findFirst({ where: { userId: user.id, status: 'active' }, include: { tenant: true } });
   if (!membership) return { ok: false, error: 'NO_TENANT' };
   return { ok: true, user, tenant: membership.tenant, role: membership.role };
 }
@@ -115,6 +115,12 @@ export async function resolveToken(header: string | undefined) {
   if (!s || s.expiresAt.getTime() <= Date.now()) return null;
   sessionCache.set(token, { userId: s.userId, tenantId: s.tenantId, role: s.role, expiresAt: s.expiresAt.getTime() });
   return { userId: s.userId, tenantId: s.tenantId, role: s.role };
+}
+
+/** Закрыть все входы человека в этот тенант — ушёл от тренера, доступ должен пропасть сразу. */
+export async function revokeUserTenantSessions(userId: string, tenantId: string) {
+  for (const [token, s] of sessionCache) if (s.userId === userId && s.tenantId === tenantId) sessionCache.delete(token);
+  await prisma.session.deleteMany({ where: { userId, tenantId } });
 }
 
 export async function revokeToken(header: string | undefined) {

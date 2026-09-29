@@ -144,11 +144,6 @@ function ClientHomeInner() {
   });
   const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
   const { data: habitsState } = useQuery({ queryKey: ['habits', clientId], queryFn: () => api.getHabits(clientId) });
-  const { data: recent = [] } = useQuery({
-    queryKey: ['recent', clientId],
-    queryFn: () => api.getRecentWorkouts(clientId),
-  });
-  const lastWorkout = recent[0];
   const { data: assigned = [] } = useQuery({
     queryKey: ['assigned', clientId],
     queryFn: () => api.getAssignedWorkouts(clientId),
@@ -389,9 +384,10 @@ function ClientHomeInner() {
                 <Icon name="sparkles" size={15} />
                 Составить программу
               </Button>
-              <Button full variant="surface" onClick={() => go(lastWorkout ? `/clients/${clientId}/workout?repeat=${lastWorkout.id}` : `/clients/${clientId}/workout`)}>
-                <Icon name={lastWorkout ? 'refresh' : 'play'} size={15} />
-                {lastWorkout ? `Повторить «${lastWorkout.title}»` : 'Свободная тренировка'}
+              {/* «Повторить прошлую» убрана по просьбе владельца: смысла в ней он не видит */}
+              <Button full variant="surface" onClick={() => go(`/clients/${clientId}/workout`)}>
+                <Icon name="play" size={15} />
+                Свободная тренировка
               </Button>
             </div>
           </Card>
@@ -403,16 +399,6 @@ function ClientHomeInner() {
             action={
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <Button full onClick={() => go(`/clients/${clientId}/workout`)}>Начать тренировку</Button>
-                {lastWorkout && (
-                  <Button
-                    full
-                    variant="surface"
-                    onClick={() => go(`/clients/${clientId}/workout?repeat=${lastWorkout.id}`)}
-                  >
-                    <Icon name="refresh" size={15} />
-                    Повторить «{lastWorkout.title}»
-                  </Button>
-                )}
               </div>
             }
           />

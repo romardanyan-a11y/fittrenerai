@@ -30,6 +30,7 @@ import { registerClientContent, saveNutritionPlan } from './client-content.js';
 import { registerHabits } from './habits.js';
 import { registerCoachChat } from './coach-chat.js';
 import { registerNutrition } from './nutrition.js';
+import { registerCoachLink } from './coach-link.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -151,7 +152,8 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   // (без owner-мембершипа) по-прежнему видит клиентский экран.
   // Своё пространство «занимаюсь сам» — последним: если человек потом пришёл к тренеру
   // по приглашению, он должен попадать к тренеру, а не залипать в самостоятельных.
-  const memberships = await prisma.tenantMembership.findMany({ where: { userId: user.id }, include: { tenant: true } });
+  // только действующие: от кого ушёл (status 'left'), к тому вход не ведёт
+  const memberships = await prisma.tenantMembership.findMany({ where: { userId: user.id, status: 'active' }, include: { tenant: true } });
   const coachM = memberships.find((m) => (m.role === 'owner' || m.role === 'coach') && m.tenant.type !== SELF_TENANT);
   const clientM = (invitedTenantId && memberships.find((m) => m.role === 'client' && m.tenantId === invitedTenantId))
     || memberships.find((m) => m.role === 'client');
@@ -282,7 +284,10 @@ app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
   if (!body) return BAD();
   const user = await prisma.user.findUnique({ where: { id: c.userId } });
   if (!user?.telegramUserId) return fail('AUTH_REQUIRED', 'нужен вход через Telegram');
-  const code = body.code.trim().replace(/^.*?(inv_[^/?#&\s]+).*$/, '$1'); // принимаем и голый код, и ссылку (обрезаем хвост &utm=…)
+  // принимаем и голый код, и ссылку (обрезаем хвост &utm=…), и код без «inv_» — как его продиктовал тренер
+  const raw = body.code.trim();
+  // короткий код из 6 символов (продиктовал тренер) resolveInviteCode понимает сам
+  const code = /inv_/.test(raw) ? raw.replace(/^.*?(inv_[^/?#&\s]+).*$/, '$1') : raw;
   const attached = await attachClientByInvite(code, user.telegramUserId, user.displayName ?? 'Клиент');
   if (!attached) return fail('INVALID_INVITE', 'Код приглашения не подошёл. Проверьте ссылку или попросите новую.');
   const membership = await prisma.tenantMembership.findFirst({
@@ -954,6 +959,29 @@ app.post('/clients/:id/workouts', async (req) => {
   });
 });
 
+/**
+ * Выйти из тренировки, не завершая, — и отменить её. Из расписания — вернётся в
+ * расписание как была (отметки подходов сбрасываются), разовая — помечается
+ * отменённой и в историю не попадает. Завершённую отменить нельзя.
+ */
+app.post('/workouts/:id/cancel', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { id } = req.params as { id: string };
+  const w = await prisma.workout.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true, clientId: true, status: true, scheduledAt: true } });
+  if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+  if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя отменить чужую тренировку');
+  if (w.status === 'completed') return fail('ALREADY_COMPLETED', 'тренировка уже завершена');
+  if (w.scheduledAt && w.scheduledAt.getTime() > Date.now() - 12 * 3600_000) {
+    await prisma.$transaction([
+      prisma.workoutSet.updateMany({ where: { workoutExercise: { workoutId: id } }, data: { completed: false, actualReps: null, actualWeightKg: null, rpe: null } }),
+      prisma.workout.update({ where: { id }, data: { status: 'planned', startedAt: null } }),
+    ]);
+    return ok({ status: 'planned' });
+  }
+  await prisma.workout.update({ where: { id }, data: { status: 'cancelled' } });
+  return ok({ status: 'cancelled' });
+});
+
 app.post('/workouts/:id/complete', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
@@ -1165,6 +1193,7 @@ registerClientContent(app);
 registerHabits(app);
 registerCoachChat(app);
 registerNutrition(app);
+registerCoachLink(app);
 registerErrors(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));

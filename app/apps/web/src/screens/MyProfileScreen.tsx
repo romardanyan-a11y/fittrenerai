@@ -30,6 +30,7 @@ export function MyProfileScreen() {
   const accent = useApp((s) => s.accent);
   const toast = useApp((s) => s.toast);
   const prompt = useApp((s) => s.prompt);
+  const confirm = useApp((s) => s.confirm);
   const setSession = useApp((s) => s.setSession);
   const show = useOverlay((s) => s.show);
   const go = useTransitionNav();
@@ -53,11 +54,13 @@ export function MyProfileScreen() {
     ...(isSelf ? [{ panel: 'notes' as Overlay, icon: 'book' as IconName, title: 'Мои заметки', hint: 'самочувствие, травмы, мысли' }] : []),
   ];
 
-  async function joinCoach() {
+  async function joinCoach(switching = false) {
     const code = await prompt({
-      title: 'Ссылка от тренера',
-      message: 'Вставь ссылку-приглашение или код. Твои тренировки и замеры останутся в самостоятельном режиме.',
-      placeholder: 'https://t.me/…?startapp=inv_…',
+      title: switching ? 'Новый тренер' : 'Ссылка от тренера',
+      message: switching
+        ? 'Вставь ссылку-приглашение нового тренера или его код. Анкета переедет к нему, история тренировок останется у прежнего.'
+        : 'Вставь ссылку-приглашение или код. Твои тренировки и замеры останутся в самостоятельном режиме.',
+      placeholder: 'Ссылка или код тренера',
       confirmLabel: 'Подключиться',
     });
     if (!code?.trim()) return;
@@ -69,6 +72,24 @@ export function MyProfileScreen() {
       toast('Готово! Ты у тренера ✓');
     } catch (e) {
       toast(e instanceof Error && e.message === 'INVALID_INVITE' ? 'Код не подошёл — попроси тренера прислать ссылку заново' : errorText(e, 'Не удалось подключиться'));
+    }
+  }
+
+  async function leaveCoach() {
+    const ok = await confirm({
+      title: 'Открепиться от тренера?',
+      message: `${coach?.name ?? 'Тренер'} больше не будет видеть твои тренировки. История останется у него, а ты продолжишь сам — анкета переедет с тобой.`,
+      confirmLabel: 'Открепиться',
+    });
+    if (!ok) return;
+    try {
+      const s = await api.leaveCoach();
+      qc.clear();
+      setSession(s);
+      go('/me', 'tab');
+      toast('Готово — теперь занимаешься сам. Нового тренера можно подключить здесь же, во «Я»');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось открепиться'));
     }
   }
 
@@ -141,7 +162,9 @@ export function MyProfileScreen() {
         </ListCard>
 
         <SectionTitle>Мои данные</SectionTitle>
-        <ListCard>
+        {/* у клиента тренера список пуст (питание — вкладкой, ИИ-тренер и заметки — только
+            у занимающихся сами): пустая карточка рисовалась полоской */}
+        {data.length > 0 && <ListCard style={{ marginBottom: 10 }}>
           {data.map((it, i) => (
             <ListRow key={it.panel} first={i === 0} onClick={() => show(it.panel, { clientId })}>
               <RowIcon name={it.icon} />
@@ -152,11 +175,11 @@ export function MyProfileScreen() {
               <Icon name="chevron" size={16} color="var(--text-mute)" />
             </ListRow>
           ))}
-        </ListCard>
+        </ListCard>}
 
         {/* статьи — чтение, а не настройка: раньше строка пряталась в «Настройках»
             между темой и версией, а на главной занимала целый блок */}
-        <ListCard style={{ marginTop: 10 }}>
+        <ListCard>
           <ListRow first onClick={() => show('articles')}>
             {/* не «book»: книжка уже у «Заметок» строкой выше */}
             <RowIcon name="news" />
@@ -193,6 +216,23 @@ export function MyProfileScreen() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Сообщения тренера</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>советы и комментарии к тренировкам</div>
+                </div>
+                <Icon name="chevron" size={16} color="var(--text-mute)" />
+              </ListRow>
+              {/* сменить тренера или уйти заниматься самому — раньше уйти было нельзя вовсе */}
+              <ListRow onClick={() => void joinCoach(true)}>
+                <RowIcon name="link" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Сменить тренера</div>
+                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>по ссылке или коду нового тренера</div>
+                </div>
+                <Icon name="chevron" size={16} color="var(--text-mute)" />
+              </ListRow>
+              <ListRow onClick={() => void leaveCoach()}>
+                <RowIcon name="close" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Открепиться от тренера</div>
+                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>заниматься самому, анкета сохранится</div>
                 </div>
                 <Icon name="chevron" size={16} color="var(--text-mute)" />
               </ListRow>
