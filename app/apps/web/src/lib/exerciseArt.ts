@@ -1,4 +1,3 @@
-import { create } from 'zustand';
 import { CURATED_PD_MEDIA, PD_EXERCISE_MAP, PD_MEDIA_MAP } from '@fit/shared/data';
 
 /**
@@ -36,23 +35,12 @@ export function xdbGifUrl(mediaId: string | null | undefined, exerciseId?: strin
   return key ? `${__XDB_BASE__}/${encodeURIComponent(key)}.gif` : null;
 }
 
-export type ArtStyle = 'original' | 'xray';
-
 /**
  * Перекраска на лету, без копий файлов: инверсия делает фон чёрным, а фигуру светлой;
  * красные мышцы после инверсии — голубые, hue-rotate доводит их до синего. Серая фигура
- * от поворота оттенка не меняется — так получается «рентген» с синими мышцами.
+ * от поворота оттенка не меняется — так получается «негатив» с синими мышцами.
+ *
+ * Только так, без выбора «как есть» (решение владельца, 29.09.2026): все упражнения —
+ * в одном стиле; у упражнения без анимации вместо фото или рисунка — значок.
  */
 export const XRAY_FILTER = 'invert(1) hue-rotate(28deg) saturate(1.35) contrast(1.06)';
-
-const KEY = 'fit.artStyle';
-function load(): ArtStyle {
-  try { return localStorage.getItem(KEY) === 'original' ? 'original' : 'xray'; } catch { return 'xray'; }
-}
-export const useArtStyle = create<{ style: ArtStyle; set: (s: ArtStyle) => void }>((set) => ({
-  style: load(),
-  set: (style) => {
-    try { localStorage.setItem(KEY, style); } catch { /* приватный режим — живём без памяти */ }
-    set({ style });
-  },
-}));

@@ -16,6 +16,7 @@ import {
   computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt,
   buildMicrocycle, expandProgram, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
 } from '@fit/domain';
+import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
 
 /** В БД техника хранится строкой ExerciseTechniqueMedia — тут её нет, подставляем то же,
@@ -901,7 +902,8 @@ export const mockApi: Api = {
     return sortForCatalog(EXERCISES.filter((e) => {
       const okCat = !category || category === 'Все' || e.category === category;
       const okQ = !query || e.nameRu.toLowerCase().includes(query) || e.nameEn.toLowerCase().includes(query);
-      return okCat && okQ;
+      // как на сервере: с анимациями в каталоге только упражнения с «негативом»
+      return okCat && okQ && (!xdbEnabled() || !!xdbGifUrl(e.mediaId, e.id));
     }).map(withTechnique), isCoreExercise);
   },
   async getFavoriteExerciseIds() {

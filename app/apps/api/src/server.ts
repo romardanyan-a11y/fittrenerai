@@ -18,7 +18,7 @@ import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, setupTelegramWebhook } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
-import { registerFeatures, onWorkoutCompleted, mediaIdFor } from './features.js';
+import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON } from './features.js';
 import { registerMedia } from './media.js';
 import { registerReminders } from './reminders.js';
 import { transcribe } from './stt.js';
@@ -697,7 +697,12 @@ app.get('/exercises/search', async (req) => {
   // «Есть строка медиа» ≠ «есть картинка»: у большинства строк лишь текст техники,
   // а картинка определяется по сопоставлениям (mediaIdFor) — поэтому первый запрос
   // идёт по списку упражнений, у которых картинка реально покажется.
-  const TAKE = 200;
+  //
+  // С анимациями ExerciseDB (GIFS_ON) каталог — только упражнения с «негативом», и все
+  // они разом: потолок в 200 владелец увидел как «в базе очень мало упражнений».
+  // Текст техники в список не кладём — карточка догружает его сама (/exercises/:id),
+  // иначе 1300 описаний сделали бы список тяжёлым для слабой связи.
+  const TAKE = GIFS_ON ? 2000 : 200;
   const pictured = await picturedExerciseIds();
   const withMedia = await prisma.exercise.findMany({
     where: { ...where, id: { in: pictured } },
@@ -705,7 +710,7 @@ app.get('/exercises/search', async (req) => {
     orderBy: { nameRu: 'asc' },
     take: TAKE,
   });
-  const rest = withMedia.length >= TAKE ? [] : await prisma.exercise.findMany({
+  const rest = GIFS_ON || withMedia.length >= TAKE ? [] : await prisma.exercise.findMany({
     where: { ...where, id: { notIn: pictured } },
     include,
     orderBy: { nameRu: 'asc' },
@@ -719,8 +724,10 @@ app.get('/exercises/search', async (req) => {
     secondaryMuscles: e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
     category: categoryOf(e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug)),
     mediaId: mediaIdFor(e.id, e.media[0]),
-    techniqueRu: e.media[0]?.description ?? null,
-    techniqueJson: (e.media[0]?.techniqueJson as Exercise['techniqueJson']) ?? null,
+    ...(GIFS_ON ? {} : {
+      techniqueRu: e.media[0]?.description ?? null,
+      techniqueJson: (e.media[0]?.techniqueJson as Exercise['techniqueJson']) ?? null,
+    }),
   }));
 
   // Наличие строки media ещё не значит, что превью покажется: кадры берём только из
