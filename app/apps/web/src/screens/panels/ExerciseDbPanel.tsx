@@ -273,6 +273,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                 )}
                 <TechniqueThumb
                   mediaId={ex.mediaId ?? null}
+                  exerciseId={ex.id}
                   label={muscleRu(ex.primaryMuscles[0])}
                   fluid
                   // размер коробки в fluid-режиме задаёт колонка, а size остаётся

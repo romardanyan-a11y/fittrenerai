@@ -26,7 +26,12 @@ export default defineConfig(({ mode }) => {
   const apiMode = process.env.VITE_API_MODE ?? loadEnv(mode, r('.'), 'VITE_').VITE_API_MODE;
   return {
   plugins: [react()],
-  define: { __BUILD__: JSON.stringify(BUILD) },
+  define: {
+    __BUILD__: JSON.stringify(BUILD),
+    // адрес анимаций ExerciseDB — константой: без него код подбора и таблицы сопоставления
+    // целиком выпадают из сборки (см. src/lib/exerciseArt.ts)
+    __XDB_BASE__: JSON.stringify((process.env.VITE_XDB_MEDIA_BASE ?? loadEnv(mode, r('.'), 'VITE_').VITE_XDB_MEDIA_BASE ?? '').replace(/\/$/, '')),
+  },
   build: {
     // По умолчанию Vite целится в es2020/safari14. Мини-апп открывают и со старых
     // телефонов, а webview там намертво привязан к версии системы. Синтаксис, который

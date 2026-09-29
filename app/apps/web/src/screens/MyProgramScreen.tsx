@@ -270,7 +270,7 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart, onTech
                 aria-label={`Техника: ${ex.name}`}
                 style={{ padding: 0, background: 'none', border: 0, lineHeight: 0 }}
               >
-                <TechniqueThumb mediaId={ex.mediaId ?? null} size={38} radius={9} animate={false} />
+                <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.exerciseId} size={38} radius={9} animate={false} />
               </button>
               <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
               <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', flexShrink: 0 }}>

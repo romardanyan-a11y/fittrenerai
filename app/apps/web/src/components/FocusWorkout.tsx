@@ -8,6 +8,7 @@ import { backButton, haptics } from '../platform/telegram.js';
 import { Icon, type IconName } from './Icon.js';
 import { Sheet, ListCard, ListRow } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
+import { xdbGifUrl, useArtStyle } from '../lib/exerciseArt.js';
 
 /**
  * Тренировка клиента по одному упражнению. Раскладка — по мотивам Symmetry (выбор
@@ -71,6 +72,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const addSet = useWorkout((s) => s.addSet);
   const rateExercise = useWorkout((s) => s.rateExercise);
   const setExerciseRest = useWorkout((s) => s.setExerciseRest);
+  const artStyle = useArtStyle((s) => s.style);
   const addRest = useWorkout((s) => s.addRest);
   const skipRest = useWorkout((s) => s.skipRest);
 
@@ -207,7 +209,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                   transition: 'box-shadow .25s, opacity .25s',
                 }}
               >
-                <TechniqueThumb mediaId={e.mediaId} size={64} radius={999} bordered={false} icon="dumbbell" />
+                <TechniqueThumb mediaId={e.mediaId} exerciseId={e.exerciseId} size={64} radius={999} bordered={false} icon="dumbbell" />
                 {eDone && (
                   <span aria-hidden style={{ position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 999, background: 'var(--c-green)', color: '#fff', display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--bg)' }}>
                     <Icon name="check" size={12} strokeWidth={3} />
@@ -233,10 +235,14 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <button
             onClick={() => onTech(ex)}
             aria-label={`Техника: ${ex.name}`}
-            // фон — тот же, что у рисунка техники: картинка сливается с карточкой, без «коробки в коробке»
-            style={{ position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: 240, padding: 0, border: 0, borderRadius: 28, background: 'var(--raised)', overflow: 'hidden' }}
+            // фон — тот же, что у картинки техники: сливается с карточкой, без «коробки в коробке»
+            // (у анимации ExerciseDB — чёрный в «рентгене», белый как есть)
+            style={{
+              position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: 240, padding: 0, border: 0, borderRadius: 28, overflow: 'hidden',
+              background: xdbGifUrl(ex.mediaId, ex.exerciseId) ? (artStyle === 'xray' ? '#000' : '#fff') : 'var(--raised)',
+            }}
           >
-            <TechniqueThumb mediaId={ex.mediaId} size={240} radius={0} bordered={false} animate icon="dumbbell" label="техника" />
+            <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={240} radius={0} bordered={false} animate icon="dumbbell" label="техника" />
             <span style={{ position: 'absolute', left: 12, top: 12, padding: '4px 10px', borderRadius: 999, background: 'var(--bg)', color: 'var(--text-mute)', fontSize: 12, fontWeight: 600 }}>
               {ex.supersetGroup ? 'Суперсет · ' : ''}{idx + 1} из {exs.length}
             </span>
