@@ -13,6 +13,7 @@ import { Icon, type IconName } from '../components/Icon.js';
 import { errorText } from '../lib/errors.js';
 import { photoUrl } from '../lib/media.js';
 import { askPaymentDetails } from '../lib/coachSettings.js';
+import { rubShort } from '../lib/money.js';
 import { useQueryClient } from '@tanstack/react-query';
 
 /** Вкладка «Я»: тариф, деньги, рост и настройки тренера в одном месте. */
@@ -349,14 +350,6 @@ function StatTile({ value, label, onClick }: { value: string; label: string; onC
       <span style={{ display: 'block', fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
     </button>
   );
-}
-
-/** 48 500 → «48,5 тыс», 1 250 000 → «1,3 млн»: в узкой плитке полное число не влезает. */
-function rubShort(n: number): string {
-  const f = (x: number) => String(Math.round(x * 10) / 10).replace('.', ',');
-  if (n >= 1_000_000) return `${f(n / 1_000_000)} млн`;
-  if (n >= 10_000) return `${f(n / 1000)} тыс`;
-  return n.toLocaleString('ru-RU');
 }
 
 /** Нейтральный значок строки настроек. */
