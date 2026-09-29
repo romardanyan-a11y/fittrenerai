@@ -29,19 +29,20 @@ export function LiftTiles({ clientId }: { clientId: string }) {
 }
 
 function LiftTile({ l }: { l: LiftTrend }) {
-  const sign = l.changePct > 0 ? '+' : '';
+  // типографский минус: дефис в крупных цифрах выглядит как тире-обрубок
+  const sign = l.changePct > 0 ? '+' : l.changePct < 0 ? '−' : '';
   const tone = l.changePct > 0 ? 'var(--c-green)' : l.changePct < 0 ? 'var(--c-red)' : 'var(--text-mute)';
   return (
     <div
       role="group"
-      aria-label={`${l.name}: ${l.start} → ${l.now} кг, ${sign}${fmt(l.changePct)} %`}
+      aria-label={`${l.name}: ${l.start} → ${l.now} кг, ${sign}${fmt(Math.abs(l.changePct))} %`}
       style={{ background: 'var(--surface)', borderRadius: 20, padding: '13px 13px 10px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}
     >
       <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, minHeight: 32, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
         {l.name}
       </div>
       <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, lineHeight: 1.15, marginTop: 4, color: tone, fontVariantNumeric: 'tabular-nums' }}>
-        {sign}{fmt(l.changePct)}%
+        {sign}{fmt(Math.abs(l.changePct))}%
       </b>
       <div style={{ fontSize: 12.5, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>{l.start} → {l.now} кг</div>
       <Sparkline points={l.points} />
