@@ -160,3 +160,43 @@ export function frequentFoods<T extends FoodItem & { at: number; meal?: string |
       meal: [...v.meals.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
     }));
 }
+
+export type FoodFlag = 'silent' | 'lowProtein' | 'over' | 'under' | 'ok';
+export interface FoodAttention {
+  flag: FoodFlag;
+  /** дней с записями из последних 7 */
+  loggedDays: number;
+  /** средние калории и белок по дням с записями — в % от нормы */
+  kcalPct: number;
+  proteinPct: number;
+  daysSinceLast: number;
+}
+
+/**
+ * На кого тренеру посмотреть в питании: пропал из дневника (3+ дня), мало белка, перебор
+ * или недобор калорий под цель. Кто еду не записывает вовсе (daysSinceLast = null), —
+ * не в списке: упрекать тех, кто дневник и не вёл, незачем.
+ */
+export function foodAttention(input: {
+  days: FoodWeekDay[];
+  daysSinceLast: number | null;
+  target: { kcal: number; protein: number };
+  goal: 'loss' | 'gain' | 'maintain';
+}): FoodAttention | null {
+  if (input.daysSinceLast == null) return null;
+  const logged = input.days.filter((d) => d.kcal > 0);
+  const avg = (f: (d: FoodWeekDay) => number) => (logged.length ? logged.reduce((t, d) => t + f(d), 0) / logged.length : 0);
+  const kcalPct = input.target.kcal > 0 ? Math.round((avg((d) => d.kcal) / input.target.kcal) * 100) : 0;
+  const proteinPct = input.target.protein > 0 ? Math.round((avg((d) => d.protein) / input.target.protein) * 100) : 0;
+  const base = { loggedDays: logged.length, kcalPct, proteinPct, daysSinceLast: input.daysSinceLast };
+  if (input.daysSinceLast >= 3 || !logged.length) return { flag: 'silent', ...base };
+  // по одному-двум дням выводы о калориях не делаем — это случайность, а не картина
+  if (logged.length < 3) return { flag: 'ok', ...base };
+  if (proteinPct < 80) return { flag: 'lowProtein', ...base };
+  if (kcalPct > (input.goal === 'loss' ? 110 : 120)) return { flag: 'over', ...base };
+  if (kcalPct < (input.goal === 'gain' ? 90 : 75)) return { flag: 'under', ...base };
+  return { flag: 'ok', ...base };
+}
+
+/** Порядок в списке тренера: сперва то, что требует действия. */
+export const FOOD_FLAG_ORDER: Record<FoodFlag, number> = { silent: 0, lowProtein: 1, over: 2, under: 3, ok: 4 };

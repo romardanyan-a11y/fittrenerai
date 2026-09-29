@@ -2,8 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
-  nutritionTargets, goalFromText, mealSlotAt, sumFood, frequentFoods, foodWeekSummary, MEAL_SLOTS, MEAL_SLOT_TIME,
-  type ActivityLevel, type MealSlot, type FoodItem, type FoodWeekSummary, type NutritionPace,
+  nutritionTargets, goalFromText, mealSlotAt, sumFood, frequentFoods, foodWeekSummary, foodAttention, FOOD_FLAG_ORDER, MEAL_SLOTS, MEAL_SLOT_TIME,
+  type ActivityLevel, type MealSlot, type FoodItem, type FoodWeekSummary, type NutritionPace, type FoodAttention,
 } from '@fit/domain';
 import { FoodItemSchema, SELF_TENANT } from '@fit/shared';
 import { waterGoalGlasses } from '@fit/shared/data';
@@ -440,9 +440,52 @@ export async function foodLoggersIn(days: string[]): Promise<string[]> {
   return [...seen.entries()].filter(([, d]) => d.size >= 2).map(([id]) => id);
 }
 
+/**
+ * Питание клиентов тренера за неделю: кто пропал из дневника, у кого мало белка,
+ * перебор или недобор калорий. Только те, кто дневник ведёт (записи за 14 дней).
+ */
+export async function clientsFoodAttention(tenantId: string, coachId: string | null, now = new Date()) {
+  const today = localDate(now);
+  const since = localDayRange(addDays(today, -13)).gte;
+  const clients = await prisma.client.findMany({
+    where: { tenantId, status: 'active', ...(coachId ? { coachId } : {}) },
+  });
+  if (!clients.length) return [];
+  const entries = await prisma.nutritionEntry.findMany({
+    where: { tenantId, clientId: { in: clients.map((c) => c.id) }, loggedAt: { gte: since } },
+    select: { clientId: true, kcal: true, protein: true, loggedAt: true },
+  });
+  const days7 = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
+  const out: Array<FoodAttention & { clientId: string; clientName: string }> = [];
+  for (const cl of clients) {
+    const mine = entries.filter((e) => e.clientId === cl.id);
+    if (!mine.length) continue;
+    const byDay = new Map(days7.map((d) => [d, { date: d, kcal: 0, protein: 0 }]));
+    let last = '';
+    for (const e of mine) {
+      const d = localDate(e.loggedAt);
+      if (d > last) last = d;
+      const row = byDay.get(d);
+      if (row) { row.kcal += e.kcal; row.protein += e.protein; }
+    }
+    const daysSinceLast = Math.round((Date.parse(today) - Date.parse(last)) / 86_400_000);
+    const t = clientTargets(cl);
+    const a = foodAttention({ days: [...byDay.values()], daysSinceLast, target: { kcal: t.kcal, protein: t.protein }, goal: t.goal });
+    if (a) out.push({ ...a, clientId: cl.id, clientName: cl.fullName });
+  }
+  return out.sort((x, y) => FOOD_FLAG_ORDER[x.flag] - FOOD_FLAG_ORDER[y.flag] || x.clientName.localeCompare(y.clientName, 'ru'));
+}
+
 export function registerNutrition(app: FastifyInstance) {
   onBotPhoto(handleBotFoodPhoto);
   onBotCallback('food', onFoodButton);
+
+  // питание клиентов — для «Сегодня» тренера
+  app.get('/analytics/nutrition', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role !== 'owner' && c.role !== 'coach') return fail('FORBIDDEN', 'только для тренера');
+    return ok(await clientsFoodAttention(c.tenantId, null));
+  });
 
   // день дневника + семь дней для полоски недели; без date — сегодня
   app.get('/clients/:id/nutrition', async (req) => {

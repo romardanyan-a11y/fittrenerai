@@ -470,6 +470,11 @@ console.log('питание:');
   lbl.append('photo', new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }), 'label.jpg');
   expect('этикетка без ключа ИИ', await code('POST', `/clients/${anna.client.id}/nutrition/recognize/label`, anna.token, undefined, lbl), 'AI_UNAVAILABLE');
   expect('этикетка соседа', (await fetch(`${base}/clients/${petr.client.id}/nutrition/recognize/label`, { method: 'POST', headers: { authorization: `Bearer ${anna.token}` } })).status, 403);
+  // питание клиентов — сводка тренеру; клиенту она закрыта
+  expect('питание всех клиентов — клиенту нельзя', await code('GET', '/analytics/nutrition', anna.token), 'FORBIDDEN');
+  const food = (await call('GET', '/analytics/nutrition', coachToken)).data as Array<{ clientName: string; flag: string; loggedDays: number }>;
+  expect('  тренер видит Анну (ведёт дневник)', food.some((f) => f.clientName === 'Анна'), true);
+  expect('  у Петра один день с записью — выводов не делаем', food.filter((f) => f.clientName === 'Пётр').map((f) => [f.loggedDays, f.flag]), [[1, 'ok']]);
   // часовой пояс телефона запоминается — только когда открывает сам человек
   await call('GET', `/clients/${anna.client.id}/nutrition?tz=Asia%2FVladivostok`, anna.token);
   expect('пояс клиента запомнен', (await prisma.client.findUnique({ where: { id: anna.client.id } }))?.timeZone, 'Asia/Vladivostok');

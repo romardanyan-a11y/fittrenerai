@@ -194,6 +194,7 @@ export const liveApi: Api = {
   recognizeFoodPhoto: (id, photo) => uploadFoodPhoto(id, photo),
   recognizeFoodLabel: (id, photo) => uploadFoodPhoto(id, photo, false, 'label'),
   getQuickFoods: (id) => req(`/clients/${id}/nutrition/quick?tz=${encodeURIComponent(deviceTz())}`),
+  getNutritionAnalytics: () => req('/analytics/nutrition'),
   recognizeFoodText: (id, text) => req(`/clients/${id}/nutrition/recognize/text`, { method: 'POST', body: JSON.stringify({ text }) }),
   commentMeal: async (id, input) => { await req(`/clients/${id}/nutrition/comment`, { method: 'PUT', body: JSON.stringify(input) }); },
   setWater: (id, glasses, date) => req(`/clients/${id}/water`, { method: 'PUT', body: JSON.stringify({ glasses, date }) }),

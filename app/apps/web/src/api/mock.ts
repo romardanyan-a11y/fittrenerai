@@ -1288,6 +1288,14 @@ export const mockApi: Api = {
       note: null, notFood: false, left: foodAiLeft, photoId: null, label: { packageGrams: 140 },
     };
   },
+  async getNutritionAnalytics() {
+    await delay(120);
+    return [
+      { clientId: 'cl_mikhail', clientName: 'Михаил Орлов', flag: 'silent' as const, loggedDays: 3, kcalPct: 88, proteinPct: 92, daysSinceLast: 3 },
+      { clientId: 'cl_anna', clientName: 'Анна Соколова', flag: 'lowProtein' as const, loggedDays: 6, kcalPct: 96, proteinPct: 68, daysSinceLast: 0 },
+      { clientId: 'cl_dmitry', clientName: 'Дмитрий Ким', flag: 'ok' as const, loggedDays: 5, kcalPct: 101, proteinPct: 97, daysSinceLast: 0 },
+    ];
+  },
   async getQuickFoods(clientId) {
     await delay(100);
     const log = foodLogOf(clientId);

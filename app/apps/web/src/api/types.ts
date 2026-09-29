@@ -336,6 +336,11 @@ export interface Api {
   recognizeFoodLabel(clientId: string, photo: Blob): Promise<FoodRecognition>;
   /** Частая еда за 30 дней и вчерашние приёмы, которых сегодня ещё нет, — запись в один тап. */
   getQuickFoods(clientId: string): Promise<QuickFoods>;
+  /** Питание клиентов за неделю: кто пропал из дневника, мало белка, перебор/недобор. Только тренер. */
+  getNutritionAnalytics(): Promise<Array<{
+    clientId: string; clientName: string; flag: 'silent' | 'lowProtein' | 'over' | 'under' | 'ok';
+    loggedDays: number; kcalPct: number; proteinPct: number; daysSinceLast: number;
+  }>>;
   /** Комментарий тренера к приёму пищи за день; пустой текст — убрать. Клиенту приходит в Telegram. */
   commentMeal(clientId: string, input: { date: string; meal: MealSlot; text: string }): Promise<void>;
   /** Вода за день стаканами по 250 мл; на норме привычка «Вода» отмечается сама. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mealSlotAt, normalizeFoodItems, scaleFoodItem, sumFood, kcalFromMacros, foodWeekSummary, frequentFoods } from './food.js';
+import { mealSlotAt, normalizeFoodItems, scaleFoodItem, sumFood, kcalFromMacros, foodWeekSummary, frequentFoods, foodAttention } from './food.js';
 
 describe('mealSlotAt', () => {
   it('раскладывает день на четыре приёма', () => {
@@ -114,5 +114,31 @@ describe('frequentFoods', () => {
   it('образец — последняя порция, приём — самый частый', () => {
     const r = frequentFoods([e('Овсянка', 1, 200, 'breakfast'), e('Овсянка', 9, 260, 'breakfast'), e('Овсянка', 5, 210, 'snack')]);
     expect([r[0]!.kcal, r[0]!.meal]).toEqual([260, 'breakfast']);
+  });
+});
+
+describe('foodAttention', () => {
+  const t = { kcal: 2000, protein: 120 };
+  const d = (kcal: number, protein: number) => ({ date: 'x', kcal, protein });
+  const week = (kcal: number, protein: number, n = 5) => [...Array.from({ length: n }, () => d(kcal, protein)), ...Array.from({ length: 7 - n }, () => d(0, 0))];
+  it('не вёл дневник — не в списке', () => {
+    expect(foodAttention({ days: week(0, 0, 0), daysSinceLast: null, target: t, goal: 'maintain' })).toBeNull();
+  });
+  it('пропал на 3 дня', () => {
+    expect(foodAttention({ days: week(2000, 120, 3), daysSinceLast: 3, target: t, goal: 'maintain' })!.flag).toBe('silent');
+  });
+  it('мало белка', () => {
+    const a = foodAttention({ days: week(2000, 80), daysSinceLast: 0, target: t, goal: 'maintain' })!;
+    expect([a.flag, a.proteinPct, a.loggedDays]).toEqual(['lowProtein', 67, 5]);
+  });
+  it('перебор при похудении строже', () => {
+    expect(foodAttention({ days: week(2300, 120), daysSinceLast: 0, target: t, goal: 'loss' })!.flag).toBe('over');
+    expect(foodAttention({ days: week(2300, 120), daysSinceLast: 0, target: t, goal: 'maintain' })!.flag).toBe('ok');
+  });
+  it('недобор при наборе', () => {
+    expect(foodAttention({ days: week(1700, 120), daysSinceLast: 0, target: t, goal: 'gain' })!.flag).toBe('under');
+  });
+  it('по двум дням выводов нет', () => {
+    expect(foodAttention({ days: week(900, 30, 2), daysSinceLast: 0, target: t, goal: 'maintain' })!.flag).toBe('ok');
   });
 });

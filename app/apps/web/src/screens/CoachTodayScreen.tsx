@@ -27,6 +27,8 @@ export function CoachTodayScreen() {
   const { data: clients = [], isLoading } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients('') });
   const { data: a } = useQuery({ queryKey: ['coach-analytics'], queryFn: () => api.getCoachAnalytics(), enabled: clients.length > 0 });
   const { data: feel = [] } = useQuery({ queryKey: ['checkins-today'], queryFn: () => api.getTodayCheckIns(), enabled: clients.length > 0 });
+  // питание клиентов за неделю — только тех, кто ведёт дневник
+  const { data: food = [] } = useQuery({ queryKey: ['nutrition-analytics'], queryFn: () => api.getNutritionAnalytics(), enabled: clients.length > 0 });
   const [nudged, setNudged] = useState<Set<string>>(new Set());
 
   const date = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -68,7 +70,7 @@ export function CoachTodayScreen() {
     );
   }
 
-  const calm = !feel.length && !atRisk.length && !expiring.length && !birthdaysSoon;
+  const calm = !feel.length && !atRisk.length && !expiring.length && !birthdaysSoon && !food.some((f) => f.flag !== 'ok');
 
   return (
     <>
@@ -142,6 +144,26 @@ export function CoachTodayScreen() {
           </>
         )}
 
+        {food.length > 0 && (
+          <>
+            <SectionTitle icon="apple">Питание клиентов</SectionTitle>
+            <ListCard>
+              {food.slice(0, 8).map((f, i) => (
+                <ListRow key={f.clientId} first={i === 0} onClick={() => { go(`/clients/${f.clientId}`); setTimeout(() => show('nutrition', { clientId: f.clientId }), 60); }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{f.clientName}</div>
+                    <div style={{ fontSize: 'var(--t-xs)', color: f.flag === 'ok' ? 'var(--text-mute)' : f.flag === 'silent' ? 'var(--c-red)' : 'var(--partial)', marginTop: 2 }}>
+                      {FOOD_TEXT[f.flag](f)}
+                    </div>
+                  </div>
+                  <span className="mono" title="дней с записями за неделю" style={{ fontSize: 12, color: 'var(--text-mute)', flexShrink: 0 }}>{f.loggedDays}/7</span>
+                  <Icon name="chevron" size={16} color="var(--text-mute)" />
+                </ListRow>
+              ))}
+            </ListCard>
+          </>
+        )}
+
         {expiring.length > 0 && (
           <>
             <SectionTitle icon="ticket">Кончаются пакеты</SectionTitle>
@@ -193,3 +215,12 @@ function FeelChip({ label, v }: { label: string; v: number }) {
     </span>
   );
 }
+
+type FoodRow = { flag: 'silent' | 'lowProtein' | 'over' | 'under' | 'ok'; kcalPct: number; proteinPct: number; daysSinceLast: number };
+const FOOD_TEXT: Record<FoodRow['flag'], (f: FoodRow) => string> = {
+  silent: (f) => `${pluralRu(f.daysSinceLast, 'день', 'дня', 'дней')} не записывает еду`,
+  lowProtein: (f) => `белок — ${f.proteinPct}% нормы`,
+  over: (f) => `калории — ${f.kcalPct}% нормы`,
+  under: (f) => `ест мало: ${f.kcalPct}% нормы калорий`,
+  ok: () => 'в норме',
+};
