@@ -3,6 +3,7 @@ import multipart from '@fastify/multipart';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx, canAccessClient } from './http.js';
 import { openAppKeyboard } from './telegram-bot.js';
+import { APP_NAME } from '@fit/shared';
 
 /**
  * Кастомные видео техники на упражнения. Хранилище — Telegram (бесплатно):
@@ -349,7 +350,7 @@ export async function registerMedia(app: FastifyInstance) {
     if (file.file.truncated) return fail('FILE_TOO_LARGE', 'картинка больше 20 МБ');
 
     const q = req.query as { caption?: string };
-    const caption = typeof q.caption === 'string' && q.caption.trim() ? q.caption.trim().slice(0, 1024) : 'Результат тренировки · FitTrenerAI';
+    const caption = typeof q.caption === 'string' && q.caption.trim() ? q.caption.trim().slice(0, 1024) : `Результат тренировки · ${APP_NAME}`;
 
     const form = new FormData();
     form.append('chat_id', chatId);
@@ -394,7 +395,7 @@ export async function registerMedia(app: FastifyInstance) {
     if (file.file.truncated) return fail('FILE_TOO_LARGE', 'картинка больше 20 МБ');
 
     const q = req.query as { caption?: string };
-    const caption = typeof q.caption === 'string' && q.caption.trim() ? q.caption.trim().slice(0, 1024) : 'Твой прогресс · FitTrenerAI';
+    const caption = typeof q.caption === 'string' && q.caption.trim() ? q.caption.trim().slice(0, 1024) : `Твой прогресс · ${APP_NAME}`;
 
     const form = new FormData();
     form.append('chat_id', chatId);

@@ -106,6 +106,22 @@ export interface ScheduledSession {
   clientResponse?: 'confirmed' | 'reschedule' | null;
 }
 
+/** «Сегодня» тренера в цифрах: кольца и полоса недели, как у клиента. */
+export interface CoachDay {
+  /** сегодня по часам тренера, YYYY-MM-DD */
+  today: string;
+  todayDone: number;
+  /** проведено + ещё записано на сегодня */
+  todayTotal: number;
+  /** понедельник–воскресенье этой недели */
+  week: Array<{ date: string; planned: number; done: number }>;
+  clients: number;
+  /** тренировались за последние 7 дней */
+  activeClients: number;
+  /** записывали еду за последние 7 дней */
+  foodTrackers: number;
+}
+
 /** Настройки тренера: что бот присылает сам и реквизиты для счетов. */
 export interface CoachSettings {
   morningPlan: boolean;
@@ -337,6 +353,8 @@ export interface Api {
   /** Частая еда за 30 дней и вчерашние приёмы, которых сегодня ещё нет, — запись в один тап. */
   getQuickFoods(clientId: string): Promise<QuickFoods>;
   /** Питание клиентов за неделю: кто пропал из дневника, мало белка, перебор/недобор. Только тренер. */
+  /** Кольца и неделя для «Сегодня» тренера. */
+  getCoachDay(): Promise<CoachDay>;
   getNutritionAnalytics(): Promise<Array<{
     clientId: string; clientName: string; flag: 'silent' | 'lowProtein' | 'over' | 'under' | 'ok';
     loggedDays: number; kcalPct: number; proteinPct: number; daysSinceLast: number;

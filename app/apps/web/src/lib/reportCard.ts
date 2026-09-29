@@ -1,4 +1,5 @@
 import type { WorkoutReport } from '@fit/shared';
+import { APP_NAME } from '@fit/shared';
 
 const W = 1080;
 const H = 1350;
@@ -41,7 +42,7 @@ export function renderReportCard(report: WorkoutReport): Promise<Blob> {
 
   ctx.fillStyle = '#c8f135';
   ctx.font = '700 40px system-ui, -apple-system, sans-serif';
-  ctx.fillText('FitTrenerAI', 64, 110);
+  ctx.fillText(APP_NAME, 64, 110);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 60px system-ui, -apple-system, sans-serif';

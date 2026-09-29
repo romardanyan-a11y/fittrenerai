@@ -6,15 +6,16 @@ import { shareToTelegram } from '../../platform/telegram.js';
 import { copyLink } from '../../lib/clipboard.js';
 import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
+import { APP_NAME } from '@fit/shared';
 
 const STEPS = [
   'Отправьте коллеге-тренеру вашу реферальную ссылку.',
-  'Он открывает её и заводит свой кабинет FitTrenerAI.',
+  `Он открывает её и заводит свой кабинет ${APP_NAME}.`,
   'Как только он зарегистрируется — вам автоматически начисляется месяц Pro.',
 ];
 
 const SHARE_TEXT =
-  'Веду клиентов в FitTrenerAI — тренировки, AI-генератор, прогресс клиентов в одном мини-аппе. Заходи по ссылке:';
+  `Веду клиентов в ${APP_NAME} — тренировки, AI-генератор, прогресс клиентов в одном мини-аппе. Заходи по ссылке:`;
 
 export function ReferralPanel() {
   const { close } = useOverlay();

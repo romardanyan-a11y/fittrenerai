@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Client } from '@fit/shared';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -21,6 +21,10 @@ import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow, Ring, ListCard,
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
+import { DayHero } from '../components/Momentum.js';
+import { AnketaCard } from '../components/AnketaCard.js';
+import { upcomingProgramDay } from '../lib/program.js';
+import { sessionRoute } from '../lib/startSession.js';
 
 export function ClientProfileScreen() {
   const { id = '' } = useParams();
@@ -56,6 +60,16 @@ export function ClientProfileScreen() {
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
   // тот же ключ, что и внутри CheckInStrip — react-query дедуплицирует запрос
   const { data: todayCheckin } = useQuery({ queryKey: ['checkin-today', id], queryFn: () => api.getTodayCheckIn(id) });
+  // нижняя «Начать тренировку» дублировала бы кнопку большой карточки программы —
+  // показываем её, только когда карточка уехала за экран
+  const [heroEl, setHeroEl] = useState<HTMLDivElement | null>(null);
+  const [heroVisible, setHeroVisible] = useState(false);
+  useEffect(() => {
+    if (!heroEl || typeof IntersectionObserver === 'undefined') { setHeroVisible(false); return; }
+    const io = new IntersectionObserver(([e]) => setHeroVisible(!!e?.isIntersecting), { threshold: 0.15 });
+    io.observe(heroEl);
+    return () => io.disconnect();
+  }, [heroEl]);
   const activePkg = packages.find((p) => p.status === 'active');
   const pkgLeft = activePkg ? activePkg.totalSessions - activePkg.usedSessions : null;
 
@@ -68,6 +82,15 @@ export function ClientProfileScreen() {
         </div>
       </>
     );
+  }
+
+  const next = upcomingProgramDay(program);
+  async function startNext() {
+    if (!next) return;
+    const to = await sessionRoute(id, next.session?.id);
+    if (!to) return;
+    // без записи в расписании — день программы по номеру, веса подставит экран тренировки
+    go(!next.session && to === `/clients/${id}/workout` ? `${to}?pw=${next.week}&pd=${next.dayNumber}` : to);
   }
 
   // до ответа по мышцам — средняя из списка, чтобы кольцо не мигало «—» → число
@@ -95,13 +118,25 @@ export function ClientProfileScreen() {
     <>
       <Header back />
       <div className="screen stagger-in">
-        {/* Герой экрана: кто это и в каком он состоянии — одним взглядом.
-            Раньше имя было отдельной строкой, а готовность — третьей карточкой
-            ниже, и взгляду не за что было зацепиться при входе. */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s-4)', margin: '2px 0 var(--s-5)' }}>
+        {/* Шапка как у клиента в «Я» («Рома»): подпись сверху, крупное имя, справа —
+            готовность кольцом. Кольцо и имя перелетают сюда из списка клиентов. */}
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 'var(--s-3)', margin: '10px 0 var(--s-4)' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <p style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
+              {[client.primaryGoal ?? 'цель не задана', levelRu(client.experienceLevel)].join(' · ')}
+            </p>
+            <h1
+              className="display"
+              /* overflowWrap — страховка: имя может оказаться длиннее любого расчёта
+                 («Константинопольская»), а сломанное слово читается, обрезанное нет. */
+              style={{ fontSize: 28, fontWeight: 700, margin: 0, lineHeight: 1.1, overflowWrap: 'anywhere', viewTransitionName: vtName('name', id), width: 'fit-content', maxWidth: '100%' }}
+            >
+              {client.fullName}
+            </h1>
+          </div>
           <Ring
             value={avg ?? 0}
-            size={68}
+            size={64}
             stroke={6}
             color={readinessColor(avg, theme)}
             track="var(--surface-2)"
@@ -118,57 +153,33 @@ export function ClientProfileScreen() {
               <div style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: -2 }}>готов.</div>
             </div>
           </Ring>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h1
-              className="display"
-              /* overflowWrap — страховка: имя может оказаться длиннее любого расчёта
-                 («Константинопольская»), а сломанное слово читается, обрезанное нет. */
-              style={{ fontSize: 'var(--t-display)', fontWeight: 800, margin: 0, letterSpacing: 'var(--tr-tight)', lineHeight: 1.05, overflowWrap: 'anywhere', viewTransitionName: vtName('name', id), width: 'fit-content', maxWidth: '100%' }}
-            >
-              {client.fullName}
-            </h1>
-            <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 6 }}>
-              {[client.primaryGoal ?? 'цель не задана', levelRu(client.experienceLevel)].join(' · ')}
-            </div>
-          </div>
-          <button
-            onClick={() => show('edit', { clientId: id })}
-            aria-label="Редактировать клиента"
-            style={{ width: 40, height: 40, borderRadius: 'var(--r-md)', border: '1px solid var(--line-2)', background: 'var(--surface)', display: 'grid', placeItems: 'center', color: 'var(--text-dim)', flexShrink: 0 }}
-          >
-            <Icon name="edit" size={17} />
-          </button>
         </div>
 
-        {/* training package «осталось N из M» */}
-        <Card
-          onClick={() => show('package', { clientId: id })}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12,
-            border: pkgLeft != null && pkgLeft <= 2 ? '1px solid var(--fatigued)' : '1px solid var(--line)',
-          }}
-        >
-          <span style={{ color: 'var(--text-dim)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-            <Icon name="ticket" size={21} />
-          </span>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700, fontSize: 13 }}>
-              {activePkg ? `Пакет: осталось ${pkgLeft} из ${activePkg.totalSessions}` : 'Пакет не продан'}
-            </div>
-            <div style={{ fontSize: 11, color: pkgLeft != null && pkgLeft <= 2 ? 'var(--fatigued)' : 'var(--text-mute)' }}>
-              {activePkg
-                ? pkgLeft != null && pkgLeft <= 2 ? 'заканчивается — предложите продление' : `куплен ${activePkg.purchasedAt}`
-                : 'продайте первый пакет занятий'}
-            </div>
+        {/* Главное действие — как «Тренировка дня» у клиента: следующая тренировка по его
+            программе с весами, одна кнопка. Нет программы — совет, что тренировать сегодня. */}
+        {next ? (
+          <div ref={setHeroEl} style={{ marginBottom: 12 }}>
+            <DayHero
+              day={next.day}
+              dayNumber={next.dayNumber}
+              week={next.week}
+              phase={next.phase}
+              minutes={program?.meta?.minutesPerSession ?? null}
+              readiness={null}
+              onStart={() => void startNext()}
+              onOpen={() => show('program', { clientId: id })}
+              note={next.session
+                ? `По расписанию — ${fmtSession(next.session.scheduledAt)}.`
+                : 'Следующая по порядку — график плавающий.'}
+            />
           </div>
-          <span style={{ color: 'var(--text-mute)', fontWeight: 700 }}>›</span>
-        </Card>
+        ) : null}
 
         {/* что тренировать сегодня: по восстановлению и недобору объёма за неделю.
             Это и есть вход в ИИ-генератор. Раньше ниже была ещё карточка-подсказка
             со своей кнопкой «Сгенерировать тренировку» — две кнопки, открывающие
             одно и то же. Теперь карточка — только запасной вариант, когда совета нет. */}
-        <div style={{ marginTop: 12 }}>
+        {!next && <div style={{ marginTop: 12 }}>
           <TodayAdvice
             clientId={id}
             onPick={(splitKey) => show('ai', { clientId: id, focusSplit: splitKey })}
@@ -182,7 +193,7 @@ export function ClientProfileScreen() {
               </Card>
             }
           />
-        </div>
+        </div>}
 
         {/* Быстрые действия — плитки внутри ОДНОЙ поверхности: восемь отдельных
             карточек с тенями превращали экран в мозаику */}
@@ -214,6 +225,33 @@ export function ClientProfileScreen() {
           </ListCard>
         </Sheet>
 
+        {/* training package «осталось N из M» */}
+        <Card
+          onClick={() => show('package', { clientId: id })}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 12, marginTop: 12,
+            border: pkgLeft != null && pkgLeft <= 2 ? '1px solid var(--fatigued)' : '1px solid var(--line)',
+          }}
+        >
+          <span style={{ color: 'var(--text-dim)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+            <Icon name="ticket" size={21} />
+          </span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700, fontSize: 13 }}>
+              {activePkg ? `Пакет: осталось ${pkgLeft} из ${activePkg.totalSessions}` : 'Пакет не продан'}
+            </div>
+            <div style={{ fontSize: 11, color: pkgLeft != null && pkgLeft <= 2 ? 'var(--fatigued)' : 'var(--text-mute)' }}>
+              {activePkg
+                ? pkgLeft != null && pkgLeft <= 2 ? 'заканчивается — предложите продление' : `куплен ${activePkg.purchasedAt}`
+                : 'продайте первый пакет занятий'}
+            </div>
+          </div>
+          <span style={{ color: 'var(--text-mute)', fontWeight: 700 }}>›</span>
+        </Card>
+
+        <AnketaCard client={client} onEdit={() => show('edit', { clientId: id })} />
+
+        <div style={{ height: 12 }} />
         {/* recovery card. Своего крупного числа готовности у неё больше нет: то же
             среднее уже стоит кольцом в шапке, а два одинаковых числа на одном
             экране заставляли сверять, какое из них «настоящее». */}
@@ -370,13 +408,8 @@ export function ClientProfileScreen() {
                 </div>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{w.daysAgo} дн</div>
-              <button
-                title="Повторить эту тренировку"
-                onClick={(e) => { e.stopPropagation(); go(`/clients/${id}/workout?repeat=${w.id}`); }}
-                style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
-              >
-                <Icon name="refresh" size={16} />
-              </button>
+              {/* «Повторить эту тренировку» убрана и здесь — владелец: «не вижу смысла» */}
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
             </ListRow>
           ))}
           {recent.length === 0 && (
@@ -388,7 +421,13 @@ export function ClientProfileScreen() {
       </div>
 
       {/* start CTA (+ optional template start) */}
-      <div style={{ position: 'sticky', bottom: 0, padding: 14, background: 'linear-gradient(to top, var(--bg) 70%, transparent)', display: 'flex', gap: 8 }}>
+      <div
+        style={{
+          position: 'sticky', bottom: 0, padding: 14, background: 'linear-gradient(to top, var(--bg) 70%, transparent)', display: 'flex', gap: 8,
+          transform: heroVisible ? 'translateY(110%)' : 'none', opacity: heroVisible ? 0 : 1,
+          pointerEvents: heroVisible ? 'none' : undefined, transition: 'transform .25s var(--ease-out), opacity .2s ease',
+        }}
+      >
         {templates.length > 0 && (
           // Нативный select не умеет держать SVG в свёрнутом виде, поэтому подпись
           // пустая, а иконка лежит сверху — список шаблонов при этом остаётся родным.
@@ -424,7 +463,9 @@ export function ClientProfileScreen() {
           full
           className="cta-tight"
           style={{ minHeight: 52, fontSize: 15, gap: 7, padding: '0 10px' }}
-          onClick={() => go(`/clients/${id}/workout`)}
+          // есть программа — та же тренировка, что в большой карточке наверху: две
+          // одинаковые кнопки, делающие разное (программа / пустая), путали
+          onClick={() => (next ? void startNext() : go(`/clients/${id}/workout`))}
         >
           <Icon name="play" size={15} strokeWidth={2.2} />
           Начать тренировку
@@ -535,6 +576,14 @@ function QuickAction({ icon, label, onClick }: { icon: IconName; label: string; 
 function muscleName(slug: string): string {
   return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
 }
+/** «сегодня в 18:00» / «чт, 2 окт, 18:00» — когда следующая запись по программе. */
+function fmtSession(iso: string): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === new Date().toDateString()) return `сегодня в ${time}`;
+  return `${d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })}, ${time}`;
+}
+
 function levelRu(l: string | null): string {
   return l === 'beginner' ? 'Новичок' : l === 'advanced' ? 'Продвинутый' : l === 'intermediate' ? 'Средний' : '—';
 }

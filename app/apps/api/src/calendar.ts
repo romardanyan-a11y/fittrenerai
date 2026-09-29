@@ -4,6 +4,7 @@ import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
 import { appUrl } from './telegram-bot.js';
 import { NOT_SELF_PROGRAM } from './program-schedule.js';
+import { APP_NAME } from '@fit/shared';
 
 /**
  * Расписание тренера в Google/Apple Календаре — подпиской по ссылке.
@@ -70,10 +71,10 @@ export function buildCalendar(
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//FitTrenerAI//Schedule//RU',
+    `PRODID:-//${APP_NAME}//Schedule//RU`,
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    'X-WR-CALNAME:FitTrenerAI — тренировки',
+    `X-WR-CALNAME:${APP_NAME} — тренировки`,
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
     'X-PUBLISHED-TTL:PT1H',
   ];
@@ -89,7 +90,7 @@ export function buildCalendar(
       `DTSTART:${stamp(e.start)}`,
       `DTEND:${stamp(end)}`,
       `SUMMARY:${esc(`${mark}${e.clientName}${title}`)}`,
-      `DESCRIPTION:${esc(e.clientResponse === 'reschedule' ? 'Клиент просит перенести. Открыть: ' + appUrl('/schedule') : 'Открыть в FitTrenerAI: ' + appUrl('/schedule'))}`,
+      `DESCRIPTION:${esc(e.clientResponse === 'reschedule' ? 'Клиент просит перенести. Открыть: ' + appUrl('/schedule') : `Открыть в ${APP_NAME}: ` + appUrl('/schedule'))}`,
       `STATUS:${e.status === 'cancelled' ? 'CANCELLED' : e.clientResponse === 'confirmed' ? 'CONFIRMED' : 'TENTATIVE'}`,
       'END:VEVENT',
     );

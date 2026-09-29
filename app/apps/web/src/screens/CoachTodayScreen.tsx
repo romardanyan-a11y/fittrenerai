@@ -6,25 +6,40 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
-import { Button, Card, EmptyState, ListCard, ListRow, ScreenTitle, SectionTitle } from '../components/ui.js';
-import { BirthdayStrip, TodayStrip, localToday } from '../components/CoachDay.js';
+import { Avatar, Button, Card, EmptyState, ListCard, ListRow, SectionTitle } from '../components/ui.js';
+import { BirthdayStrip, TodaySessions, CoachWeekCard, StaleWorkoutBanner, localToday } from '../components/CoachDay.js';
+import { RingStack } from '../components/Momentum.js';
+import { photoUrl } from '../lib/media.js';
+import { haptics } from '../platform/telegram.js';
 import { sessionRoute } from '../lib/startSession.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { errorText } from '../lib/errors.js';
 
 type Feel = { clientId: string; clientName: string; sleep: number; soreness: number; energy: number; note: string | null };
 
+/** «Доброе утро» по часам телефона — приветствие, как у клиента, а не сухое «Сегодня». */
+function greeting(): string {
+  const h = new Date().getHours();
+  return h >= 5 && h < 12 ? 'Доброе утро' : h >= 12 && h < 17 ? 'Добрый день' : h >= 17 && h < 23 ? 'Добрый вечер' : 'Доброй ночи';
+}
+
 /**
  * «Сегодня» — первая вкладка тренера (выбор владельца, сентябрь 2026): день одним
  * экраном. Кто и во сколько тренируется, кто пришёл невыспавшимся, кто пропал и
  * кому пора продлить пакет — то, что раньше было разбросано по «Клиентам»,
  * «Моему бизнесу» и карточкам клиентов, и о чём тренер вспоминал уже в зале.
+ *
+ * Вид — как у клиента («Рома», сентябрь 2026): приветствие с аватаркой, кольца,
+ * полоса недели и ближайшая тренировка большой цветной карточкой. Тренер и клиент
+ * пользуются одним приложением — и оно должно выглядеть одним.
  */
 export function CoachTodayScreen() {
   const go = useTransitionNav();
   const show = useOverlay((s) => s.show);
   const toast = useApp((s) => s.toast);
+  const session = useApp((s) => s.session);
   const { data: clients = [], isLoading } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients('') });
+  const { data: day } = useQuery({ queryKey: ['coach-day'], queryFn: () => api.getCoachDay(), enabled: clients.length > 0 });
   const { data: a } = useQuery({ queryKey: ['coach-analytics'], queryFn: () => api.getCoachAnalytics(), enabled: clients.length > 0 });
   const { data: feel = [] } = useQuery({ queryKey: ['checkins-today'], queryFn: () => api.getTodayCheckIns(), enabled: clients.length > 0 });
   // питание клиентов за неделю — только тех, кто ведёт дневник
@@ -50,12 +65,32 @@ export function CoachTodayScreen() {
     }
   }
 
+  const name = session?.user.displayName ?? 'Тренер';
+  const hello = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <h1 className="display" style={{ fontSize: 22, fontWeight: 800, margin: 0, overflowWrap: 'anywhere' }}>
+          {greeting()}, {name.split(' ')[0]} 👋
+        </h1>
+        <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>{date}</div>
+      </div>
+      {/* аватарка — вход в «Я», как у клиента */}
+      <button
+        onClick={() => { haptics.selection(); go('/profile', 'tab'); }}
+        aria-label="Профиль и настройки"
+        style={{ padding: 0, border: 0, background: 'none', borderRadius: 999, flexShrink: 0 }}
+      >
+        <Avatar name={name} size={46} src={session?.user.avatarFileId ? photoUrl(session.user.avatarFileId) : session?.user.telegramPhotoUrl ?? null} />
+      </button>
+    </div>
+  );
+
   if (!isLoading && clients.length === 0) {
     return (
       <>
         <Header />
         <div className="screen" style={{ paddingBottom: 96 }}>
-          <ScreenTitle title="Сегодня" subtitle={date} />
+          {hello}
           <EmptyState
             icon="users"
             title="Здесь будет твой день"
@@ -76,14 +111,36 @@ export function CoachTodayScreen() {
     <>
       <Header />
       <div className="screen stagger-in" style={{ paddingBottom: 96 }}>
-        <ScreenTitle title="Сегодня" subtitle={date} />
+        {hello}
 
-        <TodayStrip
+        <StaleWorkoutBanner />
+
+        {/* кольца и неделя — как у клиента: день и неделя тренера одним взглядом.
+            Тап по кольцам — «Мой бизнес», по дню недели — расписание на этот день */}
+        {day && (
+          <div data-tour="coach-rings" style={{ marginBottom: 14 }}>
+            <RingStack
+              onClick={() => show('analytics')}
+              rows={[
+                {
+                  label: 'Тренировки сегодня', value: day.todayDone, max: day.todayTotal,
+                  shown: day.todayTotal ? String(day.todayDone) : '—', unit: day.todayTotal ? `/${day.todayTotal}` : undefined, color: 'var(--rg1)',
+                },
+                { label: 'Были на неделе', value: day.activeClients, max: day.clients, shown: String(day.activeClients), unit: `/${day.clients}`, color: 'var(--rg2)' },
+                { label: 'Ведут питание', value: day.foodTrackers, max: day.clients, shown: String(day.foodTrackers), unit: `/${day.clients}`, color: 'var(--rg3)' },
+              ]}
+            />
+            <CoachWeekCard day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} />
+          </div>
+        )}
+
+        <TodaySessions
           onStart={async (clientId, sessionId) => {
             const to = await sessionRoute(clientId, sessionId);
             if (to) go(to);
           }}
-          onPlan={() => go('/schedule', 'tab')}
+          onOpen={(clientId) => go(`/clients/${clientId}`)}
+          onPlan={() => go('/schedule?book=1', 'tab')}
         />
 
         <BirthdayStrip clients={clients} onCongratulate={(c) => show('broadcast', {

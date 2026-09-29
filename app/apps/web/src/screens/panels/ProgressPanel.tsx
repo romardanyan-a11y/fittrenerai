@@ -168,6 +168,7 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
         action={
           <button
             onClick={() => { setEditing((v) => !v); setDraft({}); }}
+            aria-label={editing ? 'Отменить правку силовых' : 'Изменить силовые'}
             style={{ minHeight: 32, padding: '0 4px', background: 'transparent', border: 0, color: 'var(--volt-text)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
           >
             {editing ? 'Отмена' : 'Изменить'}

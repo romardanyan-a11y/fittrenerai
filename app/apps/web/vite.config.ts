@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
+import { APP_NAME } from '../../packages/shared/src/brand.js';
 /** Локальный аналог маршрута /exmedia/* из воркера — чтобы дев-сборка вела себя как прод. */
 function exmediaTarget(path: string): string | null {
   const p = path.split('/').filter(Boolean); // ['exmedia', 'frame', id, n]
@@ -26,7 +27,11 @@ export default defineConfig(({ mode }) => {
   // живой API или демо — решаем при сборке, чтобы демо-код не попадал в рабочий бандл
   const apiMode = process.env.VITE_API_MODE ?? loadEnv(mode, r('.'), 'VITE_').VITE_API_MODE;
   return {
-  plugins: [react()],
+  plugins: [
+    react(),
+    // название приложения в <title> и на заставке — из одного места (packages/shared/src/brand.ts)
+    { name: 'app-name', transformIndexHtml: (html: string) => html.replaceAll('%APP_NAME%', APP_NAME) },
+  ],
   define: {
     __BUILD__: JSON.stringify(BUILD),
     // адрес анимаций ExerciseDB (разрешение правообладателя — 29.09.2026): по умолчанию свой

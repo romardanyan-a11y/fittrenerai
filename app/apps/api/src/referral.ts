@@ -3,7 +3,7 @@ import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
 import { tgCall } from './telegram-bot.js';
 import { makeShortCode, readShortCode, readLegacyCode } from './deeplink-code.js';
-import { SELF_TENANT } from '@fit/shared';
+import { SELF_TENANT, APP_NAME } from '@fit/shared';
 
 /**
  * Реферальная петля: «Приведи тренера → месяц Pro + бейдж» (LAUNCH_PLAN, MVP+1).
@@ -108,7 +108,7 @@ export async function attachCoachByReferral(
   if (referrer?.telegramUserId) {
     await tgCall('sendMessage', {
       chat_id: referrer.telegramUserId,
-      text: '🎉 По вашей ссылке зарегистрировался новый тренер — вам начислен месяц Pro! Спасибо, что развиваете FitTrenerAI 💪',
+      text: `🎉 По вашей ссылке зарегистрировался новый тренер — вам начислен месяц Pro! Спасибо, что развиваете ${APP_NAME} 💪`,
     }).catch(() => undefined);
   }
   return true;

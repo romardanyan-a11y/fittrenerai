@@ -1,12 +1,16 @@
 import type React from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import type { ScheduledSession } from '../../api/types.js';
 import { fmtTime } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Chip, SectionTitle, EmptyState, ScrollRow } from '../../components/ui.js';
+import { haptics } from '../../platform/telegram.js';
+import { Panel, Card, Button, Chip, SectionTitle, ScrollRow, Sheet } from '../../components/ui.js';
+import { Header } from '../../components/Header.js';
+import { WeekDays } from '../../components/Momentum.js';
 import { Icon } from '../../components/Icon.js';
 import { ResponseBadge } from '../../components/ResponseBadge.js';
 
@@ -21,9 +25,8 @@ function nextDays(n: number): Array<{ value: string; label: string }> {
   const out: Array<{ value: string; label: string }> = [];
   for (let i = 0; i < n; i++) {
     const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i);
-    const p = (x: number) => String(x).padStart(2, '0');
     out.push({
-      value: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`,
+      value: dayKey(d),
       label: i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : `${WEEKDAY_SHORT_RU[d.getDay()]} ${d.getDate()}`,
     });
   }
@@ -32,43 +35,70 @@ function nextDays(n: number): Array<{ value: string; label: string }> {
 
 /** Подпись выбранного дня (по строке даты) для кнопки записи. */
 function pickedDayLabel(value: string): string {
-  const found = nextDays(7).find((d) => d.value === value);
+  const found = nextDays(14).find((d) => d.value === value);
   if (found) return found.label.toLowerCase();
   const d = new Date(`${value}T00:00`);
   return Number.isNaN(d.getTime()) ? value : `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-/** Лёгкое расписание: планирование сессий (без напоминаний по времени). */
+/** Понедельник недели, в которой лежит дата (локально, в полдень — без скачков на переводе часов). */
+function mondayOf(key: string): Date {
+  const d = new Date(`${key}T12:00:00`);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+}
+
+/**
+ * Расписание — как неделя у клиента: полоса дней сверху, под ней — записи выбранного
+ * дня. Раньше вкладка открывалась формой записи на весь экран, а сами записи были
+ * длинным списком ниже неё — чтобы понять «что у меня в четверг», надо было листать.
+ * Запись клиента — шторкой по кнопке «+» или «Записать на этот день».
+ */
 export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
   const { ctx, close, show } = useOverlay();
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
   const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
 
-  const { data: sessions = [] } = useQuery({ queryKey: ['schedule'], queryFn: () => api.getSchedule() });
-  const { data: clients = [] } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients() });
+  const { data: sessions = [], isLoading } = useQuery({ queryKey: ['schedule'], queryFn: () => api.getSchedule() });
 
-  const [clientId, setClientId] = useState<string>((ctx.clientId as string) ?? '');
-  const [date, setDate] = useState(todayStr());
-  const [time, setTime] = useState('12:00');
-  const [title, setTitle] = useState('');
-  const [saving, setSaving] = useState(false);
+  const today = todayStr();
+  // день из ссылки (?d= — тап по дню недели на «Сегодня»), иначе сегодня
+  const fromUrl = asTab ? params.get('d') : null;
+  const [selected, setSelected] = useState<string>(fromUrl && /^\d{4}-\d{2}-\d{2}$/.test(fromUrl) ? fromUrl : today);
+  // шторка записи: с клиентом из карточки клиента или по ?book=1 — сразу открыта
+  const presetClient = (ctx.clientId as string) ?? '';
+  const [booking, setBooking] = useState<{ date: string; clientId: string } | null>(
+    presetClient || (asTab && params.get('book')) ? { date: today, clientId: presetClient } : null,
+  );
+  useEffect(() => {
+    if (!asTab) return;
+    const d = params.get('d');
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setSelected(d);
+    if (params.get('book')) setBooking((b) => b ?? { date: d ?? today, clientId: '' });
+    // параметры одноразовые: «назад» не должен снова открывать шторку
+    if (d || params.get('book')) setParams({}, { replace: true });
+  }, [asTab, params, setParams, today]);
 
-  async function add() {
-    if (!clientId) { toast('Выберите клиента'); return; }
-    const local = new Date(`${date}T${time || '12:00'}`);
-    if (Number.isNaN(local.getTime())) { toast('Проверьте дату и время'); return; }
-    setSaving(true);
-    try {
-      await api.scheduleSession(clientId, { scheduledAt: local.toISOString(), title: title.trim() || undefined });
-      await qc.invalidateQueries({ queryKey: ['schedule'] });
-      toast('Сессия запланирована ✓');
-      setTitle('');
-    } catch {
-      toast('Не удалось запланировать');
-    } finally {
-      setSaving(false);
-    }
+  const monday = mondayOf(selected);
+  const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(monday); d.setDate(d.getDate() + i); return dayKey(d); });
+  const byDay = new Map<string, ScheduledSession[]>();
+  for (const s of sessions) {
+    const k = dayKey(new Date(s.scheduledAt));
+    byDay.set(k, [...(byDay.get(k) ?? []), s]);
+  }
+  const dayList = byDay.get(selected) ?? [];
+  const weekCount = week.reduce((a, k) => a + (byDay.get(k)?.length ?? 0), 0);
+  const past = selected < today;
+
+  function shiftWeek(dir: 1 | -1) {
+    haptics.selection();
+    const d = new Date(`${selected}T12:00:00`);
+    d.setDate(d.getDate() + dir * 7);
+    // на прошлые недели не уходим дальше текущей: прошедшие тренировки — в карточках клиентов
+    const k = dayKey(d);
+    setSelected(k < today ? (dayKey(mondayOf(today)) <= k ? k : today) : k);
   }
 
   async function cancel(id: string) {
@@ -77,6 +107,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
     try {
       await api.cancelScheduled(id);
       await qc.invalidateQueries({ queryKey: ['schedule'] });
+      void qc.invalidateQueries({ queryKey: ['coach-day'] });
       toast('Отменено');
     } catch {
       toast('Не удалось отменить');
@@ -87,105 +118,230 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
     try {
       await api.rescheduleSession(id, { scheduledAt, title: newTitle.trim() || undefined });
       await qc.invalidateQueries({ queryKey: ['schedule'] });
+      void qc.invalidateQueries({ queryKey: ['coach-day'] });
       toast('Сессия перенесена ✓');
     } catch {
       toast('Не удалось перенести');
     }
   }
 
-  const groups = groupByDay(sessions);
-
-  return (
-    <Panel open onClose={close} title="Расписание" subtitle="план тренировок" variant={asTab ? 'tab' : 'overlay'}>
-      {/* быстрая запись: день и время выбираются тапом, без возни с полями даты */}
-      <Card>
-        <SectionTitle>Записать на тренировку</SectionTitle>
-        <select className="select" value={clientId} onChange={(e) => setClientId(e.target.value)}>
-          <option value="" disabled>Выберите клиента</option>
-          {clients.map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
-        </select>
-
-        <ScrollRow gap={6} fadeTo="var(--surface)" style={{ marginTop: 10 }}>
-          {nextDays(7).map((d) => (
-            <Chip key={d.value} label={d.label} active={date === d.value} onClick={() => setDate(d.value)} />
-          ))}
-        </ScrollRow>
-
-        {/* auto-fill вместо жёстких 4 колонок: на узких экранах ряд сам
-            перестраивается в 3 колонки, а не вылезает за карточку */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(68px, 1fr))', gap: 6, marginTop: 10 }}>
-          {TIME_SLOTS.map((t) => (
-            <button
-              key={t}
-              onClick={() => setTime(t)}
-              className="mono"
-              style={{
-                minHeight: 38, borderRadius: 10, fontSize: 13, fontWeight: 700,
-                border: '1px solid', borderColor: time === t ? 'transparent' : 'var(--line)',
-                background: time === t ? 'var(--volt)' : 'var(--surface-2)',
-                color: time === t ? 'var(--volt-ink)' : 'var(--text-dim)',
-              }}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-
-        <details style={{ marginTop: 10 }}>
-          <summary style={{ fontSize: 12, color: 'var(--text-mute)', cursor: 'pointer' }}>Другое время или название</summary>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <input type="date" value={date} min={todayStr()} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
-            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ ...inputStyle, width: 104, flexShrink: 0 }} />
+  const range = `${fmtDay(week[0]!)} – ${fmtDay(week[6]!)}`;
+  const content = (
+    <>
+      {asTab && (
+        // шапка как у клиента в «Я»: подпись, крупный заголовок, справа — главное действие
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
+          <div style={{ minWidth: 0 }}>
+            <p style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
+              {isLoading ? ' ' : weekCount ? `${weekCount} ${plural(weekCount, 'запись', 'записи', 'записей')} на неделе` : 'На неделе записей нет'}
+            </p>
+            <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0 }}>Расписание</h1>
           </div>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название (необязательно)" style={{ ...inputStyle, marginTop: 8 }} />
-        </details>
+          <button
+            onClick={() => { haptics.selection(); setBooking({ date: past ? today : selected, clientId: '' }); }}
+            aria-label="Записать клиента"
+            data-tour="schedule-add"
+            style={{
+              width: 46, height: 46, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', border: 0,
+              background: 'var(--text)', color: 'var(--bg)', boxShadow: 'var(--card-shadow)',
+            }}
+          >
+            <Icon name="plus" size={22} strokeWidth={2.2} />
+          </button>
+        </div>
+      )}
 
-        <Button full style={{ marginTop: 12, minHeight: 50, fontSize: 15 }} disabled={saving || !clientId} onClick={add}>
-          {saving ? 'Записываю…' : (
-            <>
-              <Icon name="calendar" size={16} strokeWidth={2} />
-              {`Записать · ${pickedDayLabel(date)} ${time}`}
-            </>
-          )}
-        </Button>
+      <Card style={{ padding: '10px 8px 12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, margin: '0 2px 10px' }}>
+          <button onClick={() => shiftWeek(-1)} disabled={week[0]! <= today} aria-label="Предыдущая неделя" style={weekArrow(week[0]! <= today)}>
+            <Icon name="back" size={16} strokeWidth={2.2} />
+          </button>
+          <span style={{ fontSize: 13.5, fontWeight: 700 }}>{range}</span>
+          <button onClick={() => shiftWeek(1)} aria-label="Следующая неделя" style={weekArrow(false)}>
+            <Icon name="chevron" size={16} strokeWidth={2.2} />
+          </button>
+        </div>
+        <WeekDays
+          start={new Date(`${week[0]}T12:00:00`)}
+          today={week.indexOf(today)}
+          selected={week.indexOf(selected)}
+          onPick={(i) => { haptics.selection(); setSelected(week[i]!); }}
+          days={week.map((k) => {
+            const n = byDay.get(k)?.length ?? 0;
+            return { below: n ? String(n) : '', dim: k < today };
+          })}
+        />
       </Card>
 
-      {/* upcoming */}
       <SectionTitle
-        action={
+        action={!past ? (
           <button
-            onClick={() => show('calendar')}
+            onClick={() => setBooking({ date: selected, clientId: '' })}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 32, padding: 0, background: 'none', border: 'none', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700 }}
           >
-            <Icon name="calendar" size={13} /> в календарь телефона
+            <Icon name="plus" size={13} strokeWidth={2.4} /> записать
           </button>
-        }
+        ) : undefined}
       >
-        Ближайшие
+        {dayTitle(selected)}
       </SectionTitle>
-      {sessions.length === 0 && (
-        <EmptyState
-          icon="calendar"
-          title="Пока ничего не запланировано"
-          description="Выберите клиента, день и время выше — сессия появится здесь."
-        />
-      )}
-      {groups.map((g) => (
-        <div key={g.key} style={{ marginBottom: 12 }}>
-          <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-dim)', margin: '6px 2px' }}>{g.label}</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {g.items.map((s) => (
-              <SessionCard
-                key={s.id}
-                session={s}
-                onCancel={() => cancel(s.id)}
-                onReschedule={(iso, t) => reschedule(s.id, iso, t)}
-              />
-            ))}
-          </div>
+
+      {dayList.length > 0 ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {dayList.map((s) => (
+            <SessionCard key={s.id} session={s} onCancel={() => cancel(s.id)} onReschedule={(iso, t) => reschedule(s.id, iso, t)} />
+          ))}
         </div>
-      ))}
+      ) : past ? (
+        <Card style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+          День прошёл. Проведённые тренировки — в карточках клиентов.
+        </Card>
+      ) : (
+        <Card style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 10, padding: '22px 16px' }}>
+          <span style={{ width: 48, height: 48, borderRadius: 16, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
+            <Icon name="calendar" size={22} />
+          </span>
+          <div style={{ fontWeight: 800, fontSize: 15 }}>{isLoading ? 'Загружаю…' : 'В этот день записей нет'}</div>
+          {!isLoading && (
+            <Button onClick={() => setBooking({ date: selected, clientId: '' })} style={{ minHeight: 44 }}>
+              <Icon name="plus" size={16} strokeWidth={2.2} />
+              Записать на {pickedDayLabel(selected)}
+            </Button>
+          )}
+        </Card>
+      )}
+
+      {/* выгрузка в календарь телефона — внизу: настраивают один раз */}
+      <button
+        onClick={() => show('calendar')}
+        style={{
+          display: 'flex', alignItems: 'center', gap: 10, width: '100%', marginTop: 16, padding: '12px 14px', borderRadius: 'var(--r-md)',
+          border: '1px dashed var(--line)', background: 'transparent', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', textAlign: 'left',
+        }}
+      >
+        <Icon name="calendar" size={16} />
+        <span style={{ flex: 1 }}>Добавить расписание в календарь телефона</span>
+        <Icon name="chevron" size={15} color="var(--text-mute)" />
+      </button>
+
+      <BookingSheet
+        open={!!booking}
+        initial={booking}
+        onClose={() => { setBooking(null); if (!asTab && presetClient) close(); }}
+        onBooked={(date) => { setSelected(date); setBooking(null); if (!asTab && presetClient) close(); }}
+      />
+    </>
+  );
+
+  if (asTab) {
+    return (
+      <>
+        <Header />
+        <div className="screen stagger-in" style={{ paddingBottom: 96 }}>{content}</div>
+      </>
+    );
+  }
+  return (
+    <Panel open onClose={close} title="Расписание" subtitle="план тренировок">
+      {content}
     </Panel>
+  );
+}
+
+/** Запись клиента на тренировку: день и время — тапом, без возни с полями даты. */
+function BookingSheet({ open, initial, onClose, onBooked }: {
+  open: boolean;
+  initial: { date: string; clientId: string } | null;
+  onClose: () => void;
+  onBooked: (date: string) => void;
+}) {
+  const toast = useApp((s) => s.toast);
+  const qc = useQueryClient();
+  const { data: clients = [] } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients(''), enabled: open });
+  const [clientId, setClientId] = useState('');
+  const [date, setDate] = useState(todayStr());
+  const [time, setTime] = useState('12:00');
+  const [title, setTitle] = useState('');
+  const [saving, setSaving] = useState(false);
+  // каждое открытие — с того дня и клиента, откуда открыли
+  useEffect(() => {
+    if (!initial) return;
+    setClientId(initial.clientId);
+    setDate(initial.date);
+    setTitle('');
+  }, [initial]);
+
+  async function add() {
+    if (!clientId) { toast('Выберите клиента'); return; }
+    const local = new Date(`${date}T${time || '12:00'}`);
+    if (Number.isNaN(local.getTime())) { toast('Проверьте дату и время'); return; }
+    setSaving(true);
+    try {
+      await api.scheduleSession(clientId, { scheduledAt: local.toISOString(), title: title.trim() || undefined });
+      await qc.invalidateQueries({ queryKey: ['schedule'] });
+      void qc.invalidateQueries({ queryKey: ['coach-day'] });
+      haptics.success();
+      toast('Записал ✓');
+      onBooked(date);
+    } catch {
+      toast('Не удалось записать');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const days = nextDays(14);
+  return (
+    <Sheet local open={open} onClose={onClose} title="Записать на тренировку">
+      <select className="select" value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Клиент">
+        <option value="" disabled>Выберите клиента</option>
+        {clients.map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
+      </select>
+
+      <ScrollRow gap={6} style={{ marginTop: 10 }}>
+        {(days.some((d) => d.value === date) ? days : [{ value: date, label: pickedDayLabel(date) }, ...days]).map((d) => (
+          <Chip key={d.value} label={d.label} active={date === d.value} onClick={() => setDate(d.value)} />
+        ))}
+      </ScrollRow>
+
+      {/* auto-fill вместо жёстких 4 колонок: на узких экранах ряд сам
+          перестраивается в 3 колонки, а не вылезает за шторку */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(68px, 1fr))', gap: 6, marginTop: 10 }}>
+        {TIME_SLOTS.map((t) => (
+          <button
+            key={t}
+            onClick={() => setTime(t)}
+            className="mono"
+            style={{
+              minHeight: 40, borderRadius: 12, fontSize: 13, fontWeight: 700,
+              border: '1px solid', borderColor: time === t ? 'transparent' : 'var(--line)',
+              background: time === t ? 'var(--text)' : 'var(--surface-2)',
+              color: time === t ? 'var(--bg)' : 'var(--text-dim)',
+            }}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      <details style={{ marginTop: 10 }}>
+        <summary style={{ fontSize: 12.5, color: 'var(--text-mute)', cursor: 'pointer', minHeight: 32, display: 'flex', alignItems: 'center' }}>Другое время или название</summary>
+        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <input type="date" value={date} min={todayStr()} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ ...inputStyle, width: 104, flexShrink: 0 }} />
+        </div>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название (необязательно)" style={{ ...inputStyle, marginTop: 8 }} />
+      </details>
+
+      <Button full style={{ marginTop: 12, minHeight: 52, fontSize: 15 }} disabled={saving || !clientId} onClick={add}>
+        {saving ? 'Записываю…' : (
+          <>
+            <Icon name="calendar" size={16} strokeWidth={2} />
+            {`Записать · ${pickedDayLabel(date)} ${time}`}
+          </>
+        )}
+      </Button>
+    </Sheet>
   );
 }
 
@@ -266,28 +422,40 @@ function SessionCard({
   );
 }
 
-function todayStr(): string {
-  const d = new Date();
+/** YYYY-MM-DD по часам телефона (toISOString давал бы день по UTC — поздние записи уезжали на завтра). */
+function dayKey(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
-function dayLabel(d: Date): string {
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const target = new Date(d); target.setHours(0, 0, 0, 0);
-  const diff = Math.round((target.getTime() - today.getTime()) / 86400000);
-  if (diff === 0) return 'Сегодня';
-  if (diff === 1) return 'Завтра';
-  return target.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
+function todayStr(): string {
+  return dayKey(new Date());
 }
-function groupByDay(sessions: ScheduledSession[]): { key: string; label: string; items: ScheduledSession[] }[] {
-  const map = new Map<string, { label: string; items: ScheduledSession[] }>();
-  for (const s of sessions) {
-    const d = new Date(s.scheduledAt);
-    const key = d.toISOString().slice(0, 10);
-    if (!map.has(key)) map.set(key, { label: dayLabel(d), items: [] });
-    map.get(key)!.items.push(s);
-  }
-  return [...map.entries()].map(([key, v]) => ({ key, ...v }));
+/** «29 сент» для диапазона недели. */
+function fmtDay(key: string): string {
+  return new Date(`${key}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
+}
+/** «Сегодня, 29 сентября» / «Завтра, …» / «Четверг, 2 октября». */
+function dayTitle(key: string): string {
+  const d = new Date(`${key}T12:00:00`);
+  const diff = Math.round((new Date(`${key}T12:00:00`).getTime() - new Date(`${todayStr()}T12:00:00`).getTime()) / 86_400_000);
+  const date = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  if (diff === 0) return `Сегодня, ${date}`;
+  if (diff === 1) return `Завтра, ${date}`;
+  const wd = d.toLocaleDateString('ru-RU', { weekday: 'long' });
+  return `${wd[0]!.toUpperCase()}${wd.slice(1)}, ${date}`;
+}
+function plural(n: number, one: string, few: string, many: string): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+function weekArrow(disabled: boolean): React.CSSProperties {
+  return {
+    width: 34, height: 34, borderRadius: 999, display: 'grid', placeItems: 'center', border: '1px solid var(--line)',
+    background: 'var(--surface-2)', color: 'var(--text-dim)', opacity: disabled ? 0.35 : 1, flexShrink: 0,
+  };
 }
 
 const inputStyle: React.CSSProperties = {

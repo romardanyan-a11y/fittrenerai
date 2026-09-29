@@ -1,4 +1,5 @@
 import { wrapText } from './reportCard.js';
+import { APP_NAME } from '@fit/shared';
 
 /**
  * Картинка «Отчёт о прогрессе» для Telegram (Н3). Раньше экран просил тренера
@@ -74,7 +75,7 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
 
   ctx.fillStyle = VOLT;
   ctx.font = `700 40px ${FONT}`;
-  ctx.fillText('FitTrenerAI', PAD, 110);
+  ctx.fillText(APP_NAME, PAD, 110);
   ctx.fillStyle = MUTE;
   ctx.font = `500 28px ${FONT}`;
   ctx.textAlign = 'right';

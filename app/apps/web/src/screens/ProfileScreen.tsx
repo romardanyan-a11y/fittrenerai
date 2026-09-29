@@ -13,6 +13,7 @@ import { Icon, type IconName } from '../components/Icon.js';
 import { errorText } from '../lib/errors.js';
 import { photoUrl } from '../lib/media.js';
 import { askPaymentDetails } from '../lib/coachSettings.js';
+import { rubShort } from '../lib/money.js';
 import { useQueryClient } from '@tanstack/react-query';
 
 /** Вкладка «Я»: тариф, деньги, рост и настройки тренера в одном месте. */
@@ -34,6 +35,8 @@ export function ProfileScreen() {
   const setSession = useApp((s) => s.setSession);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const { data: coachSettings } = useQuery({ queryKey: ['coach-settings'], queryFn: () => api.getCoachSettings() });
+  // тот же запрос, что в «Мой бизнес» и на «Сегодня» — для плиток под именем
+  const { data: analytics } = useQuery({ queryKey: ['coach-analytics'], queryFn: () => api.getCoachAnalytics() });
 
   type Toggle = 'morningPlan' | 'renewalOffers' | 'weeklyRecaps';
   const TOGGLE_TOAST: Record<Toggle, [string, string]> = {
@@ -89,74 +92,92 @@ export function ProfileScreen() {
   // «Рассылка клиентам» и «Пригласить клиента» жили и здесь, и на вкладке
   // «Клиенты». Две двери в одну комнату путают: какая из них «правильная»?
   // Остались там, где под рукой сами клиенты.
-  const items: Array<{ icon: IconName; title: string; hint: string; onClick: () => void }> = [
-    { icon: 'card', title: 'Тариф и оплата', hint: sub ? `${sub.planCode.toUpperCase()} · ${sub.currentClients}/${sub.maxClients} клиентов` : 'план и лимиты', onClick: () => show('billing') },
+  type Item = { icon: IconName; title: string; hint: string; onClick: () => void };
+  // Семь пунктов одним списком читались как свалка. Две группы: чем работаю с
+  // клиентами каждый день — и деньги/тариф, куда заходят раз в месяц.
+  const work: Item[] = [
+    { icon: 'calendar', title: 'Самозапись клиентов', hint: 'рабочие часы — клиенты сами выбирают время', onClick: () => show('availability') },
     // база упражнений — больше не нижняя вкладка: справочник, а не ежедневный экран
     { icon: 'dumbbell', title: 'База упражнений', hint: 'техника, видео, свои упражнения', onClick: () => show('db') },
     { icon: 'blocks', title: 'Своя тренировка', hint: 'собрать шаблон: упражнения, подходы, вес', onClick: () => { useBuilder.getState().start(); show('builder'); } },
     { icon: 'note', title: 'Полезные материалы', hint: 'статьи для клиентов: тренировки, питание, сон', onClick: () => show('articles') },
-    { icon: 'gift', title: 'Пригласить тренера', hint: 'коллега придёт — обоим месяц Pro', onClick: () => show('referral') },
-    { icon: 'chart', title: 'Мой бизнес', hint: 'выручка, удержание, загрузка недели', onClick: () => show('analytics') },
-    { icon: 'calendar', title: 'Самозапись клиентов', hint: 'рабочие часы — клиенты сами выбирают время', onClick: () => show('availability') },
   ];
+  const business: Item[] = [
+    { icon: 'chart', title: 'Мой бизнес', hint: 'выручка, удержание, загрузка недели', onClick: () => show('analytics') },
+    { icon: 'card', title: 'Тариф и оплата', hint: sub ? `${sub.planCode.toUpperCase()} · ${sub.currentClients}/${sub.maxClients} клиентов` : 'план и лимиты', onClick: () => show('billing') },
+    { icon: 'gift', title: 'Пригласить тренера', hint: 'коллега придёт — обоим месяц Pro', onClick: () => show('referral') },
+  ];
+  const menu = (list: Item[]) => (
+    <ListCard>
+      {list.map((it, i) => (
+        <ListRow key={it.title} first={i === 0} onClick={it.onClick}>
+          <SettingIcon name={it.icon} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{it.title}</div>
+            <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{it.hint}</div>
+          </div>
+          <Icon name="chevron" size={16} color="var(--text-mute)" />
+        </ListRow>
+      ))}
+    </ListCard>
+  );
+  const periodEnd = sub?.currentPeriodEnd
+    ? new Date(`${sub.currentPeriodEnd.slice(0, 10)}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
+    : null;
 
   return (
     <>
       <Header />
       <div className="screen" style={{ paddingBottom: 96 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '4px 0 14px' }}>
-          <Avatar
-            name={session?.user.displayName ?? 'Тренер'}
-            size={56}
-            src={session?.user.avatarFileId ? photoUrl(session.user.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
-          />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h1 className="display" style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
+        {/* шапка как у клиента в «Я» («Рома»): подпись сверху, крупное имя, аватар справа.
+            Тап по аватару — сменить фото */}
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
+          <div style={{ minWidth: 0 }}>
+            <p style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
+              {sub ? `Тариф ${sub.planCode.toUpperCase()}${periodEnd ? ` · до ${periodEnd}` : ''}` : 'Тренер'}
+            </p>
+            <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0, overflowWrap: 'anywhere' }}>
               {session?.user.displayName ?? 'Тренер'}
             </h1>
-            <p style={{ color: 'var(--text-mute)', fontSize: 12.5, margin: '2px 0 0' }}>
-              {sub ? `Тариф ${sub.planCode.toUpperCase()}` : 'Личный кабинет'}
-              {sub?.currentPeriodEnd ? ` · продление ${sub.currentPeriodEnd}` : ''}
-            </p>
           </div>
-          <Button variant="surface" disabled={avatarBusy} onClick={() => avatarInputRef.current?.click()} style={{ minHeight: 32, padding: '0 10px', fontSize: 11.5, flexShrink: 0 }}>
-            {avatarBusy ? '…' : session?.user.avatarFileId ? 'Сменить' : 'Фото'}
-          </Button>
-          {session?.user.avatarFileId && (
-            <button
-              onClick={removeAvatar}
-              disabled={avatarBusy}
-              title="Убрать фото"
-              style={{ width: 32, height: 32, borderRadius: 9, color: 'var(--fatigued)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+          <button
+            onClick={() => avatarInputRef.current?.click()}
+            disabled={avatarBusy}
+            aria-label={session?.user.avatarFileId ? 'Сменить фото' : 'Добавить фото'}
+            style={{ position: 'relative', padding: 0, border: 0, background: 'none', flexShrink: 0, opacity: avatarBusy ? 0.5 : 1 }}
+          >
+            <Avatar
+              name={session?.user.displayName ?? 'Тренер'}
+              size={56}
+              src={session?.user.avatarFileId ? photoUrl(session.user.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
+            />
+            <span
+              aria-hidden
+              style={{
+                position: 'absolute', right: 0, bottom: 0, width: 22, height: 22, borderRadius: 999, display: 'grid', placeItems: 'center',
+                background: 'var(--text)', color: 'var(--bg)', border: '2px solid var(--bg)',
+              }}
             >
-              <Icon name="trash" size={15} />
-            </button>
-          )}
+              <Icon name="camera" size={12} strokeWidth={2.2} />
+            </span>
+          </button>
           <input ref={avatarInputRef} type="file" accept="image/*" onChange={onPickAvatar} style={{ display: 'none' }} />
+        </div>
+
+        {/* три цифры — как у клиента в «Я»: клиенты, тренировки за месяц, выручка */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 16 }}>
+          <StatTile value={sub ? String(sub.currentClients) : '—'} label={sub ? `из ${sub.maxClients} клиентов` : 'клиентов'} onClick={() => go('/clients', 'tab')} />
+          <StatTile value={analytics ? String(analytics.sessionsThisMonth) : '—'} label="тренировок в месяце" onClick={() => show('analytics')} />
+          <StatTile value={analytics ? rubShort(analytics.revenueRub) : '—'} label="выручка, ₽" onClick={() => show('analytics')} />
         </div>
 
         {/* Меню было стопкой из семи отдельных карточек с семью зелёными значками —
             ёлка, на которой ничего не выделено. Это список разделов: одна
             поверхность, значки нейтральные, акцент на экране не тратится. */}
-        <ListCard>
-          {items.map((it, i) => (
-            <ListRow key={it.title} first={i === 0} onClick={it.onClick}>
-              <span
-                style={{
-                  width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
-                }}
-              >
-                <Icon name={it.icon} size={17} />
-              </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{it.title}</div>
-                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{it.hint}</div>
-              </div>
-              <Icon name="chevron" size={16} color="var(--text-mute)" />
-            </ListRow>
-          ))}
-        </ListCard>
+        <SectionTitle>Работа с клиентами</SectionTitle>
+        {menu(work)}
+        <SectionTitle>Бизнес</SectionTitle>
+        {menu(business)}
 
         {templates.length > 0 && (
           <>
@@ -218,6 +239,15 @@ export function ProfileScreen() {
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>
+          {session?.user.avatarFileId && (
+            <ListRow onClick={() => void removeAvatar()}>
+              <SettingIcon name="trash" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Убрать фото</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>вернуть фото из Telegram или инициалы</div>
+              </div>
+            </ListRow>
+          )}
           {/* экскурсия по приложению — повторить, если что-то забылось */}
           <ListRow onClick={() => { go('/today', 'tab'); window.setTimeout(() => useTour.getState().start('coach'), 600); }}>
             <SettingIcon name="sparkles" />
@@ -303,6 +333,22 @@ export function ProfileScreen() {
         </div>
       </div>
     </>
+  );
+}
+
+/** Плитка-цифра — та же, что у клиента в «Я». */
+function StatTile({ value, label, onClick }: { value: string; label: string; onClick?: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      style={{
+        textAlign: 'left', border: 0, color: 'var(--text)', background: 'var(--surface)', borderRadius: 18,
+        padding: '13px 9px 12px 11px', boxShadow: 'var(--card-shadow)', minWidth: 0,
+      }}
+    >
+      <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+      <span style={{ display: 'block', fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
+    </button>
   );
 }
 

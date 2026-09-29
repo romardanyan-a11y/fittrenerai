@@ -19,8 +19,8 @@ import {
 import { ok, fail, ctx, canAccessClient } from './http.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { sellPackage } from './invoices.js';
-import { localDate } from './time.js';
-import { NOT_SELF_PROGRAM, carryScheduleToNewProgram, claimAndFillPlanned, syncSessionTitles, unscheduleProgram, upcomingSessions } from './program-schedule.js';
+import { localDate, localDayRange } from './time.js';
+import { NOT_SELF_PROGRAM, validTimeZone, carryScheduleToNewProgram, claimAndFillPlanned, syncSessionTitles, unscheduleProgram, upcomingSessions } from './program-schedule.js';
 import { analyzeWorkoutAI } from './ai.js';
 import { checkAndCountUsage } from './entitlements.js';
 import type { ResolvedStrength } from './programs.js';
@@ -694,7 +694,10 @@ export function registerFeatures(app: FastifyInstance) {
   // клиентов («Приду / Перенести») — в reminders.ts.
   app.get('/schedule', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+    // «с сегодняшнего утра» — по часам телефона: сервер живёт в UTC, и по его полуночи
+    // утренние записи московского тренера до 03:00 выпадали из списка
+    const tz = validTimeZone((req.query as { tz?: string }).tz);
+    const startOfToday = localDayRange(localDate(new Date(), tz), tz).gte;
     // клиент состоит в тенанте тренера — без этого фильтра он видел бы записи всех
     // клиентов своего тренера (имена и время), а не только свои
     let ownClientId: string | undefined;

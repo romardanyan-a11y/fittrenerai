@@ -6,6 +6,11 @@ import { useNavigate } from 'react-router-dom';
 import { backButton } from '../platform/telegram.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { Icon } from './Icon.js';
+import { APP_NAME } from '@fit/shared';
+
+// «…AI» в конце названия подсвечиваем акцентом; другое название — целиком обычным цветом
+const BRAND_TAIL = APP_NAME.endsWith('AI') ? 'AI' : '';
+const BRAND_HEAD = APP_NAME.slice(0, APP_NAME.length - BRAND_TAIL.length);
 
 /**
  * Шапка: логотип, при необходимости «назад» и переключатель превью для админа.
@@ -74,10 +79,10 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
             }}
             className="display"
           >
-            F
+            {APP_NAME[0]}
           </span>
           <span className="display" style={{ fontWeight: 800, fontSize: 16, letterSpacing: -0.3 }}>
-            FitTrener<span style={{ color: 'var(--volt-text)' }}>AI</span>
+            {BRAND_HEAD}<span style={{ color: 'var(--volt-text)' }}>{BRAND_TAIL}</span>
           </span>
         </div>
       )}

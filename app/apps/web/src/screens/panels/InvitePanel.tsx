@@ -10,6 +10,7 @@ import { shareToTelegram } from '../../platform/telegram.js';
 import { copyLink } from '../../lib/clipboard.js';
 import { Panel, Card, Button, Segmented, SectionTitle, ListCard, ListRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
+import { APP_NAME } from '@fit/shared';
 
 const STEPS = [
   'Отправьте клиенту ссылку-приглашение.',
@@ -63,7 +64,7 @@ function InviteTab() {
           <Icon name="copy" size={15} />
           Копировать
         </Button>
-        <Button full disabled={isLoading} onClick={() => shareToTelegram(link, 'Приглашение в FitTrenerAI')}>
+        <Button full disabled={isLoading} onClick={() => shareToTelegram(link, `Приглашение в ${APP_NAME}`)}>
           <Icon name="send" size={15} />
           Отправить
         </Button>

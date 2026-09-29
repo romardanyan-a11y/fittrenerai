@@ -80,7 +80,7 @@ const SCREENS = [
   ['/profile', 'Мой бизнес'],
   // рассылка и приглашение клиента живут только на «Клиентах» (из «Я» убраны как дубли)
   ['/clients', 'Рассылка'],
-  ['/clients', 'Добавить'],
+  ['/clients', 'Добавить клиента'],
   ['/profile', 'Своя тренировка'],
   ['/profile', 'Полезные материалы'],
   // плитки «Программа» больше нет — клик попадает в карточку программы
@@ -102,7 +102,12 @@ const SCREENS = [
   // запись «Тренировка» в полосе «Сегодня» — начать сессию из расписания (полоса переехала с «Клиентов»)
   ['/today', 'Тренировка'],
   // «Календарь телефона» — только в расписании (из «Я» убран как дубль)
-  ['/schedule', 'в календарь телефона'],
+  ['/schedule', 'Добавить расписание в календарь телефона'],
+  // расписание — неделя по дням, запись клиента шторкой по «+»
+  ['/schedule', 'Записать клиента'],
+  ['/schedule', 'Следующая неделя'],
+  // карточка клиента с анкетой (у Михаила в демо анкета заполнена)
+  ['/clients/cl_mikhail', null],
   // последним: режим зала запоминается и дальше открывался бы на экране тренировки сам
   ['/clients/cl_anna/workout', 'Режим зала'],
   ['/clients/cl_anna', 'Пакет'],
@@ -110,7 +115,9 @@ const SCREENS = [
   // вход в генератор на карточке клиента один — кнопка совета «Сегодня лучше всего»
   ['/clients/cl_anna', 'Собрать тренировку на эти группы'],
   ['/clients/cl_anna', 'Собрать тренировку на эти группы', 'Программа на любой срок'],
-  ['/clients/cl_anna', 'Прогресс', 'Изменить'],
+  ['/clients/cl_anna', 'Прогресс', 'Изменить силовые'],
+  // правка данных клиента — кнопкой «Изменить» в анкете
+  ['/clients/cl_anna', 'Изменить данные клиента'],
   // занимающийся сам — последними: режим демо из ?mock= запоминается до конца этой ширины
   // ИИ-тренер: пустой чат и чат с ответом (чип на главной сразу задаёт вопрос)
   // анкета первого входа (по вопросу на экран): оборудование для дома, рабочие веса, итог
@@ -150,6 +157,9 @@ function detect(viewportWidth) {
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
     if (insideScroller(el)) continue;
+    // украшение (aria-hidden) внутри блока, который обрезает его намеренно (data-clip-ok):
+    // вращающееся кольцо в углу большой карточки дня
+    if (el.closest('[aria-hidden="true"]') && el.closest('[data-clip-ok]')) continue;
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
 
@@ -160,7 +170,7 @@ function detect(viewportWidth) {
         bad.push({ why: 'viewport', tag: el.tagName, right: Math.round(r.right), text: (el.textContent || '').trim().slice(0, 40) });
       }
     }
-    if (el.scrollWidth - el.clientWidth > 2 && cs.overflowX !== 'auto' && cs.overflowX !== 'scroll') {
+    if (el.scrollWidth - el.clientWidth > 2 && cs.overflowX !== 'auto' && cs.overflowX !== 'scroll' && !el.hasAttribute('data-clip-ok')) {
       const key = `c${el.tagName}${Math.round(r.top)}`;
       if (!seen.has(key)) {
         seen.add(key);

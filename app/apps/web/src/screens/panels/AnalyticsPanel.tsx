@@ -6,6 +6,7 @@ import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
 import { Icon, type IconName } from '../../components/Icon.js';
+import { rubShort } from '../../lib/money.js';
 
 /** Аналитика тренера как бизнеса: выручка, занятия, продления, клиенты в зоне риска. */
 const INSIGHT_ICONS = new Set<IconName>(['trophy', 'chart', 'refresh', 'up', 'down', 'flame']);
@@ -47,7 +48,7 @@ export function AnalyticsPanel() {
         <>
           {/* KPI row */}
           <div style={{ display: 'flex', gap: 8 }}>
-            <Kpi label="выручка за месяц" value={`${(a.revenueRub / 1000).toFixed(0)}к ₽`} />
+            <Kpi label="выручка за месяц" value={`${rubShort(a.revenueRub)} ₽`} />
             <Kpi
               label="занятий за месяц"
               value={String(a.sessionsThisMonth)}

@@ -78,6 +78,13 @@ const clients: Client[] = [
     birthDate: c.birthDate ?? demoBirthday(c.id),
   })),
 ];
+// анкета демо-клиента — чтобы тренер в демо видел, как она выглядит в карточке
+{
+  const mk = clients.find((c) => c.id === 'cl_mikhail');
+  if (mk && !mk.anketa) {
+    mk.anketa = { focus: ['Спина', 'Плечи'], avoidExerciseIds: ['ex_deadlift'], trainTime: 'evening', nutritionMode: 'photo', pace: 'moderate', diet: ['Без лактозы'], motivation: ['progress', 'reminders'] };
+  }
+}
 const constraints: Record<string, ClientConstraint[]> = {};
 for (const [cid, list] of Object.entries(DEMO_CONSTRAINTS)) {
   constraints[cid] = list.map((c) => ({ id: uid('con'), active: true, ...c } as ClientConstraint));
@@ -1287,6 +1294,23 @@ export const mockApi: Api = {
       items: [{ name: 'Греческий йогурт 2%', grams: 100, kcal: 66, protein: 8, fat: 2, carbs: 4 }],
       note: null, notFood: false, left: foodAiLeft, photoId: null, label: { packageGrams: 140 },
     };
+  },
+  async getCoachDay() {
+    await delay(100);
+    const now = new Date();
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+    const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const today = key(now);
+    // проведённые — выдуманные для прошедших дней недели, записанные — из расписания демо
+    const week = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+      const date = key(d);
+      const planned = schedule.filter((s) => key(new Date(s.scheduledAt)) === date && new Date(s.scheduledAt) >= new Date(now.getTime() - 3600_000)).length;
+      const done = date < today ? [3, 2, 4, 1, 3, 2, 0][i]! : date === today ? 1 : 0;
+      return { date, planned, done };
+    });
+    const t = week.find((d) => d.date === today)!;
+    return { today, todayDone: t.done, todayTotal: t.done + t.planned, week, clients: clients.length, activeClients: Math.max(0, clients.length - 1), foodTrackers: 3 };
   },
   async getNutritionAnalytics() {
     await delay(120);

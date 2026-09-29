@@ -1,10 +1,18 @@
+import { useEffect, useState } from 'react';
 import type { Client } from '@fit/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { birthdayInfo, yearsRu, pluralRu } from '@fit/domain';
 import { api } from '../api/index.js';
+import type { CoachDay, ScheduledSession } from '../api/types.js';
 import { Icon } from './Icon.js';
-import { Card, ListCard, ListRow, Button } from './ui.js';
+import { Card, ListCard, ListRow, Button, Avatar, SectionTitle, Skeleton } from './ui.js';
+import { WeekDays } from './Momentum.js';
 import { fmtTime } from '../lib/dates.js';
+import { errorText } from '../lib/errors.js';
+import { useTransitionNav } from '../lib/transitions.js';
+import { useWorkout } from '../store/workout.js';
+import { useApp } from '../store/app.js';
+import { haptics } from '../platform/telegram.js';
 import { ResponseBadge } from './ResponseBadge.js';
 
 /*
@@ -24,81 +32,235 @@ function startsIn(iso: string, now: number): string {
 }
 
 /**
- * «Сегодня» на главной: записи на сегодня по времени, ответ клиента из бота
- * («придёт» / «просит перенести») и «Начать» в один тап. Ближайшая запись
- * подсвечена — к ней глаз и должен идти.
+ * Записи на сегодня — как «Тренировка дня» у клиента: ближайшая крупной цветной
+ * карточкой с одной кнопкой, остальные — списком под ней. Ответ клиента из бота
+ * («придёт» / «просит перенести») видно сразу.
  */
-export function TodayStrip({ onStart, onPlan }: { onStart: (clientId: string, sessionId: string) => void; onPlan: () => void }) {
+export function TodaySessions({ onStart, onOpen, onPlan }: {
+  onStart: (clientId: string, sessionId: string) => void;
+  onOpen: (clientId: string) => void;
+  onPlan: () => void;
+}) {
   const { data: sessions = [], isLoading } = useQuery({ queryKey: ['schedule'], queryFn: () => api.getSchedule() });
-  const now = Date.now();
-  const today = new Date().toDateString();
+  // «через 40 мин» должно тикать, пока экран открыт
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const today = new Date(now).toDateString();
   const todays = sessions.filter((s) => new Date(s.scheduledAt).toDateString() === today);
-  if (isLoading) return null;
+  if (isLoading) return <Skeleton height={236} radius={26} style={{ marginBottom: 'var(--s-4)' }} />;
 
   if (todays.length === 0) {
     return (
-      <button
-        onClick={onPlan}
-        style={{
-          display: 'flex', alignItems: 'center', gap: 'var(--s-2)', width: '100%', marginBottom: 'var(--s-4)',
-          padding: '12px var(--s-3)', borderRadius: 'var(--r-md)', border: '1px dashed var(--line)',
-          background: 'transparent', color: 'var(--text-mute)', fontSize: 'var(--t-sm)', textAlign: 'left',
-        }}
-      >
-        <Icon name="calendar" size={16} />
-        <span style={{ flex: 1 }}>Сегодня записей нет</span>
-        <span style={{ color: 'var(--volt-text)', fontWeight: 700 }}>Записать</span>
-      </button>
+      <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 'var(--s-4)' }}>
+        <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
+          <Icon name="calendar" size={20} />
+        </span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: 15 }}>Сегодня записей нет</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Свободный день — можно записать клиента</div>
+        </div>
+        <Button variant="surface" onClick={onPlan} style={{ minHeight: 38, padding: '0 12px', fontSize: 13, flexShrink: 0 }}>
+          Записать
+        </Button>
+      </Card>
     );
   }
 
   // ближайшая ещё не прошедшая (с запасом в час: тренировка могла начаться чуть раньше)
-  const nextId = todays.find((s) => new Date(s.scheduledAt).getTime() > now - 60 * 60000)?.id;
+  const next = todays.find((s) => new Date(s.scheduledAt).getTime() > now - 60 * 60000) ?? null;
+  const rest = todays.filter((s) => s !== next);
   return (
     <div style={{ marginBottom: 'var(--s-4)' }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, margin: '0 2px 8px' }}>
-        <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--text-mute)', textTransform: 'uppercase', letterSpacing: 1.1 }}>
-          {/* «Сегодня» уже в заголовке экрана — здесь только сколько */}
-          {todays.length} {plural(todays.length, 'тренировка', 'тренировки', 'тренировок')}
-        </span>
-        <button onClick={onPlan} style={{ padding: 0, minHeight: 28, background: 'none', border: 'none', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700 }}>
-          расписание
-        </button>
-      </div>
-      <ListCard className="stagger-in">
-        {todays.map((s, i) => {
-          const next = s.id === nextId;
-          return (
-            <ListRow key={s.id} first={i === 0} onClick={() => onStart(s.clientId, s.id)} style={next ? { background: 'var(--volt-soft)' } : undefined}>
-              <div style={{ width: 60, flexShrink: 0 }}>
-                <div className="num" style={{ fontSize: 17, fontWeight: 800 }}>{fmtTime(s.scheduledAt)}</div>
-                {next && <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--volt-text)', marginTop: 3 }}>{startsIn(s.scheduledAt, now)}</div>}
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                {/* имя переносится, а не обрезается: на 320px «Анна Соколова» не влезает
-                    в одну строку рядом с кнопкой, а «Анна Сок…» — это уже не имя */}
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{s.clientName}</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 6, alignItems: 'center', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
-                  <span style={{ overflowWrap: 'anywhere' }}>{s.title}</span>
-                  {s.clientResponse && <ResponseBadge response={s.clientResponse} />}
+      {next && <SessionHero s={next} now={now} onStart={() => onStart(next.clientId, next.id)} onOpen={() => onOpen(next.clientId)} />}
+      {rest.length > 0 && (
+        <>
+          <SectionTitle>{next ? 'Ещё сегодня' : 'Сегодня'}</SectionTitle>
+          <ListCard>
+            {rest.map((s, i) => (
+              <ListRow key={s.id} first={i === 0} onClick={() => onStart(s.clientId, s.id)}>
+                <div className="num" style={{ width: 58, flexShrink: 0, fontSize: 17, fontWeight: 800 }}>{fmtTime(s.scheduledAt)}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  {/* имя переносится, а не обрезается: «Анна Сок…» — это уже не имя */}
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{s.clientName}</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 6, alignItems: 'center', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
+                    <span style={{ overflowWrap: 'anywhere' }}>{s.title}</span>
+                    {s.clientResponse && <ResponseBadge response={s.clientResponse} />}
+                  </div>
                 </div>
-              </div>
-              <span
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0, padding: '8px 12px', borderRadius: 10,
-                  background: next ? 'var(--volt-grad)' : 'var(--surface-2)', color: next ? 'var(--volt-ink)' : 'var(--text-dim)',
-                  border: next ? 'none' : '1px solid var(--line)', fontWeight: 800, fontSize: 12.5,
-                }}
-              >
-                <Icon name="play" size={12} strokeWidth={2.4} />
-                Начать
-              </span>
-            </ListRow>
-          );
-        })}
-      </ListCard>
+                <span
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0, padding: '8px 12px', borderRadius: 12,
+                    background: 'var(--surface-2)', color: 'var(--text-dim)', border: '1px solid var(--line)', fontWeight: 800, fontSize: 12.5,
+                  }}
+                >
+                  <Icon name="play" size={12} strokeWidth={2.4} />
+                  Начать
+                </span>
+              </ListRow>
+            ))}
+          </ListCard>
+        </>
+      )}
     </div>
   );
+}
+
+/**
+ * Ближайшая тренировка — та же большая карточка, что «Тренировка дня» у клиента:
+ * время крупно, кто и что, одна белая кнопка. Тап по карточке — карточка клиента.
+ */
+function SessionHero({ s, now, onStart, onOpen }: { s: ScheduledSession; now: number; onStart: () => void; onOpen: () => void }) {
+  const color = 'var(--c-blue)';
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
+      className="day-hero"
+      data-tour="coach-next"
+      data-clip-ok
+      style={{
+        position: 'relative', overflow: 'hidden', borderRadius: 26, padding: '20px 20px 18px', color: '#fff', cursor: 'pointer',
+        background: `linear-gradient(150deg, color-mix(in srgb, ${color} 82%, #000) 0%, color-mix(in srgb, ${color} 50%, #000) 100%)`,
+      }}
+    >
+      <span aria-hidden className="day-hero-ring" />
+      <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.9 }}>Следующая тренировка · {startsIn(s.scheduledAt, now)}</div>
+          <div className="display" style={{ fontSize: 40, fontWeight: 700, lineHeight: 1, marginTop: 10, fontVariantNumeric: 'tabular-nums' }}>{fmtTime(s.scheduledAt)}</div>
+          <div style={{ fontSize: 19, fontWeight: 700, marginTop: 10, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{s.clientName}</div>
+          <div style={{ fontSize: 14, opacity: 0.85, marginTop: 3, overflowWrap: 'anywhere' }}>{s.title}</div>
+        </div>
+        <span style={{ flexShrink: 0, borderRadius: 20, padding: 2, background: 'rgba(255,255,255,.28)' }}>
+          <Avatar name={s.clientName} size={52} />
+        </span>
+      </div>
+      {s.clientResponse && (
+        <span
+          style={{
+            position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 12, padding: '5px 10px',
+            borderRadius: 999, background: 'rgba(255,255,255,.18)', fontSize: 12.5, fontWeight: 700,
+          }}
+        >
+          <Icon name={s.clientResponse === 'confirmed' ? 'check' : 'refresh'} size={12} strokeWidth={2.6} />
+          {s.clientResponse === 'confirmed' ? 'Подтвердил(а) в боте — придёт' : 'Просит перенести — напишите клиенту'}
+        </span>
+      )}
+      <button
+        onClick={(e) => { e.stopPropagation(); onStart(); }}
+        style={{
+          position: 'relative', marginTop: 16, width: '100%', height: 52, borderRadius: 16, border: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+          background: 'rgba(255,255,255,.96)', color: '#121416', fontWeight: 700, fontSize: 16,
+        }}
+      >
+        Начать тренировку
+        <Icon name="chevron" size={18} strokeWidth={2.4} />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Неделя тренера — та же полоса, что у клиента: зелёный день — всё проведено,
+ * сегодня — в обводке, под числом — сколько записей. Тап по дню — расписание на него.
+ */
+export function CoachWeekCard({ day, onPick }: { day: CoachDay; onPick: (date: string) => void }) {
+  const first = day.week[0];
+  if (!first) return null;
+  const todayIdx = day.week.findIndex((d) => d.date === day.today);
+  const total = day.week.reduce((a, d) => a + d.planned + d.done, 0);
+  const done = day.week.reduce((a, d) => a + d.done, 0);
+  return (
+    <Card style={{ padding: '12px 8px', marginTop: 12 }}>
+      <WeekDays
+        start={new Date(`${first.date}T12:00:00`)}
+        today={todayIdx}
+        onPick={(i) => { const d = day.week[i]; if (d) { haptics.selection(); onPick(d.date); } }}
+        days={day.week.map((d) => {
+          const n = d.planned + d.done;
+          return { done: d.done > 0 && d.planned === 0 && d.date <= day.today, below: n ? String(n) : '', dim: d.date < day.today && !n };
+        })}
+      />
+      <div style={{ margin: '8px 8px 0', fontSize: 'var(--t-sm)', lineHeight: 1.4, color: 'var(--text-mute)' }}>
+        {total
+          ? `На неделе ${total} ${plural(total, 'тренировка', 'тренировки', 'тренировок')} · проведено ${done}. Цифра под датой — сколько записей`
+          : 'На этой неделе записей нет — нажмите на день, чтобы записать клиента'}
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * Тренировку начали и забыли закончить: таймер в центре меню показывал «617:29», и
+ * непонятно было, что с этим делать. Через 4 часа спрашиваем прямо: завершить или отменить.
+ */
+export function StaleWorkoutBanner() {
+  const workout = useWorkout((s) => s.workout);
+  const startedAtMs = useWorkout((s) => s.startedAtMs);
+  const go = useTransitionNav();
+  const confirm = useApp((s) => s.confirm);
+  const toast = useApp((s) => s.toast);
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  if (!workout || !startedAtMs) return null;
+  const hours = Math.floor((Date.now() - startedAtMs) / 3_600_000);
+  if (hours < STALE_HOURS) return null;
+  const w = workout;
+
+  async function cancel() {
+    const ok = await confirm({
+      title: 'Отменить тренировку?',
+      message: 'Отметки подходов не сохранятся. Если тренировка была в расписании — она вернётся туда.',
+      confirmLabel: 'Отменить тренировку',
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await api.cancelWorkout(w.id).catch((e: unknown) => {
+        // на сервере её уже нет (закрыли с другого устройства) — просто убираем у себя
+        if (!(e instanceof Error && /NOT_FOUND/.test(e.message))) throw e;
+      });
+      useWorkout.getState().clear();
+      void qc.invalidateQueries();
+      toast('Тренировка отменена');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось отменить'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card accent="var(--partial)" style={{ marginBottom: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+        <span style={{ width: 40, height: 40, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--partial)' }}>
+          <Icon name="timer" size={19} />
+        </span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: 15 }}>Тренировка идёт уже {hoursRu(hours)}</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+            {w.title ? `«${w.title}» — ` : ''}похоже, её забыли завершить
+          </div>
+        </div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: 12 }}>
+        <Button variant="surface" disabled={busy} onClick={() => go(`/clients/${w.clientId}/workout`)}>Завершить</Button>
+        <Button variant="surface" disabled={busy} onClick={() => void cancel()} style={{ color: 'var(--fatigued)' }}>Отменить</Button>
+      </div>
+    </Card>
+  );
+}
+
+const STALE_HOURS = 4;
+function hoursRu(h: number): string {
+  if (h >= 48) { const d = Math.floor(h / 24); return `${d} ${plural(d, 'день', 'дня', 'дней')}`; }
+  return `${h} ${plural(h, 'час', 'часа', 'часов')}`;
 }
 
 /** Сегодняшняя дата тренера строкой YYYY-MM-DD — по его часам, не по UTC. */

@@ -16,6 +16,7 @@ import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
 import { RoleChoiceScreen } from './screens/RoleChoiceScreen.js';
 import { needsOnboarding } from './screens/ClientOnboardingScreen.js';
 import { useDeepLink } from './lib/deepLink.js';
+import { APP_NAME } from '@fit/shared';
 
 /**
  * Экраны, на которые попадают не сразу, грузятся отдельными файлами по требованию.
@@ -90,7 +91,7 @@ export function App() {
     return (
       <div className="app-frame" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', padding: 24 }}>
         <div style={{ textAlign: 'center', maxWidth: 320 }}>
-          <div className="display" style={{ fontSize: 22, color: 'var(--volt-text)', marginBottom: 10 }}>FitTrenerAI</div>
+          <div className="display" style={{ fontSize: 22, color: 'var(--volt-text)', marginBottom: 10 }}>{APP_NAME}</div>
           <div style={{ color: 'var(--text)', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Не удалось войти</div>
           <div style={{ color: 'var(--text-mute)', fontSize: 13, lineHeight: 1.5, marginBottom: 18 }}>{authHint(authErr)}</div>
           <button
@@ -110,7 +111,7 @@ export function App() {
     return (
       <div className="app-frame" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh' }}>
         <div style={{ textAlign: 'center' }}>
-          <div className="display" style={{ fontSize: 22, color: 'var(--volt-text)' }}>FitTrenerAI…</div>
+          <div className="display" style={{ fontSize: 22, color: 'var(--volt-text)' }}>{APP_NAME}…</div>
           {slow && (
             <div style={{ color: 'var(--text-mute)', fontSize: 12, marginTop: 12, maxWidth: 260, lineHeight: 1.5 }}>
               Сервер просыпается — на бесплатном хостинге это занимает до минуты. Не закрывай 🙌

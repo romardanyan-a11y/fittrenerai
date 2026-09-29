@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma, type Prisma } from '@fit/db';
 import { ok, fail, ctx, type Ctx } from './http.js';
 import { tgCall, onBotCallback, closeButtons, openAppKeyboard, appUrl, type BotCallbackQuery } from './telegram-bot.js';
+import { APP_NAME } from '@fit/shared';
 
 /**
  * Счёт клиенту за пакет занятий — прямо в Telegram.
@@ -124,7 +125,7 @@ export async function confirmInvoice(invoiceId: string, tenantId: string) {
           + (result.pkg && result.pkg.totalSessions > result.invoice.totalSessions
             ? `\nВместе с остатком прошлого — ${result.pkg.totalSessions} ${sessionsWord(result.pkg.totalSessions)}.` : '')
           + '\nДо встречи на тренировке 💪',
-        reply_markup: openAppKeyboard('▶ Открыть FitTrenerAI', '/me'),
+        reply_markup: openAppKeyboard(`▶ Открыть ${APP_NAME}`, '/me'),
       }).catch(() => undefined);
     }
   }
