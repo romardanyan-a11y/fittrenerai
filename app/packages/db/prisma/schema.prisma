@@ -128,6 +128,12 @@ model Client {
   /// аватар клиента: file_id в Telegram (sendPhoto). Тренер может поставить сам,
   /// клиент со своим Telegram-аккаунтом — тоже (см. User.avatarFileId для его логина).
   avatarFileId    String?
+  /// часовой пояс телефона (IANA) — запоминается при открытии дневника питания; по нему
+  /// бот пишет еду из чата и выбирает время вечернего напоминания
+  timeZone        String?
+  /// вечернее «в дневнике питания пусто» — можно выключить кнопкой под сообщением
+  foodReminders   Boolean  @default(true)
+  foodReminderAt  DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -507,10 +513,42 @@ model NutritionEntry {
   grams     Int?
   /// откуда запись: manual | photo | text
   source    String?
+  /// фото тарелки (MealPhoto), по которому распознано; у одной тарелки — несколько записей
+  photoId   String?
   loggedAt  DateTime @default(now())
   createdAt DateTime @default(now())
 
   @@index([tenantId, clientId, loggedAt])
+}
+
+/// Фото тарелки: хранится в Telegram (file_id). Из чата бота — то фото, что прислал человек;
+/// из приложения — копия в чате-хранилище MEDIA_CHAT_ID. Тренер видит его в дневнике клиента.
+model MealPhoto {
+  id             String   @id @default(uuid())
+  tenantId       String
+  clientId       String
+  telegramFileId String
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, clientId, createdAt])
+}
+
+/// Комментарий тренера к приёму пищи клиента за день («обед 29 сентября»).
+model MealComment {
+  id           String   @id @default(uuid())
+  tenantId     String
+  clientId     String
+  /// местная дата клиента «YYYY-MM-DD»
+  date         String
+  /// breakfast | lunch | snack | dinner
+  meal         String
+  text         String
+  authorUserId String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([clientId, date, meal])
+  @@index([tenantId, clientId, date])
 }
 
 // Последний AI-план питания клиента — один на клиента, «Другой вариант» его
@@ -789,6 +827,8 @@ model ClientHabitDay {
   /// местная дата «YYYY-MM-DD»
   date      String
   done      String[] @default([])
+  /// стаканов воды по 250 мл
+  water     Int      @default(0)
   updatedAt DateTime @updatedAt
 
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)

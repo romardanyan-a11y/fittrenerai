@@ -43,6 +43,36 @@ export function onBotCallback(prefix: string, handler: BotCallbackHandler) {
   callbackHandlers.set(prefix, handler);
 }
 
+/* ---- Фото в чат бота (еда в дневник питания) ----
+ *
+ * Как и с кнопками, бот не знает, что делать с фото: модуль питания регистрирует
+ * обработчик. Вебхук отвечает Telegram сразу, а обработчик доделывает в фоне —
+ * распознавание занимает секунды, и Telegram не должен ждать и слать повторно.
+ */
+export interface BotPhotoMessage {
+  message_id: number;
+  chat: { id: number };
+  from: { id: number; first_name?: string };
+  photo: Array<{ file_id: string; file_unique_id: string; width: number; height: number; file_size?: number }>;
+  caption?: string;
+}
+type BotPhotoHandler = (m: BotPhotoMessage) => Promise<void>;
+let photoHandler: BotPhotoHandler | null = null;
+export function onBotPhoto(handler: BotPhotoHandler) {
+  photoHandler = handler;
+}
+
+/** Скачать файл из Telegram по file_id (до 20 МБ — ограничение getFile). */
+export async function tgDownload(fileId: string): Promise<Buffer | null> {
+  if (!BOT_TOKEN) return null;
+  const gf = (await tgCall('getFile', { file_id: fileId }).catch(() => null)) as { result?: { file_path?: string } } | null;
+  const path = gf?.result?.file_path;
+  if (!path) return null;
+  const res = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${path}`).catch(() => null);
+  if (!res?.ok) return null;
+  return Buffer.from(await res.arrayBuffer());
+}
+
 /** Дописать строку к сообщению с кнопками и убрать сами кнопки — ответ принят. */
 export async function closeButtons(q: BotCallbackQuery, suffix: string) {
   if (!q.message) return;
@@ -190,7 +220,10 @@ export function registerTelegram(app: FastifyInstance) {
       if (got !== expectedWebhookSecret) return fail('FORBIDDEN', 'bad webhook secret');
     }
     const update = (req.body ?? {}) as {
-      message?: { chat?: { id: number }; from?: { id: number; first_name?: string }; text?: string; successful_payment?: unknown };
+      message?: {
+        message_id?: number; chat?: { id: number }; from?: { id: number; first_name?: string }; text?: string; successful_payment?: unknown;
+        photo?: BotPhotoMessage['photo']; caption?: string;
+      };
       callback_query?: BotCallbackQuery;
     };
     const cq = update.callback_query;
@@ -308,6 +341,14 @@ export function registerTelegram(app: FastifyInstance) {
         });
       }
       return ok({ handled: 'start' });
+    }
+    // фото — в дневник питания (обработчик регистрирует модуль питания); в фоне, см. onBotPhoto
+    if (msg?.photo?.length && msg.chat?.id && msg.from?.id && photoHandler) {
+      const m: BotPhotoMessage = {
+        message_id: msg.message_id ?? 0, chat: msg.chat, from: msg.from, photo: msg.photo, caption: msg.caption,
+      };
+      void photoHandler(m).catch((e) => app.log.error({ e }, 'bot photo failed'));
+      return ok({ handled: 'photo' });
     }
     if (msg?.successful_payment) {
       app.log.info({ payment: msg.successful_payment }, 'telegram successful_payment');

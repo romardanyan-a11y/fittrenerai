@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
-import { DEFAULT_HABITS_CONFIG, HABITS, activeHabits, type HabitsConfig } from '@fit/shared/data';
+import { DEFAULT_HABITS_CONFIG, HABITS, activeHabits, waterGoalGlasses, type HabitsConfig } from '@fit/shared/data';
 import { planAdherence, sleepInsight } from '@fit/domain';
 import { ok, fail, ctx } from './http.js';
 import { localDate } from './time.js';
@@ -76,6 +76,36 @@ export function registerHabits(app: FastifyInstance) {
       create: { tenantId: c.tenantId, clientId: id, date, done },
     });
     return ok({ date, done });
+  });
+
+  /**
+   * Вода за день стаканами по 250 мл. Дошёл до нормы — привычка «Вода» отмечается сама,
+   * убрал стакан ниже нормы — отметка снимается: два места про одно не должны спорить.
+   * Дата — с телефона (день дневника питания), но не дальше вчера/сегодня.
+   */
+  app.put('/clients/:id/water', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = z.object({ glasses: z.number().int().min(0).max(30), date: DATE.optional() }).safeParse(req.body ?? {});
+    if (!body.success) return fail('BAD_REQUEST', 'Некорректные данные запроса');
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { currentWeightKg: true } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const now = Date.now();
+    const date = body.data.date ?? localDate(new Date());
+    // телефон может жить в другом поясе — пускаем ±1 день от серверного «сегодня»
+    if (date > localDate(new Date(now + 86_400_000)) || date < localDate(new Date(now - 2 * 86_400_000))) {
+      return fail('BAD_DATE', 'воду отмечают за сегодня или вчера');
+    }
+    const goal = waterGoalGlasses(client.currentWeightKg ? Number(client.currentWeightKg) : null);
+    const row = await prisma.clientHabitDay.findUnique({ where: { clientId_date: { clientId: id, date } } });
+    const done = new Set(row?.done ?? []);
+    if (body.data.glasses >= goal) done.add('water'); else done.delete('water');
+    await prisma.clientHabitDay.upsert({
+      where: { clientId_date: { clientId: id, date } },
+      update: { water: body.data.glasses, done: [...done] },
+      create: { tenantId: c.tenantId, clientId: id, date, water: body.data.glasses, done: [...done] },
+    });
+    return ok({ date, glasses: body.data.glasses, goal, done: [...done] });
   });
 
   // «Сон и выполнение плана»: как выполняется план после хорошего сна и после недосыпа.

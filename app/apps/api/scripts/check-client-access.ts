@@ -420,6 +420,48 @@ console.log('питание:');
   expect('  чужая еда на месте', await prisma.nutritionEntry.count({ where: { id: petrFood.id } }), 1);
   expect('тренер удаляет еду клиента', await code('DELETE', `/nutrition-entries/${night.id}`, coachToken), 'OK');
   expect('тренер видит дневник клиента', await code('GET', `/clients/${anna.client.id}/nutrition?date=${yest}`, coachToken), 'OK');
+  // часовой пояс телефона запоминается — только когда открывает сам человек
+  await call('GET', `/clients/${anna.client.id}/nutrition?tz=Asia%2FVladivostok`, anna.token);
+  expect('пояс клиента запомнен', (await prisma.client.findUnique({ where: { id: anna.client.id } }))?.timeZone, 'Asia/Vladivostok');
+  await call('GET', `/clients/${anna.client.id}/nutrition?tz=Europe%2FLondon`, coachToken);
+  expect('  тренер его не перетирает', (await prisma.client.findUnique({ where: { id: anna.client.id } }))?.timeZone, 'Asia/Vladivostok');
+  // фото — только своё: чужой id к записи не привяжется
+  const petrPhotoMeal = await prisma.mealPhoto.create({ data: { tenantId: tenant.id, clientId: petr.client.id, telegramFileId: 'petr-plate' } });
+  expect('запись с чужим фото', await code('POST', `/clients/${anna.client.id}/nutrition/items`, anna.token, { items: [{ ...item, name: 'Фото-проба' }], meal: 'lunch', source: 'photo', photoId: petrPhotoMeal.id, tz }), 'OK');
+  expect('  фото не привязалось', (await prisma.nutritionEntry.findFirst({ where: { clientId: anna.client.id, name: 'Фото-проба' } }))?.photoId, null);
+  const annaPlate = await prisma.mealPhoto.create({ data: { tenantId: tenant.id, clientId: anna.client.id, telegramFileId: 'anna-plate' } });
+  await code('POST', `/clients/${anna.client.id}/nutrition/items`, anna.token, { items: [{ ...item, name: 'Тарелка' }], meal: 'lunch', source: 'photo', photoId: annaPlate.id, tz });
+  expect('своё фото в дне', ((await day()).photos as unknown as Array<{ fileId: string }> | undefined)?.map((p) => p.fileId), ['anna-plate']);
+  const plateEntry = await prisma.nutritionEntry.findFirstOrThrow({ where: { photoId: annaPlate.id } });
+  await code('DELETE', `/nutrition-entries/${plateEntry.id}`, anna.token);
+  expect('  последняя запись ушла — и фото', await prisma.mealPhoto.count({ where: { id: annaPlate.id } }), 0);
+  // комментарии к приёму пищи — только тренер
+  expect('клиент комментирует сам себе', await code('PUT', `/clients/${anna.client.id}/nutrition/comment`, anna.token, { date: today, meal: 'lunch', text: 'x' }), 'FORBIDDEN');
+  expect('тренер комментирует', await code('PUT', `/clients/${anna.client.id}/nutrition/comment`, coachToken, { date: today, meal: 'lunch', text: 'Добавь овощей' }), 'OK');
+  const withComment = (await call('GET', `/clients/${anna.client.id}/nutrition?tz=${encodeURIComponent(tz)}&date=${today}`, anna.token)).data as { comments?: Array<{ meal: string; text: string }> };
+  expect('  клиент видит', withComment.comments?.map((m) => [m.meal, m.text]), [['lunch', 'Добавь овощей']]);
+  expect('  пустой — убрать', await code('PUT', `/clients/${anna.client.id}/nutrition/comment`, coachToken, { date: today, meal: 'lunch', text: '  ' }), 'OK');
+  expect('  убран', await prisma.mealComment.count({ where: { clientId: anna.client.id } }), 0);
+  expect('чужому клиенту не комментирует', await send('PUT', `/clients/${petr.client.id}/nutrition/comment`, anna.token, { date: today, meal: 'lunch', text: 'x' }), 403);
+  // напоминание — выключает только сам человек
+  expect('клиент выключает своё', await code('PUT', `/clients/${anna.client.id}/nutrition/reminders`, anna.token, { on: false }), 'OK');
+  expect('  выключено', (await prisma.client.findUnique({ where: { id: anna.client.id } }))?.foodReminders, false);
+  expect('  видно в дне', ((await day()) as unknown as { reminders?: boolean }).reminders, false);
+  expect('тренер за клиента не переключает', await code('PUT', `/clients/${anna.client.id}/nutrition/reminders`, coachToken, { on: true }), 'FORBIDDEN');
+  expect('  тренеру выключатель не отдаётся', ((await call('GET', `/clients/${anna.client.id}/nutrition`, coachToken)).data as { reminders?: boolean }).reminders, undefined);
+  // вода: на норме привычка «Вода» отмечается сама, ниже — снимается
+  const water = async (glasses: number, token = anna.token, who = anna.client.id) => call('PUT', `/clients/${who}/water`, token, { glasses, date: today });
+  const w1 = (await water(3)).data as { glasses: number; goal: number; done: string[] };
+  expect('вода: 3 стакана', [w1.glasses, w1.done.includes('water')], [3, false]);
+  const w2 = (await water(w1.goal)).data as { done: string[] };
+  expect('  на норме — привычка отмечена', w2.done.includes('water'), true);
+  const w3 = (await water(w1.goal - 1)).data as { done: string[] };
+  expect('  ниже нормы — снята', w3.done.includes('water'), false);
+  expect('  видно в дне', ((await day(today)) as unknown as { water?: { glasses: number } }).water?.glasses, w1.goal - 1);
+  expect('  не на месяц назад', await code('PUT', `/clients/${anna.client.id}/water`, anna.token, { glasses: 2, date: '2026-01-01' }), 'BAD_DATE');
+  expect('  соседу нельзя', (await fetch(`${base}/clients/${petr.client.id}/water`, { method: 'PUT', headers: { authorization: `Bearer ${anna.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ glasses: 2 }) })).status, 403);
+  await prisma.mealPhoto.deleteMany({ where: { tenantId: tenant.id } });
+  await prisma.nutritionEntry.deleteMany({ where: { tenantId: tenant.id } });
 }
 
 

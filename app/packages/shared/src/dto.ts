@@ -235,7 +235,17 @@ export const NutritionDaySchema = z.object({
     meal: z.enum(['breakfast', 'lunch', 'snack', 'dinner']).optional(),
     grams: z.number().nullable().optional(),
     source: z.enum(['manual', 'photo', 'text']).nullable().optional(),
+    /** фото тарелки, по которому распознано (id из photos) */
+    photoId: z.string().nullable().optional(),
   })),
+  /** фото тарелок этого дня: fileId — для /media/<fileId> */
+  photos: z.array(z.object({ id: z.string(), fileId: z.string() })).optional(),
+  /** комментарии тренера к приёмам пищи этого дня */
+  comments: z.array(z.object({ meal: z.enum(['breakfast', 'lunch', 'snack', 'dinner']), text: z.string(), at: z.string() })).optional(),
+  /** вода за день: стаканы по 250 мл и норма */
+  water: z.object({ glasses: z.number(), goal: z.number() }).optional(),
+  /** вечернее напоминание о еде включено — приходит только самому человеку */
+  reminders: z.boolean().optional(),
   /** день дневника «YYYY-MM-DD» по часам человека */
   date: z.string().optional(),
   /** семь дней, заканчивая `date`: сколько съедено — для полоски недели */
@@ -262,6 +272,8 @@ export interface FoodRecognition {
   notFood: boolean;
   /** сколько распознаваний осталось в этом месяце */
   left: number | null;
+  /** фото сохранено в дневник (когда есть хранилище) — передать при записи */
+  photoId?: string | null;
 }
 
 /* AI-план питания: примерный дневной рацион под цель/КБЖУ (тренер подтверждает) */

@@ -90,6 +90,9 @@ const SCREENS = [
   ['/clients/cl_anna', 'Прогресс'],
   ['/clients/cl_anna', 'Замеры'],
   ['/clients/cl_anna', 'Питание'],
+  // тренер комментирует обед клиента (у Анны в демо обед записан по фото)
+  ['/clients/cl_anna', 'Питание', 'Комментарий к обеду'],
+  ['/clients/cl_anna', 'Питание', 'Фото тарелки крупно'],
   ['/clients/cl_anna', 'Ещё', 'Отчёт о прогрессе'],
   ['/clients/cl_anna', 'Ещё'],
   ['/clients/cl_anna/workout', 'Ещё'],

@@ -89,6 +89,15 @@ export function habitTitle(h: HabitDef, weightKg: number | null | undefined): st
   return h.title.replace('{protein}', String(protein)).replace('{water}', water);
 }
 
+/**
+ * Норма воды в стаканах по 250 мл — та же, что в подписи привычки «Вода»:
+ * 35 мл на кг веса, округлено до полулитра (70 кг → 2,5 л → 10 стаканов).
+ */
+export function waterGoalGlasses(weightKg: number | null | undefined): number {
+  const w = weightKg && weightKg > 30 ? weightKg : 70;
+  return Math.round((Math.round((w * 0.035) * 2) / 2) * 4);
+}
+
 /** Включённые привычки человека: стандартные по умолчанию ± его выбор, плюс свои. */
 export function activeHabits(cfg: HabitsConfig | null | undefined): Array<{ id: string; def?: HabitDef; custom?: CustomHabit }> {
   const c = cfg ?? DEFAULT_HABITS_CONFIG;

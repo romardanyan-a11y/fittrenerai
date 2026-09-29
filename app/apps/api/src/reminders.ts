@@ -25,6 +25,7 @@ const KEY = process.env.REMINDERS_KEY?.trim() || null;
 /** За сколько минут до старта напоминаем. Cron ходит раз в час, поэтому окно широкое. */
 const LEAD_MINUTES = Number(process.env.REMINDERS_LEAD_MINUTES ?? 120);
 
+import { runFoodReminders } from './nutrition.js';
 import { TZ, localDate, localHour, localDayRange, localTime } from './time.js';
 // обратная совместимость: эти помощники раньше жили здесь
 export { localDate, localHour, localDayRange, localTime };
@@ -431,6 +432,7 @@ async function runAllNotifications(now: Date, log?: (e: unknown) => void) {
     }),
     weeklyRecap: await safe(() => runWeeklyRecaps(now)),
     comeback: await safe(() => runComebackNudges(now)),
+    food: await safe(() => runFoodReminders(now)),
   };
 }
 

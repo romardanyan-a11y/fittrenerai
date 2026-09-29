@@ -16,6 +16,7 @@
     "check:bundle": "node scripts/check-bundle.mjs",
     "check:embedded": "node scripts/check-embedded.mjs",
     "check:access": "pnpm --filter @fit/api exec tsx scripts/check-client-access.ts",
+    "check:food-bot": "pnpm --filter @fit/api exec tsx scripts/check-food-bot.ts",
     "check:packages": "pnpm --filter @fit/api exec tsx scripts/check-packages.ts",
     "check:live": "pnpm --filter @fit/api exec tsx scripts/check-live-workout.ts",
     "check:live-history": "pnpm --filter @fit/api exec tsx scripts/check-exercise-history.ts",
