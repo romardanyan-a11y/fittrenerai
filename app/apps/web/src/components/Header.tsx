@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { setDemoPreview } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { useNavigate } from 'react-router-dom';
 import { backButton } from '../platform/telegram.js';
@@ -18,6 +20,7 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
   const session = useApp((s) => s.session);
   const viewRole = useApp((s) => s.viewRole);
   const setViewRole = useApp((s) => s.setViewRole);
+  const qc = useQueryClient();
   // Превью «глазами клиента» — инструмент админа/тестировщика, а не фича для всех тренеров.
   // Показываем только тем, чей Telegram-ID в allowlist VITE_PREVIEW_TG_IDS (через запятую).
   // Пусто → не видит никто (прод-режим). Свой ID туда — увидишь только ты.
@@ -86,8 +89,13 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
       <div style={{ flex: 1 }} />
       {canPreview && (
         <button
-          onClick={() => {
+          onClick={async () => {
             const next = viewRole === 'client' ? 'owner' : 'client';
+            // превью — на демо-клиентке: у тренера нет своей клиентской карточки, и экраны
+            // были бы пустыми. Сначала дожидаемся демо-кода (грузится отдельно), потом
+            // чистим кэш — чтобы демо и настоящие данные не смешались.
+            await setDemoPreview(next === 'client');
+            qc.clear();
             setViewRole(next);
             nav(next === 'client' ? '/me' : '/today'); // без перехода тумблер не меняет экран
           }}

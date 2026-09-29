@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 /** Локальный аналог маршрута /exmedia/* из воркера — чтобы дев-сборка вела себя как прод. */
@@ -21,7 +21,10 @@ const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
  */
 const BUILD = new Date().toISOString().slice(0, 16).replace('T', ' ');
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  // живой API или демо — решаем при сборке, чтобы демо-код не попадал в рабочий бандл
+  const apiMode = process.env.VITE_API_MODE ?? loadEnv(mode, r('.'), 'VITE_').VITE_API_MODE;
+  return {
   plugins: [react()],
   define: { __BUILD__: JSON.stringify(BUILD) },
   build: {
@@ -57,6 +60,7 @@ export default defineConfig({
       '@fit/shared/data': r('../../packages/shared/src/data/index.ts'),
       '@fit/shared': r('../../packages/shared/src/index.ts'),
       '@': r('./src'),
+      '@api-base': r(apiMode === 'live' ? './src/api/base-live.ts' : './src/api/base-mock.ts'),
     },
   },
   server: {
@@ -73,4 +77,5 @@ export default defineConfig({
       '/api': { target: process.env.VITE_DEV_API ?? 'http://localhost:8787', changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, '') },
     },
   },
+};
 });
