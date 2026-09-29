@@ -65,6 +65,7 @@ const ROUTES = [
   '/profile',
   '/me',
   '/me/progress',
+  '/me/nutrition',
   '/clients/cl_anna',
   '/clients/cl_anna/workout',
   '/group-workout',

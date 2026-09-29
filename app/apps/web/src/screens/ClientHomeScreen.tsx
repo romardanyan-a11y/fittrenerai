@@ -78,7 +78,7 @@ function achievementLeft(a: Achievement & { progress: { current: number; target:
 /**
  * Ведёт ли человек питание. Сервер отдаёт только сегодняшний день, поэтому «вёл
  * недавно» помним на устройстве: блок не должен пропадать каждое утро до первой
- * записи. Не ведёт — блока нет вовсе (питание остаётся в «Я → Питание»): пустое
+ * записи. Не ведёт — блока нет вовсе (питание — своей вкладкой): пустое
  * кольцо «осталось 2000 ккал» новичку ничего не говорило.
  */
 const FOOD_SEEN_DAYS = 7;
@@ -119,6 +119,7 @@ export function ClientHomeScreen() {
 
 function ClientHomeInner() {
   const theme = useApp((s) => s.theme);
+  const session = useApp((s) => s.session);
   const show = useOverlay((s) => s.show);
   const go = useTransitionNav();
   const toast = useApp((st) => st.toast);
@@ -257,8 +258,15 @@ function ClientHomeInner() {
               {!isSelf && coach?.name ? `Тренер: ${coach.name}` : todayLabel()}
             </div>
           </div>
-          {/* без цветной точки готовности: готовность — одной карточкой ниже, а не в четырёх местах */}
-          <Avatar name={clientName} size={46} src={me?.avatarFileId ? photoUrl(me.avatarFileId) : null} />
+          {/* без цветной точки готовности: готовность — одной карточкой ниже, а не в четырёх местах.
+              Аватарка — вход в «Я»: вкладки «Я» больше нет, её место заняло «Питание» */}
+          <button
+            onClick={() => { haptics.selection(); go('/me/profile'); }}
+            aria-label="Профиль и настройки"
+            style={{ padding: 0, border: 0, background: 'none', borderRadius: 999, flexShrink: 0 }}
+          >
+            <Avatar name={clientName} size={46} src={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null} />
+          </button>
         </div>
 
         {/* Идёт тренировка — самое важное, что сейчас можно показать, поэтому
@@ -653,7 +661,7 @@ function ClientHomeInner() {
         {nutrition && logsFood && (
           <>
             <SectionTitle>Питание сегодня</SectionTitle>
-            <Card onClick={() => show('nutrition', { clientId })}>
+            <Card onClick={() => go('/me/nutrition', 'tab')}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                 <Ring value={nutrition.consumedKcal} max={nutrition.targetKcal || 1} size={88} stroke={9} color="var(--volt-text)">
                   <div>

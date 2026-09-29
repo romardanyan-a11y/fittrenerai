@@ -13,7 +13,8 @@ import {
 import {
   suggestWeight, personalizeBaseWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, analyzeWorkout, exercisesForMinutes,
   splitFor, splitFrequency, splitDescription, deloadEvery,
-  LIFTS, LIFT_RU, type AnalysisContext, type NutritionTargets, type StrengthProfile, type Baselines, type MicroDay,
+  LIFTS, LIFT_RU, normalizeFoodItems, type AnalysisContext, type NutritionTargets, type StrengthProfile, type Baselines, type MicroDay,
+  type FoodItem,
 } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 
@@ -292,6 +293,83 @@ export async function transcribeAudio(buffer: Buffer, mime: string): Promise<{ t
   } catch (e) {
     console.error('[ai] transcribeAudio failed:', e instanceof Error ? e.message : e);
     return { text: null, model: STT_MODEL };
+  }
+}
+
+/* ------------------------------- еда по фото и тексту ------------------------------- */
+/**
+ * Счётчик калорий: фото тарелки или фраза «2 яйца и тост с маслом» → продукты с
+ * граммами и КБЖУ. В дневник ничего не пишет: сперва человек поправит граммы — ИИ
+ * хорошо узнаёт, ЧТО на тарелке, а вес порции угадывает с ошибкой в 20–30%.
+ * Модель мультимодальная, через /v1/chat/completions — как расшифровка речи.
+ */
+const VISION_MODEL = process.env.AI_MODEL_VISION ?? (isClaudeModel(MODEL_PARSE) ? 'gemini-2.5-flash' : MODEL_PARSE);
+
+const FOOD_ITEM_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    grams: { type: 'number' },
+    kcal: { type: 'number' },
+    protein: { type: 'number' },
+    fat: { type: 'number' },
+    carbs: { type: 'number' },
+  },
+  required: ['name', 'grams', 'kcal', 'protein', 'fat', 'carbs'],
+  additionalProperties: false,
+};
+const FOOD_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: { type: 'array', items: FOOD_ITEM_JSON_SCHEMA },
+    note: { type: ['string', 'null'] },
+    notFood: { type: 'boolean' },
+  },
+  required: ['items', 'note', 'notFood'],
+  additionalProperties: false,
+};
+
+const FOOD_RULES = `Ты — нутрициолог. Задача — оценить, сколько человек съел.
+Раздели еду на отдельные продукты или блюда, не больше 8. Для каждого: короткое название по-русски, вес порции в граммах, калории, белки, жиры и углеводы в граммах — для ЭТОЙ порции, не на 100 г.
+Вес на фото оценивай по размеру тарелки (обычная — 24–26 см), приборов, рук, упаковок. Считай так, как готовят в России и СНГ: жарят на масле, салаты заправляют майонезом или маслом.
+Напитки с калориями тоже считай. Воду, чай и кофе без добавок не включай.
+Если в тексте названы вес или количество — бери их. Если нет — типичная порция.
+note — одна короткая фраза без обращения, если на калории сильно влияет то, чего не видно или не сказано (масло, соус, сахар), например «Масла для жарки не видно — если было, это ещё около 90 ккал». Иначе null.
+notFood — true, если еды нет; тогда items пустой.
+Ответ — только JSON: {"items":[{"name","grams","kcal","protein","fat","carbs"}],"note","notFood"}`;
+
+export async function recognizeFoodAI(
+  input: { image?: { data: Buffer; mime: string }; text?: string },
+  meta: AiCallMeta = {},
+): Promise<{ items: FoodItem[]; note: string | null; notFood: boolean } | null> {
+  if (!apiKey) { meta.fallback = 'no_key'; return null; }
+  const content = input.image
+    ? [
+        { type: 'text', text: 'Что на фото и сколько здесь калорий?' },
+        { type: 'image_url', image_url: { url: `data:${input.image.mime};base64,${input.image.data.toString('base64')}` } },
+      ]
+    : `Что я съел: «${(input.text ?? '').replace(/[«»]/g, '"').slice(0, 500)}»`;
+  const messages = [{ role: 'system', content: FOOD_RULES }, { role: 'user', content }];
+  try {
+    let data: ChatCompletionsResponse;
+    try {
+      data = await postChatCompletions({ model: VISION_MODEL, maxTokens: 4000, messages, jsonSchema: FOOD_JSON_SCHEMA });
+    } catch (e) {
+      // строгую схему вместе с картинкой принимают не все модели каталога — второй раз без неё
+      if ((e as { status?: number }).status !== 400) throw e;
+      data = await postChatCompletions({ model: VISION_MODEL, maxTokens: 4000, messages });
+    }
+    const raw = JSON.parse(extractJson(data.choices?.[0]?.message?.content ?? '{}')) as { items?: unknown; note?: unknown; notFood?: unknown };
+    const items = normalizeFoodItems(Array.isArray(raw.items) ? raw.items : [], 8);
+    meta.model = VISION_MODEL;
+    meta.usage = { inputTokens: data.usage?.prompt_tokens ?? 0, outputTokens: data.usage?.completion_tokens ?? 0 };
+    meta.fallback = 'none';
+    const note = typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 240) : null;
+    return { items, note, notFood: items.length === 0 && raw.notFood === true };
+  } catch (e) {
+    console.error('[ai] recognizeFoodAI failed:', e instanceof Error ? e.message.slice(0, 300) : e);
+    meta.fallback = 'error';
+    return null;
   }
 }
 

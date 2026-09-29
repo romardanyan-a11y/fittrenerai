@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { api } from '../api/index.js';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 
@@ -26,17 +26,14 @@ let consumed = false;
 /** Открыть нужную панель по ссылке — один раз за запуск, когда вход уже состоялся. */
 export function useDeepLink(): void {
   const viewRole = useApp((s) => s.viewRole);
+  const nav = useNavigate();
   useEffect(() => {
     if (consumed) return;
     consumed = true;
     const { show } = useOverlay.getState();
     // несуществующий id не страшен: панель откроет список материалов
     if (initial.article) { show('articles', { articleId: initial.article }); return; }
-    // план питания — у клиента на своей карточке; тренеру такие ссылки не приходят
-    if (initial.open === 'nutrition' && viewRole === 'client') {
-      void api.getMyClient()
-        .then((me) => { if (me) show('nutrition', { clientId: me.id }); })
-        .catch(() => undefined);
-    }
-  }, [viewRole]);
+    // план питания — у клиента во вкладке «Питание»; тренеру такие ссылки не приходят
+    if (initial.open === 'nutrition' && viewRole === 'client') nav('/me/nutrition', { replace: true });
+  }, [viewRole, nav]);
 }

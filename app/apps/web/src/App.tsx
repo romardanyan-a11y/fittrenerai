@@ -35,6 +35,7 @@ const ProfileScreen = lazy(() => import('./screens/ProfileScreen.js').then((m) =
 const MyProgramScreen = lazy(() => import('./screens/MyProgramScreen.js').then((m) => ({ default: m.MyProgramScreen })));
 const MyProfileScreen = lazy(() => import('./screens/MyProfileScreen.js').then((m) => ({ default: m.MyProfileScreen })));
 const MyProgressScreen = lazy(() => import('./screens/MyProgressScreen.js').then((m) => ({ default: m.MyProgressScreen })));
+const MyNutritionScreen = lazy(() => import('./screens/MyNutritionScreen.js').then((m) => ({ default: m.MyNutritionScreen })));
 const CoachTodayScreen = lazy(() => import('./screens/CoachTodayScreen.js').then((m) => ({ default: m.CoachTodayScreen })));
 
 // Подсказка на экране ошибки входа (никогда не молчим белым экраном).
@@ -169,6 +170,7 @@ function usePreloadScreens(isClient: boolean) {
         ? [
             () => import('./screens/MyProgramScreen.js'),
             () => import('./screens/WorkoutScreen.js'),
+            () => import('./screens/MyNutritionScreen.js'),
             () => import('./screens/MyProgressScreen.js'),
             () => import('./screens/MyProfileScreen.js'),
           ]
@@ -222,6 +224,7 @@ function AppRoutes() {
         <Route path="/group-workout" element={<GroupWorkoutScreen />} />
         <Route path="/me" element={<ClientHomeScreen />} />
         <Route path="/me/program" element={<MyProgramScreen />} />
+        <Route path="/me/nutrition" element={<MyNutritionScreen />} />
         <Route path="/me/progress" element={<MyProgressScreen />} />
         <Route path="/me/profile" element={<MyProfileScreen />} />
         <Route path="*" element={<NotFound />} />

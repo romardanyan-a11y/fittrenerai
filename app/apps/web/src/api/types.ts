@@ -26,7 +26,7 @@ import type {
   ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
   WorkoutAnalysis, AnalyzeWorkoutRequest, ConstraintType,
   StrengthInfo, BaselineInput, ProgramRequestInput, ProgramDraft, ProgramSchedule, ProgramScheduleInput,
-  Availability, BookingSlots, MyBooking, SavedNutritionPlan,
+  Availability, BookingSlots, MyBooking, SavedNutritionPlan, FoodItem, FoodRecognition, MealSlot,
 } from '@fit/shared';
 
 export interface ExerciseAlternative {
@@ -321,8 +321,15 @@ export interface Api {
   setMeasurementZones(clientId: string, zones: MeasurementZone[]): Promise<MeasurementZone[]>;
   addMeasurement(clientId: string, m: Omit<BodyMeasurement, 'id'>): Promise<BodyMeasurement[]>;
   deleteMeasurement(measurementId: string): Promise<void>;
-  getNutrition(clientId: string): Promise<NutritionDay>;
-  addNutritionEntry(clientId: string, input: { name: string; kcal: number; protein?: number; fat?: number; carbs?: number }): Promise<{ id: string; name: string; kcal: number; time: string }>;
+  /** День дневника «YYYY-MM-DD» (без даты — сегодня) по часовому поясу телефона. */
+  getNutrition(clientId: string, date?: string): Promise<NutritionDay>;
+  addNutritionEntry(clientId: string, input: { name: string; kcal: number; protein?: number; fat?: number; carbs?: number; meal?: MealSlot; date?: string }): Promise<{ id: string; name: string; kcal: number; time: string }>;
+  /** Распознанное по фото или тексту — после правки граммов. */
+  addNutritionItems(clientId: string, input: { items: FoodItem[]; meal: MealSlot; source: 'photo' | 'text'; date?: string }): Promise<{ count: number }>;
+  /** Еда по фото: черновик с граммами и КБЖУ, в дневник не пишет. */
+  recognizeFoodPhoto(clientId: string, photo: Blob): Promise<FoodRecognition>;
+  /** «2 яйца и тост с маслом» → то же, что по фото. */
+  recognizeFoodText(clientId: string, text: string): Promise<FoodRecognition>;
   deleteNutritionEntry(entryId: string): Promise<void>;
   /** Составляет план и сразу сохраняет его как последний для клиента (клиенту тренера — FORBIDDEN). */
   generateNutritionPlan(clientId: string): Promise<NutritionPlan>;

@@ -1,5 +1,5 @@
 import type { Api } from './types.js';
-import type { ApiEnvelope } from '@fit/shared';
+import type { ApiEnvelope, FoodRecognition } from '@fit/shared';
 import { getInitData } from '../platform/telegram.js';
 
 // PROD: всегда same-origin '/api' — воркер Cloudflare проксирует на бэкенд.
@@ -9,6 +9,15 @@ const BASE = import.meta.env.DEV
   ? ((import.meta.env.VITE_API_URL as string) || 'http://localhost:8787')
   : '/api';
 let token = '';
+
+/** Часовой пояс телефона: «сегодня» в дневнике питания — по нему, а не по часам сервера. */
+function deviceTz(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Moscow';
+  } catch {
+    return 'Europe/Moscow';
+  }
+}
 
 // Висящий запрос должен стать видимой ошибкой, а не вечным лоадером.
 // 75с — с запасом на «пробуждение» бесплатного Render (30–60с).
@@ -66,6 +75,40 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
 }
 
 /** REST client against the Fastify backend. Same contract as the mock. */
+/**
+ * Фото еды — multipart, мимо req(): тому нужен JSON. Сессия могла истечь, пока
+ * человек фотографировал, — тогда перелогиниваемся и шлём ещё раз, как req().
+ */
+async function uploadFoodPhoto(clientId: string, photo: Blob, retried = false): Promise<FoodRecognition> {
+  const form = new FormData();
+  form.append('photo', photo, 'food.jpg');
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/clients/${clientId}/nutrition/recognize/photo`, {
+      method: 'POST', body: form,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      signal: reqTimeout(),
+    });
+  } catch {
+    throw new Error('NETWORK_ERROR');
+  }
+  let body: ApiEnvelope<FoodRecognition>;
+  try {
+    body = (await res.json()) as ApiEnvelope<FoodRecognition>;
+  } catch {
+    throw new Error(res.status === 429 ? 'RATE_LIMITED' : res.status === 413 ? 'FILE_TOO_LARGE' : 'BAD_RESPONSE');
+  }
+  if (body.error) {
+    if (body.error.code === 'AUTH_REQUIRED' && !retried) {
+      token = '';
+      await reAuth();
+      return uploadFoodPhoto(clientId, photo, true);
+    }
+    throw new Error(body.error.code);
+  }
+  return body.data as FoodRecognition;
+}
+
 export const liveApi: Api = {
   mode: 'live',
   aiLive: true,
@@ -139,8 +182,11 @@ export const liveApi: Api = {
   setMeasurementZones: (id, zones) => req(`/clients/${id}/measurement-zones`, { method: 'PUT', body: JSON.stringify({ zones }) }),
   addMeasurement: (id, m) => req(`/clients/${id}/measurements`, { method: 'POST', body: JSON.stringify(m) }),
   deleteMeasurement: async (measurementId) => { await req(`/measurements/${measurementId}`, { method: 'DELETE' }); },
-  getNutrition: (id) => req(`/clients/${id}/nutrition`),
-  addNutritionEntry: (id, input) => req(`/clients/${id}/nutrition/entries`, { method: 'POST', body: JSON.stringify(input) }),
+  getNutrition: (id, date) => req(`/clients/${id}/nutrition?tz=${encodeURIComponent(deviceTz())}${date ? `&date=${date}` : ''}`),
+  addNutritionEntry: (id, input) => req(`/clients/${id}/nutrition/entries`, { method: 'POST', body: JSON.stringify({ ...input, tz: deviceTz() }) }),
+  addNutritionItems: (id, input) => req(`/clients/${id}/nutrition/items`, { method: 'POST', body: JSON.stringify({ ...input, tz: deviceTz() }) }),
+  recognizeFoodPhoto: (id, photo) => uploadFoodPhoto(id, photo),
+  recognizeFoodText: (id, text) => req(`/clients/${id}/nutrition/recognize/text`, { method: 'POST', body: JSON.stringify({ text }) }),
   deleteNutritionEntry: async (entryId) => { await req(`/nutrition-entries/${entryId}`, { method: 'DELETE' }); },
   generateNutritionPlan: (id) => req(`/clients/${id}/nutrition/plan`, { method: 'POST' }),
   getSavedNutritionPlan: (id) => req(`/clients/${id}/nutrition/plan`),

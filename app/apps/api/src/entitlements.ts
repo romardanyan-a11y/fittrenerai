@@ -77,7 +77,21 @@ export async function checkAndCountUsage(
   now = new Date(),
   count = 1,
 ): Promise<{ allowed: boolean; used: number; limit: number }> {
-  const limit = await entitlement(tenantId, limitKey, -1);
+  return countWithLimit(tenantId, metric, await entitlement(tenantId, limitKey, -1), now, count);
+}
+
+/**
+ * То же, но лимит — число, а не строка тарифа. Для лимитов «на человека», а не на
+ * тренера: распознавание еды ведёт каждый клиент сам, и 50 клиентов тренера не должны
+ * делить на всех один месячный запас (метрика с id клиента внутри).
+ */
+export async function countWithLimit(
+  tenantId: string,
+  metric: string,
+  limit: number,
+  now = new Date(),
+  count = 1,
+): Promise<{ allowed: boolean; used: number; limit: number }> {
   const { start, end } = monthWindow(now);
 
   const existing = await prisma.usageCounter.findUnique({
