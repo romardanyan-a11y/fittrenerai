@@ -2,15 +2,15 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
-  nutritionTargets, goalFromText, mealSlotAt, sumFood, MEAL_SLOTS, MEAL_SLOT_TIME,
-  type ActivityLevel, type MealSlot, type FoodItem, type NutritionPace,
+  nutritionTargets, goalFromText, mealSlotAt, sumFood, frequentFoods, foodWeekSummary, MEAL_SLOTS, MEAL_SLOT_TIME,
+  type ActivityLevel, type MealSlot, type FoodItem, type FoodWeekSummary, type NutritionPace,
 } from '@fit/domain';
 import { FoodItemSchema, SELF_TENANT } from '@fit/shared';
 import { waterGoalGlasses } from '@fit/shared/data';
 import { ok, fail, ctx } from './http.js';
 import { TZ, addDays, localDate, localDayRange, localHour, localInstant, localTime } from './time.js';
 import { validTimeZone } from './program-schedule.js';
-import { recognizeFoodAI, aiLive, type AiCallMeta } from './ai.js';
+import { recognizeFoodAI, readLabelAI, aiLive, type AiCallMeta } from './ai.js';
 import { countWithLimit, refundUsage } from './entitlements.js';
 import {
   tgCall, tgDownload, onBotPhoto, onBotCallback, closeButtons, appUrl, openAppKeyboard,
@@ -402,6 +402,44 @@ export async function nutritionContext(client: Parameters<typeof clientTargets>[
   return lines;
 }
 
+/**
+ * Питание за неделю для воскресного итога: средние по дням с записями, дни в норме,
+ * вода и один совет. Дни — по часам приложения, как и сам итог недели.
+ */
+export async function foodWeekFor(
+  client: Parameters<typeof clientTargets>[0] & { id: string; tenantId: string },
+  days: string[],
+): Promise<(FoodWeekSummary & { targetKcal: number; targetProtein: number; waterDays: number | null }) | null> {
+  const from = localDayRange(days[0]!).gte;
+  const to = localDayRange(days[days.length - 1]!).lt;
+  const [entries, habitDays] = await Promise.all([
+    prisma.nutritionEntry.findMany({ where: { tenantId: client.tenantId, clientId: client.id, loggedAt: { gte: from, lt: to } }, select: { kcal: true, protein: true, loggedAt: true } }),
+    prisma.clientHabitDay.findMany({ where: { clientId: client.id, date: { in: days } }, select: { water: true } }),
+  ]);
+  const t = clientTargets(client);
+  const byDay = new Map(days.map((d) => [d, { date: d, kcal: 0, protein: 0 }]));
+  for (const e of entries) {
+    const d = byDay.get(localDate(e.loggedAt));
+    if (d) { d.kcal += e.kcal; d.protein += e.protein; }
+  }
+  const sum = foodWeekSummary([...byDay.values()], { kcal: t.kcal, protein: t.protein }, t.goal);
+  if (!sum) return null;
+  const goal = waterGoalGlasses(client.currentWeightKg ? Number(client.currentWeightKg) : null);
+  const tracked = habitDays.filter((h) => h.water > 0);
+  return { ...sum, targetKcal: t.kcal, targetProtein: t.protein, waterDays: tracked.length ? tracked.filter((h) => h.water >= goal).length : null };
+}
+
+/** Клиенты, которые записывали еду хотя бы в два дня из этих — им итог недели по питанию. */
+export async function foodLoggersIn(days: string[]): Promise<string[]> {
+  const rows = await prisma.nutritionEntry.findMany({
+    where: { loggedAt: { gte: localDayRange(days[0]!).gte, lt: localDayRange(days[days.length - 1]!).lt } },
+    select: { clientId: true, loggedAt: true },
+  });
+  const seen = new Map<string, Set<string>>();
+  for (const r of rows) seen.set(r.clientId, (seen.get(r.clientId) ?? new Set()).add(localDate(r.loggedAt)));
+  return [...seen.entries()].filter(([, d]) => d.size >= 2).map(([id]) => id);
+}
+
 export function registerNutrition(app: FastifyInstance) {
   onBotPhoto(handleBotFoodPhoto);
   onBotCallback('food', onFoodButton);
@@ -505,7 +543,7 @@ export function registerNutrition(app: FastifyInstance) {
     const body = parse(z.object({
       items: z.array(FoodItemSchema).min(1).max(10),
       meal: MEAL,
-      source: z.enum(['photo', 'text']),
+      source: z.enum(['photo', 'text', 'label', 'repeat']),
       photoId: z.string().max(64).optional(),
       date: DATE.optional(),
       tz: TZ_FIELD,
@@ -519,7 +557,7 @@ export function registerNutrition(app: FastifyInstance) {
     const r = await prisma.nutritionEntry.createMany({
       data: body.items.map((i) => ({
         tenantId: c.tenantId, clientId: id, name: i.name.trim(), kcal: i.kcal,
-        protein: i.protein, fat: i.fat, carbs: i.carbs, grams: i.grams,
+        protein: i.protein, fat: i.fat, carbs: i.carbs, grams: i.grams || null,
         meal: body.meal, source: body.source, photoId: photo?.id ?? null, loggedAt,
       })),
     });
@@ -552,6 +590,78 @@ export function registerNutrition(app: FastifyInstance) {
       ? await prisma.mealPhoto.create({ data: { tenantId: c.tenantId, clientId: id, telegramFileId: fileId } })
       : null;
     return ok({ ...r.res, left: r.left, photoId: photo?.id ?? null });
+  });
+
+  // этикетка упаковки: КБЖУ на 100 г с таблицы и масса нетто — граммы выбирает человек
+  app.post('/clients/:id/nutrition/recognize/label', FOOD_RATE, async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const file = await req.file().catch(() => undefined);
+    if (!file) return fail('NO_FILE', 'фото не передано');
+    const mime = (file.mimetype || '').toLowerCase();
+    if (!/^image\/(jpeg|png|webp)$/.test(mime)) return fail('BAD_FILE', 'нужна картинка JPEG, PNG или WebP');
+    let data: Buffer;
+    try {
+      data = await file.toBuffer();
+    } catch {
+      return fail('FILE_TOO_LARGE', 'фото больше 6 МБ');
+    }
+    if (data.length > FOOD_PHOTO_MAX) return fail('FILE_TOO_LARGE', 'фото больше 6 МБ');
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const metric = aiMetric(id);
+    const usage = await countWithLimit(c.tenantId, metric, FOOD_AI_LIMIT);
+    if (!usage.allowed) return fail('LIMIT_REACHED', `Распознавания на этот месяц закончились (${usage.limit}). Пока можно записывать вручную.`);
+    const meta: AiCallMeta = {};
+    const started = Date.now();
+    const res = await readLabelAI({ data, mime }, meta);
+    await prisma.aiRequest.create({
+      data: {
+        tenantId: c.tenantId, userId: c.userId, clientId: id, type: 'food_label',
+        status: res ? (res.item ? 'ok' : 'empty') : 'error',
+        model: meta.model ?? `none(${meta.fallback ?? 'error'})`, latencyMs: Date.now() - started, tokenUsage: meta.usage ?? undefined,
+      },
+    }).catch(() => undefined);
+    if (!res?.item) await refundUsage(c.tenantId, metric);
+    if (!res) return fail(aiLive ? 'AI_FAILED' : 'AI_UNAVAILABLE', 'Не получилось прочитать этикетку — попробуй ещё раз или запиши вручную');
+    const used = res.item ? usage.used : usage.used - 1;
+    return ok({
+      items: res.item ? [res.item] : [], note: null, notFood: !res.item,
+      left: usage.limit >= 0 ? Math.max(0, usage.limit - used) : null, photoId: null,
+      label: { packageGrams: res.packageGrams },
+    });
+  });
+
+  /**
+   * Запись в один тап: частая еда за 30 дней (одинаковые названия, от двух раз) и вчерашние
+   * приёмы, которых сегодня ещё нет, — «повторить вчерашний завтрак». Без ИИ и без лимита.
+   */
+  app.get('/clients/:id/nutrition/quick', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const q = req.query as { tz?: string };
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const tz = validTimeZone(q.tz);
+    const today = localDate(new Date(), tz);
+    const yest = localDayRange(addDays(today, -1), tz);
+    const entries = await prisma.nutritionEntry.findMany({
+      where: { tenantId: c.tenantId, clientId: id, loggedAt: { gte: new Date(Date.now() - 30 * 86_400_000) } },
+      orderBy: { loggedAt: 'asc' },
+      take: 2000,
+    });
+    const slotOf = (e: (typeof entries)[number]) => (isMeal(e.meal) ? e.meal : mealSlotAt(localHour(e.loggedAt, tz)));
+    const asItem = (e: (typeof entries)[number]): FoodItem => ({
+      name: e.name, grams: e.grams ?? 0, kcal: e.kcal, protein: e.protein, fat: e.fat, carbs: e.carbs,
+    });
+    const frequent = frequentFoods(entries.map((e) => ({ ...asItem(e), at: e.loggedAt.getTime(), meal: slotOf(e) })), 12)
+      .map((f) => ({ ...f, meal: isMeal(f.meal) ? f.meal : null }));
+    const todaysSlots = new Set(entries.filter((e) => localDate(e.loggedAt, tz) === today).map(slotOf));
+    const yesterday = MEAL_SLOTS.map((meal) => {
+      const list = entries.filter((e) => e.loggedAt >= yest.gte && e.loggedAt < yest.lt && slotOf(e) === meal);
+      return { meal, kcal: list.reduce((t, e) => t + e.kcal, 0), items: list.map(asItem) };
+    }).filter((g) => g.items.length && !todaysSlots.has(g.meal));
+    return ok({ frequent, yesterday });
   });
 
   app.post('/clients/:id/nutrition/recognize/text', FOOD_RATE, async (req) => {
