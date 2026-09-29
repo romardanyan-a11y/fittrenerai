@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { frameUrls, thumbUrl, isSimilarMedia, mediaKind, videoTechniqueUrl } from '../lib/media.js';
 import { Icon, type IconName } from './Icon.js';
-import { xdbGifUrl, useArtStyle, XRAY_FILTER, type ArtStyle } from '../lib/exerciseArt.js';
+import { xdbGifUrl, xdbEnabled, XRAY_FILTER } from '../lib/exerciseArt.js';
 
 /**
  * Превью техники упражнения. У рисунков 2 кадра (старт/финиш) —
@@ -17,7 +17,6 @@ export function TechniqueThumb({
   fluid = false,
   label,
   bordered = true,
-  artStyle,
   exerciseId,
 }: {
   mediaId: string | null | undefined;
@@ -35,8 +34,6 @@ export function TechniqueThumb({
   /** своя рамка не нужна, когда кадр упирается в края карточки: получалась
    *  рамка в рамке, и сетка каталога выглядела рябой */
   bordered?: boolean;
-  /** стиль анимаций ExerciseDB вместо выбранного в «Оформлении» — для превью вариантов */
-  artStyle?: ArtStyle;
   /** id упражнения каталога — по нему находится анимация ExerciseDB (lib/exerciseArt.ts) */
   exerciseId?: string | null;
 }) {
@@ -49,10 +46,10 @@ export function TechniqueThumb({
   const drawing = mediaKind(mediaId) === 'drawing';
   // анимация ExerciseDB — только когда задан адрес картинок (см. lib/exerciseArt.ts)
   const gif = videoSrc ? null : xdbGifUrl(mediaId, exerciseId);
-  const chosen = useArtStyle((s) => s.style);
-  const xray = (artStyle ?? chosen) === 'xray';
-  // по умолчанию — лёгкое статичное превью; анимацию просим явно (animate)
-  const urls = videoSrc ? [] : gif ? [gif] : animate ? frameUrls(mediaId) : [thumbUrl(mediaId)].filter((u): u is string => !!u);
+  // только «негатив»: при подключённых анимациях фото и рисунки не показываем — значок
+  const urls = videoSrc ? [] : gif ? [gif] : xdbEnabled() ? []
+    // по умолчанию — лёгкое статичное превью; анимацию просим явно (animate)
+    : animate ? frameUrls(mediaId) : [thumbUrl(mediaId)].filter((u): u is string => !!u);
   const showImg = urls.length > 0 && !failed;
   const showVideo = !!videoSrc && !failed;
   // Кадр не от этого упражнения, а от его вариации — подписываем. Молчать нельзя:
@@ -78,7 +75,7 @@ export function TechniqueThumb({
         // белый фон только под загруженным кадром: пока гифка едет, белый квадрат
         // читается как «упражнение не отображается» — держим иконку на фоне приложения
         background: (showImg || showVideo) && loaded
-          ? gif ? (xray ? '#000' : '#fff') : drawing ? 'var(--raised)' : '#fff'
+          ? gif ? '#000' : drawing ? 'var(--raised)' : '#fff'
           // без кадра карточка выглядела пустой (а таких три четверти каталога):
           // рисуем плитку с мягким градиентом — сетка читается как оформленная,
           // а не как «картинки не загрузились»
@@ -122,7 +119,7 @@ export function TechniqueThumb({
                 padding: gif ? '4%' : drawing ? '7%' : 0,
                 objectFit: drawing || gif ? 'contain' : 'cover',
                 opacity: frame === i ? 1 : 0,
-                filter: gif && xray ? XRAY_FILTER : undefined,
+                filter: gif ? XRAY_FILTER : undefined,
               }}
             />
           ))}

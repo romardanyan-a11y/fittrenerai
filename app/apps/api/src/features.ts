@@ -81,7 +81,7 @@ const CURATED_MEDIA = new Map(EXERCISES.map((e) => [e.id, e.mediaId ?? null]));
  * использование и перекраску (29.09.2026) — показываем их у всех упражнений, где они есть.
  * Выключить разом — EXERCISE_GIFS=off (тогда снова рисунки, как раньше).
  */
-const GIFS_ON = process.env.EXERCISE_GIFS !== 'off';
+export const GIFS_ON = process.env.EXERCISE_GIFS !== 'off';
 const XDB_BY_PD = new Map(Object.entries(PD_MEDIA_MAP).map(([key, pd]) => [pd, key]));
 /** Ключ анимации: из ссылки на гифку в базе (упражнения из ExerciseDB) или через кадр ядра каталога. */
 export function xdbKeyFor(exerciseId: string, media: MediaRow | null | undefined): string | null {
@@ -105,6 +105,9 @@ export function mediaIdFor(exerciseId: string, media: MediaRow | null | undefine
   if (GIFS_ON) {
     const key = xdbKeyFor(exerciseId, media);
     if (key) return `g:${key}`;
+    // только «негатив» (решение владельца, 29.09.2026): фото и рисунков рядом с анимациями
+    // не показываем — без анимации будет значок. EXERCISE_GIFS=off вернёт прежние картинки
+    return null;
   }
   const ek = EK_MEDIA_MAP[exerciseId];
   if (ek) return `e:${ek}`;

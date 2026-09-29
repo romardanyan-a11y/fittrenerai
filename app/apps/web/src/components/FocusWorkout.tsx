@@ -8,7 +8,7 @@ import { backButton, haptics } from '../platform/telegram.js';
 import { Icon, type IconName } from './Icon.js';
 import { Sheet, ListCard, ListRow } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
-import { xdbGifUrl, useArtStyle } from '../lib/exerciseArt.js';
+import { xdbGifUrl } from '../lib/exerciseArt.js';
 
 /**
  * Тренировка клиента по одному упражнению. Раскладка — по мотивам Symmetry (выбор
@@ -72,7 +72,6 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const addSet = useWorkout((s) => s.addSet);
   const rateExercise = useWorkout((s) => s.rateExercise);
   const setExerciseRest = useWorkout((s) => s.setExerciseRest);
-  const artStyle = useArtStyle((s) => s.style);
   const addRest = useWorkout((s) => s.addRest);
   const skipRest = useWorkout((s) => s.skipRest);
 
@@ -239,7 +238,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             // (у анимации ExerciseDB — чёрный в «рентгене», белый как есть)
             style={{
               position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: 240, padding: 0, border: 0, borderRadius: 28, overflow: 'hidden',
-              background: xdbGifUrl(ex.mediaId, ex.exerciseId) ? (artStyle === 'xray' ? '#000' : '#fff') : 'var(--raised)',
+              background: xdbGifUrl(ex.mediaId, ex.exerciseId) ? '#000' : 'var(--raised)',
             }}
           >
             <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={240} radius={0} bordered={false} animate icon="dumbbell" label="техника" />

@@ -6,7 +6,7 @@ import { api } from '../../api/index.js';
 import type { Exercise, WorkoutExercise } from '@fit/shared';
 import { resolveMuscleSplit, MUSCLE_GROUPS } from '@fit/shared/data';
 import { frameUrls, videoUrl, mediaKind, videoTechniqueUrl, mediaCredit } from '../../lib/media.js';
-import { xdbGifUrl, useArtStyle, XRAY_FILTER } from '../../lib/exerciseArt.js';
+import { xdbGifUrl, xdbEnabled, XRAY_FILTER } from '../../lib/exerciseArt.js';
 import { Sheet, Card, Button, Pill } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
@@ -29,7 +29,8 @@ export function TechniqueSheet() {
    */
   const raw = (ctx.exercise ?? null) as (Exercise & Partial<WorkoutExercise>) | (WorkoutExercise & Partial<Exercise>) | null;
   const exerciseId = raw ? ((raw as WorkoutExercise).exerciseId ?? (raw as Exercise).id) : null;
-  const partial = !!raw && !(raw as Exercise).nameRu;
+  // из каталога техника не приходит (список лёгкий) — её тоже дотягиваем по id
+  const partial = !!raw && (!(raw as Exercise).nameRu || ((raw as Exercise).techniqueRu === undefined && (raw as Exercise).techniqueJson === undefined));
   // из тренировки пришли неполные данные — дотягиваем карточку каталога
   const { data: full } = useQuery({
     queryKey: ['exercise', exerciseId],
@@ -69,7 +70,8 @@ export function TechniqueSheet() {
   // анимация ExerciseDB — когда подключена (lib/exerciseArt.ts); из тренировки приходит
   // упражнение тренировки — id каталога у него в exerciseId
   const gif = heroVideoSrc ? null : xdbGifUrl(exercise.mediaId, (exercise as { exerciseId?: string }).exerciseId ?? exercise.id);
-  const urls = heroVideoSrc ? [] : gif ? [gif] : frameUrls(exercise.mediaId);
+  // только «негатив»: без анимации — без картинки, фото и рисунки рядом с ней не показываем
+  const urls = heroVideoSrc ? [] : gif ? [gif] : xdbEnabled() ? [] : frameUrls(exercise.mediaId);
   const showGif = urls.length > 0 && !imgFailed;
   const showVideo = !!heroVideoSrc && !imgFailed;
 
@@ -234,12 +236,12 @@ function TechniqueHero({ urls, alt, drawing, xdb = false, credit, onFail }: {
   urls: string[];
   alt: string;
   drawing: boolean;
-  /** анимация ExerciseDB: красится в «синий рентген», если он выбран в «Оформлении» */
+  /** анимация ExerciseDB: всегда «негативом» */
   xdb?: boolean;
   credit: { text: string; href: string } | null;
   onFail: () => void;
 }) {
-  const xray = useArtStyle((s) => s.style) === 'xray' && xdb;
+  const xray = xdb;
   const isGif = urls.length === 1; // g:<id> → одна гифка, сама анимируется
   const [frame, setFrame] = useState(0);
   useEffect(() => {
