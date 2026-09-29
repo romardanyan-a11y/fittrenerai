@@ -355,6 +355,8 @@ expect('у чужого ничего не появилось', await prisma.clie
 expect('клиент добавляет свою привычку', await code('PUT', `/clients/${anna.client.id}/habits/config`, anna.token, { off: ['noalc'], on: ['creatine'], custom: [{ id: 'custom_nosugar', title: 'Без сладкого', emoji: '🍬' }] }), 'OK');
 expect('свою можно отметить', await code('POST', `/clients/${anna.client.id}/habits/toggle`, anna.token, { habitId: 'custom_nosugar', on: true }), 'OK');
 expect('тренер смотрит клиента', await code('GET', `/clients/${anna.client.id}/habits`, coachToken), 'OK');
+expect('самочувствие всех клиентов (для «Сегодня» тренера)', await code('GET', '/checkins/today', anna.token), 'FORBIDDEN');
+expect('самочувствие всех клиентов — тренеру', await code('GET', '/checkins/today', coachToken), 'OK');
 
 
 await prisma.tenant.delete({ where: { id: tenant.id } });

@@ -89,7 +89,7 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
           onClick={() => {
             const next = viewRole === 'client' ? 'owner' : 'client';
             setViewRole(next);
-            nav(next === 'client' ? '/me' : '/clients'); // без перехода тумблер не меняет экран
+            nav(next === 'client' ? '/me' : '/today'); // без перехода тумблер не меняет экран
           }}
           title={viewRole === 'client' ? 'Вернуться к виду тренера' : 'Посмотреть, как приложение видит клиент'}
           style={{

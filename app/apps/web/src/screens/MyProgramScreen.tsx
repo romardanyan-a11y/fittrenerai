@@ -59,10 +59,21 @@ export function MyProgramScreen() {
       <Header />
       <div className="screen stagger-in" style={{ paddingBottom: 96 }}>
         <ScreenTitle
-          title="Программа"
+          title="План"
           subtitle={program
             ? `${program.title} · неделя ${nowWeek} из ${program.weeks.length}${round > 1 ? ` · повтор ${round}` : ''}`
             : isSelf ? 'план тренировок по неделям' : 'план от тренера'}
+          // база упражнений живёт здесь, а не отдельной вкладкой: её открывают, когда
+          // смотрят программу — технику упражнения дня или чем его заменить
+          right={(
+            <button
+              onClick={() => show('db')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 13.5, fontWeight: 600, boxShadow: 'var(--card-shadow)', flexShrink: 0 }}
+            >
+              <Icon name="dumbbell" size={16} />
+              Упражнения
+            </button>
+          )}
         />
 
         {isLoading ? (

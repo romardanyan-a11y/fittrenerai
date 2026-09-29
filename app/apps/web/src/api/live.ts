@@ -269,6 +269,7 @@ export const liveApi: Api = {
   notifyRestOver: () => req('/me/rest-notify', { method: 'POST' }),
 
   getTodayCheckIn: (clientId) => req(`/clients/${clientId}/checkin/today`),
+  getTodayCheckIns: () => req('/checkins/today'),
   submitCheckIn: (clientId, input) => req(`/clients/${clientId}/checkin`, { method: 'POST', body: JSON.stringify(input) }),
   getRecentCheckIns: (clientId) => req(`/clients/${clientId}/checkin/recent`),
 

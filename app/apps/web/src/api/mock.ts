@@ -1425,6 +1425,19 @@ export const mockApi: Api = {
     return { sent: true };
   },
 
+  async getTodayCheckIns() {
+    await delay(80);
+    // демо: отметки, сделанные в этой сессии, плюс пара заготовленных
+    const own = Object.entries(checkIns).flatMap(([clientId, list]) => {
+      const row = list.find((r) => r.date === todayKey());
+      const c = clients.find((x) => x.id === clientId);
+      return row && c ? [{ clientId, clientName: c.fullName, sleep: row.sleepQuality, soreness: row.soreness, energy: row.energy, note: row.note ?? null }] : [];
+    });
+    const demo = [
+      { clientId: 'cl_mikhail', clientName: 'Михаил Орлов', sleep: 2, soreness: 3, energy: 2, note: 'Сдавал проект, спал 5 часов' },
+    ].filter((d) => !own.some((o) => o.clientId === d.clientId) && clients.some((c) => c.id === d.clientId));
+    return [...own, ...demo];
+  },
   async getTodayCheckIn(clientId) {
     await delay(60);
     const row = (checkIns[clientId] ?? []).find((r) => r.date === todayKey());

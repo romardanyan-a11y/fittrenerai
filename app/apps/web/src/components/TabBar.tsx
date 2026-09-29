@@ -10,11 +10,15 @@ import { Icon, type IconName } from './Icon.js';
 
 type Tab = { path: string; icon: IconName; label: string };
 
-/** Корневые вкладки тренера. */
+/**
+ * Корневые вкладки тренера (выбор владельца, сентябрь 2026): первым — «Сегодня», день
+ * тренера одним экраном. «База» упражнений ушла в «Я» и в сборку тренировки: ради
+ * справочника отдельная вкладка не нужна.
+ */
 export const TABS: Tab[] = [
+  { path: '/today', icon: 'sun', label: 'Сегодня' },
   { path: '/clients', icon: 'users', label: 'Клиенты' },
   { path: '/schedule', icon: 'calendar', label: 'Расписание' },
-  { path: '/library', icon: 'dumbbell', label: 'База' },
   { path: '/profile', icon: 'user', label: 'Я' },
 ];
 
@@ -24,9 +28,11 @@ export const TABS: Tab[] = [
  * и «Я» вынесены с главной: там был один бесконечный список всего подряд.
  */
 export const CLIENT_TABS: Tab[] = [
-  { path: '/me', icon: 'home', label: 'Главная' },
-  { path: '/me/program', icon: 'calendar', label: 'Программа' },
-  { path: '/library', icon: 'dumbbell', label: 'База' },
+  // как в «Роме» (выбор владельца): «Прогресс» — вкладкой, а не строкой в «Я»;
+  // база упражнений — внутри «Плана»
+  { path: '/me', icon: 'home', label: 'Сегодня' },
+  { path: '/me/program', icon: 'calendar', label: 'План' },
+  { path: '/me/progress', icon: 'chart', label: 'Прогресс' },
   { path: '/me/profile', icon: 'user', label: 'Я' },
 ];
 

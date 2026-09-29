@@ -34,6 +34,8 @@ const WorkoutScreen = lazy(() => import('./screens/WorkoutScreen.js').then((m) =
 const ProfileScreen = lazy(() => import('./screens/ProfileScreen.js').then((m) => ({ default: m.ProfileScreen })));
 const MyProgramScreen = lazy(() => import('./screens/MyProgramScreen.js').then((m) => ({ default: m.MyProgramScreen })));
 const MyProfileScreen = lazy(() => import('./screens/MyProfileScreen.js').then((m) => ({ default: m.MyProfileScreen })));
+const MyProgressScreen = lazy(() => import('./screens/MyProgressScreen.js').then((m) => ({ default: m.MyProgressScreen })));
+const CoachTodayScreen = lazy(() => import('./screens/CoachTodayScreen.js').then((m) => ({ default: m.CoachTodayScreen })));
 
 // Подсказка на экране ошибки входа (никогда не молчим белым экраном).
 // Экран видят и тренер, и клиент, и оба — в момент, когда что-то пошло не так.
@@ -167,10 +169,11 @@ function usePreloadScreens(isClient: boolean) {
         ? [
             () => import('./screens/MyProgramScreen.js'),
             () => import('./screens/WorkoutScreen.js'),
-            () => import('./screens/panels/ExerciseDbPanel.js'),
+            () => import('./screens/MyProgressScreen.js'),
             () => import('./screens/MyProfileScreen.js'),
           ]
         : [
+            () => import('./screens/CoachTodayScreen.js'),
             () => import('./screens/ClientProfileScreen.js'),
             () => import('./screens/WorkoutScreen.js'),
             () => import('./screens/panels/SchedulePanel.js'),
@@ -206,17 +209,20 @@ function AppRoutes() {
     <>
       <Suspense fallback={<ScreenLoading />}>
       <Routes>
-        <Route path="/" element={<Navigate to={isClient ? '/me' : '/clients'} replace />} />
+        <Route path="/" element={<Navigate to={isClient ? '/me' : '/today'} replace />} />
+        <Route path="/today" element={<CoachTodayScreen />} />
         <Route path="/clients" element={<ClientsScreen />} />
         <Route path="/clients/:id" element={<ClientProfileScreen />} />
         <Route path="/clients/:id/workout" element={<WorkoutScreen />} />
-        {/* корневые вкладки тренера: расписание и каталог — те же панели, но как экраны */}
+        {/* корневая вкладка тренера: расписание — та же панель, но экраном. База упражнений
+            больше не вкладка (открывается из «Я» и «Плана»); старый адрес ведёт на главную */}
         <Route path="/schedule" element={<SchedulePanel asTab />} />
-        <Route path="/library" element={<ExerciseDbPanel asTab />} />
+        <Route path="/library" element={<Navigate to="/" replace />} />
         <Route path="/profile" element={<ProfileScreen />} />
         <Route path="/group-workout" element={<GroupWorkoutScreen />} />
         <Route path="/me" element={<ClientHomeScreen />} />
         <Route path="/me/program" element={<MyProgramScreen />} />
+        <Route path="/me/progress" element={<MyProgressScreen />} />
         <Route path="/me/profile" element={<MyProfileScreen />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

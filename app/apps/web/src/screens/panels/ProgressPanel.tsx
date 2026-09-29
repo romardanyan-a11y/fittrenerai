@@ -5,7 +5,7 @@ import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
 import { LIFTS, LIFT_RU, BASELINE_SOURCE_RU, strengthLevel, STRENGTH_LEVELS, type Lift } from '@fit/domain';
 import type { BaselineInput, StrengthInfo } from '@fit/shared';
-import { Panel, Card, Segmented, SectionTitle, EmptyState, Button } from '../../components/ui.js';
+import { Panel, Card, Segmented, SectionTitle, EmptyState, Button, ListCard, ListRow } from '../../components/ui.js';
 import { TrendChart } from '../../components/TrendChart.js';
 import { StrengthEditor } from '../../components/StrengthEditor.js';
 import { LiftTiles } from '../../components/LiftTiles.js';
@@ -25,9 +25,10 @@ const fmt = (n: number) => String(n).replace('.', ',');
  * вопрос клиента «а я вообще сильный?». Уровень по нормативам отвечает на него
  * одной строкой и даёт цель: «до продвинутого — 12,5 кг».
  */
-export function ProgressPanel() {
-  const { ctx, close } = useOverlay();
-  const clientId = ctx.clientId as string;
+export function ProgressPanel({ asTab, clientId: ownId }: { asTab?: boolean; clientId?: string } = {}) {
+  const { ctx, close, show } = useOverlay();
+  // вкладка «Прогресс» у клиента передаёт свой id; из карточки клиента у тренера — через оверлей
+  const clientId = ownId ?? (ctx.clientId as string);
 
   const { data: series = [], isLoading } = useQuery({
     queryKey: ['progress', clientId],
@@ -47,7 +48,7 @@ export function ProgressPanel() {
   const active = series.find((s) => s.metric === metric) ?? series[0];
 
   return (
-    <Panel open onClose={close} title="Прогресс" subtitle="сила · динамика · рекорды">
+    <Panel open onClose={close} title="Прогресс" subtitle="сила · вес · динамика" variant={asTab ? 'tab' : 'overlay'}>
       <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column' }}>
         {/* первым — «старт → сейчас» по упражнениям, как в «Роме»: ответ «я расту?» без графиков */}
         <LiftTiles clientId={clientId} />
@@ -94,6 +95,31 @@ export function ProgressPanel() {
             )}
           </>
         ) : null}
+
+        {/* на вкладке клиента — всё про тело в одном месте: раньше замеры и фото
+            лежали отдельными строками в «Я» рядом с «Динамикой» */}
+        {asTab && (
+          <>
+            <SectionTitle icon="ruler">Тело</SectionTitle>
+            <ListCard>
+              {([
+                ['measure', 'ruler', 'Замеры', 'вес и обхваты по датам'],
+                ['photos', 'camera', 'Фото', 'как меняется тело'],
+              ] as const).map(([panel, icon, title, hint], i) => (
+                <ListRow key={panel} first={i === 0} onClick={() => show(panel, { clientId })}>
+                  <span style={{ width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)' }}>
+                    <Icon name={icon} size={17} />
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
+                    <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{hint}</div>
+                  </div>
+                  <Icon name="chevron" size={16} color="var(--text-mute)" />
+                </ListRow>
+              ))}
+            </ListCard>
+          </>
+        )}
       </div>
     </Panel>
   );
