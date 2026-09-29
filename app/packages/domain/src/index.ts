@@ -21,3 +21,4 @@ export * from './prescription.js';
 export * from './momentum.js';
 export * from './lifts.js';
 export * from './bodyweight.js';
+export * from './sleep-insight.js';

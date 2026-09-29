@@ -547,10 +547,12 @@ export function registerFeatures(app: FastifyInstance) {
         orderIndex: w.exercises.length + 1, plannedSets: scheme.sets, plannedRepsMax: scheme.reps,
       },
     });
+    // вес и повторы по умолчанию — подсказка для ввода, а не план: план ставят только
+    // программа, шаблон или генератор (иначе «выполнение плана» сравнивало бы с догадкой)
     await prisma.workoutSet.createMany({
       data: Array.from({ length: scheme.sets }, (_, i) => ({
         tenantId: c.tenantId, workoutExerciseId: we.id, setIndex: i + 1,
-        plannedWeightKg: base, plannedReps: scheme.reps,
+        actualWeightKg: base, actualReps: scheme.reps,
       })),
     });
     const fresh = await loadWorkout(id, c.tenantId);
@@ -600,7 +602,7 @@ export function registerFeatures(app: FastifyInstance) {
     await prisma.$transaction(async (tx) => {
       if (body.title !== undefined) await tx.workout.update({ where: { id }, data: { title: body.title } });
 
-      const existingEx = await tx.workoutExercise.findMany({ where: { workoutId: id }, select: { id: true } });
+      const existingEx = await tx.workoutExercise.findMany({ where: { workoutId: id }, select: { id: true, exerciseId: true } });
       const existingExIds = new Set(existingEx.map((e) => e.id));
       const incomingExIds = new Set(body.exercises.map((e) => e.id).filter((v): v is string => Boolean(v)));
       const removedExIds = [...existingExIds].filter((eid) => !incomingExIds.has(eid));
@@ -608,6 +610,8 @@ export function registerFeatures(app: FastifyInstance) {
 
       for (const ex of body.exercises) {
         const isKnownEx = ex.id != null && existingExIds.has(ex.id);
+        // упражнение заменили на другое — план был для прежнего, сравнивать с ним нечестно
+        const swapped = isKnownEx && existingEx.find((e) => e.id === ex.id)?.exerciseId !== ex.exerciseId;
         const we = isKnownEx
           ? await tx.workoutExercise.update({
               where: { id: ex.id! },
@@ -631,10 +635,13 @@ export function registerFeatures(app: FastifyInstance) {
         const removedSetIds = [...existingSetIds].filter((sid) => !incomingSetIds.has(sid));
         if (removedSetIds.length) await tx.workoutSet.deleteMany({ where: { id: { in: removedSetIds } } });
 
+        if (swapped) await tx.workoutSet.updateMany({ where: { workoutExerciseId: we.id }, data: { plannedWeightKg: null, plannedReps: null } });
         for (const s of ex.sets) {
+          // Пишем только факт. План (planned*) ставят программа, шаблон и генератор при
+          // создании подходов — раньше каждое сохранение затирало его фактом, и сравнить
+          // «план / сделано» было не с чем. Новый подход сверх плана плана не имеет.
           const data = {
             tenantId: c.tenantId, workoutExerciseId: we.id, setIndex: s.setIndex,
-            plannedWeightKg: s.weight, plannedReps: s.reps,
             actualWeightKg: s.weight, actualReps: s.reps,
             rpe: s.rpe ?? null, completed: s.done,
             notes: s.note ?? null,

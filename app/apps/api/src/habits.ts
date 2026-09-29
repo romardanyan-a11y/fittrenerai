@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
-import { DEFAULT_HABITS_CONFIG, HABITS, type HabitsConfig } from '@fit/shared/data';
+import { DEFAULT_HABITS_CONFIG, HABITS, activeHabits, type HabitsConfig } from '@fit/shared/data';
+import { planAdherence, sleepInsight } from '@fit/domain';
 import { ok, fail, ctx } from './http.js';
 import { localDate } from './time.js';
 
@@ -75,6 +76,46 @@ export function registerHabits(app: FastifyInstance) {
       create: { tenantId: c.tenantId, clientId: id, date, done },
     });
     return ok({ date, done });
+  });
+
+  // «Сон и выполнение плана»: как выполняется план после хорошего сна и после недосыпа.
+  // Сон дня — из привычки «Сон», если она включена и день отмечался; иначе из чек-ина
+  // «Как ты сегодня?» (4–5 — выспался, 1–2 — нет, 3 — не считаем).
+  app.get('/clients/:id/sleep-insight', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { habitsConfig: true } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const since = new Date(Date.now() - 120 * 86_400_000);
+    const [workouts, habitDays, checkins] = await Promise.all([
+      prisma.workout.findMany({
+        where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: since } },
+        select: {
+          completedAt: true,
+          exercises: { select: { sets: { select: { plannedReps: true, plannedWeightKg: true, actualReps: true, actualWeightKg: true, completed: true } } } },
+        },
+      }),
+      prisma.clientHabitDay.findMany({ where: { tenantId: c.tenantId, clientId: id, date: { gte: localDate(since) } }, select: { date: true, done: true } }),
+      prisma.dailyCheckIn.findMany({ where: { tenantId: c.tenantId, clientId: id, date: { gte: since } }, select: { date: true, sleepQuality: true } }),
+    ]);
+    const sleep = new Map<string, boolean>();
+    for (const ch of checkins) {
+      if (ch.sleepQuality >= 4) sleep.set(localDate(ch.date), true);
+      else if (ch.sleepQuality <= 2) sleep.set(localDate(ch.date), false);
+    }
+    // привычка точнее оценки по смайлику — перекрывает чек-ин того же дня
+    if (activeHabits(readConfig(client.habitsConfig)).some((h) => h.id === 'sleep')) {
+      for (const d of habitDays) if (d.done.length) sleep.set(d.date, d.done.includes('sleep'));
+    }
+    const days = workouts.map((w) => ({
+      date: localDate(w.completedAt!),
+      ...planAdherence(w.exercises.flatMap((e) => e.sets.map((s) => ({
+        plannedReps: s.plannedReps, plannedWeightKg: s.plannedWeightKg == null ? null : Number(s.plannedWeightKg),
+        actualReps: s.actualReps, actualWeightKg: s.actualWeightKg == null ? null : Number(s.actualWeightKg),
+        completed: s.completed,
+      })))),
+    }));
+    return ok({ ...sleepInsight(days, sleep), tracking: sleep.size > 0 });
   });
 
   // какие привычки включены и свои

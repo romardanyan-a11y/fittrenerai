@@ -1,4 +1,4 @@
-import type { LiftTrend, Momentum } from '@fit/domain';
+import type { LiftTrend, Momentum, SleepInsight } from '@fit/domain';
 import type { HabitsConfig } from '@fit/shared/data';
 
 /** Реплика в чате с ИИ-тренером (только у занимающихся сами). */
@@ -341,6 +341,8 @@ export interface Api {
   getMomentum(clientId: string): Promise<Momentum>;
   /** «Расчётный максимум на раз» по упражнениям за полгода — плитки «Прогресса» */
   getLifts(clientId: string): Promise<LiftTrend[]>;
+  /** «Сон и выполнение плана»; tracking — сон вообще отмечается (привычка или чек-ин) */
+  getSleepInsight(clientId: string): Promise<SleepInsight & { tracking: boolean }>;
 
   /* AI */
   parseWorkoutText(clientId: string, text: string): Promise<ParsedWorkout>;
