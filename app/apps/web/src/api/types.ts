@@ -219,6 +219,8 @@ export interface Api {
     primaryGoal?: string | null;
     environment?: 'home' | 'studio' | 'gym' | null;
     activityLevel?: 'sedentary' | 'light' | 'active' | 'heavy' | null;
+    /** ответы анкеты, подстраивающие приложение (сливаются с прежними) */
+    anketa?: import('@fit/shared').Anketa;
   }): Promise<Client>;
 
   /* кастомное видео техники на упражнение */

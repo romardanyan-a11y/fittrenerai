@@ -11,6 +11,7 @@ import { Header } from '../components/Header.js';
 import { Avatar, ListCard, ListRow, Pill, SectionTitle, Switch } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { AnketaEditPanel } from './AnketaEditPanel.js';
+import { useTour } from '../components/Tour.js';
 
 const GOAL_HINT: Record<string, string> = { home: 'дома', studio: 'в студии', gym: 'в зале' };
 const LEVEL_RU: Record<string, string> = { beginner: 'новичок', intermediate: 'средний уровень', advanced: 'опытный' };
@@ -247,6 +248,15 @@ export function MyProfileScreen() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Оформление</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{THEME_RU[themePref]} · {ACCENT_RU[accent]}</div>
+            </div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </ListRow>
+          {/* экскурсия по приложению — повторить, если что-то забылось */}
+          <ListRow onClick={() => { go('/me', 'tab'); window.setTimeout(() => useTour.getState().start('client'), 600); }}>
+            <RowIcon name="sparkles" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Как пользоваться приложением</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>короткая экскурсия по кнопкам</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>

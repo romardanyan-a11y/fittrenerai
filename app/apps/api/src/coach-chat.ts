@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
 import { SELF_TENANT, type ProgramWeek } from '@fit/shared';
-import { HABITS, activeHabits, type HabitsConfig } from '@fit/shared/data';
+import { HABITS, EXERCISES, activeHabits, type HabitsConfig } from '@fit/shared/data';
 import { liftTrends, pluralRu, WEEK_PHASE_RU } from '@fit/domain';
 import { ok, fail, ctx } from './http.js';
 import { localDate } from './time.js';
@@ -81,11 +81,19 @@ export async function buildCoachContext(tenantId: string, clientId: string): Pro
       client.primaryGoal ? `цель: ${client.primaryGoal}` : null,
       place ? `тренируется ${place}` : null,
     ].filter(Boolean).join(', ') + '.');
-    const q = (client.questionnaire && typeof client.questionnaire === 'object' ? client.questionnaire : {}) as { daysPerWeek?: number; minutesPerSession?: number; equipment?: string[]; note?: string };
+    const q = (client.questionnaire && typeof client.questionnaire === 'object' ? client.questionnaire : {}) as {
+      daysPerWeek?: number; minutesPerSession?: number; equipment?: string[]; note?: string;
+      focus?: string[]; avoidExerciseIds?: string[]; trainTime?: string;
+    };
+    const TIME_RU: Record<string, string> = { morning: 'утром', day: 'днём', evening: 'вечером' };
+    const avoidNames = (q.avoidExerciseIds ?? []).map((id) => EXERCISES.find((e) => e.id === id)?.nameRu).filter(Boolean);
     const qs = [
       q.daysPerWeek ? `${pluralRu(q.daysPerWeek, 'тренировка', 'тренировки', 'тренировок')} в неделю` : null,
       q.minutesPerSession ? `по ${q.minutesPerSession} минут` : null,
       q.equipment?.length ? `оборудование: ${q.equipment.join(', ')}` : null,
+      q.focus?.length ? `хочет подтянуть в первую очередь: ${q.focus.join(', ').toLowerCase()}` : null,
+      avoidNames.length ? `не хочет делать: ${avoidNames.join(', ').toLowerCase()} — не предлагай` : null,
+      q.trainTime && TIME_RU[q.trainTime] ? `удобнее тренироваться ${TIME_RU[q.trainTime]}` : null,
       q.note ? `пожелания: ${q.note.slice(0, 300)}` : null,
     ].filter(Boolean);
     if (qs.length) lines.push(`Анкета: ${qs.join('; ')}.`);

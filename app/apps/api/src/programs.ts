@@ -329,9 +329,18 @@ export async function programCandidates(opts: PoolOpts & {
 export async function buildProgramDraft(
   c: Ctx,
   client: ClientRow,
-  req: ProgramRequest,
+  reqIn: ProgramRequest,
   meta: AiCallMeta,
 ): Promise<ProgramDraft> {
+  // анкета человека: «чего не хочу» — всегда мимо программы, «что подтянуть» — если
+  // акцент не выбрали прямо в генераторе (тренер свой акцент задаёт сам)
+  const anketa = (client.questionnaire && typeof client.questionnaire === 'object' ? client.questionnaire : {}) as { focus?: unknown; avoidExerciseIds?: unknown };
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  const req: ProgramRequest = {
+    ...reqIn,
+    focus: reqIn.focus.length ? reqIn.focus : strs(anketa.focus).slice(0, 4),
+    avoidExerciseIds: [...new Set([...reqIn.avoidExerciseIds, ...strs(anketa.avoidExerciseIds)])].slice(0, 20),
+  };
   const strength = await resolveStrength(c.tenantId, client, req.baselines, req.note);
   const { list: candidates, constraintTexts } = await programCandidates({
     tenantId: c.tenantId, clientId: client.id, environment: client.environment,

@@ -73,7 +73,8 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
   const [days, setDays] = useState(advice);
   const [minutes, setMinutes] = useState(60);
   const [weekdays, setWeekdays] = useState<number[]>(DEFAULT_DAYS[advice] ?? [1, 3, 5]);
-  const [time, setTime] = useState('19:00');
+  // время — из анкеты («утром / днём / вечером»), без ответа — вечер, как раньше
+  const [time, setTime] = useState(draft.trainTime === 'morning' ? '08:00' : draft.trainTime === 'day' ? '12:00' : '19:00');
   // плавающий график: без дней недели — на главной всегда следующая по порядку
   const [floatingMode, setFloatingMode] = useState(false);
   const starts = startOptions();
@@ -113,8 +114,8 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
       // оборудование и рабочие веса из анкеты: без них дома в программу попадала бы штанга,
       // а стартовые веса считались бы грубо — от веса тела и опыта
       const built = await api.draftProgram(client.id, {
-        weeks: PROGRAM_WEEKS, daysPerWeek: days, minutesPerSession: minutes, focus: [],
-        baselines: draft.baselines, equipment: draft.equipment,
+        weeks: PROGRAM_WEEKS, daysPerWeek: days, minutesPerSession: minutes, focus: draft.focus,
+        baselines: draft.baselines, equipment: draft.equipment, avoidExerciseIds: draft.avoidExerciseIds,
       });
       await api.saveProgram(client.id, built);
       if (schedule) {

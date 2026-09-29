@@ -29,7 +29,7 @@ import { registerBooking } from './booking.js';
 import { registerClientContent, saveNutritionPlan } from './client-content.js';
 import { registerHabits } from './habits.js';
 import { registerCoachChat } from './coach-chat.js';
-import { registerNutrition } from './nutrition.js';
+import { registerNutrition, clientTargets, anketaField } from './nutrition.js';
 import { registerCoachLink } from './coach-link.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 
@@ -1154,19 +1154,11 @@ app.post('/clients/:id/nutrition/plan', AI_RATE, async (req) => {
   if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
   const usage = await checkAndCountUsage(c.tenantId, 'ai_nutrition_plan_count', 'ai_workout_generation_monthly_limit');
   if (!usage.allowed) return fail('LIMIT_REACHED', 'AI-функции доступны на тарифе Pro. Обновите план.');
-  const age = client.birthDate
-    ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000))
-    : null;
-  const targets = nutritionTargets({
-    weightKg: client.currentWeightKg ? Number(client.currentWeightKg) : 75,
-    heightCm: client.heightCm ? Number(client.heightCm) : null,
-    sex: (client.sex as 'male' | 'female' | null) ?? null,
-    age,
-    goal: goalFromText(client.primaryGoal),
-    activity: (client.activityLevel as ActivityLevel | null) ?? null,
-  });
+  // та же норма, что в дневнике: с темпом из анкеты
+  const targets = clientTargets(client);
+  const diet = anketaField(client.questionnaire, 'diet');
   const meta: import('./ai.js').AiCallMeta = {};
-  const plan = await generateNutritionAI(targets, { note: client.notes ?? undefined }, meta);
+  const plan = await generateNutritionAI(targets, { note: client.notes ?? undefined, diet: Array.isArray(diet) ? diet.filter((d): d is string => typeof d === 'string') : undefined }, meta);
   // сохраняем сразу: план переживает закрытие панели и виден клиенту (Н2)
   await saveNutritionPlan(c.tenantId, id, plan);
   await prisma.aiRequest.create({

@@ -2,7 +2,7 @@ import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
-import type { Client, ClientConstraint, ConstraintType } from '@fit/shared';
+import type { Anketa, Client, ClientConstraint, ConstraintType } from '@fit/shared';
 import { e1rmFromSet, goalFromText, nutritionTargets, type ActivityLevel } from '@fit/domain';
 import { useApp, useIsSelf } from '../store/app.js';
 import { useOnboardingDraft } from '../store/onboarding.js';
@@ -106,6 +106,54 @@ const ACTIVITY: Array<{ value: ActivityLevel; label: string; sub: string }> = [
   { value: 'heavy', label: 'Физический труд', sub: 'тяжёлая работа руками и ногами' },
 ];
 const BODY_PARTS = ['Колени', 'Поясница', 'Плечи', 'Локти и запястья', 'Шея'];
+/** что подтянуть — те же слова, что понимает генератор (ANKETA_FOCUS → emphasisMuscles) */
+export const FOCUS: Array<{ value: string; label: string }> = [
+  { value: 'Ягодицы', label: 'Ягодицы' }, { value: 'Ноги', label: 'Ноги' }, { value: 'Спина', label: 'Спина и осанка' },
+  { value: 'Грудь', label: 'Грудь' }, { value: 'Плечи', label: 'Плечи' }, { value: 'Руки', label: 'Руки' }, { value: 'Кор', label: 'Пресс и кор' },
+];
+/** чего не хочет делать — id базовых упражнений каталога */
+export const AVOID: Array<{ label: string; ids: string[] }> = [
+  { label: 'Становая тяга', ids: ['ex_deadlift'] },
+  { label: 'Приседания со штангой', ids: ['ex_squat'] },
+  { label: 'Выпады', ids: ['ex_lunge', 'ex_bulgarian'] },
+  { label: 'Отжимания', ids: ['ex_pushup', 'ex_dips'] },
+  { label: 'Подтягивания', ids: ['ex_pullup'] },
+  { label: 'Жим над головой', ids: ['ex_ohp'] },
+];
+export type TrainTime = 'morning' | 'day' | 'evening' | 'any';
+export const TIMES: Array<{ value: TrainTime; label: string; sub: string; icon: IconName }> = [
+  { value: 'morning', label: 'Утром', sub: 'до работы — день начинается с победы', icon: 'sun' },
+  { value: 'day', label: 'Днём', sub: 'в обед или в свободное окно', icon: 'timer' },
+  { value: 'evening', label: 'Вечером', sub: 'после работы или учёбы', icon: 'moon' },
+  { value: 'any', label: 'По-разному', sub: 'как получится — подстроимся', icon: 'refresh' },
+];
+export type FoodMode = 'photo' | 'basic' | 'off';
+export const FOOD_MODES: Array<{ value: FoodMode; label: string; sub: string; icon: IconName }> = [
+  { value: 'photo', label: 'Да, по фото', sub: 'сфотографировал тарелку — калории посчитаны', icon: 'camera' },
+  { value: 'basic', label: 'Только белок и вода', sub: 'без подсчёта калорий', icon: 'apple' },
+  { value: 'off', label: 'Не сейчас', sub: 'включить можно потом во вкладке «Питание»', icon: 'close' },
+];
+type Pace = 'calm' | 'moderate' | 'fast';
+const PACES: Record<'loss' | 'gain', Array<{ value: Pace; label: string; sub: string }>> = {
+  loss: [
+    { value: 'calm', label: 'Спокойно', sub: '~0,25 кг в неделю — легко держать' },
+    { value: 'moderate', label: 'Умеренно', sub: '~0,5 кг в неделю — оптимально' },
+    { value: 'fast', label: 'Быстрее', sub: '~0,75 кг в неделю — нужна дисциплина' },
+  ],
+  gain: [
+    { value: 'calm', label: 'Спокойно', sub: 'медленно, почти без лишнего жира' },
+    { value: 'moderate', label: 'Умеренно', sub: 'оптимально для роста мышц' },
+    { value: 'fast', label: 'Быстрее', sub: 'быстрее вес, но и жира больше' },
+  ],
+};
+export const DIETS = ['Обычное', 'Вегетарианство', 'Веганство', 'Без лактозы', 'Без глютена', 'Халяль'];
+const MOTIVATION: Array<{ value: string; label: string; sub: string; selfOnly?: boolean }> = [
+  { value: 'reminders', label: 'Напоминания от бота', sub: 'в день тренировки и если пропал' },
+  { value: 'recap', label: 'Итоги недели', sub: 'в воскресенье: что сделано и что выросло' },
+  { value: 'progress', label: 'Видеть рост цифр', sub: 'веса, рекорды, вес тела' },
+  { value: 'streaks', label: 'Серии и уровни', sub: 'не хочется прерывать серию' },
+  { value: 'ai', label: 'Советы ИИ-тренера', sub: 'спросить, когда не знаешь, что делать', selfOnly: true },
+];
 const LIFTS: Array<{ key: 'bench' | 'squat' | 'deadlift'; label: string }> = [
   { key: 'bench', label: 'Жим лёжа' },
   { key: 'squat', label: 'Присед' },
@@ -135,6 +183,16 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   const [healthy, setHealthy] = useState(false);
   const [injuries, setInjuries] = useState('');
   const [lifts, setLifts] = useState<Record<string, { w: string; r: string }>>({});
+  const saved = client.anketa ?? null;
+  const [focus, setFocus] = useState<string[]>(saved?.focus ?? []);
+  const [focusAll, setFocusAll] = useState(false);
+  const [avoid, setAvoid] = useState<string[]>(saved?.avoidExerciseIds ?? []);
+  const [avoidNone, setAvoidNone] = useState(false);
+  const [trainTime, setTrainTime] = useState<TrainTime | null>(saved?.trainTime ?? null);
+  const [foodMode, setFoodMode] = useState<FoodMode | null>(saved?.nutritionMode ?? null);
+  const [pace, setPace] = useState<Pace | null>(saved?.pace ?? null);
+  const [diet, setDiet] = useState<string[]>(saved?.diet ?? []);
+  const [motivation, setMotivation] = useState<string[]>(saved?.motivation ?? []);
   const [saving, setSaving] = useState(false);
   const autoTimer = useRef<number | null>(null);
   useEffect(() => () => { if (autoTimer.current) window.clearTimeout(autoTimer.current); }, []);
@@ -143,7 +201,9 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   const meta = GOAL_META[goal];
 
   // «Итог»: что уже посчитано по ответам — видно, что анкета не «в никуда»
-  const targets = nutritionTargets({ weightKg: weight, heightCm: height, sex, age, goal: goalFromText(goal), activity });
+  const goalKind = goalFromText(goal);
+  const targets = nutritionTargets({ weightKg: weight, heightCm: height, sex, age, goal: goalKind, activity, pace });
+  const kcalAt = (p: Pace) => nutritionTargets({ weightKg: weight, heightCm: height, sex, age, goal: goalKind, activity, pace: p }).kcal;
   const water = (Math.round(weight * 0.035 * 2) / 2).toString().replace('.', ',');
 
   function baselines() {
@@ -162,7 +222,24 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       await api.updateMyClient({
         sex, primaryGoal: goal, experienceLevel: level, environment, currentWeightKg: weight,
         heightCm: height, activityLevel: activity, birthDate: birthDateFromAge(age),
+        // то, что подстраивает приложение: акцент и «без» — программе, время — расписанию,
+        // питание и темп — норме и напоминаниям, мотивация — какие напоминания включить
+        anketa: {
+          focus: focus as NonNullable<Anketa['focus']>, avoidExerciseIds: avoid,
+          ...(trainTime ? { trainTime } : {}),
+          ...(foodMode ? { nutritionMode: foodMode } : {}),
+          ...(pace ? { pace } : {}),
+          ...(diet.length ? { diet } : {}),
+          motivation,
+        },
       });
+      // занимающемуся сам — его же настройки напоминаний: включаем то, что выбрал
+      if (isSelf) {
+        await api.updateCoachSettings({
+          comebackNudges: motivation.includes('reminders'),
+          weeklyRecaps: motivation.includes('recap') || motivation.includes('progress'),
+        }).catch(() => undefined);
+      }
       const text = [parts.length ? `Беречь: ${parts.join(', ').toLowerCase()}.` : '', injuries.trim()].filter(Boolean).join(' ');
       if (text) {
         await api.createConstraint(client.id, { type: ANKETA_CONSTRAINT_TYPE, description: text.slice(0, INJURY_MAX) });
@@ -171,7 +248,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         void qc.invalidateQueries({ queryKey: ['constraints', client.id] });
       }
       // то, что нужно только составлению программы, — в черновик для FirstProgramScreen
-      setDraft({ equipment: environment === 'gym' ? [] : equipment, baselines: baselines(), relapse });
+      setDraft({ equipment: environment === 'gym' ? [] : equipment, baselines: baselines(), relapse, focus, avoidExerciseIds: avoid, trainTime });
       await qc.invalidateQueries({ queryKey: ['me-client'] });
       // занимающемуся сам дальше сразу составление программы — тост только перекрыл бы кнопку
       if (!isSelf) toast('Спасибо! Профиль заполнен ✓');
@@ -411,6 +488,113 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         </div>
       ),
     },
+    {
+      key: 'focus',
+      title: 'Что хочется подтянуть в первую очередь?',
+      ready: focusAll || focus.length > 0,
+      cta: 'Дальше',
+      body: (
+        <div>
+          <Chips>
+            <ChipBtn on={focusAll} strong onClick={() => { setFocusAll(true); setFocus([]); }}>Всё тело равномерно</ChipBtn>
+            {FOCUS.map((f) => (
+              <ChipBtn key={f.value} on={focus.includes(f.value)} onClick={() => { setFocusAll(false); setFocus((xs) => (xs.includes(f.value) ? xs.filter((x) => x !== f.value) : xs.length >= 3 ? xs : [...xs, f.value])); }}>{f.label}</ChipBtn>
+            ))}
+          </Chips>
+          <Why>До трёх зон. Программа даст им больше подходов, не забывая остальное.</Why>
+        </div>
+      ),
+    },
+    {
+      key: 'avoid',
+      title: 'Что точно не хочешь делать?',
+      ready: avoidNone || avoid.length > 0,
+      cta: 'Дальше',
+      body: (
+        <div>
+          <Chips>
+            <ChipBtn on={avoidNone} strong onClick={() => { setAvoidNone(true); setAvoid([]); }}>Делаю всё</ChipBtn>
+            {AVOID.map((a) => {
+              const on = a.ids.every((id) => avoid.includes(id));
+              return <ChipBtn key={a.label} on={on} onClick={() => { setAvoidNone(false); setAvoid((xs) => (on ? xs.filter((x) => !a.ids.includes(x)) : [...new Set([...xs, ...a.ids])])); }}>{a.label}</ChipBtn>;
+            })}
+          </Chips>
+          <Why>Этих упражнений не будет в программе — поставим такие же по пользе. Нелюбимое упражнение — первая причина бросить.</Why>
+        </div>
+      ),
+    },
+    {
+      key: 'time',
+      title: 'Когда удобнее тренироваться?',
+      hideCta: true,
+      body: (
+        <Options>
+          {TIMES.map((t) => <Option key={t.value} on={trainTime === t.value} icon={t.icon} label={t.label} sub={t.sub} onClick={() => pick(setTrainTime, t.value)} />)}
+          <Why>Под это время встанет расписание, и бот напомнит заранее.</Why>
+        </Options>
+      ),
+    },
+    {
+      key: 'food',
+      title: 'Будем считать питание?',
+      hideCta: true,
+      body: (
+        <Options>
+          {FOOD_MODES.map((f) => <Option key={f.value} on={foodMode === f.value} icon={f.icon} label={f.label} sub={f.sub} onClick={() => pick(setFoodMode, f.value)} />)}
+          <Why>{goalKind === 'loss' ? 'При похудении питание решает больше, чем тренировки: без подсчёта легко съесть лишнее.' : goalKind === 'gain' ? 'Для набора важно добирать калории и белок — без подсчёта обычно недоедают.' : 'Хотя бы белок и вода заметно ускоряют восстановление после тренировок.'}</Why>
+        </Options>
+      ),
+    },
+    ...(goalKind !== 'maintain' && foodMode !== 'off' ? [{
+      key: 'pace',
+      title: goalKind === 'loss' ? 'Как быстро хочешь худеть?' : 'Как быстро хочешь набирать?',
+      hideCta: true,
+      body: (
+        <Options>
+          {PACES[goalKind].map((p) => (
+            <Option key={p.value} on={pace === p.value} label={`${p.label} · ${kcalAt(p.value).toLocaleString('ru-RU')} ккал`} sub={p.sub} onClick={() => pick(setPace, p.value)} />
+          ))}
+          <Why>От темпа зависит норма калорий на день — видно сразу у каждого варианта.</Why>
+        </Options>
+      ),
+    } satisfies Step] : []),
+    ...(foodMode && foodMode !== 'off' ? [{
+      key: 'diet',
+      title: 'Есть особенности питания?',
+      ready: diet.length > 0,
+      cta: 'Дальше',
+      body: (
+        <div>
+          <Chips>
+            {DIETS.map((d) => {
+              const on = diet.includes(d);
+              const plain = d === 'Обычное';
+              return (
+                <ChipBtn key={d} on={on} strong={plain} onClick={() => setDiet((xs) => (plain ? ['Обычное'] : on ? xs.filter((x) => x !== d) : [...xs.filter((x) => x !== 'Обычное'), d]))}>{d}</ChipBtn>
+              );
+            })}
+          </Chips>
+          <Why>План питания и советы ИИ будут только из подходящих продуктов.</Why>
+        </div>
+      ),
+    } satisfies Step] : []),
+    {
+      key: 'motivation',
+      title: 'Что поможет не бросить?',
+      ready: motivation.length > 0,
+      cta: 'Дальше',
+      body: (
+        <div>
+          <Options>
+            {MOTIVATION.filter((m) => isSelf || !m.selfOnly).map((m) => {
+              const on = motivation.includes(m.value);
+              return <Option key={m.value} on={on} label={m.label} sub={m.sub} onClick={() => { haptics.selection(); setMotivation((xs) => (on ? xs.filter((x) => x !== m.value) : [...xs, m.value])); }} />;
+            })}
+          </Options>
+          <Why>Выбери всё, что подходит. Включим именно это — без лишних уведомлений.</Why>
+        </div>
+      ),
+    },
     ...(isSelf ? [{
       key: 'lifts',
       title: 'Знаешь свои рабочие веса?',
@@ -451,6 +635,13 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
             <Stat value={`${water} л`} label="воды в день" />
             <Stat value={LEVELS.find((l) => l.value === level)?.label ?? '—'} label="уровень — объём и веса" />
           </div>
+          {(focus.length > 0 || avoid.length > 0 || trainTime) && (
+            <div style={{ marginTop: 10, padding: 14, borderRadius: 18, background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14, lineHeight: 1.4 }}>
+              {focus.length > 0 && <span><b>Акцент:</b> {focus.map((f) => FOCUS.find((x) => x.value === f)?.label ?? f).join(', ').toLowerCase()}</span>}
+              {avoid.length > 0 && <span><b>Без:</b> {AVOID.filter((a) => a.ids.every((id) => avoid.includes(id))).map((a) => a.label).join(', ').toLowerCase()}</span>}
+              {trainTime && trainTime !== 'any' && <span><b>Тренировки:</b> {TIMES.find((t) => t.value === trainTime)?.label.toLowerCase()}</span>}
+            </div>
+          )}
           <p style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.5, margin: '16px 2px 0' }}>
             {isSelf
               ? 'Дальше — сколько раз в неделю готов(а) заниматься, и программа будет готова.'
@@ -498,6 +689,26 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         </button>
       )}
     </div>
+  );
+}
+
+function Chips({ children }: { children: React.ReactNode }) {
+  return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{children}</div>;
+}
+
+function ChipBtn({ on, strong, onClick, children }: { on: boolean; strong?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      aria-pressed={on}
+      onClick={() => { haptics.selection(); onClick(); }}
+      style={{
+        padding: '11px 16px', borderRadius: 999, border: 0, fontSize: 15, fontWeight: strong ? 700 : 600,
+        background: on ? (strong ? 'var(--c-green)' : 'var(--text)') : 'var(--surface)',
+        color: on ? (strong ? '#fff' : 'var(--bg)') : 'var(--text)',
+      }}
+    >
+      {children}
+    </button>
   );
 }
 

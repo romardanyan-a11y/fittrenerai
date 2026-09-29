@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
-import type { Client } from '@fit/shared';
+import type { Anketa, Client } from '@fit/shared';
 import { useApp, useIsSelf } from '../store/app.js';
 import { errorText } from '../lib/errors.js';
 import { Panel, Card, Button, Chip, Segmented, Stepper, TextField, Skeleton } from '../components/ui.js';
@@ -9,7 +9,9 @@ import { Icon } from '../components/Icon.js';
 import {
   ageFromBirthDate, birthDateFromAge, goalOptions,
   ANKETA_CONSTRAINT_TYPE, isAnketaConstraint, INJURY_PLACEHOLDER, INJURY_MAX,
+  FOCUS, AVOID, TIMES, FOOD_MODES, DIETS, type TrainTime, type FoodMode,
 } from './ClientOnboardingScreen.js';
+import { goalFromText } from '@fit/domain';
 
 type Activity = 'sedentary' | 'light' | 'active' | 'heavy';
 type Level = 'beginner' | 'intermediate' | 'advanced';
@@ -37,6 +39,14 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
   const [height, setHeight] = useState<number>(client.heightCm ?? 170);
   const [activity, setActivity] = useState<Activity>(client.activityLevel ?? 'light');
   const [saving, setSaving] = useState(false);
+  // подстройка: что подтянуть, чего не делать, время, питание — то же, что в анкете первого входа
+  const a = client.anketa ?? {};
+  const [focus, setFocus] = useState<string[]>(a.focus ?? []);
+  const [avoid, setAvoid] = useState<string[]>(a.avoidExerciseIds ?? []);
+  const [trainTime, setTrainTime] = useState<TrainTime>(a.trainTime ?? 'any');
+  const [foodMode, setFoodMode] = useState<FoodMode>(a.nutritionMode ?? 'basic');
+  const [pace, setPace] = useState<'calm' | 'moderate' | 'fast'>(a.pace ?? 'moderate');
+  const [diet, setDiet] = useState<string[]>(a.diet ?? []);
 
   // Травмы правим черновиком и пишем только по «Сохранить» — как и остальные поля:
   // иначе «Назад» без сохранения всё равно менял бы половину анкеты.
@@ -69,6 +79,7 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
       await api.updateMyClient({
         primaryGoal: goal, experienceLevel: level, environment, sex, currentWeightKg: weight,
         heightCm: height, activityLevel: activity, birthDate: birthDateFromAge(age),
+        anketa: { focus: focus as NonNullable<Anketa['focus']>, avoidExerciseIds: avoid, trainTime, nutritionMode: foodMode, pace, diet },
       });
       for (const id of removed) { await api.deleteConstraint(id); deleted.push(id); }
       for (const description of toCreate) { await api.createConstraint(client.id, { type: ANKETA_CONSTRAINT_TYPE, description }); created += 1; }
@@ -77,6 +88,8 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
         qc.invalidateQueries({ queryKey: ['constraints', client.id] }),
         // генератор берёт силовые от веса тела и уровня — их оценки пересчитаются
         qc.invalidateQueries({ queryKey: ['strength', client.id] }),
+        // темп меняет норму калорий
+        qc.invalidateQueries({ queryKey: ['nutrition', client.id] }),
       ]);
       toast('Анкета обновлена ✓');
       onClose();
@@ -174,6 +187,53 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
             ]}
           />
         </Field>
+
+        <Field label="Подтянуть в первую очередь">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {FOCUS.map((f) => (
+              <Chip key={f.value} label={f.label} active={focus.includes(f.value)}
+                onClick={() => setFocus((xs) => (xs.includes(f.value) ? xs.filter((x) => x !== f.value) : xs.length >= 3 ? xs : [...xs, f.value]))} />
+            ))}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6 }}>До трёх зон — им больше подходов в новой программе.</div>
+        </Field>
+
+        <Field label="Не хочу делать">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {AVOID.map((x) => {
+              const on = x.ids.every((id) => avoid.includes(id));
+              return <Chip key={x.label} label={x.label} active={on} onClick={() => setAvoid((xs) => (on ? xs.filter((id) => !x.ids.includes(id)) : [...new Set([...xs, ...x.ids])]))} />;
+            })}
+          </div>
+        </Field>
+
+        <Field label="Когда удобнее тренироваться">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {TIMES.map((t) => <Chip key={t.value} label={t.label} active={trainTime === t.value} onClick={() => setTrainTime(t.value)} />)}
+          </div>
+        </Field>
+
+        <Field label="Питание">
+          <Segmented<FoodMode> value={foodMode} onChange={setFoodMode} options={FOOD_MODES.map((f) => ({ value: f.value, label: f.value === 'photo' ? 'Калории' : f.value === 'basic' ? 'Белок и вода' : 'Не считаю' }))} />
+        </Field>
+
+        {goalFromText(goal) !== 'maintain' && foodMode !== 'off' && (
+          <Field label={goalFromText(goal) === 'loss' ? 'Темп похудения' : 'Темп набора'}>
+            <Segmented value={pace} onChange={setPace} options={[{ value: 'calm', label: 'Спокойно' }, { value: 'moderate', label: 'Умеренно' }, { value: 'fast', label: 'Быстрее' }]} />
+          </Field>
+        )}
+
+        {foodMode !== 'off' && (
+          <Field label="Особенности питания">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {DIETS.map((d) => {
+                const on = diet.includes(d);
+                const plain = d === 'Обычное';
+                return <Chip key={d} label={d} active={on} onClick={() => setDiet((xs) => (plain ? ['Обычное'] : on ? xs.filter((x) => x !== d) : [...xs.filter((x) => x !== 'Обычное'), d]))} />;
+              })}
+            </div>
+          </Field>
+        )}
 
         <Field label="Травмы и ограничения">
           {constraintsLoading ? (

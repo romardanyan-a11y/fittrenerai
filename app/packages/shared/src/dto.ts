@@ -52,6 +52,24 @@ export const MuscleReadinessSchema = z.object({
 export type MuscleReadiness = z.infer<typeof MuscleReadinessSchema>;
 
 /* --------------------------------- Clients ---------------------------------- */
+/**
+ * Ответы анкеты, которые подстраивают приложение, — хранятся в Client.questionnaire.
+ * Каждое поле что-то меняет: focus — акцент программы, avoidExerciseIds — чего в ней не
+ * будет, trainTime — время в расписании, nutritionMode — напоминания о еде, pace — норма
+ * калорий, diet — план питания и советы ИИ, motivation — какие напоминания включить.
+ */
+export const ANKETA_FOCUS = ['Грудь', 'Спина', 'Ноги', 'Ягодицы', 'Плечи', 'Руки', 'Кор'] as const;
+export const AnketaSchema = z.object({
+  focus: z.array(z.enum(ANKETA_FOCUS)).max(4).optional(),
+  avoidExerciseIds: z.array(z.string().max(64)).max(10).optional(),
+  trainTime: z.enum(['morning', 'day', 'evening', 'any']).optional(),
+  nutritionMode: z.enum(['photo', 'basic', 'off']).optional(),
+  pace: z.enum(['calm', 'moderate', 'fast']).optional(),
+  diet: z.array(z.string().max(40)).max(6).optional(),
+  motivation: z.array(z.string().max(40)).max(6).optional(),
+});
+export type Anketa = z.infer<typeof AnketaSchema>;
+
 export const ClientSchema = z.object({
   id: z.string(),
   fullName: z.string(),
@@ -72,6 +90,8 @@ export const ClientSchema = z.object({
   todayWorkouts: z.number().optional(),
   /** file_id в Telegram — картинка строится через lib/media.ts photoUrl() */
   avatarFileId: z.string().nullable().optional(),
+  /** ответы анкеты, подстраивающие приложение (только в /me/client) */
+  anketa: AnketaSchema.nullable().optional(),
 });
 export type Client = z.infer<typeof ClientSchema>;
 

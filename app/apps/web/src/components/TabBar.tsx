@@ -85,6 +85,7 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
     return (
       <button
         key={t.path}
+        data-tour={`tab-${t.path}`}
         onClick={() => { if (!on) { haptics.selection(); go(t.path, 'tab'); } }}
         style={{
           position: 'relative',
@@ -118,6 +119,7 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   // центральная кнопка тренировки
   const center = (
       <button
+        data-tour="tab-plus"
         onClick={() => {
           haptics.impact('medium');
           if (workout) go(`/clients/${workout.clientId}/workout`);

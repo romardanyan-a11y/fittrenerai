@@ -135,7 +135,7 @@ export const ProgramQuestionnaireSchema = z.object({
   minutesPerSession: z.number().min(20).max(150),
   equipment: z.array(z.string()).default([]),
   favoriteExerciseIds: z.array(z.string()).max(5).default([]),
-  avoidExerciseIds: z.array(z.string()).max(5).default([]),
+  avoidExerciseIds: z.array(z.string()).max(10).default([]),
   note: z.string().max(500).optional(),
 });
 export type ProgramQuestionnaire = z.infer<typeof ProgramQuestionnaireSchema>;
@@ -155,7 +155,7 @@ export const ProgramRequestSchema = z.object({
   note: z.string().max(1000).optional(),
   equipment: z.array(z.string().max(40)).max(12).default([]),
   favoriteExerciseIds: z.array(z.string()).max(5).default([]),
-  avoidExerciseIds: z.array(z.string()).max(5).default([]),
+  avoidExerciseIds: z.array(z.string()).max(10).default([]),
   /** схема недели (splitFor в @fit/domain); «auto» — наша рекомендация по числу дней */
   split: z.enum(['auto', 'fullbody', 'upperlower', 'ppl', 'bodypart']).default('auto'),
 });

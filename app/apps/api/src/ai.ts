@@ -641,9 +641,10 @@ function nutritionPlanDeterministic(t: NutritionTargets): NutritionPlan {
   };
 }
 
+const DIET_OK = /^[\p{L}\s-]{2,40}$/u;
 export async function generateNutritionAI(
   targets: NutritionTargets,
-  ctx: { note?: string },
+  ctx: { note?: string; diet?: string[] },
   meta: AiCallMeta = {},
 ): Promise<NutritionPlan> {
   if (!client) {
@@ -653,7 +654,9 @@ export async function generateNutritionAI(
   try {
     const sys = `Ты — ассистент-нутрициолог персонального тренера (RU-first). Составь примерный дневной рацион из 4 приёмов пищи под цель «${GOAL_RU[targets.goal] ?? targets.goal}» и целевые КБЖУ.
 Используй только обычные доступные продукты РФ/СНГ, простые блюда. Никаких медицинских заявлений, добавок и БАДов.
-Сумма калорий приёмов должна примерно совпадать с targetKcal (±10%). Возвращай ТОЛЬКО валидный JSON по схеме:
+Сумма калорий приёмов должна примерно совпадать с targetKcal (±10%).${ctx.diet?.filter((d) => DIET_OK.test(d) && !/обычн/i.test(d)).length ? `
+Особенности питания человека: ${ctx.diet.filter((d) => DIET_OK.test(d) && !/обычн/i.test(d)).join(', ').toLowerCase()} — продукты только подходящие.` : ''}
+Возвращай ТОЛЬКО валидный JSON по схеме:
 {targetKcal,protein,fat,carbs,goal,meals:[{name,time,kcal,protein,fat,carbs,items:[...]}],notes}`;
     const { data, model, usage } = await callModel({
       model: MODEL_GEN, maxTokens: 1800, system: sys,

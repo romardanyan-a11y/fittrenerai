@@ -11,6 +11,12 @@ interface OnboardingDraft {
   baselines: BaselineInput;
   /** узнал себя в «раньше бросал через пару недель» — советуем меньше дней */
   relapse: boolean | null;
+  /** что подтянуть в первую очередь — акцент программы */
+  focus: string[];
+  /** чего не хочет делать — в программу не попадёт */
+  avoidExerciseIds: string[];
+  /** удобное время — первое время в расписании */
+  trainTime: 'morning' | 'day' | 'evening' | 'any' | null;
   set: (patch: Partial<Omit<OnboardingDraft, 'set'>>) => void;
 }
 
@@ -18,5 +24,8 @@ export const useOnboardingDraft = create<OnboardingDraft>((set) => ({
   equipment: [],
   baselines: {},
   relapse: null,
+  focus: [],
+  avoidExerciseIds: [],
+  trainTime: null,
   set: (patch) => set(patch),
 }));
