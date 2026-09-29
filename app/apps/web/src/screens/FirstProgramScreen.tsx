@@ -369,7 +369,7 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
         <>
           <Button full onClick={onHome} style={{ minHeight: 52 }}>{doneLabel}</Button>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10, lineHeight: 1.5 }}>
-            Утром в день тренировки бот напомнит, что сегодня по плану. Всё можно поменять во вкладке «Программа».
+            Утром в день тренировки бот напомнит, что сегодня по плану. Всё можно поменять во вкладке «План».
           </div>
         </>
       )}

@@ -17,6 +17,7 @@ import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Scro
 import { RingsCard, WeekStrip, DayHero, ProgressMomentumCard, dayLetter } from '../components/Momentum.js';
 import { HabitsCard, habitsPercent } from '../components/Habits.js';
 import { CoachAskCard } from '../components/CoachAskCard.js';
+import { DayPreview } from '../components/DayPreview.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
@@ -122,6 +123,7 @@ function ClientHomeInner() {
   const go = useTransitionNav();
   const toast = useApp((st) => st.toast);
   const isSelf = useIsSelf();
+  const [dayPreview, setDayPreview] = useState(false);
 
   // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
@@ -320,7 +322,8 @@ function ClientHomeInner() {
             minutes={program?.meta?.minutesPerSession ?? null}
             readiness={avg}
             onStart={() => void startToday()}
-            onOpen={() => go('/me/program', 'tab')}
+            // тап по карточке — «Тренировка дня»: упражнения, минуты, замена, «Начать»
+            onOpen={() => setDayPreview(true)}
             note={[
               booked
                 ? `По расписанию — в ${new Date(booked.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}${booked.mode === 'inperson' ? ', с тренером' : ''}.`
@@ -329,6 +332,19 @@ function ClientHomeInner() {
             ].filter(Boolean).join(' ')}
           />
         ) : null}
+        {todayDay && dayPreview && (
+          <DayPreview
+            day={todayDay}
+            dayNumber={booked ? booked.day : todayIdx + 1}
+            week={booked ? booked.week : curWeek?.week ?? 1}
+            phase={(booked ? bookedWeek : curWeek)?.phase ?? null}
+            minutes={program?.meta?.minutesPerSession ?? null}
+            clientId={clientId}
+            canSwap={isSelf}
+            onStart={() => { setDayPreview(false); void startToday(); }}
+            onClose={() => setDayPreview(false)}
+          />
+        )}
         {todayDay ? null : scheduled ? (
           // программа в расписании, но сегодня тренировки нет — это отдых, а не «программы нет»
           <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

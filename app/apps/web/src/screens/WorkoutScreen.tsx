@@ -763,8 +763,8 @@ export function WorkoutScreen() {
           onFinish={() => void finishOrSave()}
           finishing={completing}
           onTech={(ex) => show('tech', { exercise: ex, clientId: id })}
-          onEditWeight={editWeight}
-          onEditReps={editReps}
+          onReplace={replaceExercise}
+          onNote={(exId, setId, current) => void editNote(exId, setId, current)}
         />
       )}
 

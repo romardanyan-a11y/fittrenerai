@@ -16,6 +16,7 @@ import { weeksWord } from './sheets/AiGeneratorSheet.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../components/SwapExerciseSheet.js';
+import { DayPreview } from '../components/DayPreview.js';
 
 /**
  * Вкладка «Программа» у клиента. Раньше программа была одной карточкой в середине
@@ -33,6 +34,8 @@ export function MyProgramScreen() {
   // замена упражнения — у того, кто занимается сам: программа его. Программу клиента
   // с тренером меняет тренер; клиент может заменить упражнение прямо в тренировке.
   const [swap, setSwap] = useState<SwapTarget | null>(null);
+  // ▶ у дня — сначала «Тренировка дня» (упражнения, минуты, замена), из неё — старт
+  const [preview, setPreview] = useState<{ week: number; day: number } | null>(null);
 
   const { week: nowWeek, round } = programProgress(program);
   const shownWeek = picked ?? nowWeek;
@@ -145,7 +148,7 @@ export function MyProgramScreen() {
                   minutes={program.meta?.minutesPerSession ?? null}
                   today={booked ? booked.week === shownWeek && booked.day === i + 1 : floating && nextSeq.week === shownWeek && nextSeq.day === i + 1}
                   todayLabel={floating ? 'следующая' : 'сегодня'}
-                  onStart={() => startDay(shownWeek, i + 1)}
+                  onStart={() => setPreview({ week: shownWeek, day: i + 1 })}
                   onTech={(exercise) => show('tech', { exercise })}
                   onSwap={isSelf ? (ex) => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: shownWeek, day: i + 1 }) : undefined}
                 />
@@ -185,6 +188,23 @@ export function MyProgramScreen() {
         )}
       </div>
       {isSelf && clientId && <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => setSwap(null)} />}
+      {preview && program && (() => {
+        const pw = program.weeks[preview.week - 1];
+        const pd = pw?.days[preview.day - 1];
+        return pd && clientId ? (
+          <DayPreview
+            day={pd}
+            week={preview.week}
+            dayNumber={preview.day}
+            phase={pw?.phase ?? null}
+            minutes={program.meta?.minutesPerSession ?? null}
+            clientId={clientId}
+            canSwap={isSelf}
+            onStart={() => { const t = preview; setPreview(null); void startDay(t.week, t.day); }}
+            onClose={() => setPreview(null)}
+          />
+        ) : null;
+      })()}
     </>
   );
 }
