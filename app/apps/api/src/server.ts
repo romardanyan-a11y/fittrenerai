@@ -18,7 +18,7 @@ import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, setupTelegramWebhook } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
-import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON } from './features.js';
+import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf } from './features.js';
 import { registerMedia } from './media.js';
 import { registerReminders } from './reminders.js';
 import { transcribe } from './stt.js';
@@ -31,7 +31,9 @@ import { registerHabits } from './habits.js';
 import { registerCoachChat } from './coach-chat.js';
 import { registerNutrition, clientTargets, anketaField } from './nutrition.js';
 import { registerCoachLink } from './coach-link.js';
+import { registerCoachDay } from './coach-day.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
+import { APP_NAME } from '@fit/shared';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
@@ -423,7 +425,7 @@ async function readinessDto(tenantId: string, clientId: string): Promise<MuscleR
   });
 }
 
-async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; birthDate?: Date | null; currentWeightKg: unknown; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null }) {
+async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; birthDate?: Date | null; currentWeightKg: unknown; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null; questionnaire?: unknown }) {
   const live = await computeLiveReadiness(tenantId, c.id);
   const avg = averageReadiness(Object.values(live.scores));
   return {
@@ -434,6 +436,8 @@ async function clientDto(tenantId: string, c: { id: string; fullName: string; se
     avatarFileId: c.avatarFileId ?? null,
     // для напоминания о дне рождения на главном экране тренера
     birthDate: c.birthDate ? c.birthDate.toISOString().slice(0, 10) : null,
+    // анкета клиента: что подтянуть, чего не делает, когда удобно, как питается — тренер подстраивается
+    anketa: anketaOf(c.questionnaire),
   };
 }
 
@@ -1186,6 +1190,7 @@ registerHabits(app);
 registerCoachChat(app);
 registerNutrition(app);
 registerCoachLink(app);
+registerCoachDay(app);
 registerErrors(app);
 
 app.get('/health', async () => ok({ status: 'up', aiLive }));
@@ -1240,7 +1245,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 }
 
 app.listen({ port: PORT, host: '0.0.0.0' }).then(async () => {
-  app.log.info(`FitTrenerAI API on :${PORT} (AI ${aiLive ? 'live: Claude' : 'fallback: deterministic'})`);
+  app.log.info(`${APP_NAME} API on :${PORT} (AI ${aiLive ? 'live: Claude' : 'fallback: deterministic'})`);
   // регистрируем вебхук бота — без него ссылки-приглашения (?start=inv_…) не работают
   await setupTelegramWebhook((m) => app.log.info(m)).catch((e) => app.log.error({ e }, 'setupTelegramWebhook failed'));
   // Расширение каталога (Everkinetic + free-exercise-db): прод-базу руками не сидят,

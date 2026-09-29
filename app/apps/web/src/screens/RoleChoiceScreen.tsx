@@ -3,6 +3,7 @@ import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { errorText } from '../lib/errors.js';
 import { Icon } from '../components/Icon.js';
+import { APP_NAME } from '@fit/shared';
 
 /**
  * Экран выбора роли для «гостя» — того, кто зашёл в приложение вхолодную, без
@@ -55,7 +56,7 @@ export function RoleChoiceScreen() {
   return (
     <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: 24 }}>
       <div style={{ textAlign: 'center', marginBottom: 28 }}>
-        <div className="display" style={{ fontSize: 26, color: 'var(--volt-text)', fontWeight: 800 }}>FitTrenerAI</div>
+        <div className="display" style={{ fontSize: 26, color: 'var(--volt-text)', fontWeight: 800 }}>{APP_NAME}</div>
         <div style={{ color: 'var(--text-mute)', fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>
           {mode === 'choice' ? 'Как будете пользоваться приложением?' : 'Вставьте ссылку-приглашение от тренера'}
         </div>

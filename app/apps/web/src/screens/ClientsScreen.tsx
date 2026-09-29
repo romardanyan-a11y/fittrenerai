@@ -7,7 +7,7 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
-import { Avatar, Chip, Ring, SearchField, ScrollRow, EmptyState, ListCard, ListRow, ScreenTitle, Button, CountUp } from '../components/ui.js';
+import { Avatar, Chip, Ring, SearchField, ScrollRow, EmptyState, ListCard, ListRow, Button, CountUp } from '../components/ui.js';
 import { photoUrl } from '../lib/media.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
 
@@ -36,6 +36,8 @@ export function ClientsScreen() {
     queryFn: () => api.listClients(search),
   });
   const activeCount = clients.length;
+  // тот же запрос, что на «Сегодня»: «были на неделе» — в подписи под заголовком
+  const { data: day } = useQuery({ queryKey: ['coach-day'], queryFn: () => api.getCoachDay(), enabled: clients.length > 0 && !search });
 
   /**
    * Имена для перелёта ставим только на нажатую строку, а не на все: каждое
@@ -65,7 +67,26 @@ export function ClientsScreen() {
     <>
       <Header />
       <div className="screen" style={{ paddingBottom: 96 }}>
-        <ScreenTitle title="Клиенты" subtitle={`${activeCount} ${plural(activeCount, 'активный', 'активных', 'активных')}`} />
+        {/* шапка как у клиента в «Я» («Рома»): подпись сверху, крупный заголовок, справа —
+            круглая кнопка главного действия */}
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
+          <div style={{ minWidth: 0 }}>
+            <p style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
+              {isLoading && !search ? '\u00a0' : `${activeCount} ${plural(activeCount, 'активный', 'активных', 'активных')}${day ? ` · ${day.activeClients} ${plural(day.activeClients, 'был', 'были', 'были')} на неделе` : ''}`}
+            </p>
+            <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0 }}>Клиенты</h1>
+          </div>
+          <button
+            onClick={() => show('invite')}
+            aria-label="Добавить клиента"
+            style={{
+              width: 46, height: 46, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', border: 0,
+              background: 'var(--text)', color: 'var(--bg)', boxShadow: 'var(--card-shadow)',
+            }}
+          >
+            <Icon name="plus" size={22} strokeWidth={2.2} />
+          </button>
+        </div>
 
         {/* записи на сегодня и дни рождения переехали во вкладку «Сегодня» */}
         {/* search (каталог, расписание и аналитика переехали в нижние вкладки) */}
@@ -160,12 +181,6 @@ export function ClientsScreen() {
               marginTop: clients.length < FEW_CLIENTS ? 'var(--s-2)' : 'var(--s-4)',
             }}
           >
-            {clients.length >= FEW_CLIENTS && (
-              <button onClick={() => show('invite')} style={secondaryAction}>
-                <Icon name="plus" size={16} />
-                Добавить
-              </button>
-            )}
             {/* «Совместная» отсюда ушла: это способ начать тренировку, и он живёт
                 там же, где остальные старты, — в шторке «+» внизу */}
             <button onClick={() => show('broadcast')} style={secondaryAction}>

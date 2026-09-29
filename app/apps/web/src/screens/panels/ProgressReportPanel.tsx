@@ -10,6 +10,7 @@ import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
 import { Panel, Card, Button, Pill } from '../../components/ui.js';
 import { Icon, ACHIEVEMENT_ICON } from '../../components/Icon.js';
+import { APP_NAME } from '@fit/shared';
 
 /**
  * Отчёт о прогрессе: карточка на экране и она же картинкой в Telegram (канвас,
@@ -62,7 +63,7 @@ export function ProgressReportPanel() {
         achievements: unlocked.length,
       });
       if (forClient) {
-        await api.shareReportCard(blob, 'Мой прогресс · FitTrenerAI');
+        await api.shareReportCard(blob, `Мой прогресс · ${APP_NAME}`);
         toast('Картинка отправлена тебе в Telegram ✓');
       } else {
         const period = periodLabel ? ` · ${periodLabel}` : '';
@@ -83,7 +84,7 @@ export function ProgressReportPanel() {
     if (wDelta != null) parts.push(`Вес: ${firstW} → ${lastW} кг (${signed(wDelta)} кг)`);
     for (const c of circ) parts.push(`${c.label}: ${signed(c.delta)} см`);
     if (records.length) parts.push(`Рекорды: ${records.map((r) => `${r.label} ${r.value}`).join(', ')}`);
-    parts.push('— веду в FitTrenerAI');
+    parts.push(`— веду в ${APP_NAME}`);
     shareToTelegram('https://t.me/FitTrenerAI_Bot', parts.join('\n'));
   }
 
@@ -99,7 +100,7 @@ export function ProgressReportPanel() {
             </div>
           </div>
           <span className="display" style={{ background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 800, fontSize: 11, padding: '4px 8px', borderRadius: 7 }}>
-            FitTrenerAI
+            {APP_NAME}
           </span>
         </div>
 

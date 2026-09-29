@@ -5,7 +5,7 @@ import {
   nutritionTargets, goalFromText, mealSlotAt, sumFood, frequentFoods, foodWeekSummary, foodAttention, FOOD_FLAG_ORDER, MEAL_SLOTS, MEAL_SLOT_TIME,
   type ActivityLevel, type MealSlot, type FoodItem, type FoodWeekSummary, type NutritionPace, type FoodAttention,
 } from '@fit/domain';
-import { FoodItemSchema, SELF_TENANT } from '@fit/shared';
+import { FoodItemSchema, SELF_TENANT, APP_NAME } from '@fit/shared';
 import { waterGoalGlasses } from '@fit/shared/data';
 import { ok, fail, ctx } from './http.js';
 import { TZ, addDays, localDate, localDayRange, localHour, localInstant, localTime } from './time.js';
@@ -210,8 +210,8 @@ export async function handleBotFoodPhoto(m: BotPhotoMessage): Promise<void> {
     tgCall('sendMessage', { chat_id: chatId, text, reply_to_message_id: m.message_id, ...extra }).catch(() => null);
   const who = await clientForTelegram(String(m.from.id));
   if (!who) {
-    await say('Фото еды я записываю в дневник питания тех, кто тренируется в FitTrenerAI. Открой приложение и пройди короткую анкету — потом присылай тарелки сюда.', {
-      reply_markup: openAppKeyboard('▶ Открыть FitTrenerAI', '/'),
+    await say(`Фото еды я записываю в дневник питания тех, кто тренируется в ${APP_NAME}. Открой приложение и пройди короткую анкету — потом присылай тарелки сюда.`, {
+      reply_markup: openAppKeyboard(`▶ Открыть ${APP_NAME}`, '/'),
     });
     return;
   }

@@ -91,8 +91,9 @@ export function EditProfilePanel() {
     <Panel
       open
       onClose={close}
-      title="Редактирование"
-      subtitle="данные учитывает AI"
+      // «Редактирование» одним словом не влезало рядом с «Сохранить» на 320px
+      title="Данные клиента"
+      subtitle="их учитывает ИИ"
       right={
         <Button onClick={save} disabled={saving} style={{ minHeight: 36, padding: '0 14px' }}>
           {saving ? '…' : 'Сохранить'}

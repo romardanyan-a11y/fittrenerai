@@ -195,6 +195,7 @@ export const liveApi: Api = {
   recognizeFoodLabel: (id, photo) => uploadFoodPhoto(id, photo, false, 'label'),
   getQuickFoods: (id) => req(`/clients/${id}/nutrition/quick?tz=${encodeURIComponent(deviceTz())}`),
   getNutritionAnalytics: () => req('/analytics/nutrition'),
+  getCoachDay: () => req(`/analytics/coach-day?tz=${encodeURIComponent(deviceTz())}`),
   recognizeFoodText: (id, text) => req(`/clients/${id}/nutrition/recognize/text`, { method: 'POST', body: JSON.stringify({ text }) }),
   commentMeal: async (id, input) => { await req(`/clients/${id}/nutrition/comment`, { method: 'PUT', body: JSON.stringify(input) }); },
   setWater: (id, glasses, date) => req(`/clients/${id}/water`, { method: 'PUT', body: JSON.stringify({ glasses, date }) }),
@@ -365,7 +366,7 @@ export const liveApi: Api = {
   updateProgressPhoto: (photoId, meta) => req(`/photos/${photoId}`, { method: 'PATCH', body: JSON.stringify(meta) }),
   deleteProgressPhoto: async (photoId) => { await req(`/photos/${photoId}`, { method: 'DELETE' }); },
 
-  getSchedule: () => req('/schedule'),
+  getSchedule: () => req(`/schedule?tz=${encodeURIComponent(deviceTz())}`),
   scheduleSession: (clientId, input) => req(`/clients/${clientId}/schedule`, { method: 'POST', body: JSON.stringify(input) }),
   rescheduleSession: (workoutId, input) => req(`/schedule/${workoutId}`, { method: 'PATCH', body: JSON.stringify(input) }),
   cancelScheduled: async (workoutId) => { await req(`/schedule/${workoutId}`, { method: 'DELETE' }); },

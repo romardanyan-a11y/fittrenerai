@@ -475,6 +475,13 @@ console.log('питание:');
   const food = (await call('GET', '/analytics/nutrition', coachToken)).data as Array<{ clientName: string; flag: string; loggedDays: number }>;
   expect('  тренер видит Анну (ведёт дневник)', food.some((f) => f.clientName === 'Анна'), true);
   expect('  у Петра один день с записью — выводов не делаем', food.filter((f) => f.clientName === 'Пётр').map((f) => [f.loggedDays, f.flag]), [[1, 'ok']]);
+  // день тренера (кольца и неделя на «Сегодня») — только тренеру
+  expect('день тренера — клиенту нельзя', await code('GET', '/analytics/coach-day?tz=Europe%2FMoscow', anna.token), 'FORBIDDEN');
+  const cday = (await call('GET', '/analytics/coach-day?tz=Europe%2FMoscow', coachToken)).data as { week: unknown[]; clients: number; foodTrackers: number; todayTotal: number; todayDone: number };
+  expect('  неделя — семь дней', cday.week.length, 7);
+  expect('  клиенты посчитаны', cday.clients > 0, true);
+  expect('  Анна ведёт дневник', cday.foodTrackers >= 1, true);
+  expect('  сегодня: проведено не больше всех', cday.todayDone <= cday.todayTotal, true);
   // часовой пояс телефона запоминается — только когда открывает сам человек
   await call('GET', `/clients/${anna.client.id}/nutrition?tz=Asia%2FVladivostok`, anna.token);
   expect('пояс клиента запомнен', (await prisma.client.findUnique({ where: { id: anna.client.id } }))?.timeZone, 'Asia/Vladivostok');

@@ -69,3 +69,18 @@ export function rirLabel(rpe: number | null | undefined): string | null {
   const rir = Math.max(0, Math.round((10 - rpe) * 2) / 2);
   return `запас ${String(rir).replace('.', ',')}`;
 }
+
+/**
+ * Следующая тренировка программы глазами тренера: запись из расписания (сегодняшняя
+ * или ближайшая), а без расписания — следующая по порядку. У клиента «сегодня» может
+ * быть отдых, а тренеру в карточке клиента нужна ближайшая работа.
+ */
+export function upcomingProgramDay(program: ClientProgram | null | undefined) {
+  if (!program || !program.weeks.length) return null;
+  const session = program.schedule ? program.upcoming?.[0] ?? null : null;
+  const pos = session ? { week: session.week, day: session.day } : nextProgramDay(program);
+  const week = program.weeks.find((w) => w.week === pos.week) ?? program.weeks[0]!;
+  const day = week.days[pos.day - 1];
+  if (!day) return null;
+  return { week: week.week, dayNumber: pos.day, day, phase: week.phase ?? null, session };
+}

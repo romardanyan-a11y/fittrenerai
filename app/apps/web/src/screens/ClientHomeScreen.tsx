@@ -19,6 +19,7 @@ import { HabitsCard, habitsPercent } from '../components/Habits.js';
 import { CoachAskCard } from '../components/CoachAskCard.js';
 import { WaterCard } from '../components/WaterCard.js';
 import { DayPreview } from '../components/DayPreview.js';
+import { StaleWorkoutBanner } from '../components/CoachDay.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
@@ -265,6 +266,9 @@ function ClientHomeInner() {
             <Avatar name={clientName} size={46} src={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null} />
           </button>
         </div>
+
+        {/* начатая и забытая тренировка (таймер тикает часами) — спросить, что с ней */}
+        <StaleWorkoutBanner />
 
         {/* Идёт тренировка — самое важное, что сейчас можно показать, поэтому
             в самом верху. Появляется сама, без действий клиента. */}

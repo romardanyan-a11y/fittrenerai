@@ -8,6 +8,7 @@ import { initPlatform, syncTelegramChrome } from './platform/telegram.js';
 import { useApp } from './store/app.js';
 import { errorText } from './lib/errors.js';
 import { installErrorReporting, reportError } from './lib/errorReport.js';
+import { APP_NAME } from '@fit/shared';
 
 /**
  * Last-resort error boundary. Uses INLINE hex colours (not CSS vars) so a message
@@ -23,7 +24,7 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
       return (
         <div style={{ minHeight: '100vh', background: '#0c0d10', color: '#c8f135', display: 'grid', placeItems: 'center', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
           <div style={{ textAlign: 'center', maxWidth: 340 }}>
-            <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 10 }}>FitTrenerAI</div>
+            <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 10 }}>{APP_NAME}</div>
             <div style={{ color: '#e6e6e6', fontSize: 14, marginBottom: 8 }}>Ошибка запуска приложения</div>
             <div style={{ color: '#8a8a8a', fontSize: 12, marginBottom: 18, fontFamily: 'monospace', wordBreak: 'break-word' }}>
               {String(this.state.err?.message ?? this.state.err)}

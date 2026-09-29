@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
 import { planForTenant } from './entitlements.js';
+import { APP_NAME } from '@fit/shared';
 
 /**
  * Provider-agnostic billing (ADR-002, 03_BILLING_STRATEGY).
@@ -199,7 +200,7 @@ export function registerBilling(app: FastifyInstance) {
         planCode: plan.code,
         amountRub: plan.priceMonthlyRub,
         returnUrl,
-        description: `FitTrenerAI — тариф ${plan.name}`,
+        description: `${APP_NAME} — тариф ${plan.name}`,
       });
       // record a pending payment (idempotency anchor for webhook)
       await prisma.payment.create({

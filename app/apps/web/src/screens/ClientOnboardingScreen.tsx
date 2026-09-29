@@ -147,7 +147,7 @@ const PACES: Record<'loss' | 'gain', Array<{ value: Pace; label: string; sub: st
   ],
 };
 export const DIETS = ['Обычное', 'Вегетарианство', 'Веганство', 'Без лактозы', 'Без глютена', 'Халяль'];
-const MOTIVATION: Array<{ value: string; label: string; sub: string; selfOnly?: boolean }> = [
+export const MOTIVATION: Array<{ value: string; label: string; sub: string; selfOnly?: boolean }> = [
   { value: 'reminders', label: 'Напоминания от бота', sub: 'в день тренировки и если пропал' },
   { value: 'recap', label: 'Итоги недели', sub: 'в воскресенье: что сделано и что выросло' },
   { value: 'progress', label: 'Видеть рост цифр', sub: 'веса, рекорды, вес тела' },

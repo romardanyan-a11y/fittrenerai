@@ -90,7 +90,7 @@ export const ClientSchema = z.object({
   todayWorkouts: z.number().optional(),
   /** file_id в Telegram — картинка строится через lib/media.ts photoUrl() */
   avatarFileId: z.string().nullable().optional(),
-  /** ответы анкеты, подстраивающие приложение (только в /me/client) */
+  /** ответы анкеты, подстраивающие приложение (клиенту — в /me/client, тренеру — в карточке клиента) */
   anketa: AnketaSchema.nullable().optional(),
 });
 export type Client = z.infer<typeof ClientSchema>;

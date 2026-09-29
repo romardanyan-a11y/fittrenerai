@@ -44,10 +44,13 @@ export function isTabRoute(pathname: string): boolean {
   return TABS.some((t) => t.path === pathname) || CLIENT_TABS.some((t) => t.path === pathname);
 }
 
+/** 12:05, а после часа — 1:12:05: «617:29» минутами читалось как поломка. */
 function clock(sec: number): string {
-  const m = Math.floor(sec / 60);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
   const s = sec % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
+  const ss = String(s).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
 /**
@@ -68,9 +71,10 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   if (!isTabRoute(pathname)) return null;
 
   const active = !!workout;
-  // у клиента — плавающая «таблетка», как в «Роме»: активная вкладка залита цветом
-  // текста, панель парит над контентом. У тренера — прежняя панель.
-  const pill = forClient;
+  // плавающая «таблетка», как в «Роме»: активная вкладка залита цветом текста, панель
+  // парит над контентом. Сперва была только у клиента — теперь и у тренера: одно
+  // приложение должно выглядеть одним (просьба владельца, сентябрь 2026)
+  const pill = true;
   const tabs = forClient ? CLIENT_TABS : TABS;
   const left = tabs.slice(0, 2);
   const right = tabs.slice(2);
@@ -89,7 +93,11 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
         onClick={() => { if (!on) { haptics.selection(); go(t.path, 'tab'); } }}
         style={{
           position: 'relative',
-          flex: 1,
+          // в «таблетке» вкладка шириной по подписи (но не уже 44px под палец): поровну
+          // на 320px «Расписание» тренера не влезало и панель вылезала за край
+          flex: pill ? '1 1 auto' : 1,
+          minWidth: pill ? 44 : undefined,
+          padding: pill ? '0 3px' : undefined,
           minHeight: 52,
           display: 'flex',
           flexDirection: 'column',
@@ -134,7 +142,7 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
         }}
         style={{
           // 62px не хватало подписи «Тренировка» — обрезало на 3px
-          width: 68,
+          width: pill ? 62 : 68,
           flexShrink: 0,
           display: 'flex',
           flexDirection: 'column',

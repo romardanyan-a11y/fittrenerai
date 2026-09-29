@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
 import { afterAttach } from './coach-link.js';
+import { APP_NAME } from '@fit/shared';
 
 /**
  * Telegram bot channel (ADR-001): login/notifications/deeplinks only — no business logic.
@@ -316,13 +317,13 @@ export function registerTelegram(app: FastifyInstance) {
           const tenant = await prisma.tenant.findUnique({ where: { id: attached.tenantId } });
           await tgCall('sendMessage', {
             chat_id: msg.chat?.id,
-            text: `Вас пригласил тренер (${tenant?.name ?? 'FitTrenerAI'}) — вы добавлены! Откройте приложение 💪`,
+            text: `Вас пригласил тренер (${tenant?.name ?? APP_NAME}) — вы добавлены! Откройте приложение 💪`,
             reply_markup: {
               // web_app-кнопка открывает приложение напрямую (клиент уже привязан выше),
               // не завися от Main Mini App / ?startapp=. Код передаём ещё и в URL (?redeem=…):
               // если по какой-то причине привязка не прошла, приложение привяжет клиента само,
               // без ручного ввода ссылки — экран выбора роли для приглашённого не появится.
-              inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', web_app: { url: `${APP_URL}?redeem=${encodeURIComponent(param)}` } }]],
+              inline_keyboard: [[{ text: `▶ Открыть ${APP_NAME}`, web_app: { url: `${APP_URL}?redeem=${encodeURIComponent(param)}` } }]],
             },
           });
           return ok({ handled: 'invite' });
@@ -332,7 +333,7 @@ export function registerTelegram(app: FastifyInstance) {
       if (param.startsWith('ref_') && from?.id) {
         await tgCall('sendMessage', {
           chat_id: msg.chat?.id,
-          text: 'Вас пригласили в FitTrenerAI 💪 Откройте приложение и заведите своих клиентов — это бесплатно.',
+          text: `Вас пригласили в ${APP_NAME} 💪 Откройте приложение и заведите своих клиентов — это бесплатно.`,
           reply_markup: {
             inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', url: `https://t.me/${BOT_USERNAME}?startapp=${param}` }]],
           },
@@ -347,7 +348,7 @@ export function registerTelegram(app: FastifyInstance) {
       // Для уже привязанного клиента это лишний шаг, а для непривязанного — тупик:
       // из меню приложение открывается без кода и спрашивает роль.
       // Поэтому отвечаем по-разному и всегда даём кнопку, открывающую приложение.
-      const openBtn = { inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', web_app: { url: APP_URL } }]] };
+      const openBtn = { inline_keyboard: [[{ text: `▶ Открыть ${APP_NAME}`, web_app: { url: APP_URL } }]] };
       const known = from?.id
         ? await prisma.user.findUnique({
             where: { telegramUserId: String(from.id) },
@@ -372,7 +373,7 @@ export function registerTelegram(app: FastifyInstance) {
         await tgCall('sendMessage', {
           chat_id: msg.chat?.id,
           text:
-            'Добро пожаловать в FitTrenerAI 💪\n\n' +
+            `Добро пожаловать в ${APP_NAME} 💪\n\n` +
             'Если вас пригласил тренер — откройте ЕГО ссылку ещё раз, прямо из переписки. ' +
             'По ней вы привяжетесь автоматически, ничего выбирать не придётся.\n\n' +
             'Если вы сами тренер — открывайте приложение и заводите клиентов.',
