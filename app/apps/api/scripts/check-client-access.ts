@@ -263,6 +263,27 @@ const lift = lifts.find((l) => l.exerciseId === exercise.id);
 expect('старт — самый ранний день (40 × 8)', lift?.start, 51);
 expect('дней с упражнением не меньше двух', (lift?.sessions ?? 0) >= 2, true);
 
+// План не затирается фактом: сохранение пишет только сделанное, план из программы остаётся
+console.log('план и факт:');
+{
+  const w = await prisma.workout.create({ data: { tenantId: tenant.id, clientId: anna.client.id, coachId: coach.id, title: 'По плану', status: 'in_progress', startedAt: new Date() } });
+  const we = await prisma.workoutExercise.create({ data: { tenantId: tenant.id, workoutId: w.id, exerciseId: exercise.id, orderIndex: 1 } });
+  const st = await prisma.workoutSet.create({ data: { tenantId: tenant.id, workoutExerciseId: we.id, setIndex: 1, plannedWeightKg: 50, plannedReps: 8 } });
+  const saved = await code('PATCH', `/workouts/${w.id}`, anna.token, {
+    exercises: [{ id: we.id, exerciseId: exercise.id, orderIndex: 1, sets: [
+      { id: st.id, setIndex: 1, weight: 50, reps: 6, done: true },
+      { setIndex: 2, weight: 50, reps: 8, done: true },
+    ] }],
+  });
+  expect('сохранение', saved, 'OK');
+  const rows = await prisma.workoutSet.findMany({ where: { workoutExerciseId: we.id }, orderBy: { setIndex: 'asc' } });
+  expect('план остался 50 × 8', [Number(rows[0]?.plannedWeightKg), rows[0]?.plannedReps], [50, 8]);
+  expect('факт записан 50 × 6', [Number(rows[0]?.actualWeightKg), rows[0]?.actualReps], [50, 6]);
+  expect('подход сверх плана — без плана', rows[1]?.plannedReps ?? null, null);
+  expect('сон и план: свой', await code('GET', `/clients/${anna.client.id}/sleep-insight`, anna.token), 'OK');
+  expect('сон и план: чужой', await status(`/clients/${petr.client.id}/sleep-insight`, anna.token), 403);
+}
+
 for (const tid of [tenant.id, selfTenant.id]) {
   await prisma.workout.deleteMany({ where: { tenantId: tid } });
   await prisma.progressPhoto.deleteMany({ where: { tenantId: tid } });

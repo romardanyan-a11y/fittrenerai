@@ -789,6 +789,13 @@ export const mockApi: Api = {
     const goal = programs[clientId]?.weeks[0]?.days.length ?? 3;
     return computeMomentum(list, today, goal);
   },
+  async getSleepInsight(clientId) {
+    await delay(90);
+    // демо: у Анны уже видно разницу, у остальных сон ещё не отмечался
+    return clientId === 'cl_anna'
+      ? { good: { workouts: 5, pct: 92 }, poor: { workouts: 3, pct: 74 }, diff: 18, need: 0, tracking: true }
+      : { good: null, poor: null, diff: null, need: 4, tracking: false };
+  },
   async getLifts(clientId) {
     await delay(100);
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);

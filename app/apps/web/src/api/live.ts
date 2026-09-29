@@ -318,6 +318,7 @@ export const liveApi: Api = {
 
   getMomentum: (clientId) => req(`/clients/${clientId}/momentum`),
   getLifts: (clientId) => req(`/clients/${clientId}/lifts`),
+  getSleepInsight: (clientId) => req(`/clients/${clientId}/sleep-insight`),
   getHabits: (clientId) => req(`/clients/${clientId}/habits`),
   toggleHabit: (clientId, habitId, on, date) =>
     req(`/clients/${clientId}/habits/toggle`, { method: 'POST', body: JSON.stringify({ habitId, on, ...(date ? { date } : {}) }) }),

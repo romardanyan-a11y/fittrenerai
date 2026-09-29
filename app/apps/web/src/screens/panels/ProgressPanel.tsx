@@ -10,6 +10,7 @@ import { TrendChart } from '../../components/TrendChart.js';
 import { StrengthEditor } from '../../components/StrengthEditor.js';
 import { LiftTiles } from '../../components/LiftTiles.js';
 import { BodyWeightCard } from '../../components/BodyWeightCard.js';
+import { SleepInsightCard } from '../../components/SleepInsightCard.js';
 import { Icon } from '../../components/Icon.js';
 import { errorText } from '../../lib/errors.js';
 
@@ -52,6 +53,7 @@ export function ProgressPanel() {
         <LiftTiles clientId={clientId} />
         {/* вес — средним за неделю, как в «Роме»: разовое взвешивание врёт из-за воды */}
         <BodyWeightCard clientId={clientId} />
+        <SleepInsightCard clientId={clientId} />
         {strength && <StrengthCard clientId={clientId} info={strength} />}
 
         {series.length === 0 && !isLoading ? (
