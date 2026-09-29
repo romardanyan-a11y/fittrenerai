@@ -408,13 +408,8 @@ export function ClientProfileScreen() {
                 </div>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{w.daysAgo} дн</div>
-              <button
-                title="Повторить эту тренировку"
-                onClick={(e) => { e.stopPropagation(); go(`/clients/${id}/workout?repeat=${w.id}`); }}
-                style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
-              >
-                <Icon name="refresh" size={16} />
-              </button>
+              {/* «Повторить эту тренировку» убрана и здесь — владелец: «не вижу смысла» */}
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
             </ListRow>
           ))}
           {recent.length === 0 && (

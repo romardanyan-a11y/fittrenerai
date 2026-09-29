@@ -30,7 +30,8 @@ export function registerCoachDay(app: FastifyInstance) {
         select: { scheduledAt: true },
       }),
       prisma.workout.findMany({
-        where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: from, lt: to } },
+        // как и записи: самостоятельные тренировки клиентов по программе — не встречи тренера
+        where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: from, lt: to }, ...NOT_SELF_PROGRAM },
         select: { completedAt: true },
       }),
       prisma.client.count({ where: { tenantId: c.tenantId, status: 'active' } }),
