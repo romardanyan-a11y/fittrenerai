@@ -14,7 +14,7 @@ import {
 import { BASE_WEIGHTS, EXERCISES, isCoreExercise } from '@fit/shared/data';
 import { z } from 'zod';
 import { ok, fail, ctx, type Ctx } from './http.js';
-import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT } from './features.js';
+import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT, GIFS_ON } from './features.js';
 import { checkAndCountUsage } from './entitlements.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { localDate } from './time.js';
@@ -288,9 +288,12 @@ async function candidatePool(opts: PoolOpts): Promise<{ all: ProgramCandidate[];
     if (!primary.length) continue;
     const secondary = e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug);
     const model = loadModelFor(e);
+    const mediaId = mediaIdFor(e.id, e.media[0]);
+    // только «негатив»: в программу и в замены — упражнения с анимацией (или своим видео)
+    if (GIFS_ON && !mediaId) continue;
     all.push({
       id: e.id, nameRu: e.nameRu, nameEn: e.nameEn, primaryMuscles: primary, secondaryMuscles: secondary, equipment: e.equipment,
-      loadable: model != null, model, mediaId: mediaIdFor(e.id, e.media[0]), core: isCoreExercise(e.slug),
+      loadable: model != null, model, mediaId, core: isCoreExercise(e.slug),
     });
   }
   return { all, constraintTexts };
@@ -985,10 +988,10 @@ export function registerPrograms(app: FastifyInstance) {
     return ok(r);
   });
 
-  // чем заменить упражнение в разовой тренировке ИИ до старта (программы может не быть)
+  // чем заменить упражнение в тренировке (программы может не быть). Клиенту тренера тоже:
+  // нет тренажёра — заменить на сегодня он может сам; путь под /clients/:id — только своё
   app.get('/clients/:id/workout-alternatives', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
     const { id } = req.params as { id: string };
     const q = parse(z.object({
       exerciseId: z.string().min(1).max(64),

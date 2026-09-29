@@ -13,6 +13,7 @@ import { haptics, setClosingConfirmation, setVerticalSwipesEnabled } from '../pl
 import { copyText } from '../lib/clipboard.js';
 import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
+import { errorText } from '../lib/errors.js';
 import { LoadHeatmap } from '../components/LoadHeatmap.js';
 import { WorkoutSheet } from '../components/WorkoutSheet.js';
 import { Icon, type IconName } from '../components/Icon.js';
@@ -21,6 +22,7 @@ import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwipeToDelete } from '../components/SwipeToDelete.js';
 import { GymMode } from '../components/GymMode.js';
 import { FocusWorkout } from '../components/FocusWorkout.js';
+import { WorkoutSwapSheet } from '../components/WorkoutSwapSheet.js';
 import { useRisingEdge } from '../lib/motion.js';
 
 const DEFAULT_BODY_KG = 80;
@@ -77,7 +79,10 @@ export function WorkoutScreen() {
   const [restCollapsed, setRestCollapsed] = useState(false);
   // Во время тренировки на экране только подходы. Всё, что нужно раз за сессию
   // (вид, разбор, копия таблицей, шаблон, заметки, карта нагрузки), — в «Ещё».
-  const [sheet, setSheet] = useState<'more' | 'text' | 'heat' | null>(null);
+  const [sheet, setSheet] = useState<'more' | 'text' | 'heat' | 'exit' | null>(null);
+  // замена упражнения — своей шторкой поверх тренировки (база открывалась под экраном)
+  const [swapEx, setSwapEx] = useState<WorkoutExercise | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   // Режим зала запоминается, как и вид: кто тренирует «по одному подходу на
   // экран», тот и следующую тренировку начнёт так же.
   const [gym, setGymState] = useState(() => storageGet('fit.workout.gym') === '1');
@@ -375,7 +380,44 @@ export function WorkoutScreen() {
   /* Действия над упражнением — тоже общие для карточек и листа. Раньше замена,
      видео и суперсет были только в карточках, а по умолчанию открыт лист. */
   function replaceExercise(ex: WorkoutExercise) {
-    show('db', { mode: 'replace', replaceExerciseId: ex.id, workoutId: workout!.id });
+    setSwapEx(ex);
+  }
+  function replaceFromDb(ex: WorkoutExercise) {
+    setSwapEx(null);
+    setTimeout(() => show('db', { mode: 'replace', replaceExerciseId: ex.id, workoutId: workout!.id }), 180);
+  }
+
+  /** Выйти, не завершая: тренировка остаётся открытой, вернуться — кнопкой в центре меню. */
+  async function leaveForLater() {
+    setSheet(null);
+    const current = useWorkout.getState().workout;
+    // сохранить прогресс на сервер — чтобы и с другого устройства было видно, где остановились
+    if (current) await api.saveWorkout(current).catch(() => undefined);
+    nav(homeRoute);
+    toast('Тренировка на паузе — вернуться можно кнопкой в центре меню');
+  }
+  async function cancelWorkout() {
+    const current = useWorkout.getState().workout;
+    if (!current || cancelling) return;
+    const ok = await confirm({
+      title: 'Отменить тренировку?',
+      message: 'Отметки подходов не сохранятся. Если тренировка была в расписании — она вернётся туда.',
+      confirmLabel: 'Отменить тренировку',
+    });
+    if (!ok) return;
+    setCancelling(true);
+    try {
+      await api.cancelWorkout(current.id);
+      useWorkout.getState().clear();
+      setSheet(null);
+      void qc.invalidateQueries();
+      nav(homeRoute, { replace: true });
+      toast('Тренировка отменена');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось отменить'));
+    } finally {
+      setCancelling(false);
+    }
   }
   function attachVideo(ex: WorkoutExercise) {
     const lastSet = ex.sets[ex.sets.length - 1];
@@ -554,6 +596,7 @@ export function WorkoutScreen() {
             has && { icon: 'sparkles' as const, title: 'Разобрать тренировку', hint: 'что получилось и что поправить', onClick: () => fromMenu(openAnalysis) },
             has && { icon: 'copy' as const, title: 'Скопировать таблицей', hint: 'для гугл-таблицы или переписки', onClick: () => fromMenu(copyAsTable) },
             !coachedClient && { icon: 'blocks' as const, title: 'Сохранить как шаблон', hint: 'запустить такую же в один тап', onClick: () => fromMenu(() => void saveAsTemplate()) },
+            !editWorkoutId && { icon: 'back' as const, title: 'Выйти, не завершая', hint: 'продолжить позже или отменить', onClick: () => setSheet('exit') },
             !coachedClient && (isSelf
               ? { icon: 'note' as const, title: 'Мои заметки', hint: 'самочувствие, травмы, мысли', onClick: () => fromMenu(() => show('notes', { clientId: id })) }
               : { icon: 'note' as const, title: 'Заметки о клиенте', hint: 'для себя или сообщение клиенту', onClick: () => fromMenu(() => show('notes', { clientId: id })) }),
@@ -574,6 +617,36 @@ export function WorkoutScreen() {
       <Sheet local open={sheet === 'heat'} onClose={() => setSheet(null)} title="Карта нагрузки">
         <LoadHeatmap workout={workout} weekLoad={weekLoad} />
       </Sheet>
+
+      {/* выйти, не завершая: продолжить позже или отменить совсем */}
+      <Sheet local open={sheet === 'exit'} onClose={() => setSheet(null)} title="Выйти из тренировки?">
+        <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 14px' }}>
+          Сделано подходов: {workout.exercises.reduce((t, e) => t + e.sets.filter((st) => st.done).length, 0)} из {workout.exercises.reduce((t, e) => t + e.sets.length, 0)}.
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <Button full onClick={() => void leaveForLater()}>
+            <Icon name="timer" size={16} />
+            Продолжить позже
+          </Button>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px' }}>
+            тренировка останется открытой — кнопка в центре меню вернёт в неё
+          </div>
+          <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--c-red, #e5484d)' }}>
+            <Icon name="close" size={16} />
+            {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
+          </Button>
+          <Button full variant="surface" onClick={() => setSheet(null)}>Остаться</Button>
+        </div>
+      </Sheet>
+
+      <WorkoutSwapSheet
+        clientId={id}
+        exercise={swapEx}
+        otherExerciseIds={workout.exercises.filter((e) => e.id !== swapEx?.id).map((e) => e.exerciseId)}
+        canForever={!coachedClient}
+        onPickFromDb={() => swapEx && replaceFromDb(swapEx)}
+        onClose={() => setSwapEx(null)}
+      />
 
       {/* Таймер отдыха: сворачивается в узкую полоску, чтобы не закрывать подходы */}
       {/* в режиме зала отдых показывает он сам — док под ним не нужен */}
@@ -757,7 +830,7 @@ export function WorkoutScreen() {
       {clientView && focusPref && !editWorkoutId && (
         <FocusWorkout
           title={workout.title ?? 'Тренировка'}
-          onExit={() => nav(homeRoute)}
+          onExit={() => setSheet('exit')}
           onList={() => setFocus(false)}
           onAdd={() => show('db', { mode: 'add', workoutId: workout.id })}
           onFinish={() => void finishOrSave()}

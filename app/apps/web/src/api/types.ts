@@ -178,6 +178,8 @@ export interface Api {
   addExerciseToWorkout(workoutId: string, exerciseId: string): Promise<Workout>;
   saveWorkout(workout: Workout): Promise<Workout>;
   completeWorkout(workoutId: string): Promise<{ ok: true; report?: WorkoutReport | null }>;
+  /** Выйти, не завершая, и отменить: из расписания — вернётся в расписание, разовая — отменена. */
+  cancelWorkout(workoutId: string): Promise<{ status: 'planned' | 'cancelled' }>;
 
   /* training packages («осталось N из M») */
   getPackages(clientId: string): Promise<TrainingPackage[]>;

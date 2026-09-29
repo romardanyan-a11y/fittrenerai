@@ -954,6 +954,29 @@ app.post('/clients/:id/workouts', async (req) => {
   });
 });
 
+/**
+ * Выйти из тренировки, не завершая, — и отменить её. Из расписания — вернётся в
+ * расписание как была (отметки подходов сбрасываются), разовая — помечается
+ * отменённой и в историю не попадает. Завершённую отменить нельзя.
+ */
+app.post('/workouts/:id/cancel', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { id } = req.params as { id: string };
+  const w = await prisma.workout.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true, clientId: true, status: true, scheduledAt: true } });
+  if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+  if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя отменить чужую тренировку');
+  if (w.status === 'completed') return fail('ALREADY_COMPLETED', 'тренировка уже завершена');
+  if (w.scheduledAt && w.scheduledAt.getTime() > Date.now() - 12 * 3600_000) {
+    await prisma.$transaction([
+      prisma.workoutSet.updateMany({ where: { workoutExercise: { workoutId: id } }, data: { completed: false, actualReps: null, actualWeightKg: null, rpe: null } }),
+      prisma.workout.update({ where: { id }, data: { status: 'planned', startedAt: null } }),
+    ]);
+    return ok({ status: 'planned' });
+  }
+  await prisma.workout.update({ where: { id }, data: { status: 'cancelled' } });
+  return ok({ status: 'cancelled' });
+});
+
 app.post('/workouts/:id/complete', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };

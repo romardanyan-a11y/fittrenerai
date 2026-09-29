@@ -136,6 +136,10 @@ expect('добавить упражнение в чужую', await code('POST',
 expect('сохранить чужую пустой', await code('PATCH', `/workouts/${petrLive.w.id}`, anna.token, { exercises: [] }), 'FORBIDDEN');
 expect('  упражнения чужой на месте', await prisma.workoutExercise.count({ where: { workoutId: petrLive.w.id } }), 1);
 expect('завершить чужую', await code('POST', `/workouts/${petrLive.w.id}/complete`, anna.token), 'FORBIDDEN');
+expect('отменить чужую', await code('POST', `/workouts/${petrLive.w.id}/cancel`, anna.token), 'FORBIDDEN');
+expect('  чужая не отменена', (await prisma.workout.findUnique({ where: { id: petrLive.w.id } }))?.status, 'in_progress');
+expect('замены для соседа', await status(`/clients/${petr.client.id}/workout-alternatives?exerciseId=${exercise.id}`, anna.token), 403);
+expect('замены для себя', await code('GET', `/clients/${anna.client.id}/workout-alternatives?exerciseId=${exercise.id}`, anna.token), 'OK');
 expect('  чужая не завершена', (await prisma.workout.findUnique({ where: { id: petrLive.w.id } }))?.status, 'in_progress');
 expect('история упражнения соседа', await code('GET', `/exercises/${exercise.id}/history?clientId=${petr.client.id}`, anna.token), 'FORBIDDEN');
 expect('повторить чужую тренировку у себя', await code('POST', `/clients/${anna.client.id}/workouts`, anna.token, { repeatWorkoutId: petrDone.w.id }), 'WORKOUT_NOT_FOUND');
@@ -294,6 +298,23 @@ console.log('план и факт:');
   expect('подход сверх плана — без плана', rows[1]?.plannedReps ?? null, null);
   expect('сон и план: свой', await code('GET', `/clients/${anna.client.id}/sleep-insight`, anna.token), 'OK');
   expect('сон и план: чужой', await status(`/clients/${petr.client.id}/sleep-insight`, anna.token), 403);
+}
+
+console.log('выйти из тренировки, не завершая:');
+{
+  // выйти, не завершая: разовая отменяется, из расписания — возвращается в расписание
+  const oneOff = await mkWorkout(tenant.id, coach.id, anna.client.id, 'in_progress');
+  expect('отменить свою разовую', await code('POST', `/workouts/${oneOff.w.id}/cancel`, anna.token), 'OK');
+  expect('  отменена', (await prisma.workout.findUnique({ where: { id: oneOff.w.id } }))?.status, 'cancelled');
+  const sched = await mkWorkout(tenant.id, coach.id, anna.client.id, 'in_progress');
+  await prisma.workout.update({ where: { id: sched.w.id }, data: { scheduledAt: new Date(Date.now() + 3600_000), startedAt: new Date() } });
+  await prisma.workoutSet.updateMany({ where: { workoutExercise: { workoutId: sched.w.id } }, data: { completed: true, actualReps: 8 } });
+  expect('отменить из расписания', await code('POST', `/workouts/${sched.w.id}/cancel`, anna.token), 'OK');
+  const back = await prisma.workout.findUnique({ where: { id: sched.w.id }, include: { exercises: { include: { sets: true } } } });
+  expect('  вернулась в расписание', [back?.status, back?.startedAt], ['planned', null]);
+  expect('  отметки сброшены', back?.exercises.flatMap((e) => e.sets).some((st) => st.completed), false);
+  const done = await mkWorkout(tenant.id, coach.id, anna.client.id, 'completed');
+  expect('завершённую не отменить', await code('POST', `/workouts/${done.w.id}/cancel`, anna.token), 'ALREADY_COMPLETED');
 }
 
 for (const tid of [tenant.id, selfTenant.id]) {
@@ -463,7 +484,6 @@ console.log('питание:');
   await prisma.mealPhoto.deleteMany({ where: { tenantId: tenant.id } });
   await prisma.nutritionEntry.deleteMany({ where: { tenantId: tenant.id } });
 }
-
 
 await prisma.tenant.delete({ where: { id: tenant.id } });
 await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, anna.user.id, petr.user.id] } } });

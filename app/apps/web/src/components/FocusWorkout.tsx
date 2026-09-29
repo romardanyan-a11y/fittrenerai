@@ -159,14 +159,15 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
       aria-label="Тренировка"
       data-focus-scroll
       style={{
-        position: 'fixed', inset: 0, zIndex: 850, maxWidth: 420, margin: '0 auto', overflowY: 'auto',
+        // ниже панелей (800): база упражнений и техника открываются поверх, а не под экраном
+        position: 'fixed', inset: 0, zIndex: 790, maxWidth: 420, margin: '0 auto', overflowY: 'auto',
         background: 'var(--bg)', paddingBottom: 'calc(120px + env(safe-area-inset-bottom, 0px))',
       }}
     >
       {/* шапка: свернуть, время и прогресс, «Завершить», меню */}
       <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--bg)', paddingTop: 'env(safe-area-inset-top, 0px)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px 6px 4px' }}>
-          <button onClick={onExit} aria-label="Свернуть тренировку" style={iconBtn}>
+          <button onClick={onExit} aria-label="Выйти из тренировки" style={iconBtn}>
             <Icon name="chevron" size={22} strokeWidth={2} style={{ transform: 'rotate(90deg)' }} />
           </button>
           <div style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}>
@@ -404,6 +405,9 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           </ListRow>
           <ListRow onClick={() => { setMenu(false); onFinish(); }}>
             <Icon name="check" size={18} /> <span style={{ fontWeight: 600 }}>{finishing ? 'Сохраняем…' : 'Завершить тренировку'}</span>
+          </ListRow>
+          <ListRow onClick={() => { setMenu(false); setTimeout(onExit, 180); }}>
+            <Icon name="back" size={18} /> <span style={{ fontWeight: 600 }}>Выйти, не завершая</span>
           </ListRow>
         </ListCard>
       </Sheet>

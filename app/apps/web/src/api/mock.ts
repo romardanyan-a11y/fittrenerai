@@ -1091,6 +1091,12 @@ export const mockApi: Api = {
     workouts[workout.id] = workout;
     return workout;
   },
+  async cancelWorkout(workoutId) {
+    await delay(120);
+    const w = workouts[workoutId];
+    if (w) w.status = 'cancelled';
+    return { status: 'cancelled' as const };
+  },
   async completeWorkout(workoutId) {
     await delay(200);
     const w = workouts[workoutId];

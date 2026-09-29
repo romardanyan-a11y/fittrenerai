@@ -1,6 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../../api/index.js';
 import { useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { useBuilder } from '../../store/builder.js';
@@ -21,8 +19,6 @@ export function NewWorkoutSheet() {
   const clientId = ctx.clientId as string;
   const isSelf = useIsSelf();
   const nav = useNavigate();
-  const { data: recent = [] } = useQuery({ queryKey: ['recent', clientId], queryFn: () => api.getRecentWorkouts(clientId) });
-  const last = recent[0];
 
   async function go(query = '') {
     const to = await sessionRoute(clientId);
@@ -40,10 +36,6 @@ export function NewWorkoutSheet() {
     ...(isSelf ? [{
       icon: 'sparkles' as IconName, title: 'Составит ИИ', hint: 'под цель и то, какие мышцы отдохнули',
       onClick: () => show('ai', { clientId, mode: 'workout' }),
-    }] : []),
-    ...(last ? [{
-      icon: 'refresh' as IconName, title: `Повторить «${last.title}»`, hint: 'те же упражнения и веса',
-      onClick: () => void go(`?repeat=${encodeURIComponent(last.id)}`),
     }] : []),
     {
       icon: 'play', title: 'Пустая тренировка', hint: 'упражнения добавишь по ходу',
