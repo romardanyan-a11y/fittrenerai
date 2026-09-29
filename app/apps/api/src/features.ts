@@ -9,7 +9,7 @@ import {
   strengthLevel, LIFTS, LIFT_RU, type Lift, type StrengthLevel,
   computeMomentum, type MomentumWorkout, liftTrends,
 } from '@fit/domain';
-import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP } from '@fit/shared/data';
+import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP, CURATED_PD_MEDIA } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema, AnalyzeWorkoutRequestSchema,
@@ -77,6 +77,21 @@ export function mediaIdFromMedia(media: MediaRow | null | undefined): string | n
 const CURATED_MEDIA = new Map(EXERCISES.map((e) => [e.id, e.mediaId ?? null]));
 
 /**
+ * Анимации ExerciseDB (© Gym Visual). Владелец получил разрешение правообладателя на
+ * использование и перекраску (29.09.2026) — показываем их у всех упражнений, где они есть.
+ * Выключить разом — EXERCISE_GIFS=off (тогда снова рисунки, как раньше).
+ */
+const GIFS_ON = process.env.EXERCISE_GIFS !== 'off';
+const XDB_BY_PD = new Map(Object.entries(PD_MEDIA_MAP).map(([key, pd]) => [pd, key]));
+/** Ключ анимации: из ссылки на гифку в базе (упражнения из ExerciseDB) или через кадр ядра каталога. */
+export function xdbKeyFor(exerciseId: string, media: MediaRow | null | undefined): string | null {
+  const fromUrl = media?.externalUrl?.match(/\/media\/([A-Za-z0-9]+)\.gif/)?.[1];
+  if (fromUrl) return fromUrl;
+  const pd = PD_EXERCISE_MAP[exerciseId] ?? CURATED_PD_MEDIA[exerciseId];
+  return pd ? XDB_BY_PD.get(pd) ?? null : null;
+}
+
+/**
  * mediaId упражнения с учётом всех источников, по убыванию приоритета:
  *   своё видео (v:) → рисунок Everkinetic (e:, CC BY-SA) → кадры free-exercise-db,
  *   сопоставленные по id упражнения → кадры ядра каталога → кадры по медиа-ключу →
@@ -86,6 +101,11 @@ const CURATED_MEDIA = new Map(EXERCISES.map((e) => [e.id, e.mediaId ?? null]));
  */
 export function mediaIdFor(exerciseId: string, media: MediaRow | null | undefined): string | null {
   if (media?.storageProvider && media.storageKey && media.storageProvider !== 'telegram_only') return mediaIdFromMedia(media);
+  // анимация ExerciseDB — сразу после своего видео: один стиль у всего каталога
+  if (GIFS_ON) {
+    const key = xdbKeyFor(exerciseId, media);
+    if (key) return `g:${key}`;
+  }
   const ek = EK_MEDIA_MAP[exerciseId];
   if (ek) return `e:${ek}`;
   const pd = PD_EXERCISE_MAP[exerciseId];

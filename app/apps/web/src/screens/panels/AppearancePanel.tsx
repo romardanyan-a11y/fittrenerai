@@ -3,6 +3,8 @@ import { useOverlay } from '../../store/ui.js';
 import { haptics } from '../../platform/telegram.js';
 import { Panel, Card, Button, Pill, Ring, SectionTitle } from '../../components/ui.js';
 import { Icon, type IconName } from '../../components/Icon.js';
+import { TechniqueThumb } from '../../components/TechniqueThumb.js';
+import { xdbEnabled, useArtStyle, type ArtStyle } from '../../lib/exerciseArt.js';
 
 /**
  * «Оформление»: тема (тёмная / светлая / как в Telegram) и цвет акцента.
@@ -92,6 +94,9 @@ export function AppearancePanel() {
         })}
       </div>
 
+      {/* только когда подключены анимации ExerciseDB (lib/exerciseArt.ts) */}
+      {xdbEnabled() && <ArtStylePicker />}
+
       <SectionTitle>Как это выглядит</SectionTitle>
       <Card>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -112,5 +117,45 @@ export function AppearancePanel() {
         </Button>
       </Card>
     </Panel>
+  );
+}
+
+/** «Синий рентген» (как у Symmetry) или картинки как есть — на примере жима лёжа. */
+function ArtStylePicker() {
+  const style = useArtStyle((s) => s.style);
+  const set = useArtStyle((s) => s.set);
+  const opts: Array<{ value: ArtStyle; label: string }> = [
+    { value: 'xray', label: 'Синий рентген' },
+    { value: 'original', label: 'Как есть' },
+  ];
+  return (
+    <>
+      <SectionTitle>Картинки упражнений</SectionTitle>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
+        {opts.map((o) => (
+          <button
+            key={o.value}
+            onClick={() => { haptics.selection(); set(o.value); }}
+            aria-pressed={style === o.value}
+            style={{
+              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: 10, borderRadius: 18, border: 0,
+              background: 'var(--surface)', color: 'var(--text)', boxShadow: style === o.value ? 'inset 0 0 0 2px var(--text)' : 'var(--card-shadow)',
+            }}
+          >
+            <PreviewThumb style={o.value} />
+            <b style={{ fontSize: 14 }}>{o.label}</b>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Превью в заданном стиле, независимо от текущего выбора. */
+function PreviewThumb({ style }: { style: ArtStyle }) {
+  return (
+    <div style={{ width: '100%', borderRadius: 14, overflow: 'hidden' }}>
+      <TechniqueThumb mediaId="Barbell_Bench_Press_-_Medium_Grip" fluid radius={14} bordered={false} animate artStyle={style} />
+    </div>
   );
 }

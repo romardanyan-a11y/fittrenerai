@@ -98,7 +98,7 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
                 aria-label={`Техника: ${ex.name}`}
                 style={{ flexShrink: 0, width: 60, height: 60, padding: 0, border: 0, borderRadius: 999, overflow: 'hidden', background: 'var(--surface)', boxShadow: 'inset 0 0 0 1px var(--line-2)' }}
               >
-                <TechniqueThumb mediaId={ex.mediaId ?? null} size={60} radius={999} bordered={false} icon="dumbbell" />
+                <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.exerciseId} size={60} radius={999} bordered={false} icon="dumbbell" />
               </button>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13.5, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>

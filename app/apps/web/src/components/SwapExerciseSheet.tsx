@@ -107,7 +107,7 @@ export function SwapExerciseSheet({ clientId, target, onClose }: { clientId: str
               opacity: busy && busy !== a.exerciseId ? 0.5 : 1, transition: 'opacity .2s ease',
             }}
           >
-            <TechniqueThumb mediaId={a.mediaId} size={48} radius={11} animate={false} />
+            <TechniqueThumb mediaId={a.mediaId} exerciseId={a.exerciseId} size={48} radius={11} animate={false} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</div>
               <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

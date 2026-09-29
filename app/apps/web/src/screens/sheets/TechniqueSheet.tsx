@@ -6,6 +6,7 @@ import { api } from '../../api/index.js';
 import type { Exercise, WorkoutExercise } from '@fit/shared';
 import { resolveMuscleSplit, MUSCLE_GROUPS } from '@fit/shared/data';
 import { frameUrls, videoUrl, mediaKind, videoTechniqueUrl, mediaCredit } from '../../lib/media.js';
+import { xdbGifUrl, useArtStyle, XRAY_FILTER } from '../../lib/exerciseArt.js';
 import { Sheet, Card, Button, Pill } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
@@ -65,7 +66,10 @@ export function TechniqueSheet() {
 
   // видео (своя съёмка / ИИ-генерация из своего бакета) в приоритете над PD-кадрами
   const heroVideoSrc = mediaKind(exercise.mediaId) === 'video' ? videoTechniqueUrl(exercise.mediaId) : null;
-  const urls = heroVideoSrc ? [] : frameUrls(exercise.mediaId);
+  // анимация ExerciseDB — когда подключена (lib/exerciseArt.ts); из тренировки приходит
+  // упражнение тренировки — id каталога у него в exerciseId
+  const gif = heroVideoSrc ? null : xdbGifUrl(exercise.mediaId, (exercise as { exerciseId?: string }).exerciseId ?? exercise.id);
+  const urls = heroVideoSrc ? [] : gif ? [gif] : frameUrls(exercise.mediaId);
   const showGif = urls.length > 0 && !imgFailed;
   const showVideo = !!heroVideoSrc && !imgFailed;
 
@@ -75,7 +79,7 @@ export function TechniqueSheet() {
       {showVideo ? (
         <TechniqueHeroVideo src={heroVideoSrc!} onFail={() => setImgFailed(true)} />
       ) : showGif ? (
-        <TechniqueHero urls={urls} alt={exercise.nameRu} drawing={mediaKind(exercise.mediaId) === 'drawing'} credit={mediaCredit(exercise.mediaId)} onFail={() => setImgFailed(true)} />
+        <TechniqueHero urls={urls} alt={exercise.nameRu} drawing={!gif && mediaKind(exercise.mediaId) === 'drawing'} xdb={!!gif} credit={gif ? null : mediaCredit(exercise.mediaId)} onFail={() => setImgFailed(true)} />
       ) : (
         <Card style={{ textAlign: 'center', padding: 24 }}>
           <div style={{ display: 'grid', placeItems: 'center', color: 'var(--text-mute)', opacity: 0.6 }}>
@@ -226,13 +230,16 @@ function MuscleLoadCard({ exercise }: { exercise: Exercise }) {
 
 /** Крупное превью техники: одна анимированная гифка (12 кадров) — или, для
  *  легаси-данных, чередование двух кадров старт/финиш. */
-function TechniqueHero({ urls, alt, drawing, credit, onFail }: {
+function TechniqueHero({ urls, alt, drawing, xdb = false, credit, onFail }: {
   urls: string[];
   alt: string;
   drawing: boolean;
+  /** анимация ExerciseDB: красится в «синий рентген», если он выбран в «Оформлении» */
+  xdb?: boolean;
   credit: { text: string; href: string } | null;
   onFail: () => void;
 }) {
+  const xray = useArtStyle((s) => s.style) === 'xray' && xdb;
   const isGif = urls.length === 1; // g:<id> → одна гифка, сама анимируется
   const [frame, setFrame] = useState(0);
   useEffect(() => {
@@ -246,7 +253,7 @@ function TechniqueHero({ urls, alt, drawing, credit, onFail }: {
         style={{
           position: 'relative', width: '100%', height: 280, borderRadius: 16, border: '1px solid var(--line)', overflow: 'hidden',
           // рисунок — линиями прямо на фоне темы; фото — на белом, как снято
-          background: drawing ? 'radial-gradient(120% 90% at 50% 20%, var(--raised), var(--surface-2))' : '#fff',
+          background: xray ? '#000' : drawing ? 'radial-gradient(120% 90% at 50% 20%, var(--raised), var(--surface-2))' : '#fff',
         }}
       >
         {urls.map((u, i) => (
@@ -260,6 +267,7 @@ function TechniqueHero({ urls, alt, drawing, credit, onFail }: {
               position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%', boxSizing: 'border-box',
               padding: drawing ? '6%' : 0, objectFit: 'contain',
               opacity: isGif || frame === i ? 1 : 0,
+              filter: xray ? XRAY_FILTER : undefined,
             }}
           />
         ))}

@@ -898,7 +898,7 @@ function ExerciseCard({
       {/* header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
         <button onClick={onThumb} style={{ padding: 0, background: 'none', border: 'none', position: 'relative' }}>
-          <TechniqueThumb mediaId={ex.mediaId} size={48} />
+          <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={48} />
           {supersetTag && (
             <span style={{ position: 'absolute', top: -6, left: -6, minWidth: 20, height: 20, padding: '0 4px', borderRadius: 7, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 11, fontWeight: 800, display: 'grid', placeItems: 'center' }}>
               {supersetTag}

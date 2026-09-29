@@ -42,8 +42,8 @@ export default {
     // Медиа техники упражнений: браузер грузит с того же origin, воркер тянет их с
     // jsDelivr со стороны Cloudflare (edge-to-edge, RU-DPI не мешает) и кэширует на краю.
     // /exmedia/frame/<id>/<n> → кадр старт/финиш из free-exercise-db (public domain).
-    // Анимации exercisedb (© Gym Visual) больше не проксируем: без купленной
-    // лицензии мы не имеем права их раздавать.
+    // /exmedia/xdb/<key> → анимация ExerciseDB (© Gym Visual): разрешение правообладателя
+    // получено владельцем 29.09.2026. Через свой адрес — прямой CDN у части клиентов в РФ режется.
     // /exmedia/v/<id> → своё видео (съёмка или ИИ-генерация) из своего бакета
     // (EXERCISE_MEDIA_BASE_URL, см. packages/db/scripts/import-media.ts) — кэш дольше,
     // чем у кадров, потому что своё видео не меняется после заливки.
@@ -57,6 +57,9 @@ export default {
         // рисунки Everkinetic (CC BY-SA 4.0) — векторные кадры «расслабление/напряжение»;
         // коммит закреплён: картинки не поменяются под ногами у кэша
         target = `https://cdn.jsdelivr.net/gh/everkinetic/data@${EK_COMMIT}/src/exercises/${p[2]}/${p[2]}-${p[3]}.svg`;
+        cacheTtl = 2592000; // 30 дней
+      } else if (p[1] === 'xdb' && /^[A-Za-z0-9]{4,16}\.gif$/.test(p[2] ?? '')) {
+        target = `https://cdn.jsdelivr.net/gh/bootstrapping-lab/exercisedb-api@main/media/${p[2]}`;
         cacheTtl = 2592000; // 30 дней
       } else if (p[1] === 'v' && p[2] && env.EXERCISE_MEDIA_BASE_URL) {
         target = `${env.EXERCISE_MEDIA_BASE_URL}/${p[2]}.mp4`;

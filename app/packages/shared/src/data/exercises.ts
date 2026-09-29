@@ -67,6 +67,14 @@ const CURATED: Exercise[] = [
  */
 export const EXERCISES: Exercise[] = CURATED.map((e) => (EK_MEDIA_MAP[e.id] ? { ...e, mediaId: `e:${EK_MEDIA_MAP[e.id]}` } : e));
 
+/**
+ * Исходный кадр free-exercise-db у упражнений каталога (до замены на Everkinetic) —
+ * через него упражнение находит свою пару в ExerciseDB (PD_MEDIA_MAP).
+ */
+export const CURATED_PD_MEDIA: Record<string, string> = Object.fromEntries(
+  CURATED.filter((e) => e.mediaId).map((e) => [e.id, e.mediaId as string]),
+);
+
 /** Base working weights (kg) used by the deterministic generator fallback. */
 export const BASE_WEIGHTS: Record<string, number> = {
   ex_bench_press: 60, ex_db_bench: 24, ex_incline_press: 50, ex_cable_fly: 15, ex_db_fly: 14,

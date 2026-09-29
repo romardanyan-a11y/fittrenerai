@@ -161,7 +161,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
           {/* упражнение: название и навигация — меняется с въездом сбоку */}
           <div key={ex.id} style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14, animation: 'gym-in .34s var(--ease-out)' }}>
             <button onClick={() => onTech(ex)} aria-label="Техника" style={{ padding: 0, background: 'none', border: 'none', flexShrink: 0 }}>
-              <TechniqueThumb mediaId={ex.mediaId} size={56} />
+              <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={56} />
             </button>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="display" style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.15, overflowWrap: 'anywhere' }}>{ex.name}</div>
