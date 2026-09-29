@@ -7,7 +7,8 @@
     "paths": {
       "@fit/domain": ["../../packages/domain/src/index.ts"],
       "@fit/shared": ["../../packages/shared/src/index.ts"],
-      "@fit/shared/data": ["../../packages/shared/src/data/index.ts"]
+      "@fit/shared/data": ["../../packages/shared/src/data/index.ts"],
+      "@api-base": ["./src/api/base-live.ts"]
     }
   },
   "include": ["src", "vite.config.ts"]
