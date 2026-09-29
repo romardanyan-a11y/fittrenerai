@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { MealSlot, NutritionPlan, SavedNutritionPlan } from '@fit/shared';
+import type { FoodItem, MealSlot, NutritionPlan, SavedNutritionPlan } from '@fit/shared';
 import { mealSlotAt } from '@fit/domain';
 import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
 import { fmtDateLong } from '../../lib/dates.js';
 import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField, ListCard, ListRow, Segmented, Switch } from '../../components/ui.js';
+import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField, ListCard, ListRow, Segmented, Switch, ScrollRow } from '../../components/ui.js';
 import { WaterCard } from '../../components/WaterCard.js';
 import { photoUrl } from '../../lib/media.js';
 import { Icon } from '../../components/Icon.js';
@@ -76,12 +76,41 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
   const [viewPhoto, setViewPhoto] = useState<string | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  const labelRef = useRef<HTMLInputElement>(null);
   function onPick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     // сброс — чтобы то же фото можно было выбрать ещё раз после ошибки
     e.target.value = '';
     if (file) setSource({ kind: 'photo', file });
   }
+  function onPickLabel(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) setSource({ kind: 'label', file });
+  }
+
+  // частая еда и «как вчера» — запись в один тап
+  const { data: quick } = useQuery({
+    queryKey: ['nutrition', clientId, 'quick'],
+    queryFn: () => api.getQuickFoods(clientId),
+    enabled: forClient,
+  });
+  const [quickBusy, setQuickBusy] = useState<string | null>(null);
+  async function logQuick(key: string, items: FoodItem[], meal: MealSlot, label: string) {
+    setQuickBusy(key);
+    try {
+      await api.addNutritionItems(clientId, { items, meal, source: 'repeat' });
+      await qc.invalidateQueries({ queryKey: ['nutrition', clientId] });
+      haptics.success();
+      toast(`${MEAL_RU[meal]}: ${label} ✓`);
+    } catch (e) {
+      toast(errorText(e, 'Не удалось записать'));
+    } finally {
+      setQuickBusy(null);
+    }
+  }
+  const addFrequent = (f: FoodItem) => logQuick(`f-${f.name}`, [f], mealSlotAt(new Date().getHours()), `+${f.kcal} ккал`);
+  const repeatYesterday = (y: { meal: MealSlot; kcal: number; items: FoodItem[] }) => logQuick(`y-${y.meal}`, y.items, y.meal, `как вчера, +${y.kcal} ккал`);
 
   function pickDay(d: string) {
     if (d === date) return;
@@ -293,15 +322,43 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
                 Написать
               </Button>
             </div>
-            <button
-              onClick={() => galleryRef.current?.click()}
-              style={{ display: 'block', margin: '10px auto 0', minHeight: 32, padding: '4px 10px', background: 'none', border: 0, fontSize: 13, fontWeight: 600, color: 'var(--text-dim)' }}
-            >
-              или выбрать фото из галереи
-            </button>
+            <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+              <button onClick={() => galleryRef.current?.click()} style={linkBtn}>Фото из галереи</button>
+              {/* еда в упаковке: КБЖУ с этикетки точнее любой оценки на глаз */}
+              <button onClick={() => labelRef.current?.click()} style={linkBtn}>
+                <Icon name="doc" size={14} /> Этикетка упаковки
+              </button>
+            </div>
             <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onPick} />
             <input ref={galleryRef} type="file" accept="image/*" hidden onChange={onPick} />
+            <input ref={labelRef} type="file" accept="image/*" capture="environment" hidden onChange={onPickLabel} />
           </Card>
+        )}
+
+        {/* записать в один тап: частая еда и «как вчера» — без фото и без лимита ИИ */}
+        {forClient && isToday && quick && (quick.yesterday.length > 0 || quick.frequent.length > 0) && (
+          <div style={{ marginTop: 14 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', margin: '0 2px 8px' }}>В один тап</div>
+            <ScrollRow gap={8}>
+              {quick.yesterday.map((y) => (
+                <button key={`y-${y.meal}`} onClick={() => void repeatYesterday(y)} disabled={!!quickBusy} style={quickChip}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                    <Icon name="refresh" size={14} /> {MEAL_RU[y.meal]} как вчера
+                  </span>
+                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>{y.kcal} ккал</span>
+                </button>
+              ))}
+              {quick.frequent.map((f) => (
+                <button key={`f-${f.name}`} onClick={() => void addFrequent(f)} disabled={!!quickBusy} aria-label={`Записать: ${f.name}`} style={quickChip}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, maxWidth: 170 }}>
+                    <Icon name="plus" size={14} strokeWidth={2.4} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                  </span>
+                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>{f.grams ? `${f.grams} г · ` : ''}{f.kcal} ккал</span>
+                </button>
+              ))}
+            </ScrollRow>
+          </div>
         )}
 
         {/* дневник — по приёмам пищи, как в тарелке дня: завтрак, обед, перекус, ужин */}
@@ -548,6 +605,15 @@ function PhotoView({ src, onClose }: { src: string; onClose: () => void }) {
     document.body,
   );
 }
+
+const linkBtn: React.CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '4px 10px', background: 'none', border: 0,
+  fontSize: 13, fontWeight: 600, color: 'var(--text-dim)',
+};
+const quickChip: React.CSSProperties = {
+  display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3, flexShrink: 0, padding: '10px 14px',
+  borderRadius: 16, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 14, textAlign: 'left',
+};
 
 const WD_RU = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 

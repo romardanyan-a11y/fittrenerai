@@ -324,6 +324,18 @@ const mkWorkout = async (at: string, weight: number, reps: number) => {
 await mkWorkout('2031-03-04T10:00:00.000Z', 55, 5); // прошлая неделя
 await mkWorkout('2031-03-11T10:00:00.000Z', 60, 5); // вт этой недели — рекорд
 await mkWorkout('2031-03-13T10:00:00.000Z', 57.5, 5);
+// питание за неделю: 4 дня с записями, белка мало — в итоге строка про еду и совет про белок
+await prisma.client.update({ where: { id: anna.id }, data: { currentWeightKg: 60, sex: 'female', primaryGoal: 'Похудение' } });
+for (const d of ['2031-03-10', '2031-03-11', '2031-03-12', '2031-03-13']) {
+  await prisma.nutritionEntry.create({ data: { tenantId: tenant.id, clientId: anna.id, name: 'Обед', kcal: 1500, protein: 50, loggedAt: new Date(`${d}T10:00:00.000Z`) } });
+}
+// только еда, без тренировок — итог всё равно приходит, про питание
+const tgOlga = `94${suffix}`;
+const olgaUser = await prisma.user.create({ data: { displayName: 'Ольга', telegramUserId: tgOlga } });
+const olga = await prisma.client.create({ data: { tenantId: tenant.id, coachId: coach.id, userId: olgaUser.id, fullName: 'Ольга Ким', currentWeightKg: 70 } });
+for (const d of ['2031-03-11', '2031-03-14']) {
+  await prisma.nutritionEntry.create({ data: { tenantId: tenant.id, clientId: olga.id, name: 'Ужин', kcal: 2000, protein: 120, loggedAt: new Date(`${d}T15:00:00.000Z`) } });
+}
 sent.length = 0;
 expect('в субботу не шлём', (await runWeeklyRecaps(new Date('2031-03-15T16:00:00.000Z'))).sent, 0);
 expect('в воскресенье днём не шлём', (await runWeeklyRecaps(new Date('2031-03-16T09:00:00.000Z'))).sent, 0);
@@ -332,6 +344,10 @@ const recap = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === 
 console.log('  текст:', JSON.stringify(recap?.body.text));
 expect("ушёл Анне", recapRun.sent >= 1 && !!recap, true);
 expect('две тренировки и рекорд в жиме', String(recap?.body.text).includes('Тренировок: 2') && String(recap?.body.text).includes('Жим лёжа 60×5'), true);
+expect('питание за неделю', String(recap?.body.text).includes('🍽 Питание: записано 4 из 7 дней'), true);
+expect('  совет про белок', String(recap?.body.text).includes('Белка не хватает'), true);
+const olgaRecap = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === tgOlga);
+expect('без тренировок, но с едой — итог про питание', [String(olgaRecap?.body.text).includes('записано 2 из 7'), String(olgaRecap?.body.text).includes('Тренировок')], [true, false]);
 sent.length = 0;
 await runWeeklyRecaps(sunday);
 expect('второй раз за неделю не шлём', sent.filter((s) => s.body.chat_id === tgAnna).length, 0);
@@ -415,9 +431,10 @@ expect('поздно отменять самому', (await call('DELETE', `/me/
 await prisma.workout.deleteMany({ where: { tenantId: tenant.id, source: 'booking' } });
 
 /* ---------- уборка ---------- */
+await prisma.nutritionEntry.deleteMany({ where: { tenantId: tenant.id } });
 await prisma.tenant.delete({ where: { id: tenant.id } });
 await prisma.session.deleteMany({ where: { userId: { in: [coachUser.id, annaUser.id] } } });
-await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, annaUser.id, strangerUser.id] } } });
+await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, annaUser.id, strangerUser.id, olgaUser.id] } } });
 
 console.log(failed === 0 ? '\nУведомления бота работают как задумано.' : `\nПровалено проверок: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);

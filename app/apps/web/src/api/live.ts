@@ -79,12 +79,12 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
  * Фото еды — multipart, мимо req(): тому нужен JSON. Сессия могла истечь, пока
  * человек фотографировал, — тогда перелогиниваемся и шлём ещё раз, как req().
  */
-async function uploadFoodPhoto(clientId: string, photo: Blob, retried = false): Promise<FoodRecognition> {
+async function uploadFoodPhoto(clientId: string, photo: Blob, retried = false, kind: 'photo' | 'label' = 'photo'): Promise<FoodRecognition> {
   const form = new FormData();
   form.append('photo', photo, 'food.jpg');
   let res: Response;
   try {
-    res = await fetch(`${BASE}/clients/${clientId}/nutrition/recognize/photo`, {
+    res = await fetch(`${BASE}/clients/${clientId}/nutrition/recognize/${kind}`, {
       method: 'POST', body: form,
       headers: token ? { authorization: `Bearer ${token}` } : {},
       signal: reqTimeout(),
@@ -102,7 +102,7 @@ async function uploadFoodPhoto(clientId: string, photo: Blob, retried = false): 
     if (body.error.code === 'AUTH_REQUIRED' && !retried) {
       token = '';
       await reAuth();
-      return uploadFoodPhoto(clientId, photo, true);
+      return uploadFoodPhoto(clientId, photo, true, kind);
     }
     throw new Error(body.error.code);
   }
@@ -192,6 +192,8 @@ export const liveApi: Api = {
   addNutritionEntry: (id, input) => req(`/clients/${id}/nutrition/entries`, { method: 'POST', body: JSON.stringify({ ...input, tz: deviceTz() }) }),
   addNutritionItems: (id, input) => req(`/clients/${id}/nutrition/items`, { method: 'POST', body: JSON.stringify({ ...input, tz: deviceTz() }) }),
   recognizeFoodPhoto: (id, photo) => uploadFoodPhoto(id, photo),
+  recognizeFoodLabel: (id, photo) => uploadFoodPhoto(id, photo, false, 'label'),
+  getQuickFoods: (id) => req(`/clients/${id}/nutrition/quick?tz=${encodeURIComponent(deviceTz())}`),
   recognizeFoodText: (id, text) => req(`/clients/${id}/nutrition/recognize/text`, { method: 'POST', body: JSON.stringify({ text }) }),
   commentMeal: async (id, input) => { await req(`/clients/${id}/nutrition/comment`, { method: 'PUT', body: JSON.stringify(input) }); },
   setWater: (id, glasses, date) => req(`/clients/${id}/water`, { method: 'PUT', body: JSON.stringify({ glasses, date }) }),

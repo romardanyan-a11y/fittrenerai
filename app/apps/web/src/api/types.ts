@@ -26,7 +26,7 @@ import type {
   ClientProgram, ProgramWeek, Achievement, WeeklyDigest, ClientNote,
   WorkoutAnalysis, AnalyzeWorkoutRequest, ConstraintType,
   StrengthInfo, BaselineInput, ProgramRequestInput, ProgramDraft, ProgramSchedule, ProgramScheduleInput,
-  Availability, BookingSlots, MyBooking, SavedNutritionPlan, FoodItem, FoodRecognition, MealSlot,
+  Availability, BookingSlots, MyBooking, SavedNutritionPlan, FoodItem, FoodRecognition, MealSlot, QuickFoods,
 } from '@fit/shared';
 
 export interface ExerciseAlternative {
@@ -331,7 +331,11 @@ export interface Api {
   getNutrition(clientId: string, date?: string): Promise<NutritionDay>;
   addNutritionEntry(clientId: string, input: { name: string; kcal: number; protein?: number; fat?: number; carbs?: number; meal?: MealSlot; date?: string }): Promise<{ id: string; name: string; kcal: number; time: string }>;
   /** Распознанное по фото или тексту — после правки граммов. */
-  addNutritionItems(clientId: string, input: { items: FoodItem[]; meal: MealSlot; source: 'photo' | 'text'; photoId?: string; date?: string }): Promise<{ count: number }>;
+  addNutritionItems(clientId: string, input: { items: FoodItem[]; meal: MealSlot; source: 'photo' | 'text' | 'label' | 'repeat'; photoId?: string; date?: string }): Promise<{ count: number }>;
+  /** Этикетка упаковки: КБЖУ на 100 г и масса нетто — граммы выбирает человек. */
+  recognizeFoodLabel(clientId: string, photo: Blob): Promise<FoodRecognition>;
+  /** Частая еда за 30 дней и вчерашние приёмы, которых сегодня ещё нет, — запись в один тап. */
+  getQuickFoods(clientId: string): Promise<QuickFoods>;
   /** Комментарий тренера к приёму пищи за день; пустой текст — убрать. Клиенту приходит в Telegram. */
   commentMeal(clientId: string, input: { date: string; meal: MealSlot; text: string }): Promise<void>;
   /** Вода за день стаканами по 250 мл; на норме привычка «Вода» отмечается сама. */
