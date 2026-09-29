@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
-import { birthdayInfo, yearsRu } from '@fit/domain';
+import { birthdayInfo, pluralRu, yearsRu } from '@fit/domain';
 import type { ProgramWeek } from '@fit/shared';
 import { tgCall, onBotCallback, closeButtons, openAppKeyboard, type BotCallbackQuery } from './telegram-bot.js';
 import { ok } from './http.js';
@@ -215,10 +215,50 @@ async function onReminderAnswer(q: BotCallbackQuery, payload: string, response: 
 const MORNING_FROM = Number(process.env.MORNING_PLAN_FROM_HOUR ?? 7);
 const MORNING_TO = Number(process.env.MORNING_PLAN_TO_HOUR ?? 12);
 
+/** Рубежи «давно не был»: говорим утром, когда пропуск дорос до одного из них, а не каждый день. */
+export const INACTIVE_MILESTONES = [14, 21, 30, 60];
+const DAY_MS = 86_400_000;
+
+export interface MorningDigest {
+  /** «10:00 — Анна Соколова · Верх тела ✅» */
+  trainings: string[];
+  birthdays: { name: string; turns: number }[];
+  /** пакеты, у которых за сутки осталось ≤1 занятия */
+  packages: { name: string; left: number }[];
+  /** клиенты, у которых сегодня рубеж без тренировок */
+  inactive: { name: string; days: number; never: boolean }[];
+}
+
 /**
- * Утром тренер получает список сегодняшних тренировок с отметками, кто подтвердил.
- * Один раз в день (CoachProfile.morningPlanSentOn), только если тренировки есть,
- * и только тем, кто не выключил это во вкладке «Я».
+ * Текст утренней сводки — то же, что на вкладке «Сегодня», коротко. null — сказать
+ * нечего: тогда не пишем вовсе, пустое «доброе утро» каждый день учит не читать бота.
+ */
+export function buildMorningDigest(d: MorningDigest): string | null {
+  if (!d.trainings.length && !d.birthdays.length && !d.packages.length && !d.inactive.length) return null;
+  const lines: string[] = [];
+  const n = d.trainings.length;
+  lines.push(n ? `☀️ Доброе утро! Сегодня ${pluralRu(n, 'тренировка', 'тренировки', 'тренировок')}:` : '☀️ Доброе утро! Тренировок сегодня нет.');
+  if (n) lines.push('', ...d.trainings);
+  if (d.birthdays.length) lines.push('', ...d.birthdays.map((b) => `🎂 ${b.name} — сегодня день рождения, ${yearsRu(b.turns)}`));
+  if (d.packages.length) {
+    lines.push('', ...d.packages.map((p) => (p.left <= 0
+      ? `🎟 ${p.name} — пакет закончился, пора продлить`
+      : `🎟 ${p.name} — осталось ${pluralRu(p.left, 'занятие', 'занятия', 'занятий')}`)));
+  }
+  if (d.inactive.length) {
+    lines.push('', ...d.inactive.map((x) => (x.never
+      ? `⏳ ${x.name} — ${pluralRu(x.days, 'день', 'дня', 'дней')} в приложении и ни одной тренировки`
+      : `⏳ ${x.name} — ${pluralRu(x.days, 'день', 'дня', 'дней')} без тренировок, стоит написать`)));
+  }
+  lines.push('', 'Хорошего дня 💪');
+  return lines.join('\n');
+}
+
+/**
+ * Утренняя сводка тренеру — вкладка «Сегодня» в Telegram: тренировки дня с отметками,
+ * кто подтвердил, дни рождения, пакеты, у которых вчера осталось ≤1 занятия, и кто
+ * пропал (на рубежах 14/21/30/60 дней — не каждый день, иначе это спам). Один раз в
+ * день (CoachProfile.morningPlanSentOn), только тем, кто не выключил это во вкладке «Я».
  */
 export async function runMorningPlans(now = new Date()) {
   const hour = localHour(now);
@@ -234,51 +274,68 @@ export async function runMorningPlans(now = new Date()) {
   for (const coach of coaches) {
     const tgId = coach.user?.telegramUserId;
     if (!tgId) continue;
-    const around = await prisma.workout.findMany({
-      where: {
-        tenantId: coach.tenantId,
-        coachId: coach.id,
-        status: 'planned',
-        scheduledAt: localDayRange(today),
-        ...NOT_SELF_PROGRAM,
-      },
-      orderBy: { scheduledAt: 'asc' },
-      include: { client: { select: { fullName: true } } },
-    });
+    const [around, clients, packages] = await Promise.all([
+      prisma.workout.findMany({
+        where: {
+          tenantId: coach.tenantId,
+          coachId: coach.id,
+          status: 'planned',
+          scheduledAt: localDayRange(today),
+          ...NOT_SELF_PROGRAM,
+        },
+        orderBy: { scheduledAt: 'asc' },
+        include: { client: { select: { fullName: true } } },
+      }),
+      // только свои клиенты: в студии у каждого тренера — свои поздравления и свои пропажи
+      prisma.client.findMany({
+        where: { tenantId: coach.tenantId, coachId: coach.id, status: 'active' },
+        select: {
+          fullName: true, birthDate: true, createdAt: true,
+          workouts: { where: { status: 'completed' }, orderBy: { completedAt: 'desc' }, take: 1, select: { completedAt: true } },
+        },
+      }),
+      // пакет изменился за сутки (списали занятие или закончился) — это новость; просто «мало
+      // осталось» каждое утро — нет
+      prisma.clientPackage.findMany({
+        where: {
+          tenantId: coach.tenantId, status: { in: ['active', 'exhausted'] },
+          updatedAt: { gte: new Date(now.getTime() - DAY_MS) },
+          client: { coachId: coach.id, status: 'active' },
+        },
+        select: { totalSessions: true, usedSessions: true, client: { select: { fullName: true } } },
+      }),
+    ]);
     const todays = around.filter((w) => w.scheduledAt && localDate(w.scheduledAt) === today);
-    // дни рождения клиентов — поздравить вовремя стоит ничего, а помнят это годами
-    const withBirthday = await prisma.client.findMany({
-      // только свои клиенты: в студии у каждого тренера — свои поздравления
-      where: { tenantId: coach.tenantId, coachId: coach.id, status: 'active', birthDate: { not: null } },
-      select: { fullName: true, birthDate: true },
-    });
-    const birthdays = withBirthday
-      .map((cl) => ({ name: cl.fullName, info: birthdayInfo(cl.birthDate!.toISOString().slice(0, 10), today) }))
-      .filter((b) => b.info?.daysUntil === 0);
-    if (todays.length === 0 && birthdays.length === 0) {
-      // тренировок нет — писать нечего, но отметку ставим, чтобы не проверять каждый час
+    const digest: MorningDigest = {
+      trainings: todays.map((w) => {
+        const mark = w.clientResponse === 'confirmed' ? ' ✅' : w.clientResponse === 'reschedule' ? ' 🔁 просит перенести' : '';
+        const title = w.title && w.title !== 'Тренировка' ? ` · ${w.title}` : '';
+        return `${localTime(w.scheduledAt!)} — ${w.client.fullName}${title}${mark}`;
+      }),
+      // дни рождения клиентов — поздравить вовремя стоит ничего, а помнят это годами
+      birthdays: clients.flatMap((cl) => {
+        const info = cl.birthDate ? birthdayInfo(cl.birthDate.toISOString().slice(0, 10), today) : null;
+        return info?.daysUntil === 0 ? [{ name: cl.fullName, turns: info.turns }] : [];
+      }),
+      packages: packages
+        .map((p) => ({ name: p.client.fullName, left: p.totalSessions - p.usedSessions }))
+        .filter((p) => p.left <= 1),
+      inactive: clients.flatMap((cl) => {
+        const last = cl.workouts[0]?.completedAt ?? null;
+        const days = Math.round((Date.parse(today) - Date.parse(localDate(last ?? cl.createdAt))) / DAY_MS);
+        return INACTIVE_MILESTONES.includes(days) ? [{ name: cl.fullName, days, never: !last }] : [];
+      }),
+    };
+    const text = buildMorningDigest(digest);
+    if (!text) {
+      // сказать нечего — не пишем, но отметку ставим, чтобы не проверять каждый час
       await prisma.coachProfile.update({ where: { id: coach.id }, data: { morningPlanSentOn: today } });
       continue;
     }
-    const lines = todays.map((w) => {
-      const mark = w.clientResponse === 'confirmed' ? ' ✅' : w.clientResponse === 'reschedule' ? ' 🔁 просит перенести' : '';
-      const title = w.title && w.title !== 'Тренировка' ? ` · ${w.title}` : '';
-      return `${localTime(w.scheduledAt!)} — ${w.client.fullName}${title}${mark}`;
-    });
-    const count = todays.length;
-    const word = count % 10 === 1 && count % 100 !== 11 ? 'тренировка'
-      : [2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100) ? 'тренировки' : 'тренировок';
-    const bdLines = birthdays.map((b) => `🎂 ${b.name} — сегодня день рождения, ${yearsRu(b.info!.turns)}`);
-    const text = [
-      count ? `☀️ Доброе утро! Сегодня ${count} ${word}:` : '☀️ Доброе утро! Тренировок сегодня нет.',
-      ...(count ? ['', ...lines] : []),
-      ...(bdLines.length ? ['', ...bdLines] : []),
-      '', 'Хорошего дня 💪',
-    ].join('\n');
     const res = (await tgCall('sendMessage', {
       chat_id: tgId,
       text,
-      reply_markup: openAppKeyboard('📅 Открыть расписание', '/schedule'),
+      reply_markup: openAppKeyboard('☀️ Открыть «Сегодня»', '/today'),
     }).catch(() => null)) as { ok?: boolean } | null;
     if (res?.ok) {
       await prisma.coachProfile.update({ where: { id: coach.id }, data: { morningPlanSentOn: today } });
