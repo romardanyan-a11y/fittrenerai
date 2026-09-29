@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
-  e1rm, caloriesBurned, DEFAULT_SET_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText,
+  e1rm, caloriesBurned, DEFAULT_SET_SCHEME, buildProgram, buildAchievements, nutritionTargets, goalFromText, type ActivityLevel,
   computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
@@ -845,7 +845,7 @@ export function registerFeatures(app: FastifyInstance) {
     const end = new Date(start); end.setDate(end.getDate() + 1);
     return { start, end };
   }
-  async function clientTargets(client: { currentWeightKg: unknown; heightCm: unknown; sex: string | null; birthDate: Date | null; primaryGoal: string | null }) {
+  async function clientTargets(client: { currentWeightKg: unknown; heightCm: unknown; sex: string | null; birthDate: Date | null; primaryGoal: string | null; activityLevel?: string | null }) {
     const age = client.birthDate
       ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000))
       : null;
@@ -854,6 +854,7 @@ export function registerFeatures(app: FastifyInstance) {
       heightCm: client.heightCm ? Number(client.heightCm) : null,
       sex: (client.sex as 'male' | 'female' | null) ?? null,
       age, goal: goalFromText(client.primaryGoal),
+      activity: (client.activityLevel as ActivityLevel | null | undefined) ?? null,
     });
   }
 
@@ -1294,12 +1295,13 @@ export function registerFeatures(app: FastifyInstance) {
       experienceLevel: z.enum(['beginner', 'intermediate', 'advanced']).nullish(),
       primaryGoal: z.string().max(200).nullish(),
       environment: z.enum(['home', 'studio', 'gym']).nullish(),
+      activityLevel: z.enum(['sedentary', 'light', 'active', 'heavy']).nullish(),
     }), req.body);
     if (!body) return BAD();
     const client = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'нет клиентской карточки');
     const data: Record<string, unknown> = {};
-    for (const k of ['sex', 'heightCm', 'currentWeightKg', 'experienceLevel', 'primaryGoal', 'environment'] as const) {
+    for (const k of ['sex', 'heightCm', 'currentWeightKg', 'experienceLevel', 'primaryGoal', 'environment', 'activityLevel'] as const) {
       if (body[k] !== undefined) data[k] = body[k];
     }
     if (body.birthDate !== undefined) {
@@ -1311,8 +1313,9 @@ export function registerFeatures(app: FastifyInstance) {
       id: updated.id, fullName: updated.fullName, sex: updated.sex,
       birthDate: updated.birthDate ? updated.birthDate.toISOString().slice(0, 10) : null,
       currentWeightKg: updated.currentWeightKg ? Number(updated.currentWeightKg) : null,
+      heightCm: updated.heightCm ? Number(updated.heightCm) : null,
       experienceLevel: updated.experienceLevel, primaryGoal: updated.primaryGoal,
-      environment: updated.environment, status: updated.status,
+      environment: updated.environment, activityLevel: updated.activityLevel, status: updated.status,
       avgReadiness: null, lastVisit: '', todayWorkouts: 0,
       avatarFileId: updated.avatarFileId,
     });
@@ -1327,8 +1330,10 @@ export function registerFeatures(app: FastifyInstance) {
       // без даты рождения анкета не подставляла возраст и спрашивала его заново
       birthDate: client.birthDate ? client.birthDate.toISOString().slice(0, 10) : null,
       currentWeightKg: client.currentWeightKg ? Number(client.currentWeightKg) : null,
+      // рост и активность отдаём — иначе анкета спрашивала их заново при каждом редактировании
+      heightCm: client.heightCm ? Number(client.heightCm) : null,
       experienceLevel: client.experienceLevel, primaryGoal: client.primaryGoal,
-      environment: client.environment, status: client.status,
+      environment: client.environment, activityLevel: client.activityLevel, status: client.status,
       avgReadiness: null, lastVisit: '', todayWorkouts: 0,
       avatarFileId: client.avatarFileId,
     });

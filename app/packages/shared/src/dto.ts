@@ -62,6 +62,8 @@ export const ClientSchema = z.object({
   experienceLevel: z.enum(EXPERIENCE_LEVELS).nullable(),
   primaryGoal: z.string().nullable(),
   environment: z.enum(ENVIRONMENTS).nullable(),
+  /** активность вне зала (анкета) — коэффициент калорий */
+  activityLevel: z.enum(['sedentary', 'light', 'active', 'heavy']).nullable().optional(),
   notes: z.string().nullable().optional(),
   status: z.string().default('active'),
   /** average readiness 0..100 for list view */

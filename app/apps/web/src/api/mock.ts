@@ -1624,6 +1624,8 @@ export const mockApi: Api = {
     if (patch.experienceLevel !== undefined) cl.experienceLevel = patch.experienceLevel;
     if (patch.primaryGoal !== undefined) cl.primaryGoal = patch.primaryGoal;
     if (patch.environment !== undefined) cl.environment = patch.environment;
+    if (patch.heightCm !== undefined) cl.heightCm = patch.heightCm;
+    if (patch.activityLevel !== undefined) cl.activityLevel = patch.activityLevel;
     return { ...cl };
   },
 

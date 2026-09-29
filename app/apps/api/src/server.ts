@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { prisma, syncCatalogExtras } from '@fit/db';
 import {
   readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier, sortForCatalog,
-  nutritionTargets, goalFromText, MAX_PROGRAM_WEEKS,
+  nutritionTargets, goalFromText, MAX_PROGRAM_WEEKS, type ActivityLevel,
 } from '@fit/domain';
 import { EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
@@ -1127,6 +1127,7 @@ app.post('/clients/:id/nutrition/plan', AI_RATE, async (req) => {
     sex: (client.sex as 'male' | 'female' | null) ?? null,
     age,
     goal: goalFromText(client.primaryGoal),
+    activity: (client.activityLevel as ActivityLevel | null) ?? null,
   });
   const meta: import('./ai.js').AiCallMeta = {};
   const plan = await generateNutritionAI(targets, { note: client.notes ?? undefined }, meta);
