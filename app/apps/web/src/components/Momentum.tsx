@@ -125,10 +125,10 @@ export function WeekStrip({ m, planned }: { m: Momentum; planned: Record<number,
 
 /* ------------------------------- карточка дня ------------------------------- */
 
-const PHASE_COLOR: Record<string, string> = {
+export const PHASE_COLOR: Record<string, string> = {
   intro: 'var(--c-blue)', build: 'var(--c-blue)', peak: 'var(--c-red)', deload: 'var(--c-green)',
 };
-const PHASE_RU: Record<string, string> = { intro: 'вход', build: 'набор', peak: 'интенсив', deload: 'разгрузка' };
+export const PHASE_RU: Record<string, string> = { intro: 'вход', build: 'набор', peak: 'интенсив', deload: 'разгрузка' };
 
 /**
  * Большая карточка тренировки, как «День А» в «Роме»: цвет — фаза программы,

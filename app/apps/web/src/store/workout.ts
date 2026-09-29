@@ -60,6 +60,8 @@ interface WorkoutState {
   addRest: (sec: number) => void;
   /** выставить точную длительность отдыха (пресет) вместо накопления +N */
   setRestPreset: (sec: number) => void;
+  /** отдых между подходами этого упражнения (кнопка «⏱» на экране упражнения) */
+  setExerciseRest: (exId: string, sec: number) => void;
   skipRest: () => void;
   toggleRestNotify: () => void;
 }
@@ -379,6 +381,17 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
       return;
     }
     set({ workout, rest: { active: true, left, total: sec }, restEndsAtMs: endsAt, restStartedAtMs: startedAt });
+  },
+  setExerciseRest: (exId, sec) => {
+    const st = get();
+    // идёт отдых этого же упражнения — меняем и его, как пресет в таймере
+    if (st.rest.active && st.restExId === exId) { get().setRestPreset(sec); return; }
+    haptics.selection();
+    set((s) => ({
+      workout: s.workout
+        ? { ...s.workout, exercises: s.workout.exercises.map((e) => (e.id === exId ? { ...e, restSeconds: sec } : e)) }
+        : s.workout,
+    }));
   },
   skipRest: () => set((st) => ({ rest: { ...st.rest, active: false, left: 0 }, restEndsAtMs: null, restStartedAtMs: null })),
   toggleRestNotify: () => { haptics.selection(); set((st) => ({ restNotifyEnabled: !st.restNotifyEnabled })); },
