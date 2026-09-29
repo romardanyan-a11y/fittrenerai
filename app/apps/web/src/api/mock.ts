@@ -13,7 +13,7 @@ import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, DEFAULT_SET_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
-  computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt,
+  computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods,
   buildMicrocycle, expandProgram, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
@@ -1278,6 +1278,39 @@ export const mockApi: Api = {
       notFood: false,
       left: foodAiLeft,
     };
+  },
+  async recognizeFoodLabel(_clientId, _photo) {
+    await delay(1200);
+    foodAiLeft = Math.max(0, foodAiLeft - 1);
+    // демо: греческий йогурт 2%, упаковка 140 г
+    return {
+      items: [{ name: 'Греческий йогурт 2%', grams: 100, kcal: 66, protein: 8, fat: 2, carbs: 4 }],
+      note: null, notFood: false, left: foodAiLeft, photoId: null, label: { packageGrams: 140 },
+    };
+  },
+  async getNutritionAnalytics() {
+    await delay(120);
+    return [
+      { clientId: 'cl_mikhail', clientName: 'Михаил Орлов', flag: 'silent' as const, loggedDays: 3, kcalPct: 88, proteinPct: 92, daysSinceLast: 3 },
+      { clientId: 'cl_anna', clientName: 'Анна Соколова', flag: 'lowProtein' as const, loggedDays: 6, kcalPct: 96, proteinPct: 68, daysSinceLast: 0 },
+      { clientId: 'cl_dmitry', clientName: 'Дмитрий Ким', flag: 'ok' as const, loggedDays: 5, kcalPct: 101, proteinPct: 97, daysSinceLast: 0 },
+    ];
+  },
+  async getQuickFoods(clientId) {
+    await delay(100);
+    const log = foodLogOf(clientId);
+    const today = localDay();
+    const yesterday = localDay(-1);
+    const asItem = (m: MockFood) => ({ name: m.name, grams: m.grams ?? 0, kcal: m.kcal, protein: m.protein ?? 0, fat: m.fat ?? 0, carbs: m.carbs ?? 0 });
+    const frequent = frequentFoods(log.map((m, i) => ({ ...asItem(m), at: i, meal: m.meal ?? null })), 12)
+      .map((f) => ({ ...f, meal: (f.meal as import('@fit/shared').MealSlot | null) ?? null }));
+    const todaySlots = new Set(log.filter((m) => m.date === today).map((m) => m.meal));
+    const slots: import('@fit/shared').MealSlot[] = ['breakfast', 'lunch', 'snack', 'dinner'];
+    const yest = slots.map((meal) => {
+      const list = log.filter((m) => m.date === yesterday && m.meal === meal);
+      return { meal, kcal: list.reduce((t, m) => t + m.kcal, 0), items: list.map(asItem) };
+    }).filter((g) => g.items.length && !todaySlots.has(g.meal));
+    return { frequent, yesterday: yest };
   },
   async recognizeFoodText(_clientId, text) {
     await delay(900);

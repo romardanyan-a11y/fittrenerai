@@ -13,7 +13,7 @@ import { Icon } from './Icon.js';
 export const MEAL_RU: Record<MealSlot, string> = { breakfast: 'Завтрак', lunch: 'Обед', snack: 'Перекус', dinner: 'Ужин' };
 export const MEAL_ORDER: MealSlot[] = ['breakfast', 'lunch', 'snack', 'dinner'];
 
-export type FoodSource = { kind: 'photo'; file: File } | { kind: 'text' };
+export type FoodSource = { kind: 'photo'; file: File } | { kind: 'label'; file: File } | { kind: 'text' };
 
 /** «2026-09-29» по часам телефона — тот же день, что считает сервер по tz телефона. */
 export function localToday(): string {
@@ -61,13 +61,23 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
   // фото сохранено на сервере — привяжем к записям, чтобы тренер видел тарелку
   const [photoId, setPhotoId] = useState<string | null>(null);
   const run = useRef(0);
+  // этикетка: масса упаковки — для ползунка и подсказки
+  const [labelPack, setLabelPack] = useState<number | null>(null);
+  const prompt = useApp((s) => s.prompt);
+
+  /** Точный вес числом — по этикетке он известен до грамма, ползунком неудобно. */
+  async function typeGrams(i: number) {
+    const v = await prompt({ title: 'Сколько граммов?', defaultValue: String(grams[i] ?? ''), inputMode: 'numeric', confirmLabel: 'Готово' });
+    const n = Math.round(Number((v ?? '').replace(',', '.')));
+    if (v != null && Number.isFinite(n) && n > 0 && n <= 3000) setGrams((g) => g.map((x, j) => (j === i ? n : x)));
+  }
 
   useEffect(() => {
     if (!source) return;
     setShown(source);
     setBase([]); setGrams([]); setRemoved(new Set()); setNote(null); setError(''); setText(''); setPhotoId(null);
     setMeal(date === localToday() ? mealSlotAt(new Date().getHours()) : 'lunch');
-    if (source.kind === 'photo') {
+    if (source.kind === 'photo' || source.kind === 'label') {
       const url = URL.createObjectURL(source.file);
       setPreview(url);
       void recognize(source);
@@ -83,20 +93,28 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
     setPhase('loading');
     setError('');
     try {
+      // этикетку ужимаем меньше: мелкий шрифт таблицы должен читаться
       const res = src.kind === 'photo'
         ? await api.recognizeFoodPhoto(clientId, await compressImage(src.file))
-        : await api.recognizeFoodText(clientId, typed ?? '');
+        : src.kind === 'label'
+          ? await api.recognizeFoodLabel(clientId, await compressImage(src.file, 1800, 0.88))
+          : await api.recognizeFoodText(clientId, typed ?? '');
       if (id !== run.current) return;
       setLeft(res.left);
       setPhotoId(res.photoId ?? null);
       if (res.notFood || res.items.length === 0) {
-        setError(src.kind === 'photo' ? 'Не вижу на фото еды. Сфотографируй тарелку сверху, чтобы она была целиком.' : 'Не понял, что за еда. Напиши чуть подробнее — например, «гречка 200 г и котлета».');
+        setError(src.kind === 'photo' ? 'Не вижу на фото еды. Сфотографируй тарелку сверху, чтобы она была целиком.'
+          : src.kind === 'label' ? 'Не вижу таблицу «пищевая ценность». Сфотографируй её поближе, чтобы цифры читались.'
+          : 'Не понял, что за еда. Напиши чуть подробнее — например, «гречка 200 г и котлета».');
         setPhase('error');
         return;
       }
       haptics.success();
       setBase(res.items);
-      setGrams(res.items.map((i) => i.grams));
+      // этикетка — на 100 г; по умолчанию вся упаковка, если она «на один раз» (йогурт, батончик)
+      const pack = res.label?.packageGrams ?? null;
+      setLabelPack(src.kind === 'label' ? pack : null);
+      setGrams(res.items.map((i) => (src.kind === 'label' ? (pack && pack <= 400 ? pack : 100) : i.grams)));
       setRemoved(new Set());
       setNote(res.note);
       setPhase('review');
@@ -129,7 +147,7 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
   }
 
   // без «съел/съела»: пол в анкете есть не у всех, а угадывать его по имени — хуже
-  const title = shown?.kind === 'text' ? 'Опиши, что в тарелке' : 'Что на тарелке';
+  const title = shown?.kind === 'text' ? 'Опиши, что в тарелке' : shown?.kind === 'label' ? 'Этикетка' : 'Что на тарелке';
   const pastDay = date !== localToday();
 
   return (
@@ -178,9 +196,11 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
             )}
             {phase === 'review' && (
               <>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>Проверь граммы</div>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>{shown?.kind === 'label' ? 'Сколько граммов?' : 'Проверь граммы'}</div>
                 <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.4 }}>
-                  Вес на глаз ИИ угадывает хуже всего — подвинь, если порция другая
+                  {shown?.kind === 'label'
+                    ? `КБЖУ взяты с упаковки${labelPack ? ` (в ней ${labelPack} г)` : ''} — укажи граммы, нажми на число для точного`
+                    : 'Вес на глаз ИИ угадывает хуже всего — подвинь, если порция другая'}
                 </div>
               </>
             )}
@@ -206,7 +226,7 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <Button variant="surface" full onClick={onClose}>Закрыть</Button>
-            {shown?.kind === 'photo'
+            {shown && shown.kind !== 'text'
               ? <Button full onClick={() => void recognize(shown)}>Ещё раз</Button>
               : <Button full onClick={() => setPhase('input')}>Изменить текст</Button>}
           </div>
@@ -219,7 +239,9 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
             {base.map((b, i) => {
               if (removed.has(i)) return null;
               const it = scaleFoodItem(b, grams[i] ?? b.grams);
-              const max = Math.max(50, Math.ceil((b.grams * 2.5) / 10) * 10);
+              const max = shown?.kind === 'label'
+                ? Math.max(300, Math.ceil(((labelPack ?? 100) * 1.5) / 10) * 10)
+                : Math.max(50, Math.ceil((b.grams * 2.5) / 10) * 10);
               return (
                 <div key={i} style={{ padding: '12px 12px 10px', borderRadius: 16, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
@@ -245,7 +267,14 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
                       aria-label={`Вес: ${it.name}, граммов`}
                       style={{ flex: 1, minWidth: 0 }}
                     />
-                    <span className="mono" style={{ width: 58, textAlign: 'right', fontSize: 14, fontWeight: 700, flexShrink: 0 }}>{it.grams} г</span>
+                    <button
+                      onClick={() => void typeGrams(i)}
+                      aria-label={`Вес числом: ${it.name}`}
+                      className="mono"
+                      style={{ minWidth: 64, height: 36, padding: '0 8px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 700, flexShrink: 0 }}
+                    >
+                      {it.grams} г
+                    </button>
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>Б {it.protein} · Ж {it.fat} · У {it.carbs} г</div>
                 </div>

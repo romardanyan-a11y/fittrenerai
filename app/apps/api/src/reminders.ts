@@ -25,8 +25,8 @@ const KEY = process.env.REMINDERS_KEY?.trim() || null;
 /** За сколько минут до старта напоминаем. Cron ходит раз в час, поэтому окно широкое. */
 const LEAD_MINUTES = Number(process.env.REMINDERS_LEAD_MINUTES ?? 120);
 
-import { runFoodReminders } from './nutrition.js';
-import { TZ, localDate, localHour, localDayRange, localTime } from './time.js';
+import { runFoodReminders, clientsFoodAttention } from './nutrition.js';
+import { TZ, localDate, localHour, localDayRange, localTime, localWeekday } from './time.js';
 // обратная совместимость: эти помощники раньше жили здесь
 export { localDate, localHour, localDayRange, localTime };
 
@@ -228,6 +228,8 @@ export interface MorningDigest {
   packages: { name: string; left: number }[];
   /** клиенты, у которых сегодня рубеж без тренировок */
   inactive: { name: string; days: number; never: boolean }[];
+  /** питание: пропал из дневника (в первый такой день) и недельные перекосы (по понедельникам) */
+  food?: { name: string; text: string }[];
 }
 
 /**
@@ -235,7 +237,7 @@ export interface MorningDigest {
  * нечего: тогда не пишем вовсе, пустое «доброе утро» каждый день учит не читать бота.
  */
 export function buildMorningDigest(d: MorningDigest): string | null {
-  if (!d.trainings.length && !d.birthdays.length && !d.packages.length && !d.inactive.length) return null;
+  if (!d.trainings.length && !d.birthdays.length && !d.packages.length && !d.inactive.length && !d.food?.length) return null;
   const lines: string[] = [];
   const n = d.trainings.length;
   lines.push(n ? `☀️ Доброе утро! Сегодня ${pluralRu(n, 'тренировка', 'тренировки', 'тренировок')}:` : '☀️ Доброе утро! Тренировок сегодня нет.');
@@ -251,6 +253,7 @@ export function buildMorningDigest(d: MorningDigest): string | null {
       ? `⏳ ${x.name} — ${pluralRu(x.days, 'день', 'дня', 'дней')} в приложении и ни одной тренировки`
       : `⏳ ${x.name} — ${pluralRu(x.days, 'день', 'дня', 'дней')} без тренировок, стоит написать`)));
   }
+  if (d.food?.length) lines.push('', ...d.food.slice(0, 4).map((f) => `🍽 ${f.name} — ${f.text}`));
   lines.push('', 'Хорошего дня 💪');
   return lines.join('\n');
 }
@@ -327,6 +330,15 @@ export async function runMorningPlans(now = new Date()) {
         return INACTIVE_MILESTONES.includes(days) ? [{ name: cl.fullName, days, never: !last }] : [];
       }),
     };
+    // питание — без ежедневного повтора: «пропал» в первый день (3 дня без записей),
+    // перекосы за неделю — по понедельникам
+    const monday = localWeekday(now) === 1;
+    digest.food = (await clientsFoodAttention(coach.tenantId, coach.id, now).catch(() => []))
+      .flatMap((a) => (a.flag === 'silent' && a.daysSinceLast === 3 ? [{ name: a.clientName, text: 'три дня не записывает еду' }]
+        : monday && a.flag === 'lowProtein' ? [{ name: a.clientName, text: `белок за неделю — ${a.proteinPct}% нормы` }]
+        : monday && a.flag === 'over' ? [{ name: a.clientName, text: `калории за неделю — ${a.kcalPct}% нормы` }]
+        : monday && a.flag === 'under' ? [{ name: a.clientName, text: `ест мало: ${a.kcalPct}% нормы калорий` }]
+        : []));
     const text = buildMorningDigest(digest);
     if (!text) {
       // сказать нечего — не пишем, но отметку ставим, чтобы не проверять каждый час

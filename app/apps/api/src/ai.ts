@@ -375,6 +375,71 @@ export async function recognizeFoodAI(
   }
 }
 
+/**
+ * Этикетка упаковки: таблица «пищевая ценность» — точнее любой оценки на глаз. Модель
+ * только переписывает цифры на 100 г и массу нетто; граммы съеденного выбирает человек.
+ */
+const LABEL_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    kcal100: { type: 'number' },
+    protein100: { type: 'number' },
+    fat100: { type: 'number' },
+    carbs100: { type: 'number' },
+    packageGrams: { type: ['number', 'null'] },
+    isLabel: { type: 'boolean' },
+  },
+  required: ['name', 'kcal100', 'protein100', 'fat100', 'carbs100', 'packageGrams', 'isLabel'],
+  additionalProperties: false,
+};
+const LABEL_RULES = `На фото — упаковка продукта. Найди таблицу пищевой ценности и перепиши её на 100 г (или 100 мл): калории в ккал (не кДж), белки, жиры, углеводы в граммах. Если на упаковке значения только на порцию — пересчитай на 100 г.
+name — короткое название продукта по-русски, как на упаковке, без длинного бренда.
+packageGrams — масса или объём нетто упаковки в граммах (мл считай граммами), если видна; иначе null.
+isLabel — false, если таблицы пищевой ценности на фото нет; тогда цифры — нули.
+Ответ — только JSON: {"name","kcal100","protein100","fat100","carbs100","packageGrams","isLabel"}`;
+
+export async function readLabelAI(
+  image: { data: Buffer; mime: string },
+  meta: AiCallMeta = {},
+): Promise<{ item: FoodItem | null; packageGrams: number | null } | null> {
+  if (!apiKey) { meta.fallback = 'no_key'; return null; }
+  const messages = [
+    { role: 'system', content: LABEL_RULES },
+    { role: 'user', content: [
+      { type: 'text', text: 'Перепиши пищевую ценность с упаковки.' },
+      { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.data.toString('base64')}` } },
+    ] },
+  ];
+  try {
+    let data: ChatCompletionsResponse;
+    try {
+      data = await postChatCompletions({ model: VISION_MODEL, maxTokens: 3000, messages, jsonSchema: LABEL_JSON_SCHEMA });
+    } catch (e) {
+      if ((e as { status?: number }).status !== 400) throw e;
+      data = await postChatCompletions({ model: VISION_MODEL, maxTokens: 3000, messages });
+    }
+    const raw = JSON.parse(extractJson(data.choices?.[0]?.message?.content ?? '{}')) as Record<string, unknown>;
+    meta.model = VISION_MODEL;
+    meta.usage = { inputTokens: data.usage?.prompt_tokens ?? 0, outputTokens: data.usage?.completion_tokens ?? 0 };
+    meta.fallback = 'none';
+    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    // больше 900 ккал на 100 г не бывает (чистый жир) — значит, прочитали килоджоули
+    let kcal = n(raw.kcal100);
+    if (kcal > 900) kcal = kcal / 4.184;
+    const pack = n(raw.packageGrams);
+    const [item] = raw.isLabel === false ? [] : normalizeFoodItems([{
+      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : 'Продукт',
+      grams: 100, kcal, protein: n(raw.protein100), fat: n(raw.fat100), carbs: n(raw.carbs100),
+    }], 1);
+    return { item: item && item.kcal > 0 ? item : null, packageGrams: pack > 0 && pack <= 5000 ? Math.round(pack) : null };
+  } catch (e) {
+    console.error('[ai] readLabelAI failed:', e instanceof Error ? e.message.slice(0, 300) : e);
+    meta.fallback = 'error';
+    return null;
+  }
+}
+
 /* ------------------------ JSON-схемы для structured output ------------------------
  * Ручные, не сгенерированные из Zod (см. коммент у callModelRaw — zodOutputFormat
  * требует Zod v4). Держать в ручной синхронизации с GenSetSchema/GenExerciseSchema/

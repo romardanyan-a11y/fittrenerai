@@ -456,6 +456,25 @@ console.log('питание:');
   expect('  чужая еда на месте', await prisma.nutritionEntry.count({ where: { id: petrFood.id } }), 1);
   expect('тренер удаляет еду клиента', await code('DELETE', `/nutrition-entries/${night.id}`, coachToken), 'OK');
   expect('тренер видит дневник клиента', await code('GET', `/clients/${anna.client.id}/nutrition?date=${yest}`, coachToken), 'OK');
+  // в один тап: частая еда (от двух раз) и вчерашние приёмы, которых сегодня нет
+  expect('частая еда соседа', await status(`/clients/${petr.client.id}/nutrition/quick`, anna.token), 403);
+  await code('POST', `/clients/${anna.client.id}/nutrition/items`, anna.token, { items: [item], meal: 'lunch', source: 'photo', tz });
+  const quick = (await call('GET', `/clients/${anna.client.id}/nutrition/quick?tz=${encodeURIComponent(tz)}`, anna.token)).data as { frequent: Array<{ name: string; times: number }>; yesterday: Array<{ meal: string; kcal: number }> };
+  expect('  частое — Гречка (2 раза)', quick.frequent.map((f) => [f.name, f.times]), [['Гречка', 2]]);
+  expect('  вчерашний ужин — повторить', quick.yesterday.map((y) => [y.meal, y.kcal]), [['dinner', 600]]);
+  expect('  запись «повтором»', await code('POST', `/clients/${anna.client.id}/nutrition/items`, anna.token, { items: [{ name: 'Ужин', grams: 0, kcal: 600, protein: 0, fat: 0, carbs: 0 }], meal: 'dinner', source: 'repeat', tz }), 'OK');
+  expect('  сегодня ужин есть — вчерашний не предлагаем', ((await call('GET', `/clients/${anna.client.id}/nutrition/quick?tz=${encodeURIComponent(tz)}`, anna.token)).data as { yesterday: unknown[] }).yesterday.length, 0);
+  // этикетка: без ключа ИИ — «недоступно», лимит не тратится (лимит выше исчерпан нарочно — сбрасываем)
+  await prisma.usageCounter.updateMany({ where: { tenantId: tenant.id, metric }, data: { value: 0 } });
+  const lbl = new FormData();
+  lbl.append('photo', new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }), 'label.jpg');
+  expect('этикетка без ключа ИИ', await code('POST', `/clients/${anna.client.id}/nutrition/recognize/label`, anna.token, undefined, lbl), 'AI_UNAVAILABLE');
+  expect('этикетка соседа', (await fetch(`${base}/clients/${petr.client.id}/nutrition/recognize/label`, { method: 'POST', headers: { authorization: `Bearer ${anna.token}` } })).status, 403);
+  // питание клиентов — сводка тренеру; клиенту она закрыта
+  expect('питание всех клиентов — клиенту нельзя', await code('GET', '/analytics/nutrition', anna.token), 'FORBIDDEN');
+  const food = (await call('GET', '/analytics/nutrition', coachToken)).data as Array<{ clientName: string; flag: string; loggedDays: number }>;
+  expect('  тренер видит Анну (ведёт дневник)', food.some((f) => f.clientName === 'Анна'), true);
+  expect('  у Петра один день с записью — выводов не делаем', food.filter((f) => f.clientName === 'Пётр').map((f) => [f.loggedDays, f.flag]), [[1, 'ok']]);
   // часовой пояс телефона запоминается — только когда открывает сам человек
   await call('GET', `/clients/${anna.client.id}/nutrition?tz=Asia%2FVladivostok`, anna.token);
   expect('пояс клиента запомнен', (await prisma.client.findUnique({ where: { id: anna.client.id } }))?.timeZone, 'Asia/Vladivostok');

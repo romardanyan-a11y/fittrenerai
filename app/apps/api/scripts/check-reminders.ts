@@ -125,6 +125,8 @@ console.log('утренняя сводка тренеру:');
   await runMorningPlans(new Date(morning.getTime() + 3_600_000));
   expect('второй раз за день — не шлём', sent.slice(before).filter((m) => m.chat === cu.telegramUserId).length, 1);
   expect('сказать нечего — молчим', buildMorningDigest({ trainings: [], birthdays: [], packages: [], inactive: [] }), null);
+  const withFood = buildMorningDigest({ trainings: [], birthdays: [], packages: [], inactive: [], food: [{ name: 'Анна', text: 'три дня не записывает еду' }] });
+  expect('питание клиента — повод написать', String(withFood).includes('🍽 Анна — три дня не записывает еду'), true);
   await prisma.tenant.delete({ where: { id: t2.id } });
   await prisma.user.delete({ where: { id: cu.id } });
 }

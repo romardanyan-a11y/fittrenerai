@@ -254,7 +254,7 @@ export const NutritionDaySchema = z.object({
     // приём пищи: у старых записей его нет — сервер берёт по времени записи
     meal: z.enum(['breakfast', 'lunch', 'snack', 'dinner']).optional(),
     grams: z.number().nullable().optional(),
-    source: z.enum(['manual', 'photo', 'text']).nullable().optional(),
+    source: z.enum(['manual', 'photo', 'text', 'label', 'repeat']).nullable().optional(),
     /** фото тарелки, по которому распознано (id из photos) */
     photoId: z.string().nullable().optional(),
   })),
@@ -277,7 +277,8 @@ export type MealSlot = 'breakfast' | 'lunch' | 'snack' | 'dinner';
 /** Еда, распознанная ИИ по фото или тексту: порция в граммах и её КБЖУ. */
 export const FoodItemSchema = z.object({
   name: z.string().min(1).max(80),
-  grams: z.number().int().min(1).max(3000),
+  // 0 — вес неизвестен (частая еда, записанная когда-то вручную без граммов)
+  grams: z.number().int().min(0).max(3000),
   kcal: z.number().int().min(0).max(5000),
   protein: z.number().int().min(0).max(500),
   fat: z.number().int().min(0).max(500),
@@ -294,6 +295,14 @@ export interface FoodRecognition {
   left: number | null;
   /** фото сохранено в дневник (когда есть хранилище) — передать при записи */
   photoId?: string | null;
+  /** этикетка упаковки: items — на 100 г, packageGrams — масса нетто, если видна */
+  label?: { packageGrams: number | null };
+}
+
+/** Частая еда и вчерашние приёмы — для записи в один тап. */
+export interface QuickFoods {
+  frequent: Array<FoodItem & { times: number; meal: MealSlot | null }>;
+  yesterday: Array<{ meal: MealSlot; kcal: number; items: FoodItem[] }>;
 }
 
 /* AI-план питания: примерный дневной рацион под цель/КБЖУ (тренер подтверждает) */

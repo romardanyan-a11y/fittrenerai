@@ -87,3 +87,116 @@ export function sumFood(items: Array<Pick<FoodItem, 'kcal' | 'protein' | 'fat' |
     { kcal: 0, protein: 0, fat: 0, carbs: 0 },
   );
 }
+
+export interface FoodWeekDay { date: string; kcal: number; protein: number }
+export interface FoodWeekSummary {
+  loggedDays: number;
+  avgKcal: number;
+  avgProtein: number;
+  /** дней в пределах ±10% от нормы калорий */
+  inRangeDays: number;
+  tip: string;
+}
+
+/**
+ * Итог недели по питанию для воскресного сообщения: средние по дням, когда еду
+ * записывали (пустой день — это «не записал», а не «не ел»), и один совет — самый
+ * важный, а не список из пяти. Порядок: мало записей → белок → калории под цель.
+ */
+export function foodWeekSummary(
+  days: FoodWeekDay[],
+  target: { kcal: number; protein: number },
+  goal: 'loss' | 'gain' | 'maintain',
+): FoodWeekSummary | null {
+  const logged = days.filter((d) => d.kcal > 0);
+  if (logged.length < 2) return null;
+  const avgKcal = Math.round(logged.reduce((t, d) => t + d.kcal, 0) / logged.length);
+  const avgProtein = Math.round(logged.reduce((t, d) => t + d.protein, 0) / logged.length);
+  const inRangeDays = logged.filter((d) => Math.abs(d.kcal - target.kcal) <= target.kcal * 0.1).length;
+  let tip: string;
+  if (logged.length < 4) {
+    tip = 'Записывай еду хотя бы 5 дней в неделю — тогда итог и советы точнее.';
+  } else if (avgProtein < target.protein * 0.8) {
+    const gap = Math.round((target.protein - avgProtein) / 5) * 5;
+    tip = gap <= 30
+      ? `Белка не хватает ~${gap} г в день — это порция творога 200 г.`
+      : `Белка не хватает ~${gap} г в день — это куриная грудка 150 г или творог 200 г и пара яиц.`;
+  } else if (goal === 'loss' && avgKcal > target.kcal * 1.1) {
+    tip = `В среднем ${avgKcal} ккал при норме ${target.kcal} — для снижения веса держись ближе к норме.`;
+  } else if (goal === 'gain' && avgKcal < target.kcal * 0.9) {
+    tip = `Для набора не хватает ~${Math.round((target.kcal - avgKcal) / 50) * 50} ккал в день — добавь перекус.`;
+  } else if (avgKcal > target.kcal * 1.15) {
+    tip = `В среднем на ${Math.round((avgKcal / target.kcal - 1) * 100)}% выше нормы — посмотри, в какие дни перебор.`;
+  } else if (avgKcal < target.kcal * 0.8) {
+    tip = 'Ешь заметно меньше нормы — на тренировках может не хватать сил. Добавь приём пищи.';
+  } else {
+    tip = 'Ровная неделя по питанию — так держать.';
+  }
+  return { loggedDays: logged.length, avgKcal, avgProtein, inRangeDays, tip };
+}
+
+/**
+ * Частая еда — для записи в один тап: одинаковые названия за последние недели,
+ * по количеству раз (не меньше двух), последняя порция как образец.
+ */
+export function frequentFoods<T extends FoodItem & { at: number; meal?: string | null }>(entries: T[], limit = 10): Array<FoodItem & { times: number; meal: string | null }> {
+  const byName = new Map<string, { last: T; times: number; meals: Map<string, number> }>();
+  for (const e of entries) {
+    const key = e.name.trim().toLowerCase();
+    if (!key) continue;
+    const cur = byName.get(key);
+    const meals = cur?.meals ?? new Map<string, number>();
+    if (e.meal) meals.set(e.meal, (meals.get(e.meal) ?? 0) + 1);
+    if (!cur) byName.set(key, { last: e, times: 1, meals });
+    else byName.set(key, { last: e.at > cur.last.at ? e : cur.last, times: cur.times + 1, meals });
+  }
+  return [...byName.values()]
+    .filter((v) => v.times >= 2)
+    .sort((a, b) => b.times - a.times || b.last.at - a.last.at)
+    .slice(0, limit)
+    .map((v) => ({
+      name: v.last.name.trim().replace(/^./, (c) => c.toUpperCase()), grams: v.last.grams, kcal: v.last.kcal, protein: v.last.protein, fat: v.last.fat, carbs: v.last.carbs,
+      times: v.times,
+      meal: [...v.meals.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    }));
+}
+
+export type FoodFlag = 'silent' | 'lowProtein' | 'over' | 'under' | 'ok';
+export interface FoodAttention {
+  flag: FoodFlag;
+  /** дней с записями из последних 7 */
+  loggedDays: number;
+  /** средние калории и белок по дням с записями — в % от нормы */
+  kcalPct: number;
+  proteinPct: number;
+  daysSinceLast: number;
+}
+
+/**
+ * На кого тренеру посмотреть в питании: пропал из дневника (3+ дня), мало белка, перебор
+ * или недобор калорий под цель. Кто еду не записывает вовсе (daysSinceLast = null), —
+ * не в списке: упрекать тех, кто дневник и не вёл, незачем.
+ */
+export function foodAttention(input: {
+  days: FoodWeekDay[];
+  daysSinceLast: number | null;
+  target: { kcal: number; protein: number };
+  goal: 'loss' | 'gain' | 'maintain';
+}): FoodAttention | null {
+  if (input.daysSinceLast == null) return null;
+  const logged = input.days.filter((d) => d.kcal > 0);
+  const avg = (f: (d: FoodWeekDay) => number) => (logged.length ? logged.reduce((t, d) => t + f(d), 0) / logged.length : 0);
+  const kcalPct = input.target.kcal > 0 ? Math.round((avg((d) => d.kcal) / input.target.kcal) * 100) : 0;
+  const proteinPct = input.target.protein > 0 ? Math.round((avg((d) => d.protein) / input.target.protein) * 100) : 0;
+  const base = { loggedDays: logged.length, kcalPct, proteinPct, daysSinceLast: input.daysSinceLast };
+  if (input.daysSinceLast >= 3 || !logged.length) return { flag: 'silent', ...base };
+  // по одному-двум дням выводы о калориях не делаем — это случайность, а не картина
+  if (logged.length < 3) return { flag: 'ok', ...base };
+  if (proteinPct < 80) return { flag: 'lowProtein', ...base };
+  if (kcalPct > (input.goal === 'loss' ? 110 : 120)) return { flag: 'over', ...base };
+  if (kcalPct < (input.goal === 'gain' ? 90 : 75)) return { flag: 'under', ...base };
+  return { flag: 'ok', ...base };
+}
+
+/** Порядок в списке тренера: сперва то, что требует действия. */
+export const FOOD_FLAG_ORDER: Record<FoodFlag, number> = { silent: 0, lowProtein: 1, over: 2, under: 3, ok: 4 };
