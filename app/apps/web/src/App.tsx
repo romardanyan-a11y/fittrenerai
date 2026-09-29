@@ -1,7 +1,8 @@
 import { useEffect, useState, lazy, Suspense } from 'react';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useApp } from './store/app.js';
+import { useApp, useIsSelf } from './store/app.js';
+import { Tour, useTour, tourSeen, CLIENT_TOUR, COACH_TOUR } from './components/Tour.js';
 import { useWorkout } from './store/workout.js';
 import { api } from './api/index.js';
 import { isTelegram } from './platform/telegram.js';
@@ -235,8 +236,41 @@ function AppRoutes() {
           Во время анкеты их не показываем: иначе её можно пропустить тапом
           по «Базе», а без ответов расчёты остаются общими для всех. */}
       {!onboarding && <TabBar forClient={isClient} />}
+      {!onboarding && <TourHost isClient={isClient} />}
     </>
   );
+}
+
+/**
+ * Экскурсия по приложению: сама — один раз, когда человек впервые на главной (после анкеты
+ * и первой программы); повторить — «Я → Как пользоваться приложением». Ждём, пока главная
+ * действительно на экране: у клиента — карточка тренировки дня, у тренера — вкладки.
+ */
+function TourHost({ isClient }: { isClient: boolean }) {
+  const kind = useTour((s) => s.kind);
+  const start = useTour((s) => s.start);
+  const stop = useTour((s) => s.stop);
+  const session = useApp((s) => s.session);
+  const isSelf = useIsSelf();
+  const { pathname } = useLocation();
+  // превью тренера «глазами клиента» — не повод показывать ему клиентскую экскурсию
+  const real = isClient ? session?.role === 'client' || isSelf : session?.role === 'owner' || session?.role === 'coach';
+  const tourKind = isClient ? 'client' : 'coach';
+  const home = isClient ? '/me' : '/today';
+  useEffect(() => {
+    // в автоматическом браузере (проверки вёрстки) сама не стартует — только из «Я»
+    if (kind || !real || pathname !== home || tourSeen(tourKind) || navigator.webdriver) return;
+    const anchor = isClient ? '[data-tour="today-hero"]' : '[data-tour="tab-/today"]';
+    let tries = 0;
+    const t = window.setInterval(() => {
+      tries += 1;
+      if (document.querySelector(anchor)) { window.clearInterval(t); window.setTimeout(() => start(tourKind), 700); }
+      else if (tries > 20) window.clearInterval(t);
+    }, 500);
+    return () => window.clearInterval(t);
+  }, [kind, real, pathname, home, tourKind, isClient, start]);
+  if (!kind) return null;
+  return <Tour kind={kind} steps={kind === 'client' ? CLIENT_TOUR(isSelf) : COACH_TOUR} onDone={stop} />;
 }
 
 /** Пока подгружается экран. Пусто, но не мигает: подписи тут были бы навязчивы. */

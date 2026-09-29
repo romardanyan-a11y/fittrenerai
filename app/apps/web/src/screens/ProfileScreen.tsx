@@ -5,6 +5,8 @@ import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useBuilder } from '../store/builder.js';
+import { useTour } from '../components/Tour.js';
+import { useTransitionNav } from '../lib/transitions.js';
 import { Header } from '../components/Header.js';
 import { Pill, SectionTitle, ListCard, ListRow, Avatar, Button, Switch } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
@@ -18,6 +20,7 @@ const THEME_RU = { dark: 'тёмная', light: 'светлая', auto: 'как 
 const ACCENT_RU = { volt: 'вольт', sky: 'небо', iris: 'ирис', graphite: 'графит' } as const;
 
 export function ProfileScreen() {
+  const go = useTransitionNav();
   const session = useApp((s) => s.session);
   const theme = useApp((s) => s.theme);
   const themePref = useApp((s) => s.themePref);
@@ -212,6 +215,15 @@ export function ProfileScreen() {
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
                 {THEME_RU[themePref]} · {ACCENT_RU[accent]}
               </div>
+            </div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </ListRow>
+          {/* экскурсия по приложению — повторить, если что-то забылось */}
+          <ListRow onClick={() => { go('/today', 'tab'); window.setTimeout(() => useTour.getState().start('coach'), 600); }}>
+            <SettingIcon name="sparkles" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Как пользоваться приложением</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>короткая экскурсия по кнопкам</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>

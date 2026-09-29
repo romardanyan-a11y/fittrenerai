@@ -11,6 +11,7 @@ import {
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP, CURATED_PD_MEDIA } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
+import { AnketaSchema, type Anketa } from '@fit/shared';
 import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema, AnalyzeWorkoutRequestSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek, type ProgramMeta, type ProgramSchedule,
@@ -118,6 +119,13 @@ export function mediaIdFor(exerciseId: string, media: MediaRow | null | undefine
   // своей картинки нет — картинка похожего движения, с пометкой «~» (интерфейс подпишет «похожее»)
   const similar = SIMILAR_MEDIA_MAP[exerciseId];
   return similar ? `~${similar}` : null;
+}
+
+/** Ответы анкеты из questionnaire — только известные поля, мусор отбрасываем. */
+export function anketaOf(q: unknown): Anketa | null {
+  if (!q || typeof q !== 'object') return null;
+  const r = AnketaSchema.safeParse(q);
+  return r.success ? r.data : null;
 }
 
 const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | null => {
@@ -1235,11 +1243,19 @@ export function registerFeatures(app: FastifyInstance) {
       primaryGoal: z.string().max(200).nullish(),
       environment: z.enum(['home', 'studio', 'gym']).nullish(),
       activityLevel: z.enum(['sedentary', 'light', 'active', 'heavy']).nullish(),
+      anketa: AnketaSchema.optional(),
     }), req.body);
     if (!body) return BAD();
     const client = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'нет клиентской карточки');
     const data: Record<string, unknown> = {};
+    // ответы анкеты — в questionnaire поверх прежних (там же живут ответы мастера программ)
+    if (body.anketa) {
+      const prev = (client.questionnaire && typeof client.questionnaire === 'object' ? client.questionnaire : {}) as Record<string, unknown>;
+      data.questionnaire = { ...prev, ...body.anketa };
+      // «питание не считаю» — вечернее «в дневнике пусто» ни к чему
+      if (body.anketa.nutritionMode) data.foodReminders = body.anketa.nutritionMode !== 'off';
+    }
     for (const k of ['sex', 'heightCm', 'currentWeightKg', 'experienceLevel', 'primaryGoal', 'environment', 'activityLevel'] as const) {
       if (body[k] !== undefined) data[k] = body[k];
     }
@@ -1257,6 +1273,7 @@ export function registerFeatures(app: FastifyInstance) {
       environment: updated.environment, activityLevel: updated.activityLevel, status: updated.status,
       avgReadiness: null, lastVisit: '', todayWorkouts: 0,
       avatarFileId: updated.avatarFileId,
+      anketa: anketaOf(updated.questionnaire),
     });
   });
 
@@ -1275,6 +1292,7 @@ export function registerFeatures(app: FastifyInstance) {
       environment: client.environment, activityLevel: client.activityLevel, status: client.status,
       avgReadiness: null, lastVisit: '', todayWorkouts: 0,
       avatarFileId: client.avatarFileId,
+      anketa: anketaOf(client.questionnaire),
     });
   });
 

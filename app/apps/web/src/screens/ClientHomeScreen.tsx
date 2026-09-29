@@ -259,6 +259,7 @@ function ClientHomeInner() {
           <button
             onClick={() => { haptics.selection(); go('/me/profile'); }}
             aria-label="Профиль и настройки"
+            data-tour="avatar"
             style={{ padding: 0, border: 0, background: 'none', borderRadius: 999, flexShrink: 0 }}
           >
             <Avatar name={clientName} size={46} src={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null} />
@@ -317,6 +318,8 @@ function ClientHomeInner() {
         >
           Тренировка на сегодня
         </SectionTitle>}
+        {/* всё про сегодняшнюю тренировку — одна цель для экскурсии */}
+        <div data-tour="today-hero">
         {todayDay ? (
           <DayHero
             day={todayDay}
@@ -404,15 +407,19 @@ function ClientHomeInner() {
           />
         )}
 
+        </div>
+
         {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
-        <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} />
+        <div data-tour="habits">
+          <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} />
+        </div>
         {/* вода стаканами — рядом с привычками: на норме привычка «Вода» отмечается сама */}
         {nutrition?.water && (
           <WaterCard clientId={clientId} glasses={nutrition.water.glasses} goal={nutrition.water.goal} editable style={{ marginTop: 12 }} />
         )}
 
         {/* ИИ-тренер — только тем, кто занимается сам: у клиента тренера есть живой тренер */}
-        {isSelf && <CoachAskCard clientId={clientId} />}
+        {isSelf && <div data-tour="coach-ask"><CoachAskCard clientId={clientId} /></div>}
 
         {/* записаться к тренеру самому — без переписки «а в четверг можно?» */}
         {!isSelf && booking && (booking.enabled || nextBooking) && (

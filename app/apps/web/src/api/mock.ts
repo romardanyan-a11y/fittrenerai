@@ -1749,7 +1749,10 @@ export const mockApi: Api = {
   /* ---- «мой профиль» клиента (в моке — демо Анна) ---- */
   async getMyClient() {
     await delay(80);
-    return clients.find((c) => c.id === 'cl_anna') ?? null;
+    // копия, как с сервера: иначе кэш держал тот же объект, что правит updateMyClient,
+    // и экран не видел перемен (вкладки не появлялись после анкеты до перезагрузки)
+    const cl = clients.find((c) => c.id === 'cl_anna');
+    return cl ? { ...cl } : null;
   },
   async getMyCoach() {
     await delay(60);
@@ -1772,6 +1775,7 @@ export const mockApi: Api = {
     if (patch.environment !== undefined) cl.environment = patch.environment;
     if (patch.heightCm !== undefined) cl.heightCm = patch.heightCm;
     if (patch.activityLevel !== undefined) cl.activityLevel = patch.activityLevel;
+    if (patch.anketa) cl.anketa = { ...(cl.anketa ?? {}), ...patch.anketa };
     return { ...cl };
   },
 

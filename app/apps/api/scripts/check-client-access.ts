@@ -249,6 +249,21 @@ expect('удалить свой замер', await code('DELETE', `/measurements
   await code('PATCH', '/me/client', selfToken, { activityLevel: 'heavy' });
   expect('анкета: физический труд — больше калорий', (await kcal()) > sedentary, true);
   expect('анкета: чужая активность не принимается', await code('PATCH', '/me/client', selfToken, { activityLevel: 'couch' }), 'BAD_REQUEST');
+  // подстройка из анкеты: акцент, «без», время, питание, темп
+  await code('PATCH', '/me/client', selfToken, { primaryGoal: 'Похудение', anketa: { pace: 'calm' } });
+  const calm = await kcal();
+  const a1 = await call('PATCH', '/me/client', selfToken, {
+    anketa: { focus: ['Ягодицы', 'Спина'], avoidExerciseIds: ['ex_deadlift'], trainTime: 'evening', nutritionMode: 'off', pace: 'fast', diet: ['Без лактозы'], motivation: ['reminders'] },
+  });
+  expect('анкета: подстройка сохранилась', (a1.data as { anketa?: { focus?: string[]; trainTime?: string } }).anketa?.focus, ['Ягодицы', 'Спина']);
+  const back = (await call('GET', '/me/client', selfToken)).data as { anketa?: { avoidExerciseIds?: string[]; pace?: string } };
+  expect('  и отдаётся обратно', [back.anketa?.avoidExerciseIds, back.anketa?.pace], [['ex_deadlift'], 'fast']);
+  expect('  быстрый темп — меньше калорий', (await kcal()) < calm, true);
+  expect('  «питание не считаю» — без вечернего напоминания', (await prisma.client.findUnique({ where: { id: selfClient.id } }))?.foodReminders, false);
+  await code('PATCH', '/me/client', selfToken, { anketa: { trainTime: 'morning' } });
+  const a2 = ((await call('GET', '/me/client', selfToken)).data as { anketa?: { focus?: string[]; trainTime?: string } }).anketa;
+  expect('  время обновилось, акцент остался', [a2?.trainTime, a2?.focus], ['morning', ['Ягодицы', 'Спина']]);
+  expect('  неизвестная зона — отказ', await code('PATCH', '/me/client', selfToken, { anketa: { focus: ['Уши'] } }), 'BAD_REQUEST');
 }
 // ИИ-тренер в чате — только у занимающихся сами; ключа ИИ в проверке нет — лимит не тратится
 expect('чат: свой', await code('GET', `/clients/${selfClient.id}/coach-chat`, selfToken), 'OK');

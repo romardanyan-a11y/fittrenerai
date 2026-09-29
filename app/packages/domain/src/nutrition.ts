@@ -19,7 +19,15 @@ export interface NutritionInput {
   age?: number | null;
   goal?: NutritionGoal;
   activity?: ActivityLevel | null;
+  /** темп из анкеты: спокойно / умеренно / быстрее; без ответа — умеренно (как было) */
+  pace?: NutritionPace | null;
 }
+export type NutritionPace = 'calm' | 'moderate' | 'fast';
+/** Множитель калорий к расходу: похудение −10/−20/−25 %, набор +6/+12/+16 %. */
+export const PACE_FACTOR: Record<'loss' | 'gain', Record<NutritionPace, number>> = {
+  loss: { calm: 0.9, moderate: 0.8, fast: 0.75 },
+  gain: { calm: 1.06, moderate: 1.12, fast: 1.16 },
+};
 export interface NutritionTargets {
   kcal: number;
   protein: number;
@@ -36,8 +44,10 @@ export function nutritionTargets(input: NutritionInput): NutritionTargets {
   const bmr = 10 * kg + 6.25 * cm - 5 * age + s;
   const tdee = bmr * (input.activity ? ACTIVITY_FACTOR[input.activity] : 1.5);
   const goal = input.goal ?? 'maintain';
-  const factor = goal === 'loss' ? 0.8 : goal === 'gain' ? 1.12 : 1;
-  const kcal = Math.round((tdee * factor) / 10) * 10;
+  const factor = goal === 'maintain' ? 1 : PACE_FACTOR[goal][input.pace ?? 'moderate'];
+  // при быстром похудении — не ниже безопасного минимума (ниже без врача не советуют)
+  const floor = goal === 'loss' ? (input.sex === 'female' ? 1200 : 1500) : 0;
+  const kcal = Math.max(floor, Math.round((tdee * factor) / 10) * 10);
   const protein = Math.round(kg * 1.8); // г
   const fat = Math.round(kg * 0.9); // г
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)); // остаток

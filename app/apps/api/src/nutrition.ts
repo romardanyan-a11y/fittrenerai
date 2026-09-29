@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
   nutritionTargets, goalFromText, mealSlotAt, sumFood, MEAL_SLOTS, MEAL_SLOT_TIME,
-  type ActivityLevel, type MealSlot, type FoodItem,
+  type ActivityLevel, type MealSlot, type FoodItem, type NutritionPace,
 } from '@fit/domain';
 import { FoodItemSchema, SELF_TENANT } from '@fit/shared';
 import { waterGoalGlasses } from '@fit/shared/data';
@@ -56,7 +56,7 @@ const aiMetric = (clientId: string) => `food_ai:${clientId}`;
 
 // Цели ккал/БЖУ считаются на лету из профиля клиента (та же формула, что и AI-план
 // питания) — не хранятся отдельно, поэтому не разъедутся с весом и целью.
-function clientTargets(client: { currentWeightKg: unknown; heightCm: unknown; sex: string | null; birthDate: Date | null; primaryGoal: string | null; activityLevel?: string | null }) {
+export function clientTargets(client: { currentWeightKg: unknown; heightCm: unknown; sex: string | null; birthDate: Date | null; primaryGoal: string | null; activityLevel?: string | null; questionnaire?: unknown }) {
   const age = client.birthDate
     ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000))
     : null;
@@ -66,7 +66,14 @@ function clientTargets(client: { currentWeightKg: unknown; heightCm: unknown; se
     sex: (client.sex as 'male' | 'female' | null) ?? null,
     age, goal: goalFromText(client.primaryGoal),
     activity: (client.activityLevel as ActivityLevel | null | undefined) ?? null,
+    // темп из анкеты: спокойно / умеренно / быстрее
+    pace: anketaField(client.questionnaire, 'pace') as NutritionPace | null,
   });
+}
+
+/** Поле ответа анкеты из questionnaire (JSON) — без падения на старых данных. */
+export function anketaField(q: unknown, key: string): unknown {
+  return q && typeof q === 'object' ? (q as Record<string, unknown>)[key] ?? null : null;
 }
 
 const isMeal = (v: string | null | undefined): v is MealSlot => !!v && (MEAL_SLOTS as string[]).includes(v);
@@ -365,6 +372,8 @@ export async function nutritionContext(client: Parameters<typeof clientTargets>[
   ]);
   const t = clientTargets(client);
   const lines = ['', `Питание: норма ${t.kcal} ккал в день, белки ${t.protein} г, жиры ${t.fat} г, углеводы ${t.carbs} г.`];
+  const diet = anketaField((client as { questionnaire?: unknown }).questionnaire, 'diet');
+  if (Array.isArray(diet) && diet.length) lines.push(`Особенности питания: ${diet.join(', ').toLowerCase()} — советуй только подходящие продукты.`);
   if (!entries.length) {
     lines.push('Дневник питания за неделю не вёлся.');
     return lines;
