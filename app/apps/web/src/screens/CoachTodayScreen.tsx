@@ -1,0 +1,195 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { birthdayInfo, pluralRu } from '@fit/domain';
+import { api } from '../api/index.js';
+import { useApp } from '../store/app.js';
+import { useOverlay } from '../store/ui.js';
+import { Header } from '../components/Header.js';
+import { Icon } from '../components/Icon.js';
+import { Button, Card, EmptyState, ListCard, ListRow, ScreenTitle, SectionTitle } from '../components/ui.js';
+import { BirthdayStrip, TodayStrip, localToday } from '../components/CoachDay.js';
+import { sessionRoute } from '../lib/startSession.js';
+import { useTransitionNav } from '../lib/transitions.js';
+import { errorText } from '../lib/errors.js';
+
+type Feel = { clientId: string; clientName: string; sleep: number; soreness: number; energy: number; note: string | null };
+
+/**
+ * «Сегодня» — первая вкладка тренера (выбор владельца, сентябрь 2026): день одним
+ * экраном. Кто и во сколько тренируется, кто пришёл невыспавшимся, кто пропал и
+ * кому пора продлить пакет — то, что раньше было разбросано по «Клиентам»,
+ * «Моему бизнесу» и карточкам клиентов, и о чём тренер вспоминал уже в зале.
+ */
+export function CoachTodayScreen() {
+  const go = useTransitionNav();
+  const show = useOverlay((s) => s.show);
+  const toast = useApp((s) => s.toast);
+  const { data: clients = [], isLoading } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients('') });
+  const { data: a } = useQuery({ queryKey: ['coach-analytics'], queryFn: () => api.getCoachAnalytics(), enabled: clients.length > 0 });
+  const { data: feel = [] } = useQuery({ queryKey: ['checkins-today'], queryFn: () => api.getTodayCheckIns(), enabled: clients.length > 0 });
+  const [nudged, setNudged] = useState<Set<string>>(new Set());
+
+  const date = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+  const atRisk = (a?.atRiskClients ?? []).slice(0, 5);
+  const expiring = a?.expiringPackages ?? [];
+  // хуже всего себя чувствующие — первыми: к ним на тренировке нужен другой план
+  const worst = (f: Feel) => Math.min(f.sleep, f.soreness, f.energy);
+  const feelSorted = [...feel].sort((x, y) => worst(x) - worst(y));
+  const today = localToday();
+  const birthdaysSoon = clients.some((c) => (birthdayInfo(c.birthDate, today)?.daysUntil ?? 99) <= 7);
+
+  async function nudge(clientId: string, clientName: string) {
+    try {
+      const r = await api.nudgeClient(clientId);
+      setNudged((s) => new Set(s).add(clientId));
+      toast(r.sent ? `Напоминание отправлено: ${clientName.split(' ')[0]} ✓` : 'Клиент не подключил Telegram');
+    } catch (e) {
+      toast(e instanceof Error && e.message === 'NO_TELEGRAM' ? 'Клиент не подключил Telegram' : errorText(e));
+    }
+  }
+
+  if (!isLoading && clients.length === 0) {
+    return (
+      <>
+        <Header />
+        <div className="screen" style={{ paddingBottom: 96 }}>
+          <ScreenTitle title="Сегодня" subtitle={date} />
+          <EmptyState
+            icon="users"
+            title="Здесь будет твой день"
+            description="Записи на сегодня, самочувствие клиентов, кто давно не был и кому пора продлить пакет. Начни с первого клиента."
+          />
+          <Button onClick={() => show('invite')} style={{ width: '100%', marginTop: 12 }}>
+            <Icon name="plus" size={16} />
+            Пригласить клиента
+          </Button>
+        </div>
+      </>
+    );
+  }
+
+  const calm = !feel.length && !atRisk.length && !expiring.length && !birthdaysSoon;
+
+  return (
+    <>
+      <Header />
+      <div className="screen stagger-in" style={{ paddingBottom: 96 }}>
+        <ScreenTitle title="Сегодня" subtitle={date} />
+
+        <TodayStrip
+          onStart={async (clientId, sessionId) => {
+            const to = await sessionRoute(clientId, sessionId);
+            if (to) go(to);
+          }}
+          onPlan={() => go('/schedule', 'tab')}
+        />
+
+        <BirthdayStrip clients={clients} onCongratulate={(c) => show('broadcast', {
+          clientIds: [c.id],
+          text: `${c.fullName.split(' ')[0]}, с днём рождения! 🎉 Здоровья, сил и новых рекордов — рад, что тренируемся вместе 💪`,
+        })} />
+
+        {feelSorted.length > 0 && (
+          <>
+            <SectionTitle icon="bolt">Самочувствие сегодня</SectionTitle>
+            <ListCard>
+              {feelSorted.slice(0, 8).map((f, i) => (
+                <ListRow key={f.clientId} first={i === 0} onClick={() => go(`/clients/${f.clientId}`)}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{f.clientName}</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 5 }}>
+                      <FeelChip label="сон" v={f.sleep} />
+                      <FeelChip label="мышцы" v={f.soreness} />
+                      <FeelChip label="энергия" v={f.energy} />
+                    </div>
+                    {f.note && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5, overflowWrap: 'anywhere' }}>«{f.note}»</div>}
+                  </div>
+                  <Icon name="chevron" size={16} color="var(--text-mute)" />
+                </ListRow>
+              ))}
+            </ListCard>
+            {feelSorted.some((f) => worst(f) <= 2) && (
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '6px 2px 0', lineHeight: 1.45 }}>
+                Красное — 1–2 из 5: такому клиенту сегодня легче вес или меньше подходов.
+              </div>
+            )}
+          </>
+        )}
+
+        {atRisk.length > 0 && (
+          <>
+            <SectionTitle icon="warning">Давно не были</SectionTitle>
+            <ListCard>
+              {atRisk.map((r, i) => (
+                <ListRow key={r.clientId} first={i === 0} onClick={() => go(`/clients/${r.clientId}`)}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{r.clientName}</div>
+                    <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
+                      {pluralRu(r.daysSinceVisit, 'день', 'дня', 'дней')} без тренировок
+                    </div>
+                  </div>
+                  <Button
+                    variant="surface"
+                    disabled={nudged.has(r.clientId)}
+                    onClick={(e) => { e?.stopPropagation(); void nudge(r.clientId, r.clientName); }}
+                    style={{ minHeight: 36, padding: '0 12px', fontSize: 13, flexShrink: 0 }}
+                  >
+                    {nudged.has(r.clientId) ? 'Отправлено' : 'Напомнить'}
+                  </Button>
+                </ListRow>
+              ))}
+            </ListCard>
+          </>
+        )}
+
+        {expiring.length > 0 && (
+          <>
+            <SectionTitle icon="ticket">Кончаются пакеты</SectionTitle>
+            <ListCard>
+              {expiring.map((p, i) => (
+                <ListRow key={p.clientId} first={i === 0} onClick={() => go(`/clients/${p.clientId}`)}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{p.clientName}</div>
+                    <div style={{ fontSize: 'var(--t-xs)', color: p.left === 0 ? 'var(--c-red)' : 'var(--text-mute)', marginTop: 2 }}>
+                      {p.left === 0 ? 'пакет закончился' : `осталось ${p.left} из ${p.total}`}
+                    </div>
+                  </div>
+                  <Button
+                    variant="surface"
+                    onClick={(e) => { e?.stopPropagation(); go(`/clients/${p.clientId}`); setTimeout(() => show('package', { clientId: p.clientId }), 60); }}
+                    style={{ minHeight: 36, padding: '0 12px', fontSize: 13, flexShrink: 0 }}
+                  >
+                    Продлить
+                  </Button>
+                </ListRow>
+              ))}
+            </ListCard>
+          </>
+        )}
+
+        {calm && !isLoading && (
+          <Card style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12, padding: 14 }}>
+            <span aria-hidden style={{ fontSize: 24 }}>🌿</span>
+            <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
+              Спокойный день: все ходят, пакеты в порядке, жалоб на самочувствие нет.
+            </div>
+          </Card>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** «сон 2/5» — красным, если 1–2: на это тренеру стоит посмотреть до тренировки. */
+function FeelChip({ label, v }: { label: string; v: number }) {
+  const bad = v <= 2;
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 8px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      background: bad ? 'color-mix(in srgb, var(--c-red) 16%, transparent)' : 'var(--surface-2)',
+      color: bad ? 'var(--c-red)' : 'var(--text-dim)',
+    }}>
+      {label} {v}/5
+    </span>
+  );
+}

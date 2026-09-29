@@ -31,7 +31,7 @@ export function LiftTiles({ clientId }: { clientId: string }) {
 function LiftTile({ l }: { l: LiftTrend }) {
   // типографский минус: дефис в крупных цифрах выглядит как тире-обрубок
   const sign = l.changePct > 0 ? '+' : l.changePct < 0 ? '−' : '';
-  const tone = l.changePct > 0 ? 'var(--c-green)' : l.changePct < 0 ? 'var(--c-red)' : 'var(--text-mute)';
+  const tone = l.changePct > 0 ? 'var(--c-green-text)' : l.changePct < 0 ? 'var(--c-red)' : 'var(--text-mute)';
   return (
     <div
       role="group"

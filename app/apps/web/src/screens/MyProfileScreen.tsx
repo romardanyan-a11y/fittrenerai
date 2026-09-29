@@ -48,9 +48,7 @@ export function MyProfileScreen() {
   const data: Array<{ panel: Overlay; icon: IconName; title: string; hint: string }> = [
     // ИИ-тренер — только занимающимся сами (решение владельца: у клиента есть живой тренер)
     ...(isSelf ? [{ panel: 'coach' as Overlay, icon: 'sparkles' as IconName, title: 'Тренер', hint: 'ИИ отвечает по твоим данным' }] : []),
-    { panel: 'progress', icon: 'chart', title: 'Динамика', hint: 'рабочие веса, объём, силовые' },
-    { panel: 'measure', icon: 'scale', title: 'Замеры', hint: 'вес и обхваты' },
-    { panel: 'photos', icon: 'camera', title: 'Фото', hint: 'как меняется тело' },
+    // «Динамика», «Замеры» и «Фото» переехали во вкладку «Прогресс»
     { panel: 'nutrition', icon: 'apple', title: 'Питание', hint: 'калории и БЖУ за день' },
     // клиенту с тренером журнал тренера не показываем — его сообщения лежат в «Мой тренер»
     ...(isSelf ? [{ panel: 'notes' as Overlay, icon: 'book' as IconName, title: 'Мои заметки', hint: 'самочувствие, травмы, мысли' }] : []),

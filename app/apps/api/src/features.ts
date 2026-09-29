@@ -1171,6 +1171,28 @@ export function registerFeatures(app: FastifyInstance) {
     return d;
   }
 
+  // «Как ты сегодня?» всех клиентов за сегодня — для вкладки тренера «Сегодня»: кто пришёл
+  // невыспавшимся или с забитыми мышцами, видно до тренировки. Путь не под /clients —
+  // клиенту закрываем здесь же, иначе он прочитал бы самочувствие соседей по залу.
+  app.get('/checkins/today', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    const rows = await prisma.dailyCheckIn.findMany({
+      where: { tenantId: c.tenantId, date: todayDate() },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const clients = await prisma.client.findMany({
+      where: { tenantId: c.tenantId, id: { in: rows.map((r) => r.clientId) }, status: 'active' },
+      select: { id: true, fullName: true },
+    });
+    const name = new Map(clients.map((x) => [x.id, x.fullName]));
+    return ok(rows.filter((r) => name.has(r.clientId)).map((r) => ({
+      clientId: r.clientId, clientName: name.get(r.clientId)!,
+      sleep: r.sleepQuality, soreness: r.soreness, energy: r.energy, note: r.note ?? null,
+    })));
+  });
+
   app.get('/clients/:id/checkin/today', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };

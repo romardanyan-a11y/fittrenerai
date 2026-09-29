@@ -237,6 +237,8 @@ export interface Api {
 
   /* ежедневное самочувствие клиента (сон/боль/энергия) — отдельно от вычисляемой готовности */
   getTodayCheckIn(clientId: string): Promise<DailyCheckIn | null>;
+  /** «Как ты сегодня?» всех клиентов тренера за сегодня (1–5; мышцы: 5 — свежие) */
+  getTodayCheckIns(): Promise<Array<{ clientId: string; clientName: string; sleep: number; soreness: number; energy: number; note: string | null }>>;
   submitCheckIn(clientId: string, input: DailyCheckIn): Promise<void>;
   getRecentCheckIns(clientId: string): Promise<DailyCheckInHistory[]>;
 

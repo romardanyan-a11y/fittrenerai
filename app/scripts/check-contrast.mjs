@@ -59,11 +59,12 @@ const ACCENT_ARG = process.argv.slice(2).find((a) => a.startsWith('--accent='))?
 const ACCENTS = ACCENT_ARG ? [ACCENT_ARG] : ALL_ACCENTS;
 
 const ROUTES = [
+  '/today',
   '/clients',
   '/schedule',
-  '/library',
   '/profile',
   '/me',
+  '/me/progress',
   '/clients/cl_anna',
   '/clients/cl_anna/workout',
   '/group-workout',

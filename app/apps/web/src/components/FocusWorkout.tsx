@@ -271,7 +271,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                   >
                     <span style={{ ...setNum, background: 'var(--c-green)', color: '#fff', boxShadow: 'none' }}><Icon name="check" size={13} strokeWidth={3} /></span>
                     <span style={{ flex: 1, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{s.weight > 0 ? `${fmt(s.weight)} кг × ` : ''}{s.reps}</span>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-green)' }}>изменить</span>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-green-text)' }}>изменить</span>
                   </button>
                 ) : (
                   <div key={s.id ?? i} style={{ ...setRow, background: 'transparent', boxShadow: 'inset 0 0 0 1.5px var(--line)', color: 'var(--text-mute)' }}>
