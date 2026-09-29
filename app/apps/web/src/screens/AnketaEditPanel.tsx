@@ -11,6 +11,7 @@ import {
   ANKETA_CONSTRAINT_TYPE, isAnketaConstraint, INJURY_PLACEHOLDER, INJURY_MAX,
 } from './ClientOnboardingScreen.js';
 
+type Activity = 'sedentary' | 'light' | 'active' | 'heavy';
 type Level = 'beginner' | 'intermediate' | 'advanced';
 type Env = 'home' | 'studio' | 'gym';
 type Sex = 'male' | 'female';
@@ -33,6 +34,8 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
   const [sex, setSex] = useState<Sex>(client.sex ?? 'male');
   const [age, setAge] = useState<number>(ageFromBirthDate(client.birthDate) ?? 30);
   const [weight, setWeight] = useState<number>(client.currentWeightKg ?? 70);
+  const [height, setHeight] = useState<number>(client.heightCm ?? 170);
+  const [activity, setActivity] = useState<Activity>(client.activityLevel ?? 'light');
   const [saving, setSaving] = useState(false);
 
   // Травмы правим черновиком и пишем только по «Сохранить» — как и остальные поля:
@@ -65,7 +68,7 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
     try {
       await api.updateMyClient({
         primaryGoal: goal, experienceLevel: level, environment, sex, currentWeightKg: weight,
-        birthDate: birthDateFromAge(age),
+        heightCm: height, activityLevel: activity, birthDate: birthDateFromAge(age),
       });
       for (const id of removed) { await api.deleteConstraint(id); deleted.push(id); }
       for (const description of toCreate) { await api.createConstraint(client.id, { type: ANKETA_CONSTRAINT_TYPE, description }); created += 1; }
@@ -150,10 +153,27 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
             <span style={{ fontSize: 14, fontWeight: 600 }}>Вес тела</span>
             <Stepper value={weight} onStep={(d) => setWeight((w) => Math.max(30, w + d))} format={(v) => `${v} кг`} width={74} />
           </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--line-2)' }}>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>Рост</span>
+            <Stepper value={height} onStep={(d) => setHeight((h) => Math.min(215, Math.max(130, h + d)))} format={(v) => `${v} см`} width={74} />
+          </div>
         </Card>
         <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-mute)', marginTop: -10 }}>
-          Возраст влияет на то, сколько мышцам нужно на восстановление, вес тела — на предлагаемые рабочие веса.
+          Возраст влияет на то, сколько мышцам нужно на восстановление, вес тела — на рабочие веса, белок и воду, рост — на калории.
         </div>
+
+        <Field label="Активность вне зала">
+          <Segmented<Activity>
+            value={activity}
+            onChange={setActivity}
+            options={[
+              { value: 'sedentary', label: 'Сидячая' },
+              { value: 'light', label: 'Немного' },
+              { value: 'active', label: 'На ногах' },
+              { value: 'heavy', label: 'Тяжёлый труд' },
+            ]}
+          />
+        </Field>
 
         <Field label="Травмы и ограничения">
           {constraintsLoading ? (

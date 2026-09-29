@@ -1,16 +1,26 @@
-import { useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import type { Client, ClientConstraint, ConstraintType } from '@fit/shared';
+import { e1rmFromSet, goalFromText, nutritionTargets, type ActivityLevel } from '@fit/domain';
 import { useApp, useIsSelf } from '../store/app.js';
+import { useOnboardingDraft } from '../store/onboarding.js';
+import { haptics } from '../platform/telegram.js';
 import { errorText } from '../lib/errors.js';
-import { Button, Segmented, Stepper, TextField } from '../components/ui.js';
+import { TextField } from '../components/ui.js';
+import { Icon, type IconName } from '../components/Icon.js';
+import { RulerPicker } from '../components/RulerPicker.js';
 
 /**
- * Опеннинг клиента: короткий опросник при первом входе. Ответы пишутся в карточку
- * клиента (её потом можно отредактировать — у тренера или сам клиент в «Я → Моя
- * анкета», одной страницей). Пока не заполнено ключевое (цель/уровень/место) —
- * показываем это вместо домашнего экрана.
+ * Анкета первого входа — по вопросу на экран, как у Symmetry (выбор владельца, сентябрь
+ * 2026). Спрашиваем только то, что реально меняет цифры, и сразу говорим, что именно:
+ * цель — калории; опыт — объём, повторы, разгрузки и стартовые веса; место и
+ * оборудование — какие упражнения попадут в программу; пол, возраст, рост, вес —
+ * веса, питание, нормы белка и воды, восстановление; активность вне зала — калории;
+ * травмы — что обойти; рабочие веса — точные стартовые веса вместо оценки. Между
+ * вопросами — мотивация: факт под цель, «ты не один», итог с посчитанными нормами.
+ * Ответы пишутся в карточку клиента (правится потом в «Я → Моя анкета»).
  */
 /**
  * Анкета ещё не заполнена?
@@ -67,41 +77,101 @@ export const INJURY_PLACEHOLDER = 'Например: болит левое ко�
 /** Сервер принимает описание до 300 символов. */
 export const INJURY_MAX = 300;
 
+type Level = 'beginner' | 'intermediate' | 'advanced';
+type Env = 'home' | 'studio' | 'gym';
+
+const GOAL_META: Record<string, { sub: string; icon: IconName; fact: string }> = {
+  'Похудение': { sub: 'минус жир, мышцы сохранить', icon: 'flame', fact: 'Силовые вместе с белком сохраняют мышцы, пока уходит жир: худеешь ты, а не твоя форма. Калории посчитаем с дефицитом около 20 % — без голодовок.' },
+  'Набор массы': { sub: 'больше мышц и силы', icon: 'muscle', fact: 'Первые месяцы — время самого быстрого роста: у новичков рабочие веса в базовых упражнениях часто растут на 20–30 % за 2–3 месяца. Калории — с небольшим профицитом.' },
+  'Сила': { sub: 'поднимать больше', icon: 'bolt', fact: 'Сила быстрее всего растёт в базовых движениях — присед, жим, тяга. Программа построена вокруг них, а веса подрастают от тренировки к тренировке.' },
+  'Форма и тонус': { sub: 'подтянутое тело, энергия', icon: 'target', fact: 'Уже 2–3 силовые тренировки в неделю заметно меняют тело за 8–12 недель: плотнее мышцы, ровнее осанка, больше сил в течение дня.' },
+  'Здоровье': { sub: 'спина, суставы, самочувствие', icon: 'sun', fact: 'Силовые тренировки 2–3 раза в неделю укрепляют кости и суставы, улучшают сон и настроение — это один из лучших вкладов в здоровье на годы вперёд.' },
+};
+const LEVELS: Array<{ value: Level; label: string; sub: string }> = [
+  { value: 'beginner', label: 'Новичок', sub: 'меньше полугода или был долгий перерыв' },
+  { value: 'intermediate', label: 'Средний', sub: 'регулярно от полугода до двух лет' },
+  { value: 'advanced', label: 'Опытный', sub: 'больше двух лет, уверенная техника базы' },
+];
+const PLACES: Array<{ value: Env; label: string; sub: string; icon: IconName }> = [
+  { value: 'gym', label: 'Зал', sub: 'штанги, тренажёры, всё есть', icon: 'dumbbell' },
+  { value: 'home', label: 'Дом', sub: 'своё тело и что есть под рукой', icon: 'home' },
+  { value: 'studio', label: 'Студия', sub: 'небольшой зал, оборудование не всё', icon: 'blocks' },
+];
+/** те же названия, что понимает генератор программ (programs.ts EQUIPMENT_CHIPS) */
+const EQUIPMENT = ['Гантели', 'Штанга', 'Гиря', 'Турник', 'Эспандер', 'Тренажёры', 'Своё тело'];
+const ACTIVITY: Array<{ value: ActivityLevel; label: string; sub: string }> = [
+  { value: 'sedentary', label: 'Сидячая', sub: 'офис, машина, мало шагов' },
+  { value: 'light', label: 'Немного хожу', sub: '5–8 тысяч шагов в день' },
+  { value: 'active', label: 'На ногах', sub: 'много хожу, работа в движении' },
+  { value: 'heavy', label: 'Физический труд', sub: 'тяжёлая работа руками и ногами' },
+];
+const BODY_PARTS = ['Колени', 'Поясница', 'Плечи', 'Локти и запястья', 'Шея'];
+const LIFTS: Array<{ key: 'bench' | 'squat' | 'deadlift'; label: string }> = [
+  { key: 'bench', label: 'Жим лёжа' },
+  { key: 'squat', label: 'Присед' },
+  { key: 'deadlift', label: 'Становая тяга' },
+];
+
 export function ClientOnboardingScreen({ client, onDone }: { client: Client; onDone: () => void }) {
   const toast = useApp((s) => s.toast);
   const isSelf = useIsSelf();
   const qc = useQueryClient();
+  const setDraft = useOnboardingDraft((s) => s.set);
   const firstName = client.fullName.split(' ')[0] ?? client.fullName;
 
   const [step, setStep] = useState(0);
-  const [sex, setSex] = useState<'male' | 'female'>(client.sex ?? 'male');
-  const [goal, setGoal] = useState<string>(client.primaryGoal ?? 'Форма и тонус');
-  const [level, setLevel] = useState<'beginner' | 'intermediate' | 'advanced'>(client.experienceLevel ?? 'beginner');
-  const [environment, setEnvironment] = useState<'home' | 'studio' | 'gym'>(client.environment ?? 'gym');
-  const [weight, setWeight] = useState<number>(client.currentWeightKg ?? 70);
-  // Возраст спрашиваем годами, а не датой: на телефоне выбирать дату рождения
-  // из-за одного числа — лишняя морока. День рождения приложению и не нужен.
-  const [age, setAge] = useState<number>(ageFromBirthDate(client.birthDate) ?? 30);
-  // необязательное: пусто — значит, ограничений нет
+  const [goal, setGoal] = useState<string>(client.primaryGoal ?? '');
+  const [level, setLevel] = useState<Level | null>(client.experienceLevel ?? null);
+  const [relapse, setRelapse] = useState<boolean | null>(null);
+  const [environment, setEnvironment] = useState<Env | null>(client.environment ?? null);
+  const [equipment, setEquipment] = useState<string[]>([]);
+  const [sex, setSex] = useState<'male' | 'female' | null>(client.sex ?? null);
+  // Возраст годами, а не датой: день рождения приложению не нужен, а крутить календарь — морока
+  const [age, setAge] = useState<number>(Math.max(15, ageFromBirthDate(client.birthDate) ?? 30));
+  const [height, setHeight] = useState<number>(client.heightCm ?? (client.sex === 'female' ? 165 : 178));
+  const [weight, setWeight] = useState<number>(client.currentWeightKg ?? (client.sex === 'female' ? 62 : 78));
+  const [activity, setActivity] = useState<ActivityLevel | null>(client.activityLevel ?? null);
+  const [parts, setParts] = useState<string[]>([]);
+  const [healthy, setHealthy] = useState(false);
   const [injuries, setInjuries] = useState('');
+  const [lifts, setLifts] = useState<Record<string, { w: string; r: string }>>({});
   const [saving, setSaving] = useState(false);
+  const autoTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (autoTimer.current) window.clearTimeout(autoTimer.current); }, []);
 
   const GOALS = goalOptions(client.primaryGoal);
+  const meta = GOAL_META[goal];
+
+  // «Итог»: что уже посчитано по ответам — видно, что анкета не «в никуда»
+  const targets = nutritionTargets({ weightKg: weight, heightCm: height, sex, age, goal: goalFromText(goal), activity });
+  const water = (Math.round(weight * 0.035 * 2) / 2).toString().replace('.', ',');
+
+  function baselines() {
+    const out: Record<string, number> = {};
+    for (const l of LIFTS) {
+      const w = Number((lifts[l.key]?.w ?? '').replace(',', '.'));
+      const r = Number(lifts[l.key]?.r ?? '');
+      if (w >= 10 && r >= 1 && r <= 20) out[l.key] = Math.round(e1rmFromSet(w, r) * 2) / 2;
+    }
+    return out;
+  }
 
   async function finish() {
     setSaving(true);
     try {
       await api.updateMyClient({
         sex, primaryGoal: goal, experienceLevel: level, environment, currentWeightKg: weight,
-        birthDate: birthDateFromAge(age),
+        heightCm: height, activityLevel: activity, birthDate: birthDateFromAge(age),
       });
-      const text = injuries.trim();
+      const text = [parts.length ? `Беречь: ${parts.join(', ').toLowerCase()}.` : '', injuries.trim()].filter(Boolean).join(' ');
       if (text) {
         await api.createConstraint(client.id, { type: ANKETA_CONSTRAINT_TYPE, description: text.slice(0, INJURY_MAX) });
         // повторное «Готово» после сбоя ниже не должно записать ту же травму дважды
-        setInjuries('');
+        setParts([]); setInjuries('');
         void qc.invalidateQueries({ queryKey: ['constraints', client.id] });
       }
+      // то, что нужно только составлению программы, — в черновик для FirstProgramScreen
+      setDraft({ equipment: environment === 'gym' ? [] : equipment, baselines: baselines(), relapse });
       await qc.invalidateQueries({ queryKey: ['me-client'] });
       // занимающемуся сам дальше сразу составление программы — тост только перекрыл бы кнопку
       if (!isSelf) toast('Спасибо! Профиль заполнен ✓');
@@ -113,142 +183,364 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     }
   }
 
-  const steps = [
+  /** выбор одного из вариантов — сразу дальше, как в Symmetry: одно касание на вопрос */
+  function pick<T>(set: (v: T) => void, v: T) {
+    haptics.selection();
+    set(v);
+    if (autoTimer.current) window.clearTimeout(autoTimer.current);
+    autoTimer.current = window.setTimeout(() => setStep((s) => s + 1), 260);
+  }
+
+  type Step = { key: string; title?: string; body: React.ReactNode; ready?: boolean; cta?: string; hideCta?: boolean };
+  const steps: Step[] = [
     {
-      title: 'Какая у тебя цель?',
+      key: 'intro',
+      cta: 'Начать',
       body: (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {GOALS.map((g) => (
-            <button
-              key={g}
-              onClick={() => setGoal(g)}
-              style={{
-                padding: '14px 16px', borderRadius: 14, fontSize: 15, fontWeight: 700, textAlign: 'left',
-                border: goal === g ? '1.5px solid var(--volt)' : '1px solid var(--line)',
-                background: goal === g ? 'var(--volt-soft)' : 'var(--surface)',
-                color: goal === g ? 'var(--volt-text)' : 'var(--text)',
-              }}
-            >
-              {g}
-            </button>
+        <div style={{ paddingTop: 24 }}>
+          <div className="display" style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.1 }}>Привет, {firstName}! 👋</div>
+          <p style={{ fontSize: 16, color: 'var(--text-dim)', lineHeight: 1.5, margin: '12px 0 22px' }}>
+            Пара минут — и приложение подстроит под тебя {isSelf ? 'программу, рабочие веса и питание' : 'нормы и расчёты, а тренер — программу'}.
+            Каждый ответ что-то меняет — покажем, что именно.
+          </p>
+          {[
+            ['target', isSelf ? 'Программа под твой опыт и место' : 'Тренер сразу видит главное о тебе'],
+            ['dumbbell', 'Стартовые веса — не наугад'],
+            ['apple', 'Калории, белок и вода — под твоё тело'],
+          ].map(([icon, text]) => (
+            <div key={text} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0' }}>
+              <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--surface)', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name={icon as IconName} size={19} /></span>
+              <span style={{ fontSize: 15.5, fontWeight: 600 }}>{text}</span>
+            </div>
           ))}
         </div>
       ),
     },
     {
-      title: 'Какой у тебя опыт тренировок?',
+      key: 'goal',
+      title: 'Какая у тебя цель?',
+      hideCta: true,
       body: (
-        <Segmented<'beginner' | 'intermediate' | 'advanced'>
-          value={level}
-          onChange={setLevel}
-          options={[
-            { value: 'beginner', label: 'Новичок' },
-            { value: 'intermediate', label: 'Средний' },
-            { value: 'advanced', label: 'Опытный' },
-          ]}
-        />
+        <Options>
+          {GOALS.map((g) => (
+            <Option key={g} on={goal === g} icon={GOAL_META[g]?.icon} label={g} sub={GOAL_META[g]?.sub} onClick={() => pick(setGoal, g)} />
+          ))}
+        </Options>
+      ),
+    },
+    ...(meta ? [{
+      key: 'fact',
+      cta: 'Дальше',
+      body: (
+        <div style={{ paddingTop: 30, textAlign: 'center' }}>
+          <span style={{ display: 'inline-grid', placeItems: 'center', width: 76, height: 76, borderRadius: 24, background: 'var(--surface)' }}><Icon name={meta.icon} size={34} /></span>
+          <div className="display" style={{ fontSize: 24, fontWeight: 700, margin: '18px 0 10px' }}>Хорошая новость</div>
+          <p style={{ fontSize: 16.5, lineHeight: 1.55, color: 'var(--text-dim)', margin: 0 }}>{meta.fact}</p>
+        </div>
+      ),
+    } satisfies Step] : []),
+    {
+      key: 'level',
+      title: 'Какой у тебя опыт?',
+      hideCta: true,
+      body: (
+        <Options>
+          {LEVELS.map((l) => <Option key={l.value} on={level === l.value} label={l.label} sub={l.sub} onClick={() => pick(setLevel, l.value)} />)}
+          <Why>От опыта зависят повторы, объём, как часто разгрузка и с каких весов начать.</Why>
+        </Options>
       ),
     },
     {
-      title: 'Где ты тренируешься?',
+      key: 'relapse',
+      title: 'Узнаёшь себя?',
+      hideCta: true,
       body: (
-        <Segmented<'home' | 'studio' | 'gym'>
-          value={environment}
-          onChange={setEnvironment}
-          options={[
-            { value: 'gym', label: 'Зал' },
-            { value: 'studio', label: 'Студия' },
-            { value: 'home', label: 'Дом' },
-          ]}
-        />
+        <div>
+          <div style={{ margin: '18px 0 26px', padding: '28px 22px', borderRadius: 28, background: 'var(--surface)', fontSize: 18, fontStyle: 'italic', lineHeight: 1.45, textAlign: 'center' }}>
+            «Раньше я начинал(а) тренироваться, но через пару недель бросал(а)»
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {([[false, 'Нет', 'close', 'var(--c-red)'], [true, 'Да, бывало', 'check', 'var(--c-green)']] as const).map(([v, label, icon, color]) => (
+              <button key={label} aria-label={label} aria-pressed={relapse === v} onClick={() => pick(setRelapse, v)} style={{ ...optionBase, flexDirection: 'column', alignItems: 'center', gap: 12, padding: '20px 10px', boxShadow: relapse === v ? 'inset 0 0 0 2px var(--text)' : undefined }}>
+                <span style={{ width: 44, height: 44, borderRadius: 999, background: 'var(--surface-2)', color, display: 'grid', placeItems: 'center' }}><Icon name={icon} size={20} strokeWidth={2.6} /></span>
+                <b style={{ fontSize: 17 }}>{label}</b>
+              </button>
+            ))}
+          </div>
+        </div>
       ),
     },
-    {
-      title: 'Пол, возраст и вес',
+    ...(relapse ? [{
+      key: 'relapse-ok',
+      cta: 'Понятно, дальше',
       body: (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <Segmented<'male' | 'female'>
-            value={sex}
-            onChange={setSex}
-            options={[
-              { value: 'male', label: 'Мужчина' },
-              { value: 'female', label: 'Женщина' },
-            ]}
-          />
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 2px' }}>
-            <span style={{ fontSize: 14, color: 'var(--text-dim)' }}>Возраст</span>
-            <Stepper value={age} onStep={(d) => setAge((a) => Math.min(90, Math.max(14, a + d)))} format={(v) => `${v} лет`} width={74} />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 2px' }}>
-            <span style={{ fontSize: 14, color: 'var(--text-dim)' }}>Вес тела</span>
-            <Stepper value={weight} onStep={(d) => setWeight((w) => Math.max(30, w + d))} format={(v) => `${v} кг`} width={74} />
-          </div>
-          {/* Обещание, которое приложение обязано выполнить. Раньше анкету
-              заполняли «в никуда»: возраст не спрашивали вовсе, а вес никуда
-              не шёл. Теперь оба поля реально меняют цифры. */}
-          <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-mute)' }}>
-            Возраст влияет на то, сколько мышцам нужно на восстановление,
-            вес тела — на предлагаемые рабочие веса.
-          </div>
-          {/* Необязательное поле на последнем шаге, а не отдельный шаг: у большинства
-              травм нет, и лишний экран «нет — дальше» только удлинил бы анкету. */}
-          <div style={{ marginTop: 4 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>
-              Травмы и ограничения <span style={{ fontWeight: 500, color: 'var(--text-mute)' }}>· если есть</span>
+        <div style={{ paddingTop: 30, textAlign: 'center' }}>
+          <span style={{ display: 'inline-grid', placeItems: 'center', width: 76, height: 76, borderRadius: 24, background: 'var(--surface)', fontSize: 36 }}>🤝</span>
+          <div className="display" style={{ fontSize: 24, fontWeight: 700, margin: '18px 0 10px' }}>Так бывает у многих</div>
+          <p style={{ fontSize: 16.5, lineHeight: 1.55, color: 'var(--text-dim)', margin: 0 }}>
+            Бросают чаще всего, когда берут слишком много сразу. Поэтому начнём с посильного графика, в день тренировки бот напомнит,
+            а серия недель на главной не даст забыть. Пропустил — не страшно, главное вернуться на следующей неделе.
+          </p>
+        </div>
+      ),
+    } satisfies Step] : []),
+    {
+      key: 'place',
+      title: 'Где будешь тренироваться?',
+      ready: environment != null && (environment === 'gym' || equipment.length > 0),
+      cta: 'Дальше',
+      body: (
+        <Options>
+          {PLACES.map((pl) => (
+            <Option key={pl.value} on={environment === pl.value} icon={pl.icon} label={pl.label} sub={pl.sub}
+              onClick={() => { haptics.selection(); setEnvironment(pl.value); if (pl.value !== 'gym' && equipment.length === 0) setEquipment(pl.value === 'home' ? ['Своё тело'] : ['Гантели', 'Тренажёры']); }} />
+          ))}
+          {environment && environment !== 'gym' && (
+            <div style={{ marginTop: 10 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, margin: '4px 2px 10px' }}>Что есть под рукой?</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {EQUIPMENT.map((e) => {
+                  const on = equipment.includes(e);
+                  return (
+                    <button key={e} onClick={() => { haptics.selection(); setEquipment((xs) => (on ? xs.filter((x) => x !== e) : [...xs, e])); }}
+                      style={{ padding: '10px 14px', borderRadius: 999, border: 0, fontSize: 14.5, fontWeight: 600, background: on ? 'var(--text)' : 'var(--surface)', color: on ? 'var(--bg)' : 'var(--text)' }}>
+                      {e}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+          )}
+          <Why>В программу попадут только упражнения, которые можно сделать с этим оборудованием.</Why>
+        </Options>
+      ),
+    },
+    {
+      key: 'sex',
+      title: 'Твой пол',
+      hideCta: true,
+      body: (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 8 }}>
+          {([['male', 'Мужчина', '🙋‍♂️'], ['female', 'Женщина', '🙋‍♀️']] as const).map(([v, label, emoji]) => (
+            <button key={v} aria-label={label} aria-pressed={sex === v} onClick={() => pick(setSex, v)} style={{ ...optionBase, flexDirection: 'column', alignItems: 'center', gap: 10, padding: '26px 10px', boxShadow: sex === v ? 'inset 0 0 0 2px var(--text)' : undefined }}>
+              <span aria-hidden style={{ fontSize: 40 }}>{emoji}</span>
+              <b style={{ fontSize: 17 }}>{label}</b>
+            </button>
+          ))}
+          <div style={{ gridColumn: '1 / -1' }}><Why>Нужен для оценки силы и расчёта калорий.</Why></div>
+        </div>
+      ),
+    },
+    {
+      key: 'age',
+      title: 'Сколько тебе лет?',
+      cta: 'Дальше',
+      body: (
+        <>
+          <RulerPicker label="Возраст" min={15} max={80} step={1} major={5} value={age} onChange={setAge} unit="лет" />
+          <Why>После 30 мышцам нужно чуть больше времени на восстановление — учтём в готовности мышц.</Why>
+        </>
+      ),
+    },
+    {
+      key: 'height',
+      title: 'Какой у тебя рост?',
+      cta: 'Дальше',
+      body: (
+        <>
+          <RulerPicker label="Рост" min={130} max={215} step={1} major={10} value={height} onChange={setHeight} unit="см" />
+          <Why>Рост нужен для расчёта калорий.</Why>
+        </>
+      ),
+    },
+    {
+      key: 'weight',
+      title: 'Сколько ты весишь сейчас?',
+      cta: 'Дальше',
+      body: (
+        <>
+          <RulerPicker label="Вес" min={35} max={180} step={0.5} major={10} value={weight} onChange={setWeight} unit="кг" />
+          <Why>От веса — стартовые рабочие веса, норма белка и воды. Видим его только ты{isSelf ? '' : ' и тренер'}.</Why>
+        </>
+      ),
+    },
+    {
+      key: 'activity',
+      title: 'Сколько двигаешься вне зала?',
+      hideCta: true,
+      body: (
+        <Options>
+          {ACTIVITY.map((a) => <Option key={a.value} on={activity === a.value} label={a.label} sub={a.sub} onClick={() => pick(setActivity, a.value)} />)}
+          <Why>У офисного сотрудника и курьера калории на день отличаются на сотни — посчитаем твои.</Why>
+        </Options>
+      ),
+    },
+    {
+      key: 'injuries',
+      title: 'Что-то беспокоит?',
+      ready: healthy || parts.length > 0 || injuries.trim().length > 0,
+      cta: 'Дальше',
+      body: (
+        <div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button onClick={() => { haptics.selection(); setHealthy(true); setParts([]); }}
+              style={{ padding: '11px 16px', borderRadius: 999, border: 0, fontSize: 15, fontWeight: 700, background: healthy ? 'var(--c-green)' : 'var(--surface)', color: healthy ? '#fff' : 'var(--text)' }}>
+              Ничего, всё в порядке
+            </button>
+            {BODY_PARTS.map((b) => {
+              const on = parts.includes(b);
+              return (
+                <button key={b} onClick={() => { haptics.selection(); setHealthy(false); setParts((xs) => (on ? xs.filter((x) => x !== b) : [...xs, b])); }}
+                  style={{ padding: '11px 16px', borderRadius: 999, border: 0, fontSize: 15, fontWeight: 600, background: on ? 'var(--text)' : 'var(--surface)', color: on ? 'var(--bg)' : 'var(--text)' }}>
+                  {b}
+                </button>
+              );
+            })}
+          </div>
+          {!healthy && (
             <TextField
               value={injuries}
               onChange={(e) => setInjuries(e.target.value)}
               placeholder={INJURY_PLACEHOLDER}
               maxLength={INJURY_MAX}
               aria-label="Травмы и ограничения"
-              style={{ fontSize: 16 }}
+              style={{ fontSize: 16, marginTop: 14 }}
             />
-            <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-mute)', marginTop: 6 }}>
-              {isSelf ? 'Программа обойдёт упражнения, которые могут навредить.' : 'Тренер увидит, а программа обойдёт то, что может навредить.'}
-            </div>
+          )}
+          <Why>{isSelf ? 'Программа обойдёт упражнения, которые могут навредить.' : 'Тренер увидит, а программа обойдёт то, что может навредить.'} С острой болью — сначала к врачу.</Why>
+        </div>
+      ),
+    },
+    ...(isSelf ? [{
+      key: 'lifts',
+      title: 'Знаешь свои рабочие веса?',
+      cta: Object.keys(baselines()).length ? 'Дальше' : 'Не знаю — посчитай сам',
+      body: (
+        <div>
+          <p style={{ fontSize: 14.5, color: 'var(--text-dim)', lineHeight: 1.5, margin: '0 0 14px' }}>
+            Вес и сколько раз поднимаешь его в подходе. Необязательно: без этого посчитаем по весу тела и опыту, а после первых тренировок веса подстроятся сами.
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {LIFTS.map((l) => (
+              <div key={l.key} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 74px 10px 56px', alignItems: 'center', gap: 6, padding: '10px 12px', borderRadius: 16, background: 'var(--surface)' }}>
+                {/* переносится: на 320px «Становая тяга» не влезала в строку рядом с полями */}
+                <b style={{ fontSize: 15, overflowWrap: 'anywhere', lineHeight: 1.25 }}>{l.label}</b>
+                <input inputMode="decimal" placeholder="кг" aria-label={`${l.label}: вес, кг`} value={lifts[l.key]?.w ?? ''}
+                  onChange={(e) => setLifts((x) => ({ ...x, [l.key]: { w: e.target.value.replace(/[^\d.,]/g, '').slice(0, 5), r: x[l.key]?.r ?? '' } }))}
+                  style={liftInput} />
+                <span style={{ textAlign: 'center', color: 'var(--text-mute)' }}>×</span>
+                <input inputMode="numeric" placeholder="раз" aria-label={`${l.label}: повторы`} value={lifts[l.key]?.r ?? ''}
+                  onChange={(e) => setLifts((x) => ({ ...x, [l.key]: { w: x[l.key]?.w ?? '', r: e.target.value.replace(/\D/g, '').slice(0, 2) } }))}
+                  style={liftInput} />
+              </div>
+            ))}
           </div>
+        </div>
+      ),
+    } satisfies Step] : []),
+    {
+      key: 'summary',
+      cta: saving ? 'Сохраняю…' : isSelf ? 'Составить программу' : 'Готово',
+      body: (
+        <div style={{ paddingTop: 12 }}>
+          <div className="display" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.15 }}>Готово, {firstName}!</div>
+          <p style={{ fontSize: 15.5, color: 'var(--text-dim)', lineHeight: 1.5, margin: '8px 0 18px' }}>Вот что уже посчитано по твоим ответам:</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
+            <Stat value={targets.kcal.toLocaleString('ru-RU')} label="ккал в день" />
+            <Stat value={`${Math.round(weight * 1.6 / 10) * 10}+ г`} label="белка в день" />
+            <Stat value={`${water} л`} label="воды в день" />
+            <Stat value={LEVELS.find((l) => l.value === level)?.label ?? '—'} label="уровень — объём и веса" />
+          </div>
+          <p style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.5, margin: '16px 2px 0' }}>
+            {isSelf
+              ? 'Дальше — сколько раз в неделю готов(а) заниматься, и программа будет готова.'
+              : 'Тренер увидит анкету и составит программу. Нормы появятся в «Режиме дня» и «Питании».'}
+          </p>
         </div>
       ),
     },
   ];
 
-  const cur = steps[step]!;
-  const isLast = step === steps.length - 1;
+  const idx = Math.min(step, steps.length - 1);
+  const cur = steps[idx]!;
+  const isLast = idx === steps.length - 1;
+  const ready = cur.ready ?? true;
 
   return (
-    <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: 24 }}>
-      {/* прогресс */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 24 }}>
-        {steps.map((_, i) => (
-          <div key={i} style={{ flex: 1, height: 4, borderRadius: 2, background: i <= step ? 'var(--volt)' : 'var(--line)', transition: 'background .2s' }} />
-        ))}
+    <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px))' }}>
+      {/* назад и сплошной прогресс, как у Symmetry */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
+        <button
+          onClick={() => setStep((s) => Math.max(0, s - 1))}
+          disabled={idx === 0 || saving}
+          aria-label="Назад"
+          style={{ width: 40, height: 40, borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', display: 'grid', placeItems: 'center', opacity: idx === 0 ? 0 : 1, flexShrink: 0 }}
+        >
+          <Icon name="back" size={18} strokeWidth={2.2} />
+        </button>
+        <div style={{ flex: 1, height: 8, borderRadius: 999, background: 'var(--surface)', overflow: 'hidden' }}>
+          <i style={{ display: 'block', height: '100%', width: `${((idx + 1) / steps.length) * 100}%`, borderRadius: 999, background: 'var(--text)', transition: 'width .35s var(--ease-out)' }} />
+        </div>
       </div>
 
-      {step === 0 && (
-        <div style={{ marginBottom: 18 }}>
-          <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>Привет, {firstName}! 👋</div>
-          <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
-            {isSelf
-              ? 'Пара вопросов — и приложение подберёт программу и рабочие веса под тебя.'
-              : 'Пара вопросов — и тренер подберёт всё точнее под тебя.'}
-          </div>
-        </div>
-      )}
-
-      <div className="stagger-in" style={{ flex: 1 }}>
-        <div className="display" style={{ fontSize: 19, fontWeight: 800, marginBottom: 16 }}>{cur.title}</div>
+      <div key={cur.key} style={{ flex: 1, animation: 'rise-in .3s var(--ease-out)' }}>
+        {cur.title && <h1 className="display" style={{ fontSize: 25, fontWeight: 700, lineHeight: 1.2, margin: '6px 0 20px', textWrap: 'balance' } as React.CSSProperties}>{cur.title}</h1>}
         {cur.body}
       </div>
 
-      <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-        {step > 0 && (
-          <Button variant="surface" disabled={saving} onClick={() => setStep((s) => s - 1)} style={{ minWidth: 100 }}>← Назад</Button>
-        )}
-        <Button full disabled={saving} onClick={() => (isLast ? finish() : setStep((s) => s + 1))}>
-          {saving ? 'Сохраняю…' : isLast ? 'Готово' : 'Дальше'}
-        </Button>
-      </div>
+      {!cur.hideCta && (
+        <button
+          disabled={saving || !ready}
+          onClick={() => (isLast ? finish() : setStep((s) => s + 1))}
+          style={{ marginTop: 20, width: '100%', height: 56, borderRadius: 18, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 17, fontWeight: 700, opacity: saving || !ready ? 0.4 : 1, transition: 'opacity .2s' }}
+        >
+          {cur.cta ?? 'Дальше'}
+        </button>
+      )}
     </div>
   );
 }
+
+function Options({ children }: { children: React.ReactNode }) {
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>{children}</div>;
+}
+
+function Option({ on, label, sub, icon, onClick }: { on: boolean; label: string; sub?: string; icon?: IconName; onClick: () => void }) {
+  return (
+    <button onClick={onClick} aria-pressed={on} style={{ ...optionBase, boxShadow: on ? 'inset 0 0 0 2px var(--text)' : undefined, background: on ? 'var(--surface-2)' : 'var(--surface)' }}>
+      {icon && <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--surface-2)', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name={icon} size={19} /></span>}
+      <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+        <b style={{ display: 'block', fontSize: 16.5 }}>{label}</b>
+        {sub && <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2 }}>{sub}</span>}
+      </span>
+    </button>
+  );
+}
+
+/** «Зачем мы это спрашиваем» — как строка у Symmetry про вес и ранги. */
+function Why({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 16, padding: '12px 14px', borderRadius: 16, background: 'var(--surface)', fontSize: 13.5, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+      <Icon name="sparkles" size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+      <span>{children}</span>
+    </div>
+  );
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <div style={{ padding: 14, borderRadius: 18, background: 'var(--surface)', minWidth: 0 }}>
+      <b className="display" style={{ display: 'block', fontSize: 22, fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{value}</b>
+      <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.3 }}>{label}</span>
+    </div>
+  );
+}
+
+const optionBase: React.CSSProperties = {
+  display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '14px 16px', borderRadius: 18, border: 0,
+  background: 'var(--surface)', color: 'var(--text)', transition: 'box-shadow .2s, background .2s',
+};
+const liftInput: React.CSSProperties = {
+  width: '100%', minWidth: 0, height: 44, borderRadius: 12, border: 0, textAlign: 'center', background: 'var(--surface-2)',
+  color: 'var(--text)', font: 'inherit', fontSize: 16, fontWeight: 700,
+};

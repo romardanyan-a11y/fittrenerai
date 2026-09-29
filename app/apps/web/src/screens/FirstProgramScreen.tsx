@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import type { Client, ClientProgram } from '@fit/shared';
 import { useApp } from '../store/app.js';
+import { useOnboardingDraft } from '../store/onboarding.js';
 import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
 import { useTransitionNav } from '../lib/transitions.js';
@@ -24,10 +25,17 @@ const DURATIONS = [30, 45, 60, 75, 90, 120, 150];
 const TIMES = ['07:00', '08:00', '09:00', '12:00', '17:00', '18:00', '19:00', '20:00', '21:00'];
 const PROGRAM_WEEKS = 8;
 
-/** Сколько тренировок в неделю советуем: новичку хватает трёх, опытному — четыре. */
-function suggestedDays(level: string | null | undefined): number {
-  return level === 'advanced' ? 4 : 3;
+/**
+ * Сколько тренировок в неделю советуем: новичку хватает трёх, опытному — четыре. Кто
+ * признался в анкете, что раньше бросал, — не больше трёх: перегруз в начале — главная
+ * причина бросить.
+ */
+function suggestedDays(level: string | null | undefined, relapse?: boolean | null): number {
+  return level === 'advanced' && !relapse ? 4 : 3;
 }
+/** Подписи к дням и минутам — как у Symmetry: число и что оно значит. */
+const DAY_LABEL: Record<number, string> = { 2: 'Хорошее начало', 3: 'Стабильно', 4: 'Всерьёз', 5: 'Мощно', 6: 'Без отговорок' };
+const MIN_LABEL: Record<number, string> = { 30: 'Быстро', 45: 'Эффективно', 60: 'Основательно', 75: 'С запасом', 90: 'Интенсивно', 120: 'Объёмно', 150: 'Максимум' };
 
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
@@ -59,9 +67,12 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
   const { data: current } = useQuery({ queryKey: ['program', client.id], queryFn: () => api.getProgram(client.id), enabled: !onboarding });
 
   const [step, setStep] = useState<Step>('plan');
-  const [days, setDays] = useState(suggestedDays(client.experienceLevel));
+  // из анкеты первого входа: оборудование, рабочие веса, «раньше бросал»
+  const draft = useOnboardingDraft();
+  const advice = suggestedDays(client.experienceLevel, draft.relapse);
+  const [days, setDays] = useState(advice);
   const [minutes, setMinutes] = useState(60);
-  const [weekdays, setWeekdays] = useState<number[]>(DEFAULT_DAYS[suggestedDays(client.experienceLevel)] ?? [1, 3, 5]);
+  const [weekdays, setWeekdays] = useState<number[]>(DEFAULT_DAYS[advice] ?? [1, 3, 5]);
   const [time, setTime] = useState('19:00');
   // плавающий график: без дней недели — на главной всегда следующая по порядку
   const [floatingMode, setFloatingMode] = useState(false);
@@ -99,8 +110,13 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
     setStep('thinking');
     setError(null);
     try {
-      const draft = await api.draftProgram(client.id, { weeks: PROGRAM_WEEKS, daysPerWeek: days, minutesPerSession: minutes, focus: [], baselines: {}, equipment: [] });
-      await api.saveProgram(client.id, draft);
+      // оборудование и рабочие веса из анкеты: без них дома в программу попадала бы штанга,
+      // а стартовые веса считались бы грубо — от веса тела и опыта
+      const built = await api.draftProgram(client.id, {
+        weeks: PROGRAM_WEEKS, daysPerWeek: days, minutesPerSession: minutes, focus: [],
+        baselines: draft.baselines, equipment: draft.equipment,
+      });
+      await api.saveProgram(client.id, built);
       if (schedule) {
         const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } })();
         await api.scheduleProgram(client.id, { weekdays, time, startDate: start, mode: 'self', restart: true, tz });
@@ -173,11 +189,13 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           )}
 
           <Label>Сколько раз в неделю готов(а) тренироваться?</Label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {[2, 3, 4, 5, 6].map((n) => (
-              <BigChoice key={n} active={days === n} onClick={() => pickDays(n)} title={String(n)} hint={n === suggestedDays(client.experienceLevel) ? 'совет' : undefined} />
+              <RowChoice key={n} active={days === n} onClick={() => pickDays(n)}
+                title={`${n} ${n < 5 ? 'раза' : 'раз'} в неделю`} hint={n === advice ? `${DAY_LABEL[n]} · совет` : DAY_LABEL[n]!} />
             ))}
           </div>
+          {draft.relapse && days > 3 && <Hint>Ты говорил(а), что раньше бросал(а). Начни с трёх — прибавить можно через месяц, когда войдёт в привычку.</Hint>}
           <Hint>
             {days <= 3 ? 'Каждая тренировка — на всё тело: так каждая мышца работает несколько раз в неделю.'
               : days === 4 ? 'Верх и низ тела по очереди — каждая мышца дважды в неделю.'
@@ -190,6 +208,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
               <BigChoice key={m} active={minutes === m} onClick={() => { haptics.selection(); setMinutes(m); }} title={String(m)} hint="мин" />
             ))}
           </div>
+          <Hint>{MIN_LABEL[minutes]}: {minutes <= 45 ? 'меньше упражнений, только главное.' : minutes <= 75 ? 'база и пара упражнений на отстающие мышцы.' : 'больше упражнений и подходов на каждую мышцу.'}</Hint>
           {minutes >= 120 && <Hint>Длинная тренировка — больше упражнений и подходов. Следи за восстановлением: если к следующей тренировке не отдыхаешь, лучше короче.</Hint>}
 
           {/* большая форма — для тех, кто хочет сам выбрать срок, акценты и силовые */}
@@ -385,14 +404,20 @@ function Thinking({ days }: { days: number }) {
     'Рассчитываю стартовые веса',
   ];
   const [done, setDone] = useState(0);
+  // проценты, как у Symmetry: быстро до 60, дальше медленнее — до 95, пока ждём ответ
+  const [pct, setPct] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setDone((d) => Math.min(steps.length - 1, d + 1)), 1400);
-    return () => clearInterval(t);
+    const p = setInterval(() => setPct((x) => Math.min(95, x + (x < 60 ? 3 : x < 85 ? 1 : 0.3))), 120);
+    return () => { clearInterval(t); clearInterval(p); };
   }, [steps.length]);
   return (
     <div style={{ margin: 'auto 0', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      <div className="ai-orb" aria-hidden />
-      <div className="display" style={{ fontWeight: 800, fontSize: 18, marginTop: 18 }}>Составляю программу…</div>
+      <div className="display" aria-live="polite" style={{ fontWeight: 700, fontSize: 52, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{Math.round(pct)}%</div>
+      <div className="display" style={{ fontWeight: 800, fontSize: 18, marginTop: 14 }}>Составляю программу…</div>
+      <div style={{ alignSelf: 'stretch', height: 6, borderRadius: 999, background: 'var(--surface-2)', overflow: 'hidden', marginTop: 16 }}>
+        <i style={{ display: 'block', height: '100%', width: `${pct}%`, borderRadius: 999, background: 'var(--c-blue)', transition: 'width .12s linear' }} />
+      </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 20, alignSelf: 'stretch' }}>
         {steps.map((s, i) => {
           const state = i < done ? 'done' : i === done ? 'now' : 'next';
@@ -438,6 +463,24 @@ function Label({ children, right }: { children: React.ReactNode; right?: React.R
 
 function Hint({ children }: { children: React.ReactNode }) {
   return <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, marginTop: 8 }}>{children}</div>;
+}
+
+/** Строка выбора, как у Symmetry: «3 раза в неделю · Стабильно»; выбранная — светлая. */
+function RowChoice({ active, onClick, title, hint }: { active: boolean; onClick: () => void; title: string; hint: string }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 54, padding: '0 16px', borderRadius: 16, border: 0,
+        background: active ? 'var(--text)' : 'var(--surface)', color: active ? 'var(--bg)' : 'var(--text)',
+        transition: 'background .15s ease, color .15s ease',
+      }}
+    >
+      <b style={{ fontSize: 16 }}>{title}</b>
+      <span style={{ fontSize: 14, opacity: active ? 0.75 : 1, color: active ? undefined : 'var(--text-mute)' }}>{hint}</span>
+    </button>
+  );
 }
 
 function BigChoice({ active, onClick, title, hint }: { active: boolean; onClick: () => void; title: string; hint?: string }) {

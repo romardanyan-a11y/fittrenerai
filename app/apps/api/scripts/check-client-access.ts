@@ -234,6 +234,18 @@ expect('своя тренировка', await code('GET', `/workouts/${selfLive.
 expect('видео своего подхода', await code('GET', `/workout-sets/${selfLive.set.id}/media`, selfToken), 'OK');
 expect('история своего упражнения', await code('GET', `/exercises/${exercise.id}/history?clientId=${selfClient.id}`, selfToken), 'OK');
 expect('удалить свой замер', await code('DELETE', `/measurements/${selfMeasure.id}`, selfToken), 'OK');
+// анкета: рост и активность вне зала сохраняются, отдаются обратно и меняют калории
+{
+  const kcal = async () => ((await call('GET', `/clients/${selfClient.id}/nutrition`, selfToken)).data as { targetKcal: number }).targetKcal;
+  await code('PATCH', '/me/client', selfToken, { currentWeightKg: 80, heightCm: 180, sex: 'male', activityLevel: 'sedentary' });
+  const me = (await call('GET', '/me/client', selfToken)).data as { heightCm: number | null; activityLevel: string | null };
+  expect('анкета: рост вернулся', me.heightCm, 180);
+  expect('анкета: активность вернулась', me.activityLevel, 'sedentary');
+  const sedentary = await kcal();
+  await code('PATCH', '/me/client', selfToken, { activityLevel: 'heavy' });
+  expect('анкета: физический труд — больше калорий', (await kcal()) > sedentary, true);
+  expect('анкета: чужая активность не принимается', await code('PATCH', '/me/client', selfToken, { activityLevel: 'couch' }), 'BAD_REQUEST');
+}
 // ИИ-тренер в чате — только у занимающихся сами; ключа ИИ в проверке нет — лимит не тратится
 expect('чат: свой', await code('GET', `/clients/${selfClient.id}/coach-chat`, selfToken), 'OK');
 expect('чат без ключа ИИ — «недоступен»', await code('POST', `/clients/${selfClient.id}/coach-chat`, selfToken, { text: 'Как дела?' }), 'AI_UNAVAILABLE');

@@ -3,6 +3,14 @@
  * Оценочно, НЕ медицинская рекомендация — финальное решение за тренером.
  */
 export type NutritionGoal = 'loss' | 'gain' | 'maintain';
+/** Активность вне зала — из анкеты: сидячая работа / немного хожу / на ногах / физический труд. */
+export type ActivityLevel = 'sedentary' | 'light' | 'active' | 'heavy';
+
+/**
+ * Коэффициент к BMR с учётом тренировок 3–4 раза в неделю. Без ответа — 1,5, как было:
+ * раньше активность не спрашивали, и у офисного сотрудника и курьера калории выходили одни.
+ */
+export const ACTIVITY_FACTOR: Record<ActivityLevel, number> = { sedentary: 1.4, light: 1.5, active: 1.65, heavy: 1.8 };
 
 export interface NutritionInput {
   weightKg: number;
@@ -10,6 +18,7 @@ export interface NutritionInput {
   sex?: 'male' | 'female' | null;
   age?: number | null;
   goal?: NutritionGoal;
+  activity?: ActivityLevel | null;
 }
 export interface NutritionTargets {
   kcal: number;
@@ -25,7 +34,7 @@ export function nutritionTargets(input: NutritionInput): NutritionTargets {
   const age = input.age && input.age > 0 ? input.age : 30;
   const s = input.sex === 'female' ? -161 : 5;
   const bmr = 10 * kg + 6.25 * cm - 5 * age + s;
-  const tdee = bmr * 1.5; // умеренная активность (человек тренируется)
+  const tdee = bmr * (input.activity ? ACTIVITY_FACTOR[input.activity] : 1.5);
   const goal = input.goal ?? 'maintain';
   const factor = goal === 'loss' ? 0.8 : goal === 'gain' ? 1.12 : 1;
   const kcal = Math.round((tdee * factor) / 10) * 10;

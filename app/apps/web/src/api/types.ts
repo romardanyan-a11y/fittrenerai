@@ -214,6 +214,7 @@ export interface Api {
     experienceLevel?: 'beginner' | 'intermediate' | 'advanced' | null;
     primaryGoal?: string | null;
     environment?: 'home' | 'studio' | 'gym' | null;
+    activityLevel?: 'sedentary' | 'light' | 'active' | 'heavy' | null;
   }): Promise<Client>;
 
   /* кастомное видео техники на упражнение */

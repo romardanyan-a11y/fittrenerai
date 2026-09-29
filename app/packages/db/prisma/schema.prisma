@@ -121,6 +121,8 @@ model Client {
   experienceLevel String? // beginner | intermediate | advanced
   primaryGoal     String?
   environment     String? // home | studio | gym
+  /// активность вне зала (анкета): sedentary | light | active | heavy — коэффициент калорий
+  activityLevel   String?
   notes           String?
   status          String   @default("active")
   /// аватар клиента: file_id в Telegram (sendPhoto). Тренер может поставить сам,
