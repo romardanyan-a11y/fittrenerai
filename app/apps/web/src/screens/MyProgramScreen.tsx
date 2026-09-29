@@ -208,7 +208,7 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart, onTech
             style={{
               width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 17,
               background: done ? 'var(--c-green)' : today ? 'transparent' : 'var(--surface-2)',
-              color: done ? '#fff' : today ? 'var(--c-green)' : 'var(--text)',
+              color: done ? '#fff' : today ? 'var(--c-green-text)' : 'var(--text)',
               boxShadow: today && !done ? 'inset 0 0 0 2.5px var(--c-green)' : undefined,
             }}
           >
@@ -216,7 +216,7 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart, onTech
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {day.title}{today ? <span style={{ color: 'var(--c-green)', fontWeight: 800 }}> · {todayLabel}</span> : null}
+              {day.title}{today ? <span style={{ color: 'var(--c-green-text)', fontWeight: 800 }}> · {todayLabel}</span> : null}
             </span>
             <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>
               {done ? 'сделана · ' : ''}{day.exercises.length} упр.{minutes ? ` · около ${minutes} мин` : ''}

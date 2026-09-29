@@ -30,7 +30,7 @@ export function BodyWeightCard({ clientId }: { clientId: string }) {
   );
   const dir = weightDirection(client?.primaryGoal);
   // цвет разницы — по цели: при наборе рост хорош, при снижении — наоборот
-  const deltaTone = t.delta == null || t.delta === 0 || dir === 0 ? 'var(--text)' : Math.sign(t.delta) === dir ? 'var(--c-green)' : 'var(--c-red)';
+  const deltaTone = t.delta == null || t.delta === 0 || dir === 0 ? 'var(--text)' : Math.sign(t.delta) === dir ? 'var(--c-green-text)' : 'var(--c-red)';
   const loggedToday = t.last?.date === today;
 
   async function save() {
