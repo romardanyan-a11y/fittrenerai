@@ -233,7 +233,7 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
             </div>
             {/* на узком телефоне «Написать» уходит второй строкой, а не обрезает «Сфотографировать» */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-              <Button full onClick={() => { haptics.impact('light'); cameraRef.current?.click(); }} style={{ flex: '1.4 1 172px' }}>
+              <Button full onClick={() => { haptics.impact('light'); cameraRef.current?.click(); }} style={{ flex: '1.4 1 196px' }}>
                 <Icon name="camera" size={17} />
                 Сфотографировать
               </Button>
