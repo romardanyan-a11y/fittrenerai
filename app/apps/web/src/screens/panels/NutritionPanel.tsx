@@ -315,7 +315,7 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
                   <button
                     onClick={() => void editComment(slot, comment?.text)}
                     aria-label={`Комментарий к ${MEAL_RU_OF[slot]}`}
-                    style={{ width: 36, height: 36, marginRight: -8, borderRadius: 10, border: 0, background: 'none', color: comment ? 'var(--volt-text)' : 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
+                    style={{ width: 36, height: 36, borderRadius: 10, border: 0, background: 'none', color: comment ? 'var(--volt-text)' : 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
                   >
                     <Icon name="note" size={17} />
                   </button>
