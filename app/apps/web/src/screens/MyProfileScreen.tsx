@@ -12,6 +12,7 @@ import { Avatar, ListCard, ListRow, Pill, SectionTitle, Switch } from '../compon
 import { Icon, type IconName } from '../components/Icon.js';
 import { AnketaEditPanel } from './AnketaEditPanel.js';
 import { useTour } from '../components/Tour.js';
+import { HomeScreenRow } from '../components/HomeScreenRow.js';
 
 const GOAL_HINT: Record<string, string> = { home: 'дома', studio: 'в студии', gym: 'в зале' };
 const LEVEL_RU: Record<string, string> = { beginner: 'новичок', intermediate: 'средний уровень', advanced: 'опытный' };
@@ -267,6 +268,7 @@ export function MyProfileScreen() {
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>
+          <HomeScreenRow icon={<RowIcon name="home" />} />
           {/* экскурсия по приложению — повторить, если что-то забылось */}
           <ListRow onClick={() => { go('/me', 'tab'); window.setTimeout(() => useTour.getState().start('client'), 600); }}>
             <RowIcon name="sparkles" />

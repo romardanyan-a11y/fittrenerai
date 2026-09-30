@@ -991,7 +991,7 @@ function Stat({ icon, label, value, pop }: { icon: IconName; label: string; valu
       {/* главное число сессии крупное: в зале на него смотрят с вытянутой руки.
           pop — только для чисел, что меняются дискретным действием (отметил
           подход), а не тикают сами по себе (время, ккал зависят от elapsedSec) */}
-      <div key={pop ? value : undefined} className="num" style={{ fontSize: size, fontWeight: 800, whiteSpace: 'nowrap', animation: pop ? 'count-pop .3s ease' : undefined }}>{value}</div>
+      <div key={pop ? value : undefined} className="num" style={{ fontSize: size, fontWeight: 800, whiteSpace: 'nowrap', animation: pop ? 'num-bump .4s cubic-bezier(.34,1.56,.64,1)' : undefined }}>{value}</div>
       <div
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,

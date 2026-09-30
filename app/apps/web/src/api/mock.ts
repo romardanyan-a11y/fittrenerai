@@ -2337,7 +2337,36 @@ export const mockApi: Api = {
     await delay(250);
     return { sent: true }; // mock: имитируем отправку в Telegram
   },
+  async getCoachFeed() {
+    await delay(150);
+    const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    const done = Object.values(workouts).filter((w) => w.status === 'completed').map((w) => {
+      const sets = w.exercises.flatMap((e) => e.sets);
+      const ok = sets.filter((x) => x.done);
+      return {
+        id: w.id, clientId: w.clientId, clientName: clients.find((c) => c.id === w.clientId)?.fullName ?? 'Клиент', avatarFileId: null,
+        title: w.title ?? 'Тренировка', mode: 'inperson', completedAt: w.completedAt ?? ago(0.2), minutes: 1,
+        doneSets: ok.length, totalSets: sets.length, tonnageKg: Math.round(ok.reduce((t, x) => t + x.weight * x.reps, 0)),
+        reaction: mockReactions.get(w.id) ?? null,
+      };
+    });
+    const demo = [
+      { id: 'feed_m1', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Ноги', mode: 'inperson', completedAt: ago(3), minutes: 55, doneSets: 16, totalSets: 16, tonnageKg: 9200 },
+      { id: 'feed_a1', clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Верх тела', mode: 'online', completedAt: ago(20), minutes: 48, doneSets: 14, totalSets: 14, tonnageKg: 6100 },
+      { id: 'feed_d1', clientId: 'cl_dmitry', clientName: 'Дмитрий Кузнецов', title: 'Кардио и пресс', mode: 'online', completedAt: ago(70), minutes: 32, doneSets: 10, totalSets: 12, tonnageKg: 900 },
+    ].map((x) => ({ ...x, avatarFileId: null, reaction: mockReactions.get(x.id) ?? null }));
+    return [...done, ...demo];
+  },
+  async reactToWorkout(workoutId, reaction) {
+    await delay(200);
+    const first = !mockReactions.has(workoutId);
+    mockReactions.set(workoutId, reaction);
+    return { reaction, sent: first };
+  },
 };
+
+/** Реакции тренера на тренировки (демо). */
+const mockReactions = new Map<string, import('./types.js').WorkoutReaction>();
 
 /** Expose readiness raw map for the client-side view that needs the source numbers. */
 export { DEMO_READINESS };

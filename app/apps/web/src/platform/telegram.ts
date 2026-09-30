@@ -98,6 +98,41 @@ export function onTelegramActive(cb: (active: boolean) => void): () => void {
   };
 }
 
+export type HomeScreenStatus = 'unsupported' | 'unknown' | 'added' | 'missed';
+
+type HomeScreenApi = {
+  isVersionAtLeast?: (v: string) => boolean;
+  checkHomeScreenStatus?: (cb: (s: HomeScreenStatus) => void) => void;
+  addToHomeScreen?: () => void;
+  onEvent?: (e: string, f: () => void) => void;
+  offEvent?: (e: string, f: () => void) => void;
+};
+
+/** Иконка мини-аппа на экране телефона (Bot API 8.0+): добавлена ли уже. Вне Telegram — unsupported. */
+export function checkHomeScreen(cb: (s: HomeScreenStatus) => void): void {
+  const tg = WebApp as unknown as HomeScreenApi;
+  try {
+    if (!isTelegram() || !tg.isVersionAtLeast?.('8.0') || !tg.checkHomeScreenStatus) { cb('unsupported'); return; }
+    tg.checkHomeScreenStatus(cb);
+  } catch {
+    cb('unsupported');
+  }
+}
+
+/** Попросить Telegram добавить иконку на экран телефона; onAdded — когда человек согласился. */
+export function addToHomeScreen(onAdded?: () => void): void {
+  const tg = WebApp as unknown as HomeScreenApi;
+  try {
+    if (onAdded) {
+      const done = () => { tg.offEvent?.('homeScreenAdded', done); onAdded(); };
+      tg.onEvent?.('homeScreenAdded', done);
+    }
+    tg.addToHomeScreen?.();
+  } catch {
+    /* старый клиент */
+  }
+}
+
 /** Telegram colour scheme, if available ('dark' | 'light'). */
 export function telegramColorScheme(): 'dark' | 'light' | null {
   try {

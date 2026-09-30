@@ -1920,6 +1920,66 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({ sent: !('skipped' in (result as object)) });
   });
 
+  /**
+   * Лента тренера: что клиенты сделали за неделю — прежде всего те, кто занимается сам
+   * (онлайн, гибрид): тренер не стоял рядом и узнавал о тренировке, только открыв карточку.
+   * Одним запросом (relationJoins): тренировка, имя, подходы.
+   */
+  app.get('/coach/feed', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    const since = new Date(Date.now() - 7 * 86_400_000);
+    const list = await prisma.workout.findMany({
+      where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: since } },
+      orderBy: { completedAt: 'desc' },
+      take: 30,
+      select: {
+        id: true, clientId: true, title: true, mode: true, startedAt: true, completedAt: true, coachReaction: true,
+        client: { select: { fullName: true, avatarFileId: true } },
+        exercises: { select: { sets: { select: { completed: true, actualWeightKg: true, actualReps: true } } } },
+      },
+    });
+    return ok(list.map((w) => {
+      const sets = w.exercises.flatMap((e) => e.sets);
+      const done = sets.filter((x) => x.completed);
+      const tonnageKg = Math.round(done.reduce((t, x) => t + Number(x.actualWeightKg ?? 0) * (x.actualReps ?? 0), 0));
+      const minutes = w.startedAt && w.completedAt ? Math.max(1, Math.round((w.completedAt.getTime() - w.startedAt.getTime()) / 60_000)) : null;
+      return {
+        id: w.id, clientId: w.clientId, clientName: w.client.fullName, avatarFileId: w.client.avatarFileId ?? null,
+        title: w.title ?? 'Тренировка', mode: w.mode, completedAt: w.completedAt!.toISOString(),
+        minutes: minutes != null && minutes <= 300 ? minutes : null, doneSets: done.length, totalSets: sets.length, tonnageKg,
+        reaction: w.coachReaction ?? null,
+      };
+    }));
+  });
+
+  /** «👏» тренера на сделанную тренировку: сохраняем и шлём клиенту в бота (один раз). */
+  app.post('/workouts/:id/react', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ reaction: z.enum(['👏', '🔥', '💪']) }), req.body);
+    if (!body) return BAD();
+    const w = await prisma.workout.findFirst({
+      where: { id, tenantId: c.tenantId, status: 'completed' },
+      select: { id: true, clientId: true, title: true, coachReaction: true },
+    });
+    if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    // повторное нажатие не шлёт второе сообщение — только меняет значок
+    const first = !w.coachReaction;
+    await prisma.workout.update({ where: { id }, data: { coachReaction: body.reaction, coachReactedAt: new Date() } });
+    let sent = false;
+    if (first) {
+      const tgId = await clientTelegramId(w.clientId, c.tenantId);
+      if (tgId) {
+        // без рода и имени тренера: «оценил/оценила» зависело бы от пола
+        const r = await tgCall('sendMessage', { chat_id: tgId, text: `${body.reaction} От тренера — за тренировку «${w.title ?? 'Тренировка'}». Так держать!` });
+        sent = !('skipped' in (r as object));
+      }
+    }
+    return ok({ reaction: body.reaction, sent });
+  });
+
   // Таймер отдыха закончился, пока мини-апп свёрнут (Ф4.4.8) — push Telegram
   // Mini App не даёт, поэтому напоминание идёт сообщением от бота в свой чат.
   app.post('/me/rest-notify', async (req) => {

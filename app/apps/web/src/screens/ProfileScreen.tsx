@@ -15,6 +15,7 @@ import { photoUrl } from '../lib/media.js';
 import { askPaymentDetails } from '../lib/coachSettings.js';
 import { rubShort } from '../lib/money.js';
 import { useQueryClient } from '@tanstack/react-query';
+import { HomeScreenRow } from '../components/HomeScreenRow.js';
 
 /** Вкладка «Я»: тариф, деньги, рост и настройки тренера в одном месте. */
 const THEME_RU = { dark: 'тёмная', light: 'светлая', auto: 'как в Telegram' } as const;
@@ -248,6 +249,7 @@ export function ProfileScreen() {
               </div>
             </ListRow>
           )}
+          <HomeScreenRow icon={<SettingIcon name="home" />} />
           {/* экскурсия по приложению — повторить, если что-то забылось */}
           <ListRow onClick={() => { go('/today', 'tab'); window.setTimeout(() => useTour.getState().start('coach'), 600); }}>
             <SettingIcon name="sparkles" />

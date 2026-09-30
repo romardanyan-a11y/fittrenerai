@@ -447,6 +447,24 @@ export function CountUp({ value, durationMs }: { value: number; durationMs?: num
   return <>{useCountUp(value, durationMs)}</>;
 }
 
+/**
+ * Число подпрыгивает, когда растёт (kinetics.colorion.co · «Number Counter»): отметил
+ * стакан воды или подход — прибавка чувствуется. При уменьшении — без прыжка.
+ */
+export function Bump({ value, children }: { value: number; children?: React.ReactNode }) {
+  const prev = React.useRef(value);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (value > prev.current) setN((k) => k + 1);
+    prev.current = value;
+  }, [value]);
+  return (
+    <span key={n} className={n ? 'num-bump' : undefined} style={{ display: 'inline-block' }}>
+      {children ?? value}
+    </span>
+  );
+}
+
 /* ------------------------------- Avatar ------------------------------- */
 const GRADIENTS = [
   ['#c8f135', '#39e08a'],

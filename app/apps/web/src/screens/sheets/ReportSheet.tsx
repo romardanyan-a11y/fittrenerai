@@ -223,9 +223,21 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
   return (
     <>
       <div style={{ textAlign: 'center', padding: '12px 0 8px' }}>
-        <div style={{ width: 76, height: 76, borderRadius: 999, background: 'var(--c-green)', color: '#fff', display: 'grid', placeItems: 'center', margin: '0 auto 14px', animation: 'badge-pop .7s var(--ease-spring)' }}>
-          <Icon name="check" size={40} strokeWidth={2.6} />
-        </div>
+        {/* kinetics.colorion.co · «Success Check»: кольцо дорисовывается (.5s), затем галочка (.3s) —
+            «сделано» рисуется на глазах, а не просто появляется */}
+        <svg width={84} height={84} viewBox="0 0 84 84" aria-hidden style={{ display: 'block', margin: '0 auto 12px', animation: 'badge-pop .7s var(--ease-spring)' }}>
+          <circle cx={42} cy={42} r={35} fill="var(--c-green)" />
+          <circle
+            cx={42} cy={42} r={40} fill="none" stroke="var(--c-green)" strokeOpacity={0.5} strokeWidth={3} strokeLinecap="round"
+            strokeDasharray={251.3} strokeDashoffset={251.3} transform="rotate(-90 42 42)"
+            style={{ animation: 'draw-stroke .5s cubic-bezier(.65,0,.35,1) .1s forwards' }}
+          />
+          <path
+            d="M28 43 l9.5 9.5 l19 -20" fill="none" stroke="#fff" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round"
+            strokeDasharray={44} strokeDashoffset={44}
+            style={{ animation: 'draw-stroke .3s ease-out .45s forwards' }}
+          />
+        </svg>
         <h2 className="display" style={{ fontSize: 24, fontWeight: 700, margin: 0 }}>{all ? 'Тренировка закончена' : 'Почти всё'}</h2>
         {report.streakWeeks > 1 && (
           <p style={{ color: 'var(--text-mute)', margin: '6px 0 0', display: 'inline-flex', alignItems: 'center', gap: 5 }}>

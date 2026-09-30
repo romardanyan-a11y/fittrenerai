@@ -14,6 +14,7 @@ import { haptics } from '../platform/telegram.js';
 import { sessionRoute } from '../lib/startSession.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { errorText } from '../lib/errors.js';
+import { CoachFeed } from '../components/CoachFeed.js';
 
 type Feel = { clientId: string; clientName: string; sleep: number; soreness: number; energy: number; note: string | null };
 
@@ -142,6 +143,9 @@ export function CoachTodayScreen() {
           onOpen={(clientId) => go(`/clients/${clientId}`)}
           onPlan={() => go('/schedule?book=1', 'tab')}
         />
+
+        {/* что клиенты сделали за последние дни — и «👏» одним касанием */}
+        <CoachFeed onOpen={(clientId) => go(`/clients/${clientId}`)} />
 
         <BirthdayStrip clients={clients} onCongratulate={(c) => show('broadcast', {
           clientIds: [c.id],

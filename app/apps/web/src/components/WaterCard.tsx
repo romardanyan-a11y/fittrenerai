@@ -4,7 +4,7 @@ import { api } from '../api/index.js';
 import { errorText } from '../lib/errors.js';
 import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
-import { Card } from './ui.js';
+import { Card, Bump } from './ui.js';
 import { Icon } from './Icon.js';
 
 // цвет привычки «Вода» в «Режиме дня» — одна вода, один цвет
@@ -65,7 +65,7 @@ export function WaterCard({ clientId, date, glasses, goal, editable, style }: {
     <Card style={{ padding: 14, ...style }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
         <span style={{ fontWeight: 700, fontSize: 15 }}>Вода</span>
-        <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>{liters(count)} из {liters(goal)} л</span>
+        <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}><Bump value={count}>{liters(count)}</Bump> из {liters(goal)} л</span>
       </div>
       <div
         role="img"

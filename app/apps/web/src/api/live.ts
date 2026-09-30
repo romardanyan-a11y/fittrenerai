@@ -443,4 +443,6 @@ export const liveApi: Api = {
 
   getCoachAnalytics: () => req('/analytics/coach'),
   nudgeClient: (clientId, text) => req(`/clients/${clientId}/nudge`, { method: 'POST', body: JSON.stringify({ text }) }),
+  getCoachFeed: () => req('/coach/feed'),
+  reactToWorkout: (workoutId, reaction) => req(`/workouts/${workoutId}/react`, { method: 'POST', body: JSON.stringify({ reaction }) }),
 };

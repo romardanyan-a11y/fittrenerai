@@ -87,6 +87,20 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const idx = Math.min(focus, Math.max(0, exs.length - 1));
   const ex = exs[idx];
 
+  // первый отдых — 8 секунд объясняем шар прямо в таймере (тост закрывал бы сам таймер);
+  // дальше там снова «что дальше», а шар говорит сам за себя
+  const [breathHint, setBreathHint] = useState(false);
+  useEffect(() => {
+    if (!rest.active) return;
+    try {
+      if (localStorage.getItem('fit.breathe.hint')) return;
+      localStorage.setItem('fit.breathe.hint', '1');
+    } catch { return; }
+    setBreathHint(true);
+    const t = window.setTimeout(() => setBreathHint(false), 8000);
+    return () => window.clearTimeout(t);
+  }, [rest.active]);
+
   // «Назад» Telegram — выход с экрана тренировки, как стрелка в шапке
   useEffect(() => {
     backButton.show(onExit);
@@ -424,11 +438,16 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             <circle cx={20} cy={20} r={16} fill="none" stroke="var(--c-yellow)" strokeWidth={4} strokeLinecap="round"
               strokeDasharray={100.53} strokeDashoffset={100.53 * (1 - Math.max(0, rest.left) / Math.max(1, rest.total))}
               style={{ transition: 'stroke-dashoffset .3s linear' }} />
+            {/* дыхание в такт шару: 4 с вдох, 4 с выдох (kinetics.colorion.co · «Breathing Orb») */}
+            {rest.left > 0 && (
+              <circle cx={20} cy={20} r={9} fill="currentColor"
+                style={{ transformBox: 'fill-box', transformOrigin: 'center', animation: 'breathe 8s ease-in-out infinite' }} />
+            )}
           </svg>
           <span className="display" style={{ fontSize: 19, fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 58 }}>{formatClock(Math.max(0, rest.left))}</span>
           {/* что дальше — чтобы успеть поставить вес, не глядя в список */}
           <span style={{ fontSize: 12.5, opacity: 0.8, maxWidth: 124, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.15 }}>
-            {nextUp ? (<>дальше<br /><b style={{ opacity: 1 }}>{nextUp}</b></>) : 'отдых'}
+            {breathHint ? (<>дыши в такт<br /><b>шару слева</b></>) : nextUp ? (<>дальше<br /><b style={{ opacity: 1 }}>{nextUp}</b></>) : 'отдых'}
           </span>
           <button onClick={() => addRest(30)} style={pillBtn}>+30</button>
           <button onClick={skipRest} aria-label="Закончить отдых" style={pillBtn}>✕</button>

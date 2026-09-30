@@ -267,6 +267,28 @@ select:focus-visible {
 .stagger-in > *:nth-child(3) { animation-delay: 0.04s; }
 .stagger-in > *:nth-child(n + 4) { animation-delay: 0.06s; }
 
+/* ── Образцы kinetics.colorion.co (MIT). Взяты приёмы, цифры подогнаны под наши экраны. ──
+   «Number Counter»: число подпрыгивает при прибавке — scale 1.25 и вверх на 6px, пружина .4s. */
+@keyframes num-bump {
+  0% { transform: scale(1) translateY(0); }
+  40% { transform: scale(1.25) translateY(-6px); }
+  100% { transform: scale(1) translateY(0); }
+}
+.num-bump {
+  display: inline-block;
+  animation: num-bump 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* «Breathing Orb»: шар дышит. У них цикл 5 с (scale .9↔1.08); у нас 8 с — 4 на вдох,
+   4 на выдох, и размах шире: это подсказка дыханию в отдыхе, а не украшение. */
+@keyframes breathe {
+  0%, 100% { transform: scale(0.45); opacity: 0.45; }
+  50% { transform: scale(1); opacity: 1; }
+}
+/* «Success Check»: сначала дорисовывается кольцо (.5s, (.65,0,.35,1)), затем галочка (.3s). */
+@keyframes draw-stroke {
+  to { stroke-dashoffset: 0; }
+}
+
 /* Respect the user's OS-level motion preference: kill decorative motion,
    keep instant state changes (accessibility, not a nice-to-have). */
 @media (prefers-reduced-motion: reduce) {
