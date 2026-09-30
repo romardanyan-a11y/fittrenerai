@@ -1,12 +1,15 @@
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { SELF_TENANT } from '@fit/shared';
+import { restoreQueryCache, persistQueryCache, cacheOwner } from './lib/queryPersist.js';
 import { useApp, useIsSelf } from './store/app.js';
 import { Tour, useTour, tourSeen, CLIENT_TOUR, COACH_TOUR } from './components/Tour.js';
 import { useWorkout } from './store/workout.js';
 import { api } from './api/index.js';
 import { isTelegram } from './platform/telegram.js';
 import { Toasts } from './components/Toasts.js';
+import { Skeleton } from './components/ui.js';
 import { ConfirmDialog } from './components/ConfirmDialog.js';
 import { PromptDialog } from './components/PromptDialog.js';
 import { OverlayHost } from './screens/OverlayHost.js';
@@ -60,6 +63,8 @@ function authHint(code: string): string {
 export function App() {
   const setSession = useApp((s) => s.setSession);
   const session = useApp((s) => s.session);
+  const viewRole = useApp((s) => s.viewRole);
+  const qc = useQueryClient();
   const [authErr, setAuthErr] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
 
@@ -80,12 +85,21 @@ export function App() {
             if (!cancelled) { setSession(cs); return; }
           } catch { /* не вышло — покажем экран выбора роли, там можно вставить вручную */ }
         }
-        if (!cancelled) setSession(s);
+        if (cancelled) return;
+        // последние данные этого человека — сразу на экраны, свежие подтянутся поверх
+        if (api.mode === 'live') restoreQueryCache(qc, cacheOwner(s.user.id, s.tenant.id, s.tenant.type === SELF_TENANT ? 'client' : s.role));
+        setSession(s);
       })
       .catch((e) => { if (!cancelled) setAuthErr(e instanceof Error ? e.message : 'UNKNOWN'); })
       .finally(() => clearTimeout(slowTimer));
     return () => { cancelled = true; clearTimeout(slowTimer); };
-  }, [setSession]);
+  }, [setSession, qc]);
+
+  // сохраняем свежие ответы — для следующего открытия (свой кусок на человека и режим)
+  useEffect(() => {
+    if (!session || api.mode !== 'live') return;
+    return persistQueryCache(qc, cacheOwner(session.user.id, session.tenant.id, viewRole));
+  }, [session, viewRole, qc]);
 
   if (authErr) {
     return (
@@ -275,8 +289,16 @@ function TourHost({ isClient }: { isClient: boolean }) {
 }
 
 /** Пока подгружается экран. Пусто, но не мигает: подписи тут были бы навязчивы. */
+/** Пока грузится код экрана — каркас вместо пустоты: видно, что экран уже открывается. */
 function ScreenLoading() {
-  return <div className="screen" style={{ minHeight: '60vh' }} />;
+  return (
+    <div className="screen" style={{ minHeight: '60vh', display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 70 }} aria-busy="true">
+      <Skeleton height={28} width="55%" radius={10} />
+      <Skeleton height={150} radius={22} />
+      <Skeleton height={88} radius={18} />
+      <Skeleton height={88} radius={18} />
+    </div>
+  );
 }
 
 function NotFound() {

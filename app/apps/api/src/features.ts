@@ -24,6 +24,7 @@ import { localDate, localDayRange } from './time.js';
 import { NOT_SELF_PROGRAM, validTimeZone, carryScheduleToNewProgram, claimAndFillPlanned, syncSessionTitles, unscheduleProgram, upcomingSessions } from './program-schedule.js';
 import { analyzeWorkoutAI } from './ai.js';
 import { recordError } from './errors.js';
+import { invalidateReadiness } from './readiness-cache.js';
 import { checkAndCountUsage } from './entitlements.js';
 import type { ResolvedStrength } from './programs.js';
 
@@ -743,6 +744,7 @@ export function registerFeatures(app: FastifyInstance) {
           WHERE s."id" = v.id AND s."tenantId" = ${c.tenantId}`;
       }
     }, { maxWait: 10_000, timeout: 30_000 });
+    if (w.status === 'completed') invalidateReadiness(c.tenantId, w.clientId);
     const fresh = await loadWorkout(id, c.tenantId);
     return ok(workoutDto(fresh!));
   });
@@ -1225,6 +1227,7 @@ export function registerFeatures(app: FastifyInstance) {
     if (!body) return BAD();
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    invalidateReadiness(c.tenantId, id);
     await prisma.dailyCheckIn.upsert({
       where: { tenantId_clientId_date: { tenantId: c.tenantId, clientId: id, date: todayDate() } },
       update: { sleepQuality: body.sleepQuality, soreness: body.soreness, energy: body.energy, note: body.note ?? null },

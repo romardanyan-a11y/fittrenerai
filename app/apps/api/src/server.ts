@@ -32,6 +32,7 @@ import { registerCoachChat } from './coach-chat.js';
 import { registerNutrition, clientTargets, anketaField } from './nutrition.js';
 import { registerCoachLink, countRealClients } from './coach-link.js';
 import { registerCoachDay } from './coach-day.js';
+import { readinessCache, READINESS_TTL_MS, invalidateReadiness, type LiveReadiness } from './readiness-cache.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 import { APP_NAME, isTimedExercise, timedSeconds } from '@fit/shared';
 
@@ -341,33 +342,47 @@ app.post('/auth/login', AUTH_RATE, async (req) => {
 /** За пределами этого окна усталость от подхода уже физически неотличима от нуля у любой группы мышц. */
 const READINESS_WINDOW_DAYS = 21;
 
-/** Персональный множитель восстановления клиента: возраст + уровень + недавняя болезненность из чек-инов. */
-async function clientRecoveryMultiplier(tenantId: string, clientId: string): Promise<number> {
-  const [client, checkins] = await Promise.all([
-    prisma.client.findFirst({ where: { id: clientId, tenantId }, select: { birthDate: true, experienceLevel: true } }),
-    prisma.dailyCheckIn.findMany({
-      where: { tenantId, clientId, date: { gte: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) } },
-      select: { soreness: true },
-    }),
-  ]);
-  const age = client?.birthDate ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 86_400_000)) : null;
-  const avgSoreness = checkins.length
-    ? checkins.reduce((a, c) => a + c.soreness, 0) / checkins.length
-    : null;
-  return recoveryMultiplier({ age, level: client?.experienceLevel ?? null, avgSoreness });
+
+/*
+ * Готовность мышц считается пачкой и помнится минуту. Каждый запрос к базе идёт
+ * ~150 мс (API и база в разных регионах): раньше список клиентов считал её для
+ * каждого отдельно — по 3–6 запросов на человека, секунды ожидания. Теперь — один
+ * набор запросов на всех, а повторные экраны (карточка, готовность, список) берут
+ * посчитанное. Минуты хватает: готовность меняется от тренировки (кэш сбрасываем)
+ * и медленно дрейфует со временем.
+ */
+
+/** Группы мышц — справочник, меняется только сидом: держим в памяти. */
+let muscleGroupsCache: { at: number; value: Awaited<ReturnType<typeof prisma.muscleGroup.findMany>> } | null = null;
+async function muscleGroups() {
+  if (muscleGroupsCache && Date.now() - muscleGroupsCache.at < 10 * 60_000) return muscleGroupsCache.value;
+  const value = await prisma.muscleGroup.findMany();
+  muscleGroupsCache = { at: Date.now(), value };
+  return value;
 }
 
 /**
  * Живой расчёт готовности мышц: реальное время между завершением тренировки и
  * «сейчас» подставляется в decay при каждом чтении — мышцы «зеленеют» сами по
  * себе, без новой тренировки. Заменяет чтение замороженных ReadinessScore.
- * recoveryMult персонализирует скорость восстановления под конкретного клиента.
+ * recoveryMult персонализирует скорость восстановления под конкретного клиента
+ * (возраст + уровень + недавняя болезненность из чек-инов).
  */
-async function computeLiveReadiness(tenantId: string, clientId: string): Promise<{ scores: Record<string, number>; recoveryMult: number }> {
-  const since = new Date(Date.now() - READINESS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-  const [workouts, recoveryMult] = await Promise.all([
+async function liveReadinessMany(tenantId: string, clientIds: string[]): Promise<Map<string, LiveReadiness>> {
+  const out = new Map<string, LiveReadiness>();
+  const now = Date.now();
+  const missing: string[] = [];
+  for (const id of clientIds) {
+    const hit = readinessCache.get(`${tenantId}:${id}`);
+    if (hit && now - hit.at < READINESS_TTL_MS) out.set(id, hit.value);
+    else missing.push(id);
+  }
+  if (!missing.length) return out;
+
+  const since = new Date(now - READINESS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+  const [workouts, clients, checkins] = await Promise.all([
     prisma.workout.findMany({
-      where: { tenantId, clientId, status: 'completed', completedAt: { gte: since } },
+      where: { tenantId, clientId: { in: missing }, status: 'completed', completedAt: { gte: since } },
       include: {
         exercises: {
           include: {
@@ -377,44 +392,65 @@ async function computeLiveReadiness(tenantId: string, clientId: string): Promise
         },
       },
     }),
-    clientRecoveryMultiplier(tenantId, clientId),
+    prisma.client.findMany({ where: { id: { in: missing }, tenantId }, select: { id: true, birthDate: true, experienceLevel: true } }),
+    prisma.dailyCheckIn.findMany({
+      where: { tenantId, clientId: { in: missing }, date: { gte: new Date(now - 14 * 24 * 60 * 60 * 1000) } },
+      select: { clientId: true, soreness: true },
+    }),
   ]);
-  if (!workouts.length) return { scores: {}, recoveryMult };
 
-  // лучший e1RM по каждому упражнению в окне — знаменатель для intensityFactor
-  const bestE1rm = new Map<string, number>();
-  for (const w of workouts) {
-    for (const we of w.exercises) {
-      for (const s of we.sets) {
-        const est = e1rm(Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0), s.actualReps ?? s.plannedReps ?? 0);
-        if (est > (bestE1rm.get(we.exerciseId) ?? 0)) bestE1rm.set(we.exerciseId, est);
+  for (const clientId of missing) {
+    const client = clients.find((c) => c.id === clientId);
+    const soreness = checkins.filter((c) => c.clientId === clientId).map((c) => c.soreness);
+    const age = client?.birthDate ? Math.floor((now - client.birthDate.getTime()) / (365.25 * 86_400_000)) : null;
+    const avgSoreness = soreness.length ? soreness.reduce((a, b) => a + b, 0) / soreness.length : null;
+    const recoveryMult = recoveryMultiplier({ age, level: client?.experienceLevel ?? null, avgSoreness });
+    const mine = workouts.filter((w) => w.clientId === clientId);
+    let value: LiveReadiness;
+    if (!mine.length) {
+      value = { scores: {}, recoveryMult };
+    } else {
+      // лучший e1RM по каждому упражнению в окне — знаменатель для intensityFactor
+      const bestE1rm = new Map<string, number>();
+      for (const w of mine) {
+        for (const we of w.exercises) {
+          for (const st of we.sets) {
+            const est = e1rm(Number(st.actualWeightKg ?? st.plannedWeightKg ?? 0), st.actualReps ?? st.plannedReps ?? 0);
+            if (est > (bestE1rm.get(we.exerciseId) ?? 0)) bestE1rm.set(we.exerciseId, est);
+          }
+        }
       }
-    }
-  }
-
-  const now = Date.now();
-  const fatigueSets = workouts.flatMap((w) => {
-    const daysSince = w.completedAt ? (now - w.completedAt.getTime()) / 86_400_000 : READINESS_WINDOW_DAYS;
-    return w.exercises.flatMap((we) => {
-      const contributions = Object.fromEntries(we.exercise.muscles.map((m) => [m.muscleGroup.slug, Number(m.contribution)]));
-      const best = bestE1rm.get(we.exerciseId) ?? 0;
-      return we.sets.map((s) => {
-        const est = e1rm(Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0), s.actualReps ?? s.plannedReps ?? 0);
-        const intensityFactor = best > 0 && est > 0 ? est / best : 1;
-        return {
-          contributions, rpe: s.rpe != null ? Number(s.rpe) : null,
-          setType: s.setType, daysSince, intensityFactor,
-          reps: s.actualReps ?? s.plannedReps ?? null,
-        };
+      const fatigueSets = mine.flatMap((w) => {
+        const daysSince = w.completedAt ? (now - w.completedAt.getTime()) / 86_400_000 : READINESS_WINDOW_DAYS;
+        return w.exercises.flatMap((we) => {
+          const contributions = Object.fromEntries(we.exercise.muscles.map((m) => [m.muscleGroup.slug, Number(m.contribution)]));
+          const best = bestE1rm.get(we.exerciseId) ?? 0;
+          return we.sets.map((st) => {
+            const est = e1rm(Number(st.actualWeightKg ?? st.plannedWeightKg ?? 0), st.actualReps ?? st.plannedReps ?? 0);
+            const intensityFactor = best > 0 && est > 0 ? est / best : 1;
+            return {
+              contributions, rpe: st.rpe != null ? Number(st.rpe) : null,
+              setType: st.setType, daysSince, intensityFactor,
+              reps: st.actualReps ?? st.plannedReps ?? null,
+            };
+          });
+        });
       });
-    });
-  });
-  return { scores: computeReadiness(fatigueSets, recoveryMult), recoveryMult };
+      value = { scores: computeReadiness(fatigueSets, recoveryMult), recoveryMult };
+    }
+    readinessCache.set(`${tenantId}:${clientId}`, { at: now, value });
+    out.set(clientId, value);
+  }
+  return out;
+}
+
+async function computeLiveReadiness(tenantId: string, clientId: string): Promise<LiveReadiness> {
+  return (await liveReadinessMany(tenantId, [clientId])).get(clientId) ?? { scores: {}, recoveryMult: 1 };
 }
 
 async function readinessDto(tenantId: string, clientId: string): Promise<MuscleReadiness[]> {
   const [groups, live] = await Promise.all([
-    prisma.muscleGroup.findMany(),
+    muscleGroups(),
     computeLiveReadiness(tenantId, clientId),
   ]);
   return groups.map((g): MuscleReadiness => {
@@ -455,6 +491,8 @@ app.get('/clients', async (req) => {
     where: { tenantId: c.tenantId, status: 'active', ...(q.search ? { fullName: { contains: q.search, mode: 'insensitive' } } : {}) },
     orderBy: { createdAt: 'desc' },
   });
+  // готовность всех клиентов — одним набором запросов, clientDto возьмёт из кэша
+  await liveReadinessMany(c.tenantId, clients.map((x) => x.id));
   return ok(await Promise.all(clients.map((x) => clientDto(c.tenantId, x, c.userId))));
 });
 
@@ -1015,6 +1053,7 @@ app.post('/workouts/:id/complete', async (req) => {
   // клиент завершает только свою: чужое завершение списало бы занятие из пакета соседа
   if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя завершить чужую тренировку');
   await prisma.workout.update({ where: { id }, data: { status: 'completed', completedAt: new Date() } });
+  invalidateReadiness(c.tenantId, w.clientId);
 
   // recompute readiness from completed sets (06_AI_SYSTEM_SPEC)
   const fatigueSets = w.exercises.flatMap((we) =>
