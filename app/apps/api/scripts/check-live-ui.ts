@@ -194,6 +194,8 @@ try {
   await click(cp, 'Готово');
   await cp.waitForTimeout(2000);
   await expectText(cp, /Привет, Вера/, 'главная клиента после анкеты');
+  await expectText(cp, /Первые шаги/, 'новичку — «Первые шаги»');
+  if (SHOTS) { await cp.setViewportSize({ width: 390, height: 1700 }); await shot(cp, '03-home-first-steps'); await cp.setViewportSize({ width: 390, height: 844 }); }
   await noErrorsOnScreen(cp, 'главная клиента');
   const habits = (await prisma.client.findUnique({ where: { id: clientId }, select: { habitsConfig: true } }))?.habitsConfig as { off?: string[]; custom?: Array<{ title: string }> } | null;
   // «Вода» — привычка по умолчанию: включена, пока её нет в off; шаблон — в custom
