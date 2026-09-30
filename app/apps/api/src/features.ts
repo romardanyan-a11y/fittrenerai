@@ -1585,7 +1585,10 @@ export function registerFeatures(app: FastifyInstance) {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
     const now = new Date();
-    const since = new Date(now.getTime() - 60 * 86_400_000);
+    // в первую неделю месяца — итоги прошлого месяца против позапрошлого: подходы нужны
+    // с начала позапрошлого (70 дней хватает с запасом), иначе — два окна по 28 дней
+    const firstWeek = Number(localDate(now).slice(8, 10)) <= 7;
+    const since = new Date(now.getTime() - (firstWeek ? 70 : 60) * 86_400_000);
     // подходы — только за два окна сравнения; для серии хватает дат за год.
     // Проверка карточки — в той же пачке: по очереди это лишний обмен с базой
     const [client, recent, older, program] = await Promise.all([

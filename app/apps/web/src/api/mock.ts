@@ -788,7 +788,9 @@ export const mockApi: Api = {
   async listClients(search?: string) {
     await delay();
     const q = (search ?? '').trim().toLowerCase();
-    return clients.filter((c) => !q || c.fullName.toLowerCase().includes(q));
+    // демо-неделя точками: у каждого свой рисунок посещений
+    const DEMO_WEEK: Record<string, number[]> = { cl_anna: [1, 0, 1, 0, 0, 0, 0], cl_mikhail: [0, 1, 0, 1, 0, 0, 0], cl_dmitry: [0, 0, 0, 0, 0, 0, 0] };
+    return clients.filter((c) => !q || c.fullName.toLowerCase().includes(q)).map((c) => ({ ...c, weekDays: DEMO_WEEK[c.id] ?? [0, 0, 0, 0, 0, 0, 0] }));
   },
   async getClient(id) {
     await delay(120);
@@ -901,8 +903,10 @@ export const mockApi: Api = {
   },
   async getMomentum(clientId) {
     await delay(90);
-    const today = new Date().toISOString().slice(0, 10);
-    const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    // местная дата, как на сервере (по поясу): по UTC ночью «сегодня» было бы ещё вчера
+    const local = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const today = local(Date.now());
+    const ago = (n: number) => local(Date.now() - n * 86_400_000);
     // демо: прошлые тренировки из списка «недавние» + месяц назад те же упражнения чуть легче
     const bench = { exerciseId: 'ex_bench_press', name: 'Жим лёжа' };
     const squat = { exerciseId: 'ex_squat', name: 'Приседания со штангой' };

@@ -101,6 +101,8 @@ export const ClientSchema = z.object({
   anketa: AnketaSchema.nullable().optional(),
   /** это карточка самого тренера — он проверяет на себе клиентские экраны */
   self: z.boolean().optional(),
+  /** в списке клиентов: тренировки этой недели по дням, пн…вс */
+  weekDays: z.array(z.number()).optional(),
 });
 export type Client = z.infer<typeof ClientSchema>;
 

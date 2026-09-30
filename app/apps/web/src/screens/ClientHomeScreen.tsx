@@ -28,6 +28,7 @@ import { FirstProgramScreen } from './FirstProgramScreen.js';
 import { programProgress, todaysProgramSession, nextProgramDay } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
 import { CheckInScale, NEUTRAL_CHECKIN, useCheckInGate } from '../components/CheckIn.js';
+import { MonthRecapCard } from '../components/MonthRecap.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -464,6 +465,9 @@ function ClientHomeInner() {
           <CheckInCard clientId={clientId} isSelf={isSelf} />
         </div>
         {checkInSheet}
+
+        {/* первые 7 дней месяца — итоги прошлого (тренировки, тоннаж, рост) */}
+        {momentum?.month && <MonthRecapCard clientId={clientId} recap={momentum.month} />}
 
         {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
         <div data-tour="habits">

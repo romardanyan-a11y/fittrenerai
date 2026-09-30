@@ -70,6 +70,25 @@ function buildSignals(input: {
   return out;
 }
 
+/** Неделя клиента: семь точек пн…вс, закрашены дни с тренировкой, сегодня — в обводке. */
+function WeekDots({ days }: { days: number[] }) {
+  const today = (new Date().getDay() + 6) % 7;
+  return (
+    <span role="img" aria-label={`На этой неделе тренировок: ${days.reduce((a, b) => a + b, 0)}`} style={{ display: 'inline-flex', gap: 2 }}>
+      {days.slice(0, 7).map((d, i) => (
+        <span
+          key={i}
+          style={{
+            width: 6, height: 6, borderRadius: 999,
+            background: d > 0 ? 'var(--c-green)' : i > today ? 'transparent' : 'var(--surface-2)',
+            boxShadow: i === today && !d ? 'inset 0 0 0 1px var(--text-mute)' : i > today && !d ? 'inset 0 0 0 1px var(--surface-2)' : undefined,
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
 function SignalPills({ list }: { list: Signal[] }) {
   if (!list.length) return null;
   return (
@@ -211,7 +230,9 @@ export function ClientsScreen() {
                   </div>
                   <SignalPills list={signals.get(c.id) ?? []} />
                 </div>
-                {/* готовность кольцом: цифра одна и та же, но видно «сколько до полной» */}
+                {/* готовность кольцом: цифра одна и та же, но видно «сколько до полной»;
+                    под ним — неделя точками Пн–Вс (как активность за 7 дней у Hevy Coach) */}
+                <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
                 <div data-vt-ring={c.id} style={{ flexShrink: 0, viewTransitionName: c.id === flownClientId ? vtName('ring', c.id) : undefined }}>
                   <Ring
                     value={c.avgReadiness ?? 0}
@@ -227,6 +248,8 @@ export function ClientsScreen() {
                       {c.avgReadiness != null ? <CountUp value={c.avgReadiness} /> : '—'}
                     </span>
                   </Ring>
+                </div>
+                {c.weekDays && <WeekDots days={c.weekDays} />}
                 </div>
               </ListRow>
             );

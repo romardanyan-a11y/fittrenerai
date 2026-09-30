@@ -46,4 +46,16 @@ describe('импульс: неделя, серия, прогресс', () => {
     const m2 = computeMomentum([w('2026-04-06'), w('2026-04-05'), w('2026-09-30')], '2026-09-30', 3);
     expect(m2.history.map((d) => d.date)).toEqual(['2026-04-06', '2026-09-30']);
   });
+
+  it('итоги прошлого месяца — только в первую неделю нового', () => {
+    const list = [w('2026-09-03', 60, 8), w('2026-09-20', 65, 8), w('2026-08-10', 60, 6), w('2026-10-01', 70, 5)];
+    const m = computeMomentum(list, '2026-10-01', 3);
+    expect(m.month).toMatchObject({ month: '2026-09', workouts: 2, prevWorkouts: 1, tonnageKg: 60 * 8 + 65 * 8, prevTonnageKg: 360 });
+    // жим: август 60×6 ≈ 72, сентябрь 65×8 ≈ 82,3 — прирост ~10 кг
+    expect(m.month?.gains[0]?.name).toBe('Жим лёжа');
+    expect(m.month!.gains[0]!.gainKg).toBeGreaterThanOrEqual(9);
+    expect(computeMomentum(list, '2026-10-08', 3).month).toBeNull();
+    // в прошлом месяце тренировок не было — итогов нет
+    expect(computeMomentum([w('2026-08-10', 60, 6)], '2026-10-02', 3).month).toBeNull();
+  });
 });
