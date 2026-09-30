@@ -66,22 +66,8 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
       )}
       {!back && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-          <span
-            style={{
-              width: 26,
-              height: 26,
-              borderRadius: 8,
-              background: 'var(--volt)',
-              color: 'var(--volt-ink)',
-              display: 'grid',
-              placeItems: 'center',
-              fontWeight: 900,
-              fontSize: 15,
-            }}
-            className="display"
-          >
-            {APP_NAME[0]}
-          </span>
+          {/* логотип — тот же, что аватарка бота в Telegram (branding/setly-logo-1024.png) */}
+          <img src="/logo-mark.png" alt="" width={26} height={26} style={{ width: 26, height: 26, borderRadius: 8, display: 'block' }} />
           <span className="display" style={{ fontWeight: 800, fontSize: 16, letterSpacing: -0.3 }}>
             {BRAND_HEAD}<span style={{ color: 'var(--volt-text)' }}>{BRAND_TAIL}</span>
           </span>
