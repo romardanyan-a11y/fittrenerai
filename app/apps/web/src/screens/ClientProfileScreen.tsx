@@ -28,6 +28,7 @@ import { AnketaRows, bodyLine, hasAnketaAnswers } from '../components/AnketaCard
 import { upcomingProgramDay } from '../lib/program.js';
 import { sessionRoute } from '../lib/startSession.js';
 import { TRAIN_FORMAT_INFO, TRAIN_FORMAT_ORDER } from '../lib/trainFormat.js';
+import { PauseSheet, PAUSE_INFO, pauseUntil } from '../components/Pause.js';
 
 // Разделы карточки — вкладками прямо в ней, а не отдельными панелями поверх:
 // переключение мгновенное, открытый раздел не «пропадает», и кнопок меньше.
@@ -58,6 +59,7 @@ export function ClientProfileScreen() {
   const [otherOpen, setOtherOpen] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
   const [anketaOpen, setAnketaOpen] = useState(false);
+  const [pauseOpen, setPauseOpen] = useState(false);
   /** Пункт из шторки: шторка уезжает, потом открывается панель — не поверх неё. */
   const fromSheet = (closeSheet: () => void, action: () => void) => { closeSheet(); setTimeout(action, 180); };
 
@@ -485,6 +487,14 @@ export function ClientProfileScreen() {
                 onClick={() => setFormatOpen(true)}
               />
               <HeaderChip icon="doc" label={hasAnketaAnswers(client) ? 'Анкета' : 'Анкета пуста'} ariaLabel="Анкета клиента" onClick={() => setAnketaOpen(true)} />
+              {/* пауза: на паузе — «🤒 до 5 окт» (снять — тап), нет — пунктиром «Пауза» (поставить) */}
+              <HeaderChip
+                icon="sleep"
+                label={client.pause ? `${PAUSE_INFO[client.pause.reason].emoji} ${PAUSE_INFO[client.pause.reason].short} ${pauseUntil(client.pause.until)}` : 'Пауза'}
+                ariaLabel="Пауза в тренировках"
+                dashed={!client.pause}
+                onClick={() => setPauseOpen(true)}
+              />
               {adherence && (
                 <HeaderChip
                   icon="check"
@@ -596,6 +606,8 @@ export function ClientProfileScreen() {
             Изменить данные
           </Button>
         </Sheet>
+
+        <PauseSheet open={pauseOpen} onClose={() => setPauseOpen(false)} clientId={id} pause={client.pause} forClient={false} />
 
         <Sheet local open={otherOpen} onClose={() => setOtherOpen(false)} title="Другая тренировка">
           <ListCard style={{ background: 'var(--surface-2)' }}>

@@ -34,6 +34,7 @@ import { registerNutrition, clientTargets, anketaField } from './nutrition.js';
 import { registerCoachLink, countRealClients } from './coach-link.js';
 import { registerCoachDay } from './coach-day.js';
 import { localDate, localDayRange, addDays, dateWeekday } from './time.js';
+import { activePause, pausesOf } from './pauses.js';
 import { readinessCache, READINESS_TTL_MS, invalidateReadiness, type LiveReadiness } from './readiness-cache.js';
 import { adjustWorkoutForDay, setReadinessProvider, loadAdjustDto } from './day-adjust.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
@@ -461,7 +462,7 @@ async function readinessDto(tenantId: string, clientId: string): Promise<MuscleR
   });
 }
 
-async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; birthDate?: Date | null; currentWeightKg: unknown; heightCm?: unknown; activityLevel?: string | null; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null; questionnaire?: unknown; userId?: string | null }, viewerUserId?: string) {
+async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; birthDate?: Date | null; currentWeightKg: unknown; heightCm?: unknown; activityLevel?: string | null; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null; questionnaire?: unknown; userId?: string | null; pauses?: unknown }, viewerUserId?: string) {
   const live = await computeLiveReadiness(tenantId, c.id);
   const avg = averageReadiness(Object.values(live.scores));
   return {
@@ -479,8 +480,45 @@ async function clientDto(tenantId: string, c: { id: string; fullName: string; se
     anketa: anketaOf(c.questionnaire),
     // карточка самого тренера («Глазами клиента» на себе) — в списке с пометкой «это вы»
     self: viewerUserId != null && c.userId === viewerUserId,
+    // пауза сейчас (болеет, травма, отпуск) — тренеру вместо тревоги «давно не был»
+    pause: (() => { const p = activePause(pausesOf(c.pauses), localDate(new Date())); return p ? { reason: p.reason, until: p.until } : null; })(),
   };
 }
+
+/* =============================== ПАУЗА =============================== */
+/**
+ * Пауза в тренировках (как «перерыв» в Gentler Streak): болею, травма, отпуск.
+ * Серия недель не сгорает, бот не зовёт «вернись», тренер видит «на паузе до …».
+ * Ставит сам клиент или его тренер (доступ к /clients/:id — в общем заслоне).
+ */
+const PauseBodySchema = z.object({ reason: z.enum(['sick', 'injury', 'vacation']), days: z.number().int().min(1).max(60) });
+app.put('/clients/:id/pause', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { id } = req.params as { id: string };
+  const body = parseBody(PauseBodySchema, req.body);
+  if (!body) return BAD();
+  const cl = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { pauses: true } });
+  if (!cl) return fail('CLIENT_NOT_FOUND', 'not found');
+  const today = localDate(new Date());
+  // новая пауза заменяет текущую; история — для серии (последние 20)
+  const rest = pausesOf(cl.pauses).filter((p) => p.until < today);
+  const pause = { from: today, until: addDays(today, body.days - 1), reason: body.reason };
+  await prisma.client.update({ where: { id }, data: { pauses: [...rest.slice(-19), pause] as unknown as object } });
+  return ok({ reason: pause.reason, until: pause.until });
+});
+app.delete('/clients/:id/pause', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const { id } = req.params as { id: string };
+  const cl = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { pauses: true } });
+  if (!cl) return fail('CLIENT_NOT_FOUND', 'not found');
+  const today = localDate(new Date());
+  // вернулся раньше: пауза заканчивается вчера (сегодняшний день — уже обычный); начатая сегодня — убирается
+  const list = pausesOf(cl.pauses)
+    .map((p) => (p.from <= today && today <= p.until ? { ...p, until: addDays(today, -1) } : p))
+    .filter((p) => p.until >= p.from);
+  await prisma.client.update({ where: { id }, data: { pauses: list as unknown as object } });
+  return ok({ ok: true });
+});
 
 /* =============================== CLIENTS =============================== */
 app.get('/clients', async (req) => {

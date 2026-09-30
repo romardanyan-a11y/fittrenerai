@@ -20,7 +20,7 @@ import {
 import { ok, fail, ctx, canAccessClient, ownClientId as ownClientIdOf } from './http.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { sellPackage } from './invoices.js';
-import { localDate, localDayRange } from './time.js';
+import { localDate, localDayRange, addDays, dateWeekday } from './time.js';
 import { NOT_SELF_PROGRAM, validTimeZone, carryScheduleToNewProgram, claimAndFillPlanned, syncSessionTitles, unscheduleProgram, upcomingSessions } from './program-schedule.js';
 import { analyzeWorkoutAI } from './ai.js';
 import { recordError } from './errors.js';
@@ -28,6 +28,7 @@ import { invalidateReadiness } from './readiness-cache.js';
 import { checkAndCountUsage } from './entitlements.js';
 import type { ResolvedStrength } from './programs.js';
 import { adjustWorkoutForDay, toggleLoadAdjust, loadAdjustDto } from './day-adjust.js';
+import { activePause, pausesOf } from './pauses.js';
 
 /**
  * Growth features (LAUNCH_PLAN §4): training packages, program templates,
@@ -1491,6 +1492,8 @@ export function registerFeatures(app: FastifyInstance) {
       avgReadiness: null, lastVisit: '', todayWorkouts: 0,
       avatarFileId: client.avatarFileId,
       anketa: anketaOf(client.questionnaire),
+      // пауза сейчас — плашка «Пауза до …» на главной и строка в «Я»
+      pause: (() => { const p = activePause(pausesOf(client.pauses), localDate(new Date())); return p ? { reason: p.reason, until: p.until } : null; })(),
     });
   });
 
@@ -1592,7 +1595,7 @@ export function registerFeatures(app: FastifyInstance) {
     // подходы — только за два окна сравнения; для серии хватает дат за год.
     // Проверка карточки — в той же пачке: по очереди это лишний обмен с базой
     const [client, recent, older, program] = await Promise.all([
-      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } }),
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true, pauses: true } }),
       prisma.workout.findMany({
         where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: since } },
         select: {
@@ -1621,7 +1624,8 @@ export function registerFeatures(app: FastifyInstance) {
     const meta = program?.meta as { daysPerWeek?: number } | null | undefined;
     const plan = program?.plan as { days: unknown[] }[] | undefined;
     const goal = meta?.daysPerWeek ?? plan?.[0]?.days.length ?? 3;
-    return ok(computeMomentum(list, localDate(now), goal));
+    // недели на паузе (болел, отпуск) серию не рвут
+    return ok(computeMomentum(list, localDate(now), goal, undefined, pausesOf(client.pauses)));
   });
 
   // «Расчётный максимум на раз» — плитки «Прогресса»: старт → сейчас по упражнениям (lifts.ts)
@@ -1873,7 +1877,10 @@ export function registerFeatures(app: FastifyInstance) {
         left: p.totalSessions - p.usedSessions, total: p.totalSessions,
       }));
 
+    const todayAt = localDate(now);
     const atRisk = clients.flatMap((cl) => {
+      // на паузе (болеет, отпуск) — не «риск ухода»: тренер и так знает
+      if (activePause(pausesOf(cl.pauses), todayAt)) return [];
       const last = cl.workouts[0]?.completedAt ?? cl.createdAt;
       const days = Math.floor((now.getTime() - last.getTime()) / 86400000);
       return days >= 14 ? [{ clientId: cl.id, clientName: cl.fullName, daysSinceVisit: days }] : [];
@@ -2172,10 +2179,13 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       where: { tenantId, clientId: w.clientId, status: 'completed', completedAt: { not: null } },
       select: { completedAt: true }, orderBy: { completedAt: 'desc' }, take: 100,
     });
-    const streak = weekStreak(completed.map((x) => x.completedAt!));
+    // серия — той же логикой, что на главной: местные даты, недели на паузе не рвут
+    const todayLocal = localDate(new Date());
+    const dates = completed.map((x) => localDate(x.completedAt!));
+    const streak = computeMomentum(dates.map((date) => ({ date, exercises: [] })), todayLocal, 3, undefined, pausesOf(client.pauses)).streakWeeks;
     // первая тренировка недели — момент отметить серию (как в Hevy: номер серии — на первой за неделю)
-    const nowWeek = weekKey(new Date());
-    const firstOfWeek = completed.filter((x) => weekKey(x.completedAt!) === nowWeek).length === 1;
+    const monday = addDays(todayLocal, -((dateWeekday(todayLocal) + 6) % 7));
+    const firstOfWeek = dates.filter((d) => d >= monday).length === 1;
 
     const age = client.birthDate ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000)) : null;
     const recovery = recoveryForecast(w.exercises, age, client.experienceLevel);

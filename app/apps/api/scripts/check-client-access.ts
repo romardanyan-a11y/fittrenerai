@@ -744,6 +744,32 @@ console.log('лента тренера и «👏»:');
   await prisma.user.delete({ where: { id: ira.user.id } });
 }
 
+// Пауза (болею / травма / отпуск): себе — можно, соседу — нет; тренер своему клиенту — можно
+console.log('пауза в тренировках:');
+{
+  const vera = await mkClient('Вера');
+  const olga = await mkClient('Ольга');
+  const put = (clientId: string, token: string, body: unknown) => call('PUT', `/clients/${clientId}/pause`, token, body);
+  expect('  себе на неделю — можно', (await put(vera.client.id, vera.token, { reason: 'sick', days: 7 })).code, 'OK');
+  const me = (await call('GET', `/clients/${vera.client.id}`, vera.token)).data as { pause?: { reason: string; until: string } | null };
+  expect('  видно в карточке', me.pause?.reason, 'sick');
+  expect('  соседке — нельзя', await code('PUT', `/clients/${olga.client.id}/pause`, vera.token, { reason: 'sick', days: 3 }), 'FORBIDDEN');
+  expect('  без причины — ошибка', await code('PUT', `/clients/${vera.client.id}/pause`, vera.token, { days: 3 }), 'BAD_REQUEST');
+  expect('  больше 60 дней — ошибка', await code('PUT', `/clients/${vera.client.id}/pause`, vera.token, { reason: 'vacation', days: 90 }), 'BAD_REQUEST');
+  expect('  тренер своему клиенту — можно', (await put(olga.client.id, coachToken, { reason: 'vacation', days: 10 })).code, 'OK');
+  const list = (await call('GET', '/clients', coachToken)).data as Array<{ id: string; pause?: { reason: string } | null }>;
+  expect('  тренер видит паузу в списке', list.find((x) => x.id === olga.client.id)?.pause?.reason, 'vacation');
+  expect('  «вернулась» снимает паузу', (await call('DELETE', `/clients/${vera.client.id}/pause`, vera.token)).code, 'OK');
+  const after = (await call('GET', `/clients/${vera.client.id}`, vera.token)).data as { pause?: unknown };
+  expect('  и в карточке её нет', after.pause ?? null, null);
+  for (const x of [vera, olga]) {
+    await prisma.session.deleteMany({ where: { userId: x.user.id } });
+    await prisma.client.delete({ where: { id: x.client.id } });
+    await prisma.tenantMembership.deleteMany({ where: { userId: x.user.id } });
+    await prisma.user.delete({ where: { id: x.user.id } });
+  }
+}
+
 // Вход из Telegram так, как его подписывает Telegram (ключ — наш ненастоящий токен бота)
 const signedInitData = (user: { id: number; first_name: string }, startParam?: string) => {
   const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify(user) });

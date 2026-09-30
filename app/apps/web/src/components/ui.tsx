@@ -35,6 +35,7 @@ export function Card({
   className,
   onClick,
   accent,
+  ariaLabel,
 }: {
   children: React.ReactNode;
   style?: React.CSSProperties;
@@ -42,13 +43,29 @@ export function Card({
   onClick?: () => void;
   /** left accent stripe colour (e.g. constraints card) */
   accent?: string;
+  /** подпись кликабельной карточки для скринридера (без неё читается весь текст внутри) */
+  ariaLabel?: string;
 }) {
   // тактильный отклик только у кликабельных карточек (лёгкое «вдавливание» под палец)
   const press = onClick ? pressHandlers<HTMLDivElement>(0.985) : {};
+  // кликабельная карточка — кнопка и для клавиатуры/скринридера: роль, фокус, Enter/пробел
+  const a11y = onClick
+    ? {
+        role: 'button' as const,
+        tabIndex: 0,
+        'aria-label': ariaLabel,
+        onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+          if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          onClick();
+        },
+      }
+    : {};
   return (
     <div
       className={className}
       onClick={onClick ? () => { haptics.selection(); onClick(); } : undefined}
+      {...a11y}
       {...press}
       style={{
         background: 'var(--surface)',

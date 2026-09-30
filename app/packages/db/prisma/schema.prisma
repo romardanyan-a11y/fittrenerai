@@ -138,6 +138,8 @@ model Client {
   /// вечернее «в дневнике питания пусто» — можно выключить кнопкой под сообщением
   foodReminders   Boolean  @default(true)
   foodReminderAt  DateTime?
+  /// паузы в тренировках [{from, until, reason: sick|injury|vacation}] — серия недель не сгорает
+  pauses Json?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

@@ -444,5 +444,7 @@ export const liveApi: Api = {
   getCoachAnalytics: () => req('/analytics/coach'),
   nudgeClient: (clientId, text) => req(`/clients/${clientId}/nudge`, { method: 'POST', body: JSON.stringify({ text }) }),
   getCoachFeed: () => req('/coach/feed'),
+  setPause: (clientId, reason, days) => req(`/clients/${clientId}/pause`, { method: 'PUT', body: JSON.stringify({ reason, days }) }),
+  endPause: async (clientId) => { await req(`/clients/${clientId}/pause`, { method: 'DELETE' }); },
   reactToWorkout: (workoutId, reaction) => req(`/workouts/${workoutId}/react`, { method: 'POST', body: JSON.stringify({ reaction }) }),
 };

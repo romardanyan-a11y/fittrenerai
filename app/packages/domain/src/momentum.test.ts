@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeMomentum, type MomentumWorkout } from './momentum.js';
+import { computeMomentum, activePause, type MomentumWorkout } from './momentum.js';
 
 const w = (date: string, weight = 0, reps = 0, id = 'bench'): MomentumWorkout => ({
   date,
@@ -57,5 +57,17 @@ describe('импульс: неделя, серия, прогресс', () => {
     expect(computeMomentum(list, '2026-10-08', 3).month).toBeNull();
     // в прошлом месяце тренировок не было — итогов нет
     expect(computeMomentum([w('2026-08-10', 60, 6)], '2026-10-02', 3).month).toBeNull();
+  });
+
+  it('пауза (болел, отпуск) не рвёт серию и не считается риском', () => {
+    // тренировки в неделях 07.09, 14.09; 21.09 и 28.09 — пусто (болел); сегодня 30.09
+    const list = [w('2026-09-08'), w('2026-09-15')];
+    expect(computeMomentum(list, '2026-09-30', 3).streakWeeks).toBe(0);
+    const sick = [{ from: '2026-09-21', until: '2026-10-02', reason: 'sick' as const }];
+    const m = computeMomentum(list, '2026-09-30', 3, undefined, sick);
+    expect(m.streakWeeks).toBe(2);
+    expect(m.streakAtRisk).toBe(false);
+    expect(activePause(sick, '2026-09-30')?.reason).toBe('sick');
+    expect(activePause(sick, '2026-10-03')).toBeNull();
   });
 });

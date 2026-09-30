@@ -103,6 +103,8 @@ export const ClientSchema = z.object({
   self: z.boolean().optional(),
   /** в списке клиентов: тренировки этой недели по дням, пн…вс */
   weekDays: z.array(z.number()).optional(),
+  /** пауза сейчас: болеет, травма, отпуск — до какого дня (включительно) */
+  pause: z.object({ reason: z.enum(['sick', 'injury', 'vacation']), until: z.string() }).nullable().optional(),
 });
 export type Client = z.infer<typeof ClientSchema>;
 
