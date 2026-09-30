@@ -1266,6 +1266,7 @@ export const mockApi: Api = {
       durationMinutes: durationMin,
       prs,
       streakWeeks: 3, // demo streak
+      firstOfWeek: true, // демо: показать веху серии
       recovery: '🔄 Нагруженные мышцы (грудь, трицепс) восстановятся к четвергу — тогда и вернёмся сильнее!',
       sentToTelegram: false, // mock: нет реального бота
       text: '',

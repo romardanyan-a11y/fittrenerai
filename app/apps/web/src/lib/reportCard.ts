@@ -28,18 +28,21 @@ export function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number,
  * Рисует открытку-итог тренировки на офскрин-канвасе — для отправки в Telegram
  * (item Ф4.4.7). Формат 4:5 — читается и в чате, и как сторис.
  */
-export function renderReportCard(report: WorkoutReport): Promise<Blob> {
+export function renderReportCard(report: WorkoutReport, opts: { story?: boolean } = {}): Promise<Blob> {
+  // для истории Telegram — 9:16: та же открытка по центру высокого холста
+  const HH = opts.story ? 1920 : H;
   const canvas = document.createElement('canvas');
   canvas.width = W;
-  canvas.height = H;
+  canvas.height = HH;
   const ctx = canvas.getContext('2d');
   if (!ctx) return Promise.reject(new Error('canvas 2d context unavailable'));
 
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  const grad = ctx.createLinearGradient(0, 0, 0, HH);
   grad.addColorStop(0, '#12140f');
   grad.addColorStop(1, '#1c2018');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, W, HH);
+  if (opts.story) ctx.translate(0, (HH - H) / 2);
 
   ctx.fillStyle = '#c8f135';
   ctx.font = '700 40px system-ui, -apple-system, sans-serif';

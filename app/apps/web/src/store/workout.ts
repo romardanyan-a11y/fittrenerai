@@ -27,6 +27,11 @@ interface WorkoutState {
   /** упражнение, после подхода которого идёт отдых — смена пресета запоминается ему */
   restExId: string | null;
   rest: RestTimer;
+  /**
+   * Когда отдых закончился — таймер считает дальше «+0:23» (как в Alpha Progression):
+   * видно, сколько реально отдыхал. Сбрасывается следующим подходом или крестиком.
+   */
+  restDoneAtMs: number | null;
   attachedMedia: Record<string, boolean>; // setId -> has media
   /** если включено — когда отдых заканчивается со свёрнутым приложением, бот шлёт сообщение в Telegram */
   restNotifyEnabled: boolean;
@@ -71,6 +76,8 @@ interface WorkoutState {
   /** отдых между подходами этого упражнения (кнопка «⏱» на экране упражнения) */
   setExerciseRest: (exId: string, sec: number) => void;
   skipRest: () => void;
+  /** убрать «+0:23» после отдыха */
+  dismissRestDone: () => void;
   toggleRestNotify: () => void;
 }
 
@@ -122,13 +129,14 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   restStartedAtMs: null,
   restExId: null,
   rest: { active: false, left: 0, total: REST_DEFAULT },
+  restDoneAtMs: null,
   attachedMedia: {},
   lastDone: null,
   restNotifyEnabled: false,
 
   setWorkout: (w) => set({
     workout: w, elapsedSec: 0, startedAtMs: Date.now(),
-    rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null, restStartedAtMs: null,
+    rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: null,
   }),
   mergeLoadAdjust: (fresh) => {
     const w = get().workout;
@@ -147,7 +155,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   },
   clear: () => set({
     workout: null, elapsedSec: 0, startedAtMs: null, restEndsAtMs: null, restStartedAtMs: null,
-    rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {},
+    rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {}, restDoneAtMs: null,
   }),
 
   /**
@@ -243,12 +251,13 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
       // Раньше всегда было 2 минуты, а назначенный программой отдых терялся.
       const dur = cur?.restSeconds ?? REST_DEFAULT;
       set(hasNextInGroup
-        ? { rest: { active: false, left: 0, total: dur }, restEndsAtMs: null, restExId: null }
+        ? { rest: { active: false, left: 0, total: dur }, restEndsAtMs: null, restExId: null, restDoneAtMs: null }
         : {
             rest: { active: true, left: dur, total: dur },
             restEndsAtMs: Date.now() + dur * 1000,
             restStartedAtMs: Date.now(),
             restExId: exId,
+            restDoneAtMs: null,
           });
     }
   },
@@ -376,6 +385,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
         patch.rest = { active: false, left: 0, total: st.rest.total };
         patch.restEndsAtMs = null;
         patch.restStartedAtMs = null;
+        patch.restDoneAtMs = now;
         // свёрнутое приложение — вибрации и звука не видно, а push Telegram Mini
         // App не даёт: единственный способ достучаться — сообщение от бота
         if (st.restNotifyEnabled && typeof document !== 'undefined' && document.hidden) {
@@ -392,10 +402,15 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     }
     set(patch);
   },
-  addRest: (sec) => set((st) => ({
-    rest: { ...st.rest, active: true, left: st.rest.left + sec },
-    restEndsAtMs: (st.restEndsAtMs ?? Date.now()) + sec * 1000,
-  })),
+  addRest: (sec) => set((st) => {
+    // «−15» не уводит в минус: осталось меньше — отдых просто закончен
+    if (sec < 0 && st.rest.left + sec <= 0) return { rest: { ...st.rest, active: false, left: 0 }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: Date.now() };
+    return {
+      rest: { ...st.rest, active: true, left: st.rest.left + sec },
+      restEndsAtMs: (st.restEndsAtMs ?? Date.now()) + sec * 1000,
+      restDoneAtMs: null,
+    };
+  }),
   /**
    * Пресет меняет длительность текущего отдыха, а не начинает его заново:
    * раньше переключение «120с → 90с» посреди отдыха сбрасывало отсчёт, и
@@ -430,7 +445,8 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
         : s.workout,
     }));
   },
-  skipRest: () => set((st) => ({ rest: { ...st.rest, active: false, left: 0 }, restEndsAtMs: null, restStartedAtMs: null })),
+  skipRest: () => set((st) => ({ rest: { ...st.rest, active: false, left: 0 }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: null })),
+  dismissRestDone: () => set({ restDoneAtMs: null }),
   toggleRestNotify: () => { haptics.selection(); set((st) => ({ restNotifyEnabled: !st.restNotifyEnabled })); },
 }), {
   name: 'fit.workout.draft',

@@ -69,8 +69,9 @@ export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
           <ListRow key={w.id} first={i === 0} onClick={() => onOpen(w.clientId)}>
             <Avatar name={w.clientName} size={40} src={w.avatarFileId ? photoUrl(w.avatarFileId) : null} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                <span style={{ fontWeight: 700, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.clientName}</span>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 6px', minWidth: 0 }}>
+                {/* переносится, а не обрезается: на 320px «Дмитрий Кузнецов» не влезал рядом с «сам» */}
+                <span style={{ fontWeight: 700, fontSize: 14.5, overflowWrap: 'anywhere', minWidth: 0 }}>{w.clientName}</span>
                 {w.mode === 'online' && (
                   <span style={{ flexShrink: 0, padding: '1px 7px', borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 11, fontWeight: 700 }}>сам</span>
                 )}

@@ -341,14 +341,15 @@ async function prevBest(tenantId: string, clientId: string, exerciseId: string, 
 }
 
 /** Consecutive ISO-week streak (weeks with ≥1 completed workout, counting back from this week). */
+function weekKey(d: Date): number {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); // ISO week anchor (Thursday)
+  const y = t.getUTCFullYear();
+  const week = Math.ceil(((t.getTime() - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
+  return y * 100 + week;
+}
+
 function weekStreak(dates: Date[]): number {
-  const weekKey = (d: Date) => {
-    const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-    t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); // ISO week anchor (Thursday)
-    const y = t.getUTCFullYear();
-    const week = Math.ceil(((t.getTime() - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
-    return y * 100 + week;
-  };
   const weeks = new Set(dates.map(weekKey));
   let streak = 0;
   const cursor = new Date();
@@ -2169,6 +2170,9 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       select: { completedAt: true }, orderBy: { completedAt: 'desc' }, take: 100,
     });
     const streak = weekStreak(completed.map((x) => x.completedAt!));
+    // первая тренировка недели — момент отметить серию (как в Hevy: номер серии — на первой за неделю)
+    const nowWeek = weekKey(new Date());
+    const firstOfWeek = completed.filter((x) => weekKey(x.completedAt!) === nowWeek).length === 1;
 
     const age = client.birthDate ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000)) : null;
     const recovery = recoveryForecast(w.exercises, age, client.experienceLevel);
@@ -2254,7 +2258,8 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
         ];
         await tgCall('sendMessage', {
           chat_id: coachTg,
-          text: `${client.fullName} отличилась на тренировке «${w.title ?? 'Без названия'}»:\n${highlights.join('\n')}`,
+          // без рода: «отличилась» уходило и про клиентов-мужчин
+          text: `${client.fullName} — рекорд на тренировке «${w.title ?? 'Без названия'}»:\n${highlights.join('\n')}`,
           reply_markup: openAppKeyboard('Открыть профиль клиента', `/clients/${w.clientId}`),
         }).catch(() => undefined);
       }
@@ -2264,7 +2269,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       muscles,
       workoutId: w.id, clientName: client.fullName, title: w.title ?? 'Тренировка',
       doneSets: doneSets.length, totalSets, tonnageKg: Math.round(tonnage),
-      calories, durationMinutes: durationMin, prs, streakWeeks: streak,
+      calories, durationMinutes: durationMin, prs, streakWeeks: streak, firstOfWeek,
       recovery: recovery || null, sentToTelegram: sent, text,
     };
   } catch (e) {

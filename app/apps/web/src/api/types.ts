@@ -294,7 +294,8 @@ export interface Api {
   deleteClientAvatar(clientId: string): Promise<void>;
 
   /** Открытка с результатом тренировки (канвас на клиенте) → в свой Telegram через sendPhoto. */
-  shareReportCard(image: Blob, caption?: string): Promise<{ sent: boolean }>;
+  /** story — картинка для «В историю» Telegram: в склад медиа, без сообщения; вернёт fileId для /media/:fileId */
+  shareReportCard(image: Blob, caption?: string, story?: boolean): Promise<{ sent: boolean; fileId?: string }>;
   /** Отчёт о прогрессе (канвас) → клиенту в Telegram. Только тренер. */
   sendProgressCard(clientId: string, image: Blob, caption?: string): Promise<{ sent: boolean }>;
 

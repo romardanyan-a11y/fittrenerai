@@ -311,18 +311,18 @@ export const liveApi: Api = {
     return body.data as { fileId: string };
   },
   deleteClientAvatar: async (clientId) => { await req(`/clients/${clientId}/avatar`, { method: 'DELETE' }); },
-  shareReportCard: async (image, caption) => {
+  shareReportCard: async (image, caption, story) => {
     const form = new FormData();
     form.append('photo', image, 'report.png');
-    const qs = caption ? `?caption=${encodeURIComponent(caption)}` : '';
+    const qs = story ? '?story=1' : caption ? `?caption=${encodeURIComponent(caption)}` : '';
     const res = await fetch(`${BASE}/me/report-card${qs}`, {
       method: 'POST', body: form,
       headers: token ? { authorization: `Bearer ${token}` } : {},
       signal: reqTimeout(),
     });
-    const body = (await res.json()) as ApiEnvelope<{ sent: boolean }>;
+    const body = (await res.json()) as ApiEnvelope<{ sent: boolean; fileId?: string }>;
     if (body.error) throw new Error(body.error.code);
-    return body.data as { sent: boolean };
+    return body.data as { sent: boolean; fileId?: string };
   },
   sendProgressCard: async (clientId, image, caption) => {
     const form = new FormData();

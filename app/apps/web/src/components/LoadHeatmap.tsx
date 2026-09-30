@@ -135,7 +135,7 @@ export function LoadHeatmap({
  * неделю: показывать «0 из 20» по каждой из 20 групп было бы шумом, а не подсказкой.
  * Топ-6 по объёму хватает, чтобы увидеть явный перекос, не растягивая карточку.
  */
-function VolumeLandmarks({ sets }: { sets: Record<string, number> }) {
+export function VolumeLandmarks({ sets }: { sets: Record<string, number> }) {
   const rows = Object.entries(sets)
     .filter(([, v]) => v > 0.05)
     .sort((a, b) => b[1] - a[1])

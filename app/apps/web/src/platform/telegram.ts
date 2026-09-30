@@ -133,6 +133,26 @@ export function addToHomeScreen(onAdded?: () => void): void {
   }
 }
 
+/** «В историю» Telegram (Bot API 7.8+): редактор историй с готовой картинкой. */
+export function canShareToStory(): boolean {
+  const tg = WebApp as unknown as { isVersionAtLeast?: (v: string) => boolean; shareToStory?: unknown };
+  try {
+    return isTelegram() && !!tg.isVersionAtLeast?.('7.8') && typeof tg.shareToStory === 'function';
+  } catch {
+    return false;
+  }
+}
+
+/** mediaUrl — только HTTPS; text — подпись до 200 символов (у Premium длиннее). */
+export function shareToStory(mediaUrl: string, text?: string): void {
+  const tg = WebApp as unknown as { shareToStory?: (url: string, params?: { text?: string }) => void };
+  try {
+    tg.shareToStory?.(mediaUrl, text ? { text: text.slice(0, 200) } : undefined);
+  } catch {
+    /* старый клиент */
+  }
+}
+
 /** Telegram colour scheme, if available ('dark' | 'light'). */
 export function telegramColorScheme(): 'dark' | 'light' | null {
   try {

@@ -289,6 +289,11 @@ select:focus-visible {
   to { stroke-dashoffset: 0; }
 }
 
+/* Таймер отдыха на самых узких экранах: подпись «дальше 60×8» уступает место кнопкам */
+@media (max-width: 359px) {
+  .rest-label { display: none; }
+}
+
 /* Respect the user's OS-level motion preference: kill decorative motion,
    keep instant state changes (accessibility, not a nice-to-have). */
 @media (prefers-reduced-motion: reduce) {
