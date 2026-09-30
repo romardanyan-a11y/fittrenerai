@@ -335,7 +335,7 @@ export function registerTelegram(app: FastifyInstance) {
           chat_id: msg.chat?.id,
           text: `Вас пригласили в ${APP_NAME} 💪 Откройте приложение и заведите своих клиентов — это бесплатно.`,
           reply_markup: {
-            inline_keyboard: [[{ text: '▶ Открыть FitTrenerAI', url: `https://t.me/${BOT_USERNAME}?startapp=${param}` }]],
+            inline_keyboard: [[{ text: `▶ Открыть ${APP_NAME}`, url: `https://t.me/${BOT_USERNAME}?startapp=${param}` }]],
           },
         });
         return ok({ handled: 'referral' });

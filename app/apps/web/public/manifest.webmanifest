@@ -1,7 +1,7 @@
 {
-  "name": "FitTrenerAI",
-  "short_name": "FitTrenerAI",
-  "description": "SaaS для персональных фитнес-тренеров — клиенты, тренировки, восстановление и AI-подсказки.",
+  "name": "Setly",
+  "short_name": "Setly",
+  "description": "Тренер и клиент в одном приложении: программы, тренировки, питание и прогресс.",
   "lang": "ru",
   "start_url": "/",
   "scope": "/",
