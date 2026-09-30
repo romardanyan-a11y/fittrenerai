@@ -17,7 +17,7 @@ import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema, AnalyzeWorkoutRequestSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek, type ProgramMeta, type ProgramSchedule,
 } from '@fit/shared';
-import { ok, fail, ctx, canAccessClient } from './http.js';
+import { ok, fail, ctx, canAccessClient, ownClientId as ownClientIdOf } from './http.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { sellPackage } from './invoices.js';
 import { localDate, localDayRange } from './time.js';
@@ -534,10 +534,11 @@ export function registerFeatures(app: FastifyInstance) {
    */
   app.get('/me/active-workout', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    const client = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } });
-    if (!client) return ok(null);
+    // своя карточка — из кэша (её ищет почти каждый запрос клиента)
+    const clientId = await ownClientIdOf(c);
+    if (!clientId) return ok(null);
     const w = await prisma.workout.findFirst({
-      where: { tenantId: c.tenantId, clientId: client.id, status: 'in_progress' },
+      where: { tenantId: c.tenantId, clientId, status: 'in_progress' },
       orderBy: { startedAt: 'desc' },
       include: { exercises: { include: { sets: true } } },
     });
@@ -545,7 +546,7 @@ export function registerFeatures(app: FastifyInstance) {
     const sets = w.exercises.flatMap((e) => e.sets);
     return ok({
       id: w.id,
-      clientId: client.id,
+      clientId,
       title: w.title ?? 'Тренировка',
       startedAt: w.startedAt?.toISOString() ?? null,
       exercisesCount: w.exercises.length,
@@ -811,9 +812,9 @@ export function registerFeatures(app: FastifyInstance) {
     // клиентов своего тренера (имена и время), а не только свои
     let ownClientId: string | undefined;
     if (c.role === 'client') {
-      const own = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId }, select: { id: true } });
+      const own = await ownClientIdOf(c);
       if (!own) return ok([]);
-      ownClientId = own.id;
+      ownClientId = own;
     }
     // самостоятельные тренировки из программы — не встречи тренера
     const whose = ownClientId ? { clientId: ownClientId } : NOT_SELF_PROGRAM;
@@ -1058,17 +1059,20 @@ export function registerFeatures(app: FastifyInstance) {
   app.get('/clients/:id/progress', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    const ms = await prisma.bodyMeasurement.findMany({
-      where: { tenantId: c.tenantId, clientId: id }, orderBy: { measuredAt: 'asc' }, take: 24,
-    });
+    // замеры и подходы — разом: база далеко, по очереди это два обмена вместо одного
+    const [ms, sets] = await Promise.all([
+      prisma.bodyMeasurement.findMany({
+        where: { tenantId: c.tenantId, clientId: id }, orderBy: { measuredAt: 'asc' }, take: 24,
+      }),
+      prisma.workoutSet.findMany({
+        where: { tenantId: c.tenantId, completed: true, workoutExercise: { workout: { clientId: id, status: 'completed' } } },
+        include: { workoutExercise: { include: { exercise: true, workout: true } } },
+        orderBy: { createdAt: 'desc' }, take: 300,
+      }),
+    ]);
     const weightPoints = ms.filter((m) => m.weightKg != null).map((m) => ({
       label: m.measuredAt.toISOString().slice(5, 10), value: Number(m.weightKg),
     }));
-    const sets = await prisma.workoutSet.findMany({
-      where: { tenantId: c.tenantId, completed: true, workoutExercise: { workout: { clientId: id, status: 'completed' } } },
-      include: { workoutExercise: { include: { exercise: true, workout: true } } },
-      orderBy: { createdAt: 'desc' }, take: 300,
-    });
     const bestByExercise = new Map<string, { name: string; e1rm: number; date: string }>();
     for (const s of sets) {
       const w = Number(s.actualWeightKg ?? 0); const r = s.actualReps ?? 0;
@@ -1311,15 +1315,15 @@ export function registerFeatures(app: FastifyInstance) {
   app.get('/checkins/today', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
-    const rows = await prisma.dailyCheckIn.findMany({
-      where: { tenantId: c.tenantId, date: todayDate() },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
-    const clients = await prisma.client.findMany({
-      where: { tenantId: c.tenantId, id: { in: rows.map((r) => r.clientId) }, status: 'active' },
-      select: { id: true, fullName: true },
-    });
+    // отметки и имена — разом (имена всех активных: их немного, зато без второго обмена)
+    const [rows, clients] = await Promise.all([
+      prisma.dailyCheckIn.findMany({
+        where: { tenantId: c.tenantId, date: todayDate() },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      prisma.client.findMany({ where: { tenantId: c.tenantId, status: 'active' }, select: { id: true, fullName: true } }),
+    ]);
     const name = new Map(clients.map((x) => [x.id, x.fullName]));
     return ok(rows.filter((r) => name.has(r.clientId)).map((r) => ({
       clientId: r.clientId, clientName: name.get(r.clientId)!,
@@ -1408,8 +1412,10 @@ export function registerFeatures(app: FastifyInstance) {
   // кто мой тренер — чтобы клиент видел, что он чей-то клиент и чей именно
   app.get('/me/coach', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId }, include: { user: true } });
-    const tenant = await prisma.tenant.findUnique({ where: { id: c.tenantId }, select: { name: true } });
+    const [coach, tenant] = await Promise.all([
+      prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId }, include: { user: true } }),
+      prisma.tenant.findUnique({ where: { id: c.tenantId }, select: { name: true } }),
+    ]);
     const name = coach?.user?.displayName ?? tenant?.name ?? null;
     return ok({
       name,
@@ -1491,22 +1497,28 @@ export function registerFeatures(app: FastifyInstance) {
   app.get('/clients/:id/program', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    const p = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
+    // программа, пройденные дни, ближайшие записи и картинки — разом: по очереди это были
+    // три-четыре обмена с далёкой базой (~150 мс каждый) на одном из главных экранов
+    const [p, doneAll, upcoming] = await Promise.all([
+      prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } }),
+      // плавающий график: следующая тренировка — после последней сделанной, а не по дню недели;
+      // все пройденные дни программы вкладка «Программа» отмечает зелёным
+      prisma.workout.findMany({
+        where: { tenantId: c.tenantId, clientId: id, status: 'completed', programWeek: { not: null }, programDay: { not: null } },
+        orderBy: { completedAt: 'desc' },
+        select: { programWeek: true, programDay: true, completedAt: true },
+        take: 200,
+      }),
+      upcomingSessions(c.tenantId, id),
+      warmExerciseMedia(), // первая программа после старта — уже с точными картинками
+    ]);
     if (!p) return ok(null);
-    // плавающий график: следующая тренировка — после последней сделанной, а не по дню недели
-    // все пройденные дни этой программы: вкладка «Программа» отмечает их зелёным
-    // (как буквы дней в «Роме»), последний — для плавающего графика
-    const done = await prisma.workout.findMany({
-      where: { tenantId: c.tenantId, clientId: id, status: 'completed', programWeek: { not: null }, programDay: { not: null }, completedAt: { gte: p.createdAt } },
-      orderBy: { completedAt: 'desc' },
-      select: { programWeek: true, programDay: true, completedAt: true },
-      take: 200,
-    });
+    // только дни этой программы — сделанные после её создания
+    const done = doneAll.filter((w) => w.completedAt && w.completedAt >= p.createdAt);
     const last = done[0];
-    await warmExerciseMedia(); // первая программа после старта — уже с точными картинками
     return ok({
       ...programDto(p),
-      upcoming: p.schedule ? await upcomingSessions(c.tenantId, id) : [],
+      upcoming: p.schedule ? upcoming : [],
       lastDone: last ? { week: last.programWeek!, day: last.programDay!, at: last.completedAt!.toISOString() } : null,
       doneDays: [...new Set(done.map((w) => `${w.programWeek}:${w.programDay}`))],
     });
@@ -1571,12 +1583,12 @@ export function registerFeatures(app: FastifyInstance) {
   app.get('/clients/:id/momentum', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
-    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const now = new Date();
     const since = new Date(now.getTime() - 60 * 86_400_000);
-    // подходы — только за два окна сравнения; для серии хватает дат за год
-    const [recent, older, program] = await Promise.all([
+    // подходы — только за два окна сравнения; для серии хватает дат за год.
+    // Проверка карточки — в той же пачке: по очереди это лишний обмен с базой
+    const [client, recent, older, program] = await Promise.all([
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } }),
       prisma.workout.findMany({
         where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: since } },
         select: {
@@ -1590,6 +1602,7 @@ export function registerFeatures(app: FastifyInstance) {
       }),
       prisma.clientProgram.findFirst({ where: { tenantId: c.tenantId, clientId: id }, select: { plan: true, meta: true } }),
     ]);
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const list: MomentumWorkout[] = [
       ...recent.map((w) => ({
         date: localDate(w.completedAt!),
@@ -1611,18 +1624,20 @@ export function registerFeatures(app: FastifyInstance) {
   app.get('/clients/:id/lifts', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
-    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     // полгода — видно путь от начала цикла, а старые пробы не тянут «старт» в прошлое
-    const ws = await prisma.workout.findMany({
-      where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: new Date(Date.now() - 183 * 86_400_000) } },
-      orderBy: { completedAt: 'desc' },
-      take: 200,
-      select: {
-        completedAt: true,
-        exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true } }, sets: { select: { actualWeightKg: true, actualReps: true, completed: true } } } },
-      },
-    });
+    const [client, ws] = await Promise.all([
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } }),
+      prisma.workout.findMany({
+        where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: new Date(Date.now() - 183 * 86_400_000) } },
+        orderBy: { completedAt: 'desc' },
+        take: 200,
+        select: {
+          completedAt: true,
+          exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true } }, sets: { select: { actualWeightKg: true, actualReps: true, completed: true } } } },
+        },
+      }),
+    ]);
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     return ok(liftTrends(ws.map((w) => ({
       date: localDate(w.completedAt!),
       exercises: w.exercises.map((e) => ({
@@ -1635,14 +1650,26 @@ export function registerFeatures(app: FastifyInstance) {
   app.get('/clients/:id/gamification', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    // четыре независимых запроса — разом, а не по очереди: база далеко, каждый ~150 мс
+    const weekStart = startOfWeek(new Date());
+    const [client, workouts, weekSets, clients] = await Promise.all([
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } }),
+      prisma.workout.findMany({
+        where: { tenantId: c.tenantId, clientId: id, status: 'completed' },
+        include: { exercises: { include: { sets: true } } },
+        orderBy: { completedAt: 'asc' },
+      }),
+      // мини-лига: тоннаж клиентов тренера за текущую неделю
+      prisma.workoutSet.findMany({
+        where: {
+          tenantId: c.tenantId, completed: true,
+          workoutExercise: { workout: { status: 'completed', completedAt: { gte: weekStart } } },
+        },
+        select: { actualWeightKg: true, actualReps: true, workoutExercise: { select: { workout: { select: { clientId: true } } } } },
+      }),
+      prisma.client.findMany({ where: { tenantId: c.tenantId, status: 'active' }, select: { id: true, fullName: true } }),
+    ]);
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
-
-    const workouts = await prisma.workout.findMany({
-      where: { tenantId: c.tenantId, clientId: id, status: 'completed' },
-      include: { exercises: { include: { sets: true } } },
-      orderBy: { completedAt: 'asc' },
-    });
     const doneSets = workouts.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter((s) => s.completed)));
     const tonnage = doneSets.reduce((t, s) => t + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
     const streak = streakWeeks(workouts.map((w) => w.completedAt!).filter(Boolean), new Date());
@@ -1666,24 +1693,12 @@ export function registerFeatures(app: FastifyInstance) {
     const xp = xpTotal({ workouts: workouts.length, sets: doneSets.length, tonnage, prs, streakWeeks: streak });
     const level = levelFromXp(xp);
 
-    // мини-лига: тоннаж клиентов тренера за текущую неделю
-    const weekStart = startOfWeek(new Date());
-    const weekSets = await prisma.workoutSet.findMany({
-      where: {
-        tenantId: c.tenantId, completed: true,
-        workoutExercise: { workout: { status: 'completed', completedAt: { gte: weekStart } } },
-      },
-      include: { workoutExercise: { include: { workout: { select: { clientId: true } } } } },
-    });
     const tonByClient = new Map<string, number>();
     for (const st of weekSets) {
       const cid = st.workoutExercise.workout.clientId;
       const kg = Number(st.actualWeightKg ?? 0) * (st.actualReps ?? 0);
       if (kg > 0) tonByClient.set(cid, (tonByClient.get(cid) ?? 0) + kg);
     }
-    const clients = await prisma.client.findMany({
-      where: { tenantId: c.tenantId, status: 'active' }, select: { id: true, fullName: true },
-    });
     const league = clients
       .map((cl) => ({
         clientId: cl.id,
@@ -1831,7 +1846,7 @@ export function registerFeatures(app: FastifyInstance) {
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const prevStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
 
-    const [pkgsThisMonth, activePkgs, sessionsThis, sessionsPrev, clients] = await Promise.all([
+    const [pkgsThisMonth, activePkgs, sessionsThis, sessionsPrev, clients, overtrainingRisk] = await Promise.all([
       prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, purchasedAt: { gte: monthStart } } }),
       prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, status: 'active' }, include: { client: true } }),
       prisma.workout.count({ where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: monthStart } } }),
@@ -1842,6 +1857,9 @@ export function registerFeatures(app: FastifyInstance) {
         // и посещаемость по месяцам, второй запрос не нужен
         include: { workouts: { where: { status: 'completed', completedAt: { gte: prevStart } }, orderBy: { completedAt: 'desc' }, select: { completedAt: true } } },
       }),
+      // недовосстановление: текущая (спроецированная) готовность самой нагруженной мышцы < 40 —
+      // в той же пачке, а не следом: база далеко, каждый обмен ~150 мс
+      underRecoveredClients(c.tenantId),
     ]);
 
     const expiring = activePkgs
@@ -1857,8 +1875,6 @@ export function registerFeatures(app: FastifyInstance) {
       return days >= 14 ? [{ clientId: cl.id, clientName: cl.fullName, daysSinceVisit: days }] : [];
     }).sort((a, b) => b.daysSinceVisit - a.daysSinceVisit);
 
-    // недовосстановление: текущая (спроецированная) готовность самой нагруженной мышцы < 40
-    const overtrainingRisk = await underRecoveredClients(c.tenantId);
 
     // посещаемость: тренировок в этом/прошлом месяце по каждому активному клиенту.
     // «Пропуск» тут — не отменённая запись (такого статуса нет, см. HANDOFF), а

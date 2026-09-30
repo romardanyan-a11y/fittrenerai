@@ -7,7 +7,7 @@ import {
 } from '@fit/domain';
 import { FoodItemSchema, SELF_TENANT, APP_NAME, NutritionTargetsInputSchema, type NutritionTargetsInput } from '@fit/shared';
 import { waterGoalGlasses } from '@fit/shared/data';
-import { ok, fail, ctx } from './http.js';
+import { ok, fail, ctx, ownClientId } from './http.js';
 import { TZ, addDays, localDate, localDayRange, localHour, localInstant, localTime } from './time.js';
 import { validTimeZone } from './program-schedule.js';
 import { recognizeFoodAI, readLabelAI, aiLive, type AiCallMeta } from './ai.js';
@@ -465,14 +465,15 @@ export async function foodLoggersIn(days: string[]): Promise<string[]> {
 export async function clientsFoodAttention(tenantId: string, coachId: string | null, now = new Date()) {
   const today = localDate(now);
   const since = localDayRange(addDays(today, -13)).gte;
-  const clients = await prisma.client.findMany({
-    where: { tenantId, status: 'active', ...(coachId ? { coachId } : {}) },
-  });
+  // клиенты и записи — разом (записи всего пространства за две недели, лишнее отсеет цикл ниже)
+  const [clients, entries] = await Promise.all([
+    prisma.client.findMany({ where: { tenantId, status: 'active', ...(coachId ? { coachId } : {}) } }),
+    prisma.nutritionEntry.findMany({
+      where: { tenantId, loggedAt: { gte: since } },
+      select: { clientId: true, kcal: true, protein: true, loggedAt: true },
+    }),
+  ]);
   if (!clients.length) return [];
-  const entries = await prisma.nutritionEntry.findMany({
-    where: { tenantId, clientId: { in: clients.map((c) => c.id) }, loggedAt: { gte: since } },
-    select: { clientId: true, kcal: true, protein: true, loggedAt: true },
-  });
   const days7 = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const out: Array<FoodAttention & { clientId: string; clientName: string }> = [];
   for (const cl of clients) {
@@ -510,20 +511,15 @@ export function registerNutrition(app: FastifyInstance) {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
     const q = req.query as { date?: string; tz?: string };
-    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
-    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
-    const own = client.userId === c.userId;
     const tz = validTimeZone(q.tz);
-    // пояс телефона запоминаем — по нему бот пишет еду из чата и шлёт напоминание
-    if (own && q.tz && tz === q.tz && client.timeZone !== tz) {
-      await prisma.client.update({ where: { id }, data: { timeZone: tz } }).catch(() => undefined);
-    }
     const today = localDate(new Date(), tz);
     const date = q.date && DATE.safeParse(q.date).success && q.date <= today ? q.date : today;
     const day = localDayRange(date, tz);
     const weekStart = localDayRange(addDays(date, -6), tz).gte;
 
-    const [all, comments, habitDay] = await Promise.all([
+    // карточка и записи дня — разом: база далеко, по очереди это лишний обмен (~150 мс)
+    const [client, all, comments, habitDay] = await Promise.all([
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId } }),
       prisma.nutritionEntry.findMany({
         where: { tenantId: c.tenantId, clientId: id, loggedAt: { gte: weekStart, lt: day.lt } },
         orderBy: { loggedAt: 'asc' },
@@ -531,6 +527,13 @@ export function registerNutrition(app: FastifyInstance) {
       prisma.mealComment.findMany({ where: { tenantId: c.tenantId, clientId: id, date }, orderBy: { updatedAt: 'asc' } }),
       prisma.clientHabitDay.findUnique({ where: { clientId_date: { clientId: id, date } }, select: { water: true } }),
     ]);
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const own = client.userId === c.userId;
+    // пояс телефона запоминаем — по нему бот пишет еду из чата и шлёт напоминание
+    // (меняется раз на человека, так что лишний обмен здесь — редкость)
+    if (own && q.tz && tz === q.tz && client.timeZone !== tz) {
+      await prisma.client.update({ where: { id }, data: { timeZone: tz } }).catch(() => undefined);
+    }
     const entries = all.filter((e) => e.loggedAt >= day.gte);
     const photoIds = [...new Set(entries.map((e) => e.photoId).filter((p): p is string => !!p))];
     const photos = photoIds.length
@@ -800,9 +803,9 @@ export function registerNutrition(app: FastifyInstance) {
     const { entryId } = req.params as { entryId: string };
     let clientId: string | undefined;
     if (c.role === 'client') {
-      const own = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId }, select: { id: true } });
+      const own = await ownClientId(c);
       if (!own) return fail('FORBIDDEN', 'нет доступа');
-      clientId = own.id;
+      clientId = own;
     }
     const entry = await prisma.nutritionEntry.findFirst({ where: { id: entryId, tenantId: c.tenantId, ...(clientId ? { clientId } : {}) }, select: { id: true, photoId: true } });
     if (!entry) return ok({ ok: true });

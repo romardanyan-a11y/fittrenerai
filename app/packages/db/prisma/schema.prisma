@@ -3,6 +3,10 @@
 
 generator client {
   provider = "prisma-client-js"
+  // Вложенные include одним SQL-запросом (LATERAL JOIN), а не отдельным запросом на
+  // каждый уровень: база в другом регионе, каждый обмен ~150 мс, и «тренировки →
+  // упражнения → подходы → мышцы» стоили четыре обмена подряд.
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {

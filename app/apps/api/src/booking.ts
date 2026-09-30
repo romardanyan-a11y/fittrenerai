@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { AvailabilitySchema, type Availability, type BookingDay, type BookingSlots, type MyBooking } from '@fit/shared';
-import { ok, fail, ctx, type Ctx } from './http.js';
+import { ok, fail, ctx, ownClientId, type Ctx } from './http.js';
 import { tgCall, onBotCallback, closeButtons, openAppKeyboard, appUrl, type BotCallbackQuery } from './telegram-bot.js';
 import { addDays, dateWeekday, localDate, localInstant } from './time.js';
 import { humanWhen } from './reminders.js';
@@ -156,12 +156,16 @@ export function registerBooking(app: FastifyInstance) {
   /* ---- клиент: свободные окна и свои записи ---- */
   app.get('/me/booking-slots', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    const client = await myClient(c);
     const now = new Date();
-    if (!client) return ok({ enabled: false, coachName: null, slotMinutes: 60, days: [], mine: [] } satisfies BookingSlots);
+    const empty = { enabled: false, coachName: null, slotMinutes: 60, days: [], mine: [] } satisfies BookingSlots;
+    // своя карточка — из кэша, поэтому свои записи ищем сразу, вместе с тренером
+    // (база далеко, каждый обмен ~150 мс; раньше это были три обмена по очереди)
+    const ownId = await ownClientId(c);
+    if (!ownId) return ok(empty);
+    const [client, mine] = await Promise.all([myClient(c), myBookings(c.tenantId, ownId, now)]);
+    if (!client) return ok(empty);
     const av = parseAvailability(client.coach.availability);
     const coachName = client.coach.user?.displayName ?? null;
-    const mine = await myBookings(c.tenantId, client.id, now);
     if (!av.enabled) return ok({ enabled: false, coachName, slotMinutes: av.slotMinutes, days: [], mine } satisfies BookingSlots);
     const busy = await coachBusy(prisma, c.tenantId, client.coachId, now, av.slotMinutes);
     return ok({ enabled: true, coachName, slotMinutes: av.slotMinutes, days: freeSlots(av, busy, now), mine } satisfies BookingSlots);
