@@ -312,6 +312,36 @@ await call('PUT', `/clients/${sch.id}/program/schedule`, coachToken, { weekdays:
 await call('DELETE', `/clients/${sch.id}/program`, coachToken);
 expect('удалили программу — ушли и её тренировки', await prisma.workout.count({ where: { clientId: sch.id, status: 'planned' } }), 0);
 
+/* ---------- ответы мастера: дни, отдых, отказ, темп, циклы ---------- */
+console.log('мастер: дни недели, отдых, темп, блоки — меняют программу, анкета цела:');
+{
+  const pref = await prisma.client.create({
+    data: {
+      tenantId: tenant.id, coachId: coach.id, fullName: 'С настройками', sex: 'female', currentWeightKg: 64, experienceLevel: 'intermediate', environment: 'gym',
+      questionnaire: { trainTime: 'evening', pace: 'calm', diet: ['Без лактозы'], trainFormat: 'online' },
+    },
+  });
+  const base = (await call('POST', `/clients/${pref.id}/program/ai`, coachToken, { weeks: 12, daysPerWeek: 3 })).json?.data;
+  const d = (await call('POST', `/clients/${pref.id}/program/ai`, coachToken, {
+    weeks: 12, daysPerWeek: 3, weekdays: [1, 2, 3], rest: 'short', effort: 'easy', tempo: 'slow_eccentric', model: 'blocks',
+  })).json?.data;
+  expect('дни подряд (пн, вт, ср) — жим / тяга / ноги вместо «всё тело»', d?.meta?.split, 'ppl');
+  expect('дни запомнены в программе', d?.meta?.prefs?.weekdays, [1, 2, 3]);
+  const mainOf = (dr: any) => dr?.weeks?.[1]?.days?.flatMap((x: any) => x.exercises).find((e: any) => e.role === 'main');
+  expect('темп медленной уступающей у базы', mainOf(d)?.tempo, '3-1-1-0');
+  expect('отдых короче обычного', (mainOf(d)?.restSeconds ?? 999) < (mainOf(base)?.restSeconds ?? 0), true);
+  expect('мезоциклы: накопление → интенсификация → реализация', [d?.weeks?.[0]?.emphasis, d?.weeks?.[5]?.emphasis, d?.weeks?.[11]?.emphasis], ['accumulation', 'intensification', 'realization']);
+  expect('в пояснении — что поменяли ответы', /Темп 3-1-1-0/.test(d?.meta?.explanation ?? '') && /Мезоциклы/.test(d?.meta?.explanation ?? ''), true);
+  const q = (await prisma.client.findUnique({ where: { id: pref.id } }))?.questionnaire as Record<string, unknown>;
+  expect('генерация не стёрла анкету (время, темп питания, диета, формат)', [q.trainTime, q.pace, q.diet, q.trainFormat], ['evening', 'calm', ['Без лактозы'], 'online']);
+  expect('и запомнила ответы мастера', [q.rest, q.tempo, q.model], ['short', 'slow_eccentric', 'blocks']);
+  const saved = await call('PUT', `/clients/${pref.id}/program`, coachToken, d);
+  expect('черновик с темпом и циклами сохраняется', saved.json?.error ?? null, null);
+  const back = (await call('GET', `/clients/${pref.id}/program`, coachToken)).json?.data;
+  expect('  и отдаётся с темпом', back?.weeks?.[0]?.days?.[0]?.exercises?.find((e: any) => e.role === 'main')?.tempo, '3-1-1-0');
+  expect('карточка клиента: анкета с форматом на месте', ((await call('GET', `/clients/${pref.id}`, coachToken)).json?.data)?.anketa?.trainFormat, 'online');
+}
+
 /* ---------- замена упражнения ---------- */
 console.log('замена упражнения в программе в один тап:');
 const swp = await prisma.client.create({

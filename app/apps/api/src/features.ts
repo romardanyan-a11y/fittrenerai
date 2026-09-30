@@ -12,7 +12,7 @@ import {
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP, CURATED_PD_MEDIA } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
-import { AnketaSchema, type Anketa, isTimedExercise, timedSeconds } from '@fit/shared';
+import { AnketaSchema, ANKETA_FOCUS, type Anketa, isTimedExercise, timedSeconds } from '@fit/shared';
 import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema, AnalyzeWorkoutRequestSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek, type ProgramMeta, type ProgramSchedule,
@@ -128,7 +128,22 @@ export function mediaIdFor(exerciseId: string, media: MediaRow | null | undefine
 export function anketaOf(q: unknown): Anketa | null {
   if (!q || typeof q !== 'object') return null;
   const r = AnketaSchema.safeParse(q);
-  return r.success ? r.data : null;
+  if (r.success) return r.data;
+  // по полю: одно неподходящее значение (акцент из мастера программ — там можно выбрать
+  // больше четырёх групп) не должно прятать всю анкету, включая формат занятий
+  const src = q as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, schema] of Object.entries(AnketaSchema.shape)) {
+    const v = src[k];
+    if (k === 'focus' && Array.isArray(v)) {
+      const f = v.filter((x): x is (typeof ANKETA_FOCUS)[number] => (ANKETA_FOCUS as readonly unknown[]).includes(x)).slice(0, 4);
+      if (f.length) out.focus = f;
+      continue;
+    }
+    const one = (schema as z.ZodTypeAny).safeParse(v);
+    if (one.success && one.data !== undefined) out[k] = one.data;
+  }
+  return out as Anketa;
 }
 
 const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | null => {

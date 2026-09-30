@@ -70,7 +70,12 @@ export function repsLabel(ex: { reps: number; repsMin?: number | null; repsMax?:
 export function rirLabel(rpe: number | null | undefined): string | null {
   if (rpe == null) return null;
   const rir = Math.max(0, Math.round((10 - rpe) * 2) / 2);
-  return `запас ${String(rir).replace('.', ',')}`;
+  return rir === 0 ? 'до отказа' : `запас ${String(rir).replace('.', ',')}`;
+}
+
+/** «темп 3-1-1-0»: опускать 3 с, пауза 1 с, поднять за 1 с, без паузы наверху. */
+export function tempoLabel(tempo: string | null | undefined): string | null {
+  return tempo ? `темп ${tempo}` : null;
 }
 
 /**

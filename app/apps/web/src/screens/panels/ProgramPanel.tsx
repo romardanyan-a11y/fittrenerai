@@ -11,7 +11,7 @@ import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow } from '../.
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
-import { currentProgramWeek, todaysProgramSession, legacyPhase, repsLabel, rirLabel } from '../../lib/program.js';
+import { currentProgramWeek, todaysProgramSession, legacyPhase, repsLabel, rirLabel, tempoLabel } from '../../lib/program.js';
 import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../../components/SwapExerciseSheet.js';
 import { LIFTS, LIFT_RU } from '@fit/domain';
@@ -443,6 +443,7 @@ function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: (
                   {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
                 </span>
                 {ex.targetRpe != null && <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>{rirLabel(ex.targetRpe)}</span>}
+                {ex.tempo && <span className="mono" style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>{tempoLabel(ex.tempo)}</span>}
               </span>
               {/* замена в один тап: те же мышцы, вес пересчитан во всех неделях */}
               <button

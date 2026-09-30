@@ -1,4 +1,4 @@
-import { repsLabel, rirLabel } from '../../lib/program.js';
+import { repsLabel, rirLabel, tempoLabel } from '../../lib/program.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -13,13 +13,17 @@ import { MUSCLE_SLUGS } from '@fit/shared';
 import type { ExerciseAlternative } from '../../api/types.js';
 import { equipmentRu, muscleRu } from '../../lib/exerciseLabels.js';
 import {
-  LIFTS, LIFT_RU, periodize, parseStrengthFromText, completeBaselines, mergeBaselines, WEEK_PHASE_RU, MAX_PROGRAM_WEEKS,
-  splitsFor, splitFrequency, deloadEvery, SPLIT_RU,
+  LIFTS, LIFT_RU, parseStrengthFromText, completeBaselines, mergeBaselines, WEEK_PHASE_RU, MAX_PROGRAM_WEEKS,
+  splitsFor, splitFrequency, SPLIT_RU, hasBackToBack, MESO_EMPHASIS_RU,
+  REST_PREF_RU, EFFORT_PREF_RU, TEMPO_PREF_RU, CYCLE_MODEL_RU, tempoFor,
   type Lift, type PartialBaselines, type TrainingLevel, type SplitStyle,
+  type RestPref, type EffortPref, type TempoPref, type CycleModel,
 } from '@fit/domain';
 import { Sheet, Card, Button, Chip, Segmented, Stepper, Pill, Skeleton } from '../../components/ui.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
+import { CyclesDiagram } from '../../components/CyclesDiagram.js';
+import { DEFAULT_DAYS } from '../../components/ProgramScheduleCard.js';
 import { StrengthEditor, type StrengthRow } from '../../components/StrengthEditor.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { errorText } from '../../lib/errors.js';
@@ -95,8 +99,17 @@ export function AiGeneratorSheet() {
   const [kind, setKind] = useState<Kind>(ctx.mode === 'program' ? 'program' : 'workout');
   const [weeks, setWeeksRaw] = useState(8);
   const [customWeeks, setCustomWeeksRaw] = useState(false);
-  const [days, setDaysRaw] = useState(3);
+  // дни недели, когда удобно заниматься (0 — вс … 6 — сб): их число — тренировок в неделю
+  const [weekdays, setWeekdaysRaw] = useState<number[]>([1, 3, 5]);
+  const days = Math.max(1, weekdays.length);
   const [split, setSplitRaw] = useState<SplitStyle>('auto');
+  // как тренироваться: отдых, близость к отказу, темп, модель циклов (program-prefs.ts)
+  const [rest, setRestRaw] = useState<RestPref>('standard');
+  const [effort, setEffortRaw] = useState<EffortPref>('standard');
+  const [tempo, setTempoRaw] = useState<TempoPref>('controlled');
+  const [model, setModelRaw] = useState<CycleModel>('wave');
+  // мастер программы — по шагам: один экран — один вопрос-блок
+  const [step, setStep] = useState(0);
   const [minutes, setMinutesRaw] = useState(60);
   const [intensity, setIntensity] = useState<Intensity>('medium');
   const [focus, setFocus] = useState<string[]>(SPLIT_FOCUS[String(ctx.focusSplit ?? '')] ?? []);
@@ -104,8 +117,12 @@ export function AiGeneratorSheet() {
   const [note, setNoteRaw] = useState('');
   const setWeeks = touch(setWeeksRaw);
   const setCustomWeeks = touch(setCustomWeeksRaw);
-  const setDays = touch(setDaysRaw);
+  const setWeekdays = touch(setWeekdaysRaw);
   const setSplit = touch(setSplitRaw);
+  const setRest = touch(setRestRaw);
+  const setEffort = touch(setEffortRaw);
+  const setTempo = touch(setTempoRaw);
+  const setModel = touch(setModelRaw);
   // схема, невозможная при новом числе дней, возвращается к «Авто»
   const splitOptions = splitsFor(days);
   const effSplit: SplitStyle = splitOptions.includes(split) ? split : 'auto';
@@ -132,13 +149,25 @@ export function AiGeneratorSheet() {
     if (prefilled.current || !info) return;
     prefilled.current = true;
     if (touched.current) return;
-    const last = info.lastRequest as Partial<{ weeks: number; daysPerWeek: number; minutesPerSession: number; equipment: string[]; split: SplitStyle }> | null | undefined;
-    if (!last) return;
+    const last = info.lastRequest as Partial<{
+      weeks: number; daysPerWeek: number; minutesPerSession: number; equipment: string[]; split: SplitStyle;
+      weekdays: number[]; rest: RestPref; effort: EffortPref; tempo: TempoPref; model: CycleModel;
+    }> | null | undefined;
+    // дни из расписания программы — если прошлых ответов нет
+    const scheduled = current?.schedule?.weekdays;
+    if (!last) { if (scheduled?.length) setWeekdaysRaw(scheduled.slice(0, 6)); return; }
     if (typeof last.weeks === 'number' && last.weeks >= 1 && last.weeks <= MAX_PROGRAM_WEEKS) {
       setWeeksRaw(last.weeks);
       setCustomWeeksRaw(!WEEK_PRESETS.includes(last.weeks));
     }
-    if (typeof last.daysPerWeek === 'number') setDaysRaw(Math.max(1, Math.min(6, last.daysPerWeek)));
+    const wd = Array.isArray(last.weekdays) ? last.weekdays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : [];
+    if (wd.length) setWeekdaysRaw([...new Set(wd)].slice(0, 6));
+    else if (scheduled?.length) setWeekdaysRaw(scheduled.slice(0, 6));
+    else if (typeof last.daysPerWeek === 'number') setWeekdaysRaw(DEFAULT_DAYS[Math.max(1, Math.min(6, last.daysPerWeek))] ?? [1, 3, 5]);
+    if (last.rest && last.rest in REST_PREF_RU) setRestRaw(last.rest);
+    if (last.effort && last.effort in EFFORT_PREF_RU) setEffortRaw(last.effort);
+    if (last.tempo && last.tempo in TEMPO_PREF_RU) setTempoRaw(last.tempo);
+    if (last.model && last.model in CYCLE_MODEL_RU) setModelRaw(last.model);
     if (typeof last.split === 'string') setSplitRaw(last.split);
     if (typeof last.minutesPerSession === 'number' && MINUTE_PRESETS.includes(last.minutesPerSession)) setMinutesRaw(last.minutesPerSession);
     if (Array.isArray(last.equipment)) setEquipmentRaw(last.equipment.filter((e) => EQUIPMENT_OPTIONS.includes(e)));
@@ -170,8 +199,6 @@ export function AiGeneratorSheet() {
   const hasEstimates = rows ? LIFTS.some((l) => rows[l].source === 'estimate') : false;
 
   const level = levelOf(client?.experienceLevel);
-  const specs = useMemo(() => periodize(weeks, level), [weeks, level]);
-  const deloads = specs.filter((s) => s.phase === 'deload').length;
 
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
@@ -184,7 +211,7 @@ export function AiGeneratorSheet() {
     try {
       if (kind === 'program') {
         const d = await api.draftProgram(clientId, {
-          weeks, daysPerWeek: days, minutesPerSession: minutes, focus, baselines, split: effSplit,
+          weeks, daysPerWeek: days, weekdays, rest, effort, tempo, model, minutesPerSession: minutes, focus, baselines, split: effSplit,
           ...(note.trim() ? { note: note.trim() } : {}), equipment,
         });
         setDraft(d);
@@ -262,7 +289,7 @@ export function AiGeneratorSheet() {
   if (phase === 'program' && draft) {
     return (
       <Sheet open onClose={close} title="Программа готова">
-        <ProgramPreview draft={draft} />
+        <ProgramPreview draft={draft} level={level} />
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '10px 2px 0', lineHeight: 1.45 }}>
           Любое упражнение можно будет заменить после сохранения — кнопкой ↻ рядом с ним.
         </div>
@@ -301,95 +328,102 @@ export function AiGeneratorSheet() {
   }
 
   /* ----------------------------------- настройка ----------------------------------- */
-  return (
-    <Sheet open onClose={close} title={sheetTitle}>
-      <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-        {client && !isSelf && (
-          <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: -6 }}>
-            для <b style={{ color: 'var(--text)' }}>{client.fullName}</b>
+  // поля, общие для тренировки и шага «Силовые» программы
+  const strengthField = (
+    <Field label={isSelf ? 'Мои силовые · 1ПМ' : 'Силовые клиента · 1ПМ'} hint="максимум на раз — от него считаются все веса">
+      <Card style={{ padding: '2px 12px' }}>
+        {rows ? (
+          <StrengthEditor
+            rows={rows}
+            history={info?.history as Partial<Record<Lift, number>> | undefined}
+            onEdit={(l, kg) => setEdited((p) => ({ ...p, [l]: kg ?? undefined }))}
+          />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '12px 0' }}>
+            {LIFTS.map((l) => <Skeleton key={l} height={22} />)}
           </div>
         )}
-
-        {/* что составить */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
-          <KindCard active={kind === 'workout'} icon="bolt" title="Тренировка" hint="на сегодня" onClick={() => setKind('workout')} />
-          <KindCard active={kind === 'program'} icon="calendar" title="Программа" hint="на любой срок" onClick={() => setKind('program')} />
+      </Card>
+      {hasEstimates && (
+        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
+          {isSelf
+            ? '≈ — оценка по анкете. Впиши реальные цифры или напиши в пожеланиях «жму 100 на 5» — пересчитаю в 1ПМ.'
+            : '≈ — оценка по анкете. Впишите реальные цифры или напишите в пожеланиях «жмёт 100 на 5» — пересчитаю в 1ПМ.'}
         </div>
+      )}
+    </Field>
+  );
+  const noteField = (
+    <Field label={isSelf ? 'Пожелания и ограничения' : 'Пожелания и описание клиента'}>
+      <textarea
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        placeholder={isSelf ? 'Например: жму 80 кг, болит левое колено, хочу больше ягодиц…' : 'Например: жмёт 200 кг, болит левое колено, хочет больше ягодиц…'}
+        rows={3}
+        maxLength={1000}
+        style={{
+          width: '100%', resize: 'vertical', padding: '11px 12px', borderRadius: 12,
+          background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text)',
+          fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', lineHeight: 1.45,
+        }}
+      />
+      {found.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+          {found.map((f) => (
+            <span
+              key={f.lift}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 9px', borderRadius: 8,
+                background: 'var(--volt-soft)', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700,
+                animation: 'pop-in .28s var(--ease-spring) both',
+              }}
+            >
+              <Icon name="check" size={12} strokeWidth={2.6} />
+              {LIFT_RU[f.lift]} {fmtKg(f.kg)} кг — {edited[f.lift] != null ? (isSelf ? 'но в поле твоя цифра' : 'но в поле ваша цифра') : 'учту'}
+            </span>
+          ))}
+        </div>
+      )}
+    </Field>
+  );
+  const minutesField = (
+    <Field label="Длительность тренировки">
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {MINUTE_PRESETS.map((m) => (
+          <Chip key={m} label={`${m} мин`} active={minutes === m} onClick={() => setMinutes(m)} />
+        ))}
+      </div>
+    </Field>
+  );
+  const focusField = (
+    <Field label={kind === 'program' ? 'Акцент · необязательно' : 'Фокус · пусто — по восстановлению'}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {FOCUS_OPTIONS.map((f) => (
+          <Chip key={f} label={f} active={focus.includes(f)} onClick={() => setFocus((p) => toggle(p, f))} />
+        ))}
+      </div>
+    </Field>
+  );
+  const kindCards = (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
+      <KindCard active={kind === 'workout'} icon="bolt" title="Тренировка" hint="на сегодня" onClick={() => { setKind('workout'); setStep(0); }} />
+      <KindCard active={kind === 'program'} icon="calendar" title="Программа" hint="на любой срок" onClick={() => { setKind('program'); setStep(0); }} />
+    </div>
+  );
+  const forWhom = client && !isSelf && (
+    <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: -6 }}>
+      для <b style={{ color: 'var(--text)' }}>{client.fullName}</b>
+    </div>
+  );
 
-        {kind === 'program' && (
-          <Field label="Срок">
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {WEEK_PRESETS.map((w) => (
-                <Chip key={w} label={`${w} нед`} active={!customWeeks && weeks === w} onClick={() => { setCustomWeeks(false); setWeeks(w); }} />
-              ))}
-              <Chip label="Своё" active={customWeeks} onClick={() => setCustomWeeks(true)} />
-            </div>
-            {customWeeks && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, padding: '6px 6px 6px 12px', borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-                <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', fontWeight: 700 }}>Недель (до {MAX_PROGRAM_WEEKS})</span>
-                <Stepper value={weeks} width={44} onStep={(d) => setWeeks((v) => Math.max(1, Math.min(MAX_PROGRAM_WEEKS, v + d)))} />
-              </div>
-            )}
-            <Card style={{ marginTop: 10, padding: '12px 12px 10px' }}>
-              <PhaseChart weeks={specs.map((s) => ({ week: s.week, phase: s.phase }))} height={52} />
-              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
-                {weeks} {weeksWord(weeks)} · {weeks * days} тренировок
-                {deloads > 0 ? ` · ${deloads} ${deloads === 1 ? 'разгрузка' : 'разгрузки'} (каждая ${deloadEvery(level)}-я неделя — по уровню)` : ' · без разгрузки — короткий блок'}
-              </div>
-            </Card>
-          </Field>
-        )}
-
-        {kind === 'program' && (
-          <Field label="Тренировок в неделю">
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0,1fr))', gap: 6 }}>
-              {[1, 2, 3, 4, 5, 6].map((d) => (
-                <NumToggle key={d} value={d} active={days === d} onClick={() => setDays(d)} />
-              ))}
-            </div>
-          </Field>
-        )}
-
-        {kind === 'program' && splitOptions.length > 1 && (
-          <Field label="Схема">
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {splitOptions.map((sp) => (
-                <Chip key={sp} label={sp === 'auto' ? 'Авто · советую' : SPLIT_RU[sp]} active={effSplit === sp} onClick={() => setSplit(sp)} />
-              ))}
-            </div>
-            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
-              {SPLIT_HINT[effSplit]}
-              {effSplit !== 'auto' && splitFrequency(effSplit, days) === 1 ? ' Каждая мышца — раз в неделю.' : ''}
-            </div>
-          </Field>
-        )}
-
-        <Field label="Длительность">
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {MINUTE_PRESETS.map((m) => (
-              <Chip key={m} label={`${m} мин`} active={minutes === m} onClick={() => setMinutes(m)} />
-            ))}
-          </div>
-        </Field>
-
-        {kind === 'program' && (
-          <Card style={{ padding: '12px 14px' }}>
-            <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', marginBottom: 8 }}>Как составим</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-              {METHOD_POINTS.map((m) => (
-                <div key={m.text} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 'var(--t-xs)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
-                  <Icon name={m.icon} size={14} style={{ color: 'var(--volt-text)', flexShrink: 0, marginTop: 1 }} />
-                  <span>{m.text}</span>
-                </div>
-              ))}
-            </div>
-            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
-              Отдельных программ «на массу» и «на силу» нет — хорошая программа даёт и то и другое. Похудение решает питание, а не повторы.
-            </div>
-          </Card>
-        )}
-
-        {kind === 'workout' && (
+  // Тренировка на сегодня — коротко, одним экраном
+  if (kind === 'workout') {
+    return (
+      <Sheet open onClose={close} title={sheetTitle}>
+        <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {forWhom}
+          {kindCards}
+          {minutesField}
           <Field label="Интенсивность" hint="по самочувствию: в тяжёлый день база 4–6 повторов, в лёгкий — дальше от отказа">
             <Segmented<Intensity>
               value={intensity}
@@ -397,109 +431,277 @@ export function AiGeneratorSheet() {
               options={[{ value: 'light', label: 'Лёгкая' }, { value: 'medium', label: 'Средняя' }, { value: 'heavy', label: 'Тяжёлая' }]}
             />
           </Field>
-        )}
-
-        <Field label={kind === 'program' ? 'Акцент · необязательно' : 'Фокус · пусто — по восстановлению'}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {FOCUS_OPTIONS.map((f) => (
-              <Chip key={f} label={f} active={focus.includes(f)} onClick={() => setFocus((p) => toggle(p, f))} />
-            ))}
-          </div>
-        </Field>
-
-        <Field label={isSelf ? 'Мои силовые · 1ПМ' : 'Силовые клиента · 1ПМ'} hint="максимум на раз — от него считаются все веса">
-          <Card style={{ padding: '2px 12px' }}>
-            {rows ? (
-              <StrengthEditor
-                rows={rows}
-                history={info?.history as Partial<Record<Lift, number>> | undefined}
-                onEdit={(l, kg) => setEdited((p) => ({ ...p, [l]: kg ?? undefined }))}
-              />
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '12px 0' }}>
-                {LIFTS.map((l) => <Skeleton key={l} height={22} />)}
-              </div>
-            )}
-          </Card>
-          {hasEstimates && (
-            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
-              {isSelf
-                ? '≈ — оценка по анкете. Впиши реальные цифры или напиши в пожеланиях «жму 100 на 5» — пересчитаю в 1ПМ.'
-                : '≈ — оценка по анкете. Впишите реальные цифры или напишите в пожеланиях «жмёт 100 на 5» — пересчитаю в 1ПМ.'}
-            </div>
-          )}
-        </Field>
-
-        <Field label={isSelf ? 'Пожелания и ограничения' : 'Пожелания и описание клиента'}>
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder={isSelf ? 'Например: жму 80 кг, болит левое колено, хочу больше ягодиц…' : 'Например: жмёт 200 кг, болит левое колено, хочет больше ягодиц…'}
-            rows={3}
-            maxLength={1000}
-            style={{
-              width: '100%', resize: 'vertical', padding: '11px 12px', borderRadius: 12,
-              background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text)',
-              fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', lineHeight: 1.45,
-            }}
-          />
-          {found.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-              {found.map((f) => (
-                <span
-                  key={f.lift}
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 9px', borderRadius: 8,
-                    background: 'var(--volt-soft)', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700,
-                    animation: 'pop-in .28s var(--ease-spring) both',
-                  }}
-                >
-                  <Icon name="check" size={12} strokeWidth={2.6} />
-                  {LIFT_RU[f.lift]} {fmtKg(f.kg)} кг — {edited[f.lift] != null ? (isSelf ? 'но в поле твоя цифра' : 'но в поле ваша цифра') : 'учту'}
-                </span>
-              ))}
-            </div>
-          )}
-        </Field>
-
-        {kind === 'program' && (
+          {focusField}
+          {strengthField}
+          {noteField}
           <div>
-            <button
-              onClick={() => setMoreOpen((v) => !v)}
-              aria-expanded={moreOpen}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 44, padding: 0, background: 'transparent', border: 0, color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
-            >
-              <span style={{ display: 'grid', transform: moreOpen ? 'rotate(90deg)' : 'none', transition: 'transform .2s var(--ease-spring)' }}>
-                <Icon name="chevron" size={14} strokeWidth={2.4} />
-              </span>
-              Оборудование{equipment.length ? ` · ${equipment.length}` : ''}
-            </button>
-            {moreOpen && (
-              <div style={{ animation: 'fade-in .2s ease both' }}>
+            <Button full onClick={generate} disabled={!clientId} style={{ minHeight: 52, fontSize: 15 }} className="btn-volt">
+              <Icon name="sparkles" size={17} />
+              Составить тренировку
+            </Button>
+            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', textAlign: 'center', marginTop: 8, lineHeight: 1.45 }}>
+              ИИ подбирает упражнения, веса считает приложение от 1ПМ.{isSelf ? ' Всё можно поправить после.' : ' Решение — за тренером.'}
+            </div>
+          </div>
+        </div>
+      </Sheet>
+    );
+  }
+
+  /* Программа — по шагам (просьба владельца: «много-много вопросов», и каждый что-то
+     меняет в программе): когда → как тяжело → циклы → упражнения → силовые. */
+  const last = step === PROGRAM_STEPS.length - 1;
+  const backToBack = hasBackToBack(weekdays);
+  return (
+    <Sheet open onClose={close} title={sheetTitle}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {step === 0 && forWhom}
+        {step === 0 && kindCards}
+        <StepHeader step={step} titles={PROGRAM_STEPS} onJump={(i) => setStep(i)} />
+
+        <div key={step} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {step === 0 && (
+            <>
+              <Field label="В какие дни удобно заниматься" hint="программа ляжет на эти дни — и в расписание тоже">
+                <WeekdayPicker value={weekdays} onChange={setWeekdays} />
+                <div style={{ fontSize: 'var(--t-xs)', color: backToBack ? 'var(--text-dim)' : 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
+                  {days} {days === 1 ? 'тренировка' : days < 5 ? 'тренировки' : 'тренировок'} в неделю
+                  {backToBack ? ' · есть дни подряд — соседние тренировки поставим на разные мышцы' : ''}
+                </div>
+              </Field>
+              {minutesField}
+              <Field label="Срок программы">
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {WEEK_PRESETS.map((w) => (
+                    <Chip key={w} label={`${w} нед`} active={!customWeeks && weeks === w} onClick={() => { setCustomWeeks(false); setWeeks(w); }} />
+                  ))}
+                  <Chip label="Своё" active={customWeeks} onClick={() => setCustomWeeks(true)} />
+                </div>
+                {customWeeks && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, padding: '6px 6px 6px 12px', borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+                    <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', fontWeight: 700 }}>Недель (до {MAX_PROGRAM_WEEKS})</span>
+                    <Stepper value={weeks} width={44} onStep={(d) => setWeeks((v) => Math.max(1, Math.min(MAX_PROGRAM_WEEKS, v + d)))} />
+                  </div>
+                )}
+              </Field>
+            </>
+          )}
+
+          {step === 1 && (
+            <>
+              <Field label="Отдых между подходами">
+                <ChoiceList value={rest} onChange={setRest} options={(['short', 'standard', 'long'] as RestPref[]).map((v) => ({ value: v, ...REST_PREF_RU[v] }))} />
+              </Field>
+              <Field label="Насколько близко к отказу">
+                <ChoiceList value={effort} onChange={setEffort} options={(['easy', 'standard', 'hard'] as EffortPref[]).map((v) => ({ value: v, ...EFFORT_PREF_RU[v] }))} />
+              </Field>
+              <Field label="Темп повторения" hint="уступающая фаза · пауза · подъём · пауза, в секундах">
+                <ChoiceList
+                  value={tempo}
+                  onChange={setTempo}
+                  options={(['controlled', 'slow_eccentric', 'explosive'] as TempoPref[]).map((v) => ({
+                    value: v, label: `${TEMPO_PREF_RU[v].label} · ${tempoFor('main', v)}`, hint: TEMPO_PREF_RU[v].hint,
+                  }))}
+                />
+              </Field>
+            </>
+          )}
+
+          {step === 2 && (
+            <>
+              <Field label="Как меняются блоки">
+                <ChoiceList value={model} onChange={setModel} options={(['wave', 'blocks'] as CycleModel[]).map((v) => ({ value: v, ...CYCLE_MODEL_RU[v] }))} />
+              </Field>
+              <Card style={{ padding: '12px 12px 10px' }}>
+                <CyclesDiagram weeks={weeks} level={level} model={model} days={days} weekdays={weekdays} />
+              </Card>
+              <Card style={{ padding: '12px 14px' }}>
+                <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', marginBottom: 8 }}>Как составим</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  {METHOD_POINTS.map((m) => (
+                    <div key={m.text} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 'var(--t-xs)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
+                      <Icon name={m.icon} size={14} style={{ color: 'var(--volt-text)', flexShrink: 0, marginTop: 1 }} />
+                      <span>{m.text}</span>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
+                  Отдельных программ «на массу» и «на силу» нет — хорошая программа даёт и то и другое. Похудение решает питание, а не повторы.
+                </div>
+              </Card>
+            </>
+          )}
+
+          {step === 3 && (
+            <>
+              {splitOptions.length > 1 && (
+                <Field label="Схема недели">
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {splitOptions.map((sp) => (
+                      <Chip key={sp} label={sp === 'auto' ? 'Авто · советую' : SPLIT_RU[sp]} active={effSplit === sp} onClick={() => setSplit(sp)} />
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
+                    {effSplit === 'auto' && backToBack && days <= 3
+                      ? 'Дни идут подряд — возьмём схему, где соседние тренировки грузят разные мышцы.'
+                      : SPLIT_HINT[effSplit]}
+                    {effSplit !== 'auto' && splitFrequency(effSplit, days) === 1 ? ' Каждая мышца — раз в неделю.' : ''}
+                  </div>
+                </Field>
+              )}
+              {focusField}
+              <Field label="Оборудование" hint={`ничего не выбрано — по месту тренировок из ${isSelf ? 'анкеты' : 'карточки'} (${client?.environment === 'home' ? 'дом' : 'зал'})`}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {EQUIPMENT_OPTIONS.map((e) => (
                     <Chip key={e} label={e} active={equipment.includes(e)} onClick={() => setEquipment((p) => toggle(p, e))} />
                   ))}
                 </div>
-                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8 }}>
-                  Ничего не выбрано — по месту тренировок из {isSelf ? 'анкеты' : 'карточки'} ({client?.environment === 'home' ? 'дом' : 'зал'}).
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+              </Field>
+            </>
+          )}
+
+          {step === 4 && (
+            <>
+              {strengthField}
+              {noteField}
+            </>
+          )}
+        </div>
 
         <div>
-          <Button full onClick={generate} disabled={!clientId} style={{ minHeight: 52, fontSize: 15 }} className="btn-volt">
-            <Icon name="sparkles" size={17} />
-            {kind === 'program' ? `Составить на ${weeks} ${weeksWord(weeks)}` : 'Составить тренировку'}
-          </Button>
-          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', textAlign: 'center', marginTop: 8, lineHeight: 1.45 }}>
-            ИИ подбирает упражнения, веса считает приложение от 1ПМ.{isSelf ? ' Всё можно поправить после.' : ' Решение — за тренером.'}
+          <div style={{ display: 'flex', gap: 8 }}>
+            {step > 0 && (
+              <Button variant="surface" onClick={() => setStep((v) => v - 1)} style={{ minHeight: 52, flexShrink: 0 }}>
+                <Icon name="back" size={16} strokeWidth={2.2} />
+                Назад
+              </Button>
+            )}
+            {last ? (
+              <Button full onClick={generate} disabled={!clientId || !weekdays.length} style={{ minHeight: 52, fontSize: 15 }} className="btn-volt">
+                <Icon name="sparkles" size={17} />
+                Составить на {weeks} {weeksWord(weeks)}
+              </Button>
+            ) : (
+              <Button full onClick={() => { haptics.selection(); setStep((v) => v + 1); }} disabled={step === 0 && !weekdays.length} style={{ minHeight: 52, fontSize: 15 }}>
+                Дальше
+                <Icon name="chevron" size={16} strokeWidth={2.4} />
+              </Button>
+            )}
           </div>
+          {last && (
+            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', textAlign: 'center', marginTop: 8, lineHeight: 1.45 }}>
+              ИИ подбирает упражнения, веса считает приложение от 1ПМ.{isSelf ? ' Всё можно поправить после.' : ' Решение — за тренером.'}
+            </div>
+          )}
         </div>
       </div>
     </Sheet>
+  );
+}
+
+const PROGRAM_STEPS = ['Когда', 'Нагрузка', 'Циклы', 'Упражнения', 'Силовые'] as const;
+
+/** «Шаг 2 из 5 · Нагрузка» и полоска шагов; пройденный шаг можно открыть тапом. */
+function StepHeader({ step, titles, onJump }: { step: number; titles: readonly string[]; onJump: (i: number) => void }) {
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 4 }}>
+        {titles.map((t, i) => (
+          <button
+            key={t}
+            onClick={() => { if (i < step) { haptics.selection(); onJump(i); } }}
+            aria-label={`Шаг ${i + 1}: ${t}`}
+            disabled={i > step}
+            style={{ flex: 1, minWidth: 0, height: 20, padding: 0, background: 'transparent', display: 'flex', alignItems: 'center' }}
+          >
+            <span style={{ display: 'block', width: '100%', height: 4, borderRadius: 999, background: i <= step ? 'var(--text)' : 'var(--surface-2)', transition: 'background .25s ease' }} />
+          </button>
+        ))}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4 }}>
+        <span className="display" style={{ fontSize: 20, fontWeight: 800 }}>{titles[step]}</span>
+        <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>шаг {step + 1} из {titles.length}</span>
+      </div>
+    </div>
+  );
+}
+
+const WEEKDAY_ORDER: Array<{ value: number; label: string }> = [
+  { value: 1, label: 'Пн' }, { value: 2, label: 'Вт' }, { value: 3, label: 'Ср' }, { value: 4, label: 'Чт' },
+  { value: 5, label: 'Пт' }, { value: 6, label: 'Сб' }, { value: 0, label: 'Вс' },
+];
+
+/** Дни недели для программы: до шести (седьмой день — отдых, хоть один нужен). */
+function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 5 }}>
+      {WEEKDAY_ORDER.map((d) => {
+        const on = value.includes(d.value);
+        const full = !on && value.length >= 6;
+        return (
+          <button
+            key={d.value}
+            onClick={() => {
+              if (full) return;
+              haptics.selection();
+              onChange(on ? value.filter((x) => x !== d.value) : [...value, d.value]);
+            }}
+            aria-pressed={on}
+            aria-label={`${d.label}${on ? ' — выбран' : ''}`}
+            style={{
+              minWidth: 0, minHeight: 44, borderRadius: 12, fontSize: 13.5, fontWeight: 800,
+              border: on ? '1.5px solid transparent' : '1px solid var(--line)',
+              background: on ? 'var(--text)' : 'var(--surface)', color: on ? 'var(--bg)' : 'var(--text-dim)',
+              opacity: full ? 0.45 : 1, transition: 'background .2s ease, color .2s ease',
+            }}
+          >
+            {d.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Выбор одного варианта с пояснением — отдых, отказ, темп, модель циклов. */
+function ChoiceList<T extends string>({ value, onChange, options }: {
+  value: T;
+  onChange: (v: T) => void;
+  options: Array<{ value: T; label: string; hint: string }>;
+}) {
+  return (
+    <div role="radiogroup" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            role="radio"
+            aria-checked={on}
+            onClick={() => { if (!on) haptics.selection(); onChange(o.value); }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '10px 12px', borderRadius: 14, textAlign: 'left',
+              border: on ? '1.5px solid var(--text)' : '1px solid var(--line)', background: on ? 'var(--surface-2)' : 'var(--surface)',
+              color: 'var(--text)', transition: 'background .2s ease, border-color .2s ease',
+            }}
+          >
+            <span
+              aria-hidden
+              style={{
+                width: 20, height: 20, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
+                border: on ? 'none' : '1.5px solid var(--line)', background: on ? 'var(--text)' : 'transparent', color: 'var(--bg)',
+              }}
+            >
+              {on && <Icon name="check" size={12} strokeWidth={3} />}
+            </span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-sm)' }}>{o.label}</span>
+              <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.4, marginTop: 1 }}>{o.hint}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -605,10 +807,18 @@ function Thinking({ kind, weeks }: { kind: Kind; weeks: number }) {
 
 /* ================================ превью программы ================================ */
 
-function ProgramPreview({ draft }: { draft: ProgramDraft }) {
+function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: TrainingLevel }) {
   const [week, setWeek] = useState(1);
   const cur = draft.weeks.find((w) => w.week === week) ?? draft.weeks[0]!;
   const meta = draft.meta;
+  // ответы мастера — чипами: видно, с какими настройками составлено
+  const p = meta.prefs;
+  const prefChips = p ? [
+    p.rest && p.rest !== 'standard' ? `отдых: ${REST_PREF_RU[p.rest].label.toLowerCase()}` : null,
+    p.effort && p.effort !== 'standard' ? EFFORT_PREF_RU[p.effort].label.toLowerCase() : null,
+    p.tempo ? `темп ${tempoFor('main', p.tempo)}` : null,
+    p.model === 'blocks' ? 'блоки' : null,
+  ].filter((x): x is string => Boolean(x)) : [];
   const baselines = meta.baselines as Record<string, { kg: number; source: string }> | undefined;
   return (
     <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -641,11 +851,36 @@ function ProgramPreview({ draft }: { draft: ProgramDraft }) {
         </div>
       )}
 
+      {prefChips.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {prefChips.map((c) => (
+            <span key={c} style={{ padding: '5px 9px', borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--text-dim)' }}>
+              {c}
+            </span>
+          ))}
+        </div>
+      )}
+
       <Card style={{ padding: '12px 12px 10px' }}>
-        <PhaseChart weeks={draft.weeks.map((w) => ({ week: w.week, phase: w.phase }))} selected={week} onSelect={setWeek} height={46} />
-        <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, marginTop: 6 }}>
+        {meta.prefs ? (
+          <CyclesDiagram
+            weeks={draft.weeks.length}
+            level={level}
+            model={meta.prefs.model ?? 'wave'}
+            days={meta.daysPerWeek}
+            weekdays={meta.prefs.weekdays}
+            selected={week}
+            onSelect={setWeek}
+          />
+        ) : (
+          <PhaseChart weeks={draft.weeks.map((w) => ({ week: w.week, phase: w.phase }))} selected={week} onSelect={setWeek} height={46} />
+        )}
+        <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, marginTop: 8 }}>
           {cur.label}
           {cur.phase && <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}> · {phaseHint(cur.phase)}</span>}
+          {cur.emphasis && cur.emphasis !== 'base' && (
+            <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}> · {MESO_EMPHASIS_RU[cur.emphasis].label.toLowerCase()}</span>
+          )}
         </div>
       </Card>
 
@@ -695,6 +930,7 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
                 {ex.weightKg != null && <span style={{ color: 'var(--volt-text)' }}> · {fmtKg(ex.weightKg)}</span>}
               </div>
               {ex.targetRpe != null && <div style={{ fontSize: 10.5, color: 'var(--text-mute)' }}>{rirLabel(ex.targetRpe)}</div>}
+              {ex.tempo && <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-mute)' }}>{tempoLabel(ex.tempo)}</div>}
             </div>
           </div>
         ))}

@@ -4,7 +4,9 @@ import {
   LIFTS, LIFT_RU, BASELINE_SOURCE_RU, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, expandProgram,
   buildMicrocycle, workingWeight, e1rmFromSet, usableForBaseline, periodize, E1RM_MIN, E1RM_MAX,
   balanceWeeklyVolume, emphasisMuscles, workoutPrescription, isCompoundMovement, splitFor, splitFrequency, deloadEvery, SPLIT_RU,
+  splitForWeekdays, hasBackToBack, cyclePlan, tempoLoadFactor, MESO_EMPHASIS_RU,
   type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
+  type RestPref, type EffortPref, type TempoPref, type CycleModel,
 } from '@fit/domain';
 import {
   ProgramRequestSchema, ProgramDraftSchema, BaselineInputSchema, ProgramQuestionnaireSchema, ProgramScheduleInputSchema,
@@ -336,11 +338,16 @@ export async function buildProgramDraft(
   // акцент не выбрали прямо в генераторе (тренер свой акцент задаёт сам)
   const anketa = (client.questionnaire && typeof client.questionnaire === 'object' ? client.questionnaire : {}) as { focus?: unknown; avoidExerciseIds?: unknown };
   const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  // дни недели из мастера: их число — тренировок в неделю, а дни подряд (пн + вт)
+  // при «Авто» меняют «всё тело» на схему, где соседние дни грузят разные мышцы
+  const weekdays = reqIn.weekdays?.length ? [...reqIn.weekdays].sort((a, b) => a - b).slice(0, 6) : null;
   const req: ProgramRequest = {
     ...reqIn,
+    ...(weekdays ? { daysPerWeek: weekdays.length, split: splitForWeekdays(weekdays, reqIn.split) } : {}),
     focus: reqIn.focus.length ? reqIn.focus : strs(anketa.focus).slice(0, 4),
     avoidExerciseIds: [...new Set([...reqIn.avoidExerciseIds, ...strs(anketa.avoidExerciseIds)])].slice(0, 20),
   };
+  const prefs = { rest: req.rest, effort: req.effort, tempo: req.tempo, model: req.model };
   const strength = await resolveStrength(c.tenantId, client, req.baselines, req.note);
   const { list: candidates, constraintTexts } = await programCandidates({
     tenantId: c.tenantId, clientId: client.id, environment: client.environment,
@@ -366,12 +373,14 @@ export async function buildProgramDraft(
   });
 
   const models = new Map<string, LoadModel | null>(candidates.map((x) => [x.id, x.model]));
-  const expanded = expandProgram({ micro, weeks: req.weeks, level, baselines: strength.baselines, models });
+  const expanded = expandProgram({ micro, weeks: req.weeks, level, baselines: strength.baselines, models, prefs });
   const catalog = new Map(EXERCISES.map((e) => [e.id, e]));
   const weeks: ProgramWeek[] = expanded.map((w) => ({
     week: w.week,
     label: w.label,
     phase: w.phase,
+    block: w.block,
+    emphasis: w.emphasis,
     days: w.days.map((d) => ({
       title: d.title,
       focus: d.focus,
@@ -389,6 +398,7 @@ export async function buildProgramDraft(
         targetRpe: ex.targetRpe,
         role: ex.role,
         ...(ex.note ? { note: ex.note } : {}),
+        ...(ex.tempo ? { tempo: ex.tempo } : {}),
       })),
     })),
   }));
@@ -404,8 +414,11 @@ export async function buildProgramDraft(
   // «масса / сила / тонус» в названии — ровно тот миф, от которого ушли
   const aiTitle = ai?.title?.trim();
   const title = aiTitle && !/(^|[^а-яё])(масс[аыуеой]?|сил[аыуеой]?|тонус[а-яё]*)(?![а-яё])/iu.test(aiTitle) ? aiTitle : `${req.daysPerWeek}×/нед · ${splitRu}`;
-  const explanation = ai?.explanation?.trim()
-    || `${freq === 1 ? 'Каждая мышца — раз в неделю, но большим объёмом' : freq === 3 ? 'Каждая мышца — трижды в неделю понемногу' : 'Каждая мышца — дважды в неделю'}, объём в норме для твоего уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= every ? `, каждая ${every}-я неделя — разгрузка` : ''}.`;
+  const explanation = [
+    ai?.explanation?.trim()
+      || `${freq === 1 ? 'Каждая мышца — раз в неделю, но большим объёмом' : freq === 3 ? 'Каждая мышца — трижды в неделю понемногу' : 'Каждая мышца — дважды в неделю'}, объём в норме для твоего уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= every ? `, каждая ${every}-я неделя — разгрузка` : ''}.`,
+    prefsSentence(prefs, weekdays, req.weeks, level),
+  ].filter(Boolean).join(' ');
   return {
     templateKey: ai ? 'ai_v3' : 'rules_v3',
     title: title.slice(0, 60),
@@ -419,8 +432,32 @@ export async function buildProgramDraft(
       explanation,
       warnings: [...(ai?.warnings ?? []), ...volumeNotes].slice(0, 6),
       source: ai ? 'ai' : 'rules',
+      prefs: { ...prefs, ...(weekdays ? { weekdays } : {}) },
     },
   };
+}
+
+/** Что из ответов мастера поменяло программу — одной-двумя фразами для тренера. */
+function prefsSentence(
+  prefs: { rest: RestPref; effort: EffortPref; tempo: TempoPref; model: CycleModel },
+  weekdays: number[] | null,
+  weeks: number,
+  level: TrainingLevel,
+): string {
+  const parts: string[] = [];
+  const DAY = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+  if (weekdays && hasBackToBack(weekdays)) parts.push(`Дни ${weekdays.map((d) => DAY[d]).join(', ')} идут подряд — соседние тренировки грузят разные мышцы.`);
+  if (prefs.rest === 'short') parts.push('Отдых короче обычного — тренировка быстрее.');
+  if (prefs.rest === 'long') parts.push('Отдых дольше обычного — больше повторов в тяжёлых подходах.');
+  if (prefs.effort === 'easy') parts.push('Подходы с запасом: на повтор дальше от отказа.');
+  if (prefs.effort === 'hard') parts.push('Изоляция — до отказа, тяжёлая база по-прежнему с запасом.');
+  if (prefs.tempo === 'slow_eccentric') parts.push('Темп 3-1-1-0: медленно вниз с паузой — рабочие веса ниже примерно на 5 %.');
+  if (prefs.tempo === 'explosive') parts.push('Подъём взрывной (2-0-X-0), опускание под контролем.');
+  if (prefs.model === 'blocks') {
+    const blocks = cyclePlan(weeks, level, 'blocks');
+    if (blocks.length > 1) parts.push(`Мезоциклы: ${blocks.map((b) => `${MESO_EMPHASIS_RU[b.emphasis].label.toLowerCase()} (нед. ${b.fromWeek}–${b.toWeek})`).join(' → ')}.`);
+  }
+  return parts.join(' ');
 }
 
 /* ------------------------- дозировка разовой тренировки ------------------------- */
@@ -601,9 +638,9 @@ export async function adaptProgramAfterWorkout(tenantId: string, clientId: strin
           const m = models.get(ex.exerciseId);
           if (!m || ex.targetRpe == null || ex.weightKg == null) return ex;
           if (fromBase[m.lift].kg === newBase[m.lift].kg) return ex;
-          const before = workingWeight(m, fromBase, ex.reps, ex.targetRpe, growth);
+          const before = workingWeight(m, fromBase, ex.reps, ex.targetRpe, growth, tempoLoadFactor(ex.tempo));
           if (before == null || Math.abs(before - ex.weightKg) > 0.01) return ex; // правил тренер — не трогаем
-          const after = workingWeight(m, newBase, ex.reps, ex.targetRpe, growth);
+          const after = workingWeight(m, newBase, ex.reps, ex.targetRpe, growth, tempoLoadFactor(ex.tempo));
           if (after == null || after === ex.weightKg) return ex;
           if (changed.has(m.lift)) touchedNew += 1; else touchedLag += 1;
           return { ...ex, weightKg: after };
@@ -683,13 +720,13 @@ const plate = (n: number) => Math.round(n / 2.5) * 2.5;
 function swapWeight(
   to: { id: string; nameEn: string; equipment: string[] },
   from: { id: string; nameEn: string; equipment: string[] } | null,
-  ex: { reps: number; targetRpe?: number | null; weightKg: number | null },
+  ex: { reps: number; targetRpe?: number | null; weightKg: number | null; tempo?: string },
   growth: number,
   baselines: Baselines | null,
 ): number | null {
   const m = loadModelFor(to);
   if (!m) return null;
-  if (baselines && ex.targetRpe != null) return workingWeight(m, baselines, ex.reps, ex.targetRpe, growth);
+  if (baselines && ex.targetRpe != null) return workingWeight(m, baselines, ex.reps, ex.targetRpe, growth, tempoLoadFactor(ex.tempo));
   const toBase = legacyBaseWeight(to);
   const fromBase = from ? legacyBaseWeight(from) : 0;
   if (ex.weightKg && fromBase > 0 && toBase > 0) return plate(ex.weightKg * (toBase / fromBase));
@@ -888,9 +925,12 @@ export function registerPrograms(app: FastifyInstance) {
     const usage = await checkAndCountUsage(c.tenantId, 'ai_workout_gen_count', 'ai_workout_generation_monthly_limit');
     if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-генерации исчерпан (${usage.limit}/мес). Обновите тариф.`);
 
-    // параметры мастера — на клиенте: в следующий раз он откроется с ними
+    // параметры мастера — на клиенте: в следующий раз он откроется с ними. Поверх
+    // прежнего, а не вместо: там же ответы анкеты (темп питания, диета, формат
+    // занятий) — раньше каждая генерация программы их стирала
     const { baselines: _b, ...remember } = body;
-    await prisma.client.update({ where: { id }, data: { questionnaire: remember } });
+    const prevQ = (client.questionnaire && typeof client.questionnaire === 'object' ? client.questionnaire : {}) as Record<string, unknown>;
+    await prisma.client.update({ where: { id }, data: { questionnaire: { ...prevQ, ...remember } } });
 
     const meta: AiCallMeta = {};
     const draft = await buildProgramDraft(c, client, body, meta);
@@ -942,6 +982,7 @@ export function registerPrograms(app: FastifyInstance) {
       weeks: 4, daysPerWeek: Math.min(6, q.daysPerWeek), minutesPerSession: q.minutesPerSession,
       focus: [], baselines: {}, note: q.note, equipment: q.equipment,
       favoriteExerciseIds: q.favoriteExerciseIds, avoidExerciseIds: q.avoidExerciseIds, split: 'auto',
+      rest: 'standard', effort: 'standard', tempo: 'controlled', model: 'wave',
     };
     const meta: AiCallMeta = {};
     const draft = await buildProgramDraft(c, client, body, meta);
