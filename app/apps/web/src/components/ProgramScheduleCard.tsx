@@ -63,7 +63,9 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
   const current = program.schedule ?? null;
 
   const [editing, setEditing] = useState(false);
-  const [days, setDays] = useState<number[]>(current?.weekdays ?? DEFAULT_DAYS[perWeek] ?? []);
+  // дни, которые назвали в мастере программы («когда удобно заниматься»), — сразу здесь
+  const askedDays = program.meta?.prefs?.weekdays?.length === perWeek ? program.meta.prefs.weekdays : undefined;
+  const [days, setDays] = useState<number[]>(current?.weekdays ?? askedDays ?? DEFAULT_DAYS[perWeek] ?? []);
   const [time, setTime] = useState(current?.time ?? '19:00');
   const starts = startOptions();
   const [start, setStart] = useState(starts[1]!.value);

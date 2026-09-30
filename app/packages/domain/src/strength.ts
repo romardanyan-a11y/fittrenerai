@@ -22,6 +22,7 @@
 import { clamp } from './readiness.js';
 import { REST_BY_ZONE, heavyDayMap, repRange, rpeFor, setsForRole, targetReps, zoneOf, type RepZone } from './prescription.js';
 import { roundToPlate } from './units.js';
+import { restFor, tempoFor, tempoLoadFactor, effortRpe, mesoEmphasis, emphasisShift, type ProgramPrefs, type MesoEmphasis, type CycleModel } from './program-prefs.js';
 
 export type Lift = 'bench' | 'squat' | 'deadlift' | 'ohp' | 'row';
 export const LIFTS: readonly Lift[] = ['bench', 'squat', 'deadlift', 'ohp', 'row'];
@@ -449,8 +450,9 @@ export function percentOf1RM(reps: number, rpe: number): number {
  * силы к этому блоку программы (1.02 = +2 %). null — вес не считается (своё тело
  * или слишком лёгкий снаряд, где число будет выдумкой).
  */
-export function workingWeight(model: LoadModel, baselines: Baselines, reps: number, rpe: number, growth = 1): number | null {
-  const e1rm = baselines[model.lift].kg * model.ratio * growth;
+export function workingWeight(model: LoadModel, baselines: Baselines, reps: number, rpe: number, growth = 1, factor = 1): number | null {
+  // factor — поправка на темп: медленная уступающая фаза делает тот же вес тяжелее
+  const e1rm = baselines[model.lift].kg * model.ratio * growth * factor;
   const raw = e1rm * percentOf1RM(reps, rpe);
   const step = model.step === 2 && raw < 10 ? 1 : model.step;
   const w = roundToPlate(raw, step);
@@ -586,12 +588,47 @@ export interface ExpandedExercise {
   targetRpe: number | null;
   role: SlotRole;
   note?: string;
+  /** темп «уступающая-пауза-подъём-пауза», например 3-1-1-0 */
+  tempo?: string;
 }
 export interface ExpandedWeek {
   week: number;
   label: string;
   phase: WeekPhase;
+  /** мезоцикл (блок) с нуля и его задача */
+  block: number;
+  emphasis: MesoEmphasis;
   days: { title: string; focus: string[]; exercises: ExpandedExercise[] }[];
+}
+
+/** Мезоцикл программы: недели с по, задача и недели-микроциклы. */
+export interface CycleBlock {
+  index: number;
+  fromWeek: number;
+  toWeek: number;
+  emphasis: MesoEmphasis;
+  weeks: WeekSpec[];
+}
+
+/**
+ * Разметка программы циклами — как её называют тренеры: макроцикл — вся программа,
+ * мезоциклы — блоки 4–6 недель со своей задачей, микроциклы — недели внутри блока
+ * (вход → набор → интенсив → разгрузка).
+ */
+export function cyclePlan(weeks: number, level: TrainingLevel = 'intermediate', model: CycleModel = 'wave'): CycleBlock[] {
+  const specs = periodize(weeks, level);
+  const blocks = specs.length ? specs[specs.length - 1]!.block + 1 : 0;
+  const out: CycleBlock[] = [];
+  for (const s of specs) {
+    let b = out[s.block];
+    if (!b) {
+      b = { index: s.block, fromWeek: s.week, toWeek: s.week, emphasis: mesoEmphasis(s.block, blocks, model), weeks: [] };
+      out[s.block] = b;
+    }
+    b.toWeek = s.week;
+    b.weeks.push(s);
+  }
+  return out;
 }
 
 function schemeOf(zone: RepZone): ExpandedExercise['scheme'] {
@@ -620,17 +657,24 @@ export function expandProgram(opts: {
   baselines: Baselines;
   /** Модель нагрузки по id упражнения (loadModelFor). Нет в карте — вес не считается. */
   models: ReadonlyMap<string, LoadModel | null>;
+  /** отдых, усилие, темп, модель циклов — из мастера (program-prefs.ts) */
+  prefs?: ProgramPrefs;
 }): ExpandedWeek[] {
   const level = opts.level ?? 'intermediate';
+  const prefs = opts.prefs ?? {};
   const specs = periodize(opts.weeks, level);
+  const blocks = specs.length ? specs[specs.length - 1]!.block + 1 : 0;
   return specs.map((spec) => {
     const heavy = heavyDayMap(opts.micro, spec.block);
     const deload = spec.phase === 'deload';
     const odd = spec.block % 2 === 1;
+    const emphasis = mesoEmphasis(spec.block, blocks, prefs.model);
     return {
       week: spec.week,
       label: spec.label,
       phase: spec.phase,
+      block: spec.block,
+      emphasis,
       days: opts.micro.map((day, di) => {
         let warmed = false;
         return {
@@ -657,10 +701,20 @@ export function expandProgram(opts: {
               lo = Math.max(3, lo + inc);
               hi = Math.max(lo, hi + inc);
             }
+            // задача блока (накопление / реализация) сдвигает повторы, RPE и подходы
+            const shift = deload ? { reps: 0, rpe: 0, sets: 0 } : emphasisShift(emphasis, ex.role);
+            if (shift.reps) {
+              lo = Math.max(2, lo + shift.reps);
+              hi = Math.max(lo, hi + shift.reps);
+            }
             const reps = targetReps([lo, hi]);
-            const sets = deload ? Math.max(2, Math.round(ex.sets * 0.6)) : clamp(Math.round(ex.sets), 1, 8);
-            const rpe = rpeFor(ex.role, zone, spec.rpe, deload, level);
-            const weightKg = model && rpe != null ? workingWeight(model, opts.baselines, reps, rpe, spec.growth) : null;
+            const sets = deload ? Math.max(2, Math.round(ex.sets * 0.6)) : clamp(Math.round(ex.sets) + shift.sets, 1, 8);
+            const baseRpe = rpeFor(ex.role, zone, spec.rpe, deload, level);
+            // тяжёлая база — не тяжелее RPE 9 даже в реализации: запас хотя бы в повтор
+            const blockRpe = baseRpe == null ? null : Math.min(ex.role === 'accessory' ? 10 : 9, baseRpe + shift.rpe);
+            const rpe = effortRpe(blockRpe, ex.role, prefs.effort, deload);
+            const tempo = tempoFor(ex.role, prefs.tempo);
+            const weightKg = model && rpe != null ? workingWeight(model, opts.baselines, reps, rpe, spec.growth, tempoLoadFactor(tempo)) : null;
             // разминка — перед первой тяжёлой базой дня: сразу рабочий вес — прямой путь к травме
             const warmup = ex.role === 'main' && model != null && !warmed && !deload;
             if (warmup) warmed = true;
@@ -673,10 +727,11 @@ export function expandProgram(opts: {
               repsMin: lo,
               repsMax: hi,
               weightKg,
-              restSeconds: REST_BY_ZONE[zone],
+              restSeconds: restFor(REST_BY_ZONE[zone], prefs.rest),
               targetRpe: rpe,
               role: ex.role,
               ...(note ? { note } : {}),
+              ...(tempo ? { tempo } : {}),
             };
           }),
         };

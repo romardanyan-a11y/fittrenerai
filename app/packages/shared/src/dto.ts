@@ -447,6 +447,8 @@ export const ProgramExerciseSchema = z.object({
   targetRpe: z.number().nullable().optional(),
   role: z.enum(['main', 'secondary', 'accessory', 'core']).optional(),
   note: z.string().max(300).optional(),
+  /** темп «уступающая-пауза-подъём-пауза» (секунды, X — взрывно), например 3-1-1-0 */
+  tempo: z.string().max(12).optional(),
 });
 export const ProgramDaySchema = z.object({
   title: z.string(),
@@ -458,6 +460,9 @@ export const ProgramWeekSchema = z.object({
   label: z.string(),
   /** Фаза периодизации: вход / набор / интенсив / разгрузка (ИИ v2). */
   phase: z.enum(['intro', 'build', 'peak', 'deload']).optional(),
+  /** мезоцикл (блок) с нуля и его задача — у программ с разметкой циклами */
+  block: z.number().int().optional(),
+  emphasis: z.enum(['base', 'accumulation', 'intensification', 'realization']).optional(),
   days: z.array(ProgramDaySchema),
 });
 /** Параметры, с которыми составлена программа (ИИ v2). */
@@ -474,6 +479,14 @@ export const ProgramMetaSchema = z.object({
   source: z.enum(['ai', 'rules']).optional(),
   /** выбранная схема недели (auto — по числу дней) */
   split: z.enum(['auto', 'fullbody', 'upperlower', 'ppl', 'bodypart']).optional(),
+  /** ответы мастера: дни недели, отдых, усилие, темп, модель циклов */
+  prefs: z.object({
+    weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+    rest: z.enum(['short', 'standard', 'long']).optional(),
+    effort: z.enum(['easy', 'standard', 'hard']).optional(),
+    tempo: z.enum(['controlled', 'slow_eccentric', 'explosive']).optional(),
+    model: z.enum(['wave', 'blocks']).optional(),
+  }).optional(),
   /** «Живая программа»: как веса подстраивались по факту тренировок. */
   adjustments: z.array(z.object({
     at: z.string(),

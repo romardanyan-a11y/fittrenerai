@@ -158,6 +158,14 @@ export const ProgramRequestSchema = z.object({
   avoidExerciseIds: z.array(z.string()).max(10).default([]),
   /** схема недели (splitFor в @fit/domain); «auto» — наша рекомендация по числу дней */
   split: z.enum(['auto', 'fullbody', 'upperlower', 'ppl', 'bodypart']).default('auto'),
+  /** дни недели, когда удобно заниматься (0 — вс … 6 — сб): число дней и расписание */
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7)
+    .refine((a) => new Set(a).size === a.length, 'дни недели повторяются').optional(),
+  /** отдых между подходами, близость к отказу, темп и модель циклов (program-prefs.ts) */
+  rest: z.enum(['short', 'standard', 'long']).default('standard'),
+  effort: z.enum(['easy', 'standard', 'hard']).default('standard'),
+  tempo: z.enum(['controlled', 'slow_eccentric', 'explosive']).default('controlled'),
+  model: z.enum(['wave', 'blocks']).default('wave'),
 });
 export type ProgramRequest = z.infer<typeof ProgramRequestSchema>;
 /** То, что шлёт интерфейс: поля с умолчаниями можно не указывать. */

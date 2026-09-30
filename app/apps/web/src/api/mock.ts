@@ -14,7 +14,7 @@ import {
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
   computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
-  buildMicrocycle, expandProgram, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
+  buildMicrocycle, expandProgram, splitForWeekdays, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
@@ -2049,7 +2049,11 @@ export const mockApi: Api = {
   },
   async draftProgram(clientId, input: ProgramRequestInput) {
     await delay(1400); // мок не ходит в ИИ — даём увидеть экран «составляю»
-    const req = ProgramRequestSchema.parse(input);
+    const parsed = ProgramRequestSchema.parse(input);
+    // дни недели: их число — тренировок в неделю; подряд — другая схема (как на сервере)
+    const weekdays = parsed.weekdays?.length ? [...parsed.weekdays].sort((a, b) => a - b).slice(0, 6) : null;
+    const req = weekdays ? { ...parsed, daysPerWeek: weekdays.length, split: splitForWeekdays(weekdays, parsed.split) } : parsed;
+    const prefs = { rest: req.rest, effort: req.effort, tempo: req.tempo, model: req.model };
     const { baselines: _b, ...remember } = req;
     lastProgramRequest[clientId] = remember;
     const cl = clients.find((c) => c.id === clientId);
@@ -2071,7 +2075,7 @@ export const mockApi: Api = {
       },
     });
     const models = new Map<string, LoadModel | null>(EXERCISES.map((e) => [e.id, loadModelFor(e)]));
-    const expanded = expandProgram({ micro, weeks: req.weeks, level, baselines: strength.baselines, models });
+    const expanded = expandProgram({ micro, weeks: req.weeks, level, baselines: strength.baselines, models, prefs });
     const weeks: ProgramWeek[] = expanded.map((w) => ({
       ...w,
       days: w.days.map((d) => ({
@@ -2097,6 +2101,7 @@ export const mockApi: Api = {
         baselines: strength.baselines,
         explanation: `${freq === 1 ? 'Каждая мышца — раз в неделю, но большим объёмом' : freq === 3 ? 'Каждая мышца — трижды в неделю понемногу' : 'Каждая мышца — дважды в неделю'}, объём в норме для уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= every ? `, каждая ${every}-я неделя — разгрузка` : ''}.`,
         warnings: notes, source: 'rules',
+        prefs: { ...prefs, ...(weekdays ? { weekdays } : {}) },
       },
     };
     return draft;
