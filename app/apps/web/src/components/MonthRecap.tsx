@@ -87,9 +87,10 @@ export function MonthRecapCard({ clientId, recap }: { clientId: string; recap: M
 
 function Tile({ value, label, delta }: { value: React.ReactNode; label: string; delta: React.ReactNode }) {
   return (
-    <div style={{ background: 'var(--surface-2)', borderRadius: 14, padding: '10px 10px 9px', minWidth: 0 }}>
+    // узко: на 320px «тренировок» не влезало в треть карточки — поля и подпись поменьше
+    <div style={{ background: 'var(--surface-2)', borderRadius: 14, padding: '10px 8px 9px', minWidth: 0 }}>
       <b className="display" style={{ display: 'block', fontSize: 22, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
-      <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 3 }}>{label}</span>
+      <span style={{ display: 'block', fontSize: 11, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 3 }}>{label}</span>
       {delta && <span style={{ display: 'block', fontSize: 11.5, marginTop: 4 }}>{delta}</span>}
     </div>
   );
