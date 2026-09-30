@@ -938,7 +938,7 @@ app.post('/clients/:id/workouts', async (req) => {
   if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
 
   // источники предзаполнения: шаблон | день месячной программы | повтор прошлой тренировки
-  type Prefill = { title: string; source: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number | null }[] };
+  type Prefill = { title: string; source: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number | null; targetRpe?: number | null; tempo?: string }[] };
   let prefill: Prefill | null = null;
 
   const tpl = body?.templateId
@@ -948,7 +948,7 @@ app.post('/clients/:id/workouts', async (req) => {
     prefill = { title: tpl.title, source: 'template', exercises: tpl.exercises as Prefill['exercises'] };
   } else if (body?.programWeek && body?.programDay) {
     const prog = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
-    const day = (prog?.plan as { days: { title: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number }[] }[] }[] | undefined)
+    const day = (prog?.plan as { days: { title: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number; targetRpe?: number | null; tempo?: string }[] }[] }[] | undefined)
       ?.[body.programWeek - 1]?.days[body.programDay - 1];
     if (!day) return fail('PROGRAM_DAY_NOT_FOUND', 'нет такого дня в программе');
     prefill = { title: `${day.title} · нед. ${body.programWeek}`, source: 'template', exercises: day.exercises };
@@ -998,7 +998,7 @@ app.post('/clients/:id/workouts', async (req) => {
     const catalog = new Map((await prisma.exercise.findMany({
       where: { id: { in: prefill.exercises.map((e) => e.exerciseId) } }, select: { id: true, nameRu: true, nameEn: true },
     })).map((e) => [e.id, e]));
-    const exRows: Array<{ id: string; tenantId: string; workoutId: string; exerciseId: string; orderIndex: number; restSeconds: number | null }> = [];
+    const exRows: Array<{ id: string; tenantId: string; workoutId: string; exerciseId: string; orderIndex: number; restSeconds: number | null; plannedRpe: number | null; tempo: string | null }> = [];
     const setRows: Array<{ tenantId: string; workoutExerciseId: string; setIndex: number; plannedWeightKg: number | null; plannedReps: number }> = [];
     let order = 1;
     for (const te of prefill.exercises) {
@@ -1006,7 +1006,11 @@ app.post('/clients/:id/workouts', async (req) => {
       if (!ex) continue;
       const weId = randomUUID();
       // отдых из программы (3 мин на тяжёлую базу, минута на пресс) — в таймер тренировки
-      exRows.push({ id: weId, tenantId: c.tenantId, workoutId: w.id, exerciseId: ex.id, orderIndex: order++, restSeconds: te.restSeconds ?? null });
+      // запас (RPE) и темп из программы — для подсказок по ходу подхода
+      exRows.push({
+        id: weId, tenantId: c.tenantId, workoutId: w.id, exerciseId: ex.id, orderIndex: order++, restSeconds: te.restSeconds ?? null,
+        plannedRpe: te.targetRpe ?? null, tempo: te.tempo ?? null,
+      });
       // упражнение на время: в «повторах» секунды — старые планы писали планке 15 повторов
       const timed = isTimedExercise(ex.nameRu, ex.nameEn);
       for (let i = 0; i < Math.max(1, te.sets); i++) {
@@ -1035,6 +1039,7 @@ app.post('/clients/:id/workouts', async (req) => {
       muscleLoad: we.exercise.muscles.map((m) => ({ slug: m.muscleGroup.slug, contribution: Number(m.contribution) })),
       mediaId: mediaIdFor(we.exerciseId, we.exercise.media[0]),
       orderIndex: we.orderIndex, supersetGroup: we.supersetGroup, restSeconds: we.restSeconds, prev: null,
+      targetRpe: we.plannedRpe != null ? Number(we.plannedRpe) : null, tempo: we.tempo ?? null,
       sets: we.sets.map((s) => ({
         id: s.id, setIndex: s.setIndex,
         weight: Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0),

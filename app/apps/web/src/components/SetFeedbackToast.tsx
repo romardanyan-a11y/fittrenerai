@@ -1,0 +1,104 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { estimate1rm, setFeedback, type SetFeedback } from '@fit/domain';
+import { isTimedExercise } from '@fit/shared';
+import { api } from '../api/index.js';
+import { useWorkout } from '../store/workout.js';
+import { haptics } from '../platform/telegram.js';
+import { playSound } from '../lib/sound.js';
+import { burstAtPointer, rain } from '../lib/confetti.js';
+import { Icon, type IconName } from './Icon.js';
+
+const LOOK: Record<SetFeedback['kind'], { icon: IconName; color: string }> = {
+  record: { icon: 'trophy', color: 'var(--c-yellow)' },
+  better: { icon: 'up', color: 'var(--c-green)' },
+  less: { icon: 'bolt', color: 'var(--text-dim)' },
+  short: { icon: 'down', color: 'var(--partial)' },
+  failure: { icon: 'warning', color: 'var(--partial)' },
+  cue: { icon: 'check', color: 'var(--text-dim)' },
+};
+
+// многосуставное — по мышцам или по названию (жим, присед, тяга…): другие подсказки по технике
+const COMPOUND = /жим|присед|тяга|станов|выпад|подтяг|отжим|трастер|толчок|рывок/i;
+const rirOf = (rpe: number | null) => (rpe != null ? Math.min(4, Math.max(0, 10 - rpe)) : 0);
+
+/**
+ * Подсказка после каждого отмеченного подхода — сверху, на пару секунд: «лучше прошлого
+ * раза», «новый рекорд» (с конфетти и фанфарой), «меньше — бывает», совет по технике из
+ * темпа и запаса программы. Щелчок и «вылетающие» частицы — на каждый подход.
+ */
+export function SetFeedbackToast() {
+  const workout = useWorkout((s) => s.workout);
+  const lastDone = useWorkout((s) => s.lastDone);
+  const clientId = workout?.clientId ?? '';
+  // рекорды до этой тренировки — тот же расчёт, что в «Прогрессе» (по максимуму на раз)
+  const { data } = useQuery({
+    queryKey: ['exercise-progress', clientId],
+    queryFn: () => api.getExerciseProgress(clientId),
+    enabled: !!clientId,
+    staleTime: 5 * 60_000,
+  });
+  const bests = useMemo(() => new Map((data?.exercises ?? []).map((e) => [e.exerciseId, e.best])), [data]);
+  const sessionBest = useRef(new Map<string, number>());
+  // то, что отметили до открытия экрана, не озвучиваем
+  const seen = useRef(lastDone?.at ?? 0);
+  const [shown, setShown] = useState<{ fb: SetFeedback; key: number } | null>(null);
+
+  useEffect(() => {
+    if (!lastDone || !workout || lastDone.at <= seen.current) return;
+    seen.current = lastDone.at;
+    const ex = workout.exercises.find((e) => e.id === lastDone.exId);
+    const st = ex?.sets.find((s) => s.id === lastDone.setId);
+    if (!ex || !st) return;
+    const timed = isTimedExercise(ex.name);
+    const weighted = !timed && st.weight > 0;
+    const prior = bests.get(ex.exerciseId);
+    const sb = sessionBest.current.get(ex.exerciseId);
+    // рекорд — только когда есть с чем сравнить: первый в жизни подход рекордом не называем
+    const best = prior == null ? null : Math.max(prior, sb ?? 0);
+    const fb = setFeedback({
+      weight: st.weight, reps: st.reps, rpe: st.rpe, timed, plannedReps: null,
+      targetRpe: ex.targetRpe ?? null, tempo: ex.tempo ?? null, prev: ex.prev ?? null, best,
+      compound: (ex.muscles?.length ?? 0) >= 2 || COMPOUND.test(ex.name),
+      setIndex: ex.sets.filter((x) => x.done).length,
+    });
+    const value = weighted ? estimate1rm(st.weight, st.reps, rirOf(st.rpe)) : st.reps;
+    sessionBest.current.set(ex.exerciseId, Math.max(sb ?? 0, value));
+
+    if (fb.kind === 'record') { playSound('record'); rain(); haptics.success(); }
+    else if (fb.kind === 'better') { playSound('better'); burstAtPointer(18); }
+    else { playSound('set'); burstAtPointer(8); }
+    setShown({ fb, key: lastDone.at });
+  }, [lastDone, workout, bests]);
+
+  useEffect(() => {
+    if (!shown) return;
+    const t = window.setTimeout(() => setShown(null), shown.fb.kind === 'record' ? 4500 : 3200);
+    return () => window.clearTimeout(t);
+  }, [shown]);
+
+  if (!shown) return null;
+  const look = LOOK[shown.fb.kind];
+  return (
+    <div
+      key={shown.key}
+      role="status"
+      aria-live="polite"
+      onClick={() => setShown(null)}
+      style={{
+        position: 'fixed', left: 12, right: 12, top: 'calc(env(safe-area-inset-top, 0px) + 64px)', zIndex: 850,
+        maxWidth: 420, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px',
+        borderRadius: 16, background: 'var(--raised)', border: `1px solid ${shown.fb.kind === 'record' ? 'var(--c-yellow)' : 'var(--line)'}`,
+        boxShadow: 'var(--card-shadow)', animation: 'pop-in .32s var(--ease-spring) both',
+      }}
+    >
+      <span style={{ width: 34, height: 34, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: look.color }}>
+        <Icon name={look.icon} size={18} strokeWidth={2.2} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>{shown.fb.title}</div>
+        {shown.fb.hint && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, marginTop: 1 }}>{shown.fb.hint}</div>}
+      </div>
+    </div>
+  );
+}

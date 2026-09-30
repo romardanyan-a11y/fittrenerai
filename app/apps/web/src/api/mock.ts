@@ -1002,7 +1002,7 @@ export const mockApi: Api = {
     await delay(160);
     // предзаполнение: шаблон | день программы | повтор прошлой
     let title = 'Новая тренировка';
-    let fill: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number | null }[] | null = null;
+    let fill: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number | null; targetRpe?: number | null; tempo?: string }[] | null = null;
     let programDayOfNext: { week: number; day: number } | null = null;
 
     const tpl = opts?.templateId ? templates.find((t) => t.id === opts.templateId) : null;
@@ -1041,6 +1041,9 @@ export const mockApi: Api = {
             if (!ex) return [];
             const we = makeWorkoutExercise(ex, i + 1);
             we.restSeconds = te.restSeconds ?? null;
+            // запас и темп из программы — для подсказок по ходу (как на сервере)
+            we.targetRpe = te.targetRpe ?? null;
+            we.tempo = te.tempo ?? null;
             we.sets = Array.from({ length: te.sets }, (_, si) => ({
               id: uid('set'), setIndex: si + 1, weight: te.weightKg ?? 0,
               // планка — на время: секунды, как на сервере

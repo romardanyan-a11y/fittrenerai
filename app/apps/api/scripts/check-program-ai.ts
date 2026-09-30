@@ -340,6 +340,12 @@ console.log('мастер: дни недели, отдых, темп, блоки
   const back = (await call('GET', `/clients/${pref.id}/program`, coachToken)).json?.data;
   expect('  и отдаётся с темпом', back?.weeks?.[0]?.days?.[0]?.exercises?.find((e: any) => e.role === 'main')?.tempo, '3-1-1-0');
   expect('карточка клиента: анкета с форматом на месте', ((await call('GET', `/clients/${pref.id}`, coachToken)).json?.data)?.anketa?.trainFormat, 'online');
+  // тренировка по дню программы несёт запас и темп — для подсказок по ходу подхода
+  const wk = (await call('POST', `/clients/${pref.id}/workouts`, coachToken, { programWeek: 1, programDay: 1 })).json?.data;
+  const mainEx = wk?.exercises?.find((e: any) => e.tempo === '3-1-1-0');
+  expect('тренировка из программы: темп и запас у упражнения', [Boolean(mainEx), typeof mainEx?.targetRpe], [true, 'number']);
+  const again = (await call('GET', `/workouts/${wk?.id}`, coachToken)).json?.data;
+  expect('  и после перезагрузки', again?.exercises?.some((e: any) => e.tempo === '3-1-1-0'), true);
 }
 
 /* ---------- замена упражнения ---------- */

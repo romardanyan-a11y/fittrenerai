@@ -184,6 +184,9 @@ export const WorkoutExerciseSchema = z.object({
   supersetGroup: z.string().nullable().optional(),
   /** отдых после подхода, сек: из программы (по роли упражнения) или как выбрал человек в таймере */
   restSeconds: z.number().int().nullable().optional(),
+  /** план из программы: целевое RPE (→ «запас 2») и темп (3-1-1-0) — для подсказок по ходу */
+  targetRpe: z.number().nullable().optional(),
+  tempo: z.string().nullable().optional(),
   /** previous-session best for delta badge */
   prev: z.object({ weight: z.number(), reps: z.number() }).nullable().optional(),
   sets: z.array(WorkoutSetSchema),

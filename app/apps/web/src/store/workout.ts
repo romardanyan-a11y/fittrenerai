@@ -29,6 +29,8 @@ interface WorkoutState {
   attachedMedia: Record<string, boolean>; // setId -> has media
   /** если включено — когда отдых заканчивается со свёрнутым приложением, бот шлёт сообщение в Telegram */
   restNotifyEnabled: boolean;
+  /** последний отмеченный подход — для подсказки «лучше прошлого / рекорд» (не сохраняется) */
+  lastDone: { exId: string; setId: string; at: number } | null;
 
   setWorkout: (w: Workout) => void;
   clear: () => void;
@@ -120,6 +122,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   restExId: null,
   rest: { active: false, left: 0, total: REST_DEFAULT },
   attachedMedia: {},
+  lastDone: null,
   restNotifyEnabled: false,
 
   setWorkout: (w) => set({
@@ -224,7 +227,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
         return { ...s, done: nowDone, rpe: nowDone && s.rpe == null ? 8 : s.rpe };
       }),
     );
-    set({ workout: next });
+    set({ workout: next, ...(nowDone ? { lastDone: { exId, setId, at: Date.now() } } : {}) });
     if (nowDone) {
       haptics.impact('medium');
       // суперсет: если у упражнения есть «пара» дальше по связке — отдыха нет,

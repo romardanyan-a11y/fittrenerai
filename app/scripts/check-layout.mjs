@@ -106,8 +106,8 @@ const SCREENS = [
   ['/clients/cl_anna/workout', 'Ещё'],
   ['/clients/cl_anna/workout', 'Текстом'],
   // самочувствие дня: у Михаила в демо «плохо спал» — веса снижены, плашка с «Как в плане»
-  ['/clients/cl_mikhail/workout?tpl=tpl_upper', null],
-  ['/clients/cl_mikhail/workout?tpl=tpl_upper', 'Как в плане'],
+  ['!/clients/cl_mikhail/workout?tpl=tpl_upper', null],
+  ['!/clients/cl_mikhail/workout?tpl=tpl_upper', 'Как в плане'],
   // меню «⋯» упражнения в листе: замена, видео, суперсет, техника
   ['/clients/cl_anna/workout', 'Действия с упражнением'],
   // запись «Тренировка» в полосе «Сегодня» — начать сессию из расписания (полоса переехала с «Клиентов»)
@@ -262,8 +262,15 @@ for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
   let page = await openPage();
 
   /** Один экран: открыть, пройти кнопки, проверить. Бросает, если упал сам браузер. */
-  async function checkScreen(route, labels) {
+  async function checkScreen(routeIn, labels) {
     failed = [];
+    // «!» в начале — с чистой тренировкой: иначе экран продолжит начатую раньше
+    // (одна тренировка за раз), а не начнёт нужную из шаблона
+    let route = routeIn;
+    if (route.startsWith('!')) {
+      route = route.slice(1);
+      await page.evaluate(() => { try { localStorage.removeItem('fit.workout.draft'); } catch { /* нет доступа — не страшно */ } }).catch(() => {});
+    }
     await page.goto(BASE + route, { waitUntil: 'networkidle' }).catch(() => {});
     await page.waitForTimeout(850);
     let missing = null;

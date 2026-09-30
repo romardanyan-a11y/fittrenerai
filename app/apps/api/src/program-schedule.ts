@@ -234,7 +234,11 @@ export async function claimAndFillPlanned(tenantId: string, workoutId: string, n
       if (!ex) continue;
       const weId = randomUUID();
       // отдых из программы — в таймер; у упражнений на время в «повторах» секунды
-      exRows.push({ id: weId, tenantId, workoutId, exerciseId: te.exerciseId, orderIndex: order++, restSeconds: te.restSeconds ?? null });
+      exRows.push({
+        id: weId, tenantId, workoutId, exerciseId: te.exerciseId, orderIndex: order++, restSeconds: te.restSeconds ?? null,
+        // запас и темп из программы — подсказки по ходу подхода
+        plannedRpe: te.targetRpe ?? null, tempo: te.tempo ?? null,
+      });
       const reps = isTimedExercise(ex.nameRu, ex.nameEn) ? timedSeconds(te.reps, null) : te.reps;
       for (let i = 0; i < Math.max(1, te.sets); i++) {
         setRows.push({ tenantId, workoutExerciseId: weId, setIndex: i + 1, plannedWeightKg: te.weightKg, plannedReps: reps });

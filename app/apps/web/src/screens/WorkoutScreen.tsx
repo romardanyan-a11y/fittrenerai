@@ -27,6 +27,9 @@ import { FocusWorkout } from '../components/FocusWorkout.js';
 import { WorkoutSwapSheet } from '../components/WorkoutSwapSheet.js';
 import { useRisingEdge } from '../lib/motion.js';
 import { DayAdjustBanner } from '../components/DayAdjustBanner.js';
+import { SetFeedbackToast } from '../components/SetFeedbackToast.js';
+import { playSound } from '../lib/sound.js';
+import { rain } from '../lib/confetti.js';
 
 const DEFAULT_BODY_KG = 80;
 const REST_PRESETS = [60, 90, 120, 180];
@@ -227,6 +230,9 @@ export function WorkoutScreen() {
       const res = await api.completeWorkout(workoutId);
       setSendFailed(null);
       useWorkout.getState().clear();
+      // тренировка сделана — праздник: аккорд и конфетти
+      playSound('finish');
+      rain(90);
       // После тренировки меняется почти всё: готовность, уровень, достижения, рекорды,
       // следующий день программы. Кэш «свежий» 30 с — без сброса главная показывала
       // старое ровно в тот момент, когда человек смотрит на результат.
@@ -897,6 +903,9 @@ export function WorkoutScreen() {
           </div>
         </div>
       )}
+
+      {/* подсказка после подхода: лучше прошлого, рекорд, техника — со звуком и частицами */}
+      {!editWorkoutId && <SetFeedbackToast />}
 
       {clientView && focusPref && !editWorkoutId && (
         <FocusWorkout
