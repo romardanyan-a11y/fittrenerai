@@ -10,6 +10,7 @@ import { api } from '../../api/index.js';
 import { renderReportCard } from '../../lib/reportCard.js';
 import { useCountUp } from '../../lib/motion.js';
 import { APP_NAME } from '@fit/shared';
+import { pluralRu } from '@fit/domain';
 
 /** Разовый салют при личных рекордах — чистый CSS, без зависимостей. */
 function Confetti() {
@@ -232,9 +233,10 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
         )}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, margin: '12px 0' }}>
-        <Tile value={report.durationMinutes != null ? String(report.durationMinutes) : '—'} label="минут" />
-        <Tile value={String(report.doneSets)} label={`подходов из ${report.totalSets}`} />
-        <Tile value={String(tons).replace('.', ',')} label="тонн тоннаж" />
+        <Tile value={report.durationMinutes != null ? String(report.durationMinutes) : '—'} label={report.durationMinutes != null ? word(report.durationMinutes, 'минута', 'минуты', 'минут') : 'минут'} />
+        <Tile value={String(report.doneSets)} label={`${word(report.doneSets, 'подход', 'подхода', 'подходов')} из ${report.totalSets}`} />
+        {/* «0,2 тонны», «1 тонна», «5 тонн» — раньше было «1 минут», «1 подходов», «0,2 тонн» */}
+        <Tile value={String(tons).replace('.', ',')} label={`${Number.isInteger(tons) ? word(tons, 'тонна', 'тонны', 'тонн') : 'тонны'} за тренировку`} />
       </div>
       {report.prs.length > 0 && (
         <Card style={{ marginBottom: 12 }}>
@@ -253,6 +255,9 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
     </>
   );
 }
+
+/** Слово к числу без самого числа: 1 подход, 3 подхода, 5 подходов. */
+const word = (n: number, one: string, few: string, many: string) => pluralRu(n, one, few, many).replace(/^\S+ /, '');
 
 function Tile({ value, label }: { value: string; label: string }) {
   return (

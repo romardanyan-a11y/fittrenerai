@@ -74,6 +74,30 @@ export function onTelegramThemeChanged(cb: () => void): void {
   }
 }
 
+/**
+ * Мини-апп свернули и развернули (Telegram 8.0+: deactivated/activated). Свёрнутый
+ * мини-апп остаётся живым, а visibilitychange страница при этом получает не всегда.
+ */
+export function onTelegramActive(cb: (active: boolean) => void): () => void {
+  const tg = WebApp as unknown as { onEvent?: (e: string, f: () => void) => void; offEvent?: (e: string, f: () => void) => void };
+  const on = () => cb(true);
+  const off = () => cb(false);
+  try {
+    tg.onEvent?.('activated', on);
+    tg.onEvent?.('deactivated', off);
+  } catch {
+    /* старый клиент или не в Telegram */
+  }
+  return () => {
+    try {
+      tg.offEvent?.('activated', on);
+      tg.offEvent?.('deactivated', off);
+    } catch {
+      /* то же */
+    }
+  };
+}
+
 /** Telegram colour scheme, if available ('dark' | 'light'). */
 export function telegramColorScheme(): 'dark' | 'light' | null {
   try {

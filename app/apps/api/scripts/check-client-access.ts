@@ -14,6 +14,7 @@
  *
  * ⚠️ Скрипт создаёт и удаляет свои записи — не запускайте на боевой базе.
  */
+import crypto from 'node:crypto';
 import { prisma } from '@fit/db';
 import { issueToken } from '../src/auth.js';
 
@@ -710,6 +711,35 @@ for (const tid of [tenant2.id, leftTenant!.id]) {
 }
 await prisma.coachInviteCode.deleteMany({ where: { tenantId: tenant2.id } });
 await prisma.user.delete({ where: { id: coach2User.id } });
+
+// Вход из Telegram так, как его подписывает Telegram (ключ — наш ненастоящий токен бота)
+const signedInitData = (user: { id: number; first_name: string }, startParam?: string) => {
+  const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify(user) });
+  if (startParam) p.set('start_param', startParam);
+  const check = [...p.entries()].map(([k, v]) => `${k}=${v}`).sort().join('\n');
+  const secret = crypto.createHmac('sha256', 'WebAppData').update(process.env.TELEGRAM_BOT_TOKEN!).digest();
+  p.set('hash', crypto.createHmac('sha256', secret).update(check).digest('hex'));
+  return p.toString();
+};
+// Раньше два входа разом (мини-апп открыли дважды, вход совпал с /start у бота) оба не
+// находили человека: один падал 500, а по приглашению у тренера появлялось две карточки
+console.log('вход по приглашению — три запроса разом:');
+{
+  const { makeInviteCode } = await import('../src/telegram-bot.js');
+  const tgId = String(700_000_000 + Math.floor(Math.random() * 90_000_000));
+  const tgId2 = String(Number(tgId) + 1);
+  const initData = signedInitData({ id: Number(tgId), first_name: 'Вера' }, makeInviteCode(coach.id));
+  const logins = await Promise.all([1, 2, 3].map(() => call('POST', '/auth/telegram', '', { initData })));
+  expect('  все три вошли клиентом', logins.map((l) => `${l.code}/${(l.data as { role?: string } | undefined)?.role}`), ['OK/client', 'OK/client', 'OK/client']);
+  const users = await prisma.user.findMany({ where: { telegramUserId: tgId } });
+  expect('  человек заведён один раз', users.length, 1);
+  expect('  карточка у тренера одна', await prisma.client.count({ where: { tenantId: tenant.id, userId: users[0]?.id } }), 1);
+  const bare = signedInitData({ id: Number(tgId2), first_name: 'Гость' });
+  const guests = await Promise.all([1, 2].map(() => call('POST', '/auth/telegram', '', { initData: bare })));
+  expect('  без приглашения — оба входа без ошибки', guests.map((g) => g.code), ['OK', 'OK']);
+  await prisma.client.deleteMany({ where: { userId: { in: users.map((u) => u.id) } } });
+  await prisma.user.deleteMany({ where: { telegramUserId: { in: [tgId, tgId2] } } });
+}
 
 await prisma.tenant.delete({ where: { id: tenant.id } });
 await prisma.user.deleteMany({ where: { id: { in: [coachUser.id, anna.user.id, petr.user.id] } } });

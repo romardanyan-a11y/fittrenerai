@@ -243,7 +243,7 @@ export function WorkoutScreen() {
       } else {
         toast('Тренировка сохранена 💪');
       }
-      if (res.carryOverId) toast('Остальное ждёт в «Добить» — начнёте, когда будет удобно');
+      if (res.carryOverId) toast(`Остальное ждёт в «Добить» — ${clientView ? 'начнёшь' : 'начнёте'}, когда будет удобно`);
     } catch (e) {
       if (isNetworkError(e) || (e instanceof Error && e.message === 'BAD_RESPONSE')) {
         setSendFailed({ kind: 'network', text: 'Нет связи — тренировка у вас на экране, ничего не потеряно. Отправим сами, как только сеть вернётся.' });

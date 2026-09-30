@@ -311,7 +311,12 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               </div>
               {!hasMacros && (
                 <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.4, marginTop: 8 }}>
-                  Норма — по {forClient ? 'твоей анкете' : 'анкете клиента'}: вес, рост, активность и цель
+                  {/* норму поставил тренер — «по анкете» здесь было неправдой и спорило с подписью выше */}
+                  {day.targetsSource !== 'coach'
+                    ? `Норма — по ${forClient ? 'твоей анкете' : 'анкете клиента'}: вес, рост, активность и цель`
+                    : day.protein.target + day.fat.target + day.carbs.target > 0
+                    ? `Б ${day.protein.target} · Ж ${day.fat.target} · У ${day.carbs.target} г — ${forClient ? 'так поставил тренер' : 'из вашего плана питания'}`
+                    : forClient ? 'Эту норму поставил тренер' : 'Норма из вашего плана питания'}
                 </div>
               )}
             </div>

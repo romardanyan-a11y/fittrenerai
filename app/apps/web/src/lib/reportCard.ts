@@ -1,5 +1,6 @@
 import type { WorkoutReport } from '@fit/shared';
 import { APP_NAME } from '@fit/shared';
+import { pluralRu } from '@fit/domain';
 
 const W = 1080;
 const H = 1350;
@@ -53,7 +54,7 @@ export function renderReportCard(report: WorkoutReport): Promise<Blob> {
     [`${report.doneSets}/${report.totalSets}`, 'подходы'],
     [`${Math.round(report.tonnageKg)}`, 'кг тоннаж'],
   ];
-  if (report.durationMinutes != null) kpis.push([`${report.durationMinutes}`, 'минут']);
+  if (report.durationMinutes != null) kpis.push([`${report.durationMinutes}`, pluralRu(report.durationMinutes, 'минута', 'минуты', 'минут').replace(/^\S+ /, '')]);
   if (report.calories != null) kpis.push([`~${report.calories}`, 'ккал']);
 
   const kpiTop = y;

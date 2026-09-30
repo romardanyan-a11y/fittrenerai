@@ -7,7 +7,7 @@ import { useApp, useIsSelf } from './store/app.js';
 import { Tour, useTour, tourSeen, CLIENT_TOUR, COACH_TOUR } from './components/Tour.js';
 import { useWorkout } from './store/workout.js';
 import { api } from './api/index.js';
-import { isTelegram } from './platform/telegram.js';
+import { isTelegram, onTelegramActive } from './platform/telegram.js';
 import { Toasts } from './components/Toasts.js';
 import { Skeleton } from './components/ui.js';
 import { ConfirmDialog } from './components/ConfirmDialog.js';
@@ -87,13 +87,36 @@ export function App() {
         }
         if (cancelled) return;
         // последние данные этого человека — сразу на экраны, свежие подтянутся поверх
-        if (api.mode === 'live') restoreQueryCache(qc, cacheOwner(s.user.id, s.tenant.id, s.tenant.type === SELF_TENANT ? 'client' : s.role));
+        if (api.mode === 'live') {
+          restoreQueryCache(qc, cacheOwner(s.user.id, s.tenant.id, s.tenant.type === SELF_TENANT ? 'client' : s.role));
+          // …но они могли устареть (тренер успел назначить программу): открытые экраны
+          // покажут сохранённое и тихо обновятся. Иначе вход через полминуты после прошлого
+          // показывал старое — «программа не назначена», и «Начать» запускало пустую тренировку
+          void qc.invalidateQueries({ refetchType: 'none' });
+        }
         setSession(s);
       })
       .catch((e) => { if (!cancelled) setAuthErr(e instanceof Error ? e.message : 'UNKNOWN'); })
       .finally(() => clearTimeout(slowTimer));
     return () => { cancelled = true; clearTimeout(slowTimer); };
   }, [setSession, qc]);
+
+  // Вернулся после паузы — обновить открытые экраны. Обновление «при возврате» выключено
+  // для всех запросов (лишняя нагрузка на каждое переключение), а Telegram держит
+  // свёрнутый мини-апп живым: без этого экран не узнавал о новом неделями открытой вкладки.
+  useEffect(() => {
+    if (api.mode !== 'live') return;
+    let awayAt = 0;
+    const away = () => { awayAt ||= Date.now(); };
+    const back = () => {
+      if (awayAt && Date.now() - awayAt > 60_000) void qc.invalidateQueries({ refetchType: 'active' });
+      awayAt = 0;
+    };
+    const onVisibility = () => (document.visibilityState === 'hidden' ? away() : back());
+    document.addEventListener('visibilitychange', onVisibility);
+    const offTelegram = onTelegramActive((active) => (active ? back() : away()));
+    return () => { document.removeEventListener('visibilitychange', onVisibility); offTelegram(); };
+  }, [qc]);
 
   // сохраняем свежие ответы — для следующего открытия (свой кусок на человека и режим)
   useEffect(() => {

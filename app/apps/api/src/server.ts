@@ -10,7 +10,7 @@ import {
 } from '@fit/domain';
 import { EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, AnketaSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
-import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.js';
+import { validateInitData, issueToken, registerEmail, loginEmail, findOrCreateTelegramUser } from './auth.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
 } from './ai.js';
@@ -139,11 +139,10 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
     invitedTenantId = (await attachClientByInvite(startParam, tgId, displayName))?.tenantId ?? null;
   }
 
-  let user = await prisma.user.findUnique({ where: { telegramUserId: tgId } });
-  const isNewUser = !user;
-  if (!user) {
-    user = await prisma.user.create({ data: { telegramUserId: tgId, displayName, telegramPhotoUrl: photoUrl ?? null } });
-  } else if (photoUrl && photoUrl !== user.telegramPhotoUrl) {
+  const found = await findOrCreateTelegramUser(tgId, { displayName, telegramPhotoUrl: photoUrl ?? null });
+  let user = found.user;
+  const isNewUser = found.created;
+  if (!isNewUser && photoUrl && photoUrl !== user.telegramPhotoUrl) {
     // фото профиля могло смениться с прошлого входа — держим свежим
     user = await prisma.user.update({ where: { id: user.id }, data: { telegramPhotoUrl: photoUrl } });
   }

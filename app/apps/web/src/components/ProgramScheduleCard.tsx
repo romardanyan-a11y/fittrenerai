@@ -90,7 +90,9 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
     try {
       // пояс устройства тренера: «19:00» — по его часам, как и всё остальное расписание
       const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } })();
-      const r = await api.scheduleProgram(clientId, { weekdays: days, time, startDate: start, mode, restart: current ? restart : true, tz });
+      // впервые в расписание — со следующего несделанного дня: клиент мог уже начать программу
+      // сам, и с первой недели он повторил бы сделанное (у новой программы это и есть 1-й день)
+      const r = await api.scheduleProgram(clientId, { weekdays: days, time, startDate: start, mode, restart: current ? restart : false, tz });
       await refresh();
       setEditing(false);
       toast(r.created
