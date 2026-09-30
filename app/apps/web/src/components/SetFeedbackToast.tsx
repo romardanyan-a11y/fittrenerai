@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { estimate1rm, setFeedback, type SetFeedback } from '@fit/domain';
+import { estimate1rm, setFeedback, pluralRu, type SetFeedback } from '@fit/domain';
 import { isTimedExercise } from '@fit/shared';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
@@ -40,7 +40,19 @@ export function SetFeedbackToast() {
     staleTime: 5 * 60_000,
   });
   const bests = useMemo(() => new Map((data?.exercises ?? []).map((e) => [e.exerciseId, e.best])), [data]);
+  // лучший вес на каждое число повторов (как «Set Records» у Hevy) — по лучшим подходам тренировок
+  const repBests = useMemo(() => {
+    const m = new Map<string, Map<number, number>>();
+    for (const e of data?.exercises ?? []) {
+      if (e.kind !== 'weight') continue;
+      const byReps = new Map<number, number>();
+      for (const x of e.sessions) if (x.weightKg > 0 && x.reps > 0) byReps.set(x.reps, Math.max(byReps.get(x.reps) ?? 0, x.weightKg));
+      m.set(e.exerciseId, byReps);
+    }
+    return m;
+  }, [data]);
   const sessionBest = useRef(new Map<string, number>());
+  const sessionRepBest = useRef(new Map<string, number>());
   // то, что отметили до открытия экрана, не озвучиваем
   const seen = useRef(lastDone?.at ?? 0);
   const [shown, setShown] = useState<{ fb: SetFeedback; key: number } | null>(null);
@@ -65,12 +77,25 @@ export function SetFeedbackToast() {
     });
     const value = weighted ? estimate1rm(st.weight, st.reps, rirOf(st.rpe)) : st.reps;
     sessionBest.current.set(ex.exerciseId, Math.max(sb ?? 0, value));
+    // рекорд веса на это число повторов (Live PR у Hevy называет тип рекорда) — если максимум
+    // на раз не побит, но на 8 повторов ещё никогда столько не поднимал
+    let feedback = fb;
+    if (weighted && fb.kind !== 'record' && fb.kind !== 'short' && fb.kind !== 'failure') {
+      const byReps = repBests.get(ex.exerciseId);
+      const key = `${ex.exerciseId}:${st.reps}`;
+      const was = Math.max(byReps?.get(st.reps) ?? 0, sessionRepBest.current.get(key) ?? 0);
+      if (byReps && byReps.size > 0 && was > 0 && st.weight > was) {
+        const kg = (n: number) => String(n).replace('.', ',');
+        feedback = { kind: 'record', title: `Рекорд: ${kg(st.weight)} кг на ${pluralRu(st.reps, 'повтор', 'повтора', 'повторов')}!`, hint: `было ${kg(was)} кг` };
+      }
+      sessionRepBest.current.set(key, Math.max(sessionRepBest.current.get(key) ?? 0, st.weight));
+    }
 
-    if (fb.kind === 'record') { playSound('record'); rain(); haptics.success(); }
-    else if (fb.kind === 'better') { playSound('better'); burstAtPointer(18); }
+    if (feedback.kind === 'record') { playSound('record'); rain(); haptics.success(); }
+    else if (feedback.kind === 'better') { playSound('better'); burstAtPointer(18); }
     else { playSound('set'); burstAtPointer(8); }
-    setShown({ fb, key: lastDone.at });
-  }, [lastDone, workout, bests]);
+    setShown({ fb: feedback, key: lastDone.at });
+  }, [lastDone, workout, bests, repBests]);
 
   useEffect(() => {
     if (!shown) return;

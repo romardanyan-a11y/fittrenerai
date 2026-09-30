@@ -25,3 +25,26 @@ export function tonnageComparison(kg: number): { emoji: string; text: string } |
   }
   return null;
 }
+
+export interface WorkoutSnapshot { daysAgo: number; tonnageKg: number; minutes: number | null; sets: number }
+
+/**
+ * 1–2 факта об этой тренировке из настоящих цифр (как итоги Apple Workout Buddy, но без
+ * выдумок): «самый большой тоннаж за месяц», «самая долгая за две недели», возвращение.
+ * history — прошлые тренировки за ~30 дней (без текущей); totalBefore — всего тренировок раньше.
+ */
+export function workoutFacts(cur: Omit<WorkoutSnapshot, 'daysAgo'>, history: WorkoutSnapshot[], totalBefore: number): string[] {
+  const facts: string[] = [];
+  if (totalBefore === 0) return ['Первая тренировка — начало положено'];
+  if (!history.length) return ['Первая тренировка за месяц — с возвращением!'];
+  const within = (days: number) => history.filter((h) => h.daysAgo <= days);
+  const month = within(30);
+  const twoWeeks = within(14);
+  const max = (list: WorkoutSnapshot[], f: (h: WorkoutSnapshot) => number) => list.reduce((m, h) => Math.max(m, f(h)), 0);
+  if (cur.tonnageKg > 0 && month.length >= 3 && cur.tonnageKg > max(month, (h) => h.tonnageKg)) facts.push('Самый большой тоннаж за месяц');
+  else if (cur.tonnageKg > 0 && twoWeeks.length >= 2 && cur.tonnageKg > max(twoWeeks, (h) => h.tonnageKg)) facts.push('Больше всего поднято за две недели');
+  const timed = twoWeeks.filter((h) => h.minutes != null);
+  if (cur.minutes != null && timed.length >= 2 && cur.minutes > max(timed, (h) => h.minutes ?? 0)) facts.push('Самая долгая тренировка за две недели');
+  if (facts.length < 2 && month.length >= 3 && cur.sets > max(month, (h) => h.sets)) facts.push('Больше всего подходов за месяц');
+  return facts.slice(0, 2);
+}

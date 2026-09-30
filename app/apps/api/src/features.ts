@@ -29,6 +29,7 @@ import { checkAndCountUsage } from './entitlements.js';
 import type { ResolvedStrength } from './programs.js';
 import { adjustWorkoutForDay, toggleLoadAdjust, loadAdjustDto } from './day-adjust.js';
 import { activePause, pausesOf } from './pauses.js';
+import { workoutFacts } from '@fit/domain';
 
 /**
  * Growth features (LAUNCH_PLAN §4): training packages, program templates,
@@ -2198,15 +2199,24 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
         .reduce((m, v) => Math.max(m, v), 0);
       if (bestNow <= 0) continue;
       const prev = await prevBest(tenantId, w.clientId, ex.exerciseId, w.completedAt ?? new Date());
-      if (!prev || bestNow > prev.e1rm) {
+      // рекорд — только когда есть с чем сравнить: в первый раз «выше, чем когда-либо раньше»
+      // было неправдой, а тренеру на каждую первую тренировку клиента летело «рекорд»
+      if (prev && bestNow > prev.e1rm) {
         prs.push({ exercise: ex.exercise.nameRu, e1rm: Math.round(bestNow), prevE1rm: prev ? Math.round(prev.e1rm) : null });
       }
     }
 
-    const completed = await prisma.workout.findMany({
-      where: { tenantId, clientId: w.clientId, status: 'completed', completedAt: { not: null } },
-      select: { completedAt: true }, orderBy: { completedAt: 'desc' }, take: 100,
-    });
+    // даты для серии и тренировки месяца с подходами для «фактов» — одной пачкой (база далеко)
+    const [completed, recentDone] = await Promise.all([
+      prisma.workout.findMany({
+        where: { tenantId, clientId: w.clientId, status: 'completed', completedAt: { not: null } },
+        select: { completedAt: true }, orderBy: { completedAt: 'desc' }, take: 100,
+      }),
+      prisma.workout.findMany({
+        where: { tenantId, clientId: w.clientId, status: 'completed', id: { not: w.id }, completedAt: { gte: new Date(Date.now() - 31 * 86_400_000) } },
+        select: { startedAt: true, completedAt: true, exercises: { select: { sets: { where: { completed: true }, select: { actualWeightKg: true, actualReps: true } } } } },
+      }),
+    ]);
     // серия — той же логикой, что на главной: местные даты, недели на паузе не рвут
     const todayLocal = localDate(new Date());
     const dates = completed.map((x) => localDate(x.completedAt!));
@@ -2214,6 +2224,22 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     // первая тренировка недели — момент отметить серию (как в Hevy: номер серии — на первой за неделю)
     const monday = addDays(todayLocal, -((dateWeekday(todayLocal) + 6) % 7));
     const firstOfWeek = dates.filter((d) => d >= monday).length === 1;
+    // 1–2 факта из настоящих цифр: «самый большой тоннаж за месяц», «с возвращением»
+    const facts = workoutFacts(
+      { tonnageKg: Math.round(tonnage), minutes: durationMin, sets: doneSets.length },
+      recentDone.map((r) => {
+        const sets = r.exercises.flatMap((e) => e.sets);
+        const min = r.startedAt && r.completedAt ? Math.round((r.completedAt.getTime() - r.startedAt.getTime()) / 60_000) : null;
+        return {
+          daysAgo: Math.floor((Date.now() - r.completedAt!.getTime()) / 86_400_000),
+          tonnageKg: Math.round(sets.reduce((t, st) => t + Number(st.actualWeightKg ?? 0) * (st.actualReps ?? 0), 0)),
+          minutes: min != null && min > 0 && min <= 300 ? min : null,
+          sets: sets.length,
+        };
+      }),
+      completed.length - 1,
+    );
+
 
     const age = client.birthDate ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000)) : null;
     const recovery = recoveryForecast(w.exercises, age, client.experienceLevel);
@@ -2270,6 +2296,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — e1RM ${p.e1rm} кг${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
       ...levelUps.map((u) => `🎉 Новый уровень силы: «${LIFT_RU[u.lift]}» теперь ${u.to.label}!`),
       streak > 1 ? `🔥 Серия: ${streak} нед. подряд` : '',
+      ...facts.map((f) => `✨ ${f}`),
       recovery,
       pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions - 1)} из ${pkg.totalSessions} занятий` : '',
       // снизить цифру мог только тренер (травма, перерыв) — «вы сильнее» тогда было бы враньём
@@ -2308,6 +2335,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
 
     return {
       muscles,
+      facts,
       workoutId: w.id, clientName: client.fullName, title: w.title ?? 'Тренировка',
       doneSets: doneSets.length, totalSets, tonnageKg: Math.round(tonnage),
       calories, durationMinutes: durationMin, prs, streakWeeks: streak, firstOfWeek,
