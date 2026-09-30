@@ -9,6 +9,7 @@ import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
 import { renderReportCard } from '../../lib/reportCard.js';
 import { useCountUp } from '../../lib/motion.js';
+import { APP_NAME } from '@fit/shared';
 
 /** Разовый салют при личных рекордах — чистый CSS, без зависимостей. */
 function Confetti() {
@@ -169,7 +170,7 @@ export function ReportSheet() {
         full
         variant="surface"
         style={{ marginTop: 10 }}
-        onClick={() => shareToTelegram('https://t.me/FitTrenerAI_Bot', `${report.text}\n\n— записано в FitTrenerAI`)}
+        onClick={() => shareToTelegram('https://t.me/FitTrenerAI_Bot', `${report.text}\n\n— записано в ${APP_NAME}`)}
       >
         <Icon name="send" size={16} />
         Поделиться результатом
