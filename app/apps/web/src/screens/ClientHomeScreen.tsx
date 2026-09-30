@@ -30,6 +30,7 @@ import { haptics } from '../platform/telegram.js';
 import { CheckInScale, NEUTRAL_CHECKIN, useCheckInGate } from '../components/CheckIn.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
 import { PauseBanner } from '../components/Pause.js';
+import { FirstStepsCard } from '../components/FirstSteps.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -472,6 +473,16 @@ function ClientHomeInner() {
 
         {/* первые 7 дней месяца — итоги прошлого (тренировки, тоннаж, рост) */}
         {momentum?.month && <MonthRecapCard clientId={clientId} recap={momentum.month} />}
+
+        {/* новичку — чек-лист «Первые шаги» (как у Caliber): программа, первая тренировка, фото, замеры */}
+        {momentum && me && (
+          <FirstStepsCard
+            clientId={clientId}
+            isSelf={isSelf}
+            hasProgram={!!program}
+            workouts={(momentum.history ?? []).reduce((n, h) => n + h.count, 0)}
+          />
+        )}
 
         {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
         <div data-tour="habits">

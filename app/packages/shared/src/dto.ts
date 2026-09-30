@@ -163,6 +163,8 @@ export const WorkoutSetSchema = z.object({
   reps: z.number(),
   rpe: z.number().nullable(),
   done: z.boolean().default(false),
+  /** повторы по плану (из программы) — с ними подсказка «8 из 10 — вес тяжеловат» */
+  plannedReps: z.number().nullable().optional(),
   hasMedia: z.boolean().optional(),
   /** заметка к подходу: «левое плечо щёлкает», «последний в раскачку».
    *  Свободный комментарий — то, чем таблица берёт и чего не было в приложении. */
@@ -691,6 +693,8 @@ export const CoachAnalyticsSchema = z.object({
   attendanceDrops: z.array(z.object({
     clientId: z.string(), clientName: z.string(), sessionsThisMonth: z.number(), sessionsPrevMonth: z.number(),
   })).optional(),
+  /** программа кончается: осталось ≤ 3 тренировок (0 — пройдена) — пора готовить следующую */
+  endingPrograms: z.array(z.object({ clientId: z.string(), clientName: z.string(), left: z.number() })).optional(),
 });
 export type CoachAnalytics = z.infer<typeof CoachAnalyticsSchema>;
 

@@ -307,6 +307,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
         setIndex: s.setIndex,
         weight: Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0),
         reps: s.actualReps ?? s.plannedReps ?? 8,
+        plannedReps: s.plannedReps ?? null,
         rpe: s.rpe != null ? Number(s.rpe) : null,
         done: s.completed,
         hasMedia: s.media.length > 0,
@@ -1854,7 +1855,7 @@ export function registerFeatures(app: FastifyInstance) {
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const prevStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
 
-    const [pkgsThisMonth, activePkgs, sessionsThis, sessionsPrev, clients, overtrainingRisk] = await Promise.all([
+    const [pkgsThisMonth, activePkgs, sessionsThis, sessionsPrev, clients, overtrainingRisk, programs, programDays] = await Promise.all([
       prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, purchasedAt: { gte: monthStart } } }),
       prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, status: 'active' }, include: { client: true } }),
       prisma.workout.count({ where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: monthStart } } }),
@@ -1868,7 +1869,33 @@ export function registerFeatures(app: FastifyInstance) {
       // недовосстановление: текущая (спроецированная) готовность самой нагруженной мышцы < 40 —
       // в той же пачке, а не следом: база далеко, каждый обмен ~150 мс
       underRecoveredClients(c.tenantId),
+      // «программа кончается» (как Due Soon у TrueCoach): программы и сделанные дни программ
+      prisma.clientProgram.findMany({
+        where: { tenantId: c.tenantId },
+        select: { clientId: true, createdAt: true, plan: true },
+      }),
+      prisma.workout.findMany({
+        where: { tenantId: c.tenantId, status: { in: ['completed', 'in_progress'] }, programWeek: { not: null }, startedAt: { gte: new Date(now.getTime() - 180 * 86_400_000) } },
+        select: { clientId: true, startedAt: true, programWeek: true, programDay: true },
+        orderBy: { startedAt: 'desc' },
+      }),
     ]);
+
+    // сколько тренировок программы осталось — после последнего сделанного дня (как расписание)
+    const endingPrograms = programs.flatMap((p) => {
+      // только действующие клиенты — имена из того же набора, что «давно не был»
+      const name = clients.find((cl) => cl.id === p.clientId)?.fullName;
+      if (!name) return [];
+      const weeks = Array.isArray(p.plan) ? (p.plan as Array<{ week: number; days: unknown[] }>) : [];
+      const flat = weeks.flatMap((w) => (Array.isArray(w.days) ? w.days.map((_, i) => ({ week: w.week, day: i + 1 })) : []));
+      if (!flat.length) return [];
+      const last = programDays.find((w) => w.clientId === p.clientId && w.startedAt && w.startedAt >= p.createdAt);
+      if (!last) return [];
+      const idx = flat.findIndex((x) => x.week === last.programWeek && x.day === last.programDay);
+      if (idx < 0) return [];
+      const left = flat.length - idx - 1;
+      return left <= 3 ? [{ clientId: p.clientId, clientName: name, left }] : [];
+    }).sort((a, b) => a.left - b.left);
 
     const expiring = activePkgs
       .filter((p) => p.totalSessions - p.usedSessions <= 2)
@@ -1913,6 +1940,7 @@ export function registerFeatures(app: FastifyInstance) {
       atRiskClients: atRisk,
       overtrainingRisk,
       attendanceDrops: attendance,
+      endingPrograms,
     });
   });
 

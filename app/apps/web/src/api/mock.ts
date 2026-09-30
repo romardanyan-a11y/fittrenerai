@@ -2338,6 +2338,10 @@ export const mockApi: Api = {
       attendanceDrops: clients
         .filter((c) => c.id === 'cl_dmitry') // demo: у Дмитрия и посещаемость просела
         .map((c) => ({ clientId: c.id, clientName: c.fullName, sessionsThisMonth: 1, sessionsPrevMonth: 5 })),
+      // демо: у Михаила программа на исходе — пора готовить следующую
+      endingPrograms: clients
+        .filter((c) => c.id === 'cl_mikhail')
+        .map((c) => ({ clientId: c.id, clientName: c.fullName, left: 2 })),
     };
   },
   async nudgeClient(_clientId, _text) {

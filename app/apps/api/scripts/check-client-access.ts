@@ -770,6 +770,25 @@ console.log('пауза в тренировках:');
   }
 }
 
+// «Программа кончается» (как Due Soon у TrueCoach): осталось ≤ 3 тренировок после последнего сделанного дня
+console.log('программа кончается:');
+{
+  const nina = await mkClient('Нина');
+  await prisma.clientProgram.create({
+    data: { tenantId: tenant.id, clientId: nina.client.id, templateKey: 'check', title: 'Проверка', plan: [{ week: 1, days: [{}, {}] }, { week: 2, days: [{}, {}] }] as object, meta: {} as object },
+  });
+  const { w } = await mkWorkout(tenant.id, coach.id, nina.client.id, 'completed');
+  await prisma.workout.update({ where: { id: w.id }, data: { programWeek: 2, programDay: 1 } });
+  const a = (await call('GET', '/analytics/coach', coachToken)).data as { endingPrograms?: Array<{ clientId: string; left: number }> };
+  expect('  осталась одна тренировка из четырёх', a.endingPrograms?.find((x) => x.clientId === nina.client.id)?.left, 1);
+  await prisma.workout.deleteMany({ where: { clientId: nina.client.id } });
+  await prisma.clientProgram.deleteMany({ where: { clientId: nina.client.id } });
+  await prisma.session.deleteMany({ where: { userId: nina.user.id } });
+  await prisma.client.delete({ where: { id: nina.client.id } });
+  await prisma.tenantMembership.deleteMany({ where: { userId: nina.user.id } });
+  await prisma.user.delete({ where: { id: nina.user.id } });
+}
+
 // Вход из Telegram так, как его подписывает Telegram (ключ — наш ненастоящий токен бота)
 const signedInitData = (user: { id: number; first_name: string }, startParam?: string) => {
   const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify(user) });

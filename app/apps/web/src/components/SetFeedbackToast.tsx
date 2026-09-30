@@ -4,6 +4,7 @@ import { estimate1rm, setFeedback, type SetFeedback } from '@fit/domain';
 import { isTimedExercise } from '@fit/shared';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
+import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { playSound } from '../lib/sound.js';
 import { burstAtPointer, rain } from '../lib/confetti.js';
@@ -57,7 +58,7 @@ export function SetFeedbackToast() {
     // рекорд — только когда есть с чем сравнить: первый в жизни подход рекордом не называем
     const best = prior == null ? null : Math.max(prior, sb ?? 0);
     const fb = setFeedback({
-      weight: st.weight, reps: st.reps, rpe: st.rpe, timed, plannedReps: null,
+      weight: st.weight, reps: st.reps, rpe: st.rpe, timed, plannedReps: st.plannedReps ?? null,
       targetRpe: ex.targetRpe ?? null, tempo: ex.tempo ?? null, prev: ex.prev ?? null, best,
       compound: (ex.muscles?.length ?? 0) >= 2 || COMPOUND.test(ex.name),
       setIndex: ex.sets.filter((x) => x.done).length,
@@ -79,6 +80,10 @@ export function SetFeedbackToast() {
 
   if (!shown) return null;
   const look = LOOK[shown.fb.kind];
+  // «вес тяжеловат» / «отказ» — совет сразу действием (как пересчёт следующего подхода в Alpha Progression)
+  const exId = lastDone?.exId ?? null;
+  const canLighten = (shown.fb.kind === 'short' || shown.fb.kind === 'failure') && !!exId
+    && !!workout?.exercises.find((e) => e.id === exId)?.sets.some((s) => !s.done && s.weight > 0);
   return (
     <div
       key={shown.key}
@@ -99,6 +104,20 @@ export function SetFeedbackToast() {
         <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>{shown.fb.title}</div>
         {shown.fb.hint && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, marginTop: 1 }}>{shown.fb.hint}</div>}
       </div>
+      {canLighten && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            const kg = useWorkout.getState().lightenExercise(exId!, 0.95);
+            setShown(null);
+            if (kg != null) useApp.getState().toast(`Следующие подходы — ${String(kg).replace('.', ',')} кг`);
+          }}
+          aria-label="Следующие подходы на 5 % легче"
+          style={{ flexShrink: 0, minHeight: 36, padding: '0 12px', borderRadius: 999, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 13, fontWeight: 800 }}
+        >
+          −5 %
+        </button>
+      )}
     </div>
   );
 }

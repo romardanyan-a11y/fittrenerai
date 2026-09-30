@@ -208,6 +208,15 @@ function SheetExercise({
   const allDone = ex.sets.length > 0 && ex.sets.every((st) => st.done);
   const finished = useRisingEdge(allDone);
   useEffect(() => { if (finished) haptics.success(); }, [finished]);
+  // сделанное упражнение сворачивается в строку (как в Boostcamp): список короче, видно,
+  // что осталось. Закрыли только что — сворачиваем через секунду, чтобы галочку заметили
+  const [open, setOpen] = useState(!allDone);
+  useEffect(() => {
+    if (!finished) return;
+    const t = window.setTimeout(() => setOpen(false), 1100);
+    return () => window.clearTimeout(t);
+  }, [finished]);
+  const collapsed = allDone && !open;
 
   return (
     <div style={{ borderTop: first ? 'none' : '1px solid var(--line)' }}>
@@ -278,6 +287,16 @@ function SheetExercise({
             <Icon name="dumbbell" size={15} />
           </button>
         )}
+        {allDone && (
+          <button
+            onClick={() => setOpen((v) => !v)}
+            aria-label={collapsed ? `Показать подходы: ${ex.name}` : `Свернуть: ${ex.name}`}
+            aria-expanded={!collapsed}
+            style={{ width: 28, height: 28, borderRadius: 8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+          >
+            <Icon name={collapsed ? 'down' : 'up'} size={15} />
+          </button>
+        )}
         <button
           onClick={onMenu}
           aria-label={`Действия с упражнением «${ex.name}»`}
@@ -294,7 +313,12 @@ function SheetExercise({
         </button>
       </div>
 
-      {ex.sets.map((s, i) => (
+      {collapsed && (
+        <div className="mono" style={{ padding: '0 var(--s-3) var(--s-3)', fontSize: 'var(--t-xs)', color: 'var(--text-dim)', overflowWrap: 'anywhere' }}>
+          {ex.sets.length}/{ex.sets.length} · {ex.sets.map((st) => (isTimedExercise(ex.name) ? fmtSeconds(st.reps) : `${String(st.weight).replace('.', ',')}×${st.reps}`)).join('  ·  ')}
+        </div>
+      )}
+      {!collapsed && ex.sets.map((s, i) => (
         <SheetSetRow
           key={s.id || i}
           ex={ex}
@@ -310,7 +334,7 @@ function SheetExercise({
         />
       ))}
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '7px var(--s-3) var(--s-3)' }}>
+      {!collapsed && <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '7px var(--s-3) var(--s-3)' }}>
         <button
           onClick={() => onAddSet(ex.id)}
           style={{
@@ -340,7 +364,7 @@ function SheetExercise({
             убрать
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

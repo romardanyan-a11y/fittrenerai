@@ -111,7 +111,10 @@ select {
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
-select:focus-visible {
+select:focus-visible,
+a:focus-visible,
+[role='button']:focus-visible,
+[role='tab']:focus-visible {
   outline: 2px solid var(--volt);
   outline-offset: 2px;
 }

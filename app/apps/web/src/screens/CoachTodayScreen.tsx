@@ -50,6 +50,7 @@ export function CoachTodayScreen() {
   const date = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
   const atRisk = (a?.atRiskClients ?? []).slice(0, 5);
   const expiring = a?.expiringPackages ?? [];
+  const ending = a?.endingPrograms ?? [];
   // хуже всего себя чувствующие — первыми: к ним на тренировке нужен другой план
   const worst = (f: Feel) => Math.min(f.sleep, f.soreness, f.energy);
   const feelSorted = [...feel].sort((x, y) => worst(x) - worst(y));
@@ -106,7 +107,7 @@ export function CoachTodayScreen() {
     );
   }
 
-  const calm = !feel.length && !atRisk.length && !expiring.length && !birthdaysSoon && !food.some((f) => f.flag !== 'ok');
+  const calm = !feel.length && !atRisk.length && !expiring.length && !ending.length && !birthdaysSoon && !food.some((f) => f.flag !== 'ok');
 
   return (
     <>
@@ -243,6 +244,32 @@ export function CoachTodayScreen() {
                     style={{ minHeight: 36, padding: '0 12px', fontSize: 13, flexShrink: 0 }}
                   >
                     Продлить
+                  </Button>
+                </ListRow>
+              ))}
+            </ListCard>
+          </>
+        )}
+
+        {/* программа кончается (как Due Soon у TrueCoach) — следующую лучше готовить заранее */}
+        {ending.length > 0 && (
+          <>
+            <SectionTitle icon="calendar">Кончаются программы</SectionTitle>
+            <ListCard>
+              {ending.map((p, i) => (
+                <ListRow key={p.clientId} first={i === 0} onClick={() => go(`/clients/${p.clientId}`)}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{p.clientName}</div>
+                    <div style={{ fontSize: 'var(--t-xs)', color: p.left === 0 ? 'var(--c-red)' : 'var(--text-mute)', marginTop: 2 }}>
+                      {p.left === 0 ? 'программа пройдена' : `осталось ${pluralRu(p.left, 'тренировка', 'тренировки', 'тренировок')}`}
+                    </div>
+                  </div>
+                  <Button
+                    variant="surface"
+                    onClick={(e) => { e?.stopPropagation(); go(`/clients/${p.clientId}`); setTimeout(() => show('program', { clientId: p.clientId }), 60); }}
+                    style={{ minHeight: 36, padding: '0 12px', fontSize: 13, flexShrink: 0 }}
+                  >
+                    Следующая
                   </Button>
                 </ListRow>
               ))}

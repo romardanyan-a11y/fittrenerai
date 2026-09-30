@@ -194,6 +194,8 @@ try {
   await click(cp, 'Готово');
   await cp.waitForTimeout(2000);
   await expectText(cp, /Привет, Вера/, 'главная клиента после анкеты');
+  await expectText(cp, /Первые шаги/, 'новичку — «Первые шаги»');
+  if (SHOTS) { await cp.setViewportSize({ width: 390, height: 1700 }); await shot(cp, '03-home-first-steps'); await cp.setViewportSize({ width: 390, height: 844 }); }
   await noErrorsOnScreen(cp, 'главная клиента');
   const habits = (await prisma.client.findUnique({ where: { id: clientId }, select: { habitsConfig: true } }))?.habitsConfig as { off?: string[]; custom?: Array<{ title: string }> } | null;
   // «Вода» — привычка по умолчанию: включена, пока её нет в off; шаблон — в custom
@@ -281,8 +283,33 @@ try {
   await shot(cp, '10-workout');
   await expectText(cp, /Сегодня легче: веса −\d+/, 'веса снижены по самочувствию');
   await noErrorsOnScreen(cp, 'экран тренировки');
+  // сделала меньше плана — «вес тяжеловат» и «−5 %» на оставшиеся подходы (плановые повторы — с сервера)
+  const before = await cp.inputValue('[aria-label="Подход 2: вес, кг"]').catch(() => '');
+  await cp.fill('[aria-label="Подход 1: повторы"]', '2').catch(() => bad('нет поля «Подход 1: повторы»'));
+  // поле сохраняет при уходе фокуса — как при настоящем касании кнопки (программный click фокус не уводит)
+  await cp.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await click(cp, 'Отметить подход 1');
-  await expectText(cp, /Подход засчитан|рекорд|Рекорд/, 'подсказка после подхода');
+  await expectText(cp, /вес тяжеловат/, 'подсказка «вес тяжеловат» после недобора');
+  await click(cp, 'Следующие подходы на 5 % легче');
+  await cp.waitForTimeout(500);
+  const after = await cp.inputValue('[aria-label="Подход 2: вес, кг"]').catch(() => '');
+  const num = (v: string) => Number(v.replace(',', '.'));
+  if (before && after && num(after) < num(before)) good(`следующий подход легче: ${before} → ${after} кг`);
+  else bad(`вес следующего подхода не изменился: ${before} → ${after}`);
+
+  // «Лёгкий день» вручную (меню «Действия»): сперва веса «как в плане», затем −10 % и обратно
+  await click(cp, 'Как в плане');
+  await cp.waitForTimeout(1200);
+  const planKg = num(await cp.inputValue('[aria-label="Подход 4: вес, кг"]').catch(() => '0'));
+  await click(cp, 'Действия');
+  await click(cp, 'Лёгкий день');
+  await expectText(cp, /Лёгкий день: веса −10/, 'плашка «Лёгкий день»');
+  const lightKg = num(await cp.inputValue('[aria-label="Подход 4: вес, кг"]').catch(() => '0'));
+  if (lightKg > 0 && lightKg < planKg) good(`лёгкий день: ${planKg} → ${lightKg} кг`); else bad(`лёгкий день не снизил вес: ${planKg} → ${lightKg}`);
+  await click(cp, 'Как в плане');
+  await cp.waitForTimeout(500);
+  const backKg = num(await cp.inputValue('[aria-label="Подход 4: вес, кг"]').catch(() => '0'));
+  if (backKg === planKg) good('«Как в плане» вернул веса'); else bad(`после «Как в плане»: ${backKg} вместо ${planKg}`);
   await shot(cp, '11-set-feedback');
   await cp.waitForTimeout(2000);
   await click(cp, 'Выйти из тренировки');
