@@ -2361,13 +2361,14 @@ export const mockApi: Api = {
         title: w.title ?? 'Тренировка', mode: 'inperson', completedAt: w.completedAt ?? ago(0.2), minutes: 1,
         doneSets: ok.length, totalSets: sets.length, tonnageKg: Math.round(ok.reduce((t, x) => t + x.weight * x.reps, 0)),
         reaction: mockReactions.get(w.id) ?? null,
+        comment: mockComments.get(w.id) ?? null,
       };
     });
     const demo = [
       { id: 'feed_m1', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Ноги', mode: 'inperson', completedAt: ago(3), minutes: 55, doneSets: 16, totalSets: 16, tonnageKg: 9200 },
       { id: 'feed_a1', clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Верх тела', mode: 'online', completedAt: ago(20), minutes: 48, doneSets: 14, totalSets: 14, tonnageKg: 6100 },
       { id: 'feed_d1', clientId: 'cl_dmitry', clientName: 'Дмитрий Кузнецов', title: 'Кардио и пресс', mode: 'online', completedAt: ago(70), minutes: 32, doneSets: 10, totalSets: 12, tonnageKg: 900 },
-    ].map((x) => ({ ...x, avatarFileId: null, reaction: mockReactions.get(x.id) ?? null }));
+    ].map((x) => ({ ...x, avatarFileId: null, reaction: mockReactions.get(x.id) ?? null, comment: mockComments.get(x.id) ?? null }));
     return [...done, ...demo];
   },
   async setPause(clientId, reason, days) {
@@ -2389,10 +2390,31 @@ export const mockApi: Api = {
     mockReactions.set(workoutId, reaction);
     return { reaction, sent: first };
   },
+  async commentOnWorkout(workoutId, text) {
+    await delay(200);
+    const clean = text.trim();
+    mockComments.set(workoutId, clean);
+    // как на сервере: это и «Сообщение клиенту» — видно у него на главной («От тренера»)
+    const w = workouts[workoutId];
+    const target = w ? { clientId: w.clientId, title: w.title ?? 'Тренировка' } : DEMO_FEED_TARGETS[workoutId];
+    if (target) {
+      const n: ClientNote = { id: uid('n'), text: `О тренировке «${target.title}»: ${clean}`, toClient: true, createdAt: new Date().toISOString() };
+      notes[target.clientId] = [n, ...(notes[target.clientId] ?? [])];
+    }
+    return { comment: clean, sent: true };
+  },
 };
 
 /** Реакции тренера на тренировки (демо). */
 const mockReactions = new Map<string, import('./types.js').WorkoutReaction>();
+/** Демо-строки ленты «Сделали тренировку» — чья тренировка (для «💬» → «От тренера»). */
+const DEMO_FEED_TARGETS: Record<string, { clientId: string; title: string }> = {
+  feed_m1: { clientId: 'cl_mikhail', title: 'Ноги' },
+  feed_a1: { clientId: 'cl_anna', title: 'Верх тела' },
+  feed_d1: { clientId: 'cl_dmitry', title: 'Кардио и пресс' },
+};
+/** Комментарии тренера к тренировкам (демо): у Анны тренер уже написал пару слов. */
+const mockComments = new Map<string, string>([['feed_a1', 'Хороший темп! В четверг прибавим 2,5 кг в жиме']]);
 
 /** Expose readiness raw map for the client-side view that needs the source numbers. */
 export { DEMO_READINESS };

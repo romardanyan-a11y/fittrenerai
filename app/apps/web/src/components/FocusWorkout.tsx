@@ -8,7 +8,7 @@ import { useWorkout } from '../store/workout.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { playSound } from '../lib/sound.js';
 import { Icon, type IconName } from './Icon.js';
-import { Sheet, ListCard, ListRow } from './ui.js';
+import { Sheet, ListCard, ListRow, pressHandlers } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { xdbGifUrl } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
@@ -73,6 +73,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const toggleSetDone = useWorkout((s) => s.toggleSetDone);
   const setSetWeight = useWorkout((s) => s.setSetWeight);
   const setSetReps = useWorkout((s) => s.setSetReps);
+  const stepSetWeight = useWorkout((s) => s.stepSetWeight);
+  const stepSetReps = useWorkout((s) => s.stepSetReps);
   const addSet = useWorkout((s) => s.addSet);
   const rateExercise = useWorkout((s) => s.rateExercise);
   const setExerciseRest = useWorkout((s) => s.setExerciseRest);
@@ -390,6 +392,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                 timed={timed}
                 onWeight={(v) => s.id && setSetWeight(ex.id, s.id, v)}
                 onReps={(v) => s.id && setSetReps(ex.id, s.id, v)}
+                onStepWeight={(dir) => { if (!s.id) return; haptics.selection(); stepSetWeight(ex.id, s.id, dir); }}
+                onStepReps={(dir) => { if (!s.id) return; haptics.selection(); stepSetReps(ex.id, s.id, dir); }}
                 onToggle={() => { if (!s.id) return; haptics.impact('medium'); toggleSetDone(ex.id, s.id); }}
               />
             ))}
@@ -587,21 +591,30 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   );
 }
 
-/** Строка подхода: номер, вес и повторы полями (как у Symmetry — ввод прямо в таблице), галочка. */
-function SetRow({ index, set, current, timed, onWeight, onReps, onToggle }: {
+/**
+ * Строка подхода: номер, вес и повторы полями (как у Symmetry — ввод прямо в таблице), галочка.
+ * У текущего подхода под полями — «−/+»: ±2,5 кг и ±1 повтор без клавиатуры (как у Peloton
+ * и MacroFactor). Раньше, чтобы добавить 2,5 кг, надо было открыть клавиатуру, стереть и
+ * набрать число заново — в зале, между подходами. Шаг тот же, что в тренировке списком,
+ * и так же тянет за собой следующие подходы с тем же весом.
+ */
+function SetRow({ index, set, current, timed, onWeight, onReps, onStepWeight, onStepReps, onToggle }: {
   index: number; set: WorkoutSet; current: boolean; timed?: boolean;
-  onWeight: (v: number) => void; onReps: (v: number) => void; onToggle: () => void;
+  onWeight: (v: number) => void; onReps: (v: number) => void;
+  onStepWeight: (dir: 1 | -1) => void; onStepReps: (dir: 1 | -1) => void; onToggle: () => void;
 }) {
   const commit = (raw: string, apply: (v: number) => void, int: boolean) => {
     const v = Number(raw.replace(',', '.'));
     if (Number.isFinite(v) && v >= 0) apply(int ? Math.round(v) : Math.round(v * 4) / 4);
   };
+  const steppers = current && !set.done;
   return (
     <div style={{
-      display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, padding: '6px 2px', borderRadius: 16,
+      borderRadius: 16,
       background: current ? 'var(--surface)' : 'transparent',
       boxShadow: current ? 'inset 0 0 0 1.5px var(--line)' : undefined,
     }}>
+    <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, padding: '6px 2px' }}>
       <span style={{
         width: 32, height: 32, marginLeft: 4, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 700,
         background: set.done ? 'color-mix(in srgb, var(--c-green) 20%, transparent)' : 'var(--surface-2)', color: set.done ? 'var(--c-green-text)' : 'var(--text-mute)',
@@ -639,6 +652,40 @@ function SetRow({ index, set, current, timed, onWeight, onReps, onToggle }: {
       >
         <Icon name="check" size={17} strokeWidth={2.8} />
       </button>
+    </div>
+    {steppers && (
+      <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, gap: 8, padding: '0 2px 8px', animation: 'rise-in .3s var(--ease-out) both' }}>
+        <span />
+        {/* на время без веса (планка) — вес не прибавляют, только секунды */}
+        {!timed || set.weight > 0
+          ? <StepPair what={`Подход ${index + 1}: вес`} step="2,5 кг" onStep={onStepWeight} />
+          : <span />}
+        <StepPair what={`Подход ${index + 1}: ${timed ? 'секунды' : 'повторы'}`} step={timed ? '5 с' : '1'} onStep={onStepReps} />
+        <span />
+      </div>
+    )}
+    </div>
+  );
+}
+
+/** «−» и «+» под полем: шаг подписан для экранного диктора, на экране — только знаки. */
+function StepPair({ what, step, onStep }: { what: string; step: string; onStep: (dir: 1 | -1) => void }) {
+  return (
+    <div style={{ display: 'flex', gap: 4, minWidth: 0 }}>
+      {([-1, 1] as const).map((dir) => (
+        <button
+          key={dir}
+          onClick={() => onStep(dir)}
+          aria-label={`${what} ${dir < 0 ? '−' : '+'}${step}`}
+          {...pressHandlers<HTMLButtonElement>()}
+          style={{
+            flex: 1, minWidth: 0, height: 36, borderRadius: 10, border: 0, padding: 0,
+            background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center',
+          }}
+        >
+          <Icon name={dir < 0 ? 'minus' : 'plus'} size={16} strokeWidth={2.6} />
+        </button>
+      ))}
     </div>
   );
 }

@@ -1974,7 +1974,7 @@ export function registerFeatures(app: FastifyInstance) {
       orderBy: { completedAt: 'desc' },
       take: 30,
       select: {
-        id: true, clientId: true, title: true, mode: true, startedAt: true, completedAt: true, coachReaction: true,
+        id: true, clientId: true, title: true, mode: true, startedAt: true, completedAt: true, coachReaction: true, coachComment: true,
         client: { select: { fullName: true, avatarFileId: true } },
         exercises: { select: { sets: { select: { completed: true, actualWeightKg: true, actualReps: true } } } },
       },
@@ -1989,6 +1989,7 @@ export function registerFeatures(app: FastifyInstance) {
         title: w.title ?? 'Тренировка', mode: w.mode, completedAt: w.completedAt!.toISOString(),
         minutes: minutes != null && minutes <= 300 ? minutes : null, doneSets: done.length, totalSets: sets.length, tonnageKg,
         reaction: w.coachReaction ?? null,
+        comment: w.coachComment ?? null,
       };
     }));
   });
@@ -2018,6 +2019,49 @@ export function registerFeatures(app: FastifyInstance) {
       }
     }
     return ok({ reaction: body.reaction, sent });
+  });
+
+  /**
+   * Пара слов тренера о тренировке («💬» из ленты). Как комментарии к тренировке в
+   * PT Distinction и TrueCoach: «👏» — это быстро, а «хороший темп, в четверг прибавим»
+   * раньше приходилось писать отдельно в Telegram, выйдя из приложения.
+   * Это то же «Сообщение клиенту», что и из заметок: клиент видит его на главной
+   * («От тренера») и в «Я», получает в бота; тренер — в заметках клиента. На самой
+   * тренировке храним последний — лента показывает, что уже сказано.
+   */
+  app.post('/workouts/:id/comment', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ text: z.string().trim().min(1).max(500) }), req.body);
+    if (!body) return BAD();
+    const w = await prisma.workout.findFirst({
+      where: { id, tenantId: c.tenantId, status: 'completed' },
+      select: { id: true, clientId: true, title: true },
+    });
+    if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    const title = w.title ?? 'Тренировка';
+    // одной пачкой: база далеко, по очереди это четыре обмена по ~150 мс
+    const [coach, , , tgId] = await Promise.all([
+      prisma.user.findUnique({ where: { id: c.userId }, select: { displayName: true } }),
+      prisma.workout.update({ where: { id }, data: { coachComment: body.text, coachCommentedAt: new Date() } }),
+      prisma.clientNote.create({ data: { tenantId: c.tenantId, clientId: w.clientId, text: `О тренировке «${title}»: ${body.text}`, toClient: true } }),
+      clientTelegramId(w.clientId, c.tenantId),
+    ]);
+    let sent = false;
+    if (tgId) {
+      try {
+        const res = await tgCall('sendMessage', {
+          chat_id: tgId,
+          text: `💬 ${coach?.displayName ?? 'Тренер'} — о тренировке «${title}»:\n\n${body.text}`,
+          reply_markup: openAppKeyboard('Открыть приложение', '/me'),
+        }) as { ok?: boolean; skipped?: boolean };
+        sent = res.ok === true && !res.skipped;
+      } catch {
+        // сеть до Telegram упала — сообщение уже сохранено и видно клиенту в приложении
+      }
+    }
+    return ok({ comment: body.text, sent });
   });
 
   // Таймер отдыха закончился, пока мини-апп свёрнут (Ф4.4.8) — push Telegram

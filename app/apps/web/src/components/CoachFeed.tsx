@@ -23,23 +23,35 @@ function when(iso: string): string {
   return d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+// число с единицей — неразрывным пробелом: на 320px «9,2» оставалось на строке, а «т» уезжало на следующую
 function summary(w: CoachFeedItem): string {
   return [
     w.title,
-    w.minutes ? `${w.minutes} мин` : null,
-    w.totalSets ? `${w.doneSets}/${w.totalSets} подх.` : null,
-    w.tonnageKg >= 100 ? `${String(Math.round(w.tonnageKg / 100) / 10).replace('.', ',')} т` : null,
+    w.minutes ? `${w.minutes}\u00a0мин` : null,
+    w.totalSets ? `${w.doneSets}/${w.totalSets}\u00a0подх.` : null,
+    w.tonnageKg >= 100 ? `${String(Math.round(w.tonnageKg / 100) / 10).replace('.', ',')}\u00a0т` : null,
   ].filter(Boolean).join(' · ');
 }
+
+/** Частые слова тренера о тренировке — одним касанием (как шаблоны ответов в Everfit). */
+const COMMENT_SUGGESTIONS = [
+  'Отличная работа! 💪',
+  'Видно прогресс — так держать!',
+  'Как самочувствие после?',
+  'В следующий раз прибавим вес',
+  'Не забудь про растяжку 🧘',
+];
 
 /**
  * «Сделали тренировку» — лента на «Сегодня»: что клиенты сделали за последние дни,
  * и одно касание «👏» — клиенту уходит похвала в бота. Раньше тренер узнавал о
  * тренировке онлайн-клиента, только открыв его карточку, а похвалить можно было,
- * лишь написав руками в Telegram.
+ * лишь написав руками в Telegram. «💬 Написать» — пара своих слов о тренировке
+ * (как комментарии тренера в PT Distinction и TrueCoach), тоже в бота.
  */
 export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
   const toast = useApp((s) => s.toast);
+  const prompt = useApp((s) => s.prompt);
   const qc = useQueryClient();
   const { data: feed = [] } = useQuery({ queryKey: ['coach-feed'], queryFn: () => api.getCoachFeed() });
   const [all, setAll] = useState(false);
@@ -57,6 +69,31 @@ export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
       toast(r.sent ? `${w.clientName.split(' ')[0]} получит 👏 в Telegram` : 'Отмечено 👏');
     } catch (e) {
       qc.setQueryData<CoachFeedItem[]>(['coach-feed'], (list) => list?.map((x) => (x.id === w.id ? { ...x, reaction: null } : x)));
+      toast(errorText(e, 'Не удалось отправить'));
+    }
+  }
+
+  async function comment(w: CoachFeedItem) {
+    const first = w.clientName.split(' ')[0];
+    const text = await prompt({
+      title: `${first} — о тренировке`,
+      message: `«${w.title}» · ${first} увидит в приложении и получит в Telegram`,
+      placeholder: 'Например: хороший темп, в четверг прибавим',
+      confirmLabel: 'Отправить',
+      maxLength: 500,
+      multiline: true,
+      suggestions: COMMENT_SUGGESTIONS,
+    });
+    const clean = text?.trim();
+    if (!clean) return;
+    const before = w.comment;
+    qc.setQueryData<CoachFeedItem[]>(['coach-feed'], (list) => list?.map((x) => (x.id === w.id ? { ...x, comment: clean } : x)));
+    try {
+      const r = await api.commentOnWorkout(w.id, clean);
+      haptics.success();
+      toast(r.sent ? `${first} получит сообщение в Telegram` : `Сохранено — ${first} увидит у себя в приложении`);
+    } catch (e) {
+      qc.setQueryData<CoachFeedItem[]>(['coach-feed'], (list) => list?.map((x) => (x.id === w.id ? { ...x, comment: before } : x)));
       toast(errorText(e, 'Не удалось отправить'));
     }
   }
@@ -80,6 +117,24 @@ export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
                 {summary(w)}
                 <span style={{ whiteSpace: 'nowrap' }}> · {when(w.completedAt)}</span>
               </div>
+              {/* ссылкой под строкой, а не третьей кнопкой справа: на 320px она сжала бы имя */}
+              <button
+                onClick={(e) => { e.stopPropagation(); void comment(w); }}
+                aria-label={w.comment ? `Вы написали: ${w.comment}. Написать ещё` : `Написать ${w.clientName} о тренировке`}
+                style={{
+                  display: 'flex', alignItems: 'flex-start', gap: 5, maxWidth: '100%', marginTop: 2, padding: '5px 0', border: 0, background: 'none',
+                  color: w.comment ? 'var(--text-dim)' : 'var(--c-blue)', fontSize: 12.5, fontWeight: 700, textAlign: 'left', lineHeight: 1.35,
+                }}
+              >
+                <span aria-hidden style={{ flexShrink: 0 }}>💬</span>
+                {/* до двух строк переносом (как «От тренера» у клиента): обрезка вбок прятала текст */}
+                <span style={{
+                  minWidth: 0, overflow: 'hidden', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+                  fontWeight: w.comment ? 600 : 700,
+                }}>
+                  {w.comment ? `«${w.comment}»` : 'Написать'}
+                </span>
+              </button>
             </div>
             <button
               onClick={(e) => { e.stopPropagation(); void react(w); }}

@@ -15,6 +15,7 @@ import { sessionRoute } from '../lib/startSession.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { errorText } from '../lib/errors.js';
 import { CoachFeed } from '../components/CoachFeed.js';
+import { WhatsNewCard } from '../components/WhatsNew.js';
 
 type Feel = { clientId: string; clientName: string; sleep: number; soreness: number; energy: number; note: string | null };
 
@@ -136,6 +137,7 @@ export function CoachTodayScreen() {
           </div>
         )}
 
+
         <TodaySessions
           onStart={async (clientId, sessionId) => {
             const to = await sessionRoute(clientId, sessionId);
@@ -144,6 +146,9 @@ export function CoachTodayScreen() {
           onOpen={(clientId) => go(`/clients/${clientId}`)}
           onPlan={() => go('/schedule?book=1', 'tab')}
         />
+
+        {/* что нового — под ближайшей тренировкой: она на «Сегодня» главнее */}
+        {day && <WhatsNewCard role="coach" eligible={day.clients > 0} />}
 
         {/* что клиенты сделали за последние дни — и «👏» одним касанием */}
         <CoachFeed onOpen={(clientId) => go(`/clients/${clientId}`)} />
