@@ -1214,7 +1214,20 @@ registerCoachLink(app);
 registerCoachDay(app);
 registerErrors(app);
 
-app.get('/health', async () => ok({ status: 'up', aiLive }));
+app.get('/health', async (req) => {
+  // ?db=1 — сколько миллисекунд до базы: если API и база в разных регионах (Render в США,
+  // Neon во Франкфурте), каждый запрос к базе ~150 мс — это и есть «лаги» приложения
+  if ((req.query as { db?: string }).db) {
+    const times: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const t = performance.now();
+      await prisma.$queryRaw`SELECT 1`;
+      times.push(Math.round(performance.now() - t));
+    }
+    return ok({ status: 'up', aiLive, dbMs: times });
+  }
+  return ok({ status: 'up', aiLive });
+});
 
 /** Замер → DTO: стандартные колонки + произвольные зоны из extra. */
 function measurementDto(m: {
