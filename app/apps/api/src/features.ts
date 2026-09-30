@@ -307,6 +307,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
         setIndex: s.setIndex,
         weight: Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0),
         reps: s.actualReps ?? s.plannedReps ?? 8,
+        plannedReps: s.plannedReps ?? null,
         rpe: s.rpe != null ? Number(s.rpe) : null,
         done: s.completed,
         hasMedia: s.media.length > 0,

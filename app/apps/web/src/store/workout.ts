@@ -32,6 +32,11 @@ interface WorkoutState {
    * видно, сколько реально отдыхал. Сбрасывается следующим подходом или крестиком.
    */
   restDoneAtMs: number | null;
+  /**
+   * «Лёгкий день» (как Go Gentler в Gentler Streak): несделанные подходы −10 %. Здесь — прежние
+   * веса этих подходов, чтобы «Как в плане» вернул их; null — веса как в плане.
+   */
+  lightDay: Record<string, number> | null;
   attachedMedia: Record<string, boolean>; // setId -> has media
   /** если включено — когда отдых заканчивается со свёрнутым приложением, бот шлёт сообщение в Telegram */
   restNotifyEnabled: boolean;
@@ -78,6 +83,12 @@ interface WorkoutState {
   skipRest: () => void;
   /** убрать «+0:23» после отдыха */
   dismissRestDone: () => void;
+  /** «Лёгкий день»: веса несделанных подходов −10 % (до блина) */
+  lightenDay: () => void;
+  /** вернуть веса как в плане (только у подходов, которые ещё не делали и не правили) */
+  undoLightDay: () => void;
+  /** несделанные подходы одного упражнения легче (×factor, до блина) — «вес тяжеловат»; вернёт новый вес */
+  lightenExercise: (exId: string, factor: number) => number | null;
   toggleRestNotify: () => void;
 }
 
@@ -130,13 +141,14 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   restExId: null,
   rest: { active: false, left: 0, total: REST_DEFAULT },
   restDoneAtMs: null,
+  lightDay: null,
   attachedMedia: {},
   lastDone: null,
   restNotifyEnabled: false,
 
   setWorkout: (w) => set({
     workout: w, elapsedSec: 0, startedAtMs: Date.now(),
-    rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: null,
+    rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: null, lightDay: null,
   }),
   mergeLoadAdjust: (fresh) => {
     const w = get().workout;
@@ -155,7 +167,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   },
   clear: () => set({
     workout: null, elapsedSec: 0, startedAtMs: null, restEndsAtMs: null, restStartedAtMs: null,
-    rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {}, restDoneAtMs: null,
+    rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {}, restDoneAtMs: null, lightDay: null,
   }),
 
   /**
@@ -447,6 +459,58 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   },
   skipRest: () => set((st) => ({ rest: { ...st.rest, active: false, left: 0 }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: null })),
   dismissRestDone: () => set({ restDoneAtMs: null }),
+  lightenDay: () => {
+    const st = get();
+    const w = st.workout;
+    if (!w || st.lightDay) return;
+    const original: Record<string, number> = {};
+    const exercises = w.exercises.map((ex) => ({
+      ...ex,
+      sets: ex.sets.map((s) => {
+        if (s.done || !(s.weight > 0) || !s.id) return s;
+        // лёгкие веса (гантели до 10 кг) — шагом 1 кг, штанга — 2,5 кг
+        const step = s.weight < 10 ? 1 : 2.5;
+        const next = Math.max(step, Math.round((s.weight * 0.9) / step) * step);
+        if (next >= s.weight) return s;
+        original[s.id] = s.weight;
+        return { ...s, weight: next };
+      }),
+    }));
+    if (!Object.keys(original).length) return;
+    haptics.success();
+    set({ workout: { ...w, exercises }, lightDay: original });
+  },
+  lightenExercise: (exId, factor) => {
+    const w = get().workout;
+    if (!w) return null;
+    let first: number | null = null;
+    const exercises = w.exercises.map((ex) => (ex.id !== exId ? ex : {
+      ...ex,
+      sets: ex.sets.map((s) => {
+        if (s.done || !(s.weight > 0)) return s;
+        const step = s.weight < 10 ? 1 : 2.5;
+        const next = Math.max(step, Math.round((s.weight * factor) / step) * step);
+        if (next >= s.weight) return s;
+        first ??= next;
+        return { ...s, weight: next };
+      }),
+    }));
+    if (first == null) return null;
+    haptics.selection();
+    set({ workout: { ...w, exercises } });
+    return first;
+  },
+  undoLightDay: () => {
+    const st = get();
+    const w = st.workout;
+    if (!w || !st.lightDay) return;
+    const was = st.lightDay;
+    haptics.selection();
+    set({
+      workout: { ...w, exercises: w.exercises.map((ex) => ({ ...ex, sets: ex.sets.map((s) => (!s.done && s.id && was[s.id] != null ? { ...s, weight: was[s.id]! } : s)) })) },
+      lightDay: null,
+    });
+  },
   toggleRestNotify: () => { haptics.selection(); set((st) => ({ restNotifyEnabled: !st.restNotifyEnabled })); },
 }), {
   name: 'fit.workout.draft',
@@ -463,6 +527,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     restStartedAtMs: st.restStartedAtMs,
     restExId: st.restExId,
     rest: st.rest,
+    lightDay: st.lightDay,
     attachedMedia: st.attachedMedia,
     restNotifyEnabled: st.restNotifyEnabled,
   }),

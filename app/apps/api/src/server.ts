@@ -1112,6 +1112,7 @@ app.post('/clients/:id/workouts', async (req) => {
         id: s.id, setIndex: s.setIndex,
         weight: Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0),
         reps: s.actualReps ?? s.plannedReps ?? 8,
+        plannedReps: s.plannedReps ?? null,
         rpe: s.rpe != null ? Number(s.rpe) : null, done: s.completed,
       })),
     })),

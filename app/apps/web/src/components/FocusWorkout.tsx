@@ -79,6 +79,9 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const addRest = useWorkout((s) => s.addRest);
   const skipRest = useWorkout((s) => s.skipRest);
   const restDoneAtMs = useWorkout((s) => s.restDoneAtMs);
+  const lightDay = useWorkout((s) => s.lightDay);
+  const lightenDay = useWorkout((s) => s.lightenDay);
+  const undoLightDay = useWorkout((s) => s.undoLightDay);
   const dismissRestDone = useWorkout((s) => s.dismissRestDone);
 
   const exs = useMemo(() => [...(workout?.exercises ?? [])].sort(byOrder), [workout?.exercises]);
@@ -294,6 +297,16 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
       {workout?.loadAdjust && (
         <div style={{ padding: '4px 16px 8px' }}>
           <DayAdjustBanner workoutId={workout.id} adjust={workout.loadAdjust} compact />
+        </div>
+      )}
+      {/* «Лёгкий день», поставленный вручную из меню — отменяется так же одним касанием */}
+      {lightDay && (
+        <div style={{ padding: '4px 16px 8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 14, background: 'color-mix(in srgb, var(--c-blue) 12%, var(--surface))', border: '1px solid color-mix(in srgb, var(--c-blue) 35%, transparent)' }}>
+            <Icon name="moon" size={17} style={{ color: 'var(--c-blue)', flexShrink: 0 }} />
+            <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 700, lineHeight: 1.3 }}>Лёгкий день: веса −10 %</span>
+            <button onClick={undoLightDay} style={{ flexShrink: 0, minHeight: 34, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 13, fontWeight: 700 }}>Как в плане</button>
+          </div>
         </div>
       )}
 
@@ -512,6 +525,16 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <ListRow onClick={() => { setMenu(false); onList(); }}>
             <Icon name="doc" size={18} /> <span style={{ fontWeight: 600 }}>Показать списком</span>
           </ListRow>
+          {/* тяжело сегодня — веса оставшихся подходов −10 % (как Go Gentler в Gentler Streak) */}
+          {!lightDay && !workout?.loadAdjust?.applied && (
+            <ListRow onClick={() => { setMenu(false); lightenDay(); }}>
+              <Icon name="moon" size={18} />
+              <span style={{ display: 'flex', flexDirection: 'column' }}>
+                <span style={{ fontWeight: 600 }}>Лёгкий день</span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>веса оставшихся подходов −10 %</span>
+              </span>
+            </ListRow>
+          )}
           <ListRow onClick={() => { setMenu(false); onFinish(); }}>
             <Icon name="check" size={18} /> <span style={{ fontWeight: 600 }}>{finishing ? 'Сохраняем…' : 'Завершить тренировку'}</span>
           </ListRow>
