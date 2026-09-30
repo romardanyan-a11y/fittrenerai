@@ -419,6 +419,9 @@ model Workout {
   /// реакция тренера на сделанную тренировку («👏» из ленты на «Сегодня») — клиенту уходит в бота
   coachReaction  String?
   coachReactedAt DateTime?
+  /// пара слов тренера о тренировке («💬» из ленты) — клиенту уходит в бота; последняя
+  coachComment     String?
+  coachCommentedAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

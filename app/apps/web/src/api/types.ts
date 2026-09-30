@@ -159,6 +159,8 @@ export interface CoachFeedItem {
   totalSets: number;
   tonnageKg: number;
   reaction: WorkoutReaction | null;
+  /** последняя пара слов тренера о тренировке («💬») */
+  comment: string | null;
 }
 
 /** Настройки тренера: что бот присылает сам и реквизиты для счетов. */
@@ -389,6 +391,8 @@ export interface Api {
   getCoachFeed(): Promise<CoachFeedItem[]>;
   /** «👏» тренера на сделанную тренировку — клиенту уходит в бота (один раз). */
   reactToWorkout(workoutId: string, reaction: WorkoutReaction): Promise<{ reaction: WorkoutReaction; sent: boolean }>;
+  /** «💬» — пара слов тренера о тренировке: клиенту в бота. Только тренер. */
+  commentOnWorkout(workoutId: string, text: string): Promise<{ comment: string; sent: boolean }>;
 
   /* measurements / nutrition / progress */
   getMeasurements(clientId: string): Promise<BodyMeasurement[]>;

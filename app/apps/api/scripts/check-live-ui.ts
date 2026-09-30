@@ -283,6 +283,17 @@ try {
   await shot(cp, '10-workout');
   await expectText(cp, /Сегодня легче: веса −\d+/, 'веса снижены по самочувствию');
   await noErrorsOnScreen(cp, 'экран тренировки');
+  // «−/+» под текущим подходом: +2,5 кг без клавиатуры, такой же вес следующих подходов подтягивается
+  {
+    const kgOf = async (n: number) => Number((await cp.inputValue(`[aria-label="Подход ${n}: вес, кг"]`).catch(() => '0')).replace(',', '.'));
+    const [w1, w2] = [await kgOf(1), await kgOf(2)];
+    await click(cp, 'Подход 1: вес +2,5 кг');
+    const [u1, u2] = [await kgOf(1), await kgOf(2)];
+    if (u1 === w1 + 2.5 && (w2 !== w1 || u2 === u1)) good(`«+» у подхода: ${w1} → ${u1} кг${w2 === w1 ? ', следующий тоже' : ''}`);
+    else bad(`«+» у подхода: ${w1} → ${u1}, подход 2: ${w2} → ${u2}`);
+    await click(cp, 'Подход 1: вес −2,5 кг');
+    if ((await kgOf(1)) !== w1) bad('«−» не вернул вес');
+  }
   // сделала меньше плана — «вес тяжеловат» и «−5 %» на оставшиеся подходы (плановые повторы — с сервера)
   const before = await cp.inputValue('[aria-label="Подход 2: вес, кг"]').catch(() => '');
   await cp.fill('[aria-label="Подход 1: повторы"]', '2').catch(() => bad('нет поля «Подход 1: повторы»'));
@@ -340,6 +351,14 @@ try {
   await tp.waitForTimeout(800);
   const reacted = await prisma.workout.findFirst({ where: { clientId, status: 'completed' }, select: { coachReaction: true } });
   if (reacted?.coachReaction === '👏') good('«👏» сохранено на сервере'); else bad(`реакция на сервере: ${JSON.stringify(reacted)}`);
+  // «💬 Написать» — готовая фраза одним касанием → в бота и строкой в ленте
+  await click(tp, 'Написать Вера Проверкина о тренировке');
+  await click(tp, 'Отличная работа! 💪');
+  await click(tp, 'Отправить');
+  await tp.waitForTimeout(800);
+  await expectText(tp, /«Отличная работа! 💪»/, 'комментарий тренера — строкой в ленте');
+  const commented = await prisma.workout.findFirst({ where: { clientId, status: 'completed' }, select: { coachComment: true } });
+  if (commented?.coachComment === 'Отличная работа! 💪') good('«💬» сохранён на сервере'); else bad(`комментарий на сервере: ${JSON.stringify(commented)}`);
   await shot(tp, '15-coach-feed');
 
   /* ============ 6. тренер: программа → в расписание ============ */

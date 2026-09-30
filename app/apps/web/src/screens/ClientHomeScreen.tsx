@@ -31,6 +31,7 @@ import { CheckInScale, NEUTRAL_CHECKIN, useCheckInGate } from '../components/Che
 import { MonthRecapCard } from '../components/MonthRecap.js';
 import { PauseBanner } from '../components/Pause.js';
 import { FirstStepsCard } from '../components/FirstSteps.js';
+import { WhatsNewCard } from '../components/WhatsNew.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -483,6 +484,8 @@ function ClientHomeInner() {
             workouts={(momentum.history ?? []).reduce((n, h) => n + h.count, 0)}
           />
         )}
+        {/* что нового — тем, кто уже тренируется (новичкам — «Первые шаги» выше) */}
+        {momentum && <WhatsNewCard role="client" eligible={(momentum.history ?? []).reduce((n, h) => n + h.count, 0) >= 3} />}
 
         {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
         <div data-tour="habits">
