@@ -62,6 +62,7 @@ try {
   const templates = ['fullbody_novice', 'ppl', 'upper_lower', 'strength_5x5', 'mass_4d', 'cut_3d', 'tone_female', 'glutes_focus'];
   const problems: string[] = [];
   let days = 0;
+  let firstReport: Json = undefined;
   for (const key of templates) {
     const p = await call('POST', `/clients/${client.id}/program`, { templateKey: key });
     if (p.error) { problems.push(`${key}: ${p.error.code}`); continue; }
@@ -77,10 +78,14 @@ try {
       if (save.error) { problems.push(`${key} ${d} save: ${save.error.code}`); continue; }
       const done = await call('POST', `/workouts/${w.id}/complete`);
       if (done.error) { problems.push(`${key} ${d} complete: ${done.error.code}`); continue; }
+      if (days === 0) firstReport = done.data?.report;
       days += 1;
     }
   }
   expect(`завершено дней (${days})`, problems, []);
+  // на первой тренировке сравнивать не с чем: «выше, чем когда-либо раньше» было бы неправдой
+  expect('первая тренировка: без «рекордов», с фактом «начало положено»',
+    [firstReport?.prs?.length, (firstReport?.facts ?? []).includes('Первая тренировка — начало положено')], [0, true]);
 
   console.log('большая тренировка — 40 подходов:');
   {
@@ -103,6 +108,19 @@ try {
     const again = await call('PATCH', `/workouts/${w.id}`, save.data);
     expect('  повторное сохранение', again.error?.code ?? 'OK', 'OK');
     expect('  и завершение', (await call('POST', `/workouts/${w.id}/complete`)).error?.code ?? 'OK', 'OK');
+  }
+
+  console.log('рекорд — когда есть с чем сравнить:');
+  {
+    const s = await call('POST', `/clients/${client.id}/workouts`, { start: true, programWeek: 1, programDay: 1 });
+    const w = s.data;
+    // первое упражнение — заведомо тяжелее всего, что было; остальное не сделано
+    w.exercises.forEach((ex: Json, i: number) => ex.sets.forEach((st: Json) => { st.done = i === 0; st.weight = 300; st.reps = 5; st.rpe = 9; }));
+    await call('PATCH', `/workouts/${w.id}`, w);
+    const done = await call('POST', `/workouts/${w.id}/complete`);
+    const pr = done.data?.report?.prs ?? [];
+    expect('  один рекорд — с прошлым результатом для сравнения',
+      [pr.length, pr[0]?.exercise, typeof pr[0]?.prevE1rm === 'number' && pr[0].e1rm > pr[0].prevE1rm], [1, w.exercises[0].name, true]);
   }
 
   console.log('упражнения на время:');

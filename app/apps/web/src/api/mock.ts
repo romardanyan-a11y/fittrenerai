@@ -1255,9 +1255,10 @@ export const mockApi: Api = {
       const bestNow = ex.sets.filter((s) => s.done && s.weight > 0 && s.reps > 0)
         .map((s) => e1rm(s.weight, s.reps)).reduce((m, v) => Math.max(m, v), 0);
       if (bestNow <= 0) return [];
+      // как на сервере: рекорд — только когда есть с чем сравнить
       const prevE1rm = ex.prev ? e1rm(ex.prev.weight, ex.prev.reps) : null;
-      return prevE1rm == null || bestNow > prevE1rm
-        ? [{ exercise: ex.name, e1rm: Math.round(bestNow), prevE1rm: prevE1rm != null ? Math.round(prevE1rm) : null }]
+      return prevE1rm != null && bestNow > prevE1rm
+        ? [{ exercise: ex.name, e1rm: Math.round(bestNow), prevE1rm: Math.round(prevE1rm) }]
         : [];
     });
 
