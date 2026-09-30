@@ -92,6 +92,8 @@ export const ClientSchema = z.object({
   avatarFileId: z.string().nullable().optional(),
   /** ответы анкеты, подстраивающие приложение (клиенту — в /me/client, тренеру — в карточке клиента) */
   anketa: AnketaSchema.nullable().optional(),
+  /** это карточка самого тренера — он проверяет на себе клиентские экраны */
+  self: z.boolean().optional(),
 });
 export type Client = z.infer<typeof ClientSchema>;
 

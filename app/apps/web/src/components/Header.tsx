@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { setDemoPreview } from '../api/index.js';
+import { api } from '../api/index.js';
+import { errorText } from '../lib/errors.js';
 import { useApp } from '../store/app.js';
-import { useWorkout } from '../store/workout.js';
 import { useNavigate } from 'react-router-dom';
 import { backButton } from '../platform/telegram.js';
 import { useTransitionNav } from '../lib/transitions.js';
@@ -96,22 +96,24 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
       {canPreview && (
         <button
           onClick={async () => {
-            // Тренировка, начатая в одном режиме, не сохраняется в другом: в превью — демо-
-            // данные в памяти, в рабочем — база. Так тренировку однажды не удалось завершить.
-            if (useWorkout.getState().workout) {
-              useApp.getState().toast('Сначала завершите или отмените идущую тренировку');
-              return;
-            }
             const next = viewRole === 'client' ? 'owner' : 'client';
-            // превью — на демо-клиентке: у тренера нет своей клиентской карточки, и экраны
-            // были бы пустыми. Сначала дожидаемся демо-кода (грузится отдельно), потом
-            // чистим кэш — чтобы демо и настоящие данные не смешались.
-            await setDemoPreview(next === 'client');
+            // «Глазами клиента» — на себе, а не на демо-Анне: у тренера заводится своя
+            // клиентская карточка в своём же кабинете, и всё настоящее — программа,
+            // тренировки, питание, сообщения бота приходят ему самому в Telegram.
+            if (next === 'client') {
+              try {
+                const r = await api.ensureSelfClient();
+                if (r.created) useApp.getState().toast('Завели вашу карточку клиента — дальше всё как у клиента');
+              } catch (e) {
+                useApp.getState().toast(errorText(e, 'Не удалось открыть вид клиента'));
+                return;
+              }
+            }
             qc.clear();
             setViewRole(next);
             nav(next === 'client' ? '/me' : '/today'); // без перехода тумблер не меняет экран
           }}
-          title={viewRole === 'client' ? 'Вернуться к виду тренера' : 'Посмотреть, как приложение видит клиент'}
+          title={viewRole === 'client' ? 'Вернуться к виду тренера' : 'Побыть своим же клиентом — на настоящих данных'}
           style={{
             fontSize: 11,
             fontWeight: 700,

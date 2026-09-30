@@ -356,6 +356,8 @@ export interface Api {
   /** Частая еда за 30 дней и вчерашние приёмы, которых сегодня ещё нет, — запись в один тап. */
   getQuickFoods(clientId: string): Promise<QuickFoods>;
   /** Питание клиентов за неделю: кто пропал из дневника, мало белка, перебор/недобор. Только тренер. */
+  /** Своя клиентская карточка тренера («Глазами клиента» на себе); повторный вызов — та же. */
+  ensureSelfClient(): Promise<{ id: string; created: boolean }>;
   /** Кольца и неделя для «Сегодня» тренера. */
   getCoachDay(): Promise<CoachDay>;
   getNutritionAnalytics(): Promise<Array<{

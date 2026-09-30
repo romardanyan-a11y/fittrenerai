@@ -120,7 +120,14 @@ export function ClientsScreen() {
                 <Avatar name={c.fullName} src={c.avatarFileId ? photoUrl(c.avatarFileId) : null} dot={st ? STATUS_DOT[st] : 'var(--idle)'} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   {/* имя и кольцо перелетают в шапку профиля (lib/transitions.ts) */}
-                  <div data-vt-name={c.id} style={{ fontSize: 'var(--t-lg)', fontWeight: 700, letterSpacing: 'var(--tr-snug)', viewTransitionName: c.id === flownClientId ? vtName('name', c.id) : undefined, width: 'fit-content', maxWidth: '100%' }}>{c.fullName}</div>
+                  <div data-vt-name={c.id} style={{ fontSize: 'var(--t-lg)', fontWeight: 700, letterSpacing: 'var(--tr-snug)', viewTransitionName: c.id === flownClientId ? vtName('name', c.id) : undefined, width: 'fit-content', maxWidth: '100%' }}>
+                    {c.fullName}
+                    {c.self && (
+                      <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 11.5, fontWeight: 700, verticalAlign: 'middle' }}>
+                        это вы
+                      </span>
+                    )}
+                  </div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
                     {[c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                   </div>

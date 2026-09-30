@@ -1,5 +1,7 @@
 import { prisma, Prisma } from '@fit/db';
 import type { ProgramWeek, ProgramSchedule, ProgramScheduleInput, ProgramSession } from '@fit/shared';
+import { isTimedExercise, timedSeconds } from '@fit/shared';
+import { randomUUID } from 'node:crypto';
 import { TZ, addDays, dateWeekday, localDate, localDayRange, localInstant } from './time.js';
 
 /**
@@ -220,19 +222,26 @@ export async function claimAndFillPlanned(tenantId: string, workoutId: string, n
     const day = weeks.find((x) => x.week === w.programWeek)?.days[w.programDay - 1];
     if (!day) return true;
     await tx.workout.update({ where: { id: workoutId }, data: { title: programSessionTitle(weeks, w.programWeek, w.programDay) } });
-    const known = new Set((await tx.exercise.findMany({
-      where: { id: { in: day.exercises.map((e) => e.exerciseId) } }, select: { id: true },
-    })).map((e) => e.id));
+    const catalog = new Map((await tx.exercise.findMany({
+      where: { id: { in: day.exercises.map((e) => e.exerciseId) } }, select: { id: true, nameRu: true, nameEn: true },
+    })).map((e) => [e.id, e]));
+    // двумя пакетными запросами, а не по два на упражнение: база за океаном (~150 мс на запрос)
+    const exRows: Prisma.WorkoutExerciseCreateManyInput[] = [];
+    const setRows: Prisma.WorkoutSetCreateManyInput[] = [];
     let order = 1;
     for (const te of day.exercises) {
-      if (!known.has(te.exerciseId)) continue;
-      const we = await tx.workoutExercise.create({ data: { tenantId, workoutId, exerciseId: te.exerciseId, orderIndex: order++ } });
-      await tx.workoutSet.createMany({
-        data: Array.from({ length: Math.max(1, te.sets) }, (_, i) => ({
-          tenantId, workoutExerciseId: we.id, setIndex: i + 1, plannedWeightKg: te.weightKg, plannedReps: te.reps,
-        })),
-      });
+      const ex = catalog.get(te.exerciseId);
+      if (!ex) continue;
+      const weId = randomUUID();
+      // отдых из программы — в таймер; у упражнений на время в «повторах» секунды
+      exRows.push({ id: weId, tenantId, workoutId, exerciseId: te.exerciseId, orderIndex: order++, restSeconds: te.restSeconds ?? null });
+      const reps = isTimedExercise(ex.nameRu, ex.nameEn) ? timedSeconds(te.reps, null) : te.reps;
+      for (let i = 0; i < Math.max(1, te.sets); i++) {
+        setRows.push({ tenantId, workoutExerciseId: weId, setIndex: i + 1, plannedWeightKg: te.weightKg, plannedReps: reps });
+      }
     }
+    if (exRows.length) await tx.workoutExercise.createMany({ data: exRows });
+    if (setRows.length) await tx.workoutSet.createMany({ data: setRows });
     return true;
   }, { timeout: 20_000 });
 }

@@ -244,7 +244,7 @@ export function WorkoutScreen() {
         // сервер ответил отказом — называем причину и сообщаем о сбое, а не «нет связи»
         const code = e instanceof Error ? e.message : String(e);
         reportError('error', new Error(`workout finish failed: ${code}`));
-        setSendFailed({ kind: 'server', text: `Сервер не принял тренировку: ${errorText(e, `ошибка ${code}`).replace(/\.$/, '')}. Отметки подходов сохранены на экране — попробуйте ещё раз.` });
+        setSendFailed({ kind: 'server', text: `Сервер не принял тренировку: ${errorText(e, `ошибка ${code || 'без кода'}`).replace(/\.$/, '')}. Отметки подходов сохранены на экране — попробуйте ещё раз.` });
         toast('Не удалось сохранить — причина внизу');
       }
     } finally {

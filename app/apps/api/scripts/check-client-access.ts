@@ -482,6 +482,17 @@ console.log('питание:');
   expect('  клиенты посчитаны', cday.clients > 0, true);
   expect('  Анна ведёт дневник', cday.foodTrackers >= 1, true);
   expect('  сегодня: проведено не больше всех', cday.todayDone <= cday.todayTotal, true);
+  // тренер — сам себе клиент («Глазами клиента» на себе): своя карточка, не в лимите тарифа
+  const clientsBefore = ((await call('GET', '/billing/subscription', coachToken)).data as { currentClients: number }).currentClients;
+  const selfA = (await call('POST', '/me/self-client', coachToken)).data as { id: string; created: boolean };
+  const selfB = (await call('POST', '/me/self-client', coachToken)).data as { id: string; created: boolean };
+  expect('своя карточка тренера заведена', selfA.created, true);
+  expect('  повторно — та же', [selfB.id === selfA.id, selfB.created], [true, false]);
+  expect('  /me/client у тренера — она', ((await call('GET', '/me/client', coachToken)).data as { id: string }).id, selfA.id);
+  expect('  в лимит тарифа не идёт', ((await call('GET', '/billing/subscription', coachToken)).data as { currentClients: number }).currentClients, clientsBefore);
+  expect('  в списке — с пометкой «это вы»', ((await call('GET', '/clients', coachToken)).data as Array<{ id: string; self?: boolean }>).find((x) => x.id === selfA.id)?.self, true);
+  expect('  клиенту такое нельзя', await code('POST', '/me/self-client', anna.token), 'FORBIDDEN');
+  await prisma.client.delete({ where: { id: selfA.id } });
   // часовой пояс телефона запоминается — только когда открывает сам человек
   await call('GET', `/clients/${anna.client.id}/nutrition?tz=Asia%2FVladivostok`, anna.token);
   expect('пояс клиента запомнен', (await prisma.client.findUnique({ where: { id: anna.client.id } }))?.timeZone, 'Asia/Vladivostok');

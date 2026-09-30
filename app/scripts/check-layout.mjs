@@ -106,6 +106,7 @@ const SCREENS = [
   // расписание — неделя по дням, запись клиента шторкой по «+»
   ['/schedule', 'Записать клиента'],
   ['/schedule', 'Следующая неделя'],
+  ['/schedule', 'Один день'],
   // карточка клиента с анкетой (у Михаила в демо анкета заполнена)
   ['/clients/cl_mikhail', null],
   // последним: режим зала запоминается и дальше открывался бы на экране тренировки сам
@@ -203,28 +204,56 @@ function clickByLabel(label) {
 const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
 let total = 0;
 
+/**
+ * Кнопку ищем до ~3 с, а не один раз: на медленной машине CI экран иногда ещё
+ * грузится через 0,85 с, и проверка падала «кнопка не найдена» на ровном месте.
+ */
+async function clickWhenReady(page, label) {
+  for (let t = 0; t < 10; t++) {
+    if (await page.evaluate(clickByLabel, label)) return true;
+    await page.waitForTimeout(300);
+  }
+  return false;
+}
+
 for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
   let problems = 0;
-  const page = await (await browser.newContext({ viewport: { width, height: 844 } })).newPage();
-  page.on('pageerror', (e) => {
-    problems += 1;
-    console.log(`  ОШИБКА JS: ${e.message.slice(0, 140)}`);
-  });
+  let failed = [];
+  const openPage = async () => {
+    const p = await (await browser.newContext({ viewport: { width, height: 844 } })).newPage();
+    // CHECK_LAYOUT_CPU=4 — медленный процессор, как у машины CI (там проверка ведёт себя иначе)
+    const cpu = Number(process.env.CHECK_LAYOUT_CPU ?? 0);
+    if (cpu > 1) await (await p.context().newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: cpu });
+    p.on('pageerror', (e) => {
+      problems += 1;
+      console.log(`  ОШИБКА JS: ${e.message.slice(0, 140)}`);
+    });
+    // неудачные запросы экрана — чтобы «кнопка не найдена» в CI было с чем разбирать
+    p.on('requestfailed', (r) => failed.push(`${r.failure()?.errorText ?? 'failed'} ${r.url().replace(BASE, '')}`));
+    p.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/api/')) failed.push(`${r.status()} ${r.url().replace(BASE, '')}`); });
+    return p;
+  };
+  let page = await openPage();
 
-  for (const [route, ...labels] of SCREENS) {
+  /** Один экран: открыть, пройти кнопки, проверить. Бросает, если упал сам браузер. */
+  async function checkScreen(route, labels) {
+    failed = [];
     await page.goto(BASE + route, { waitUntil: 'networkidle' }).catch(() => {});
     await page.waitForTimeout(850);
     let missing = null;
     for (const label of labels.filter(Boolean)) {
-      const opened = await page.evaluate(clickByLabel, label);
+      const opened = await clickWhenReady(page, label);
       if (!opened) { missing = label; break; }
       await page.waitForTimeout(900);
     }
     // ненайденная кнопка — тоже проблема: иначе экран молча выпадает из проверки
     if (missing) {
       problems += 1;
-      console.log(`${route} → ${labels.join(' → ')}: кнопка «${missing}» не найдена`);
-      continue;
+      // что на экране вместо нужной кнопки — без этого причину в CI не понять
+      const seen = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 160)).catch(() => '');
+      console.log(`${route} → ${labels.join(' → ')}: кнопка «${missing}» не найдена · на экране: ${seen}`);
+      if (failed.length) console.log(`   не загрузилось: ${failed.slice(0, 6).join(' | ')}`);
+      return;
     }
     const label = labels.filter(Boolean).join(' → ');
     const bad = await page.evaluate(detect, width);
@@ -234,9 +263,23 @@ for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
       for (const x of bad.slice(0, 6)) console.log('   ', JSON.stringify(x));
     }
   }
+
+  for (const [route, ...labels] of SCREENS) {
+    try {
+      await checkScreen(route, labels);
+    } catch (e) {
+      // Упала вкладка headless-браузера в CI (нехватка памяти за полсотни переходов) —
+      // это не вёрстка приложения: открываем вкладку заново и повторяем экран один раз
+      if (!/crash|closed/i.test(String(e?.message ?? e))) throw e;
+      console.log(`  (вкладка браузера упала на ${route} — открываю заново)`);
+      await page.context().close().catch(() => {});
+      page = await openPage();
+      await checkScreen(route, labels);
+    }
+  }
   console.log(`${width}px: проблем ${problems}`);
   total += problems;
-  await page.close();
+  await page.context().close().catch(() => {});
 }
 
 await browser.close();

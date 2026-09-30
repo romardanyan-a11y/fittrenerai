@@ -4,6 +4,7 @@ import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
 import { planForTenant } from './entitlements.js';
 import { APP_NAME } from '@fit/shared';
+import { countRealClients } from './coach-link.js';
 
 /**
  * Provider-agnostic billing (ADR-002, 03_BILLING_STRATEGY).
@@ -175,7 +176,7 @@ export function registerBilling(app: FastifyInstance) {
     if (!c) return fail('AUTH_REQUIRED', 'login');
     if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { code, plan, sub } = await planForTenant(c.tenantId); // expiry-aware (lazy downgrade)
-    const count = await prisma.client.count({ where: { tenantId: c.tenantId, status: 'active' } });
+    const count = await countRealClients(c.tenantId);
     return ok({
       planCode: code,
       status: sub?.status ?? 'active',

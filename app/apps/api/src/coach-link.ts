@@ -79,7 +79,49 @@ export async function afterAttach(userId: string, tenantId: string, clientId: st
   await carryProfile(clientId, userId, tenantId);
 }
 
+/**
+ * Клиенты тенанта без самого тренера: карточка «тренер как свой клиент» (для проверки
+ * клиентских экранов на настоящих данных) не занимает место в лимите тарифа.
+ */
+export async function countRealClients(tenantId: string): Promise<number> {
+  const staff = await prisma.tenantMembership.findMany({
+    where: { tenantId, role: { in: ['owner', 'coach'] }, status: 'active' }, select: { userId: true },
+  });
+  return prisma.client.count({
+    where: { tenantId, status: 'active', OR: [{ userId: null }, { userId: { notIn: staff.map((m) => m.userId) } }] },
+  });
+}
+
 export function registerCoachLink(app: FastifyInstance) {
+  /**
+   * «Глазами клиента» — на себе, а не на демо-Анне (просьба владельца): у тренера
+   * заводится своя клиентская карточка в своём же кабинете. Всё настоящее: программа,
+   * тренировки, питание, сообщения бота приходят ему самому в Telegram — можно
+   * проверить связку «тренер ↔ клиент» целиком. Повторный вызов отдаёт ту же карточку.
+   */
+  app.post('/me/self-client', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role !== 'owner' && c.role !== 'coach') return fail('FORBIDDEN', 'только для тренера');
+    const existing = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } });
+    if (existing) {
+      if (existing.status !== 'active') await prisma.client.update({ where: { id: existing.id }, data: { status: 'active' } });
+      return ok({ id: existing.id, created: false });
+    }
+    const [user, coach] = await Promise.all([
+      prisma.user.findUnique({ where: { id: c.userId } }),
+      prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } }),
+    ]);
+    if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
+    const client = await prisma.client.create({
+      data: {
+        tenantId: c.tenantId, coachId: coach.id, userId: c.userId, status: 'active',
+        fullName: user?.displayName ?? 'Я', avatarFileId: user?.avatarFileId ?? null,
+      },
+    });
+    return ok({ id: client.id, created: true });
+  });
+
+
   // открепиться от тренера → «занимаюсь сам» (своё пространство найдётся или появится)
   app.post('/me/leave-coach', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');

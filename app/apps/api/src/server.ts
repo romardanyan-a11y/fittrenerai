@@ -30,7 +30,7 @@ import { registerClientContent, saveNutritionPlan } from './client-content.js';
 import { registerHabits } from './habits.js';
 import { registerCoachChat } from './coach-chat.js';
 import { registerNutrition, clientTargets, anketaField } from './nutrition.js';
-import { registerCoachLink } from './coach-link.js';
+import { registerCoachLink, countRealClients } from './coach-link.js';
 import { registerCoachDay } from './coach-day.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 import { APP_NAME, isTimedExercise, timedSeconds } from '@fit/shared';
@@ -425,7 +425,7 @@ async function readinessDto(tenantId: string, clientId: string): Promise<MuscleR
   });
 }
 
-async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; birthDate?: Date | null; currentWeightKg: unknown; heightCm?: unknown; activityLevel?: string | null; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null; questionnaire?: unknown }) {
+async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; birthDate?: Date | null; currentWeightKg: unknown; heightCm?: unknown; activityLevel?: string | null; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null; questionnaire?: unknown; userId?: string | null }, viewerUserId?: string) {
   const live = await computeLiveReadiness(tenantId, c.id);
   const avg = averageReadiness(Object.values(live.scores));
   return {
@@ -441,6 +441,8 @@ async function clientDto(tenantId: string, c: { id: string; fullName: string; se
     birthDate: c.birthDate ? c.birthDate.toISOString().slice(0, 10) : null,
     // анкета клиента: что подтянуть, чего не делает, когда удобно, как питается — тренер подстраивается
     anketa: anketaOf(c.questionnaire),
+    // карточка самого тренера («Глазами клиента» на себе) — в списке с пометкой «это вы»
+    self: viewerUserId != null && c.userId === viewerUserId,
   };
 }
 
@@ -453,7 +455,7 @@ app.get('/clients', async (req) => {
     where: { tenantId: c.tenantId, status: 'active', ...(q.search ? { fullName: { contains: q.search, mode: 'insensitive' } } : {}) },
     orderBy: { createdAt: 'desc' },
   });
-  return ok(await Promise.all(clients.map((x) => clientDto(c.tenantId, x))));
+  return ok(await Promise.all(clients.map((x) => clientDto(c.tenantId, x, c.userId))));
 });
 
 app.get('/clients/:id', async (req) => {
@@ -461,7 +463,7 @@ app.get('/clients/:id', async (req) => {
   const { id } = req.params as { id: string };
   const cl = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
   if (!cl) return fail('CLIENT_NOT_FOUND', 'not found');
-  return ok(await clientDto(c.tenantId, cl));
+  return ok(await clientDto(c.tenantId, cl, c.userId));
 });
 
 const ClientBodySchema = z.object({
@@ -483,7 +485,8 @@ app.post('/clients', async (req) => {
   // entitlement check: max_clients (ADR-007), expiry-aware
   const { plan } = await planForTenant(c.tenantId);
   const maxClients = Number(plan?.entitlements.find((e) => e.key === 'max_clients')?.value ?? 2);
-  const count = await prisma.client.count({ where: { tenantId: c.tenantId, status: 'active' } });
+  // сам тренер как клиент (проверка клиентских экранов) место в лимите не занимает
+  const count = await countRealClients(c.tenantId);
   if (count >= maxClients) return fail('LIMIT_REACHED', `Достигнут лимит тарифа (${maxClients}). Обновите план.`);
 
   const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
@@ -1023,12 +1026,12 @@ app.post('/workouts/:id/complete', async (req) => {
   );
   const readiness = computeReadiness(fatigueSets);
   const groups = await prisma.muscleGroup.findMany();
-  for (const [slug, score] of Object.entries(readiness)) {
+  // одним запросом: по записи на мышцу — это 20 обращений к базе за океан
+  const rows = Object.entries(readiness).flatMap(([slug, score]) => {
     const g = groups.find((x) => x.slug === slug);
-    if (g) {
-      await prisma.readinessScore.create({ data: { tenantId: c.tenantId, clientId: w.clientId, muscleGroupId: g.id, score, status: fatigueStatusBand(score) } });
-    }
-  }
+    return g ? [{ tenantId: c.tenantId, clientId: w.clientId, muscleGroupId: g.id, score, status: fatigueStatusBand(score) }] : [];
+  });
+  if (rows.length) await prisma.readinessScore.createMany({ data: rows });
 
   // burn a package session + build/send the client report (best-effort, never fails the workout)
   const report = await onWorkoutCompleted(c.tenantId, id);

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { prisma } from '@fit/db';
+import { prisma, Prisma } from '@fit/db';
+import { randomUUID } from 'node:crypto';
 import {
   e1rm, caloriesBurned, DEFAULT_SET_SCHEME, buildProgram, buildAchievements,
   computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
@@ -653,61 +654,95 @@ export function registerFeatures(app: FastifyInstance) {
       body.exercises = body.exercises.filter((e) => known.has(e.exerciseId));
     }
 
-    await prisma.$transaction(async (tx) => {
-      if (body.title !== undefined) await tx.workout.update({ where: { id }, data: { title: body.title } });
-
-      const existingEx = await tx.workoutExercise.findMany({ where: { workoutId: id }, select: { id: true, exerciseId: true } });
-      const existingExIds = new Set(existingEx.map((e) => e.id));
-      const incomingExIds = new Set(body.exercises.map((e) => e.id).filter((v): v is string => Boolean(v)));
-      const removedExIds = [...existingExIds].filter((eid) => !incomingExIds.has(eid));
-      if (removedExIds.length) await tx.workoutExercise.deleteMany({ where: { id: { in: removedExIds } } });
-
-      for (const ex of body.exercises) {
-        const isKnownEx = ex.id != null && existingExIds.has(ex.id);
-        // упражнение заменили на другое — план был для прежнего, сравнивать с ним нечестно
-        const swapped = isKnownEx && existingEx.find((e) => e.id === ex.id)?.exerciseId !== ex.exerciseId;
-        const we = isKnownEx
-          ? await tx.workoutExercise.update({
-              where: { id: ex.id! },
-              data: {
-                exerciseId: ex.exerciseId, orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null,
-                ...(ex.restSeconds !== undefined ? { restSeconds: ex.restSeconds } : {}),
-              },
-            })
-          : await tx.workoutExercise.create({
-              data: {
-                tenantId: c.tenantId, workoutId: id, exerciseId: ex.exerciseId,
-                orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null, restSeconds: ex.restSeconds ?? null,
-              },
-            });
-
-        const existingSets = isKnownEx
-          ? await tx.workoutSet.findMany({ where: { workoutExerciseId: we.id }, select: { id: true } })
-          : [];
-        const existingSetIds = new Set(existingSets.map((s) => s.id));
-        const incomingSetIds = new Set(ex.sets.map((s) => s.id).filter((v): v is string => Boolean(v)));
-        const removedSetIds = [...existingSetIds].filter((sid) => !incomingSetIds.has(sid));
-        if (removedSetIds.length) await tx.workoutSet.deleteMany({ where: { id: { in: removedSetIds } } });
-
-        if (swapped) await tx.workoutSet.updateMany({ where: { workoutExerciseId: we.id }, data: { plannedWeightKg: null, plannedReps: null } });
-        for (const s of ex.sets) {
-          // Пишем только факт. План (planned*) ставят программа, шаблон и генератор при
-          // создании подходов — раньше каждое сохранение затирало его фактом, и сравнить
-          // «план / сделано» было не с чем. Новый подход сверх плана плана не имеет.
-          const data = {
-            tenantId: c.tenantId, workoutExerciseId: we.id, setIndex: s.setIndex,
-            actualWeightKg: s.weight, actualReps: s.reps,
-            rpe: s.rpe ?? null, completed: s.done,
-            notes: s.note ?? null,
-          };
-          if (s.id != null && existingSetIds.has(s.id)) {
-            await tx.workoutSet.update({ where: { id: s.id }, data });
-          } else {
-            await tx.workoutSet.create({ data });
-          }
-        }
-      }
+    /*
+     * Сохранение — горсткой пакетных запросов, а не запросом на каждый подход. API
+     * живёт на Render в США, база — на Neon во Франкфурте: каждый запрос ~150 мс.
+     * Раньше тренировка на 5 упражнений и 20 подходов — это ~40 запросов внутри
+     * транзакции, 6 секунд при лимите в 5: база обрывала транзакцию, и завершить
+     * тренировку было нельзя (владелец видел «Нет связи», потом «ошибка .»).
+     * Теперь: одно чтение, затем удалить/создать/обновить пачками — ~6 запросов.
+     */
+    const existingEx = await prisma.workoutExercise.findMany({
+      where: { workoutId: id },
+      select: {
+        id: true, exerciseId: true, orderIndex: true, supersetGroup: true, restSeconds: true,
+        sets: { select: { id: true, setIndex: true, actualWeightKg: true, actualReps: true, rpe: true, completed: true, notes: true } },
+      },
     });
+    const exById = new Map(existingEx.map((e) => [e.id, e]));
+    type SetRow = { id: string; weId: string; setIndex: number; weight: number; reps: number; rpe: number | null; done: boolean; note: string | null };
+    const keepEx = new Set<string>();
+    const keepSets = new Set<string>();
+    const exCreates: Prisma.WorkoutExerciseCreateManyInput[] = [];
+    const exUpdates: Array<{ id: string; data: Prisma.WorkoutExerciseUpdateInput }> = [];
+    const swapped: string[] = [];
+    const setCreates: Prisma.WorkoutSetCreateManyInput[] = [];
+    const setUpdates: SetRow[] = [];
+    for (const ex of body.exercises) {
+      const known = ex.id ? exById.get(ex.id) : undefined;
+      const weId = known?.id ?? randomUUID();
+      if (known) {
+        keepEx.add(weId);
+        const restChanged = ex.restSeconds !== undefined && (ex.restSeconds ?? null) !== known.restSeconds;
+        if (known.exerciseId !== ex.exerciseId || known.orderIndex !== ex.orderIndex || (known.supersetGroup ?? null) !== (ex.supersetGroup ?? null) || restChanged) {
+          exUpdates.push({
+            id: weId,
+            data: {
+              exercise: { connect: { id: ex.exerciseId } }, orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null,
+              ...(ex.restSeconds !== undefined ? { restSeconds: ex.restSeconds } : {}),
+            },
+          });
+        }
+        // упражнение заменили на другое — план был для прежнего, сравнивать с ним нечестно
+        if (known.exerciseId !== ex.exerciseId) swapped.push(weId);
+      } else {
+        exCreates.push({
+          id: weId, tenantId: c.tenantId, workoutId: id, exerciseId: ex.exerciseId,
+          orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null, restSeconds: ex.restSeconds ?? null,
+        });
+      }
+      for (const st of ex.sets) {
+        // Пишем только факт. План (planned*) ставят программа, шаблон и генератор при
+        // создании подходов — раньше каждое сохранение затирало его фактом, и сравнить
+        // «план / сделано» было не с чем. Новый подход сверх плана плана не имеет.
+        const prev = known && st.id ? known.sets.find((x) => x.id === st.id) : undefined;
+        const row = { weId, setIndex: st.setIndex, weight: st.weight, reps: st.reps, rpe: st.rpe ?? null, done: st.done, note: st.note ?? null };
+        if (!prev) {
+          setCreates.push({
+            tenantId: c.tenantId, workoutExerciseId: weId, setIndex: row.setIndex,
+            actualWeightKg: row.weight, actualReps: row.reps, rpe: row.rpe, completed: row.done, notes: row.note,
+          });
+          continue;
+        }
+        keepSets.add(prev.id);
+        const same = prev.setIndex === row.setIndex && prev.actualWeightKg != null && Number(prev.actualWeightKg) === row.weight
+          && prev.actualReps === row.reps && (prev.rpe == null ? null : Number(prev.rpe)) === row.rpe
+          && prev.completed === row.done && (prev.notes ?? null) === row.note;
+        if (!same) setUpdates.push({ id: prev.id, ...row });
+      }
+    }
+    const removedEx = existingEx.filter((e) => !keepEx.has(e.id)).map((e) => e.id);
+    const removedSets = existingEx.filter((e) => keepEx.has(e.id)).flatMap((e) => e.sets).filter((x) => !keepSets.has(x.id)).map((x) => x.id);
+
+    await prisma.$transaction(async (tx) => {
+      if (body.title !== undefined && body.title !== w.title) await tx.workout.update({ where: { id }, data: { title: body.title } });
+      if (removedEx.length) await tx.workoutExercise.deleteMany({ where: { id: { in: removedEx }, workoutId: id } });
+      if (exCreates.length) await tx.workoutExercise.createMany({ data: exCreates });
+      for (const u of exUpdates) await tx.workoutExercise.update({ where: { id: u.id }, data: u.data });
+      if (swapped.length) await tx.workoutSet.updateMany({ where: { workoutExerciseId: { in: swapped } }, data: { plannedWeightKg: null, plannedReps: null } });
+      if (removedSets.length) await tx.workoutSet.deleteMany({ where: { id: { in: removedSets } } });
+      if (setCreates.length) await tx.workoutSet.createMany({ data: setCreates });
+      if (setUpdates.length) {
+        // все изменённые подходы — одним UPDATE … FROM (VALUES …)
+        const rows = setUpdates.map((u) => Prisma.sql`(${u.id}, ${u.weId}, ${u.setIndex}::int, ${u.weight}::numeric, ${u.reps}::int, ${u.rpe}::numeric, ${u.done}::boolean, ${u.note}::text)`);
+        await tx.$executeRaw`
+          UPDATE "WorkoutSet" AS s SET
+            "workoutExerciseId" = v.we, "setIndex" = v.i, "actualWeightKg" = v.w, "actualReps" = v.r,
+            "rpe" = v.rpe, "completed" = v.c, "notes" = v.n, "updatedAt" = NOW()
+          FROM (VALUES ${Prisma.join(rows)}) AS v(id, we, i, w, r, rpe, c, n)
+          WHERE s."id" = v.id AND s."tenantId" = ${c.tenantId}`;
+      }
+    }, { maxWait: 10_000, timeout: 30_000 });
     const fresh = await loadWorkout(id, c.tenantId);
     return ok(workoutDto(fresh!));
   });
