@@ -807,9 +807,10 @@ function CheckInStrip({ clientId }: { clientId: string }) {
   ];
   const low = rows.filter((r) => r.value <= 2);
   return (
-    <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
+    // на узком экране пометка уходит на вторую строку, а не за край
+    <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 10px' }}>
       <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-mute)', flexShrink: 0 }}>Сегодня:</span>
-      <div style={{ display: 'flex', gap: 10, flex: 1 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', flex: '1 1 auto', minWidth: 0 }}>
         {rows.map((r) => (
           <span
             key={r.label}
@@ -820,7 +821,8 @@ function CheckInStrip({ clientId }: { clientId: string }) {
           </span>
         ))}
       </div>
-      {low.length > 0 && <Pill color="var(--fatigued)" bg="var(--surface-2)">обратите внимание</Pill>}
+      {/* плохой день сам снижает веса на старте тренировки (day-adjust) — тренер видит это заранее */}
+      {low.length > 0 && <Pill color="var(--fatigued)" bg="var(--surface-2)">веса будут легче</Pill>}
     </Card>
   );
 }

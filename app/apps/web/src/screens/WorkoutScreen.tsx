@@ -26,6 +26,7 @@ import { GymMode } from '../components/GymMode.js';
 import { FocusWorkout } from '../components/FocusWorkout.js';
 import { WorkoutSwapSheet } from '../components/WorkoutSwapSheet.js';
 import { useRisingEdge } from '../lib/motion.js';
+import { DayAdjustBanner } from '../components/DayAdjustBanner.js';
 
 const DEFAULT_BODY_KG = 80;
 const REST_PRESETS = [60, 90, 120, 180];
@@ -546,6 +547,8 @@ export function WorkoutScreen() {
           )}
         </Card>
 
+        {workout.loadAdjust && !editWorkoutId && <DayAdjustBanner workoutId={workout.id} adjust={workout.loadAdjust} />}
+
         {view === 'sheet' && workout.exercises.length > 0 && (
           <WorkoutSheet
             exercises={workout.exercises}
@@ -950,12 +953,15 @@ function MenuRow({ icon, title, hint, onClick, first }: { icon: IconName; title:
 
 /* ------------------------------- Session-bar stat ------------------------------- */
 function Stat({ icon, label, value, pop }: { icon: IconName; label: string; value: string; pop?: boolean }) {
+  // Крупно, но по ширине колонки: во весь --t-hero «0:21» и «0/11» не влезали в треть
+  // карточки и слипались в «0:210/11». Длинное значение (1:05:30) — мельче.
+  const size = value.length > 5 ? 'min(var(--t-hero), 5.4vw)' : 'min(var(--t-hero), 7.6vw)';
   return (
-    <div style={{ flex: 1, textAlign: 'center' }}>
+    <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
       {/* главное число сессии крупное: в зале на него смотрят с вытянутой руки.
           pop — только для чисел, что меняются дискретным действием (отметил
           подход), а не тикают сами по себе (время, ккал зависят от elapsedSec) */}
-      <div key={pop ? value : undefined} className="num" style={{ fontSize: 'var(--t-hero)', fontWeight: 800, animation: pop ? 'count-pop .3s ease' : undefined }}>{value}</div>
+      <div key={pop ? value : undefined} className="num" style={{ fontSize: size, fontWeight: 800, whiteSpace: 'nowrap', animation: pop ? 'count-pop .3s ease' : undefined }}>{value}</div>
       <div
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,

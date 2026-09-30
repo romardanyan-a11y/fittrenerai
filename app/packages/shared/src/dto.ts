@@ -197,6 +197,8 @@ export const WorkoutSchema = z.object({
   status: z.enum(WORKOUT_STATUS),
   startedAt: z.string().nullable(),
   completedAt: z.string().nullable(),
+  /** веса снижены по самочувствию дня и восстановлению мышц: на сколько %, почему, стоят ли сейчас */
+  loadAdjust: z.object({ pct: z.number(), reasons: z.array(z.string()), applied: z.boolean() }).nullable().optional(),
   exercises: z.array(WorkoutExerciseSchema),
 });
 export type Workout = z.infer<typeof WorkoutSchema>;
