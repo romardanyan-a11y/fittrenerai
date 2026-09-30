@@ -288,13 +288,16 @@ function nutritionDay(clientId: string, date?: string): import('@fit/shared').Nu
   const sum = (f: (m: NutritionMeal) => number) => meals.reduce((t, m) => t + f(m), 0);
   const kcalOn = (d: string) => log.filter((m) => m.date === d).reduce((t, m) => t + m.kcal, 0);
   const at = new Date(`${day}T12:00:00`);
+  const t = mockDayTargets(clientId);
   return {
     date: day,
-    targetKcal: base.targetKcal,
+    targetKcal: t.kcal,
+    targetsSource: t.source,
+    autoTargets: t.auto,
     consumedKcal: sum((m) => m.kcal),
-    protein: { current: sum((m) => m.protein ?? 0), target: base.protein.target },
-    fat: { current: sum((m) => m.fat ?? 0), target: base.fat.target },
-    carbs: { current: sum((m) => m.carbs ?? 0), target: base.carbs.target },
+    protein: { current: sum((m) => m.protein ?? 0), target: t.protein },
+    fat: { current: sum((m) => m.fat ?? 0), target: t.fat },
+    carbs: { current: sum((m) => m.carbs ?? 0), target: t.carbs },
     meals,
     week: Array.from({ length: 7 }, (_, i) => {
       const d = new Date(at);
@@ -331,6 +334,14 @@ let foodAiLeft = 120;
 const nowTime = () => new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 /** Сохранённый AI-план питания (мок: в памяти, последний на клиента). */
 const savedNutritionPlans: Record<string, import('@fit/shared').SavedNutritionPlan> = {};
+/** Нормы от тренера (демо): поверх нормы по анкете, как на сервере. */
+const mockTargets: Record<string, { kcal: number; protein: number; fat: number; carbs: number }> = {};
+function mockDayTargets(clientId: string) {
+  const base = DEMO_NUTRITION[clientId] ?? DEMO_NUTRITION.cl_anna!;
+  const auto = { kcal: base.targetKcal, protein: base.protein.target, fat: base.fat.target, carbs: base.carbs.target };
+  const ov = mockTargets[clientId];
+  return { ...(ov ?? auto), source: ov ? 'coach' as const : 'auto' as const, auto };
+}
 
 /* ---- расписание (мок: in-memory planned-сессии) ----
    Две записи на сегодня — чтобы в демо был виден блок «Сегодня» на главной,
@@ -1495,14 +1506,20 @@ export const mockApi: Api = {
   async generateNutritionPlan(clientId) {
     await delay(700); // simulate AI
     // как и сервер, сразу сохраняем — план переживает закрытие панели
+    // под нормы клиента (как на сервере): демо-меню масштабируем к его калориям
+    const t = mockDayTargets(clientId);
+    const k = t.kcal / 2100;
+    const meal = (name: string, time: string, kcal: number, protein: number, fat: number, carbs: number, items: string[]) => ({
+      name, time, kcal: Math.round(kcal * k), protein: Math.round(protein * k), fat: Math.round(fat * k), carbs: Math.round(carbs * k), items,
+    });
     const plan: import('@fit/shared').NutritionPlan = {
-      targetKcal: 2100, protein: 150, fat: 70, carbs: 210, goal: 'maintain',
+      targetKcal: t.kcal, protein: t.protein, fat: t.fat, carbs: t.carbs, goal: 'maintain',
       notes: 'Ориентировочный план — тренер корректирует под предпочтения (демо).',
       meals: [
-        { name: 'Завтрак', time: '08:00', kcal: 520, protein: 35, fat: 18, carbs: 55, items: ['Овсянка на молоке', '2 яйца', 'Банан'] },
-        { name: 'Обед', time: '13:00', kcal: 740, protein: 55, fat: 22, carbs: 80, items: ['Куриная грудка', 'Гречка', 'Овощной салат'] },
-        { name: 'Перекус', time: '16:30', kcal: 320, protein: 25, fat: 12, carbs: 25, items: ['Творог 5%', 'Горсть орехов'] },
-        { name: 'Ужин', time: '19:30', kcal: 520, protein: 35, fat: 18, carbs: 50, items: ['Запечённая рыба', 'Овощи гриль', 'Немного риса'] },
+        meal('Завтрак', '08:00', 520, 35, 18, 55, ['Овсянка на молоке', '2 яйца', 'Банан']),
+        meal('Обед', '13:00', 740, 55, 22, 80, ['Куриная грудка', 'Гречка', 'Овощной салат']),
+        meal('Перекус', '16:30', 320, 25, 12, 25, ['Творог 5%', 'Горсть орехов']),
+        meal('Ужин', '19:30', 520, 35, 18, 50, ['Запечённая рыба', 'Овощи гриль', 'Немного риса']),
       ],
     };
     savedNutritionPlans[clientId] = { plan, savedAt: new Date().toISOString() };
@@ -1511,6 +1528,17 @@ export const mockApi: Api = {
   async getSavedNutritionPlan(clientId) {
     await delay(80);
     return savedNutritionPlans[clientId] ?? null;
+  },
+  async saveNutritionPlan(clientId, plan, opts) {
+    await delay(200);
+    savedNutritionPlans[clientId] = { plan, savedAt: new Date().toISOString() };
+    if (opts?.applyTargets === true) mockTargets[clientId] = { kcal: plan.targetKcal, protein: plan.protein, fat: plan.fat, carbs: plan.carbs };
+    if (opts?.applyTargets === false) delete mockTargets[clientId];
+    return savedNutritionPlans[clientId]!;
+  },
+  async setNutritionTargets(clientId, targets) {
+    await delay(150);
+    if (targets) mockTargets[clientId] = targets; else delete mockTargets[clientId];
   },
   async sendNutritionPlan(clientId) {
     await delay(250);

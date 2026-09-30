@@ -389,6 +389,33 @@ console.log('привычки из анкеты и шаблонов:');
   await code('PUT', `/clients/${anna.client.id}/habits/config`, anna.token, { off: [], on: [], custom: [] });
 }
 
+// план питания руками и нормы от тренера
+console.log('план питания от тренера:');
+{
+  const plan = {
+    targetKcal: 1800, protein: 140, fat: 60, carbs: 175, goal: 'loss', notes: 'Вода 2 л',
+    meals: [
+      { name: 'Завтрак', time: '08:00', kcal: 500, protein: 40, fat: 15, carbs: 50, items: ['Овсянка 60 г', '2 яйца'] },
+      { name: 'Обед', time: '13:00', kcal: 700, protein: 55, fat: 25, carbs: 65, items: ['Курица 150 г', 'Гречка 70 г'] },
+      { name: 'Ужин', time: '19:00', kcal: 600, protein: 45, fat: 20, carbs: 60, items: ['Рыба 150 г', 'Овощи'] },
+    ],
+  };
+  type Day = { targetKcal: number; targetsSource?: string; protein: { target: number }; autoTargets?: { kcal: number } };
+  const before = (await call('GET', `/clients/${anna.client.id}/nutrition`, anna.token)).data as Day | undefined;
+  expect('клиент тренера план себе не пишет', await code('PUT', `/clients/${anna.client.id}/nutrition/plan`, anna.token, { plan }), 'FORBIDDEN');
+  expect('клиент нормы себе не ставит', await code('PUT', `/clients/${anna.client.id}/nutrition/targets`, anna.token, { targets: null }), 'FORBIDDEN');
+  expect('опечатка «20000 ккал» не проходит', await code('PUT', `/clients/${anna.client.id}/nutrition/plan`, coachToken, { plan: { ...plan, targetKcal: 20000 } }), 'BAD_REQUEST');
+  expect('тренер сохранил план с нормами в дневник', await code('PUT', `/clients/${anna.client.id}/nutrition/plan`, coachToken, { plan, applyTargets: true }), 'OK');
+  const saved = (await call('GET', `/clients/${anna.client.id}/nutrition/plan`, anna.token)).data as { plan: { meals: { items: string[] }[] } } | undefined;
+  expect('  клиент видит план', saved?.plan.meals[0]?.items, ['Овсянка 60 г', '2 яйца']);
+  const after = (await call('GET', `/clients/${anna.client.id}/nutrition`, anna.token)).data as Day | undefined;
+  expect('  в дневнике клиента — нормы тренера', [after?.targetKcal, after?.protein.target, after?.targetsSource], [1800, 140, 'coach']);
+  expect('  расчёт по анкете виден для «как по анкете»', after?.autoTargets?.kcal, before?.targetKcal);
+  expect('вернуть расчёт по анкете', await code('PUT', `/clients/${anna.client.id}/nutrition/targets`, coachToken, { targets: null }), 'OK');
+  const back = (await call('GET', `/clients/${anna.client.id}/nutrition`, anna.token)).data as Day | undefined;
+  expect('  нормы снова по анкете', [back?.targetKcal, back?.targetsSource], [before?.targetKcal, 'auto']);
+}
+
 // формат занятий (офлайн / онлайн / гибрид) отмечает тренер; ответы анкеты при этом целы
 console.log('формат занятий:');
 {

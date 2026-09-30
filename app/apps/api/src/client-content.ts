@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
-import { NutritionPlanSchema, type NutritionPlan, type SavedNutritionPlan } from '@fit/shared';
+import { NutritionPlanSchema, NutritionPlanInputSchema, NutritionTargetsInputSchema, type NutritionPlan, type NutritionTargetsInput, type SavedNutritionPlan } from '@fit/shared';
+import { clientTargets } from './nutrition.js';
 import { ARTICLES } from '@fit/shared/data';
 import { ok, fail, ctx } from './http.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
@@ -74,7 +75,50 @@ async function sendToClient(tgId: string, text: string, replyMarkup: object) {
   return ok({ sent: true });
 }
 
+/**
+ * Нормы от тренера — в questionnaire.nutritionTargets (рядом с ответами анкеты, которые
+ * и так читает расчёт норм). null — вернуть расчёт по анкете.
+ */
+async function setTargetsOverride(client: { id: string; questionnaire: unknown }, t: NutritionTargetsInput | null): Promise<void> {
+  const q = (client.questionnaire && typeof client.questionnaire === 'object' ? client.questionnaire : {}) as Record<string, unknown>;
+  const { nutritionTargets: _prev, ...rest } = q;
+  await prisma.client.update({ where: { id: client.id }, data: { questionnaire: (t ? { ...rest, nutritionTargets: t } : rest) as object } });
+}
+
 export function registerClientContent(app: FastifyInstance) {
+  // Тренер правит план руками или составляет с нуля: приёмы пищи, продукты, КБЖУ, комментарий.
+  // applyTargets: true — нормы плана становятся нормами клиента в дневнике; false — расчёт по анкете.
+  app.put('/clients/:id/nutrition/plan', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'план питания составляет тренер');
+    const { id } = req.params as { id: string };
+    const body = z.object({ plan: NutritionPlanInputSchema, applyTargets: z.boolean().optional() }).safeParse(req.body ?? {});
+    if (!body.success) return fail('BAD_REQUEST', 'Проверьте цифры плана');
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true, questionnaire: true } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const { plan, applyTargets } = body.data;
+    const saved = await saveNutritionPlan(c.tenantId, id, plan);
+    if (applyTargets !== undefined) {
+      await setTargetsOverride(client, applyTargets ? { kcal: plan.targetKcal, protein: plan.protein, fat: plan.fat, carbs: plan.carbs } : null);
+    }
+    return ok(saved);
+  });
+
+  // Только нормы: задать свои или вернуть расчёт по анкете (targets: null)
+  app.put('/clients/:id/nutrition/targets', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'нормы задаёт тренер');
+    const { id } = req.params as { id: string };
+    const body = z.object({ targets: NutritionTargetsInputSchema.nullable() }).safeParse(req.body ?? {});
+    if (!body.success) return fail('BAD_REQUEST', 'Проверьте цифры норм');
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true, questionnaire: true } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    await setTargetsOverride(client, body.data.targets);
+    const fresh = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    const t = fresh ? clientTargets(fresh) : null;
+    return ok(t ? { kcal: t.kcal, protein: t.protein, fat: t.fat, carbs: t.carbs, source: t.source } : null);
+  });
+
   // Сохранённый план: тренеру, самому клиенту (чужих отсекает хук в server.ts) и «занимающемуся сам»
   app.get('/clients/:id/nutrition/plan', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');

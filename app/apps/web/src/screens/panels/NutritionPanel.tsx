@@ -8,13 +8,14 @@ import { errorText } from '../../lib/errors.js';
 import { fmtDateLong } from '../../lib/dates.js';
 import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField, ListCard, ListRow, Segmented, Switch, ScrollRow } from '../../components/ui.js';
+import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField, ListCard, ListRow, Segmented, Switch, ScrollRow, Sheet } from '../../components/ui.js';
 import { WaterCard } from '../../components/WaterCard.js';
 import { photoUrl } from '../../lib/media.js';
 import { Icon } from '../../components/Icon.js';
 import { FoodReviewSheet, MEAL_ORDER, MEAL_RU, localToday, type FoodSource } from '../../components/FoodCapture.js';
 import { haptics, backButton } from '../../platform/telegram.js';
 import { createPortal } from 'react-dom';
+import { NutritionPlanEditor, planTemplate } from '../../components/NutritionPlanEditor.js';
 
 /**
  * Питание: дневник по дням и приёмам пищи, счётчик калорий по фото и тексту,
@@ -67,6 +68,27 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
 
   const [genLoading, setGenLoading] = useState(false);
   const [sendingPlan, setSendingPlan] = useState(false);
+  // план руками: тренер (и занимающийся сам) правит приёмы, продукты, КБЖУ и нормы
+  const [editingPlan, setEditingPlan] = useState<NutritionPlan | null>(null);
+  const [savingPlan, setSavingPlan] = useState(false);
+
+  async function savePlan(p: NutritionPlan, apply: boolean) {
+    setSavingPlan(true);
+    try {
+      // нормы в дневник: включили — ставим; выключили, а были тренерские — вернуть расчёт по анкете
+      const applyTargets = apply ? true : day?.targetsSource === 'coach' ? false : undefined;
+      const next = await api.saveNutritionPlan(clientId, p, { applyTargets });
+      qc.setQueryData(['nutrition-plan', clientId], next);
+      void qc.invalidateQueries({ queryKey: ['nutrition', clientId] });
+      setEditingPlan(null);
+      haptics.success();
+      toast(apply ? 'План сохранён, нормы — в дневнике клиента ✓' : 'План сохранён ✓');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить план'));
+    } finally {
+      setSavingPlan(false);
+    }
+  }
 
   const [adding, setAdding] = useState(false);
   const [mealName, setMealName] = useState('');
@@ -282,7 +304,11 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>{dayLabel(date, today)}</div>
               <div className="display" style={{ fontSize: 22, fontWeight: 800, marginTop: 2, lineHeight: 1.1 }}>{day.consumedKcal}</div>
-              <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>из {day.targetKcal} ккал</div>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
+                из {day.targetKcal} ккал
+                {/* нормы задал тренер в плане питания — не расчёт по анкете */}
+                {day.targetsSource === 'coach' && <span style={{ color: 'var(--text-mute)' }}> · норма от тренера</span>}
+              </div>
               {!hasMacros && (
                 <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.4, marginTop: 8 }}>
                   Норма — по {forClient ? 'твоей анкете' : 'анкете клиента'}: вес, рост, активность и цель
@@ -499,7 +525,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
         )}
 
         {/* План питания: последний сохранённый. Клиент тренера видит его только для чтения. */}
-        <SectionTitle icon="sparkles">{canGenerate ? 'AI-план питания' : 'План питания от тренера'}</SectionTitle>
+        <SectionTitle icon="sparkles">{!forClient ? 'План питания' : canGenerate ? 'Мой план питания' : 'План питания от тренера'}</SectionTitle>
         {planLoading && <Skeleton height={120} radius={16} />}
 
         {!planLoading && !plan && canGenerate && (
@@ -513,9 +539,20 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               {genLoading ? 'Составляю…' : (
               <>
                 <Icon name="sparkles" size={16} />
-                Составить план
+                Составить с ИИ
               </>
             )}
+            </Button>
+            {/* или руками: скелет дня под нормы, дальше — свои продукты и цифры */}
+            <Button
+              full
+              variant="surface"
+              style={{ marginTop: 8 }}
+              disabled={genLoading}
+              onClick={() => setEditingPlan(planTemplate({ kcal: day.targetKcal, protein: day.protein.target, fat: day.fat.target, carbs: day.carbs.target }))}
+            >
+              <Icon name="edit" size={15} />
+              Составить вручную
             </Button>
           </Card>
         )}
@@ -561,7 +598,13 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
                 {sendingPlan ? 'Отправляю…' : 'Отправить клиенту в Telegram'}
               </Button>
             )}
-            <div style={{ display: 'flex', gap: 8, marginTop: forClient ? 12 : 8 }}>
+            {canGenerate && (
+              <Button variant="surface" full style={{ marginTop: forClient ? 12 : 8 }} disabled={genLoading} onClick={() => setEditingPlan(plan)}>
+                <Icon name="edit" size={15} />
+                Изменить план
+              </Button>
+            )}
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               {canGenerate && (
                 <Button variant="surface" full disabled={genLoading} onClick={generatePlan}>{genLoading ? '…' : (
                 <>
@@ -578,6 +621,19 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
           </>
         )}
       </div>
+
+      <Sheet local open={!!editingPlan} onClose={() => { if (!savingPlan) setEditingPlan(null); }} title="План питания">
+        {editingPlan && (
+          <NutritionPlanEditor
+            initial={editingPlan}
+            auto={day?.autoTargets ?? null}
+            coachTargets={day?.targetsSource === 'coach'}
+            saving={savingPlan}
+            onCancel={() => setEditingPlan(null)}
+            onSave={(p, apply) => void savePlan(p, apply)}
+          />
+        )}
+      </Sheet>
 
       {forClient && <FoodReviewSheet clientId={clientId} date={date} source={source} onClose={() => setSource(null)} />}
       {viewPhoto && <PhotoView src={viewPhoto} onClose={() => setViewPhoto(null)} />}

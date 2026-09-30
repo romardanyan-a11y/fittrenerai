@@ -2,10 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
 import {
-  nutritionTargets, goalFromText, mealSlotAt, sumFood, frequentFoods, foodWeekSummary, foodAttention, FOOD_FLAG_ORDER, MEAL_SLOTS, MEAL_SLOT_TIME,
+  nutritionTargets, type NutritionTargets, goalFromText, mealSlotAt, sumFood, frequentFoods, foodWeekSummary, foodAttention, FOOD_FLAG_ORDER, MEAL_SLOTS, MEAL_SLOT_TIME,
   type ActivityLevel, type MealSlot, type FoodItem, type FoodWeekSummary, type NutritionPace, type FoodAttention,
 } from '@fit/domain';
-import { FoodItemSchema, SELF_TENANT, APP_NAME } from '@fit/shared';
+import { FoodItemSchema, SELF_TENANT, APP_NAME, NutritionTargetsInputSchema, type NutritionTargetsInput } from '@fit/shared';
 import { waterGoalGlasses } from '@fit/shared/data';
 import { ok, fail, ctx } from './http.js';
 import { TZ, addDays, localDate, localDayRange, localHour, localInstant, localTime } from './time.js';
@@ -54,9 +54,27 @@ const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | n
 const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
 const aiMetric = (clientId: string) => `food_ai:${clientId}`;
 
-// Цели ккал/БЖУ считаются на лету из профиля клиента (та же формула, что и AI-план
-// питания) — не хранятся отдельно, поэтому не разъедутся с весом и целью.
-export function clientTargets(client: { currentWeightKg: unknown; heightCm: unknown; sex: string | null; birthDate: Date | null; primaryGoal: string | null; activityLevel?: string | null; questionnaire?: unknown }) {
+type TargetsClient = { currentWeightKg: unknown; heightCm: unknown; sex: string | null; birthDate: Date | null; primaryGoal: string | null; activityLevel?: string | null; questionnaire?: unknown };
+
+/**
+ * Нормы на день. Если тренер задал их сам (в плане питания) — его цифры: иначе в плане
+ * «1800 ккал», а в дневнике клиента «2100», и непонятно, чему верить. Иначе — расчёт
+ * по анкете на лету (не хранится, поэтому не разъедется с весом и целью).
+ */
+export function clientTargets(client: TargetsClient): NutritionTargets & { source: 'coach' | 'auto' } {
+  const auto = autoClientTargets(client);
+  const ov = targetsOverride(client.questionnaire);
+  return ov ? { ...auto, ...ov, source: 'coach' } : { ...auto, source: 'auto' };
+}
+
+/** Нормы от тренера из questionnaire.nutritionTargets — null, если не задавал. */
+export function targetsOverride(q: unknown): NutritionTargetsInput | null {
+  const r = NutritionTargetsInputSchema.safeParse(anketaField(q, 'nutritionTargets'));
+  return r.success ? r.data : null;
+}
+
+// Расчёт по анкете (та же формула, что и AI-план питания)
+export function autoClientTargets(client: TargetsClient): NutritionTargets {
   const age = client.birthDate
     ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000))
     : null;
@@ -525,9 +543,12 @@ export function registerNutrition(app: FastifyInstance) {
       const d = localDate(e.loggedAt, tz);
       byDate.set(d, (byDate.get(d) ?? 0) + e.kcal);
     }
+    const auto = autoClientTargets(client);
     return ok({
       date,
       targetKcal: targets.kcal,
+      targetsSource: targets.source,
+      autoTargets: { kcal: auto.kcal, protein: auto.protein, fat: auto.fat, carbs: auto.carbs },
       consumedKcal: sum((e) => e.kcal),
       protein: { current: sum((e) => e.protein), target: targets.protein },
       fat: { current: sum((e) => e.fat), target: targets.fat },
