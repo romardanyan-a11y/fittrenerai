@@ -54,11 +54,12 @@ export function ActivityCalendar({
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: `16px repeat(${weeks}, minmax(0, 1fr))`, gap: 3, alignItems: 'center' }} role="img"
         aria-label={`Календарь тренировок за ${weeks} недель: ${pluralRu(total, 'тренировка', 'тренировки', 'тренировок')}`}>
-        {/* месяцы над колонками */}
+        {/* месяцы над колонками: подпись растянута на все недели месяца (в одну узкую
+            колонку «июн» не влезало), месяцу в одну неделю подпись не рисуем */}
         <span />
-        {cols.map((col, i) => (
-          <span key={`m${col[0]}`} style={{ fontSize: 9.5, color: 'var(--text-mute)', height: 12, lineHeight: '12px', whiteSpace: 'nowrap', overflow: 'visible' }}>
-            {i === 0 || monthOf(col) !== monthOf(cols[i - 1]!) ? MONTHS[monthOf(col)] : ''}
+        {monthSpans(cols.map(monthOf)).map((m) => (
+          <span key={`m${m.start}`} style={{ gridColumn: `span ${m.span}`, fontSize: 9.5, color: 'var(--text-mute)', height: 12, lineHeight: '12px', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+            {m.span >= 2 ? MONTHS[m.month] : ''}
           </span>
         ))}
         {Array.from({ length: 7 }, (_, d) => (
@@ -74,6 +75,17 @@ export function ActivityCalendar({
       </div>
     </Card>
   );
+}
+
+/** Подряд идущие недели одного месяца — одним куском: [{месяц, с какой колонки, сколько колонок}]. */
+function monthSpans(months: number[]): Array<{ month: number; start: number; span: number }> {
+  const out: Array<{ month: number; start: number; span: number }> = [];
+  months.forEach((m, i) => {
+    const last = out[out.length - 1];
+    if (last && last.month === m) last.span += 1;
+    else out.push({ month: m, start: i, span: 1 });
+  });
+  return out;
 }
 
 function Row({ d, cols, byDate, today }: { d: number; cols: string[][]; byDate: Map<string, number>; today: string }) {
