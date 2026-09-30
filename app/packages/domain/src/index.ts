@@ -25,3 +25,4 @@ export * from './sleep-insight.js';
 export * from './food.js';
 export * from './repmax.js';
 export * from './program-prefs.js';
+export * from './day-adjust.js';

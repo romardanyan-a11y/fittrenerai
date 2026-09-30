@@ -32,6 +32,8 @@ interface WorkoutState {
 
   setWorkout: (w: Workout) => void;
   clear: () => void;
+  /** «Как в плане» / «Снова легче»: веса несделанных подходов и отметка поправки — с сервера, таймеры не трогаем */
+  mergeLoadAdjust: (fresh: Workout) => void;
 
   // mutations
   stepSetWeight: (exId: string, setId: string, dir: 1 | -1) => void;
@@ -124,6 +126,21 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     workout: w, elapsedSec: 0, startedAtMs: Date.now(),
     rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null, restStartedAtMs: null,
   }),
+  mergeLoadAdjust: (fresh) => {
+    const w = get().workout;
+    if (!w || w.id !== fresh.id) return;
+    const kg = new Map(fresh.exercises.flatMap((e) => e.sets.map((st) => [st.id, st.weight] as const)));
+    set({
+      workout: {
+        ...w,
+        loadAdjust: fresh.loadAdjust ?? null,
+        exercises: w.exercises.map((e) => ({
+          ...e,
+          sets: e.sets.map((st) => (!st.done && st.id && kg.has(st.id) ? { ...st, weight: kg.get(st.id)! } : st)),
+        })),
+      },
+    });
+  },
   clear: () => set({
     workout: null, elapsedSec: 0, startedAtMs: null, restEndsAtMs: null, restStartedAtMs: null,
     rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {},

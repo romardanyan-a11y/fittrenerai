@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -33,6 +34,7 @@ import { registerNutrition, clientTargets, anketaField } from './nutrition.js';
 import { registerCoachLink, countRealClients } from './coach-link.js';
 import { registerCoachDay } from './coach-day.js';
 import { readinessCache, READINESS_TTL_MS, invalidateReadiness, type LiveReadiness } from './readiness-cache.js';
+import { adjustWorkoutForDay, setReadinessProvider, loadAdjustDto } from './day-adjust.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 import { APP_NAME, isTimedExercise, timedSeconds } from '@fit/shared';
 
@@ -447,6 +449,8 @@ async function liveReadinessMany(tenantId: string, clientIds: string[]): Promise
 async function computeLiveReadiness(tenantId: string, clientId: string): Promise<LiveReadiness> {
   return (await liveReadinessMany(tenantId, [clientId])).get(clientId) ?? { scores: {}, recoveryMult: 1 };
 }
+// поправка весов на самочувствие берёт готовность мышц отсюда (day-adjust.ts)
+setReadinessProvider(computeLiveReadiness);
 
 async function readinessDto(tenantId: string, clientId: string): Promise<MuscleReadiness[]> {
   const [groups, live] = await Promise.all([
@@ -988,24 +992,34 @@ app.post('/clients/:id/workouts', async (req) => {
       ...(prefill && !assign && body?.programWeek && body?.programDay ? { programWeek: body.programWeek, programDay: body.programDay } : {}),
     },
   });
+  let adjusted = null as Awaited<ReturnType<typeof adjustWorkoutForDay>>;
   if (prefill) {
+    // тремя запросами на всю тренировку, а не по три на упражнение: база далеко (~150 мс)
+    const catalog = new Map((await prisma.exercise.findMany({
+      where: { id: { in: prefill.exercises.map((e) => e.exerciseId) } }, select: { id: true, nameRu: true, nameEn: true },
+    })).map((e) => [e.id, e]));
+    const exRows: Array<{ id: string; tenantId: string; workoutId: string; exerciseId: string; orderIndex: number; restSeconds: number | null }> = [];
+    const setRows: Array<{ tenantId: string; workoutExerciseId: string; setIndex: number; plannedWeightKg: number | null; plannedReps: number }> = [];
     let order = 1;
     for (const te of prefill.exercises) {
-      const ex = await prisma.exercise.findUnique({ where: { id: te.exerciseId } });
+      const ex = catalog.get(te.exerciseId);
       if (!ex) continue;
-      const we = await prisma.workoutExercise.create({
-        // отдых из программы (3 мин на тяжёлую базу, минута на пресс) — в таймер тренировки
-        data: { tenantId: c.tenantId, workoutId: w.id, exerciseId: ex.id, orderIndex: order++, restSeconds: te.restSeconds ?? null },
-      });
+      const weId = randomUUID();
+      // отдых из программы (3 мин на тяжёлую базу, минута на пресс) — в таймер тренировки
+      exRows.push({ id: weId, tenantId: c.tenantId, workoutId: w.id, exerciseId: ex.id, orderIndex: order++, restSeconds: te.restSeconds ?? null });
       // упражнение на время: в «повторах» секунды — старые планы писали планке 15 повторов
       const timed = isTimedExercise(ex.nameRu, ex.nameEn);
-      await prisma.workoutSet.createMany({
-        data: Array.from({ length: te.sets }, (_, i) => ({
-          tenantId: c.tenantId, workoutExerciseId: we.id, setIndex: i + 1,
+      for (let i = 0; i < Math.max(1, te.sets); i++) {
+        setRows.push({
+          tenantId: c.tenantId, workoutExerciseId: weId, setIndex: i + 1,
           plannedWeightKg: te.weightKg, plannedReps: timed ? timedSeconds(te.reps, null) : te.reps, // как в программе (programDto) — те же секунды
-        })),
-      });
+        });
+      }
     }
+    if (exRows.length) await prisma.workoutExercise.createMany({ data: exRows });
+    if (setRows.length) await prisma.workoutSet.createMany({ data: setRows });
+    // самочувствие сегодня и восстановление мышц — веса вниз, если день не тот
+    if (!assign) adjusted = await adjustWorkoutForDay(c.tenantId, w.id, id).catch(() => null);
   }
   const full = await prisma.workout.findFirst({
     where: { id: w.id, tenantId: c.tenantId },
@@ -1014,6 +1028,7 @@ app.post('/clients/:id/workouts', async (req) => {
   return ok({
     id: w.id, clientId: id, title: w.title, status: w.status, mode: w.mode,
     startedAt: w.startedAt?.toISOString() ?? null, completedAt: null,
+    loadAdjust: loadAdjustDto(adjusted),
     exercises: (full?.exercises ?? []).map((we) => ({
       id: we.id, exerciseId: we.exerciseId, name: we.exercise.nameRu,
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),

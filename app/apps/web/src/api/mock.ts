@@ -15,6 +15,7 @@ import {
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
   computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
   buildMicrocycle, expandProgram, splitForWeekdays, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
+  checkinAdjust, roundToPlate,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
@@ -237,10 +238,14 @@ const progressPhotos: Record<string, import('./types.js').ProgressPhoto[]> = {};
 const setVideos: Record<string, import('./types.js').SetVideo[]> = {};
 
 /* ---- ежедневное самочувствие (мок) ---- */
-const checkIns: Record<string, import('./types.js').DailyCheckInHistory[]> = {};
 function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
+/* Демо: Михаил сегодня плохо спал — его тренировка по плану стартует с поправкой весов
+   («Сегодня легче: веса −5 %»), а в карточке видно «обратите внимание». */
+const checkIns: Record<string, import('./types.js').DailyCheckInHistory[]> = {
+  cl_mikhail: [{ date: todayKey(), sleepQuality: 2, soreness: 4, energy: 3, note: null }],
+};
 
 /* ---- дневник питания (мок: записи по дням; сегодня — демо-день) ---- */
 type NutritionMeal = import('@fit/shared').NutritionDay['meals'][number];
@@ -335,6 +340,8 @@ function todayAt(hours: number): string {
   d.setHours(Math.min(23, Math.max(d.getHours() + hours, 8)), 0, 0, 0);
   return d.toISOString();
 }
+/** Поправка весов на самочувствие (демо): исходные и сниженные веса по id подхода. */
+const mockLoadAdjust: Record<string, { original: Record<string, number>; adjusted: Record<string, number> }> = {};
 const schedule: import('./types.js').ScheduledSession[] = [
   { id: 'sch_demo1', clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Верх тела', scheduledAt: todayAt(1), clientResponse: 'confirmed' },
   { id: 'sch_demo2', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Тренировка', scheduledAt: todayAt(3), clientResponse: null },
@@ -1046,10 +1053,37 @@ export const mockApi: Api = {
             makeWorkoutExercise(exerciseById('ex_lat_pulldown')!, 2),
           ],
     };
+    // самочувствие сегодня → веса вниз (как на сервере, day-adjust.ts; без модели мышц)
+    if (fill) {
+      const row = (checkIns[clientId] ?? []).find((r) => r.date === todayKey());
+      const day = checkinAdjust(row ?? null);
+      if (day.factor < 1) {
+        const original: Record<string, number> = {};
+        const adjusted: Record<string, number> = {};
+        for (const we of w.exercises) for (const st of we.sets) {
+          const next = roundToPlate(st.weight * day.factor, 2.5);
+          if (st.id && st.weight > 0 && next > 0 && next < st.weight) { original[st.id] = st.weight; adjusted[st.id] = next; st.weight = next; }
+        }
+        if (Object.keys(adjusted).length) {
+          mockLoadAdjust[w.id] = { original, adjusted };
+          w.loadAdjust = { pct: Math.round((1 - day.factor) * 100), reasons: day.reasons, applied: true };
+        }
+      }
+    }
     workouts[w.id] = w;
     if (programDayOfNext) workoutProgramDay[w.id] = programDayOfNext;
     workoutStartedAt[w.id] = Date.now();
     return w;
+  },
+  async setLoadAdjust(workoutId, apply) {
+    await delay(120);
+    const w = workouts[workoutId];
+    const a = mockLoadAdjust[workoutId];
+    if (!w || !a || !w.loadAdjust) throw new Error('NOTHING_TO_ADJUST');
+    const map = apply ? a.adjusted : a.original;
+    for (const we of w.exercises) for (const st of we.sets) if (st.id && !st.done && map[st.id] != null) st.weight = map[st.id]!;
+    w.loadAdjust = { ...w.loadAdjust, applied: apply };
+    return structuredClone(w);
   },
   async getMuscleWeek(clientId) {
     await delay(80);

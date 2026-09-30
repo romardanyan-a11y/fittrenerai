@@ -10,6 +10,7 @@ import { Icon, type IconName } from './Icon.js';
 import { Sheet, ListCard, ListRow } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { xdbGifUrl } from '../lib/exerciseArt.js';
+import { DayAdjustBanner } from './DayAdjustBanner.js';
 
 /**
  * Тренировка клиента по одному упражнению. Раскладка — по мотивам Symmetry (выбор
@@ -249,6 +250,13 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           </button>
         </div>
       </div>
+
+      {/* веса поправлены по самочувствию сегодня — видно и здесь, «как в плане» — одним тапом */}
+      {workout?.loadAdjust && (
+        <div style={{ padding: '4px 16px 8px' }}>
+          <DayAdjustBanner workoutId={workout.id} adjust={workout.loadAdjust} compact />
+        </div>
+      )}
 
       {!ex ? (
         <div style={{ ...card, margin: '10px 16px 0', color: 'var(--text-mute)' }}>

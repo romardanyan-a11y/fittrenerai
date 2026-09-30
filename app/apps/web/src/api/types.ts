@@ -212,6 +212,8 @@ export interface Api {
   getMyActiveWorkout(): Promise<ActiveWorkout | null>;
   assignWorkout(clientId: string, opts: { templateId?: string; scheduledAt?: string }): Promise<{ id: string }>;
   startAssignedWorkout(workoutId: string): Promise<Workout>;
+  /** «Как в плане» (apply=false) / «Снова легче» (true) — поправка весов на самочувствие */
+  setLoadAdjust(workoutId: string, apply: boolean): Promise<Workout>;
   getWorkout(id: string): Promise<Workout>;
   addExerciseToWorkout(workoutId: string, exerciseId: string): Promise<Workout>;
   saveWorkout(workout: Workout): Promise<Workout>;

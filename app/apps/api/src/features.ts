@@ -27,6 +27,7 @@ import { recordError } from './errors.js';
 import { invalidateReadiness } from './readiness-cache.js';
 import { checkAndCountUsage } from './entitlements.js';
 import type { ResolvedStrength } from './programs.js';
+import { adjustWorkoutForDay, toggleLoadAdjust, loadAdjustDto } from './day-adjust.js';
 
 /**
  * Growth features (LAUNCH_PLAN §4): training packages, program templates,
@@ -286,6 +287,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
     status: w.status,
     startedAt: w.startedAt?.toISOString() ?? null,
     completedAt: w.completedAt?.toISOString() ?? null,
+    loadAdjust: loadAdjustDto(w.loadAdjust),
     exercises: w.exercises.map((we) => ({
       id: we.id,
       exerciseId: we.exerciseId,
@@ -556,10 +558,29 @@ export function registerFeatures(app: FastifyInstance) {
     if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
     // клиент начинает только свою: в тенанте тренера лежат записи всех его клиентов
     if (c.role === 'client' && w.client.userId !== c.userId) return fail('FORBIDDEN', 'нельзя начать чужую тренировку');
-    // planned → in_progress ровно один раз; тренировка из программы получает упражнения дня
-    if (w.status === 'planned') await claimAndFillPlanned(c.tenantId, id);
+    // planned → in_progress ровно один раз; тренировка из программы получает упражнения дня,
+    // а веса — поправку на самочувствие сегодня
+    if (w.status === 'planned' && (await claimAndFillPlanned(c.tenantId, id))) {
+      await adjustWorkoutForDay(c.tenantId, id, w.clientId).catch(() => null);
+    }
     const full = await loadWorkout(id, c.tenantId);
     // запись успели удалить (тренер переставил расписание) — понятная ошибка, а не 500
+    if (!full) return fail('WORKOUT_NOT_FOUND', 'not found');
+    return ok(workoutDto(full));
+  });
+
+  // «Как в плане» / «Снова легче» — поправка весов на самочувствие дня (day-adjust.ts)
+  app.post('/workouts/:id/load-adjust', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ apply: z.boolean() }), req.body);
+    if (!body) return BAD();
+    const w = await prisma.workout.findFirst({ where: { id, tenantId: c.tenantId }, select: { clientId: true, status: true } });
+    if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя менять чужую тренировку');
+    if (w.status === 'completed') return fail('ALREADY_COMPLETED', 'тренировка уже завершена');
+    if (!(await toggleLoadAdjust(id, body.apply))) return fail('NOTHING_TO_ADJUST', 'веса не поправлялись');
+    const full = await loadWorkout(id, c.tenantId);
     if (!full) return fail('WORKOUT_NOT_FOUND', 'not found');
     return ok(workoutDto(full));
   });

@@ -321,6 +321,28 @@ console.log('расписание — вся неделя:');
   expect('дальше недели назад — не отдаём', old.every((x) => x.status !== 'done'), true);
 }
 
+// самочувствие дня → рабочие веса: плохо спал — легче; «как в плане» — вернуть
+console.log('самочувствие дня и рабочие веса:');
+{
+  const tpl = await prisma.workoutTemplate.create({
+    data: { tenantId: tenant.id, title: 'Проверка веса', exercises: [{ exerciseId: exercise.id, sets: 3, reps: 8, weightKg: 60 }] },
+  });
+  type W = { id: string; loadAdjust?: { pct: number; reasons: string[]; applied: boolean } | null; exercises: { sets: { weight: number; done: boolean }[] }[] };
+  const weights = (w: W | undefined) => w?.exercises.flatMap((e) => e.sets.map((st) => st.weight)) ?? [];
+  const calm = (await call('POST', `/clients/${petr.client.id}/workouts`, coachToken, { templateId: tpl.id })).data as W | undefined;
+  expect('без отметки — как в шаблоне', [weights(calm), calm?.loadAdjust ?? null], [[60, 60, 60], null]);
+  expect('отметка «плохо спал»', await code('POST', `/clients/${anna.client.id}/checkin`, anna.token, { sleepQuality: 2, soreness: 4, energy: 4 }), 'OK');
+  const tired = (await call('POST', `/clients/${anna.client.id}/workouts`, coachToken, { templateId: tpl.id })).data as W | undefined;
+  expect('веса ниже плана, причина словами', [weights(tired).every((kg) => kg < 60), tired?.loadAdjust?.applied, tired?.loadAdjust?.reasons.includes('плохо спал')], [true, true, true]);
+  const back = (await call('POST', `/workouts/${tired?.id}/load-adjust`, coachToken, { apply: false })).data as W | undefined;
+  expect('«как в плане» — веса вернулись', [weights(back), back?.loadAdjust?.applied], [[60, 60, 60], false]);
+  const again = (await call('POST', `/workouts/${tired?.id}/load-adjust`, coachToken, { apply: true })).data as W | undefined;
+  expect('«легче» — снова ниже', weights(again).every((kg) => kg < 60), true);
+  expect('чужую тренировку клиент не трогает', await code('POST', `/workouts/${calm?.id}/load-adjust`, anna.token, { apply: false }), 'FORBIDDEN');
+  await prisma.workout.deleteMany({ where: { id: { in: [calm?.id ?? '', tired?.id ?? ''] } } });
+  await prisma.workoutTemplate.delete({ where: { id: tpl.id } });
+}
+
 // формат занятий (офлайн / онлайн / гибрид) отмечает тренер; ответы анкеты при этом целы
 console.log('формат занятий:');
 {
