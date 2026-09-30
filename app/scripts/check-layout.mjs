@@ -220,6 +220,9 @@ for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
   let problems = 0;
   const openPage = async () => {
     const p = await (await browser.newContext({ viewport: { width, height: 844 } })).newPage();
+    // CHECK_LAYOUT_CPU=4 — медленный процессор, как у машины CI (там проверка ведёт себя иначе)
+    const cpu = Number(process.env.CHECK_LAYOUT_CPU ?? 0);
+    if (cpu > 1) await (await p.context().newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: cpu });
     p.on('pageerror', (e) => {
       problems += 1;
       console.log(`  ОШИБКА JS: ${e.message.slice(0, 140)}`);
@@ -241,7 +244,9 @@ for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
     // ненайденная кнопка — тоже проблема: иначе экран молча выпадает из проверки
     if (missing) {
       problems += 1;
-      console.log(`${route} → ${labels.join(' → ')}: кнопка «${missing}» не найдена`);
+      // что на экране вместо нужной кнопки — без этого причину в CI не понять
+      const seen = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 160)).catch(() => '');
+      console.log(`${route} → ${labels.join(' → ')}: кнопка «${missing}» не найдена · на экране: ${seen}`);
       return;
     }
     const label = labels.filter(Boolean).join(' → ');
