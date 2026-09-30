@@ -89,6 +89,26 @@ export async function loginEmail(email: string, password: string): Promise<AuthR
   return { ok: true, user, tenant: membership.tenant, role: membership.role };
 }
 
+/**
+ * Человек из Telegram — найти или завести. Раньше было «не нашли → создаём», и два
+ * входа разом (двойное открытие мини-аппа, вход одновременно с /start у бота) оба
+ * не находили и оба создавали: второй падал 500 на уникальном telegramUserId.
+ */
+export async function findOrCreateTelegramUser(
+  telegramUserId: string,
+  data: { displayName: string; telegramPhotoUrl?: string | null },
+) {
+  const found = await prisma.user.findUnique({ where: { telegramUserId } });
+  if (found) return { user: found, created: false };
+  try {
+    return { user: await prisma.user.create({ data: { telegramUserId, ...data } }), created: true };
+  } catch (e) {
+    // параллельный вход успел создать — берём его запись
+    if ((e as { code?: string }).code !== 'P2002') throw e;
+    return { user: await prisma.user.findUniqueOrThrow({ where: { telegramUserId } }), created: false };
+  }
+}
+
 /* ---- opaque session tokens, persisted in DB (survive restarts / multi-instance) ---- */
 const SESSION_TTL_DAYS = 30;
 // hot cache: avoids a DB roundtrip on every request; DB stays the source of truth

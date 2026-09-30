@@ -26,7 +26,8 @@
     "check:program": "pnpm --filter @fit/api exec tsx scripts/check-program-ai.ts && pnpm --filter @fit/api exec tsx scripts/check-program-ai-llm.ts",
     "check:layout": "node scripts/check-layout.mjs",
     "check:contrast": "node scripts/check-contrast.mjs",
-    "profile:screens": "pnpm --filter @fit/api exec tsx scripts/profile-screens.ts"
+    "profile:screens": "pnpm --filter @fit/api exec tsx scripts/profile-screens.ts",
+    "check:live-ui": "pnpm --filter @fit/api exec tsx scripts/check-live-ui.ts"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

@@ -1,0 +1,341 @@
+/**
+ * Живой прогон в браузере: веб в рабочем режиме против настоящего сервера и базы.
+ *
+ * Зачем: демо-режим (mock) и проверки сервера по отдельности не видят расхождений
+ * между ними. Так нашлась гонка при входе по приглашению: два входа разом заводили
+ * клиента дважды (у тренера в списке — две карточки) или падали с 500.
+ *
+ * Сценарий — как у живых людей: новый тренер; по его приглашению приходит новый клиент
+ * и проходит анкету с привычками; тренер ставит формат занятий, план питания и
+ * программу мастером; клиент отмечает плохое самочувствие (веса легче), делает подход
+ * (подсказка), выходит — остальное уходит в «Добить»; видит норму от тренера; тренер
+ * ставит программу в расписание — со следующего несделанного дня.
+ *
+ *   DATABASE_URL=postgresql://…localhost:5544/… PLAYWRIGHT_MODULE=… pnpm check:live-ui
+ *   PLAYWRIGHT_CHROMIUM — путь к браузеру, если он не рядом с playwright
+ *   LIVE_UI_SHOTS=папка — сохранить снимки экранов по шагам
+ *
+ * Сервер поднимается здесь же (ненастоящий токен бота, без ИИ), веб — vite в рабочем
+ * режиме. ⚠️ Создаёт и удаляет свои записи — не запускайте на боевой базе.
+ */
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { prisma } from '@fit/db';
+
+process.env.NODE_ENV ||= 'development';
+const PORT = 8797;
+const WEB_PORT = 5181;
+process.env.PORT = String(PORT);
+process.env.TELEGRAM_BOT_TOKEN = 'local-fake-token';
+delete process.env.MEDIA_CHAT_ID;
+delete process.env.ANTHROPIC_API_KEY;
+
+let chromium: any;
+for (const source of ['playwright', process.env.PLAYWRIGHT_MODULE].filter(Boolean) as string[]) {
+  try {
+    const mod = await import(source);
+    chromium = mod.chromium ?? mod.default?.chromium;
+    if (chromium) break;
+  } catch { /* следующий источник */ }
+}
+if (!chromium) {
+  console.error('Нужен playwright: путь к модулю — в PLAYWRIGHT_MODULE, к браузеру — в PLAYWRIGHT_CHROMIUM');
+  process.exit(2);
+}
+
+await import('../src/server.js');
+const API = `http://127.0.0.1:${PORT}`;
+const WEB = `http://127.0.0.1:${WEB_PORT}`;
+const SHOTS = process.env.LIVE_UI_SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+// веб в рабочем режиме — отдельный vite, чтобы не трогать демо-сервер разработки
+const webDir = fileURLToPath(new URL('../../web', import.meta.url));
+const vite = spawn(process.execPath, [`${webDir}/node_modules/vite/bin/vite.js`, webDir, '--port', String(WEB_PORT), '--strictPort', '--host', '127.0.0.1'], {
+  env: { ...process.env, NODE_ENV: 'development', VITE_API_MODE: 'live', VITE_API_URL: API },
+  stdio: 'ignore',
+});
+const stopVite = () => { try { vite.kill(); } catch { /* уже нет */ } };
+process.on('exit', stopVite);
+for (let t = 0; ; t++) {
+  const up = await fetch(WEB, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
+  if (up) break;
+  if (t > 60) { console.error(`веб не поднялся на ${WEB}`); process.exit(2); }
+  await new Promise((r) => setTimeout(r, 500));
+}
+
+/* ---------------- помощники ---------------- */
+const problems: string[] = [];
+let stage = '';
+const bad = (m: string) => { problems.push(`[${stage}] ${m}`); console.log(`  ✗ ${m}`); };
+const good = (m: string) => console.log(`  ✓ ${m}`);
+const step = (s: string) => { stage = s; console.log(`\n— ${s}`); };
+
+/** initData так, как его подписывает Telegram (ключ — наш ненастоящий токен бота). */
+function signedInitData(user: Record<string, unknown>, startParam?: string): string {
+  const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify(user) });
+  if (startParam) p.set('start_param', startParam);
+  const check = [...p.entries()].map(([k, v]) => `${k}=${v}`).sort().join('\n');
+  const secret = crypto.createHmac('sha256', 'WebAppData').update(process.env.TELEGRAM_BOT_TOKEN!).digest();
+  p.set('hash', crypto.createHmac('sha256', secret).update(check).digest('hex'));
+  return p.toString();
+}
+// так Telegram открывает мини-апп: данные входа — в адресе после #
+const tgHash = (init: string) => `#tgWebAppData=${encodeURIComponent(init)}&tgWebAppVersion=8.0&tgWebAppPlatform=ios`;
+
+async function api(path: string, token?: string, body?: unknown): Promise<{ data?: any; error?: { code?: string; message?: string } | null }> {
+  const r = await fetch(API + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return r.json();
+}
+
+const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {});
+async function openPage(who: string) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
+  // tsx помечает функции именами через __name(); функции, отданные в браузер (evaluate), зовут его там
+  await ctx.addInitScript({ content: 'globalThis.__name = (f) => f;' });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e: Error) => bad(`${who}, ошибка JS: ${e.message.slice(0, 200)}`));
+  page.on('console', (m: any) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) bad(`${who}, консоль: ${m.text().slice(0, 200)}`); });
+  // любой ответ сервера с ошибкой — проблема: экран мог её проглотить молча
+  page.on('response', async (r: any) => {
+    if (!r.url().startsWith(API)) return;
+    const path = r.url().slice(API.length);
+    const body = await r.json().catch(() => null);
+    if (r.status() >= 400 || body?.error) bad(`${who}, сервер ${r.status()} ${r.request().method()} ${path} ${body?.error ? `${body.error.code}: ${body.error.message}` : ''}`);
+  });
+  return page;
+}
+
+function clickByLabel(label: string): boolean {
+  const vis = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.closest('[hidden]'); };
+  const byAria = [...document.querySelectorAll(`[aria-label="${label}"]`)].find(vis) as HTMLElement | undefined;
+  if (byAria) { byAria.click(); return true; }
+  const candidates = [...document.querySelectorAll('button, [role="button"], [role="tab"], a, div[style], span')].filter(
+    (e) => vis(e) && (e.textContent ?? '').trim().startsWith(label) && (e.textContent ?? '').trim().length < label.length + 60,
+  ) as HTMLElement[];
+  const el = candidates.find((e) => e.tagName === 'BUTTON' || ['button', 'tab'].includes(e.getAttribute('role') ?? '')) ?? candidates[candidates.length - 1]
+    ?? ([...document.querySelectorAll(`[aria-label^="${label}"]`)].find(vis) as HTMLElement | undefined);
+  if (!el) return false;
+  el.click();
+  return true;
+}
+const screenText = (page: any): Promise<string> => page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ')).catch(() => '');
+async function click(page: any, label: string, { optional = false } = {}) {
+  for (let t = 0; t < 20; t++) {
+    if (await page.evaluate(clickByLabel, label)) { await page.waitForTimeout(700); return true; }
+    await page.waitForTimeout(300);
+  }
+  if (!optional) bad(`нет кнопки «${label}» · на экране: ${(await screenText(page)).slice(0, 220)}`);
+  return false;
+}
+async function expectText(page: any, re: RegExp, what: string) {
+  for (let t = 0; t < 20; t++) {
+    if (re.test(await screenText(page))) { good(what); return; }
+    await page.waitForTimeout(300);
+  }
+  bad(`${what}: не видно ${re} · на экране: ${(await screenText(page)).slice(0, 260)}`);
+}
+async function noErrorsOnScreen(page: any, what: string) {
+  const m = (await screenText(page)).match(/(Не удалось[^.!]{0,60}|Ошибка[^.!]{0,60}|что-то пошло не так[^.!]{0,40}|NaN|undefined|\[object Object\])/i);
+  if (m) bad(`${what}: на экране «${m[0]}»`);
+  else good(`${what}: без ошибок`);
+}
+const shot = (page: any, name: string) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {}) : Promise.resolve());
+
+/* ---------------- люди: новый тренер (с Pro — мастеру нужен ИИ-лимит) и новый клиент ---------------- */
+const tgBase = 600_000_000 + Math.floor(Math.random() * 90_000_000);
+const coachInit = signedInitData({ id: tgBase, first_name: 'Тренер', last_name: 'Живой', language_code: 'ru' });
+const guest = await api('/auth/telegram', undefined, { initData: coachInit });
+const coachSession = await api('/auth/become-coach', guest.data.sessionToken, {});
+const coachToken: string = coachSession.data.sessionToken;
+const tenantId: string = coachSession.data.tenant.id;
+const coachUserId: string = coachSession.data.user.id;
+await prisma.subscription.create({ data: { tenantId, planCode: 'pro', status: 'active', currentPeriodEnd: new Date(Date.now() + 86_400_000) } });
+const code: string = (await api('/telegram/invite', coachToken)).data.code;
+const clientInit = signedInitData({ id: tgBase + 1, first_name: 'Вера', last_name: 'Проверкина', language_code: 'ru' }, code);
+let clientUserId: string | null = null;
+let clientId = '';
+
+try {
+  /* ============ 1. клиент: вход по приглашению, анкета с привычками ============ */
+  step('клиент: приглашение → анкета с привычками');
+  const cp = await openPage('клиент');
+  await cp.goto(`${WEB}/${tgHash(clientInit)}`, { waitUntil: 'networkidle' });
+  await cp.waitForTimeout(1200);
+  clientUserId = (await prisma.user.findUnique({ where: { telegramUserId: String(tgBase + 1) } }))?.id ?? null;
+  const clients = await prisma.client.findMany({ where: { tenantId, userId: clientUserId ?? '-' } });
+  if (clients.length === 1) good('вошла клиентом тренера — одна карточка'); else bad(`карточек клиента у тренера: ${clients.length}`);
+  clientId = clients[0]?.id ?? '';
+  await shot(cp, '01-onboarding');
+  for (const l of ['Начать', 'Здоровье', 'Дальше', 'Опытный', 'Нет', 'Зал', 'Дальше', 'Женщина', 'Дальше', 'Дальше', 'Дальше', 'На ногах', 'Ничего, всё в порядке', 'Дальше',
+    'Ягодицы', 'Дальше', 'Выпады', 'Дальше', 'Вечером', 'Да, по фото', 'Без лактозы', 'Дальше', 'Итоги недели', 'Дальше']) {
+    if (!(await click(cp, l))) break;
+  }
+  await expectText(cp, /Какие привычки/, 'шаг привычек');
+  // одна привычка из списка и один готовый шаблон
+  const picked: string[] = await cp.evaluate(() => {
+    const out: string[] = [];
+    const water = [...document.querySelectorAll('button')].find((b) => /Вода/.test(b.textContent ?? '') && b.getBoundingClientRect().height > 0);
+    if (water) { water.click(); out.push('Вода'); }
+    const head = [...document.querySelectorAll('div')].find((d) => d.textContent?.trim() === 'Ещё — из готовых');
+    const chip = head?.nextElementSibling?.querySelector('button');
+    if (chip) { chip.click(); out.push((chip.textContent ?? '').trim()); }
+    return out;
+  });
+  await cp.waitForTimeout(500);
+  await shot(cp, '02-habits');
+  await click(cp, 'Дальше');
+  await click(cp, 'Готово');
+  await cp.waitForTimeout(2000);
+  await expectText(cp, /Привет, Вера/, 'главная клиента после анкеты');
+  await noErrorsOnScreen(cp, 'главная клиента');
+  const habits = (await prisma.client.findUnique({ where: { id: clientId }, select: { habitsConfig: true } }))?.habitsConfig as { off?: string[]; custom?: Array<{ title: string }> } | null;
+  // «Вода» — привычка по умолчанию: включена, пока её нет в off; шаблон — в custom
+  if (picked.length === 2 && !(habits?.off ?? []).includes('water') && (habits?.custom ?? []).some((h) => picked[1]!.includes(h.title)))
+    good(`привычки сохранены: ${picked.join(' + ')}`);
+  else bad(`привычки: выбрали ${JSON.stringify(picked)}, на сервере ${JSON.stringify(habits)}`);
+
+  /* ============ 2. тренер: карточка, формат, анкета ============ */
+  step('тренер: карточка клиента, формат, анкета');
+  const tp = await openPage('тренер');
+  await tp.goto(`${WEB}/clients/${clientId}${tgHash(coachInit)}`, { waitUntil: 'networkidle' });
+  await tp.waitForTimeout(1200);
+  await expectText(tp, /Вера/, 'карточка открылась');
+  await noErrorsOnScreen(tp, 'обзор');
+  for (const [tab, re] of [['Прогресс', /Силов|Тело|Прогресс/], ['Питание', /ккал/], ['Заметки', /Заметк/]] as const) {
+    await click(tp, tab);
+    await expectText(tp, re, `вкладка «${tab}»`);
+    await noErrorsOnScreen(tp, `вкладка «${tab}»`);
+  }
+  await click(tp, 'Обзор');
+  await click(tp, 'Формат занятий');
+  await click(tp, 'Гибрид');
+  await tp.waitForTimeout(600);
+  const format = (await api(`/clients/${clientId}`, coachToken)).data?.anketa?.trainFormat;
+  if (format === 'hybrid') good('формат «Гибрид» сохранён'); else bad(`формат на сервере: ${JSON.stringify(format)}`);
+  await tp.keyboard.press('Escape');
+  await click(tp, 'Анкета клиента');
+  await expectText(tp, /Здоровье|Ягодиц/, 'анкета показывает ответы клиента');
+  await tp.keyboard.press('Escape');
+
+  /* ============ 3. тренер: план питания ============ */
+  step('тренер: план питания');
+  await tp.goto(`${WEB}/clients/${clientId}?tab=nutrition`, { waitUntil: 'networkidle' });
+  await tp.waitForTimeout(1000);
+  await click(tp, 'Составить вручную');
+  await tp.evaluate(() => {
+    const inp = [...document.querySelectorAll('input')].find((i) => /ккал/i.test(i.getAttribute('aria-label') ?? ''));
+    if (!inp) return;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(inp, '1850');
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click(tp, 'Сохранить план');
+  await tp.waitForTimeout(1200);
+  await noErrorsOnScreen(tp, 'после сохранения плана');
+  const plan = await api(`/clients/${clientId}/nutrition/plan`, coachToken);
+  if (plan.data?.plan?.targetKcal === 1850) good('план с нормой 1850 ккал на сервере'); else bad(`план на сервере: ${JSON.stringify(plan.data).slice(0, 160)}`);
+
+  /* ============ 4. тренер: программа мастером ============ */
+  step('тренер: программа мастером');
+  await tp.goto(`${WEB}/clients/${clientId}`, { waitUntil: 'networkidle' });
+  await tp.waitForTimeout(1000);
+  await click(tp, 'Собрать тренировку на эти группы');
+  await click(tp, 'Программа на любой срок');
+  await click(tp, 'Чт', { optional: true }); // четыре дня: пн, ср, чт, пт
+  for (let i = 0; i < 4; i++) await click(tp, 'Дальше');
+  await click(tp, 'Составить на');
+  await tp.waitForTimeout(3000);
+  await noErrorsOnScreen(tp, 'черновик программы');
+  await click(tp, 'Сохранить клиенту');
+  await tp.waitForTimeout(1500);
+  const program = await prisma.clientProgram.findFirst({ where: { clientId }, select: { plan: true } });
+  const weeks = Array.isArray(program?.plan) ? program!.plan.length : 0;
+  if (weeks) good(`программа сохранена: ${weeks} нед.`); else bad('программа не сохранилась');
+
+  /* ============ 5. клиент: самочувствие → тренировка → «Добить» ============ */
+  step('клиент: плохое самочувствие → веса легче → подсказка → «Добить»');
+  await cp.goto(`${WEB}/`, { waitUntil: 'networkidle' });
+  // программу назначили, пока клиент был на главной: сохранённый экран должен обновиться сам
+  await expectText(cp, /Неделя 1/, 'на главной — день новой программы');
+  for (const f of ['Сон', 'Мышцы', 'Энергия']) await click(cp, `${f}: 1 из 5`);
+  await click(cp, 'Отметить');
+  await click(cp, 'Начать тренировку');
+  await cp.waitForTimeout(2500);
+  await shot(cp, '10-workout');
+  await expectText(cp, /Сегодня легче: веса −\d+/, 'веса снижены по самочувствию');
+  await noErrorsOnScreen(cp, 'экран тренировки');
+  await click(cp, 'Отметить подход 1');
+  await expectText(cp, /Подход засчитан|рекорд|Рекорд/, 'подсказка после подхода');
+  await shot(cp, '11-set-feedback');
+  await cp.waitForTimeout(2000);
+  await click(cp, 'Выйти из тренировки');
+  await click(cp, 'Сохранить сделанное, остальное — потом');
+  await cp.waitForTimeout(2500);
+  await shot(cp, '12-report');
+  await noErrorsOnScreen(cp, 'итог тренировки');
+  await cp.goto(`${WEB}/`, { waitUntil: 'networkidle' });
+  await cp.waitForTimeout(1500);
+  await expectText(cp, /Добить/, 'карточка «Добить» на главной');
+
+  step('клиент: питание — норма от тренера');
+  await cp.goto(`${WEB}/me/nutrition`, { waitUntil: 'networkidle' });
+  await cp.waitForTimeout(1500);
+  await expectText(cp, /1850[\s\S]*норма от тренера/, 'норма от тренера в дневнике');
+  await expectText(cp, /так поставил тренер/, 'пояснение к норме — от тренера, не «по анкете»');
+  await noErrorsOnScreen(cp, 'питание клиента');
+
+  /* ============ 6. тренер: программа → в расписание ============ */
+  step('тренер: программа → в расписание');
+  await tp.goto(`${WEB}/clients/${clientId}`, { waitUntil: 'networkidle' });
+  await tp.waitForTimeout(1000);
+  // строка программы подписана её названием — ищем по подписи под ним
+  const opened = await tp.evaluate(() => {
+    const el = [...document.querySelectorAll('div')].find((d) => /клиент видит её у себя/.test(d.textContent ?? '') && d.children.length === 0);
+    const row = (el?.closest('button, [role="button"]') ?? el?.parentElement?.parentElement) as HTMLElement | null | undefined;
+    row?.click();
+    return Boolean(row);
+  });
+  if (!opened) bad('нет строки программы в карточке');
+  await tp.waitForTimeout(900);
+  await click(tp, 'Поставить в расписание');
+  await click(tp, 'С тренером', { optional: true });
+  await click(tp, 'Поставить');
+  await tp.waitForTimeout(1500);
+  await noErrorsOnScreen(tp, 'после «Поставить»');
+  // клиент уже начал первый день сам — расписание продолжает со следующего, а не повторяет его
+  const firstDay = await prisma.workout.findFirst({ where: { clientId, programWeek: { not: null }, status: { in: ['in_progress', 'completed'] } }, select: { programWeek: true, programDay: true } });
+  const nextPlanned = await prisma.workout.findFirst({ where: { clientId, status: 'planned', programWeek: { not: null } }, orderBy: { scheduledAt: 'asc' }, select: { programWeek: true, programDay: true } });
+  if (firstDay && nextPlanned && !(nextPlanned.programWeek === firstDay.programWeek && nextPlanned.programDay === firstDay.programDay))
+    good(`расписание продолжает программу: нед. ${nextPlanned.programWeek}, день ${nextPlanned.programDay}`);
+  else bad(`расписание: сделан ${JSON.stringify(firstDay)}, следующий ${JSON.stringify(nextPlanned)}`);
+  await tp.goto(`${WEB}/schedule`, { waitUntil: 'networkidle' });
+  await tp.waitForTimeout(1200);
+  for (const v of ['Список', 'День', 'Сетка']) { await click(tp, v); await noErrorsOnScreen(tp, `расписание · ${v}`); }
+  await click(tp, 'Список');
+  await expectText(tp, /Вера/, 'занятия программы в расписании тренера');
+  await shot(tp, '20-schedule');
+} catch (e) {
+  bad(`сбой прогона: ${(e as Error)?.stack ?? e}`);
+} finally {
+  await browser.close().catch(() => {});
+  stopVite();
+  // своё — по точным id; у этих таблиц нет связи с тенантом, каскад их не уберёт
+  const users = [coachUserId, clientUserId].filter(Boolean) as string[];
+  await prisma.nutritionEntry.deleteMany({ where: { tenantId } });
+  await prisma.usageCounter.deleteMany({ where: { tenantId } });
+  await prisma.aiRequest.deleteMany({ where: { tenantId } });
+  await prisma.tenant.delete({ where: { id: tenantId } }).catch((e: Error) => bad(`уборка: ${e.message.slice(0, 160)}`));
+  await prisma.coachInviteCode.deleteMany({ where: { tenantId } });
+  await prisma.session.deleteMany({ where: { userId: { in: users } } });
+  await prisma.user.deleteMany({ where: { id: { in: users } } });
+  await prisma.$disconnect();
+}
+
+console.log(problems.length ? `\nПроблем: ${problems.length}\n${problems.map((p) => ` • ${p}`).join('\n')}` : '\nЖивой прогон чистый: веб и сервер сходятся.');
+process.exit(problems.length ? 1 : 0);

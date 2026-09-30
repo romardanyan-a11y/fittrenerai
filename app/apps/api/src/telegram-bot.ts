@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
 import { afterAttach } from './coach-link.js';
+import { findOrCreateTelegramUser } from './auth.js';
 import { APP_NAME } from '@fit/shared';
 
 /**
@@ -147,16 +148,31 @@ export async function attachClientByInvite(
 ): Promise<{ tenantId: string; clientId: string } | null> {
   const invite = await resolveInviteCode(code);
   if (!invite) return null;
+  // Один человек к одному тренеру — по одной привязке за раз. Два входа разом (мини-апп
+  // открыли дважды, вход совпал с /start у бота) раньше оба не находили карточку и
+  // заводили по своей: у тренера в списке клиент появлялся дважды.
+  const key = `${invite.tenantId}:${tgId}`;
+  const running = attaching.get(key);
+  if (running) return running;
+  const job = attachOnce(invite, tgId, displayName).finally(() => attaching.delete(key));
+  attaching.set(key, job);
+  return job;
+}
+
+const attaching = new Map<string, Promise<{ tenantId: string; clientId: string } | null>>();
+
+async function attachOnce(
+  invite: { tenantId: string; coachId: string },
+  tgId: string,
+  displayName: string,
+): Promise<{ tenantId: string; clientId: string } | null> {
   const tenant = await prisma.tenant.findUnique({ where: { id: invite.tenantId } });
   if (!tenant) return null;
   const coach = await prisma.coachProfile.findFirst({ where: { id: invite.coachId, tenantId: invite.tenantId } })
     ?? await prisma.coachProfile.findFirst({ where: { tenantId: invite.tenantId } });
   if (!coach) return null;
 
-  let user = await prisma.user.findUnique({ where: { telegramUserId: tgId } });
-  if (!user) {
-    user = await prisma.user.create({ data: { telegramUserId: tgId, displayName } });
-  }
+  const { user } = await findOrCreateTelegramUser(tgId, { displayName });
 
   // membership клиента в тенанте тренера (идемпотентно); вернулся к прежнему тренеру — снова активен
   await prisma.tenantMembership.upsert({
