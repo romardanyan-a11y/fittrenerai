@@ -375,7 +375,7 @@ export const liveApi: Api = {
   updateProgressPhoto: (photoId, meta) => req(`/photos/${photoId}`, { method: 'PATCH', body: JSON.stringify(meta) }),
   deleteProgressPhoto: async (photoId) => { await req(`/photos/${photoId}`, { method: 'DELETE' }); },
 
-  getSchedule: () => req(`/schedule?tz=${encodeURIComponent(deviceTz())}`),
+  getSchedule: (opts) => req(`/schedule?tz=${encodeURIComponent(deviceTz())}${opts?.from ? `&from=${opts.from}` : ''}`),
   scheduleSession: (clientId, input) => req(`/clients/${clientId}/schedule`, { method: 'POST', body: JSON.stringify(input) }),
   rescheduleSession: (workoutId, input) => req(`/schedule/${workoutId}`, { method: 'PATCH', body: JSON.stringify(input) }),
   cancelScheduled: async (workoutId) => { await req(`/schedule/${workoutId}`, { method: 'DELETE' }); },

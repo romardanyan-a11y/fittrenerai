@@ -347,6 +347,8 @@ async function clientTelegramId(clientId: string, tenantId: string): Promise<str
 
 /* ================================== routes ================================== */
 export function registerFeatures(app: FastifyInstance) {
+  // картинки упражнений в программах — сразу после старта, до первого запроса программы
+  void warmExerciseMedia();
   /* ------------------------------ workouts (live contract) ------------------------------ */
   /**
    * Недельная нагрузка по мышцам: сколько работы пришлось на каждую группу за 7
@@ -756,8 +758,15 @@ export function registerFeatures(app: FastifyInstance) {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     // «с сегодняшнего утра» — по часам телефона: сервер живёт в UTC, и по его полуночи
     // утренние записи московского тренера до 03:00 выпадали из списка
-    const tz = validTimeZone((req.query as { tz?: string }).tz);
-    const startOfToday = localDayRange(localDate(new Date(), tz), tz).gte;
+    const q = req.query as { tz?: string; from?: string };
+    const tz = validTimeZone(q.tz);
+    const today = localDate(new Date(), tz);
+    const startOfToday = localDayRange(today, tz).gte;
+    // «вся неделя» (сетка расписания): с понедельника — ещё и проведённые тренировки
+    // прошедших дней, чтобы неделя была видна целиком. Не дальше недели назад.
+    const from = q.from && /^\d{4}-\d{2}-\d{2}$/.test(q.from) && q.from < today ? q.from : null;
+    const fromStart = from ? localDayRange(from, tz).gte : null;
+    const withDone = !!fromStart && fromStart.getTime() >= startOfToday.getTime() - 7 * 86_400_000;
     // клиент состоит в тенанте тренера — без этого фильтра он видел бы записи всех
     // клиентов своего тренера (имена и время), а не только свои
     let ownClientId: string | undefined;
@@ -766,23 +775,41 @@ export function registerFeatures(app: FastifyInstance) {
       if (!own) return ok([]);
       ownClientId = own.id;
     }
-    const list = await prisma.workout.findMany({
-      where: {
-        tenantId: c.tenantId, status: 'planned', scheduledAt: { gte: startOfToday },
-        // тренировки программ — только на 45 дней вперёд: иначе записи на месяцы вперёд
-        // вытеснили бы из списка ручные (ручные — без ограничения, как раньше)
-        OR: [{ programWeek: null }, { scheduledAt: { lt: new Date(startOfToday.getTime() + 45 * 86_400_000) } }],
-        // самостоятельные тренировки из программы — не встречи тренера
-        ...(ownClientId ? { clientId: ownClientId } : NOT_SELF_PROGRAM),
-      },
-      orderBy: { scheduledAt: 'asc' }, take: 500,
-      include: { client: { select: { fullName: true } } },
-    });
-    return ok(list.map((w) => ({
-      id: w.id, clientId: w.clientId, clientName: w.client.fullName,
-      title: w.title ?? 'Тренировка', scheduledAt: w.scheduledAt?.toISOString() ?? null,
-      clientResponse: w.clientResponse ?? null,
-    })));
+    // самостоятельные тренировки из программы — не встречи тренера
+    const whose = ownClientId ? { clientId: ownClientId } : NOT_SELF_PROGRAM;
+    const [list, done] = await Promise.all([
+      prisma.workout.findMany({
+        where: {
+          tenantId: c.tenantId, status: 'planned', scheduledAt: { gte: startOfToday },
+          // тренировки программ — только на 45 дней вперёд: иначе записи на месяцы вперёд
+          // вытеснили бы из списка ручные (ручные — без ограничения, как раньше)
+          OR: [{ programWeek: null }, { scheduledAt: { lt: new Date(startOfToday.getTime() + 45 * 86_400_000) } }],
+          ...whose,
+        },
+        orderBy: { scheduledAt: 'asc' }, take: 500,
+        include: { client: { select: { fullName: true } } },
+      }),
+      withDone
+        ? prisma.workout.findMany({
+          where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: fromStart! }, ...whose },
+          orderBy: { completedAt: 'asc' }, take: 300,
+          include: { client: { select: { fullName: true } } },
+        })
+        : Promise.resolve([]),
+    ]);
+    return ok([
+      // проведённые — во время записи (или начала), с отметкой «было»
+      ...done.map((w) => ({
+        id: w.id, clientId: w.clientId, clientName: w.client.fullName,
+        title: w.title ?? 'Тренировка', scheduledAt: (w.scheduledAt ?? w.startedAt ?? w.completedAt)?.toISOString() ?? null,
+        clientResponse: null, status: 'done' as const,
+      })),
+      ...list.map((w) => ({
+        id: w.id, clientId: w.clientId, clientName: w.client.fullName,
+        title: w.title ?? 'Тренировка', scheduledAt: w.scheduledAt?.toISOString() ?? null,
+        clientResponse: w.clientResponse ?? null, status: 'planned' as const,
+      })),
+    ]);
   });
 
   app.post('/clients/:id/schedule', async (req) => {
@@ -1436,6 +1463,7 @@ export function registerFeatures(app: FastifyInstance) {
       take: 200,
     });
     const last = done[0];
+    await warmExerciseMedia(); // первая программа после старта — уже с точными картинками
     return ok({
       ...programDto(p),
       upcoming: p.schedule ? await upcomingSessions(c.tenantId, id) : [],
@@ -1886,8 +1914,28 @@ export function programDto(p: { id: string; clientId: string; templateKey: strin
  * шаблоны писали упражнениям на время повторы: при чтении ставим секунды по уровню
  * (30/45/60), диапазон повторов у них не нужен.
  */
+/**
+ * Медиа каталога по id упражнения — для картинок в программах. Без строки медиа
+ * mediaIdFor берёт анимацию по сопоставлению free-exercise-db, а у упражнений из
+ * ExerciseDB своя, точная (по ссылке в строке медиа) — они бывают разными. Кэш на
+ * 10 минут; пока он грузится, в программе остаётся сохранённая анимация.
+ */
+let exerciseMediaCache: { at: number; map: Map<string, MediaRow | null> } | null = null;
+let exerciseMediaLoading: Promise<void> | null = null;
+export function warmExerciseMedia(): Promise<void> {
+  if (exerciseMediaCache && Date.now() - exerciseMediaCache.at < 10 * 60_000) return Promise.resolve();
+  exerciseMediaLoading ??= prisma.exercise
+    .findMany({ select: { id: true, media: { take: 1, select: { externalUrl: true, storageProvider: true, storageKey: true } } } })
+    .then((rows) => { exerciseMediaCache = { at: Date.now(), map: new Map(rows.map((r) => [r.id, r.media[0] ?? null])) }; })
+    .catch(() => undefined)
+    .finally(() => { exerciseMediaLoading = null; });
+  return exerciseMediaLoading;
+}
+
 export function withTimedSeconds(weeks: ProgramWeek[], level: string | null): ProgramWeek[] {
   if (!Array.isArray(weeks)) return weeks;
+  void warmExerciseMedia();
+  const media = exerciseMediaCache?.map;
   return weeks.map((w) => ({
     ...w,
     days: w.days.map((d) => ({
@@ -1895,7 +1943,10 @@ export function withTimedSeconds(weeks: ProgramWeek[], level: string | null): Pr
       exercises: d.exercises.map((ex) => {
         // картинка — по сегодняшнему каталогу: программа хранит ту, что была при её
         // создании, и у программ до анимаций вместо упражнений стояли значки-заглушки
-        const fresh = mediaIdFor(ex.exerciseId, null) ?? (ex.mediaId?.startsWith('g:') ? ex.mediaId : null);
+        const row = media?.get(ex.exerciseId);
+        const fresh = row !== undefined
+          ? mediaIdFor(ex.exerciseId, row)
+          : ex.mediaId?.startsWith('g:') ? ex.mediaId : mediaIdFor(ex.exerciseId, null);
         const withMedia = { ...ex, mediaId: fresh ?? ex.mediaId ?? null };
         return isTimedExercise(ex.name)
           ? { ...withMedia, reps: timedSeconds(ex.reps, level), repsMin: undefined, repsMax: undefined, weightKg: ex.weightKg || null }

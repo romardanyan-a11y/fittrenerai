@@ -106,6 +106,8 @@ export interface ScheduledSession {
   scheduledAt: string; // ISO
   /** ответ клиента на напоминание накануне: «Приду» / «Перенести» (бот) */
   clientResponse?: 'confirmed' | 'reschedule' | null;
+  /** 'done' — уже проведённая (сетка недели показывает и прошедшие дни) */
+  status?: 'planned' | 'done';
 }
 
 /** Прогресс по одному упражнению: значение тренировки — 1ПМ (кг), повторы или секунды. */
@@ -296,7 +298,8 @@ export interface Api {
   deleteProgressPhoto(photoId: string): Promise<void>;
 
   /* лёгкое расписание сессий (planned workouts) */
-  getSchedule(): Promise<ScheduledSession[]>;
+  /** from (ГГГГ-ММ-ДД, понедельник недели) — вместе с проведёнными тренировками с этого дня */
+  getSchedule(opts?: { from?: string }): Promise<ScheduledSession[]>;
   scheduleSession(clientId: string, input: { scheduledAt: string; title?: string }): Promise<ScheduledSession>;
   rescheduleSession(workoutId: string, input: { scheduledAt?: string; title?: string }): Promise<ScheduledSession>;
   cancelScheduled(workoutId: string): Promise<void>;
