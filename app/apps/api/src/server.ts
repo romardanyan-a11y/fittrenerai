@@ -1325,10 +1325,12 @@ app.get('/health', async (req) => {
       await prisma.$queryRaw`SELECT 1`;
       times.push(Math.round(performance.now() - t));
     }
-    return ok({ status: 'up', aiLive, dbMs: times });
+    return ok({ status: 'up', aiLive, version: VERSION, dbMs: times });
   }
-  return ok({ status: 'up', aiLive });
+  return ok({ status: 'up', aiLive, version: VERSION });
 });
+// какой коммит сейчас работает (Render подставляет его сам) — видно, доехала ли выкладка
+const VERSION = process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null;
 
 /** Замер → DTO: стандартные колонки + произвольные зоны из extra. */
 function measurementDto(m: {
