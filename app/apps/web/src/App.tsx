@@ -122,15 +122,16 @@ export function App() {
   }
 
   if (!session) {
+    // та же заставка, что в index.html (классы boot-* там), только без повторного «влёта»
     return (
-      <div className="app-frame" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh' }}>
-        <div style={{ textAlign: 'center' }}>
-          <div className="display" style={{ fontSize: 22, color: 'var(--volt-text)' }}>{APP_NAME}…</div>
-          {slow && (
-            <div style={{ color: 'var(--text-mute)', fontSize: 12, marginTop: 12, maxWidth: 260, lineHeight: 1.5 }}>
-              Сервер просыпается — на бесплатном хостинге это занимает до минуты. Не закрывай 🙌
-            </div>
-          )}
+      <div className="boot-wrap boot-still">
+        <div className="boot-inner">
+          <div className="boot-mark"><span className="boot-glow" /><img className="boot-logo" src="/icon-192.png" alt="" width={104} height={104} /></div>
+          <div className="boot-name">{APP_NAME}</div>
+          <div className="boot-bar"><i /></div>
+          <div className="boot-tip">
+            {slow ? 'Сервер просыпается — на бесплатном хостинге это до минуты. Не закрывай 🙌' : 'Разминаемся…'}
+          </div>
         </div>
       </div>
     );

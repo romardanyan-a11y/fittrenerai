@@ -111,6 +111,10 @@ export function AppearancePanel() {
           Начать тренировку
         </Button>
       </Card>
+      {/* версия сборки — для поддержки («какая у тебя версия?»); из «Я» убрана */}
+      <div className="mono" style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 20 }}>
+        версия {__BUILD__}
+      </div>
     </Panel>
   );
 }

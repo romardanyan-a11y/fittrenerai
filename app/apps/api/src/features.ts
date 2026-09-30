@@ -1834,9 +1834,15 @@ export function withTimedSeconds(weeks: ProgramWeek[], level: string | null): Pr
     ...w,
     days: w.days.map((d) => ({
       ...d,
-      exercises: d.exercises.map((ex) => (isTimedExercise(ex.name)
-        ? { ...ex, reps: timedSeconds(ex.reps, level), repsMin: undefined, repsMax: undefined, weightKg: ex.weightKg || null }
-        : ex)),
+      exercises: d.exercises.map((ex) => {
+        // картинка — по сегодняшнему каталогу: программа хранит ту, что была при её
+        // создании, и у программ до анимаций вместо упражнений стояли значки-заглушки
+        const fresh = mediaIdFor(ex.exerciseId, null) ?? (ex.mediaId?.startsWith('g:') ? ex.mediaId : null);
+        const withMedia = { ...ex, mediaId: fresh ?? ex.mediaId ?? null };
+        return isTimedExercise(ex.name)
+          ? { ...withMedia, reps: timedSeconds(ex.reps, level), repsMin: undefined, repsMax: undefined, weightKg: ex.weightKg || null }
+          : withMedia;
+      }),
     })),
   }));
 }
