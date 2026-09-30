@@ -11,7 +11,7 @@ import { api } from '../../api/index.js';
 import { renderReportCard } from '../../lib/reportCard.js';
 import { useCountUp } from '../../lib/motion.js';
 import { APP_NAME } from '@fit/shared';
-import { pluralRu } from '@fit/domain';
+import { pluralRu, tonnageComparison } from '@fit/domain';
 
 /** Разовый салют при личных рекордах — чистый CSS, без зависимостей. */
 function Confetti() {
@@ -244,6 +244,7 @@ const STREAK_MILESTONES = new Set([2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 52, 78, 1
 function ClientSummary({ report }: { report: WorkoutReport }) {
   const all = report.doneSets >= report.totalSets;
   const milestone = report.firstOfWeek === true && STREAK_MILESTONES.has(report.streakWeeks);
+  const fun = tonnageComparison(report.tonnageKg);
   const tons = Math.round(report.tonnageKg / 100) / 10;
   return (
     <>
@@ -290,6 +291,13 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
         {/* «0,2 тонны», «1 тонна», «5 тонн» — раньше было «1 минут», «1 подходов», «0,2 тонн» */}
         <Tile value={<Count value={tons} />} label={`${Number.isInteger(tons) ? word(tons, 'тонна', 'тонны', 'тонн') : 'тонны'} за тренировку`} />
       </div>
+      {/* тоннаж понятным сравнением (как шуточные сравнения в итогах Hevy) — «6,2 т» не впечатляют, «4 машины» — да */}
+      {fun && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '10px 14px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 14.5, fontWeight: 600, lineHeight: 1.35, animation: 'rise-in .5s var(--ease-out) .6s both' }}>
+          <span aria-hidden style={{ fontSize: 26, lineHeight: 1 }}>{fun.emoji}</span>
+          <span>За тренировку поднято больше, чем {fun.text}</span>
+        </div>
+      )}
       {report.prs.length > 0 && (
         <Card style={{ marginBottom: 12 }}>
           <h3 style={{ margin: '0 0 8px', fontSize: 17 }}>Новые рекорды</h3>
