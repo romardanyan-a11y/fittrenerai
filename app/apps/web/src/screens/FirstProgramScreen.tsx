@@ -16,6 +16,7 @@ import { Icon } from '../components/Icon.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwapExerciseSheet, type SwapTarget } from '../components/SwapExerciseSheet.js';
 import { WEEKDAYS, DEFAULT_DAYS, SHORT, startOptions } from '../components/ProgramScheduleCard.js';
+import { bySex } from '../lib/gender.js';
 
 type Step = 'plan' | 'days' | 'thinking' | 'ready' | 'error';
 
@@ -189,14 +190,14 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
             </div>
           )}
 
-          <Label>Сколько раз в неделю готов(а) тренироваться?</Label>
+          <Label>Сколько раз в неделю {bySex(client.sex, 'готов', 'готова')} тренироваться?</Label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {[2, 3, 4, 5, 6].map((n) => (
               <RowChoice key={n} active={days === n} onClick={() => pickDays(n)}
                 title={`${n} ${n < 5 ? 'раза' : 'раз'} в неделю`} hint={n === advice ? `${DAY_LABEL[n]} · совет` : DAY_LABEL[n]!} />
             ))}
           </div>
-          {draft.relapse && days > 3 && <Hint>Ты говорил(а), что раньше бросал(а). Начни с трёх — прибавить можно через месяц, когда войдёт в привычку.</Hint>}
+          {draft.relapse && days > 3 && <Hint>Ты {bySex(client.sex, 'говорил', 'говорила')}, что раньше {bySex(client.sex, 'бросал', 'бросала')}. Начни с трёх — прибавить можно через месяц, когда войдёт в привычку.</Hint>}
           <Hint>
             {days <= 3 ? 'Каждая тренировка — на всё тело: так каждая мышца работает несколько раз в неделю.'
               : days === 4 ? 'Верх и низ тела по очереди — каждая мышца дважды в неделю.'

@@ -8,7 +8,7 @@ import { storageGet, storageSet } from './storage.js';
  * фанфара, тренировка завершена — аккорд. Выключаются в «Я → Оформление».
  */
 
-export type SoundKind = 'set' | 'better' | 'record' | 'finish' | 'tap';
+export type SoundKind = 'set' | 'better' | 'record' | 'finish' | 'tap' | 'tick' | 'go';
 
 const KEY = 'fit.sound';
 const listeners = new Set<() => void>();
@@ -81,6 +81,15 @@ export function playSound(kind: SoundKind): void {
       // фанфара: до-ми-соль-до
       [523, 659, 784, 1047].forEach((f, i) => note(c, f, t + i * 0.09, 0.28, 0.07, 'triangle'));
       note(c, 1568, t + 0.4, 0.45, 0.04);
+      break;
+    case 'tick':
+      // отсчёт последних секунд отдыха — едва слышно
+      note(c, 1320, t, 0.05, 0.03, 'sine');
+      break;
+    case 'go':
+      // отдых окончен: «пора» — две ноты вверх, заметнее отсчёта
+      note(c, 880, t, 0.12, 0.06, 'triangle');
+      note(c, 1320, t + 0.12, 0.22, 0.06, 'triangle');
       break;
     case 'finish':
       [392, 494, 587, 784].forEach((f) => note(c, f, t, 0.9, 0.035, 'sine'));

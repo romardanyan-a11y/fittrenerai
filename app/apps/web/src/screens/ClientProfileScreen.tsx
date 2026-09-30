@@ -127,6 +127,9 @@ export function ClientProfileScreen() {
   const { data: recent = [] } = useQuery({ queryKey: ['recent', id], queryFn: () => api.getRecentWorkouts(id) });
   const { data: assigned = [] } = useQuery({ queryKey: ['assigned', id], queryFn: () => api.getAssignedWorkouts(id) });
   const { data: program } = useQuery({ queryKey: ['program', id], queryFn: () => api.getProgram(id) });
+  // выполнение плана за 4 недели — главное, что тренер хочет знать о клиенте на расстоянии
+  const { data: momentum } = useQuery({ queryKey: ['momentum', id], queryFn: () => api.getMomentum(id) });
+  const adherence = adherenceOf(momentum);
   const { data: packages = [] } = useQuery({ queryKey: ['packages', id], queryFn: () => api.getPackages(id) });
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
   // тот же ключ, что и внутри CheckInStrip — react-query дедуплицирует запрос
@@ -482,6 +485,15 @@ export function ClientProfileScreen() {
                 onClick={() => setFormatOpen(true)}
               />
               <HeaderChip icon="doc" label={hasAnketaAnswers(client) ? 'Анкета' : 'Анкета пуста'} ariaLabel="Анкета клиента" onClick={() => setAnketaOpen(true)} />
+              {adherence && (
+                <HeaderChip
+                  icon="check"
+                  dot={adherence.pct >= 80 ? 'var(--c-green)' : adherence.pct >= 50 ? 'var(--c-yellow)' : 'var(--c-red)'}
+                  label={`${adherence.done} из ${adherence.plan} за 4 нед.`}
+                  ariaLabel={`Выполнение плана: ${adherence.done} из ${adherence.plan} тренировок за 4 недели`}
+                  onClick={() => selectTab('progress')}
+                />
+              )}
               {body && (
                 <span style={{ display: 'inline-flex', alignItems: 'center', minHeight: 32, padding: '0 4px', fontSize: 12.5, fontWeight: 600, color: 'var(--text-mute)' }}>
                   {body}
@@ -700,7 +712,21 @@ function SectionTabs({ value, onChange, top, stuck }: { value: Tab; onChange: (t
 }
 
 /** Чип в шапке карточки: формат занятий, анкета. Пустое значение — пунктиром, как приглашение отметить. */
-function HeaderChip({ icon, label, ariaLabel, dashed, onClick }: { icon: IconName; label: string; ariaLabel: string; dashed?: boolean; onClick: () => void }) {
+/**
+ * Сколько тренировок из плана за последние 4 недели: план — дней в неделю по программе
+ * (без программы — цель 3), факт — из календаря постоянства. Новичок без единой
+ * тренировки — не показываем (0 из 12 у того, кто пришёл вчера, — неправда).
+ */
+function adherenceOf(m: { week: { goal: number }; history?: Array<{ date: string; count: number }> } | undefined) {
+  if (!m?.history?.length) return null;
+  const d = new Date(Date.now() - 27 * 86_400_000);
+  const since = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const done = m.history.filter((h) => h.date >= since).reduce((n, h) => n + h.count, 0);
+  const plan = Math.max(1, m.week.goal) * 4;
+  return { done, plan, pct: Math.round(Math.min(1, done / plan) * 100) };
+}
+
+function HeaderChip({ icon, label, ariaLabel, dashed, dot, onClick }: { icon: IconName; label: string; ariaLabel: string; dashed?: boolean; dot?: string; onClick: () => void }) {
   return (
     <button
       onClick={() => { haptics.selection(); onClick(); }}
@@ -711,7 +737,7 @@ function HeaderChip({ icon, label, ariaLabel, dashed, onClick }: { icon: IconNam
         color: dashed ? 'var(--text-mute)' : 'var(--text-dim)', fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap',
       }}
     >
-      <Icon name={icon} size={14} />
+      {dot ? <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: dot, marginRight: 1 }} /> : <Icon name={icon} size={14} />}
       {label}
     </button>
   );

@@ -88,6 +88,22 @@ export interface WeekDay {
   below?: string;
   /** прошедший день без данных — бледнее */
   dim?: boolean;
+  /** записи дня точками вместо числа: проведённые — зелёные, остальные — серые (у тренера) */
+  dots?: { done: number; planned: number };
+}
+
+/** До четырёх точек — видно «сколько» без подписи; больше — числом. */
+function DayDots({ done, planned }: { done: number; planned: number }) {
+  const n = done + planned;
+  if (!n) return null;
+  if (n > 4) return <>{n}</>;
+  return (
+    <span aria-hidden style={{ display: 'inline-flex', gap: 2.5, alignItems: 'center', height: 14 }}>
+      {Array.from({ length: n }, (_, i) => (
+        <span key={i} style={{ width: 5, height: 5, borderRadius: 999, background: i < done ? 'var(--c-green)' : 'var(--text-mute)' }} />
+      ))}
+    </span>
+  );
 }
 
 /**
@@ -127,7 +143,9 @@ export function WeekDays({ start, days, today, selected, onPick }: {
           <>
             <span style={{ fontSize: 12, color: 'var(--text-mute)', fontWeight: 500 }}>{d}</span>
             {circle}
-            <span style={{ fontSize: 11, fontWeight: 700, color: picked ? 'var(--text)' : 'var(--text-mute)', height: 14 }}>{day.below ?? ''}</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: picked ? 'var(--text)' : 'var(--text-mute)', height: 14, display: 'grid', placeItems: 'center' }}>
+              {day.dots ? <DayDots {...day.dots} /> : day.below ?? ''}
+            </span>
           </>
         );
         return onPick ? (
@@ -135,7 +153,7 @@ export function WeekDays({ start, days, today, selected, onPick }: {
             key={d}
             onClick={() => onPick(i)}
             aria-pressed={picked}
-            aria-label={`${d}, ${date}${day.below ? ` · ${day.below}` : ''}`}
+            aria-label={`${d}, ${date}${day.dots && day.dots.done + day.dots.planned ? ` · записей: ${day.dots.done + day.dots.planned}` : day.below ? ` · ${day.below}` : ''}`}
             style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, padding: 0, border: 0, background: 'none', color: 'inherit', minWidth: 0 }}
           >
             {body}

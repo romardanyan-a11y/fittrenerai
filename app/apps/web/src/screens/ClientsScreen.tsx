@@ -12,12 +12,78 @@ import { photoUrl } from '../lib/media.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
 import { TRAIN_FORMAT_INFO } from '../lib/trainFormat.js';
 
-type SortBy = 'recent' | 'name' | 'readiness';
+type SortBy = 'attention' | 'recent' | 'name' | 'readiness';
 const SORT_OPTIONS: { key: SortBy; label: string }[] = [
   { key: 'recent', label: 'Недавние' },
-  { key: 'name', label: 'По имени' },
-  { key: 'readiness', label: 'По готовности' },
+  { key: 'attention', label: 'Внимание' },
+  { key: 'name', label: 'А–Я' },
+  { key: 'readiness', label: 'Готовность' },
 ];
+
+/**
+ * Кому нужно внимание — прямо в строке списка, как в тренерских платформах: раньше
+ * это было видно только на «Сегодня», а в списке у всех одинаковая серая подпись.
+ * Данные — те же запросы, что на «Сегодня» (кэш общий, лишних запросов нет).
+ * priority: 3 — срочно (пропал, плохо себя чувствует), 2 — скоро (пакет, еда), 1 — к сведению.
+ */
+type Signal = { text: string; tone: string; priority: number };
+
+function hhmm(iso: string): string {
+  return new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+
+function sameLocalDay(iso: string, now = new Date()): boolean {
+  const d = new Date(iso);
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+}
+
+function buildSignals(input: {
+  analytics?: { expiringPackages: Array<{ clientId: string; left: number }>; atRiskClients: Array<{ clientId: string; daysSinceVisit: number }>; overtrainingRisk?: Array<{ clientId: string }> } | null;
+  feel: Array<{ clientId: string; sleep: number; soreness: number; energy: number }>;
+  food: Array<{ clientId: string; flag: string; daysSinceLast: number }>;
+  sessions: Array<{ clientId: string; scheduledAt: string; status?: string }>;
+}): Map<string, Signal[]> {
+  const out = new Map<string, Signal[]>();
+  const add = (id: string, sig: Signal) => out.set(id, [...(out.get(id) ?? []), sig]);
+  for (const r of input.analytics?.atRiskClients ?? []) add(r.clientId, { text: `${r.daysSinceVisit} дн. без тренировок`, tone: 'var(--c-red)', priority: 3 });
+  for (const f of input.feel) {
+    const worst = Math.min(f.sleep, f.soreness, f.energy);
+    if (worst <= 2) {
+      // без рода: «не выспался/не выспалась» зависело бы от пола, которого в анкете может не быть
+      const what = f.sleep === worst ? 'плохой сон сегодня' : f.soreness === worst ? 'болят мышцы' : 'мало сил сегодня';
+      add(f.clientId, { text: what, tone: 'var(--c-red)', priority: 3 });
+    }
+  }
+  for (const r of input.analytics?.overtrainingRisk ?? []) add(r.clientId, { text: 'мышцы не восстановились', tone: 'var(--c-red)', priority: 3 });
+  for (const p of input.analytics?.expiringPackages ?? []) add(p.clientId, { text: p.left <= 0 ? 'пакет закончился' : `пакет: осталось ${p.left}`, tone: 'var(--c-yellow)', priority: 2 });
+  for (const f of input.food) {
+    if (f.flag === 'silent') add(f.clientId, { text: `еду не пишет ${f.daysSinceLast} дн.`, tone: 'var(--c-yellow)', priority: 2 });
+    else if (f.flag === 'lowProtein') add(f.clientId, { text: 'мало белка', tone: 'var(--c-yellow)', priority: 1 });
+  }
+  const now = new Date();
+  for (const s of input.sessions) {
+    if (s.status === 'done' || !sameLocalDay(s.scheduledAt, now)) continue;
+    if ((out.get(s.clientId) ?? []).some((x) => x.text.startsWith('сегодня в'))) continue;
+    add(s.clientId, { text: `сегодня в ${hhmm(s.scheduledAt)}`, tone: 'var(--c-blue)', priority: 1 });
+  }
+  for (const [id, list] of out) out.set(id, list.sort((a, b) => b.priority - a.priority));
+  return out;
+}
+
+function SignalPills({ list }: { list: Signal[] }) {
+  if (!list.length) return null;
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
+      {list.slice(0, 2).map((sig) => (
+        <span key={sig.text} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 11.5, fontWeight: 650, color: 'var(--text-dim)', lineHeight: 1.2 }}>
+          <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: sig.tone, flexShrink: 0 }} />
+          {sig.text}
+        </span>
+      ))}
+      {list.length > 2 && <span style={{ fontSize: 11.5, color: 'var(--text-mute)', alignSelf: 'center' }}>+{list.length - 2}</span>}
+    </div>
+  );
+}
 
 const STATUS_DOT: Record<string, string> = {
   ready: 'var(--ready)',
@@ -39,6 +105,13 @@ export function ClientsScreen() {
   const activeCount = clients.length;
   // тот же запрос, что на «Сегодня»: «были на неделе» — в подписи под заголовком
   const { data: day } = useQuery({ queryKey: ['coach-day'], queryFn: () => api.getCoachDay(), enabled: clients.length > 0 && !search });
+  // сигналы «кому нужно внимание» — те же запросы и ключи, что на «Сегодня»
+  const hasClients = clients.length > 0;
+  const { data: analytics } = useQuery({ queryKey: ['coach-analytics'], queryFn: () => api.getCoachAnalytics(), enabled: hasClients });
+  const { data: feel = [] } = useQuery({ queryKey: ['checkins-today'], queryFn: () => api.getTodayCheckIns(), enabled: hasClients });
+  const { data: food = [] } = useQuery({ queryKey: ['nutrition-analytics'], queryFn: () => api.getNutritionAnalytics(), enabled: hasClients });
+  const { data: sessions = [] } = useQuery({ queryKey: ['schedule'], queryFn: () => api.getSchedule(), enabled: hasClients });
+  const signals = useMemo(() => buildSignals({ analytics, feel, food, sessions }), [analytics, feel, food, sessions]);
 
   /**
    * Имена для перелёта ставим только на нажатую строку, а не на все: каждое
@@ -61,8 +134,12 @@ export function ClientsScreen() {
   const sortedClients = useMemo(() => {
     if (sortBy === 'name') return [...clients].sort((a, b) => a.fullName.localeCompare(b.fullName, 'ru'));
     if (sortBy === 'readiness') return [...clients].sort((a, b) => (b.avgReadiness ?? -1) - (a.avgReadiness ?? -1));
+    if (sortBy === 'attention') {
+      const weight = (id: string) => (signals.get(id) ?? []).reduce((w, x) => w + x.priority * 10, 0);
+      return [...clients].sort((a, b) => weight(b.id) - weight(a.id));
+    }
     return clients;
-  }, [clients, sortBy]);
+  }, [clients, sortBy, signals]);
 
   return (
     <>
@@ -132,6 +209,7 @@ export function ClientsScreen() {
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
                     {[c.anketa?.trainFormat ? TRAIN_FORMAT_INFO[c.anketa.trainFormat].label.toLowerCase() : null, c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                   </div>
+                  <SignalPills list={signals.get(c.id) ?? []} />
                 </div>
                 {/* готовность кольцом: цифра одна и та же, но видно «сколько до полной» */}
                 <div data-vt-ring={c.id} style={{ flexShrink: 0, viewTransitionName: c.id === flownClientId ? vtName('ring', c.id) : undefined }}>

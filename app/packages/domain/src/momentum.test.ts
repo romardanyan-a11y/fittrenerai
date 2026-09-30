@@ -38,4 +38,12 @@ describe('импульс: неделя, серия, прогресс', () => {
     const m = computeMomentum([], '2026-09-30', 3);
     expect(m).toMatchObject({ streakWeeks: 0, streakAtRisk: false, daysSinceLast: null, progress: [] });
   });
+
+  it('календарь постоянства: дни с тренировками за полгода, по порядку, без будущего', () => {
+    const m = computeMomentum([w('2026-09-28'), w('2026-09-28'), w('2026-03-02'), w('2026-03-29'), w('2026-10-05')], '2026-09-30', 3);
+    // 26 недель от понедельника 28.09 назад — с 06.04; март — за окном, 05.10 — ещё не наступило
+    expect(m.history).toEqual([{ date: '2026-09-28', count: 2 }]);
+    const m2 = computeMomentum([w('2026-04-06'), w('2026-04-05'), w('2026-09-30')], '2026-09-30', 3);
+    expect(m2.history.map((d) => d.date)).toEqual(['2026-04-06', '2026-09-30']);
+  });
 });

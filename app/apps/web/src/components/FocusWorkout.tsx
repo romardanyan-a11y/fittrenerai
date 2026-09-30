@@ -156,6 +156,15 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const lastRpe = ex?.sets.filter((s) => s.done).at(-1)?.rpe ?? null;
   const rated = RATES.find((r) => lastRpe != null && Math.abs(r.rpe - lastRpe) < 0.01)?.key ?? null;
   const restSec = ex?.restSeconds ?? REST_DEFAULT;
+  // следующий подход для таймера отдыха: в этом упражнении, иначе — первое несделанное дальше
+  const nextUp = (() => {
+    const after = ex && cur ? ex : exs.find((e, i) => i > idx && e.sets.some((s) => !s.done)) ?? exs.find((e) => e.sets.some((s) => !s.done));
+    const set = after?.sets.find((s) => !s.done);
+    if (!after || !set) return null;
+    const secs = isTimedExercise(after.name);
+    const what = secs ? fmtSeconds(set.reps) : `${set.weight ? `${fmt(set.weight)}×` : ''}${set.reps}`;
+    return after === ex ? what : `${after.name.split(' ')[0]} ${what}`;
+  })();
   const note = ex?.sets.find((s) => s.note)?.note ?? null;
   const noteTarget = cur ?? ex?.sets[ex.sets.length - 1];
 
@@ -417,7 +426,10 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               style={{ transition: 'stroke-dashoffset .3s linear' }} />
           </svg>
           <span className="display" style={{ fontSize: 19, fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 58 }}>{formatClock(Math.max(0, rest.left))}</span>
-          <span style={{ fontSize: 12.5, opacity: 0.8, maxWidth: 120, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>отдых</span>
+          {/* что дальше — чтобы успеть поставить вес, не глядя в список */}
+          <span style={{ fontSize: 12.5, opacity: 0.8, maxWidth: 124, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.15 }}>
+            {nextUp ? (<>дальше<br /><b style={{ opacity: 1 }}>{nextUp}</b></>) : 'отдых'}
+          </span>
           <button onClick={() => addRest(30)} style={pillBtn}>+30</button>
           <button onClick={skipRest} aria-label="Закончить отдых" style={pillBtn}>✕</button>
         </div>

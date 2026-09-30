@@ -12,6 +12,7 @@ import { TextField } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { RulerPicker } from '../components/RulerPicker.js';
 import { HABITS, HABIT_TEMPLATES, habitTitle, habitsConfigFromPick } from '@fit/shared/data';
+import { bySex } from '../lib/gender.js';
 
 /**
  * Анкета первого входа — по вопросу на экран, как у Symmetry (выбор владельца, сентябрь
@@ -634,7 +635,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
               );
             })}
           </div>
-          <Why>Бери то, что правда готов(а) соблюдать: отмечать будешь каждый день в «Режиме дня». Добавить ещё — в любой момент, там же.</Why>
+          <Why>Бери то, что правда {bySex(sex, 'готов', 'готова')} соблюдать: отмечать будешь каждый день в «Режиме дня». Добавить ещё — в любой момент, там же.</Why>
         </div>
       ),
     },
@@ -690,7 +691,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           )}
           <p style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.5, margin: '16px 2px 0' }}>
             {isSelf
-              ? 'Дальше — сколько раз в неделю готов(а) заниматься, и программа будет готова.'
+              ? `Дальше — сколько раз в неделю ${bySex(sex, 'готов', 'готова')} заниматься, и программа будет готова.`
               : 'Тренер увидит анкету и составит программу. Нормы появятся в «Режиме дня» и «Питании».'}
           </p>
         </div>

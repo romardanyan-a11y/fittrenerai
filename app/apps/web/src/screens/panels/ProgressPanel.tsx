@@ -15,6 +15,7 @@ import { StrengthEditor } from '../../components/StrengthEditor.js';
 import { BodyWeightCard } from '../../components/BodyWeightCard.js';
 import { SleepInsightCard } from '../../components/SleepInsightCard.js';
 import { Icon } from '../../components/Icon.js';
+import { ActivityCalendar } from '../../components/ActivityCalendar.js';
 import { errorText } from '../../lib/errors.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
@@ -47,6 +48,9 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
     enabled: isCoach,
   });
 
+  // календарь постоянства — из «импульса» (тот же запрос, что на главной клиента)
+  const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
+
   const [metric, setMetric] = useState<string>('');
   const active = series.find((s) => s.metric === metric) ?? series[0];
   // Сила · Тело · Фото — всё про прогресс в одном месте: замеры и фото раньше были
@@ -64,6 +68,11 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
       <div key={tab} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
         {tab === 'strength' && (
           <>
+            {momentum?.history && (
+              <div style={{ marginBottom: 12 }}>
+                <ActivityCalendar history={momentum.history} forClient={!isCoach} />
+              </div>
+            )}
             <button
               onClick={() => { haptics.selection(); setCalc(true); }}
               style={{

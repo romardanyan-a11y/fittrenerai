@@ -263,9 +263,20 @@ try {
   await cp.goto(`${WEB}/`, { waitUntil: 'networkidle' });
   // программу назначили, пока клиент был на главной: сохранённый экран должен обновиться сам
   await expectText(cp, /Неделя 1/, 'на главной — день новой программы');
-  for (const f of ['Сон', 'Мышцы', 'Энергия']) await click(cp, `${f}: 1 из 5`);
-  await click(cp, 'Отметить');
+  // «Начать» без отметки самочувствия — сначала спрашивают «Как ты сегодня?» (шторка поверх главной)
   await click(cp, 'Начать тренировку');
+  await expectText(cp, /Веса на сегодня подстроятся под самочувствие/, 'перед стартом спросили самочувствие');
+  await shot(cp, '09-checkin-gate');
+  // в шторке — последние на странице такие кнопки (карточка самочувствия на главной — выше)
+  const lastClick = (label: string) => cp.evaluate((l: string) => {
+    const all = [...document.querySelectorAll('button')].filter((b) => b.getAttribute('aria-label') === l || (b.textContent ?? '').trim() === l);
+    const el = all[all.length - 1] as HTMLElement | undefined;
+    el?.click();
+    return Boolean(el);
+  }, label);
+  for (const f of ['Сон', 'Мышцы', 'Энергия']) await lastClick(`${f}: 1 из 5`);
+  await cp.waitForTimeout(300);
+  if (!(await lastClick('Начать тренировку'))) bad('нет «Начать тренировку» в шторке самочувствия');
   await cp.waitForTimeout(2500);
   await shot(cp, '10-workout');
   await expectText(cp, /Сегодня легче: веса −\d+/, 'веса снижены по самочувствию');
