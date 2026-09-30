@@ -17,7 +17,7 @@ import {
 import { ok, fail, ctx, canAccessClient, ownClientId } from './http.js';
 import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
-import { registerTelegram, attachClientByInvite, setupTelegramWebhook } from './telegram-bot.js';
+import { registerTelegram, attachClientByInvite, setupTelegramWebhook, tgCall, openAppKeyboard } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf } from './features.js';
 import { registerMedia } from './media.js';
@@ -504,6 +504,20 @@ app.put('/clients/:id/pause', async (req) => {
   const rest = pausesOf(cl.pauses).filter((p) => p.until < today);
   const pause = { from: today, until: addDays(today, body.days - 1), reason: body.reason };
   await prisma.client.update({ where: { id }, data: { pauses: [...rest.slice(-19), pause] as unknown as object } });
+  // клиент поставил сам — тренеру коротко в бота (без рода: «поставил/поставила»)
+  if (c.role === 'client') {
+    const full = await prisma.client.findFirst({ where: { id }, select: { fullName: true, coach: { select: { user: { select: { telegramUserId: true } } } } } });
+    const coachTg = full?.coach?.user?.telegramUserId;
+    const what = { sick: '🤒 болеет', injury: '🩹 травма', vacation: '🏖 отпуск' }[pause.reason];
+    const [, mm, dd] = pause.until.split('-');
+    if (coachTg && full) {
+      await tgCall('sendMessage', {
+        chat_id: coachTg,
+        text: `Пауза у клиента: ${full.fullName} — ${what} до ${dd}.${mm}. Серия недель на это время не сгорает.`,
+        reply_markup: openAppKeyboard('Открыть карточку клиента', `/clients/${id}`),
+      }).catch(() => undefined);
+    }
+  }
   return ok({ reason: pause.reason, until: pause.until });
 });
 app.delete('/clients/:id/pause', async (req) => {
