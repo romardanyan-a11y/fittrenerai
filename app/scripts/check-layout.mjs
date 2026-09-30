@@ -204,20 +204,37 @@ function clickByLabel(label) {
 const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
 let total = 0;
 
+/**
+ * Кнопку ищем до ~3 с, а не один раз: на медленной машине CI экран иногда ещё
+ * грузится через 0,85 с, и проверка падала «кнопка не найдена» на ровном месте.
+ */
+async function clickWhenReady(page, label) {
+  for (let t = 0; t < 10; t++) {
+    if (await page.evaluate(clickByLabel, label)) return true;
+    await page.waitForTimeout(300);
+  }
+  return false;
+}
+
 for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
   let problems = 0;
-  const page = await (await browser.newContext({ viewport: { width, height: 844 } })).newPage();
-  page.on('pageerror', (e) => {
-    problems += 1;
-    console.log(`  ОШИБКА JS: ${e.message.slice(0, 140)}`);
-  });
+  const openPage = async () => {
+    const p = await (await browser.newContext({ viewport: { width, height: 844 } })).newPage();
+    p.on('pageerror', (e) => {
+      problems += 1;
+      console.log(`  ОШИБКА JS: ${e.message.slice(0, 140)}`);
+    });
+    return p;
+  };
+  let page = await openPage();
 
-  for (const [route, ...labels] of SCREENS) {
+  /** Один экран: открыть, пройти кнопки, проверить. Бросает, если упал сам браузер. */
+  async function checkScreen(route, labels) {
     await page.goto(BASE + route, { waitUntil: 'networkidle' }).catch(() => {});
     await page.waitForTimeout(850);
     let missing = null;
     for (const label of labels.filter(Boolean)) {
-      const opened = await page.evaluate(clickByLabel, label);
+      const opened = await clickWhenReady(page, label);
       if (!opened) { missing = label; break; }
       await page.waitForTimeout(900);
     }
@@ -225,7 +242,7 @@ for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
     if (missing) {
       problems += 1;
       console.log(`${route} → ${labels.join(' → ')}: кнопка «${missing}» не найдена`);
-      continue;
+      return;
     }
     const label = labels.filter(Boolean).join(' → ');
     const bad = await page.evaluate(detect, width);
@@ -235,9 +252,23 @@ for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
       for (const x of bad.slice(0, 6)) console.log('   ', JSON.stringify(x));
     }
   }
+
+  for (const [route, ...labels] of SCREENS) {
+    try {
+      await checkScreen(route, labels);
+    } catch (e) {
+      // Упала вкладка headless-браузера в CI (нехватка памяти за полсотни переходов) —
+      // это не вёрстка приложения: открываем вкладку заново и повторяем экран один раз
+      if (!/crash|closed/i.test(String(e?.message ?? e))) throw e;
+      console.log(`  (вкладка браузера упала на ${route} — открываю заново)`);
+      await page.context().close().catch(() => {});
+      page = await openPage();
+      await checkScreen(route, labels);
+    }
+  }
   console.log(`${width}px: проблем ${problems}`);
   total += problems;
-  await page.close();
+  await page.context().close().catch(() => {});
 }
 
 await browser.close();
