@@ -39,7 +39,7 @@ function sameLocalDay(iso: string, now = new Date()): boolean {
 }
 
 function buildSignals(input: {
-  analytics?: { expiringPackages: Array<{ clientId: string; left: number }>; atRiskClients: Array<{ clientId: string; daysSinceVisit: number }>; overtrainingRisk?: Array<{ clientId: string }> } | null;
+  analytics?: { expiringPackages: Array<{ clientId: string; left: number }>; atRiskClients: Array<{ clientId: string; daysSinceVisit: number }>; overtrainingRisk?: Array<{ clientId: string }>; endingPrograms?: Array<{ clientId: string; left: number }> } | null;
   feel: Array<{ clientId: string; sleep: number; soreness: number; energy: number }>;
   food: Array<{ clientId: string; flag: string; daysSinceLast: number }>;
   sessions: Array<{ clientId: string; scheduledAt: string; status?: string }>;
@@ -57,6 +57,7 @@ function buildSignals(input: {
   }
   for (const r of input.analytics?.overtrainingRisk ?? []) add(r.clientId, { text: 'мышцы не восстановились', tone: 'var(--c-red)', priority: 3 });
   for (const p of input.analytics?.expiringPackages ?? []) add(p.clientId, { text: p.left <= 0 ? 'пакет закончился' : `пакет: осталось ${p.left}`, tone: 'var(--c-yellow)', priority: 2 });
+  for (const p of input.analytics?.endingPrograms ?? []) add(p.clientId, { text: p.left <= 0 ? 'программа пройдена' : `программа: осталось ${p.left}`, tone: 'var(--c-yellow)', priority: 2 });
   for (const f of input.food) {
     if (f.flag === 'silent') add(f.clientId, { text: `еду не пишет ${f.daysSinceLast} дн.`, tone: 'var(--c-yellow)', priority: 2 });
     else if (f.flag === 'lowProtein') add(f.clientId, { text: 'мало белка', tone: 'var(--c-yellow)', priority: 1 });

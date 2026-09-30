@@ -693,6 +693,8 @@ export const CoachAnalyticsSchema = z.object({
   attendanceDrops: z.array(z.object({
     clientId: z.string(), clientName: z.string(), sessionsThisMonth: z.number(), sessionsPrevMonth: z.number(),
   })).optional(),
+  /** программа кончается: осталось ≤ 3 тренировок (0 — пройдена) — пора готовить следующую */
+  endingPrograms: z.array(z.object({ clientId: z.string(), clientName: z.string(), left: z.number() })).optional(),
 });
 export type CoachAnalytics = z.infer<typeof CoachAnalyticsSchema>;
 
