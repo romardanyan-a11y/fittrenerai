@@ -187,7 +187,7 @@ export function WorkoutScreen() {
     };
   }, []);
 
-  async function finishOrSave() {
+  async function finishOrSave(opts?: { carryOver?: boolean }) {
     const current = useWorkout.getState().workout;
     if (!current || completing) return;
     setCompleting(true);
@@ -227,7 +227,7 @@ export function WorkoutScreen() {
         workoutId = fresh.id;
         await api.saveWorkout({ ...current, id: fresh.id });
       }
-      const res = await api.completeWorkout(workoutId);
+      const res = await api.completeWorkout(workoutId, opts);
       setSendFailed(null);
       useWorkout.getState().clear();
       // тренировка сделана — праздник: аккорд и конфетти
@@ -243,6 +243,7 @@ export function WorkoutScreen() {
       } else {
         toast('Тренировка сохранена 💪');
       }
+      if (res.carryOverId) toast('Остальное ждёт в «Добить» — начнёте, когда будет удобно');
     } catch (e) {
       if (isNetworkError(e) || (e instanceof Error && e.message === 'BAD_RESPONSE')) {
         setSendFailed({ kind: 'network', text: 'Нет связи — тренировка у вас на экране, ничего не потеряно. Отправим сами, как только сеть вернётся.' });
@@ -695,7 +696,25 @@ export function WorkoutScreen() {
           Сделано подходов: {workout.exercises.reduce((t, e) => t + e.sets.filter((st) => st.done).length, 0)} из {workout.exercises.reduce((t, e) => t + e.sets.length, 0)}.
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <Button full onClick={() => void leaveForLater()}>
+          {/* сделал часть — сохранить сделанное, а остальное добить в другой день
+              (просьба владельца: «сегодня что-то сделал, завтра приду — доделаю») */}
+          {(() => {
+            const all = workout.exercises.flatMap((e) => e.sets);
+            const done = all.filter((st) => st.done).length;
+            if (!done || done === all.length || editWorkoutId) return null;
+            return (
+              <>
+                <Button full disabled={completing} onClick={() => { setSheet(null); void finishOrSave({ carryOver: true }); }}>
+                  <Icon name="check" size={16} strokeWidth={2.4} />
+                  Сохранить сделанное, остальное — потом
+                </Button>
+                <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px', lineHeight: 1.4 }}>
+                  {all.length - done} {all.length - done === 1 ? 'подход уйдёт' : 'подходов уйдут'} в тренировку «Добить» — начнёте её в любой день
+                </div>
+              </>
+            );
+          })()}
+          <Button full variant={workout.exercises.some((e) => e.sets.some((st) => st.done)) ? 'surface' : 'volt'} onClick={() => void leaveForLater()}>
             <Icon name="timer" size={16} />
             Продолжить позже
           </Button>

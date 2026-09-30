@@ -1083,6 +1083,42 @@ app.post('/workouts/:id/complete', async (req) => {
   await prisma.workout.update({ where: { id }, data: { status: 'completed', completedAt: new Date() } });
   invalidateReadiness(c.tenantId, w.clientId);
 
+  // «Сохранить сделанное, остальное добить потом» (просьба владельца: «сегодня что-то
+  // сделал, завтра приду — доделаю»): несделанные подходы уезжают в отдельную
+  // тренировку «Добить: …», она ждёт в «Назначено» у клиента и у тренера.
+  const carry = parseBody(z.object({ carryOver: z.boolean().optional() }), req.body ?? {})?.carryOver === true;
+  let carryOverId: string | null = null;
+  if (carry && w.status !== 'completed') {
+    const left = w.exercises
+      .map((we) => ({ we, sets: we.sets.filter((st) => !st.completed).sort((a, b) => a.setIndex - b.setIndex) }))
+      .filter((x) => x.sets.length > 0)
+      .sort((a, b) => a.we.orderIndex - b.we.orderIndex);
+    if (left.length) {
+      const cw = await prisma.workout.create({
+        data: {
+          tenantId: c.tenantId, clientId: w.clientId, coachId: w.coachId, status: 'planned', mode: w.mode, source: 'carryover',
+          title: `Добить: ${w.title ?? 'тренировка'}`.slice(0, 120),
+        },
+      });
+      const exRows = left.map(({ we }, i) => ({
+        id: randomUUID(), tenantId: c.tenantId, workoutId: cw.id, exerciseId: we.exerciseId, orderIndex: i + 1,
+        restSeconds: we.restSeconds, plannedRpe: we.plannedRpe, tempo: we.tempo,
+      }));
+      const setRows = left.flatMap(({ sets }, i) => sets.map((st, j) => ({
+        tenantId: c.tenantId, workoutExerciseId: exRows[i]!.id, setIndex: j + 1,
+        plannedWeightKg: st.plannedWeightKg ?? st.actualWeightKg, plannedReps: st.plannedReps ?? st.actualReps,
+      })));
+      await prisma.workoutExercise.createMany({ data: exRows });
+      await prisma.workoutSet.createMany({ data: setRows });
+      // в сделанной тренировке остаётся только сделанное — несделанное переехало
+      const movedSets = left.flatMap((x) => x.sets.map((st) => st.id));
+      const emptyEx = left.filter((x) => x.sets.length === x.we.sets.length).map((x) => x.we.id);
+      await prisma.workoutSet.deleteMany({ where: { id: { in: movedSets } } });
+      if (emptyEx.length) await prisma.workoutExercise.deleteMany({ where: { id: { in: emptyEx } } });
+      carryOverId = cw.id;
+    }
+  }
+
   // recompute readiness from completed sets (06_AI_SYSTEM_SPEC)
   const fatigueSets = w.exercises.flatMap((we) =>
     we.sets.filter((s) => s.completed).map((s) => ({
@@ -1102,7 +1138,7 @@ app.post('/workouts/:id/complete', async (req) => {
 
   // burn a package session + build/send the client report (best-effort, never fails the workout)
   const report = await onWorkoutCompleted(c.tenantId, id);
-  return ok({ ok: true, report });
+  return ok({ ok: true, report, carryOverId });
 });
 
 /* =============================== AI =============================== */

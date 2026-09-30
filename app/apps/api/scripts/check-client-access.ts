@@ -343,6 +343,37 @@ console.log('самочувствие дня и рабочие веса:');
   await prisma.workoutTemplate.delete({ where: { id: tpl.id } });
 }
 
+// «сохранить сделанное, остальное добить потом»
+console.log('добить потом:');
+{
+  const tpl = await prisma.workoutTemplate.create({
+    data: { tenantId: tenant.id, title: 'Добивка', exercises: [{ exerciseId: exercise.id, sets: 3, reps: 8, weightKg: 40 }] },
+  });
+  type W = { id: string; exercises: { id: string; exerciseId: string; orderIndex: number; sets: { id: string; setIndex: number; weight: number; reps: number; done: boolean }[] }[] };
+  const w = (await call('POST', `/clients/${petr.client.id}/workouts`, coachToken, { templateId: tpl.id })).data as W;
+  const snap = { exercises: w.exercises.map((e) => ({ id: e.id, exerciseId: e.exerciseId, orderIndex: e.orderIndex, sets: e.sets.map((st, i) => ({ id: st.id, setIndex: st.setIndex, weight: st.weight, reps: st.reps, done: i === 0 })) })) };
+  expect('сохранили один подход из трёх', await code('PATCH', `/workouts/${w.id}`, coachToken, snap), 'OK');
+  const pkgBefore = await prisma.clientPackage.create({ data: { tenantId: tenant.id, clientId: petr.client.id, totalSessions: 10, priceRub: 1, autoDeduct: true } });
+  // списания — по всем пакетам клиента: какой из них спишется, решает сервер
+  const usedAll = async () => (await prisma.clientPackage.aggregate({ where: { clientId: petr.client.id }, _sum: { usedSessions: true } }))._sum.usedSessions ?? 0;
+  const used0 = await usedAll();
+  const done = (await call('POST', `/workouts/${w.id}/complete`, coachToken, { carryOver: true })).data as { carryOverId?: string | null } | undefined;
+  expect('завершили с «добить потом»', typeof done?.carryOverId, 'string');
+  expect('  в сделанной — только сделанное', await prisma.workoutSet.count({ where: { workoutExercise: { workoutId: w.id } } }), 1);
+  const list = ((await call('GET', `/clients/${petr.client.id}/assigned`, coachToken)).data as Array<{ id: string; carryOver?: boolean; setsCount: number; title: string }> | undefined) ?? [];
+  const item = list.find((a) => a.id === done?.carryOverId);
+  expect('  «Добить» ждёт: два подхода', [item?.carryOver, item?.setsCount, item?.title.startsWith('Добить:')], [true, 2, true]);
+  const used1 = await usedAll();
+  expect('  первая часть списала занятие', used1 - used0, 1);
+  const started = (await call('POST', `/workouts/${done?.carryOverId}/start`, coachToken)).data as W | undefined;
+  expect('  начали «Добить» — те же подходы и вес', started?.exercises.flatMap((e) => e.sets.map((st) => st.weight)), [40, 40]);
+  await call('POST', `/workouts/${done?.carryOverId}/complete`, coachToken);
+  expect('  завершение «Добить» не списывает второе занятие', await usedAll(), used1);
+  await prisma.clientPackage.delete({ where: { id: pkgBefore.id } });
+  await prisma.workout.deleteMany({ where: { id: { in: [w.id, done?.carryOverId ?? ''] } } });
+  await prisma.workoutTemplate.delete({ where: { id: tpl.id } });
+}
+
 // формат занятий (офлайн / онлайн / гибрид) отмечает тренер; ответы анкеты при этом целы
 console.log('формат занятий:');
 {

@@ -340,6 +340,8 @@ function todayAt(hours: number): string {
   d.setHours(Math.min(23, Math.max(d.getHours() + hours, 8)), 0, 0, 0);
   return d.toISOString();
 }
+/** «Добить: …» (демо): несделанные подходы по id назначенной тренировки. */
+const mockCarry: Record<string, import('@fit/shared').WorkoutExercise[]> = {};
 /** Поправка весов на самочувствие (демо): исходные и сниженные веса по id подхода. */
 const mockLoadAdjust: Record<string, { original: Record<string, number>; adjusted: Record<string, number> }> = {};
 const schedule: import('./types.js').ScheduledSession[] = [
@@ -1146,6 +1148,15 @@ export const mockApi: Api = {
       const item = (assigned[cid] ?? []).find((a) => a.id === workoutId);
       if (!item) continue;
       assigned[cid] = (assigned[cid] ?? []).filter((a) => a.id !== workoutId);
+      const carried = mockCarry[workoutId];
+      if (carried) {
+        // «Добить: …» — те самые несделанные подходы
+        const w = await this.startWorkout(cid, {});
+        w.title = item.title;
+        w.exercises = carried;
+        delete mockCarry[workoutId];
+        return w;
+      }
       return this.startWorkout(cid, {});
     }
     throw new Error('WORKOUT_NOT_FOUND');
@@ -1176,12 +1187,29 @@ export const mockApi: Api = {
     if (w) w.status = 'cancelled';
     return { status: 'cancelled' as const };
   },
-  async completeWorkout(workoutId) {
+  async completeWorkout(workoutId, opts) {
     await delay(200);
     const w = workouts[workoutId];
     if (!w) return { ok: true as const, report: null };
     w.status = 'completed';
     w.completedAt = new Date().toISOString();
+    // «добить потом»: несделанные подходы — в отдельную тренировку «Добить: …» (как на сервере)
+    let carryOverId: string | null = null;
+    if (opts?.carryOver) {
+      const left = w.exercises
+        .map((e) => ({ ...e, id: uid('we'), sets: e.sets.filter((st) => !st.done).map((st, j) => ({ ...st, id: uid('set'), setIndex: j + 1, done: false, rpe: null })) }))
+        .filter((e) => e.sets.length > 0)
+        .map((e, i) => ({ ...e, orderIndex: i + 1 }));
+      if (left.length) {
+        carryOverId = uid('aw');
+        mockCarry[carryOverId] = left;
+        assigned[w.clientId] = [...(assigned[w.clientId] ?? []), {
+          id: carryOverId, title: `Добить: ${w.title ?? 'тренировка'}`, mode: 'inperson' as const, scheduledAt: null,
+          exercisesCount: left.length, setsCount: left.reduce((n, e) => n + e.sets.length, 0), carryOver: true,
+        }];
+        w.exercises = w.exercises.map((e) => ({ ...e, sets: e.sets.filter((st) => st.done) })).filter((e) => e.sets.length > 0);
+      }
+    }
     const pd = workoutProgramDay[workoutId];
     const prog = programs[w.clientId];
     if (pd && prog) {
@@ -1245,7 +1273,7 @@ export const mockApi: Api = {
       score: loaded.has(g.slug) ? 15 : null,
       status: loaded.has(g.slug) ? ('fatigued' as const) : null,
     }));
-    return { ok: true as const, report };
+    return { ok: true as const, carryOverId, report };
   },
 
   async getMeasurements(clientId) {
