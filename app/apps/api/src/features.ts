@@ -298,6 +298,8 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
       orderIndex: we.orderIndex,
       supersetGroup: we.supersetGroup,
       restSeconds: we.restSeconds,
+      targetRpe: we.plannedRpe != null ? Number(we.plannedRpe) : null,
+      tempo: we.tempo ?? null,
       prev: null as { weight: number; reps: number } | null, // filled below where needed
       sets: we.sets.map((s) => ({
         id: s.id,

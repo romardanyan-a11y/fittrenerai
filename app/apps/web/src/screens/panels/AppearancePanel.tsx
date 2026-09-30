@@ -1,7 +1,8 @@
 import { useApp, type Accent, type ThemePref } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { haptics } from '../../platform/telegram.js';
-import { Panel, Card, Button, Pill, Ring, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, Pill, Ring, SectionTitle, Switch } from '../../components/ui.js';
+import { useSoundEnabled, setSoundEnabled } from '../../lib/sound.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 
 /**
@@ -111,6 +112,9 @@ export function AppearancePanel() {
           Начать тренировку
         </Button>
       </Card>
+      <SectionTitle>Звуки</SectionTitle>
+      <SoundRow />
+
       {/* версия сборки — для поддержки («какая у тебя версия?»); из «Я» убрана */}
       <div className="mono" style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 20 }}>
         версия {__BUILD__}
@@ -119,3 +123,18 @@ export function AppearancePanel() {
   );
 }
 
+/** Звуки в тренировке: щелчок подхода, перезвон «лучше прошлого», фанфара рекорда. */
+function SoundRow() {
+  const on = useSoundEnabled();
+  return (
+    <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Звуки в тренировке</div>
+        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+          подход засчитан, лучше прошлого раза, новый рекорд, тренировка завершена
+        </div>
+      </div>
+      <Switch on={on} onChange={setSoundEnabled} label="Звуки в тренировке" />
+    </Card>
+  );
+}

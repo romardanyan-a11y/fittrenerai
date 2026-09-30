@@ -436,6 +436,8 @@ model WorkoutExercise {
   plannedRpe     Decimal?
   restSeconds    Int?
   notes          String?
+  /// темп из программы «уступающая-пауза-подъём-пауза» (3-1-1-0) — подсказки в тренировке
+  tempo          String?
   createdAt      DateTime @default(now())
 
   workout  Workout      @relation(fields: [workoutId], references: [id], onDelete: Cascade)

@@ -11,6 +11,7 @@ import { Sheet, ListCard, ListRow } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { xdbGifUrl } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
+import { rirLabel } from '../lib/program.js';
 
 /**
  * Тренировка клиента по одному упражнению. Раскладка — по мотивам Symmetry (выбор
@@ -288,6 +289,12 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             {ex.muscles.length ? ` · ${ex.muscles.map(muscleName).join(', ')}` : ''}
             {ex.prev ? ` · в прошлый раз ${timed ? fmtSeconds(ex.prev.reps) : `${fmt(ex.prev.weight)}×${ex.prev.reps}`}` : ''}
           </p>
+          {/* план из программы: запас и темп — как выполнять, а не только сколько */}
+          {(ex.targetRpe != null || ex.tempo) && !timed && (
+            <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>
+              {[rirLabel(ex.targetRpe ?? null), ex.tempo ? `темп ${ex.tempo}${tempoHint(ex.tempo)}` : null].filter(Boolean).join(' · ')}
+            </p>
+          )}
           {note && <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', overflowWrap: 'anywhere' }}>✎ {note}</p>}
 
           {/* действия упражнения — таблетками, как у Symmetry */}
@@ -590,3 +597,10 @@ const card: React.CSSProperties = { background: 'var(--surface)', borderRadius: 
 const linkBtn: React.CSSProperties = { border: 0, background: 'transparent', color: 'var(--c-blue)', fontWeight: 600, padding: 0 };
 const cta: React.CSSProperties = { width: '100%', height: 58, borderRadius: 18, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 17, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
 const pillBtn: React.CSSProperties = { border: 0, background: 'rgba(127,127,127,.25)', color: 'inherit', borderRadius: 999, height: 38, minWidth: 38, padding: '0 11px', fontSize: 14, fontWeight: 600 };
+
+/** «3-1-1-0» → « (вниз 3 с, пауза 1 с)» — расшифровка темпа словами. */
+function tempoHint(tempo: string): string {
+  const [ecc, pause, con] = tempo.split('-');
+  const parts = [ecc && ecc !== '0' ? `вниз ${ecc} с` : null, pause && pause !== '0' ? `пауза ${pause} с` : null, con === 'X' ? 'вверх взрывно' : null].filter(Boolean);
+  return parts.length ? ` (${parts.join(', ')})` : '';
+}
