@@ -154,6 +154,7 @@ function ExerciseProgressSheet({ item, onClose }: { item: ExerciseProgressItem |
               <TrendChart points={it.sessions.map((x) => ({ label: x.date.slice(5).split('-').reverse().join('.'), value: x.value }))} unit={it.kind === 'weight' ? ' кг' : it.kind === 'time' ? ' с' : ''} height={140} headline />
             </Card>
           )}
+          {it.kind === 'weight' && <RepRecords sessions={it.sessions} />}
           <div style={{ fontSize: 13, fontWeight: 800, margin: '4px 2px 8px' }}>Лучший подход тренировки</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 14 }}>
             {[...it.sessions].reverse().slice(0, 8).map((x, i) => (
@@ -167,6 +168,35 @@ function ExerciseProgressSheet({ item, onClose }: { item: ExerciseProgressItem |
         </>
       )}
     </Sheet>
+  );
+}
+
+/**
+ * Лучший вес на каждое число повторов — как «Set Records» у Hevy: «на 5 — 85 кг» говорит
+ * больше, чем один расчётный максимум. Строим по лучшим подходам тренировок.
+ */
+function RepRecords({ sessions }: { sessions: ExerciseProgressItem['sessions'] }) {
+  const best = new Map<number, { kg: number; date: string }>();
+  for (const x of sessions) {
+    if (!(x.weightKg > 0) || !(x.reps > 0) || x.reps > 20) continue;
+    const cur = best.get(x.reps);
+    if (!cur || x.weightKg > cur.kg) best.set(x.reps, { kg: x.weightKg, date: x.date });
+  }
+  const rows = [...best].sort((a, b) => a[0] - b[0]).slice(0, 6);
+  if (rows.length < 2) return null;
+  return (
+    <>
+      <div style={{ fontSize: 13, fontWeight: 800, margin: '4px 2px 8px' }}>Лучший вес на N повторов</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 6, marginBottom: 14 }}>
+        {rows.map(([reps, r]) => (
+          <div key={reps} style={{ padding: '8px 10px', borderRadius: 12, background: 'var(--surface-2)' }}>
+            <div style={{ fontSize: 11.5, color: 'var(--text-mute)' }}>на {reps} {plural(reps, 'повтор', 'повтора', 'повторов')}</div>
+            <b className="mono" style={{ fontSize: 15 }}>{kg(r.kg)}</b>
+            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 1 }}>{r.date.split('-').reverse().slice(0, 2).join('.')}</div>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

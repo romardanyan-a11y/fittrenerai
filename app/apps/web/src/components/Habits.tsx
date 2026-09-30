@@ -8,7 +8,7 @@ import type { HabitsState } from '../api/types.js';
 import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { errorText } from '../lib/errors.js';
-import { Card, Sheet, ListCard, ListRow, Switch, textFieldStyle, Button } from './ui.js';
+import { Card, Sheet, ListCard, ListRow, Switch, textFieldStyle, Button, Bump } from './ui.js';
 import { Icon } from './Icon.js';
 
 /**
@@ -113,7 +113,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
             <p style={{ margin: 0, fontSize: 13, color: 'var(--text-mute)' }}>Сон, белок и вода ускоряют восстановление</p>
           </div>
           <span style={{ fontSize: 13, color: 'var(--text-mute)', whiteSpace: 'nowrap' }}>
-            <b className="display" style={{ fontSize: 20, color: 'var(--text)' }}>{n}</b>/{items.length}
+            <Bump value={n}><b className="display" style={{ fontSize: 20, color: 'var(--text)' }}>{n}</b></Bump>/{items.length}
           </span>
         </div>
         <div style={{ height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden', margin: '-2px 0 12px' }}>

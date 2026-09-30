@@ -341,14 +341,15 @@ async function prevBest(tenantId: string, clientId: string, exerciseId: string, 
 }
 
 /** Consecutive ISO-week streak (weeks with ≥1 completed workout, counting back from this week). */
+function weekKey(d: Date): number {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); // ISO week anchor (Thursday)
+  const y = t.getUTCFullYear();
+  const week = Math.ceil(((t.getTime() - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
+  return y * 100 + week;
+}
+
 function weekStreak(dates: Date[]): number {
-  const weekKey = (d: Date) => {
-    const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-    t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); // ISO week anchor (Thursday)
-    const y = t.getUTCFullYear();
-    const week = Math.ceil(((t.getTime() - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
-    return y * 100 + week;
-  };
   const weeks = new Set(dates.map(weekKey));
   let streak = 0;
   const cursor = new Date();
@@ -1584,7 +1585,10 @@ export function registerFeatures(app: FastifyInstance) {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
     const now = new Date();
-    const since = new Date(now.getTime() - 60 * 86_400_000);
+    // в первую неделю месяца — итоги прошлого месяца против позапрошлого: подходы нужны
+    // с начала позапрошлого (70 дней хватает с запасом), иначе — два окна по 28 дней
+    const firstWeek = Number(localDate(now).slice(8, 10)) <= 7;
+    const since = new Date(now.getTime() - (firstWeek ? 70 : 60) * 86_400_000);
     // подходы — только за два окна сравнения; для серии хватает дат за год.
     // Проверка карточки — в той же пачке: по очереди это лишний обмен с базой
     const [client, recent, older, program] = await Promise.all([
@@ -1920,6 +1924,66 @@ export function registerFeatures(app: FastifyInstance) {
     return ok({ sent: !('skipped' in (result as object)) });
   });
 
+  /**
+   * Лента тренера: что клиенты сделали за неделю — прежде всего те, кто занимается сам
+   * (онлайн, гибрид): тренер не стоял рядом и узнавал о тренировке, только открыв карточку.
+   * Одним запросом (relationJoins): тренировка, имя, подходы.
+   */
+  app.get('/coach/feed', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    const since = new Date(Date.now() - 7 * 86_400_000);
+    const list = await prisma.workout.findMany({
+      where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: since } },
+      orderBy: { completedAt: 'desc' },
+      take: 30,
+      select: {
+        id: true, clientId: true, title: true, mode: true, startedAt: true, completedAt: true, coachReaction: true,
+        client: { select: { fullName: true, avatarFileId: true } },
+        exercises: { select: { sets: { select: { completed: true, actualWeightKg: true, actualReps: true } } } },
+      },
+    });
+    return ok(list.map((w) => {
+      const sets = w.exercises.flatMap((e) => e.sets);
+      const done = sets.filter((x) => x.completed);
+      const tonnageKg = Math.round(done.reduce((t, x) => t + Number(x.actualWeightKg ?? 0) * (x.actualReps ?? 0), 0));
+      const minutes = w.startedAt && w.completedAt ? Math.max(1, Math.round((w.completedAt.getTime() - w.startedAt.getTime()) / 60_000)) : null;
+      return {
+        id: w.id, clientId: w.clientId, clientName: w.client.fullName, avatarFileId: w.client.avatarFileId ?? null,
+        title: w.title ?? 'Тренировка', mode: w.mode, completedAt: w.completedAt!.toISOString(),
+        minutes: minutes != null && minutes <= 300 ? minutes : null, doneSets: done.length, totalSets: sets.length, tonnageKg,
+        reaction: w.coachReaction ?? null,
+      };
+    }));
+  });
+
+  /** «👏» тренера на сделанную тренировку: сохраняем и шлём клиенту в бота (один раз). */
+  app.post('/workouts/:id/react', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ reaction: z.enum(['👏', '🔥', '💪']) }), req.body);
+    if (!body) return BAD();
+    const w = await prisma.workout.findFirst({
+      where: { id, tenantId: c.tenantId, status: 'completed' },
+      select: { id: true, clientId: true, title: true, coachReaction: true },
+    });
+    if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    // повторное нажатие не шлёт второе сообщение — только меняет значок
+    const first = !w.coachReaction;
+    await prisma.workout.update({ where: { id }, data: { coachReaction: body.reaction, coachReactedAt: new Date() } });
+    let sent = false;
+    if (first) {
+      const tgId = await clientTelegramId(w.clientId, c.tenantId);
+      if (tgId) {
+        // без рода и имени тренера: «оценил/оценила» зависело бы от пола
+        const r = await tgCall('sendMessage', { chat_id: tgId, text: `${body.reaction} От тренера — за тренировку «${w.title ?? 'Тренировка'}». Так держать!` });
+        sent = !('skipped' in (r as object));
+      }
+    }
+    return ok({ reaction: body.reaction, sent });
+  });
+
   // Таймер отдыха закончился, пока мини-апп свёрнут (Ф4.4.8) — push Telegram
   // Mini App не даёт, поэтому напоминание идёт сообщением от бота в свой чат.
   app.post('/me/rest-notify', async (req) => {
@@ -2109,6 +2173,9 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       select: { completedAt: true }, orderBy: { completedAt: 'desc' }, take: 100,
     });
     const streak = weekStreak(completed.map((x) => x.completedAt!));
+    // первая тренировка недели — момент отметить серию (как в Hevy: номер серии — на первой за неделю)
+    const nowWeek = weekKey(new Date());
+    const firstOfWeek = completed.filter((x) => weekKey(x.completedAt!) === nowWeek).length === 1;
 
     const age = client.birthDate ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 24 * 3600 * 1000)) : null;
     const recovery = recoveryForecast(w.exercises, age, client.experienceLevel);
@@ -2194,7 +2261,8 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
         ];
         await tgCall('sendMessage', {
           chat_id: coachTg,
-          text: `${client.fullName} отличилась на тренировке «${w.title ?? 'Без названия'}»:\n${highlights.join('\n')}`,
+          // без рода: «отличилась» уходило и про клиентов-мужчин
+          text: `${client.fullName} — рекорд на тренировке «${w.title ?? 'Без названия'}»:\n${highlights.join('\n')}`,
           reply_markup: openAppKeyboard('Открыть профиль клиента', `/clients/${w.clientId}`),
         }).catch(() => undefined);
       }
@@ -2204,7 +2272,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       muscles,
       workoutId: w.id, clientName: client.fullName, title: w.title ?? 'Тренировка',
       doneSets: doneSets.length, totalSets, tonnageKg: Math.round(tonnage),
-      calories, durationMinutes: durationMin, prs, streakWeeks: streak,
+      calories, durationMinutes: durationMin, prs, streakWeeks: streak, firstOfWeek,
       recovery: recovery || null, sentToTelegram: sent, text,
     };
   } catch (e) {

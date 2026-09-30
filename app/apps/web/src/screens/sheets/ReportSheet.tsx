@@ -2,7 +2,7 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import type { WorkoutReport, MuscleReadiness } from '@fit/shared';
 import { useOverlay } from '../../store/ui.js';
-import { shareToTelegram, haptics } from '../../platform/telegram.js';
+import { shareToTelegram, haptics, canShareToStory, shareToStory } from '../../platform/telegram.js';
 import { Panel, Card, Pill, Button, SectionTitle } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { MuscleMap } from '../../components/MuscleMap.js';
@@ -67,6 +67,21 @@ export function ReportSheet() {
         : 'Не удалось отправить');
     } finally {
       setSendingCard(false);
+    }
+  }
+  // «В историю» Telegram — как карточки-итоги Hevy: открытка 9:16 → склад медиа → редактор историй
+  const [storyBusy, setStoryBusy] = useState(false);
+  async function toStory() {
+    setStoryBusy(true);
+    try {
+      const blob = await renderReportCard(rep, { story: true });
+      const r = await api.shareReportCard(blob, undefined, true);
+      if (!r.fileId) throw new Error('NO_FILE');
+      shareToStory(`${window.location.origin}/api/media/${encodeURIComponent(r.fileId)}`, `Тренировка в ${APP_NAME} 💪`);
+    } catch {
+      toast('Не удалось подготовить историю');
+    } finally {
+      setStoryBusy(false);
     }
   }
   // раньше стояло прямо в теле компонента — срабатывало на КАЖДЫЙ ре-рендер
@@ -177,6 +192,12 @@ export function ReportSheet() {
         <Icon name="send" size={16} />
         Поделиться результатом
       </Button>
+      {forClient && canShareToStory() && (
+        <Button full variant="surface" style={{ marginTop: 8 }} disabled={storyBusy} onClick={() => void toStory()}>
+          <Icon name="camera" size={16} />
+          {storyBusy ? 'Готовлю картинку…' : 'В историю Telegram'}
+        </Button>
+      )}
 
       {forClient && (
         <button
@@ -217,17 +238,46 @@ function CountUpKpi({ target, label, prefix = '' }: { target: number; label: str
 }
 
 /** Итог клиенту: галочка, три плитки (минуты, подходы, тонны), рекорды — как в «Роме». */
+/** Вехи серии недель: первые недели празднуем каждую, дальше — круглые (Strava: 2–5, 10, 15, 25…). */
+const STREAK_MILESTONES = new Set([2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 52, 78, 104, 156]);
+
 function ClientSummary({ report }: { report: WorkoutReport }) {
   const all = report.doneSets >= report.totalSets;
+  const milestone = report.firstOfWeek === true && STREAK_MILESTONES.has(report.streakWeeks);
   const tons = Math.round(report.tonnageKg / 100) / 10;
   return (
     <>
       <div style={{ textAlign: 'center', padding: '12px 0 8px' }}>
-        <div style={{ width: 76, height: 76, borderRadius: 999, background: 'var(--c-green)', color: '#fff', display: 'grid', placeItems: 'center', margin: '0 auto 14px', animation: 'badge-pop .7s var(--ease-spring)' }}>
-          <Icon name="check" size={40} strokeWidth={2.6} />
-        </div>
+        {/* kinetics.colorion.co · «Success Check»: кольцо дорисовывается (.5s), затем галочка (.3s) —
+            «сделано» рисуется на глазах, а не просто появляется */}
+        <svg width={84} height={84} viewBox="0 0 84 84" aria-hidden style={{ display: 'block', margin: '0 auto 12px', animation: 'badge-pop .7s var(--ease-spring)' }}>
+          <circle cx={42} cy={42} r={35} fill="var(--c-green)" />
+          <circle
+            cx={42} cy={42} r={40} fill="none" stroke="var(--c-green)" strokeOpacity={0.5} strokeWidth={3} strokeLinecap="round"
+            strokeDasharray={251.3} strokeDashoffset={251.3} transform="rotate(-90 42 42)"
+            style={{ animation: 'draw-stroke .5s cubic-bezier(.65,0,.35,1) .1s forwards' }}
+          />
+          <path
+            d="M28 43 l9.5 9.5 l19 -20" fill="none" stroke="#fff" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round"
+            strokeDasharray={44} strokeDashoffset={44}
+            style={{ animation: 'draw-stroke .3s ease-out .45s forwards' }}
+          />
+        </svg>
         <h2 className="display" style={{ fontSize: 24, fontWeight: 700, margin: 0 }}>{all ? 'Тренировка закончена' : 'Почти всё'}</h2>
-        {report.streakWeeks > 1 && (
+        {milestone ? (
+          // веха серии — на первой тренировке недели (как у Hevy и Strava: 2–5 недель, потом 10, 15, 25…)
+          <div
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8, margin: '10px 0 0', padding: '8px 14px', borderRadius: 999,
+              fontWeight: 800, fontSize: 14.5, color: '#1a1206',
+              background: 'linear-gradient(110deg, #ffb547 0%, #ffd56b 40%, #fff1b8 50%, #ffd56b 60%, #ffb547 100%)',
+              backgroundSize: '250% 100%', animation: 'badge-pop .6s var(--ease-spring) .5s both, sheen 2.4s ease-in-out 1.1s 2',
+            }}
+          >
+            <Icon name="flame" size={17} />
+            {report.streakWeeks} {word(report.streakWeeks, 'неделя', 'недели', 'недель')} подряд — новая веха!
+          </div>
+        ) : report.streakWeeks > 1 && (
           <p style={{ color: 'var(--text-mute)', margin: '6px 0 0', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Icon name="flame" size={14} style={{ color: 'var(--partial)' }} /> {report.streakWeeks} нед. подряд — серия не прерывается
           </p>

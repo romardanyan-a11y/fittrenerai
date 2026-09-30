@@ -16,6 +16,7 @@ import { BodyWeightCard } from '../../components/BodyWeightCard.js';
 import { SleepInsightCard } from '../../components/SleepInsightCard.js';
 import { Icon } from '../../components/Icon.js';
 import { ActivityCalendar } from '../../components/ActivityCalendar.js';
+import { VolumeLandmarks } from '../../components/LoadHeatmap.js';
 import { errorText } from '../../lib/errors.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
@@ -50,6 +51,10 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
 
   // календарь постоянства — из «импульса» (тот же запрос, что на главной клиента)
   const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
+  // подходы на мышцу за 7 дней против нормы MEV–MRV (как недельный объём в Liftosaur) —
+  // тот же запрос, что у «Карты нагрузки» в тренировке
+  const { data: muscleWeek } = useQuery({ queryKey: ['muscle-week', clientId], queryFn: () => api.getMuscleWeek(clientId) });
+  const hasWeekSets = !!muscleWeek && Object.values(muscleWeek.sets).some((v) => v > 0.05);
 
   const [metric, setMetric] = useState<string>('');
   const active = series.find((s) => s.metric === metric) ?? series[0];
@@ -91,6 +96,17 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
             </button>
             <SectionTitle icon="chart">Все упражнения</SectionTitle>
             <ExerciseProgressList clientId={clientId} />
+            {hasWeekSets && (
+              <>
+                <SectionTitle icon="muscle">Подходы на мышцы · 7 дней</SectionTitle>
+                <Card>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>
+                    «Норма» — рабочий объём для роста мышцы за неделю: меньше — мало стимула, больше — не успеть восстановиться.
+                  </div>
+                  <VolumeLandmarks sets={muscleWeek!.sets} />
+                </Card>
+              </>
+            )}
             {strength && <StrengthCard clientId={clientId} info={strength} />}
             {active && active.points.length > 1 && (
               <>

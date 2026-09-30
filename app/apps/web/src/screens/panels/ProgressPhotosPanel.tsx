@@ -8,7 +8,7 @@ import { errorText } from '../../lib/errors.js';
 import { fmtDateShort } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, SectionTitle, EmptyState } from '../../components/ui.js';
+import { Panel, Card, Button, SectionTitle, EmptyState, Segmented } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
 /** Фото-прогресс клиента «до/после»: сетка снимков + режим сравнения двух фото. */
@@ -134,6 +134,8 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
   }
 
   const pickedPhotos = picked.map((id) => photos.find((p) => p.id === id)).filter(Boolean) as ProgressPhoto[];
+  // два снимка — «шторкой» друг на друге (как наложение фото в Kahunas) или рядом
+  const [view, setView] = useState<'slider' | 'side'>('slider');
 
   const compareBtn = photos.length >= 2 ? (
         <button
@@ -189,6 +191,19 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
           <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 8 }}>
             Выберите два снимка для сравнения ({picked.length}/2)
           </div>
+          {pickedPhotos.length === 2 && (
+            <div style={{ marginBottom: 10 }}>
+              <Segmented value={view} onChange={setView} options={[{ value: 'slider', label: 'Шторка' }, { value: 'side', label: 'Рядом' }]} />
+            </div>
+          )}
+          {pickedPhotos.length === 2 && view === 'slider' ? (
+            <SliderCompare
+              before={photoUrl(pickedPhotos[0]!.fileId)}
+              after={photoUrl(pickedPhotos[1]!.fileId)}
+              beforeLabel={fmtDateShort(pickedPhotos[0]!.takenAt)}
+              afterLabel={fmtDateShort(pickedPhotos[1]!.takenAt)}
+            />
+          ) : (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             {[0, 1].map((i) => {
               const p = pickedPhotos[i];
@@ -207,6 +222,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
               );
             })}
           </div>
+          )}
           {pickedPhotos.length === 2 && pickedPhotos[0]!.weightKg != null && pickedPhotos[1]!.weightKg != null && (
             <div style={{ textAlign: 'center', marginTop: 10, fontSize: 13, fontWeight: 700 }}>
               Δ веса: {weightDelta(pickedPhotos[0]!.weightKg!, pickedPhotos[1]!.weightKg!)}
@@ -318,6 +334,31 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
     <Panel open onClose={close} title="Фото-прогресс" subtitle="снимки «до/после»" right={compareBtn}>
       {body}
     </Panel>
+  );
+}
+
+/**
+ * «До» и «после» в одной рамке: «после» открывается шторкой, граница — под пальцем.
+ * Невидимый ползунок поверх снимков ловит жест по всей ширине и даёт доступность с клавиатуры.
+ */
+function SliderCompare({ before, after, beforeLabel, afterLabel }: { before: string; after: string; beforeLabel: string; afterLabel: string }) {
+  const [pos, setPos] = useState(50);
+  const tag: React.CSSProperties = { position: 'absolute', top: 8, padding: '3px 8px', borderRadius: 999, background: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 11.5, fontWeight: 700 };
+  return (
+    <div style={{ position: 'relative', width: '100%', aspectRatio: '3/4', borderRadius: 12, overflow: 'hidden', background: 'var(--surface)' }}>
+      <img src={before} alt="До" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+      <img src={after} alt="После" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', clipPath: `inset(0 0 0 ${pos}%)` }} />
+      <span aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: `${pos}%`, width: 2, marginLeft: -1, background: '#fff', boxShadow: '0 0 8px rgba(0,0,0,.45)' }} />
+      <span aria-hidden style={{ position: 'absolute', top: '50%', left: `${pos}%`, width: 34, height: 34, margin: '-17px 0 0 -17px', borderRadius: 999, background: '#fff', color: '#111', display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 800, boxShadow: '0 2px 10px rgba(0,0,0,.35)' }}>⇄</span>
+      <span style={{ ...tag, left: 8 }}>До · {beforeLabel}</span>
+      <span style={{ ...tag, right: 8 }}>После · {afterLabel}</span>
+      <input
+        type="range" min={0} max={100} value={pos}
+        onChange={(e) => setPos(Number(e.target.value))}
+        aria-label="Граница между «до» и «после»"
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, opacity: 0, cursor: 'ew-resize' }}
+      />
+    </div>
   );
 }
 

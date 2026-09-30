@@ -101,6 +101,8 @@ export const ClientSchema = z.object({
   anketa: AnketaSchema.nullable().optional(),
   /** это карточка самого тренера — он проверяет на себе клиентские экраны */
   self: z.boolean().optional(),
+  /** в списке клиентов: тренировки этой недели по дням, пн…вс */
+  weekDays: z.array(z.number()).optional(),
 });
 export type Client = z.infer<typeof ClientSchema>;
 
@@ -458,6 +460,8 @@ export const WorkoutReportSchema = z.object({
   durationMinutes: z.number().nullable(),
   prs: z.array(z.object({ exercise: z.string(), e1rm: z.number(), prevE1rm: z.number().nullable() })),
   streakWeeks: z.number(),
+  /** первая тренировка этой недели — серия недель выросла (повод отметить веху) */
+  firstOfWeek: z.boolean().optional(),
   /** прогноз восстановления нагруженных мышц («грудь восстановится к четвергу») */
   recovery: z.string().nullable().optional(),
   /** готовность мышц СРАЗУ после тренировки — для карты тела в отчёте */

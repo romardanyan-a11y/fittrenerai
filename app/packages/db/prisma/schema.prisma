@@ -414,6 +414,9 @@ model Workout {
   /// поправка весов на самочувствие дня и восстановление мышц (day-adjust.ts):
   /// { pct, reasons, applied, original: {setId: kg}, adjusted: {setId: kg} }
   loadAdjust  Json?
+  /// реакция тренера на сделанную тренировку («👏» из ленты на «Сегодня») — клиенту уходит в бота
+  coachReaction  String?
+  coachReactedAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

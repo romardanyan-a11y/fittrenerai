@@ -6,6 +6,7 @@ import { formatClock, platesFor, recommendLoad, warmupLadder } from '@fit/domain
 import { EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout } from '../store/workout.js';
 import { backButton, haptics } from '../platform/telegram.js';
+import { playSound } from '../lib/sound.js';
 import { Icon, type IconName } from './Icon.js';
 import { Sheet, ListCard, ListRow } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
@@ -77,6 +78,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const setExerciseRest = useWorkout((s) => s.setExerciseRest);
   const addRest = useWorkout((s) => s.addRest);
   const skipRest = useWorkout((s) => s.skipRest);
+  const restDoneAtMs = useWorkout((s) => s.restDoneAtMs);
+  const dismissRestDone = useWorkout((s) => s.dismissRestDone);
 
   const exs = useMemo(() => [...(workout?.exercises ?? [])].sort(byOrder), [workout?.exercises]);
   const firstOpen = exs.findIndex((e) => e.sets.some((s) => !s.done));
@@ -86,6 +89,20 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const [suggest, setSuggest] = useState(false);
   const idx = Math.min(focus, Math.max(0, exs.length - 1));
   const ex = exs[idx];
+
+  // первый отдых — 8 секунд объясняем шар прямо в таймере (тост закрывал бы сам таймер);
+  // дальше там снова «что дальше», а шар говорит сам за себя
+  const [breathHint, setBreathHint] = useState(false);
+  useEffect(() => {
+    if (!rest.active) return;
+    try {
+      if (localStorage.getItem('fit.breathe.hint')) return;
+      localStorage.setItem('fit.breathe.hint', '1');
+    } catch { return; }
+    setBreathHint(true);
+    const t = window.setTimeout(() => setBreathHint(false), 8000);
+    return () => window.clearTimeout(t);
+  }, [rest.active]);
 
   // «Назад» Telegram — выход с экрана тренировки, как стрелка в шапке
   useEffect(() => {
@@ -136,6 +153,15 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   }, [watch]);
   useEffect(() => { if (watch && watch.setId !== cur?.id) setWatch(null); }, [watch, cur?.id]);
   const watchSec = watch ? Math.floor((Date.now() - watch.startedAt) / 1000) : 0;
+  // подход на время: за 3 секунды до цели — тики, на цели — сигнал (как в Peloton Strength+);
+  // сам не останавливается: держать дольше — можно, запишем фактическое время
+  const watchGoal = timed && plannedReps > 0 ? plannedReps : 0;
+  useEffect(() => {
+    if (!watch || !watchGoal) return;
+    const left = watchGoal - watchSec;
+    if (left >= 1 && left <= 3) { haptics.impact('light'); playSound('tick'); }
+    else if (left === 0) { haptics.success(); playSound('go'); }
+  }, [watch, watchSec, watchGoal]);
   /** «Засечь время»: первый тап — пошёл отсчёт, второй — записали секунды и отметили подход. */
   function toggleWatch() {
     if (!ex || !cur?.id) return;
@@ -156,6 +182,9 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const lastRpe = ex?.sets.filter((s) => s.done).at(-1)?.rpe ?? null;
   const rated = RATES.find((r) => lastRpe != null && Math.abs(r.rpe - lastRpe) < 0.01)?.key ?? null;
   const restSec = ex?.restSeconds ?? REST_DEFAULT;
+  // перерендер раз в секунду даёт секундомер тренировки (elapsed) — отсюда и «+0:23»
+  const overtimeSec = !rest.active && restDoneAtMs ? Math.floor((Date.now() - restDoneAtMs) / 1000) : null;
+  const overtime = overtimeSec != null && overtimeSec < 180 && elapsed >= 0 ? overtimeSec : null;
   // следующий подход для таймера отдыха: в этом упражнении, иначе — первое несделанное дальше
   const nextUp = (() => {
     const after = ex && cur ? ex : exs.find((e, i) => i > idx && e.sets.some((s) => !s.done)) ?? exs.find((e) => e.sets.some((s) => !s.done));
@@ -311,7 +340,9 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             {timed && cur && (
               <Pill
                 icon="timer"
-                label={watch?.setId === cur.id ? `Стоп · ${fmtSeconds(watchSec)}` : 'Засечь время'}
+                label={watch?.setId === cur.id
+                  ? `Стоп · ${fmtSeconds(watchSec)}${watchGoal && watchSec < watchGoal ? ` из ${fmtSeconds(watchGoal)}` : watchGoal ? ' ✓' : ''}`
+                  : 'Засечь время'}
                 onClick={toggleWatch}
                 active={watch?.setId === cur.id}
               />
@@ -408,8 +439,9 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
         </article>
       )}
 
-      {/* таймер отдыха — таблетка над главной кнопкой */}
-      {rest.active && (
+      {/* таймер отдыха — таблетка над главной кнопкой; после нуля считает дальше «+0:23»
+          зелёным (как в Alpha Progression): видно, сколько реально отдыхал */}
+      {(rest.active || overtime != null) && (
         <div
           role="timer"
           style={{
@@ -424,14 +456,29 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             <circle cx={20} cy={20} r={16} fill="none" stroke="var(--c-yellow)" strokeWidth={4} strokeLinecap="round"
               strokeDasharray={100.53} strokeDashoffset={100.53 * (1 - Math.max(0, rest.left) / Math.max(1, rest.total))}
               style={{ transition: 'stroke-dashoffset .3s linear' }} />
+            {/* дыхание в такт шару: 4 с вдох, 4 с выдох (kinetics.colorion.co · «Breathing Orb») */}
+            {rest.left > 0 && (
+              <circle cx={20} cy={20} r={9} fill="currentColor"
+                style={{ transformBox: 'fill-box', transformOrigin: 'center', animation: 'breathe 8s ease-in-out infinite' }} />
+            )}
           </svg>
-          <span className="display" style={{ fontSize: 19, fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 58 }}>{formatClock(Math.max(0, rest.left))}</span>
-          {/* что дальше — чтобы успеть поставить вес, не глядя в список */}
-          <span style={{ fontSize: 12.5, opacity: 0.8, maxWidth: 124, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.15 }}>
-            {nextUp ? (<>дальше<br /><b style={{ opacity: 1 }}>{nextUp}</b></>) : 'отдых'}
+          <span className="display" style={{ fontSize: 19, fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 58 }}>
+            {overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))}
           </span>
-          <button onClick={() => addRest(30)} style={pillBtn}>+30</button>
-          <button onClick={skipRest} aria-label="Закончить отдых" style={pillBtn}>✕</button>
+          {/* что дальше — чтобы успеть поставить вес, не глядя в список */}
+          <span className="rest-label" style={{ fontSize: 12.5, opacity: 0.8, maxWidth: 124, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.15 }}>
+            {overtime != null
+              ? (nextUp ? (<>пора<br /><b>{nextUp}</b></>) : 'пора')
+              : breathHint ? (<>дыши в такт<br /><b>шару слева</b></>) : nextUp ? (<>дальше<br /><b style={{ opacity: 1 }}>{nextUp}</b></>) : 'отдых'}
+          </span>
+          {overtime == null && (
+            <>
+              {/* ±: как в Hevy — отдых подгоняется на ходу, а не только продлевается */}
+              <button onClick={() => { haptics.selection(); addRest(-15); }} aria-label="Отдых на 15 секунд меньше" style={pillBtn}>−15</button>
+              <button onClick={() => { haptics.selection(); addRest(30); }} aria-label="Отдых на 30 секунд больше" style={pillBtn}>+30</button>
+            </>
+          )}
+          <button onClick={overtime != null ? dismissRestDone : skipRest} aria-label={overtime != null ? 'Убрать таймер' : 'Закончить отдых'} style={pillBtn}>✕</button>
         </div>
       )}
 

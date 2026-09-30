@@ -712,6 +712,38 @@ for (const tid of [tenant2.id, leftTenant!.id]) {
 await prisma.coachInviteCode.deleteMany({ where: { tenantId: tenant2.id } });
 await prisma.user.delete({ where: { id: coach2User.id } });
 
+// Лента тренера и «👏»: клиенту — нельзя, чужому тренеру — не найдено, повтор не шлёт второе сообщение
+console.log('лента тренера и «👏»:');
+{
+  const ira = await mkClient('Ира');
+  const { w } = await mkWorkout(tenant.id, coach.id, ira.client.id, 'completed');
+  expect('  клиенту лента тренера — нельзя', await code('GET', '/coach/feed', ira.token), 'FORBIDDEN');
+  expect('  клиенту «👏» — нельзя', await code('POST', `/workouts/${w.id}/react`, ira.token, { reaction: '👏' }), 'FORBIDDEN');
+  const feed = (await call('GET', '/coach/feed', coachToken)).data as Array<{ id: string; reaction: string | null; doneSets: number; tonnageKg: number }>;
+  const item = feed.find((x) => x.id === w.id);
+  expect('  тренер видит тренировку в ленте (подходы, тоннаж)', [item?.doneSets, item?.tonnageKg], [1, 400]);
+  expect('  неизвестный значок — ошибка', await code('POST', `/workouts/${w.id}/react`, coachToken, { reaction: '🤡' }), 'BAD_REQUEST');
+  const r1 = await call('POST', `/workouts/${w.id}/react`, coachToken, { reaction: '👏' });
+  expect('  «👏» сохранено', [r1.code, (r1.data as { reaction?: string } | undefined)?.reaction], ['OK', '👏']);
+  const again = (await call('GET', '/coach/feed', coachToken)).data as Array<{ id: string; reaction: string | null }>;
+  expect('  и видно в ленте', again.find((x) => x.id === w.id)?.reaction, '👏');
+  const r2 = await call('POST', `/workouts/${w.id}/react`, coachToken, { reaction: '🔥' });
+  expect('  повтор — без второго сообщения', (r2.data as { sent?: boolean } | undefined)?.sent, false);
+  const t3 = await prisma.tenant.create({ data: { name: 'Чужой тренер' } });
+  const u3 = await prisma.user.create({ data: { displayName: 'Чужой' } });
+  await prisma.tenantMembership.create({ data: { tenantId: t3.id, userId: u3.id, role: 'owner', status: 'active' } });
+  const tok3 = await issueToken({ userId: u3.id, tenantId: t3.id, role: 'owner' });
+  expect('  чужой тренер — не найдено', await code('POST', `/workouts/${w.id}/react`, tok3, { reaction: '👏' }), 'WORKOUT_NOT_FOUND');
+  expect('  в чужой ленте её нет', ((await call('GET', '/coach/feed', tok3)).data as Array<{ id: string }>).some((x) => x.id === w.id), false);
+  await prisma.tenant.delete({ where: { id: t3.id } });
+  await prisma.session.deleteMany({ where: { userId: { in: [u3.id, ira.user.id] } } });
+  await prisma.user.delete({ where: { id: u3.id } });
+  await prisma.workout.deleteMany({ where: { clientId: ira.client.id } });
+  await prisma.client.delete({ where: { id: ira.client.id } });
+  await prisma.tenantMembership.deleteMany({ where: { userId: ira.user.id } });
+  await prisma.user.delete({ where: { id: ira.user.id } });
+}
+
 // Вход из Telegram так, как его подписывает Telegram (ключ — наш ненастоящий токен бота)
 const signedInitData = (user: { id: number; first_name: string }, startParam?: string) => {
   const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify(user) });

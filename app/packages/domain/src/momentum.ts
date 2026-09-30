@@ -47,6 +47,63 @@ export interface Momentum {
    * календарь постоянства: пустых дней нет, только те, где что-то было.
    */
   history: Array<{ date: string; count: number }>;
+  /** итоги прошлого месяца — только в первые 7 дней нового (как месячный отчёт Hevy) */
+  month: MonthRecap | null;
+}
+
+export interface MonthRecap {
+  /** прошлый месяц «YYYY-MM» */
+  month: string;
+  workouts: number;
+  prevWorkouts: number;
+  /** тоннаж, кг: вес × повторы сделанных подходов */
+  tonnageKg: number;
+  prevTonnageKg: number;
+  /** где лучший подход месяца выше, чем месяцем раньше (расчётный максимум, от 2,5 кг) */
+  gains: Array<{ exerciseId: string; name: string; gainKg: number }>;
+}
+
+/** Первый день месяца, на n месяцев раньше: «2026-10-01», -1 → «2026-09». */
+function monthShift(ym: string, n: number): string {
+  const [y, m] = ym.split('-').map(Number) as [number, number];
+  const t = new Date(Date.UTC(y, m - 1 + n, 1));
+  return t.toISOString().slice(0, 7);
+}
+
+/** Итоги прошлого месяца в первые 7 дней нового; нет тренировок в прошлом месяце — null. */
+export function monthRecap(workouts: MomentumWorkout[], today: string): MonthRecap | null {
+  if (Number(today.slice(8, 10)) > 7) return null;
+  const month = monthShift(today.slice(0, 7), -1);
+  const before = monthShift(today.slice(0, 7), -2);
+  const inMonth = workouts.filter((w) => w.date.startsWith(month));
+  if (!inMonth.length) return null;
+  const inBefore = workouts.filter((w) => w.date.startsWith(before));
+  const tonnage = (list: MomentumWorkout[]) => Math.round(list.reduce((t, w) => t + w.exercises.reduce((te, ex) =>
+    te + ex.sets.reduce((ts, st) => ts + (st.done && st.weight > 0 && st.reps > 0 ? st.weight * st.reps : 0), 0), 0), 0));
+  const bests = (list: MomentumWorkout[]) => {
+    const m = new Map<string, { name: string; e1rm: number }>();
+    for (const w of list) for (const ex of w.exercises) {
+      const b = bestSet(ex.sets);
+      if (!b) continue;
+      const cur = m.get(ex.exerciseId);
+      if (!cur || b.e1rm > cur.e1rm) m.set(ex.exerciseId, { name: ex.name, e1rm: b.e1rm });
+    }
+    return m;
+  };
+  const now = bests(inMonth);
+  const was = bests(inBefore);
+  const gains: MonthRecap['gains'] = [];
+  for (const [id, cur] of now) {
+    const prev = was.get(id);
+    if (!prev) continue;
+    const gainKg = Math.round((cur.e1rm - prev.e1rm) * 2) / 2;
+    if (gainKg >= 2.5) gains.push({ exerciseId: id, name: cur.name, gainKg });
+  }
+  gains.sort((a, b) => b.gainKg - a.gainKg);
+  return {
+    month, workouts: inMonth.length, prevWorkouts: inBefore.length,
+    tonnageKg: tonnage(inMonth), prevTonnageKg: tonnage(inBefore), gains: gains.slice(0, 3),
+  };
 }
 
 /** Сколько недель показывает календарь постоянства (≈ полгода). */
@@ -137,5 +194,6 @@ export function computeMomentum(workouts: MomentumWorkout[], today: string, goal
     daysSinceLast,
     progress: progress.slice(0, 3),
     history,
+    month: monthRecap(workouts, today),
   };
 }

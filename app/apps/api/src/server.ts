@@ -33,6 +33,7 @@ import { registerCoachChat } from './coach-chat.js';
 import { registerNutrition, clientTargets, anketaField } from './nutrition.js';
 import { registerCoachLink, countRealClients } from './coach-link.js';
 import { registerCoachDay } from './coach-day.js';
+import { localDate, localDayRange, addDays, dateWeekday } from './time.js';
 import { readinessCache, READINESS_TTL_MS, invalidateReadiness, type LiveReadiness } from './readiness-cache.js';
 import { adjustWorkoutForDay, setReadinessProvider, loadAdjustDto } from './day-adjust.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
@@ -490,9 +491,27 @@ app.get('/clients', async (req) => {
     where: { tenantId: c.tenantId, status: 'active', ...(q.search ? { fullName: { contains: q.search, mode: 'insensitive' } } : {}) },
     orderBy: { createdAt: 'desc' },
   });
-  // готовность всех клиентов — одним набором запросов, clientDto возьмёт из кэша
-  await liveReadinessMany(c.tenantId, clients.map((x) => x.id));
-  return ok(await Promise.all(clients.map((x) => clientDto(c.tenantId, x, c.userId))));
+  // Неделя каждого клиента точками Пн–Вс (как активность за 7 дней в списке Hevy Coach) —
+  // одним запросом для всех, параллельно с готовностью (clientDto возьмёт её из кэша)
+  const today = localDate(new Date());
+  const monday = addDays(today, -((dateWeekday(today) + 6) % 7));
+  const [, done] = await Promise.all([
+    liveReadinessMany(c.tenantId, clients.map((x) => x.id)),
+    prisma.workout.findMany({
+      where: { tenantId: c.tenantId, status: 'completed', completedAt: { gte: localDayRange(monday).gte } },
+      select: { clientId: true, completedAt: true },
+    }),
+  ]);
+  const week = new Map<string, number[]>();
+  for (const w of done) {
+    const idx = Math.round((Date.parse(`${localDate(w.completedAt!)}T12:00:00Z`) - Date.parse(`${monday}T12:00:00Z`)) / 86_400_000);
+    if (idx < 0 || idx > 6) continue;
+    const days = week.get(w.clientId) ?? [0, 0, 0, 0, 0, 0, 0];
+    days[idx]! += 1;
+    week.set(w.clientId, days);
+  }
+  const dtos = await Promise.all(clients.map((x) => clientDto(c.tenantId, x, c.userId)));
+  return ok(dtos.map((d) => ({ ...d, weekDays: week.get(d.id) ?? [0, 0, 0, 0, 0, 0, 0] })));
 });
 
 app.get('/clients/:id', async (req) => {

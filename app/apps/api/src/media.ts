@@ -337,8 +337,12 @@ export async function registerMedia(app: FastifyInstance) {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
 
+    const q = req.query as { caption?: string; story?: string };
+    // ?story=1 — картинка для «В историю» Telegram: shareToStory берёт только HTTPS-ссылку,
+    // поэтому кладём в склад медиа (без сообщения человеку) и отдаём file_id → /media/:fileId
+    const story = q.story === '1';
     const user = await prisma.user.findUnique({ where: { id: c.userId } });
-    const chatId = user?.telegramUserId;
+    const chatId = story ? MEDIA_CHAT_ID ?? user?.telegramUserId : user?.telegramUserId;
     if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
 
     const file = await req.file();
@@ -351,12 +355,14 @@ export async function registerMedia(app: FastifyInstance) {
     }
     if (file.file.truncated) return fail('FILE_TOO_LARGE', 'картинка больше 20 МБ');
 
-    const q = req.query as { caption?: string };
-    const caption = typeof q.caption === 'string' && q.caption.trim() ? q.caption.trim().slice(0, 1024) : `Результат тренировки · ${APP_NAME}`;
+    const caption = story
+      ? `Для истории · ${APP_NAME}`
+      : typeof q.caption === 'string' && q.caption.trim() ? q.caption.trim().slice(0, 1024) : `Результат тренировки · ${APP_NAME}`;
 
     const form = new FormData();
     form.append('chat_id', chatId);
     form.append('caption', caption);
+    if (story) form.append('disable_notification', 'true');
     form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/png' }), file.filename || 'report.png');
     const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
     const data = (await res.json()) as {
@@ -369,7 +375,7 @@ export async function registerMedia(app: FastifyInstance) {
       app.log.error({ data }, 'sendPhoto (report card) failed');
       return fail('UPLOAD_FAILED', 'Telegram не принял картинку');
     }
-    return ok({ sent: true });
+    return ok({ sent: !story, fileId: media.file_id });
   });
 
   /* ---------------- Отчёт о прогрессе — картинкой клиенту (Н3) ---------------- */

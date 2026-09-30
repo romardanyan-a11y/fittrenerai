@@ -788,7 +788,9 @@ export const mockApi: Api = {
   async listClients(search?: string) {
     await delay();
     const q = (search ?? '').trim().toLowerCase();
-    return clients.filter((c) => !q || c.fullName.toLowerCase().includes(q));
+    // демо-неделя точками: у каждого свой рисунок посещений
+    const DEMO_WEEK: Record<string, number[]> = { cl_anna: [1, 0, 1, 0, 0, 0, 0], cl_mikhail: [0, 1, 0, 1, 0, 0, 0], cl_dmitry: [0, 0, 0, 0, 0, 0, 0] };
+    return clients.filter((c) => !q || c.fullName.toLowerCase().includes(q)).map((c) => ({ ...c, weekDays: DEMO_WEEK[c.id] ?? [0, 0, 0, 0, 0, 0, 0] }));
   },
   async getClient(id) {
     await delay(120);
@@ -901,8 +903,10 @@ export const mockApi: Api = {
   },
   async getMomentum(clientId) {
     await delay(90);
-    const today = new Date().toISOString().slice(0, 10);
-    const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    // местная дата, как на сервере (по поясу): по UTC ночью «сегодня» было бы ещё вчера
+    const local = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const today = local(Date.now());
+    const ago = (n: number) => local(Date.now() - n * 86_400_000);
     // демо: прошлые тренировки из списка «недавние» + месяц назад те же упражнения чуть легче
     const bench = { exerciseId: 'ex_bench_press', name: 'Жим лёжа' };
     const squat = { exerciseId: 'ex_squat', name: 'Приседания со штангой' };
@@ -1266,6 +1270,7 @@ export const mockApi: Api = {
       durationMinutes: durationMin,
       prs,
       streakWeeks: 3, // demo streak
+      firstOfWeek: true, // демо: показать веху серии
       recovery: '🔄 Нагруженные мышцы (грудь, трицепс) восстановятся к четвергу — тогда и вернёмся сильнее!',
       sentToTelegram: false, // mock: нет реального бота
       text: '',
@@ -2337,7 +2342,36 @@ export const mockApi: Api = {
     await delay(250);
     return { sent: true }; // mock: имитируем отправку в Telegram
   },
+  async getCoachFeed() {
+    await delay(150);
+    const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    const done = Object.values(workouts).filter((w) => w.status === 'completed').map((w) => {
+      const sets = w.exercises.flatMap((e) => e.sets);
+      const ok = sets.filter((x) => x.done);
+      return {
+        id: w.id, clientId: w.clientId, clientName: clients.find((c) => c.id === w.clientId)?.fullName ?? 'Клиент', avatarFileId: null,
+        title: w.title ?? 'Тренировка', mode: 'inperson', completedAt: w.completedAt ?? ago(0.2), minutes: 1,
+        doneSets: ok.length, totalSets: sets.length, tonnageKg: Math.round(ok.reduce((t, x) => t + x.weight * x.reps, 0)),
+        reaction: mockReactions.get(w.id) ?? null,
+      };
+    });
+    const demo = [
+      { id: 'feed_m1', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Ноги', mode: 'inperson', completedAt: ago(3), minutes: 55, doneSets: 16, totalSets: 16, tonnageKg: 9200 },
+      { id: 'feed_a1', clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Верх тела', mode: 'online', completedAt: ago(20), minutes: 48, doneSets: 14, totalSets: 14, tonnageKg: 6100 },
+      { id: 'feed_d1', clientId: 'cl_dmitry', clientName: 'Дмитрий Кузнецов', title: 'Кардио и пресс', mode: 'online', completedAt: ago(70), minutes: 32, doneSets: 10, totalSets: 12, tonnageKg: 900 },
+    ].map((x) => ({ ...x, avatarFileId: null, reaction: mockReactions.get(x.id) ?? null }));
+    return [...done, ...demo];
+  },
+  async reactToWorkout(workoutId, reaction) {
+    await delay(200);
+    const first = !mockReactions.has(workoutId);
+    mockReactions.set(workoutId, reaction);
+    return { reaction, sent: first };
+  },
 };
+
+/** Реакции тренера на тренировки (демо). */
+const mockReactions = new Map<string, import('./types.js').WorkoutReaction>();
 
 /** Expose readiness raw map for the client-side view that needs the source numbers. */
 export { DEMO_READINESS };

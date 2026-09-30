@@ -142,6 +142,25 @@ export interface CoachDay {
   foodTrackers: number;
 }
 
+export type WorkoutReaction = '👏' | '🔥' | '💪';
+
+/** Строка ленты тренера: кто что сделал. */
+export interface CoachFeedItem {
+  id: string;
+  clientId: string;
+  clientName: string;
+  avatarFileId: string | null;
+  title: string;
+  /** inperson — вёл тренер; online — клиент сам */
+  mode: string;
+  completedAt: string;
+  minutes: number | null;
+  doneSets: number;
+  totalSets: number;
+  tonnageKg: number;
+  reaction: WorkoutReaction | null;
+}
+
 /** Настройки тренера: что бот присылает сам и реквизиты для счетов. */
 export interface CoachSettings {
   morningPlan: boolean;
@@ -275,7 +294,8 @@ export interface Api {
   deleteClientAvatar(clientId: string): Promise<void>;
 
   /** Открытка с результатом тренировки (канвас на клиенте) → в свой Telegram через sendPhoto. */
-  shareReportCard(image: Blob, caption?: string): Promise<{ sent: boolean }>;
+  /** story — картинка для «В историю» Telegram: в склад медиа, без сообщения; вернёт fileId для /media/:fileId */
+  shareReportCard(image: Blob, caption?: string, story?: boolean): Promise<{ sent: boolean; fileId?: string }>;
   /** Отчёт о прогрессе (канвас) → клиенту в Telegram. Только тренер. */
   sendProgressCard(clientId: string, image: Blob, caption?: string): Promise<{ sent: boolean }>;
 
@@ -361,6 +381,10 @@ export interface Api {
   /* coach analytics + client nudge */
   getCoachAnalytics(): Promise<CoachAnalytics>;
   nudgeClient(clientId: string, text?: string): Promise<{ sent: boolean }>;
+  /** Лента тренера: сделанные клиентами тренировки за неделю, новые сверху. */
+  getCoachFeed(): Promise<CoachFeedItem[]>;
+  /** «👏» тренера на сделанную тренировку — клиенту уходит в бота (один раз). */
+  reactToWorkout(workoutId: string, reaction: WorkoutReaction): Promise<{ reaction: WorkoutReaction; sent: boolean }>;
 
   /* measurements / nutrition / progress */
   getMeasurements(clientId: string): Promise<BodyMeasurement[]>;

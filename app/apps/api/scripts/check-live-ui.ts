@@ -301,6 +301,17 @@ try {
   await expectText(cp, /так поставил тренер/, 'пояснение к норме — от тренера, не «по анкете»');
   await noErrorsOnScreen(cp, 'питание клиента');
 
+  /* ============ 5б. тренер: лента «Сделали тренировку» и «👏» ============ */
+  step('тренер: лента «Сделали тренировку» и «👏»');
+  await tp.goto(`${WEB}/today`, { waitUntil: 'networkidle' });
+  await tp.waitForTimeout(1200);
+  await expectText(tp, /Сделали тренировку[\s\S]*Вера/i, 'тренировка клиента в ленте на «Сегодня»');
+  await click(tp, 'Похвалить: Вера Проверкина');
+  await tp.waitForTimeout(800);
+  const reacted = await prisma.workout.findFirst({ where: { clientId, status: 'completed' }, select: { coachReaction: true } });
+  if (reacted?.coachReaction === '👏') good('«👏» сохранено на сервере'); else bad(`реакция на сервере: ${JSON.stringify(reacted)}`);
+  await shot(tp, '15-coach-feed');
+
   /* ============ 6. тренер: программа → в расписание ============ */
   step('тренер: программа → в расписание');
   await tp.goto(`${WEB}/clients/${clientId}`, { waitUntil: 'networkidle' });
