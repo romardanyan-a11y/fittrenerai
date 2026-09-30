@@ -466,6 +466,8 @@ export const WorkoutReportSchema = z.object({
   streakWeeks: z.number(),
   /** первая тренировка этой недели — серия недель выросла (повод отметить веху) */
   firstOfWeek: z.boolean().optional(),
+  /** 1–2 факта из настоящих цифр: «Самый большой тоннаж за месяц» */
+  facts: z.array(z.string()).optional(),
   /** прогноз восстановления нагруженных мышц («грудь восстановится к четвергу») */
   recovery: z.string().nullable().optional(),
   /** готовность мышц СРАЗУ после тренировки — для карты тела в отчёте */

@@ -106,7 +106,7 @@ export function ReportSheet() {
        остальные заголовки набраны шрифтом. Радость тут и так есть: конфетти
        на рекорде. */
     <Panel open onClose={close} title={forClient ? 'Итог' : 'Тренировка завершена'} subtitle={forClient ? undefined : 'отчёт клиенту'}>
-      {report.prs.length > 0 && <Confetti />}
+      {(report.prs.length > 0 || (report.facts ?? []).some((f) => f.startsWith('Первая тренировка'))) && <Confetti />}
       {/* клиенту — как в «Роме»: большая галочка, три плитки, рекорды зелёной карточкой */}
       {forClient && <ClientSummary report={rep} />}
       {/* KPI row */}
@@ -296,6 +296,17 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '10px 14px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 14.5, fontWeight: 600, lineHeight: 1.35, animation: 'rise-in .5s var(--ease-out) .6s both' }}>
           <span aria-hidden style={{ fontSize: 26, lineHeight: 1 }}>{fun.emoji}</span>
           <span>За тренировку поднято больше, чем {fun.text}</span>
+        </div>
+      )}
+      {/* факты из настоящих цифр (как итоги Apple Workout Buddy, но без выдумок) */}
+      {(report.facts ?? []).length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 12px' }}>
+          {(report.facts ?? []).map((f, i) => (
+            <span key={f} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 999, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 13.5, fontWeight: 700, animation: `rise-in .5s var(--ease-out) ${0.7 + i * 0.12}s both` }}>
+              <Icon name="sparkles" size={14} style={{ color: 'var(--c-yellow)' }} />
+              {f}
+            </span>
+          ))}
         </div>
       )}
       {report.prs.length > 0 && (

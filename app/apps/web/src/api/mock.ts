@@ -1273,6 +1273,7 @@ export const mockApi: Api = {
       prs,
       streakWeeks: 3, // demo streak
       firstOfWeek: true, // демо: показать веху серии
+      facts: ['Самый большой тоннаж за месяц'],
       recovery: '🔄 Нагруженные мышцы (грудь, трицепс) восстановятся к четвергу — тогда и вернёмся сильнее!',
       sentToTelegram: false, // mock: нет реального бота
       text: '',

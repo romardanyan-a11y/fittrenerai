@@ -317,6 +317,7 @@ try {
   await cp.waitForTimeout(2500);
   await shot(cp, '12-report');
   await noErrorsOnScreen(cp, 'итог тренировки');
+  await expectText(cp, /Первая тренировка — начало положено/, 'факт в итоге первой тренировки');
   await cp.goto(`${WEB}/`, { waitUntil: 'networkidle' });
   await cp.waitForTimeout(1500);
   await expectText(cp, /Добить/, 'карточка «Добить» на главной');

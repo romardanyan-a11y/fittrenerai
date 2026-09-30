@@ -4,6 +4,11 @@ import { isTimedExercise } from '@fit/shared';
 import { Card, SectionTitle } from './ui.js';
 import { Icon } from './Icon.js';
 import { repsLabel } from '../lib/program.js';
+import { useEffect, useState } from 'react';
+import { storageGet, storageSet } from '../lib/storage.js';
+import { rain } from '../lib/confetti.js';
+import { playSound } from '../lib/sound.js';
+import { haptics } from '../platform/telegram.js';
 
 /*
  * Главная клиента в стиле «Ромы» (выбор владельца, сентябрь 2026): кольца недели,
@@ -173,6 +178,22 @@ export function WeekDays({ start, days, today, selected, onPick }: {
 export function WeekStrip({ m, planned }: { m: Momentum; planned: Record<number, string> }) {
   const todayIdx = (new Date().getDay() + 6) % 7;
   const start = new Date(`${m.week.start}T12:00:00`);
+  // цель недели закрыта — один раз за неделю маленький праздник: конфетти, отклик и строка вспыхивает
+  const goalDone = m.week.goal > 0 && m.week.done >= m.week.goal;
+  const [celebrate, setCelebrate] = useState(false);
+  useEffect(() => {
+    if (!goalDone) return;
+    const key = `fit.weekGoal.${m.week.start}`;
+    if (storageGet(key)) return;
+    storageSet(key, '1');
+    const t = window.setTimeout(() => {
+      setCelebrate(true);
+      rain(90);
+      haptics.success();
+      playSound('finish');
+    }, 700);
+    return () => window.clearTimeout(t);
+  }, [goalDone, m.week.start]);
   return (
     <Card style={{ padding: '12px 8px', marginTop: 12 }}>
       <WeekDays
@@ -181,7 +202,7 @@ export function WeekStrip({ m, planned }: { m: Momentum; planned: Record<number,
         days={WD.map((_, i) => ({ done: (m.week.days[i] ?? 0) > 0, below: planned[i] }))}
       />
       {(m.streakWeeks > 0 || m.week.done > 0) && (
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, margin: '8px 8px 0', fontSize: 'var(--t-sm)', lineHeight: 1.4, color: m.streakAtRisk ? 'var(--partial)' : 'var(--text-mute)' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, margin: '8px 8px 0', fontSize: 'var(--t-sm)', lineHeight: 1.4, color: m.streakAtRisk ? 'var(--partial)' : celebrate ? 'var(--c-green-text)' : 'var(--text-mute)', fontWeight: celebrate ? 700 : undefined, animation: celebrate ? 'badge-pop .6s var(--ease-spring)' : undefined }}>
           {m.streakWeeks > 0 && <Icon name="flame" size={13} strokeWidth={2.2} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 2 }} />}
           <span>
             {m.streakAtRisk
