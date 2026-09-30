@@ -8,7 +8,7 @@ import {
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
   strengthLevel, LIFTS, LIFT_RU, type Lift, type StrengthLevel,
-  computeMomentum, type MomentumWorkout, liftTrends,
+  computeMomentum, type MomentumWorkout, liftTrends, estimate1rm, exerciseTrend,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP, CURATED_PD_MEDIA } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
@@ -932,6 +932,62 @@ export function registerFeatures(app: FastifyInstance) {
   });
 
   // Progress — weight series from real measurements + e1RM records from real workouts
+  /**
+   * Прогресс по КАЖДОМУ упражнению из истории (просьба владельца: «видеть весь прогресс»).
+   * Значение тренировки — лучший подход, переведённый в расчётный максимум на раз (с учётом
+   * запаса по RPE: «8 с запасом 2» — как 10 до отказа); у упражнений без веса — лучшие
+   * повторы, у упражнений на время — секунды. Так «80 × 8» и «85 × 6» сравнимы.
+   */
+  app.get('/clients/:id/exercise-progress', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    if (!(await canAccessClient(c, id))) return fail('FORBIDDEN', 'нет доступа к другому клиенту');
+    const sets = await prisma.workoutSet.findMany({
+      where: { tenantId: c.tenantId, completed: true, workoutExercise: { workout: { clientId: id, status: 'completed' } } },
+      select: {
+        actualWeightKg: true, actualReps: true, rpe: true,
+        workoutExercise: { select: { exerciseId: true, workoutId: true, exercise: { select: { nameRu: true, nameEn: true } }, workout: { select: { completedAt: true } } } },
+      },
+      orderBy: { createdAt: 'desc' }, take: 6000,
+    });
+    type Sess = { at: number; value: number; weightKg: number; reps: number };
+    const byEx = new Map<string, { name: string; nameEn: string | null; weighted: boolean; sessions: Map<string, Sess> }>();
+    for (const st of sets) {
+      const we = st.workoutExercise;
+      const kg = Number(st.actualWeightKg ?? 0);
+      const reps = st.actualReps ?? 0;
+      if (reps <= 0) continue;
+      const entry = byEx.get(we.exerciseId) ?? { name: we.exercise.nameRu, nameEn: we.exercise.nameEn, weighted: false, sessions: new Map<string, Sess>() };
+      if (kg > 0) entry.weighted = true;
+      const rir = st.rpe != null ? Math.min(4, Math.max(0, 10 - Number(st.rpe))) : 0;
+      const at = (we.workout.completedAt ?? new Date()).getTime();
+      // значение подхода считаем позже, когда ясно, какое упражнение (вес / без веса / время)
+      const cur = entry.sessions.get(we.workoutId);
+      const cand: Sess = { at, value: kg > 0 ? estimate1rm(kg, reps, rir) : reps, weightKg: kg, reps };
+      if (!cur || (kg > 0 && cur.weightKg <= 0) || (((kg > 0) === (cur.weightKg > 0)) && cand.value > cur.value)) entry.sessions.set(we.workoutId, cand);
+      byEx.set(we.exerciseId, entry);
+    }
+    const list = [...byEx.entries()].map(([exerciseId, e]) => {
+      const timed = isTimedExercise(e.name, e.nameEn);
+      const kind: 'weight' | 'reps' | 'time' = timed ? 'time' : e.weighted ? 'weight' : 'reps';
+      const sessions = [...e.sessions.values()]
+        .filter((x) => (kind === 'weight' ? x.weightKg > 0 : true))
+        .sort((a, b) => a.at - b.at)
+        .map((x) => ({ ...x, value: kind === 'weight' ? Math.round(x.value * 10) / 10 : x.reps }));
+      const trend = exerciseTrend(sessions.map((x) => ({ at: x.at, value: x.value })));
+      return {
+        exerciseId, name: e.name, mediaId: mediaIdFor(exerciseId, null), kind,
+        sessions: sessions.map((x) => ({ date: localDate(new Date(x.at)), value: x.value, weightKg: x.weightKg, reps: x.reps })),
+        first: trend?.first ?? 0, best: trend?.best ?? 0, last: trend?.last ?? 0,
+        changePct: trend?.changePct ?? null, monthPct: trend?.monthPct ?? null,
+        lastDate: sessions.length ? localDate(new Date(sessions[sessions.length - 1]!.at)) : '',
+        count: sessions.length,
+      };
+    }).filter((x) => x.count > 0)
+      .sort((a, b) => b.lastDate.localeCompare(a.lastDate) || b.count - a.count);
+    return ok({ exercises: list });
+  });
+
   app.get('/clients/:id/progress', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
@@ -1318,7 +1374,9 @@ export function registerFeatures(app: FastifyInstance) {
     // ответы анкеты — в questionnaire поверх прежних (там же живут ответы мастера программ)
     if (body.anketa) {
       const prev = (client.questionnaire && typeof client.questionnaire === 'object' ? client.questionnaire : {}) as Record<string, unknown>;
-      data.questionnaire = { ...prev, ...body.anketa };
+      // формат занятий (офлайн/онлайн/гибрид) отмечает тренер — из анкеты клиента не берём
+      const { trainFormat: _coachOnly, ...own } = body.anketa;
+      data.questionnaire = { ...prev, ...own };
       // «питание не считаю» — вечернее «в дневнике пусто» ни к чему
       if (body.anketa.nutritionMode) data.foodReminders = body.anketa.nutritionMode !== 'off';
     }

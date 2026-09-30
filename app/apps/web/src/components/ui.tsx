@@ -79,6 +79,7 @@ export function Button({
   className,
   type = 'button',
   disabled,
+  'aria-label': ariaLabel,
 }: {
   children: React.ReactNode;
   onClick?: (e?: React.MouseEvent<HTMLButtonElement>) => void;
@@ -88,6 +89,8 @@ export function Button({
   className?: string;
   type?: 'button' | 'submit';
   disabled?: boolean;
+  /** подпись для кнопки-значка без текста (и для проверок вёрстки) */
+  'aria-label'?: string;
 }) {
   const variants: Record<string, React.CSSProperties> = {
     volt: {
@@ -105,6 +108,7 @@ export function Button({
     <button
       type={type}
       className={cls}
+      aria-label={ariaLabel}
       onClick={onClick ? (e) => { haptics.impact('light'); onClick(e); } : undefined}
       disabled={disabled}
       style={{

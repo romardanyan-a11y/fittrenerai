@@ -13,7 +13,7 @@ import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, DEFAULT_SET_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
-  computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods,
+  computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
   buildMicrocycle, expandProgram, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
@@ -775,7 +775,10 @@ export const mockApi: Api = {
     await delay(120);
     const c = clients.find((x) => x.id === id);
     if (!c) throw new Error('CLIENT_NOT_FOUND');
-    Object.assign(c, patch);
+    // анкета — поверх прежней, как на сервере: формат занятий не стирает остальные ответы
+    const { anketa, ...rest } = patch;
+    Object.assign(c, rest);
+    if (anketa) c.anketa = { ...(c.anketa ?? {}), ...anketa };
     saveAddedClients(clients);
     return c;
   },
@@ -1296,6 +1299,40 @@ export const mockApi: Api = {
       items: [{ name: 'Греческий йогурт 2%', grams: 100, kcal: 66, protein: 8, fat: 2, carbs: 4 }],
       note: null, notFood: false, left: foodAiLeft, photoId: null, label: { packageGrams: 140 },
     };
+  },
+  async getExerciseProgress(clientId) {
+    await delay(140);
+    // демо: восемь недель истории по нескольким упражнениям — рост с откатами, как в жизни
+    const day = 86_400_000;
+    const now = Date.now();
+    const seed = clientId.length;
+    const plan: Array<{ id: string; kind: 'weight' | 'reps' | 'time'; w: number; r: number; stepW: number; stepR: number }> = [
+      { id: 'ex_bench_press', kind: 'weight', w: 60, r: 8, stepW: 2.5, stepR: 0 },
+      { id: 'ex_squat', kind: 'weight', w: 80, r: 6, stepW: 2.5, stepR: 0 },
+      { id: 'ex_lat_pulldown', kind: 'weight', w: 45, r: 10, stepW: 2.5, stepR: 0 },
+      { id: 'ex_db_curl', kind: 'weight', w: 12, r: 10, stepW: 1, stepR: 1 },
+      { id: 'ex_pullup', kind: 'reps', w: 0, r: 5, stepW: 0, stepR: 1 },
+      { id: 'ex_plank', kind: 'time', w: 0, r: 30, stepW: 0, stepR: 5 },
+    ];
+    const exercises = plan.map((p, pi) => {
+      const ex = exerciseById(p.id);
+      const sessions = Array.from({ length: 8 }, (_, i) => {
+        const dip = (i + pi + seed) % 5 === 3 ? 1 : 0; // иногда хуже прошлого раза
+        const weightKg = p.kind === 'weight' ? p.w + p.stepW * Math.max(0, i - dip) : 0;
+        const reps = p.r + p.stepR * Math.max(0, Math.floor((i - dip) / (p.kind === 'weight' ? 3 : 1)));
+        const at = now - (7 * (7 - i) + pi) * day;
+        const value = p.kind === 'weight' ? Math.round(estimate1rm(weightKg, reps) * 10) / 10 : reps;
+        return { at, date: new Date(at).toISOString().slice(0, 10), value, weightKg, reps };
+      });
+      const tr = exerciseTrend(sessions.map((x) => ({ at: x.at, value: x.value })), now)!;
+      return {
+        exerciseId: p.id, name: ex?.nameRu ?? p.id, mediaId: ex?.mediaId ?? null, kind: p.kind,
+        sessions: sessions.map(({ at: _a, ...x }) => x),
+        first: tr.first, best: tr.best, last: tr.last, changePct: tr.changePct, monthPct: tr.monthPct,
+        lastDate: sessions[sessions.length - 1]!.date, count: sessions.length,
+      };
+    }).sort((a, b) => b.lastDate.localeCompare(a.lastDate));
+    return { exercises };
   },
   async ensureSelfClient() {
     // в демо «я как клиент» — Анна: у неё программа, питание и прогресс для показа

@@ -88,6 +88,16 @@ select {
 }
 
 /* Scrollbar hidden everywhere scrollable content lives (Sheet/Panel bodies included) */
+/* Экран с прилипающими вкладками (карточка клиента). Прокручивается #root, а не
+   .screen — но overflow у .screen делает его «своим» контейнером прокрутки, и
+   position: sticky липла к нему, то есть никуда. clip режет вбок так же, как hidden,
+   но контейнером прокрутки не становится (старый WebView без clip — останется hidden,
+   вкладки просто не прилипнут). */
+.screen.screen-sticky {
+  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
+}
 .screen::-webkit-scrollbar,
 *::-webkit-scrollbar {
   width: 0;

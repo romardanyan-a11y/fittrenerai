@@ -23,3 +23,4 @@ export * from './lifts.js';
 export * from './bodyweight.js';
 export * from './sleep-insight.js';
 export * from './food.js';
+export * from './repmax.js';

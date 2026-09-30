@@ -8,7 +8,7 @@ import {
   nutritionTargets, goalFromText, MAX_PROGRAM_WEEKS, type ActivityLevel,
 } from '@fit/domain';
 import { EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
-import { GenerateWorkoutRequestSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
+import { GenerateWorkoutRequestSchema, AnketaSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
 import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
@@ -544,11 +544,19 @@ app.post('/clients', async (req) => {
 app.patch('/clients/:id', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
   const { id } = req.params as { id: string };
-  const body = parseBody(ClientBodySchema.partial(), req.body);
+  const body = parseBody(ClientBodySchema.partial().extend({ anketa: AnketaSchema.optional() }), req.body);
   if (!body) return BAD();
   const data: Record<string, unknown> = {};
   for (const k of ['fullName', 'sex', 'experienceLevel', 'primaryGoal', 'environment', 'notes', 'currentWeightKg', 'heightCm'] as const) {
     if (body[k] !== undefined) data[k] = body[k];
+  }
+  // ответы анкеты (и формат занятий, который отмечает тренер) — поверх прежних:
+  // в questionnaire живут и ответы мастера программ, их не затираем
+  if (body.anketa && Object.keys(body.anketa).length) {
+    const prev = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { questionnaire: true } });
+    if (!prev) return fail('CLIENT_NOT_FOUND', 'not found');
+    const q = (prev.questionnaire && typeof prev.questionnaire === 'object' ? prev.questionnaire : {}) as Record<string, unknown>;
+    data.questionnaire = { ...q, ...body.anketa };
   }
   // дата рождения — для возраста (восстановление) и поздравления в день рождения
   if (body.birthDate !== undefined) {

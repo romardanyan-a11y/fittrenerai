@@ -59,6 +59,12 @@ export type MuscleReadiness = z.infer<typeof MuscleReadinessSchema>;
  * калорий, diet — план питания и советы ИИ, motivation — какие напоминания включить.
  */
 export const ANKETA_FOCUS = ['Грудь', 'Спина', 'Ноги', 'Ягодицы', 'Плечи', 'Руки', 'Кор'] as const;
+/**
+ * Как тренер работает с клиентом (отмечает тренер): офлайн — в зале вместе, онлайн — клиент
+ * занимается сам по программе, тренер на связи, гибрид — то так, то так.
+ */
+export const TRAIN_FORMATS = ['offline', 'online', 'hybrid'] as const;
+export type TrainFormat = (typeof TRAIN_FORMATS)[number];
 export const AnketaSchema = z.object({
   focus: z.array(z.enum(ANKETA_FOCUS)).max(4).optional(),
   avoidExerciseIds: z.array(z.string().max(64)).max(10).optional(),
@@ -67,6 +73,7 @@ export const AnketaSchema = z.object({
   pace: z.enum(['calm', 'moderate', 'fast']).optional(),
   diet: z.array(z.string().max(40)).max(6).optional(),
   motivation: z.array(z.string().max(40)).max(6).optional(),
+  trainFormat: z.enum(TRAIN_FORMATS).optional(),
 });
 export type Anketa = z.infer<typeof AnketaSchema>;
 

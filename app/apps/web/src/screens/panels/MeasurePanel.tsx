@@ -34,10 +34,10 @@ const ZONE_PRESETS: Array<{ label: string; key: string }> = [
 
 type Form = Record<string, number>;
 
-export function MeasurePanel() {
+export function MeasurePanel({ clientId: ownId, embedded }: { clientId?: string; embedded?: boolean } = {}) {
   const { ctx, close } = useOverlay();
   const show = useOverlay((st) => st.show);
-  const clientId = ctx.clientId as string;
+  const clientId = ownId ?? (ctx.clientId as string);
   const toast = useApp((s) => s.toast);
   // клиент и занимающийся сам меряют себя сами — у них свои тексты и своя камера
   const forClient = useApp((s) => s.viewRole === 'client');
@@ -151,8 +151,8 @@ export function MeasurePanel() {
     }
   }
 
-  return (
-    <Panel open onClose={close} title="Замеры тела" subtitle="новый замер + история">
+  const body = (
+    <>
       <input ref={photoInputRef} type="file" accept="image/*" capture="environment" hidden onChange={onPickPhoto} />
       <Card>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
@@ -240,6 +240,13 @@ export function MeasurePanel() {
           </ListRow>
         )}
       </ListCard>
+    </>
+  );
+  // во вкладке «Прогресс» (карточка клиента, свой «Прогресс») — без своей шапки
+  if (embedded) return body;
+  return (
+    <Panel open onClose={close} title="Замеры тела" subtitle="новый замер + история">
+      {body}
     </Panel>
   );
 }

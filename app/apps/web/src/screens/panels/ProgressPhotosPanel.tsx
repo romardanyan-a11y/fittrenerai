@@ -12,9 +12,9 @@ import { Panel, Card, Button, SectionTitle, EmptyState } from '../../components/
 import { Icon } from '../../components/Icon.js';
 
 /** Фото-прогресс клиента «до/после»: сетка снимков + режим сравнения двух фото. */
-export function ProgressPhotosPanel() {
+export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: string; embedded?: boolean } = {}) {
   const { ctx, close } = useOverlay();
-  const clientId = ctx.clientId as string;
+  const clientId = ownId ?? (ctx.clientId as string);
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
   const qc = useQueryClient();
@@ -135,21 +135,17 @@ export function ProgressPhotosPanel() {
 
   const pickedPhotos = picked.map((id) => photos.find((p) => p.id === id)).filter(Boolean) as ProgressPhoto[];
 
-  return (
-    <Panel
-      open
-      onClose={close}
-      title="Фото-прогресс"
-      subtitle="снимки «до/после»"
-      right={photos.length >= 2 ? (
+  const compareBtn = photos.length >= 2 ? (
         <button
           onClick={() => { setCompare((v) => !v); setPicked([]); }}
           style={{ fontSize: 13, fontWeight: 700, color: compare ? 'var(--volt)' : 'var(--text-dim)', background: 'none', border: 'none' }}
         >
           {compare ? 'Готово' : '⇄ Сравнить'}
         </button>
-      ) : undefined}
-    >
+      ) : undefined;
+  const body = (
+    <>
+      {embedded && compareBtn && <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>{compareBtn}</div>}
       <input ref={fileRef} type="file" accept="image/*" onChange={onPickFile} style={{ display: 'none' }} />
 
       {/* staged upload form */}
@@ -314,6 +310,13 @@ export function ProgressPhotosPanel() {
           )}
         </div>
       )}
+        </>
+  );
+  // во вкладке «Прогресс» — без своей шапки
+  if (embedded) return body;
+  return (
+    <Panel open onClose={close} title="Фото-прогресс" subtitle="снимки «до/после»" right={compareBtn}>
+      {body}
     </Panel>
   );
 }

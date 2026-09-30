@@ -67,6 +67,10 @@ const ROUTES = [
   '/me/progress',
   '/me/nutrition',
   '/clients/cl_anna',
+  // разделы карточки клиента — вкладками (адрес хранит открытый раздел)
+  '/clients/cl_anna?tab=progress',
+  '/clients/cl_anna?tab=nutrition',
+  '/clients/cl_anna?tab=notes',
   '/clients/cl_anna/workout',
   '/group-workout',
 ];

@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FoodItem, MealSlot, NutritionPlan, SavedNutritionPlan } from '@fit/shared';
@@ -25,7 +26,13 @@ import { createPortal } from 'react-dom';
  * чтения — его ведёт тренер, да и AI-лимит тарифа тренерский (сервер это
  * тоже не пропустит).
  */
-export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; clientId?: string } = {}) {
+/** Панель поверх экрана — или просто содержимое, если «Питание» вкладкой в карточке клиента. */
+function PanelOrInline({ embedded, onClose, subtitle, asTab, children }: { embedded?: boolean; onClose: () => void; subtitle: string; asTab?: boolean; children: React.ReactNode }) {
+  if (embedded) return <>{children}</>;
+  return <Panel open onClose={onClose} title="Питание" subtitle={subtitle} variant={asTab ? 'tab' : 'overlay'}>{children}</Panel>;
+}
+
+export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: boolean; embedded?: boolean; clientId?: string } = {}) {
   const { ctx, close } = useOverlay();
   // вкладка «Питание» у клиента передаёт свой id; из карточки клиента у тренера — через оверлей
   const clientId = ownId ?? (ctx.clientId as string);
@@ -227,11 +234,11 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
 
   if (isLoading || !day) {
     return (
-      <Panel open onClose={close} title="Питание" subtitle={subtitle} variant={asTab ? 'tab' : 'overlay'}>
+      <PanelOrInline embedded={embedded} onClose={close} subtitle={subtitle} asTab={asTab}>
         <Skeleton height={86} radius={16} style={{ marginBottom: 12 }} />
         <Skeleton height={190} radius={16} style={{ marginBottom: 12 }} />
         <Skeleton height={100} radius={16} />
-      </Panel>
+      </PanelOrInline>
     );
   }
 
@@ -251,7 +258,7 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
   const waterEditable = forClient && date >= shiftDate(today, -1);
 
   return (
-    <Panel open onClose={close} title="Питание" subtitle={subtitle} variant={asTab ? 'tab' : 'overlay'}>
+    <PanelOrInline embedded={embedded} onClose={close} subtitle={subtitle} asTab={asTab}>
       <div className={asTab ? 'stagger-in' : undefined} style={{ display: 'flex', flexDirection: 'column' }}>
         {/* неделя: видно, в какие дни записывал и сколько съел, — тап открывает день */}
         <WeekStrip
@@ -574,7 +581,7 @@ export function NutritionPanel({ asTab, clientId: ownId }: { asTab?: boolean; cl
 
       {forClient && <FoodReviewSheet clientId={clientId} date={date} source={source} onClose={() => setSource(null)} />}
       {viewPhoto && <PhotoView src={viewPhoto} onClose={() => setViewPhoto(null)} />}
-    </Panel>
+    </PanelOrInline>
   );
 }
 
