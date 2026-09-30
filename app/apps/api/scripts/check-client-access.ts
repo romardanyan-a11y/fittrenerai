@@ -65,14 +65,14 @@ const status = async (path: string, token: string) =>
   (await fetch(base + path, { headers: { authorization: `Bearer ${token}` } })).status;
 
 console.log('клиент и ЧУЖИЕ данные — должно быть 403:');
-for (const p of ['measurements', 'progress', 'lifts', 'notes', 'photos', 'readiness']) {
+for (const p of ['measurements', 'progress', 'exercise-progress', 'lifts', 'notes', 'photos', 'readiness']) {
   expect(`/clients/<чужой>/${p}`, await status(`/clients/${petr.client.id}/${p}`, anna.token), 403);
 }
 expect('/clients (весь список тренера)', await status('/clients', anna.token), 403);
 expect('карточка чужого клиента', await status(`/clients/${petr.client.id}`, anna.token), 403);
 
 console.log('клиент и СВОИ данные — должно открываться:');
-for (const p of ['measurements', 'progress', 'lifts', 'notes', 'photos', 'readiness']) {
+for (const p of ['measurements', 'progress', 'exercise-progress', 'lifts', 'notes', 'photos', 'readiness']) {
   expect(`/clients/<свой>/${p}`, await status(`/clients/${anna.client.id}/${p}`, anna.token), 200);
 }
 
@@ -293,6 +293,31 @@ const lifts = ((await call('GET', `/clients/${anna.client.id}/lifts`, anna.token
 const lift = lifts.find((l) => l.exerciseId === exercise.id);
 expect('старт — самый ранний день (40 × 8)', lift?.start, 51);
 expect('дней с упражнением не меньше двух', (lift?.sessions ?? 0) >= 2, true);
+
+// прогресс по КАЖДОМУ упражнению: лучший подход дня → максимум на раз, старт → сейчас
+console.log('прогресс по упражнениям:');
+{
+  const list = ((await call('GET', `/clients/${anna.client.id}/exercise-progress`, anna.token)).data as { exercises: Array<{ exerciseId: string; kind: string; first: number; last: number; count: number; sessions: unknown[] }> } | undefined)?.exercises ?? [];
+  const ex = list.find((e) => e.exerciseId === exercise.id);
+  expect('упражнение в списке, с весом', ex?.kind, 'weight');
+  expect('дней не меньше трёх (20 и 10 дней назад, сегодня)', (ex?.count ?? 0) >= 3, true);
+  expect('старт — 40 × 8 ≈ 50,7 кг на раз', ex?.first, 50.7);
+  expect('сейчас не ниже старта', (ex?.last ?? 0) >= (ex?.first ?? Infinity), true);
+}
+
+// формат занятий (офлайн / онлайн / гибрид) отмечает тренер; ответы анкеты при этом целы
+console.log('формат занятий:');
+{
+  await prisma.client.update({ where: { id: anna.client.id }, data: { questionnaire: { focus: ['Спина'], trainTime: 'evening', equipment: ['bands'] } } });
+  const set = await call('PATCH', `/clients/${anna.client.id}`, coachToken, { anketa: { trainFormat: 'online' } });
+  expect('тренер отметил «онлайн»', (set.data as { anketa?: { trainFormat?: string } } | undefined)?.anketa?.trainFormat, 'online');
+  const q1 = (await prisma.client.findUnique({ where: { id: anna.client.id } }))?.questionnaire as Record<string, unknown>;
+  expect('  прежние ответы и данные мастера программ на месте', [q1.focus, q1.trainTime, q1.equipment], [['Спина'], 'evening', ['bands']]);
+  expect('  неизвестный формат — отказ', await code('PATCH', `/clients/${anna.client.id}`, coachToken, { anketa: { trainFormat: 'space' } }), 'BAD_REQUEST');
+  expect('клиент правит свою анкету', await code('PATCH', '/me/client', anna.token, { anketa: { trainFormat: 'offline', trainTime: 'morning' } }), 'OK');
+  const q2 = (await prisma.client.findUnique({ where: { id: anna.client.id } }))?.questionnaire as Record<string, unknown>;
+  expect('  его ответ сохранён, формат — тренерский', [q2.trainTime, q2.trainFormat], ['morning', 'online']);
+}
 
 // План не затирается фактом: сохранение пишет только сделанное, план из программы остаётся
 console.log('план и факт:');

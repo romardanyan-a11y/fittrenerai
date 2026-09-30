@@ -108,6 +108,22 @@ export interface ScheduledSession {
   clientResponse?: 'confirmed' | 'reschedule' | null;
 }
 
+/** Прогресс по одному упражнению: значение тренировки — 1ПМ (кг), повторы или секунды. */
+export interface ExerciseProgressItem {
+  exerciseId: string;
+  name: string;
+  mediaId: string | null;
+  kind: 'weight' | 'reps' | 'time';
+  sessions: Array<{ date: string; value: number; weightKg: number; reps: number }>;
+  first: number;
+  best: number;
+  last: number;
+  changePct: number | null;
+  monthPct: number | null;
+  lastDate: string;
+  count: number;
+}
+
 /** «Сегодня» тренера в цифрах: кольца и полоса недели, как у клиента. */
 export interface CoachDay {
   /** сегодня по часам тренера, YYYY-MM-DD */
@@ -358,6 +374,8 @@ export interface Api {
   /** Питание клиентов за неделю: кто пропал из дневника, мало белка, перебор/недобор. Только тренер. */
   /** Своя клиентская карточка тренера («Глазами клиента» на себе); повторный вызов — та же. */
   ensureSelfClient(): Promise<{ id: string; created: boolean }>;
+  /** Прогресс по каждому упражнению из истории (1ПМ / повторы / секунды по тренировкам). */
+  getExerciseProgress(clientId: string): Promise<{ exercises: ExerciseProgressItem[] }>;
   /** Кольца и неделя для «Сегодня» тренера. */
   getCoachDay(): Promise<CoachDay>;
   getNutritionAnalytics(): Promise<Array<{

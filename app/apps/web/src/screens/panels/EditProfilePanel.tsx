@@ -2,7 +2,7 @@ import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
-import type { Sex, ExperienceLevel, Environment } from '@fit/shared';
+import type { Sex, ExperienceLevel, Environment, TrainFormat } from '@fit/shared';
 import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
@@ -10,6 +10,7 @@ import { Panel, Card, Button, Segmented, Stepper, SectionTitle, textFieldStyle, 
 import { Icon } from '../../components/Icon.js';
 import { photoUrl } from '../../lib/media.js';
 import { ConstraintsEditor } from '../../components/ConstraintsEditor.js';
+import { TRAIN_FORMAT_INFO, TRAIN_FORMAT_ORDER } from '../../lib/trainFormat.js';
 
 export function EditProfilePanel() {
   const { ctx, close } = useOverlay();
@@ -23,6 +24,8 @@ export function EditProfilePanel() {
   const [goal, setGoal] = useState('');
   const [level, setLevel] = useState<ExperienceLevel>('beginner');
   const [environment, setEnvironment] = useState<Environment>('gym');
+  // формат занятий отмечает тренер: от него зависит подсказка в карточке и в списке
+  const [format, setFormat] = useState<TrainFormat | null>(null);
   const [weightKg, setWeightKg] = useState(80);
   // имя, дата рождения и рост — раньше тренер не мог поправить даже опечатку в имени
   const [firstName, setFirstName] = useState('');
@@ -39,6 +42,7 @@ export function EditProfilePanel() {
     setGoal(client.primaryGoal ?? '');
     setLevel(client.experienceLevel ?? 'beginner');
     setEnvironment((client.environment as Environment) ?? 'gym');
+    setFormat(client.anketa?.trainFormat ?? null);
     setWeightKg(client.currentWeightKg ?? 80);
     setFirstName(client.fullName.split(' ')[0] ?? '');
     setLastName(client.fullName.split(' ').slice(1).join(' '));
@@ -89,6 +93,7 @@ export function EditProfilePanel() {
         experienceLevel: level,
         environment,
         currentWeightKg: weightKg,
+        ...(format ? { anketa: { trainFormat: format } } : {}),
       });
       await qc.invalidateQueries({ queryKey: ['client', clientId] });
       await qc.invalidateQueries({ queryKey: ['clients'] });
@@ -182,6 +187,16 @@ export function EditProfilePanel() {
           { value: 'advanced', label: 'Продвинутый' },
         ]}
       />
+
+      <SectionTitle icon="video">Формат занятий</SectionTitle>
+      <Segmented<TrainFormat>
+        value={format ?? ('' as TrainFormat)}
+        onChange={setFormat}
+        options={TRAIN_FORMAT_ORDER.map((f) => ({ value: f, label: TRAIN_FORMAT_INFO[f].label }))}
+      />
+      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
+        {format ? TRAIN_FORMAT_INFO[format].hint : 'Отметьте, как вы работаете с клиентом: вместе в зале, онлайн или вперемешку.'}
+      </div>
 
       <SectionTitle icon="pin">Где тренируется</SectionTitle>
       <Segmented<Environment>

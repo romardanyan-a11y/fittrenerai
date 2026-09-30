@@ -21,9 +21,9 @@ type Mode = 'self' | 'client';
  *   здесь фильтр ещё раз — для просмотра «Глазами клиента», где сессия тренерская);
  * - занимающийся сам — собственный дневник: самочувствие, травмы, мысли.
  */
-export function NotesPanel() {
+export function NotesPanel({ clientId: ownId, embedded }: { clientId?: string; embedded?: boolean } = {}) {
   const { ctx, close } = useOverlay();
-  const clientId = ctx.clientId as string;
+  const clientId = ownId ?? (ctx.clientId as string);
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
   const prompt = useApp((s) => s.prompt);
@@ -100,8 +100,8 @@ export function NotesPanel() {
     : isSelf ? 'Пока пусто. Записывай, как себя чувствуешь — потом легко понять, что помогает.'
     : 'Пока нет заметок. Записывайте наблюдения — клиент их не видит.';
 
-  return (
-    <Panel open onClose={close} title={title} subtitle={subtitle}>
+  const body = (
+    <>
       {!readOnly && <Card style={{ padding: 12 }}>
         {coach && (
           <div style={{ marginBottom: 10 }}>
@@ -182,6 +182,13 @@ export function NotesPanel() {
           )}
         </ListCard>
       </div>
+    </>
+  );
+  // вкладкой в карточке клиента — без своей шапки
+  if (embedded) return body;
+  return (
+    <Panel open onClose={close} title={title} subtitle={subtitle}>
+      {body}
     </Panel>
   );
 }

@@ -3,6 +3,7 @@ import { yearsRu } from '@fit/domain';
 import { Card } from './ui.js';
 import { Icon, type IconName } from './Icon.js';
 import { FOCUS, AVOID, TIMES, MOTIVATION } from '../screens/ClientOnboardingScreen.js';
+import { TRAIN_FORMAT_INFO } from '../lib/trainFormat.js';
 
 const LEVEL_RU: Record<string, string> = { beginner: 'новичок', intermediate: 'средний уровень', advanced: 'опытный' };
 const ENV_RU: Record<string, string> = { home: 'дома', studio: 'в студии', gym: 'в зале' };
@@ -32,17 +33,52 @@ function ageOf(birth: string | null | undefined): number | null {
  * Раньше это видело только приложение (подстраивало программу), а тренер узнавал
  * уже на тренировке — «а я не делаю становую».
  */
-export function AnketaCard({ client, onEdit }: { client: Client; onEdit: () => void }) {
-  const a = client.anketa ?? {};
+/** Клиент сам что-то ответил в анкете (формат занятий отмечает тренер — он не в счёт). */
+export function hasAnketaAnswers(client: Client): boolean {
+  const { trainFormat: _coach, ...own } = client.anketa ?? {};
+  return Object.values(own).some((v) => v != null && (!Array.isArray(v) || v.length > 0));
+}
+
+/** «34 года · 180 см · 82,5 кг» — что есть из возраста, роста и веса. */
+export function bodyLine(client: Client): string {
   const age = ageOf(client.birthDate);
-  const body = [
+  return [
     age ? yearsRu(age) : null,
     client.heightCm ? `${client.heightCm} см` : null,
     client.currentWeightKg ? `${String(client.currentWeightKg).replace('.', ',')} кг` : null,
   ].filter(Boolean).join(' · ');
+}
+
+export function AnketaCard({ client, onEdit }: { client: Client; onEdit: () => void }) {
+  return (
+    <Card style={{ marginTop: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+        <div style={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: 15 }}>Анкета клиента</div>
+        <button
+          onClick={onEdit}
+          aria-label="Изменить данные клиента"
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 34, padding: '0 12px', borderRadius: 999, flexShrink: 0,
+            border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', fontSize: 12.5, fontWeight: 700,
+          }}
+        >
+          <Icon name="edit" size={13} />
+          Изменить
+        </button>
+      </div>
+      <AnketaRows client={client} />
+    </Card>
+  );
+}
+
+/** Ответы анкеты строками «значок · что · ответ» — в карточке и в шторке «Анкета». */
+export function AnketaRows({ client }: { client: Client }) {
+  const a = client.anketa ?? {};
+  const body = bodyLine(client);
   const avoid = AVOID.filter((x) => x.ids.some((id) => a.avoidExerciseIds?.includes(id))).map((x) => x.label);
   const food = a.nutritionMode ? FOOD_RU[a.nutritionMode] : null;
   const rows: Array<{ icon: IconName; label: string; value: string | null | undefined }> = [
+    { icon: a.trainFormat ? TRAIN_FORMAT_INFO[a.trainFormat].icon : 'video', label: 'Формат', value: a.trainFormat ? `${TRAIN_FORMAT_INFO[a.trainFormat].label} — ${TRAIN_FORMAT_INFO[a.trainFormat].hint}` : null },
     { icon: 'target', label: 'Цель', value: [client.primaryGoal, client.experienceLevel ? LEVEL_RU[client.experienceLevel] : null, client.environment ? ENV_RU[client.environment] : null].filter(Boolean).join(' · ') },
     { icon: 'user', label: 'О себе', value: body },
     { icon: 'muscle', label: 'Подтянуть', value: list(a.focus?.map((f) => FOCUS.find((x) => x.value === f)?.label ?? f) ?? []) },
@@ -59,24 +95,10 @@ export function AnketaCard({ client, onEdit }: { client: Client; onEdit: () => v
     { icon: 'bolt', label: 'Мотивирует', value: list(a.motivation?.map((m) => MOTIVATION.find((x) => x.value === m)?.label ?? m) ?? []) },
   ];
   const shown = rows.filter((r) => r.value);
-  const noAnketa = !client.anketa;
+  const noAnketa = !hasAnketaAnswers(client);
 
   return (
-    <Card style={{ marginTop: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: shown.length ? 10 : 4 }}>
-        <div style={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: 15 }}>Анкета клиента</div>
-        <button
-          onClick={onEdit}
-          aria-label="Изменить данные клиента"
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 34, padding: '0 12px', borderRadius: 999, flexShrink: 0,
-            border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', fontSize: 12.5, fontWeight: 700,
-          }}
-        >
-          <Icon name="edit" size={13} />
-          Изменить
-        </button>
-      </div>
+    <>
       {noAnketa && (
         <div style={{ fontSize: 12.5, color: 'var(--text-mute)', margin: '0 0 10px', lineHeight: 1.4 }}>
           Клиент ещё не рассказал о себе: что подтянуть, чего не делает, как питается — появится после его первого входа
@@ -93,6 +115,6 @@ export function AnketaCard({ client, onEdit }: { client: Client; onEdit: () => v
           ))}
         </div>
       )}
-    </Card>
+    </>
   );
 }

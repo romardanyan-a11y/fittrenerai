@@ -204,6 +204,7 @@ export const liveApi: Api = {
   getNutritionAnalytics: () => req('/analytics/nutrition'),
   getCoachDay: () => req(`/analytics/coach-day?tz=${encodeURIComponent(deviceTz())}`),
   ensureSelfClient: () => req('/me/self-client', { method: 'POST' }),
+  getExerciseProgress: (clientId) => req(`/clients/${clientId}/exercise-progress`),
   recognizeFoodText: (id, text) => req(`/clients/${id}/nutrition/recognize/text`, { method: 'POST', body: JSON.stringify({ text }) }),
   commentMeal: async (id, input) => { await req(`/clients/${id}/nutrition/comment`, { method: 'PUT', body: JSON.stringify(input) }); },
   setWater: (id, glasses, date) => req(`/clients/${id}/water`, { method: 'PUT', body: JSON.stringify({ glasses, date }) }),

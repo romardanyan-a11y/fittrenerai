@@ -5,10 +5,13 @@ import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
 import { LIFTS, LIFT_RU, BASELINE_SOURCE_RU, strengthLevel, STRENGTH_LEVELS, type Lift } from '@fit/domain';
 import type { BaselineInput, StrengthInfo } from '@fit/shared';
-import { Panel, Card, Segmented, SectionTitle, EmptyState, Button, ListCard, ListRow } from '../../components/ui.js';
+import { Panel, Card, Segmented, SectionTitle, Button, Sheet } from '../../components/ui.js';
+import { ExerciseProgressList, RepMaxCalculator } from '../../components/ExerciseProgress.js';
+import { MeasurePanel } from './MeasurePanel.js';
+import { ProgressPhotosPanel } from './ProgressPhotosPanel.js';
+import { haptics } from '../../platform/telegram.js';
 import { TrendChart } from '../../components/TrendChart.js';
 import { StrengthEditor } from '../../components/StrengthEditor.js';
-import { LiftTiles } from '../../components/LiftTiles.js';
 import { BodyWeightCard } from '../../components/BodyWeightCard.js';
 import { SleepInsightCard } from '../../components/SleepInsightCard.js';
 import { Icon } from '../../components/Icon.js';
@@ -25,8 +28,8 @@ const fmt = (n: number) => String(n).replace('.', ',');
  * вопрос клиента «а я вообще сильный?». Уровень по нормативам отвечает на него
  * одной строкой и даёт цель: «до продвинутого — 12,5 кг».
  */
-export function ProgressPanel({ asTab, clientId: ownId }: { asTab?: boolean; clientId?: string } = {}) {
-  const { ctx, close, show } = useOverlay();
+export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: boolean; embedded?: boolean; clientId?: string } = {}) {
+  const { ctx, close } = useOverlay();
   // вкладка «Прогресс» у клиента передаёт свой id; из карточки клиента у тренера — через оверлей
   const clientId = ownId ?? (ctx.clientId as string);
 
@@ -46,81 +49,73 @@ export function ProgressPanel({ asTab, clientId: ownId }: { asTab?: boolean; cli
 
   const [metric, setMetric] = useState<string>('');
   const active = series.find((s) => s.metric === metric) ?? series[0];
+  // Сила · Тело · Фото — всё про прогресс в одном месте: замеры и фото раньше были
+  // отдельными кнопками рядом с «Прогрессом», и человек терялся, куда нажать
+  const [tab, setTab] = useState<'strength' | 'body' | 'photos'>('strength');
+  const [calc, setCalc] = useState(false);
 
-  return (
-    <Panel open onClose={close} title="Прогресс" subtitle="сила · вес · динамика" variant={asTab ? 'tab' : 'overlay'}>
-      <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column' }}>
-        {/* первым — «старт → сейчас» по упражнениям, как в «Роме»: ответ «я расту?» без графиков */}
-        <LiftTiles clientId={clientId} />
-        {/* вес — средним за неделю, как в «Роме»: разовое взвешивание врёт из-за воды */}
-        <BodyWeightCard clientId={clientId} />
-        <SleepInsightCard clientId={clientId} />
-        {strength && <StrengthCard clientId={clientId} info={strength} />}
-
-        {series.length === 0 && !isLoading ? (
-          <div style={{ marginTop: 12 }}>
-            <EmptyState
-              icon="chart"
-              title="Графиков пока нет"
-              description="Динамика появится, когда наберётся история подходов — после двух-трёх тренировок."
-            />
-          </div>
-        ) : active ? (
+  const body = (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <Segmented
+        value={tab}
+        onChange={(t) => { haptics.selection(); setTab(t); }}
+        options={[{ value: 'strength', label: 'Сила' }, { value: 'body', label: 'Тело' }, { value: 'photos', label: 'Фото' }]}
+      />
+      <div key={tab} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
+        {tab === 'strength' && (
           <>
-            <SectionTitle icon="chart">Динамика · 8 недель</SectionTitle>
-            <Segmented value={active.metric} onChange={setMetric} options={series.map((s) => ({ value: s.metric, label: s.metric }))} />
-            <Card style={{ marginTop: 10 }}>
-              {/* тот же компонент, что в замерах и восстановлении — один язык графиков */}
-              <TrendChart points={active.points.map((p) => ({ label: p.label, value: p.value }))} height={150} headline />
-            </Card>
-
-            {active.records.length > 0 && (
+            <button
+              onClick={() => { haptics.selection(); setCalc(true); }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '12px 14px', borderRadius: 16, border: 0, textAlign: 'left',
+                background: 'var(--surface)', boxShadow: 'var(--card-shadow)', color: 'var(--text)', marginBottom: 12,
+              }}
+            >
+              <span style={{ width: 36, height: 36, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--text)', color: 'var(--bg)', flexShrink: 0 }}>
+                <Icon name="bolt" size={18} strokeWidth={2.2} />
+              </span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', fontWeight: 800, fontSize: 14.5 }}>Калькулятор максимума</span>
+                <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>160 × 2 ≈ 170 на раз — и вес на любые повторы</span>
+              </span>
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
+            </button>
+            <SectionTitle icon="chart">Все упражнения</SectionTitle>
+            <ExerciseProgressList clientId={clientId} />
+            {strength && <StrengthCard clientId={clientId} info={strength} />}
+            {active && active.points.length > 1 && (
               <>
-                <SectionTitle icon="trophy">Личные рекорды</SectionTitle>
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
-                  {active.records.map((r, i) => (
-                    <Card key={`${r.label}-${r.date}`} style={{ padding: 12, position: 'relative', overflow: 'hidden' }}>
-                      {i === 0 && (
-                        <span aria-hidden style={{ position: 'absolute', right: 6, top: 6, color: 'var(--volt)', opacity: 0.16 }}>
-                          <Icon name="trophy" size={40} />
-                        </span>
-                      )}
-                      <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.label}</div>
-                      <div className="mono" style={{ fontSize: 'var(--t-lg)', fontWeight: 800, color: 'var(--volt-text)', marginTop: 4 }}>{r.value}</div>
-                      <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>{r.date}</div>
-                    </Card>
-                  ))}
-                </div>
+                <SectionTitle icon="chart">Динамика · 8 недель</SectionTitle>
+                {series.length > 1 && <Segmented value={active.metric} onChange={setMetric} options={series.map((s) => ({ value: s.metric, label: s.metric }))} />}
+                <Card style={{ marginTop: 10 }}>
+                  <TrendChart points={active.points.map((p) => ({ label: p.label, value: p.value }))} height={150} headline />
+                </Card>
               </>
             )}
-          </>
-        ) : null}
-
-        {/* на вкладке клиента — всё про тело в одном месте: раньше замеры и фото
-            лежали отдельными строками в «Я» рядом с «Динамикой» */}
-        {asTab && (
-          <>
-            <SectionTitle icon="ruler">Тело</SectionTitle>
-            <ListCard>
-              {([
-                ['measure', 'ruler', 'Замеры', 'вес и обхваты по датам'],
-                ['photos', 'camera', 'Фото', 'как меняется тело'],
-              ] as const).map(([panel, icon, title, hint], i) => (
-                <ListRow key={panel} first={i === 0} onClick={() => show(panel, { clientId })}>
-                  <span style={{ width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)' }}>
-                    <Icon name={icon} size={17} />
-                  </span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
-                    <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{hint}</div>
-                  </div>
-                  <Icon name="chevron" size={16} color="var(--text-mute)" />
-                </ListRow>
-              ))}
-            </ListCard>
+            {!isLoading && series.length === 0 && null}
           </>
         )}
+        {tab === 'body' && (
+          <>
+            {/* вес — средним за неделю, как в «Роме»: разовое взвешивание врёт из-за воды */}
+            <BodyWeightCard clientId={clientId} />
+            <SleepInsightCard clientId={clientId} />
+            <SectionTitle icon="ruler">Замеры</SectionTitle>
+            <MeasurePanel clientId={clientId} embedded />
+          </>
+        )}
+        {tab === 'photos' && <ProgressPhotosPanel clientId={clientId} embedded />}
       </div>
+      <Sheet local open={calc} onClose={() => setCalc(false)} title="Калькулятор максимума">
+        <RepMaxCalculator />
+      </Sheet>
+    </div>
+  );
+  // в карточке клиента у тренера — вкладкой, без своей шапки
+  if (embedded) return body;
+  return (
+    <Panel open onClose={close} title="Прогресс" subtitle="сила · тело · фото" variant={asTab ? 'tab' : 'overlay'}>
+      {body}
     </Panel>
   );
 }

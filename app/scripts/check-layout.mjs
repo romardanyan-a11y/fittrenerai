@@ -85,16 +85,24 @@ const SCREENS = [
   ['/profile', 'Полезные материалы'],
   // плитки «Программа» больше нет — клик попадает в карточку программы
   ['/clients/cl_anna', 'Программа'],
+  // разделы карточки клиента — вкладками; фото и замеры живут внутри «Прогресса»
   ['/clients/cl_anna', 'Заметки'],
-  ['/clients/cl_anna', 'Фото'],
   ['/clients/cl_anna', 'Прогресс'],
-  ['/clients/cl_anna', 'Замеры'],
+  ['/clients/cl_anna', 'Прогресс', 'Тело'],
+  ['/clients/cl_anna', 'Прогресс', 'Фото'],
+  ['/clients/cl_anna', 'Прогресс', 'Калькулятор максимума'],
+  // прогресс по каждому упражнению: шторка с графиком и калькулятором по последнему подходу
+  ['/clients/cl_anna', 'Прогресс', 'Жим лёжа'],
   ['/clients/cl_anna', 'Питание'],
+  // формат занятий и анкета — чипами у имени
+  ['/clients/cl_anna', 'Формат занятий'],
+  ['/clients/cl_mikhail', 'Анкета клиента'],
   // тренер комментирует обед клиента (у Анны в демо обед записан по фото)
   ['/clients/cl_anna', 'Питание', 'Комментарий к обеду'],
   ['/clients/cl_anna', 'Питание', 'Фото тарелки крупно'],
-  ['/clients/cl_anna', 'Ещё', 'Отчёт о прогрессе'],
-  ['/clients/cl_anna', 'Ещё'],
+  ['/clients/cl_anna', 'Прогресс', 'Отчёт о прогрессе'],
+  // редкие способы начать (ИИ, своя, шаблон) — шторкой «Другая тренировка» у кнопки старта
+  ['/clients/cl_anna', 'Другая тренировка'],
   ['/clients/cl_anna/workout', 'Ещё'],
   ['/clients/cl_anna/workout', 'Текстом'],
   // меню «⋯» упражнения в листе: замена, видео, суперсет, техника
@@ -117,7 +125,7 @@ const SCREENS = [
   ['/clients/cl_anna', 'Собрать тренировку на эти группы'],
   ['/clients/cl_anna', 'Собрать тренировку на эти группы', 'Программа на любой срок'],
   ['/clients/cl_anna', 'Прогресс', 'Изменить силовые'],
-  // правка данных клиента — кнопкой «Изменить» в анкете
+  // правка данных клиента — карандашом у имени
   ['/clients/cl_anna', 'Изменить данные клиента'],
   // занимающийся сам — последними: режим демо из ?mock= запоминается до конца этой ширины
   // ИИ-тренер: пустой чат и чат с ответом (чип на главной сразу задаёт вопрос)
@@ -201,6 +209,11 @@ function clickByLabel(label) {
   return true;
 }
 
+// CHECK_LAYOUT_ONLY=cl_anna — только экраны, где путь или кнопки содержат подстроку:
+// быстрая проверка одной правки локально (полный прогон — в CI)
+const ONLY = process.env.CHECK_LAYOUT_ONLY;
+const RUN_SCREENS = ONLY ? SCREENS.filter((s) => s.filter(Boolean).join(' ').includes(ONLY)) : SCREENS;
+
 const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
 let total = 0;
 
@@ -264,7 +277,7 @@ for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
     }
   }
 
-  for (const [route, ...labels] of SCREENS) {
+  for (const [route, ...labels] of RUN_SCREENS) {
     try {
       await checkScreen(route, labels);
     } catch (e) {

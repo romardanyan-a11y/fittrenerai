@@ -10,6 +10,7 @@ import { Icon } from '../components/Icon.js';
 import { Avatar, Chip, Ring, SearchField, ScrollRow, EmptyState, ListCard, ListRow, Button, CountUp } from '../components/ui.js';
 import { photoUrl } from '../lib/media.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
+import { TRAIN_FORMAT_INFO } from '../lib/trainFormat.js';
 
 type SortBy = 'recent' | 'name' | 'readiness';
 const SORT_OPTIONS: { key: SortBy; label: string }[] = [
@@ -129,7 +130,7 @@ export function ClientsScreen() {
                     )}
                   </div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
-                    {[c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
+                    {[c.anketa?.trainFormat ? TRAIN_FORMAT_INFO[c.anketa.trainFormat].label.toLowerCase() : null, c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                   </div>
                 </div>
                 {/* готовность кольцом: цифра одна и та же, но видно «сколько до полной» */}

@@ -1,0 +1,251 @@
+import { useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { estimate1rm, repMaxTable } from '@fit/domain';
+import { fmtSeconds } from '@fit/shared';
+import { api } from '../api/index.js';
+import type { ExerciseProgressItem } from '../api/types.js';
+import { haptics } from '../platform/telegram.js';
+import { Card, Sheet, Skeleton, SearchField, Stepper, EmptyState } from './ui.js';
+import { TrendChart } from './TrendChart.js';
+import { TechniqueThumb } from './TechniqueThumb.js';
+import { Icon } from './Icon.js';
+
+/*
+ * Прогресс по КАЖДОМУ упражнению (просьба владельца): раньше «Прогресс» показывал
+ * несколько частых упражнений и пять базовых движений, остальное пропадало. Здесь —
+ * всё, что человек делал, с мини-графиком и ростом за месяц. Значение тренировки —
+ * лучший подход, переведённый в максимум на раз (1ПМ): «80 × 8» и «85 × 6» сравнимы.
+ */
+
+const kg = (n: number) => `${String(Math.round(n * 10) / 10).replace('.', ',')} кг`;
+
+/** Значение тренировки словами: «1ПМ ≈ 101 кг», «12 повт.», «1:30». */
+export function progressValue(item: Pick<ExerciseProgressItem, 'kind'>, v: number): string {
+  if (item.kind === 'time') return fmtSeconds(v);
+  if (item.kind === 'reps') return `${v} повт.`;
+  return `≈ ${kg(v)}`;
+}
+
+/** Рост словами и цветом: за месяц, а если истории меньше — с начала. */
+function TrendBadge({ item }: { item: ExerciseProgressItem }) {
+  const pct = item.monthPct ?? item.changePct;
+  if (pct == null) return <span style={{ fontSize: 12, color: 'var(--text-mute)', fontWeight: 600 }}>первые разы</span>;
+  const up = pct > 0.4;
+  const down = pct < -0.4;
+  const color = up ? 'var(--c-green-text)' : down ? 'var(--c-red)' : 'var(--text-mute)';
+  return (
+    <span className="mono" style={{
+      display: 'inline-flex', alignItems: 'center', gap: 3, padding: '3px 8px', borderRadius: 999, fontSize: 12, fontWeight: 800,
+      color, background: up ? 'color-mix(in srgb, var(--c-green) 14%, transparent)' : down ? 'color-mix(in srgb, var(--c-red) 12%, transparent)' : 'var(--surface-2)',
+    }}>
+      {up ? '▲' : down ? '▼' : '='} {pct > 0 ? '+' : ''}{String(pct).replace('.', ',')}%
+    </span>
+  );
+}
+
+/** Мини-график по тренировкам: линия без осей, последняя точка — кружком. */
+export function Sparkline({ values, width = 64, height = 26 }: { values: number[]; width?: number; height?: number }) {
+  if (values.length < 2) return <span style={{ width, height, display: 'inline-block' }} />;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * (width - 4) + 2, height - 3 - ((v - min) / span) * (height - 6)] as const);
+  const up = values[values.length - 1]! >= values[0]!;
+  const color = up ? 'var(--c-green)' : 'var(--c-red)';
+  const last = pts[pts.length - 1]!;
+  return (
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden style={{ flexShrink: 0 }}>
+      <polyline points={pts.map(([x, y]) => `${x},${y}`).join(' ')} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={last[0]} cy={last[1]} r={2.6} fill={color} />
+    </svg>
+  );
+}
+
+/** Все упражнения из истории: поиск, мини-график, рост; тап — подробно и калькулятор. */
+export function ExerciseProgressList({ clientId }: { clientId: string }) {
+  const { data, isLoading } = useQuery({ queryKey: ['exercise-progress', clientId], queryFn: () => api.getExerciseProgress(clientId) });
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState<ExerciseProgressItem | null>(null);
+  const list = useMemo(() => {
+    const all = data?.exercises ?? [];
+    const needle = q.trim().toLowerCase();
+    return needle ? all.filter((x) => x.name.toLowerCase().includes(needle)) : all;
+  }, [data, q]);
+  const all = data?.exercises ?? [];
+  const growing = all.filter((x) => (x.monthPct ?? x.changePct ?? 0) > 0.4).length;
+
+  if (isLoading) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {[0, 1, 2].map((i) => <Skeleton key={i} height={64} radius={16} />)}
+      </div>
+    );
+  }
+  if (!all.length) {
+    return (
+      <EmptyState
+        icon="chart"
+        title="Прогресс появится после тренировок"
+        description="Каждое упражнение получит свой график: лучший подход каждой тренировки, переведённый в максимум на раз."
+      />
+    );
+  }
+  return (
+    <>
+      <div style={{ fontSize: 13, color: 'var(--text-mute)', margin: '0 2px 10px', lineHeight: 1.45 }}>
+        {all.length} {plural(all.length, 'упражнение', 'упражнения', 'упражнений')} в истории
+        {growing ? ` · ${growing === all.length ? (all.length === 1 ? 'растёт' : 'растут все') : `растут ${growing}`}` : ''}. Сравниваем по максимуму на раз: «80 × 8» и «85 × 6» — на одной шкале.
+      </div>
+      {all.length > 7 && <SearchField value={q} onChange={setQ} placeholder="Найти упражнение" style={{ marginBottom: 10 }} />}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {list.map((item) => {
+          const lastSess = item.sessions[item.sessions.length - 1];
+          return (
+            <button
+              key={item.exerciseId}
+              onClick={() => { haptics.selection(); setOpen(item); }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 12, padding: 10, borderRadius: 18, border: 0, textAlign: 'left',
+                background: 'var(--surface)', boxShadow: 'var(--card-shadow)', color: 'var(--text)', width: '100%',
+              }}
+            >
+              <TechniqueThumb mediaId={item.mediaId} exerciseId={item.exerciseId} size={46} radius={12} bordered={false} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 14.5, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{item.name}</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 3 }}>
+                  {item.kind === 'weight' && lastSess ? `${kg(lastSess.weightKg).replace(' кг', '')} × ${lastSess.reps} · ${progressValue(item, item.last)}` : progressValue(item, item.last)}
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 5, flexShrink: 0 }}>
+                <Sparkline values={item.sessions.map((x) => x.value)} />
+                <TrendBadge item={item} />
+              </div>
+            </button>
+          );
+        })}
+        {!list.length && <div style={{ fontSize: 13.5, color: 'var(--text-mute)', padding: '6px 2px' }}>Ничего не нашлось</div>}
+      </div>
+      <ExerciseProgressSheet item={open} onClose={() => setOpen(null)} />
+    </>
+  );
+}
+
+/** Одно упражнение: график по тренировкам, старт / лучшее / сейчас, лучшие подходы, калькулятор. */
+function ExerciseProgressSheet({ item, onClose }: { item: ExerciseProgressItem | null; onClose: () => void }) {
+  // шторка доигрывает уход — держим последнее упражнение
+  const kept = useRef<ExerciseProgressItem | null>(item);
+  if (item) kept.current = item;
+  const it = item ?? kept.current;
+  const last = it?.sessions[it.sessions.length - 1];
+  return (
+    <Sheet local open={!!item} onClose={onClose} title={it?.name ?? ''}>
+      {it && (
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 12 }}>
+            <Stat label="старт" value={progressValue(it, it.first)} />
+            <Stat label="лучшее" value={progressValue(it, it.best)} />
+            <Stat label="сейчас" value={progressValue(it, it.last)} accent />
+          </div>
+          {it.sessions.length >= 2 && (
+            <Card style={{ marginBottom: 12 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginBottom: 6 }}>
+                {it.kind === 'weight' ? 'Максимум на раз по тренировкам' : it.kind === 'time' ? 'Лучшее время по тренировкам' : 'Лучшие повторы по тренировкам'}
+              </div>
+              <TrendChart points={it.sessions.map((x) => ({ label: x.date.slice(5).split('-').reverse().join('.'), value: x.value }))} unit={it.kind === 'weight' ? ' кг' : it.kind === 'time' ? ' с' : ''} height={140} headline />
+            </Card>
+          )}
+          <div style={{ fontSize: 13, fontWeight: 800, margin: '4px 2px 8px' }}>Лучший подход тренировки</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 14 }}>
+            {[...it.sessions].reverse().slice(0, 8).map((x, i) => (
+              <div key={`${x.date}-${i}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14, padding: '7px 10px', borderRadius: 12, background: 'var(--surface-2)' }}>
+                <span style={{ color: 'var(--text-mute)' }}>{x.date.split('-').reverse().join('.')}</span>
+                <b className="mono">{it.kind === 'weight' ? `${kg(x.weightKg).replace(' кг', '')} × ${x.reps}` : it.kind === 'time' ? fmtSeconds(x.reps) : `${x.reps} повт.`}</b>
+              </div>
+            ))}
+          </div>
+          {it.kind === 'weight' && last && <RepMaxCalculator weight={last.weightKg} reps={last.reps} />}
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <div style={{ background: 'var(--surface-2)', borderRadius: 14, padding: '10px 10px 9px', minWidth: 0 }}>
+      <div className="display" style={{ fontSize: 16, fontWeight: 700, color: accent ? 'var(--text)' : 'var(--text-dim)', overflowWrap: 'anywhere' }}>{value}</div>
+      <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: 2 }}>{label}</div>
+    </div>
+  );
+}
+
+/**
+ * Калькулятор максимума: «вес × повторы» → максимум на раз и тот же уровень силы на
+ * любое число повторов. Запас (сколько ещё мог бы) учитывается: «8 с запасом 2» — как 10.
+ */
+export function RepMaxCalculator({ weight: w0 = 60, reps: r0 = 8 }: { weight?: number; reps?: number }) {
+  const [weight, setWeight] = useState(w0 || 60);
+  const [reps, setReps] = useState(r0 || 8);
+  const [rir, setRir] = useState(0);
+  const one = estimate1rm(weight, reps, rir);
+  // шаг снаряда: лёгкие веса — гантели по 1 кг, тяжёлые — штанга по 2,5
+  const step = weight < 30 ? 1 : 2.5;
+  const table = repMaxTable(weight, reps, { rir, step });
+  return (
+    <Card>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 15 }}>
+        <Icon name="bolt" size={16} /> Калькулятор максимума
+      </div>
+      <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.45 }}>
+        Введи подход — покажу максимум на раз и тот же уровень силы на другое число повторов.
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 12 }}>
+        <span style={{ fontSize: 14, fontWeight: 600 }}>Вес</span>
+        <Stepper value={weight} onStep={(d) => setWeight((x) => Math.max(1, Math.round((x + d * step) * 10) / 10))} format={(v) => kg(v)} width={84} />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 8 }}>
+        <span style={{ fontSize: 14, fontWeight: 600 }}>Повторы</span>
+        <Stepper value={reps} onStep={(d) => setReps((x) => Math.min(20, Math.max(1, x + d)))} format={(v) => `${v}`} width={84} />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 8 }}>
+        <span style={{ fontSize: 14, fontWeight: 600 }}>Запас</span>
+        <div style={{ display: 'flex', gap: 4 }}>
+          {[0, 1, 2, 3].map((v) => (
+            <button
+              key={v}
+              onClick={() => { haptics.selection(); setRir(v); }}
+              style={{
+                minWidth: 40, minHeight: 36, borderRadius: 10, border: '1px solid var(--line)', fontWeight: 700, fontSize: 13,
+                background: rir === v ? 'var(--text)' : 'var(--surface-2)', color: rir === v ? 'var(--bg)' : 'var(--text-dim)',
+              }}
+            >
+              {v === 0 ? 'отказ' : v}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div style={{ textAlign: 'center', margin: '16px 0 10px' }}>
+        <div style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>максимум на раз</div>
+        <div className="display" style={{ fontSize: 34, fontWeight: 700, lineHeight: 1.1 }}>≈ {kg(one)}</div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))', gap: 6 }}>
+        {table.map((row) => (
+          <div key={row.reps} style={{
+            padding: '8px 10px', borderRadius: 12, textAlign: 'center',
+            background: row.reps === reps ? 'color-mix(in srgb, var(--c-green) 16%, transparent)' : 'var(--surface-2)',
+          }}>
+            <div className="mono" style={{ fontSize: 15, fontWeight: 800 }}>{kg(row.weightKg).replace(' кг', '')}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-mute)' }}>× {row.reps}</div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function plural(n: number, one: string, few: string, many: string): string {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
