@@ -374,6 +374,21 @@ console.log('добить потом:');
   await prisma.workoutTemplate.delete({ where: { id: tpl.id } });
 }
 
+// привычки при первом входе: ровно выбранные + готовые шаблоны
+console.log('привычки из анкеты и шаблонов:');
+{
+  const { habitsConfigFromPick, activeHabits } = await import('@fit/shared/data');
+  const cfg = habitsConfigFromPick(['sleep', 'creatine', 'custom_nosugar', 'custom_bed23']);
+  expect('сохранили выбор', await code('PUT', `/clients/${anna.client.id}/habits/config`, anna.token, cfg), 'OK');
+  const st = (await call('GET', `/clients/${anna.client.id}/habits`, anna.token)).data as { config: Parameters<typeof activeHabits>[0] } | undefined;
+  expect('  активны ровно выбранные', activeHabits(st?.config).map((h) => h.id), ['sleep', 'creatine', 'custom_nosugar', 'custom_bed23']);
+  expect('  шаблон отмечается', await code('POST', `/clients/${anna.client.id}/habits/toggle`, anna.token, { habitId: 'custom_nosugar', on: true }), 'OK');
+  expect('  ничего не выбрано — пусто, а не «все по умолчанию»', activeHabits(habitsConfigFromPick([])).length, 0);
+  // убираем за собой: дальше проверки привычек ждут чистый день и набор по умолчанию
+  await code('POST', `/clients/${anna.client.id}/habits/toggle`, anna.token, { habitId: 'custom_nosugar', on: false });
+  await code('PUT', `/clients/${anna.client.id}/habits/config`, anna.token, { off: [], on: [], custom: [] });
+}
+
 // формат занятий (офлайн / онлайн / гибрид) отмечает тренер; ответы анкеты при этом целы
 console.log('формат занятий:');
 {

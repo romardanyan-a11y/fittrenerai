@@ -11,6 +11,7 @@ import { errorText } from '../lib/errors.js';
 import { TextField } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { RulerPicker } from '../components/RulerPicker.js';
+import { HABITS, HABIT_TEMPLATES, habitTitle, habitsConfigFromPick } from '@fit/shared/data';
 
 /**
  * Анкета первого входа — по вопросу на экран, как у Symmetry (выбор владельца, сентябрь
@@ -193,6 +194,9 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   const [pace, setPace] = useState<Pace | null>(saved?.pace ?? null);
   const [diet, setDiet] = useState<string[]>(saved?.diet ?? []);
   const [motivation, setMotivation] = useState<string[]>(saved?.motivation ?? []);
+  // привычки, которые человек сам берёт в работу — а не «по умолчанию все пять»
+  const [habitsPick, setHabitsPick] = useState<string[]>([]);
+  const toggleHabit = (id: string) => { haptics.selection(); setHabitsPick((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id])); };
   const [saving, setSaving] = useState(false);
   const autoTimer = useRef<number | null>(null);
   useEffect(() => () => { if (autoTimer.current) window.clearTimeout(autoTimer.current); }, []);
@@ -233,6 +237,9 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           motivation,
         },
       });
+      // «Режим дня» — ровно те привычки, что выбрал (ни одной — пустой, добавит потом)
+      await api.setHabitsConfig(client.id, habitsConfigFromPick(habitsPick)).catch(() => undefined);
+      void qc.invalidateQueries({ queryKey: ['habits', client.id] });
       // занимающемуся сам — его же настройки напоминаний: включаем то, что выбрал
       if (isSelf) {
         await api.updateCoachSettings({
@@ -595,6 +602,42 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         </div>
       ),
     },
+    {
+      key: 'habits',
+      title: 'Какие привычки берёшь в работу?',
+      cta: habitsPick.length ? 'Дальше' : 'Пока без привычек',
+      body: (
+        <div>
+          <Options>
+            {HABITS.map((h) => (
+              <Option key={h.id} on={habitsPick.includes(h.id)} label={`${h.emoji}  ${habitTitle(h, weight)}`} sub={h.pitch} onClick={() => toggleHabit(h.id)} />
+            ))}
+          </Options>
+          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-dim)', margin: '18px 2px 8px' }}>Ещё — из готовых</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {HABIT_TEMPLATES.map((t) => {
+              const on = habitsPick.includes(t.id);
+              const full = !on && habitsPick.filter((x) => x.startsWith('custom_')).length >= 8;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => { if (!full) toggleHabit(t.id); }}
+                  aria-pressed={on}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 40, padding: '0 14px', borderRadius: 999, fontSize: 14.5, fontWeight: 600,
+                    border: 0, boxShadow: on ? 'inset 0 0 0 2px var(--text)' : undefined, background: on ? 'var(--surface-2)' : 'var(--surface)',
+                    color: 'var(--text)', opacity: full ? 0.45 : 1,
+                  }}
+                >
+                  <span aria-hidden>{t.emoji}</span>{t.title}
+                </button>
+              );
+            })}
+          </div>
+          <Why>Бери то, что правда готов(а) соблюдать: отмечать будешь каждый день в «Режиме дня». Добавить ещё — в любой момент, там же.</Why>
+        </div>
+      ),
+    },
     ...(isSelf ? [{
       key: 'lifts',
       title: 'Знаешь свои рабочие веса?',
@@ -635,11 +678,14 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
             <Stat value={`${water} л`} label="воды в день" />
             <Stat value={LEVELS.find((l) => l.value === level)?.label ?? '—'} label="уровень — объём и веса" />
           </div>
-          {(focus.length > 0 || avoid.length > 0 || trainTime) && (
+          {(focus.length > 0 || avoid.length > 0 || trainTime || habitsPick.length > 0) && (
             <div style={{ marginTop: 10, padding: 14, borderRadius: 18, background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14, lineHeight: 1.4 }}>
               {focus.length > 0 && <span><b>Акцент:</b> {focus.map((f) => FOCUS.find((x) => x.value === f)?.label ?? f).join(', ').toLowerCase()}</span>}
               {avoid.length > 0 && <span><b>Без:</b> {AVOID.filter((a) => a.ids.every((id) => avoid.includes(id))).map((a) => a.label).join(', ').toLowerCase()}</span>}
               {trainTime && trainTime !== 'any' && <span><b>Тренировки:</b> {TIMES.find((t) => t.value === trainTime)?.label.toLowerCase()}</span>}
+              {habitsPick.length > 0 && (
+                <span><b>Привычки:</b> {habitsPick.map((id) => HABITS.find((h) => h.id === id)?.short ?? HABIT_TEMPLATES.find((t) => t.id === id)?.title ?? id).join(', ').toLowerCase()}</span>
+              )}
             </div>
           )}
           <p style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.5, margin: '16px 2px 0' }}>

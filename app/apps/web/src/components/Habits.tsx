@@ -2,7 +2,7 @@ import type React from 'react';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { HABITS, activeHabits, habitTitle, type HabitDef, type HabitsConfig } from '@fit/shared/data';
+import { HABITS, HABIT_TEMPLATES, activeHabits, habitTitle, type HabitDef, type HabitsConfig } from '@fit/shared/data';
 import { api } from '../api/index.js';
 import type { HabitsState } from '../api/types.js';
 import { useApp } from '../store/app.js';
@@ -58,6 +58,28 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
   const items = habitItems(state, weightKg);
   const done = new Set(state.days[state.today] ?? []);
   const n = items.filter((i) => done.has(i.id)).length;
+
+  // привычки не выбраны (при первом входе взял «пока без») — приглашение выбрать
+  if (!items.length) {
+    return (
+      <>
+        <Card style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span aria-hidden style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', fontSize: 22 }}>🌱</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 15 }}>Режим дня</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Выбери привычки, которые берёшь в работу: сон, белок, вода или свои</div>
+          </div>
+          <Button variant="surface" onClick={() => setConfig(true)} style={{ minHeight: 40, padding: '0 12px', flexShrink: 0, fontSize: 13 }}>Выбрать</Button>
+        </Card>
+        {createPortal(
+          <Sheet local open={config} onClose={() => setConfig(false)} title="Мои привычки">
+            <HabitsConfigEditor clientId={clientId} state={state} weightKg={weightKg} />
+          </Sheet>,
+          document.body,
+        )}
+      </>
+    );
+  }
 
   async function toggle(it: Item) {
     const on = !done.has(it.id);
@@ -143,7 +165,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
           <button onClick={() => setGuide(items.find((i) => i.def) ?? null)} style={linkBtn}>
             Почему это важно <Icon name="chevron" size={14} strokeWidth={2.4} />
           </button>
-          <button onClick={() => setConfig(true)} style={{ ...linkBtn, color: 'var(--text-mute)' }}>Настроить</button>
+          <button onClick={() => setConfig(true)} style={{ ...linkBtn, color: 'var(--text-mute)' }}>Добавить или убрать</button>
         </div>
       </Card>
 
@@ -263,6 +285,29 @@ function HabitsConfigEditor({ clientId, state, weightKg }: { clientId: string; s
           </ListRow>
         ))}
       </ListCard>
+      {/* готовые шаблоны — добавить одним касанием */}
+      {HABIT_TEMPLATES.some((t) => !cfg.custom.some((c) => c.id === t.id)) && (
+        <>
+          <div style={{ fontSize: 13.5, color: 'var(--text-mute)', margin: '16px 0 8px 2px' }}>Добавить из готовых</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {HABIT_TEMPLATES.filter((t) => !cfg.custom.some((c) => c.id === t.id)).map((t) => (
+              <button
+                key={t.id}
+                onClick={() => {
+                  if (cfg.custom.length >= 8) { toast('Своих привычек — до восьми'); return; }
+                  haptics.selection();
+                  void save({ ...cfg, custom: [...cfg.custom, t] });
+                }}
+                aria-label={`Добавить привычку «${t.title}»`}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 38, padding: '0 12px', borderRadius: 999, border: '1px dashed var(--line)', background: 'transparent', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}
+              >
+                <Icon name="plus" size={13} strokeWidth={2.4} />
+                <span aria-hidden>{t.emoji}</span>{t.title}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <label htmlFor="habit-new" style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', margin: '16px 0 6px 2px' }}>Своя привычка</label>
       <div style={{ display: 'flex', gap: 8 }}>
         <input
