@@ -305,6 +305,22 @@ console.log('прогресс по упражнениям:');
   expect('сейчас не ниже старта', (ex?.last ?? 0) >= (ex?.first ?? Infinity), true);
 }
 
+// расписание «вся неделя»: с понедельника — ещё и проведённые тренировки прошедших дней
+console.log('расписание — вся неделя:');
+{
+  type Row = { clientId: string; status?: string };
+  const fromDay = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+  const coachWeek = ((await call('GET', `/schedule?from=${fromDay}`, coachToken)).data as Row[] | undefined) ?? [];
+  expect('тренер видит проведённые с начала недели', coachWeek.some((x) => x.status === 'done' && x.clientId === petr.client.id), true);
+  const annaWeek = ((await call('GET', `/schedule?from=${fromDay}`, anna.token)).data as Row[] | undefined) ?? [];
+  const annaDoneRows = annaWeek.filter((x) => x.status === 'done');
+  expect('клиент — только свои проведённые', [annaDoneRows.length > 0, annaDoneRows.every((x) => x.clientId === anna.client.id)], [true, true]);
+  const plain = ((await call('GET', '/schedule', coachToken)).data as Row[] | undefined) ?? [];
+  expect('без from — только предстоящие', plain.every((x) => x.status !== 'done'), true);
+  const old = ((await call('GET', `/schedule?from=2020-01-01`, coachToken)).data as Row[] | undefined) ?? [];
+  expect('дальше недели назад — не отдаём', old.every((x) => x.status !== 'done'), true);
+}
+
 // формат занятий (офлайн / онлайн / гибрид) отмечает тренер; ответы анкеты при этом целы
 console.log('формат занятий:');
 {

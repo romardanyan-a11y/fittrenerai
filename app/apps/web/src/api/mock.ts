@@ -339,6 +339,31 @@ const schedule: import('./types.js').ScheduledSession[] = [
   { id: 'sch_demo1', clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Верх тела', scheduledAt: todayAt(1), clientResponse: 'confirmed' },
   { id: 'sch_demo2', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Тренировка', scheduledAt: todayAt(3), clientResponse: null },
 ];
+/* Неделя в демо — чтобы сетка расписания была похожа на настоящую: записи на
+   ближайшие дни и проведённые тренировки на прошедших днях этой недели. */
+const DEMO_NAMES: Record<string, string> = { cl_anna: 'Анна Соколова', cl_mikhail: 'Михаил Орлов', cl_dmitry: 'Дмитрий Кузнецов' };
+const DEMO_WEEK: Array<[number, number, string, string]> = [
+  [1, 9, 'cl_dmitry', 'Ноги'], [1, 18, 'cl_anna', 'Низ тела'], [2, 19, 'cl_mikhail', 'Спина'], [3, 8, 'cl_anna', 'Верх тела'],
+  [3, 17, 'cl_dmitry', 'Грудь и плечи'], [3, 20, 'cl_mikhail', 'Ноги'], [4, 18, 'cl_anna', 'Всё тело'], [5, 11, 'cl_mikhail', 'Руки'],
+];
+for (const [inDays, hour, clientId, title] of DEMO_WEEK) {
+  const d = new Date(); d.setDate(d.getDate() + inDays); d.setHours(hour, 0, 0, 0);
+  schedule.push({ id: `sch_week${inDays}_${hour}`, clientId, clientName: DEMO_NAMES[clientId]!, title, scheduledAt: d.toISOString(), clientResponse: inDays === 1 && hour === 9 ? 'confirmed' : null });
+}
+/** Проведённые на прошедших днях недели (с понедельника по вчера) — для сетки «вся неделя». */
+function demoDoneSince(from: string): import('./types.js').ScheduledSession[] {
+  const out: import('./types.js').ScheduledSession[] = [];
+  const day = new Date(`${from}T12:00:00`);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  for (let i = 0; day < today && i < 7; i++, day.setDate(day.getDate() + 1)) {
+    const slots: Array<[number, string]> = i % 2 ? [[19, 'cl_mikhail']] : [[10, 'cl_dmitry'], [18, 'cl_anna']];
+    for (const [hour, clientId] of slots) {
+      const at = new Date(day); at.setHours(hour, 0, 0, 0);
+      out.push({ id: `sch_done${i}_${hour}`, clientId, clientName: DEMO_NAMES[clientId]!, title: 'Тренировка', scheduledAt: at.toISOString(), clientResponse: null, status: 'done' });
+    }
+  }
+  return out;
+}
 // «Режим дня» в демо: вчера и позавчера кое-что отмечено — видно серию
 const mockHabitDays: Record<string, Record<string, string[]>> = {
   cl_anna: {
@@ -1760,11 +1785,13 @@ export const mockApi: Api = {
   },
 
   /* ---- расписание (мок) ---- */
-  async getSchedule() {
+  async getSchedule(opts) {
     await delay(80);
     const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
-    return schedule
+    const planned = schedule
       .filter((s) => new Date(s.scheduledAt) >= startOfToday)
+      .map((s) => ({ ...s, status: 'planned' as const }));
+    return [...(opts?.from ? demoDoneSince(opts.from) : []), ...planned]
       .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
   },
   async scheduleSession(clientId, input) {
