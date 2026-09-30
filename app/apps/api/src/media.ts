@@ -108,12 +108,14 @@ export async function registerMedia(app: FastifyInstance) {
   app.get('/clients/:id/photos', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    const [client, photos] = await Promise.all([
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } }),
+      prisma.progressPhoto.findMany({
+        where: { tenantId: c.tenantId, clientId: id },
+        orderBy: { takenAt: 'asc' }, // старые → новые: слева «до», справа «после»
+      }),
+    ]);
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
-    const photos = await prisma.progressPhoto.findMany({
-      where: { tenantId: c.tenantId, clientId: id },
-      orderBy: { takenAt: 'asc' }, // старые → новые: слева «до», справа «после»
-    });
     return ok(photos.map((p) => ({
       id: p.id,
       fileId: p.telegramFileId,

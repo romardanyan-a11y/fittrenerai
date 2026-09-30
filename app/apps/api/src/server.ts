@@ -14,7 +14,7 @@ import { validateInitData, issueToken, registerEmail, loginEmail } from './auth.
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
 } from './ai.js';
-import { ok, fail, ctx, canAccessClient } from './http.js';
+import { ok, fail, ctx, canAccessClient, ownClientId } from './http.js';
 import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, setupTelegramWebhook } from './telegram-bot.js';
@@ -94,17 +94,13 @@ app.addHook('preHandler', async (req, reply) => {
   const c = await ctx(req);
   if (!c || c.role !== 'client') return;
 
-  const own = await prisma.client.findFirst({
-    where: { tenantId: c.tenantId, userId: c.userId },
-    select: { id: true },
-  });
-
   // список клиентов тенанта — это весь список тренера; клиенту его видеть незачем
   if (path === '/clients' || path === '/clients/') {
     return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к списку клиентов'));
   }
+  const own = await ownClientId(c);
   const requested = path.split('/')[2];
-  if (!own || own.id !== requested) {
+  if (!own || own !== requested) {
     return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к данным другого клиента'));
   }
 });
@@ -615,12 +611,14 @@ app.delete('/constraints/:constraintId', async (req, reply) => {
   const { constraintId } = req.params as { constraintId: string };
   let clientId: string | undefined;
   if (c.role === 'client') {
-    const own = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId }, select: { id: true } });
-    const row = await prisma.clientConstraint.findFirst({ where: { id: constraintId, tenantId: c.tenantId }, select: { clientId: true } });
-    if (!own || !row || row.clientId !== own.id) {
+    const [own, row] = await Promise.all([
+      ownClientId(c),
+      prisma.clientConstraint.findFirst({ where: { id: constraintId, tenantId: c.tenantId }, select: { clientId: true } }),
+    ]);
+    if (!own || !row || row.clientId !== own) {
       return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к ограничениям другого клиента'));
     }
-    clientId = own.id;
+    clientId = own;
   }
   await prisma.clientConstraint.updateMany({ where: { id: constraintId, tenantId: c.tenantId, ...(clientId ? { clientId } : {}) }, data: { active: false } });
   return ok({ ok: true });

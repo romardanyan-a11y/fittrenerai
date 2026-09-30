@@ -31,6 +31,24 @@ export function ctx(req: { headers: Record<string, unknown> }): Promise<Ctx | nu
  */
 export async function canAccessClient(c: Ctx, clientId: string): Promise<boolean> {
   if (c.role === 'owner' || c.role === 'coach') return true;
+  return (await ownClientId(c)) === clientId;
+}
+
+/**
+ * Карточка клиента этого человека в тенанте. Её ищет почти каждый запрос клиента
+ * (заслон «только своё»), а база далеко — каждый поиск ~150 мс. Помним минуту и
+ * только найденную: только что привязанный по приглашению сразу найдётся заново,
+ * а ушедший от тренера теряет вход вместе с сессией (revokeUserTenantSessions).
+ */
+const ownCache = new Map<string, { id: string; at: number }>();
+const OWN_TTL_MS = 60_000;
+export async function ownClientId(c: { tenantId: string; userId: string }): Promise<string | null> {
+  const key = `${c.tenantId}:${c.userId}`;
+  const hit = ownCache.get(key);
+  if (hit && Date.now() - hit.at < OWN_TTL_MS) return hit.id;
   const own = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId }, select: { id: true } });
-  return own != null && own.id === clientId;
+  if (own) ownCache.set(key, { id: own.id, at: Date.now() });
+  else ownCache.delete(key);
+  if (ownCache.size > 5000) ownCache.clear(); // страховка от разрастания
+  return own?.id ?? null;
 }

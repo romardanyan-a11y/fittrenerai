@@ -38,14 +38,17 @@ export function registerHabits(app: FastifyInstance) {
   app.get('/clients/:id/habits', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { habitsConfig: true } });
-    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const today = localDate(new Date());
     const from = localDate(new Date(Date.now() - 27 * 86_400_000));
-    const rows = await prisma.clientHabitDay.findMany({
-      where: { tenantId: c.tenantId, clientId: id, date: { gte: from } },
-      select: { date: true, done: true },
-    });
+    // настройка и отметки — разом: база далеко, по очереди это два обмена
+    const [client, rows] = await Promise.all([
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { habitsConfig: true } }),
+      prisma.clientHabitDay.findMany({
+        where: { tenantId: c.tenantId, clientId: id, date: { gte: from } },
+        select: { date: true, done: true },
+      }),
+    ]);
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     return ok({
       today,
       config: readConfig(client.habitsConfig),
@@ -114,10 +117,9 @@ export function registerHabits(app: FastifyInstance) {
   app.get('/clients/:id/sleep-insight', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { habitsConfig: true } });
-    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const since = new Date(Date.now() - 120 * 86_400_000);
-    const [workouts, habitDays, checkins] = await Promise.all([
+    const [client, workouts, habitDays, checkins] = await Promise.all([
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { habitsConfig: true } }),
       prisma.workout.findMany({
         where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: since } },
         select: {
@@ -128,6 +130,7 @@ export function registerHabits(app: FastifyInstance) {
       prisma.clientHabitDay.findMany({ where: { tenantId: c.tenantId, clientId: id, date: { gte: localDate(since) } }, select: { date: true, done: true } }),
       prisma.dailyCheckIn.findMany({ where: { tenantId: c.tenantId, clientId: id, date: { gte: since } }, select: { date: true, sleepQuality: true } }),
     ]);
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const sleep = new Map<string, boolean>();
     for (const ch of checkins) {
       if (ch.sleepQuality >= 4) sleep.set(localDate(ch.date), true);
