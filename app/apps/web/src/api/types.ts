@@ -402,6 +402,13 @@ export interface Api {
   /** Составляет план и сразу сохраняет его как последний для клиента (клиенту тренера — FORBIDDEN). */
   generateNutritionPlan(clientId: string): Promise<NutritionPlan>;
   getSavedNutritionPlan(clientId: string): Promise<SavedNutritionPlan | null>;
+  /**
+   * План, составленный или поправленный тренером руками. applyTargets: true — нормы плана
+   * становятся нормами клиента в дневнике, false — вернуть расчёт по анкете.
+   */
+  saveNutritionPlan(clientId: string, plan: NutritionPlan, opts?: { applyTargets?: boolean }): Promise<SavedNutritionPlan>;
+  /** Нормы на день от тренера; null — расчёт по анкете. */
+  setNutritionTargets(clientId: string, targets: { kcal: number; protein: number; fat: number; carbs: number } | null): Promise<void>;
   /** Сохранённый план — клиенту в Telegram. Только тренер. */
   sendNutritionPlan(clientId: string): Promise<{ sent: boolean }>;
   /** Статья из «Полезного» — клиенту в Telegram с кнопкой, открывающей её. Только тренер. */

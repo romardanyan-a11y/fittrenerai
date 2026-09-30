@@ -257,6 +257,10 @@ export const STANDARD_ZONE_KEYS = ['weightKg', 'chestCm', 'waistCm', 'armCm', 't
 /* --------------------------------- Nutrition (demo) ------------------------- */
 export const NutritionDaySchema = z.object({
   targetKcal: z.number(),
+  /** откуда нормы: coach — задал тренер, auto — посчитаны по анкете */
+  targetsSource: z.enum(['coach', 'auto']).optional(),
+  /** нормы по анкете (для «вернуть расчёт» в редакторе плана) */
+  autoTargets: z.object({ kcal: z.number(), protein: z.number(), fat: z.number(), carbs: z.number() }).optional(),
   consumedKcal: z.number(),
   protein: z.object({ current: z.number(), target: z.number() }),
   fat: z.object({ current: z.number(), target: z.number() }),
@@ -339,6 +343,35 @@ export const NutritionPlanSchema = z.object({
   notes: z.string().nullable().optional(),
 });
 export type NutritionPlan = z.infer<typeof NutritionPlanSchema>;
+/**
+ * План, который тренер правит руками: те же поля, но с разумными границами — опечатка
+ * «20000 ккал» не должна уехать клиенту.
+ */
+export const NutritionPlanInputSchema = z.object({
+  targetKcal: z.number().int().min(800).max(6000),
+  protein: z.number().int().min(20).max(400),
+  fat: z.number().int().min(10).max(300),
+  carbs: z.number().int().min(0).max(900),
+  goal: z.string().max(40),
+  meals: z.array(z.object({
+    name: z.string().trim().min(1).max(40),
+    time: z.string().max(10),
+    kcal: z.number().int().min(0).max(3000),
+    protein: z.number().int().min(0).max(300),
+    fat: z.number().int().min(0).max(300),
+    carbs: z.number().int().min(0).max(500),
+    items: z.array(z.string().trim().min(1).max(120)).max(12),
+  })).min(1).max(8),
+  notes: z.string().max(600).nullable().optional(),
+});
+/** Нормы на день, которые задал тренер (поверх расчёта по анкете). */
+export const NutritionTargetsInputSchema = z.object({
+  kcal: z.number().int().min(800).max(6000),
+  protein: z.number().int().min(20).max(400),
+  fat: z.number().int().min(10).max(300),
+  carbs: z.number().int().min(0).max(900),
+});
+export type NutritionTargetsInput = z.infer<typeof NutritionTargetsInputSchema>;
 /** Последний сохранённый план клиента и когда его составили. */
 export const SavedNutritionPlanSchema = z.object({ plan: NutritionPlanSchema, savedAt: z.string() });
 export type SavedNutritionPlan = z.infer<typeof SavedNutritionPlanSchema>;

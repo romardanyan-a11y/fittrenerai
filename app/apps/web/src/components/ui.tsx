@@ -3,6 +3,7 @@ import { haptics, backButton, isTelegram } from '../platform/telegram.js';
 import { useOverlay } from '../store/ui.js';
 import { useCountUp, useMountedFlag } from '../lib/motion.js';
 import { Icon, type IconName } from './Icon.js';
+import { createPortal } from 'react-dom';
 
 /* ------------------------------- Нажатие ------------------------------- */
 /**
@@ -567,7 +568,7 @@ export function Sheet({
   }
 
   if (!visible) return null;
-  return (
+  const sheet = (
     <div
       onClick={onClose}
       style={{
@@ -618,6 +619,10 @@ export function Sheet({
       </div>
     </div>
   );
+  // Шторка экрана — в корень документа: внутри блока с transform (анимация появления
+  // вкладки карточки клиента) position: fixed считался от этого блока, и шторку
+  // перекрывали прилипшие вкладки
+  return local && typeof document !== 'undefined' ? createPortal(sheet, document.body) : sheet;
 }
 
 /* ------------------------------- Full-screen Panel ------------------------------- */
