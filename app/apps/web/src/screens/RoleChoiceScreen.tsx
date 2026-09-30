@@ -56,6 +56,8 @@ export function RoleChoiceScreen() {
   return (
     <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: 24 }}>
       <div style={{ textAlign: 'center', marginBottom: 28 }}>
+        {/* первый экран нового человека — с логотипом, как в Telegram */}
+        <img src="/icon-192.png" alt="" width={84} height={84} style={{ display: 'block', margin: '0 auto 14px', borderRadius: 22 }} />
         <div className="display" style={{ fontSize: 26, color: 'var(--volt-text)', fontWeight: 800 }}>{APP_NAME}</div>
         <div style={{ color: 'var(--text-mute)', fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>
           {mode === 'choice' ? 'Как будете пользоваться приложением?' : 'Вставьте ссылку-приглашение от тренера'}
