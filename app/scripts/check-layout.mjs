@@ -218,6 +218,7 @@ async function clickWhenReady(page, label) {
 
 for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
   let problems = 0;
+  let failed = [];
   const openPage = async () => {
     const p = await (await browser.newContext({ viewport: { width, height: 844 } })).newPage();
     // CHECK_LAYOUT_CPU=4 — медленный процессор, как у машины CI (там проверка ведёт себя иначе)
@@ -227,12 +228,16 @@ for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
       problems += 1;
       console.log(`  ОШИБКА JS: ${e.message.slice(0, 140)}`);
     });
+    // неудачные запросы экрана — чтобы «кнопка не найдена» в CI было с чем разбирать
+    p.on('requestfailed', (r) => failed.push(`${r.failure()?.errorText ?? 'failed'} ${r.url().replace(BASE, '')}`));
+    p.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/api/')) failed.push(`${r.status()} ${r.url().replace(BASE, '')}`); });
     return p;
   };
   let page = await openPage();
 
   /** Один экран: открыть, пройти кнопки, проверить. Бросает, если упал сам браузер. */
   async function checkScreen(route, labels) {
+    failed = [];
     await page.goto(BASE + route, { waitUntil: 'networkidle' }).catch(() => {});
     await page.waitForTimeout(850);
     let missing = null;
@@ -247,6 +252,7 @@ for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
       // что на экране вместо нужной кнопки — без этого причину в CI не понять
       const seen = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 160)).catch(() => '');
       console.log(`${route} → ${labels.join(' → ')}: кнопка «${missing}» не найдена · на экране: ${seen}`);
+      if (failed.length) console.log(`   не загрузилось: ${failed.slice(0, 6).join(' | ')}`);
       return;
     }
     const label = labels.filter(Boolean).join(' → ');
