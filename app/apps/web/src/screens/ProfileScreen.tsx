@@ -318,19 +318,8 @@ export function ProfileScreen() {
               выгружают расписание — там его и ищут. «Мой Telegram-ID» убран: это
               техническая строка, тренеру в работе она не нужна. */}
         </ListCard>
-        {/* Лицензия рисунков (CC BY-SA 4.0) требует указать авторов — и это честно */}
-        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.5, margin: '12px 4px 0' }}>
-          Рисунки упражнений — <a href="https://github.com/everkinetic/data" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>Everkinetic</a>,
-          {' '}CC BY-SA 4.0 (фон убран под тему). Остальные рисунки сделаны по фото{' '}
-          <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>free-exercise-db</a>, общественное достояние.
-        </div>
-        {/* Метка сборки — первое, что проверяют после выкладки: доехала ли новая
-            версия. Настройкой она не была, а в списке настроек выглядела как ещё
-            один пункт, который зачем-то надо понять. Внизу мелко — найдёт тот,
-            кто ищет, и не мешает остальным. */}
-        <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '8px 4px 0' }}>
-          версия {__BUILD__}
-        </div>
+        {/* подпись к картинкам упражнений — в базе упражнений, версия сборки — в «Оформлении»:
+            внизу «Я» они только мешали (просьба владельца) */}
       </div>
     </>
   );

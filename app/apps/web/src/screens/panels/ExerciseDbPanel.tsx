@@ -361,6 +361,10 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
           <Pill>{favoritesOnly ? 'Пока нет избранных упражнений' : 'Ничего не найдено'}</Pill>
         </div>
       )}
+      {/* откуда анимации — там, где их видно (раньше строка жила внизу «Я») */}
+      <div style={{ fontSize: 11, color: 'var(--text-mute)', lineHeight: 1.5, textAlign: 'center', margin: '18px 8px 0' }}>
+        Анимации упражнений — ExerciseDB / Gym Visual, с разрешения правообладателя
+      </div>
     </Panel>
   );
 }

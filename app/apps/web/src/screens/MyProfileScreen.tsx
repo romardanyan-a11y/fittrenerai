@@ -298,10 +298,6 @@ export function MyProfileScreen() {
           )}
         </ListCard>
 
-        {/* версия нужна только поддержке («какая у тебя сборка?») — не отдельной строкой настроек */}
-        <div className="mono" style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 24 }}>
-          версия {__BUILD__}
-        </div>
       </div>
     </>
   );
