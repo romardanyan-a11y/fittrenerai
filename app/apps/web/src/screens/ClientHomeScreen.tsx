@@ -27,6 +27,7 @@ import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScree
 import { FirstProgramScreen } from './FirstProgramScreen.js';
 import { programProgress, todaysProgramSession, nextProgramDay } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
+import { CheckInScale, NEUTRAL_CHECKIN, useCheckInGate } from '../components/CheckIn.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -132,6 +133,8 @@ function ClientHomeInner() {
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
   const { data: coach } = useQuery({ queryKey: ['me-coach'], queryFn: () => api.getMyCoach(), enabled: !isSelf });
   const clientId = me?.id ?? FALLBACK_CLIENT_ID;
+  // «Как ты сегодня?» — перед стартом: веса на сегодня считаются в момент старта
+  const { gate: checkInGate, sheet: checkInSheet } = useCheckInGate(clientId, isSelf);
   const clientName = me?.fullName ?? FALLBACK_NAME;
   const firstName = clientName.split(' ')[0] ?? clientName;
 
@@ -153,7 +156,10 @@ function ClientHomeInner() {
   // «Добить: …» — недоделанное с прошлой тренировки: наверху, отдельно от назначенного тренером
   const carry = assignedAll.filter((a) => a.carryOver);
   const assigned = assignedAll.filter((a) => !a.carryOver);
-  async function startPlanned(id: string) {
+  function startPlanned(id: string) {
+    checkInGate(() => void startPlannedNow(id));
+  }
+  async function startPlannedNow(id: string) {
     try {
       const w = await api.startAssignedWorkout(id);
       useWorkout.getState().setWorkout(w);
@@ -222,7 +228,10 @@ function ClientHomeInner() {
   const nextSession = scheduled && !booked ? program?.upcoming?.[0] ?? null : null;
   const nextSessionDay = nextSession ? program?.weeks.find((w) => w.week === nextSession.week)?.days[nextSession.day - 1] : undefined;
 
-  async function startToday() {
+  function startToday() {
+    checkInGate(() => void startTodayNow());
+  }
+  async function startTodayNow() {
     if (!booked) { go(`/clients/${clientId}/workout?pw=${curWeek?.week ?? 1}&pd=${todayIdx + 1}`); return; }
     try {
       // запись из расписания: упражнения и веса подставит сервер — из программы, какой она стала к сегодня
@@ -440,6 +449,7 @@ function ClientHomeInner() {
             description="Тренер составит для тебя план — он появится здесь. А пока можно начать свободную тренировку."
             action={
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {/* свободная — без вопроса о самочувствии: плановых весов нет, снижать нечего */}
                 <Button full onClick={() => go(`/clients/${clientId}/workout`)}>Начать тренировку</Button>
               </div>
             }
@@ -447,6 +457,13 @@ function ClientHomeInner() {
         )}
 
         </div>
+
+        {/* самочувствие сегодня — сразу под тренировкой дня: от него зависят веса на сегодня
+            (стояло в самом низу, и его отмечали уже после тренировки — поправка не срабатывала) */}
+        <div style={{ marginTop: 12 }}>
+          <CheckInCard clientId={clientId} isSelf={isSelf} />
+        </div>
+        {checkInSheet}
 
         {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
         <div data-tour="habits">
@@ -479,10 +496,6 @@ function ClientHomeInner() {
           </Card>
         )}
 
-        {/* самочувствие сегодня — субъективный сигнал для тренера, отдельно от готовности по нагрузке */}
-        <div style={{ marginTop: 12 }}>
-          <CheckInCard clientId={clientId} isSelf={isSelf} />
-        </div>
 
         {/* Готовность — одна карточка: кольцо, короткий вывод и карта тела.
             Раньше одно и то же показывали четыре раза (точка на аватаре, кольцо,
@@ -533,15 +546,7 @@ function ClientHomeInner() {
                   <Button
                     full
                     style={{ marginTop: 12 }}
-                    onClick={async () => {
-                      try {
-                        const w = await api.startAssignedWorkout(a.id);
-                        useWorkout.getState().setWorkout(w);
-                        go(`/clients/${clientId}/workout`);
-                      } catch {
-                        toast('Не удалось начать тренировку');
-                      }
-                    }}
+                    onClick={() => startPlanned(a.id)}
                   >
                     Начать тренировку
                   </Button>
@@ -743,16 +748,6 @@ function MacroBar({ label, current, target, color }: { label: string; current: n
   );
 }
 
-const MOOD = ['😣', '😕', '😐', '🙂', '🤩'];
-/** Цвет отметки: от «плохо» к «отлично» — та же шкала, что у готовности. */
-const MOOD_TONE = ['var(--fatigued)', 'var(--partial)', 'var(--text-mute)', 'var(--ready)', 'var(--ready)'];
-
-const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; icon: IconName; lowHint: string; highHint: string }[] = [
-  { key: 'sleepQuality', label: 'Сон', icon: 'sleep', lowHint: 'не выспался', highHint: 'выспался' },
-  { key: 'soreness', label: 'Мышцы', icon: 'muscle', lowHint: 'болят', highHint: 'свежие' },
-  { key: 'energy', label: 'Энергия', icon: 'bolt', lowHint: 'нет сил', highHint: 'полно сил' },
-];
-
 /**
  * Самочувствие дня (сон / мышцы / энергия).
  *
@@ -769,7 +764,7 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
     queryFn: () => api.getTodayCheckIn(clientId),
   });
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<DailyCheckIn>({ sleepQuality: 3, soreness: 3, energy: 3, note: null });
+  const [draft, setDraft] = useState<DailyCheckIn>(NEUTRAL_CHECKIN);
   const [saving, setSaving] = useState(false);
 
   async function submit() {
@@ -806,47 +801,7 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
         <span style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Как ты сегодня?</span>
         <span style={{ fontSize: 11.5, color: 'var(--text-mute)' }}>{isSelf ? 'поправит готовность' : 'тренер увидит'}</span>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {CHECKIN_FIELDS.map((f) => {
-          const v = draft[f.key];
-          return (
-            <div key={f.key}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, marginBottom: 5 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, color: 'var(--text-dim)' }}>
-                  <Icon name={f.icon} size={14} strokeWidth={2} />
-                  {f.label}
-                </span>
-                <span style={{ color: MOOD_TONE[v - 1], fontWeight: 600 }}>{v <= 2 ? f.lowHint : v >= 4 ? f.highHint : 'нормально'}</span>
-              </div>
-              <div role="radiogroup" aria-label={f.label} style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 13, background: 'var(--surface-2)' }}>
-                {[1, 2, 3, 4, 5].map((n) => {
-                  const on = v === n;
-                  return (
-                    <button
-                      key={n}
-                      role="radio"
-                      aria-checked={on}
-                      aria-label={`${f.label}: ${n} из 5`}
-                      onClick={() => { haptics.selection(); setDraft((d) => ({ ...d, [f.key]: n })); }}
-                      style={{
-                        flex: 1, minWidth: 0, height: 38, padding: 0, borderRadius: 10, border: 0,
-                        display: 'grid', placeItems: 'center', lineHeight: 1,
-                        fontSize: on ? 21 : 16,
-                        background: on ? 'var(--surface)' : 'transparent',
-                        boxShadow: on ? `inset 0 0 0 1.5px ${MOOD_TONE[n - 1]}, var(--card-shadow)` : 'none',
-                        opacity: on ? 1 : 0.42,
-                        transition: 'font-size .2s var(--ease-spring), opacity .15s ease, background .15s ease',
-                      }}
-                    >
-                      {MOOD[n - 1]}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <CheckInScale value={draft} onChange={setDraft} />
       <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
         {existing && (
           <Button variant="surface" full disabled={saving} onClick={() => setEditing(false)}>Отмена</Button>

@@ -260,7 +260,7 @@ function SheetExercise({
               className="mono"
               style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
             >
-              {past.map((p) => (isTimedExercise(ex.name) ? (p.weight ? `${p.weight} кг · ${fmtSeconds(p.reps)}` : fmtSeconds(p.reps)) : `${p.weight}×${p.reps}`)).join('  ·  ')}
+              {past.map((p) => { const kg = String(p.weight).replace('.', ','); return isTimedExercise(ex.name) ? (p.weight ? `${kg} кг · ${fmtSeconds(p.reps)}` : fmtSeconds(p.reps)) : `${kg}×${p.reps}`; }).join('  ·  ')}
             </div>
           ) : (
             <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>первый раз</div>

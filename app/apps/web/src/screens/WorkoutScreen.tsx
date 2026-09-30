@@ -40,8 +40,10 @@ function randId(prefix: string): string {
 
 /** «60×8» — или «45 с» у упражнения на время (с весом — «10 кг · 45 с»). */
 export function setLabel(name: string, weight: number, reps: number): string {
-  if (!isTimedExercise(name)) return `${weight}×${reps}`;
-  return weight > 0 ? `${weight} кг · ${fmtSeconds(reps)}` : fmtSeconds(reps);
+  // «57,5×8», а не «57.5×8»: дробный вес по-русски — с запятой
+  const kg = String(weight).replace('.', ',');
+  if (!isTimedExercise(name)) return `${kg}×${reps}`;
+  return weight > 0 ? `${kg} кг · ${fmtSeconds(reps)}` : fmtSeconds(reps);
 }
 
 function muscleName(slug: MuscleSlug | string): string {
@@ -1600,7 +1602,7 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
                   </Pill>
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
-                  {pe.sets.map((s) => `${s.weightKg ?? '—'}×${s.reps ?? '—'}`).join(', ')}
+                  {pe.sets.map((s) => `${s.weightKg != null ? String(s.weightKg).replace('.', ',') : '—'}×${s.reps ?? '—'}`).join(', ')}
                 </div>
               </div>
             );

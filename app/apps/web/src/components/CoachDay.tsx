@@ -148,7 +148,7 @@ function SessionHero({ s, now, onStart, onOpen }: { s: ScheduledSession; now: nu
           }}
         >
           <Icon name={s.clientResponse === 'confirmed' ? 'check' : 'refresh'} size={12} strokeWidth={2.6} />
-          {s.clientResponse === 'confirmed' ? 'Подтвердил(а) в боте — придёт' : 'Просит перенести — напишите клиенту'}
+          {s.clientResponse === 'confirmed' ? 'Придёт — подтверждено в боте' : 'Просит перенести — напишите клиенту'}
         </span>
       )}
       <button
@@ -184,12 +184,19 @@ export function CoachWeekCard({ day, onPick }: { day: CoachDay; onPick: (date: s
         onPick={(i) => { const d = day.week[i]; if (d) { haptics.selection(); onPick(d.date); } }}
         days={day.week.map((d) => {
           const n = d.planned + d.done;
-          return { done: d.done > 0 && d.planned === 0 && d.date <= day.today, below: n ? String(n) : '', dim: d.date < day.today && !n };
+          return { done: d.done > 0 && d.planned === 0 && d.date <= day.today, dots: { done: d.done, planned: d.planned }, dim: d.date < day.today && !n };
         })}
       />
       <div style={{ margin: '8px 8px 0', fontSize: 'var(--t-sm)', lineHeight: 1.4, color: 'var(--text-mute)' }}>
         {total
-          ? `На неделе ${total} ${plural(total, 'тренировка', 'тренировки', 'тренировок')} · проведено ${done}. Цифра под датой — сколько записей`
+          ? (<>
+              {`На неделе ${total} ${plural(total, 'тренировка', 'тренировки', 'тренировок')} · проведено ${done}`}
+              {/* точки под датами — записи: зелёные проведены, серые впереди (раньше — число и объяснение словами) */}
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 8, whiteSpace: 'nowrap' }}>
+                <span aria-hidden style={{ width: 5, height: 5, borderRadius: 999, background: 'var(--c-green)' }} />было
+                <span aria-hidden style={{ width: 5, height: 5, borderRadius: 999, background: 'var(--text-mute)', marginLeft: 4 }} />записано
+              </span>
+            </>)
           : 'На этой неделе записей нет — нажмите на день, чтобы записать клиента'}
       </div>
     </Card>

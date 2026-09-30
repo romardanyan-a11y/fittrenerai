@@ -42,7 +42,15 @@ export interface Momentum {
   streakAtRisk: boolean;
   daysSinceLast: number | null;
   progress: LiftProgress[];
+  /**
+   * Дни с тренировками за последние HISTORY_WEEKS недель (с понедельника самой ранней) —
+   * календарь постоянства: пустых дней нет, только те, где что-то было.
+   */
+  history: Array<{ date: string; count: number }>;
 }
+
+/** Сколько недель показывает календарь постоянства (≈ полгода). */
+export const HISTORY_WEEKS = 26;
 
 const DAY = 86_400_000;
 const toTime = (d: string) => Date.parse(`${d}T12:00:00Z`);
@@ -117,11 +125,17 @@ export function computeMomentum(workouts: MomentumWorkout[], today: string, goal
   }
   progress.sort((a, b) => b.gainKg - a.gainKg);
 
+  const from = shift(start, -7 * (HISTORY_WEEKS - 1));
+  const perDay = new Map<string, number>();
+  for (const w of workouts) if (w.date >= from && w.date <= today) perDay.set(w.date, (perDay.get(w.date) ?? 0) + 1);
+  const history = [...perDay].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, count]) => ({ date, count }));
+
   return {
     week: { start, days, done, goal: Math.max(1, Math.min(7, Math.round(goal))) },
     streakWeeks,
     streakAtRisk: done === 0 && streakWeeks > 0,
     daysSinceLast,
     progress: progress.slice(0, 3),
+    history,
   };
 }

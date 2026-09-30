@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useEffect, useState } from 'react';
 import type { WorkoutReport, MuscleReadiness } from '@fit/shared';
 import { useOverlay } from '../../store/ui.js';
@@ -233,10 +234,11 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
         )}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, margin: '12px 0' }}>
-        <Tile value={report.durationMinutes != null ? String(report.durationMinutes) : '—'} label={report.durationMinutes != null ? word(report.durationMinutes, 'минута', 'минуты', 'минут') : 'минут'} />
-        <Tile value={String(report.doneSets)} label={`${word(report.doneSets, 'подход', 'подхода', 'подходов')} из ${report.totalSets}`} />
+        {/* цифры добегают с нуля — момент «вот что я сделал» чувствуется, а не просто читается */}
+        <Tile value={report.durationMinutes != null ? <Count value={report.durationMinutes} /> : '—'} label={report.durationMinutes != null ? word(report.durationMinutes, 'минута', 'минуты', 'минут') : 'минут'} />
+        <Tile value={<Count value={report.doneSets} />} label={`${word(report.doneSets, 'подход', 'подхода', 'подходов')} из ${report.totalSets}`} />
         {/* «0,2 тонны», «1 тонна», «5 тонн» — раньше было «1 минут», «1 подходов», «0,2 тонн» */}
-        <Tile value={String(tons).replace('.', ',')} label={`${Number.isInteger(tons) ? word(tons, 'тонна', 'тонны', 'тонн') : 'тонны'} за тренировку`} />
+        <Tile value={<Count value={tons} />} label={`${Number.isInteger(tons) ? word(tons, 'тонна', 'тонны', 'тонн') : 'тонны'} за тренировку`} />
       </div>
       {report.prs.length > 0 && (
         <Card style={{ marginBottom: 12 }}>
@@ -259,7 +261,12 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
 /** Слово к числу без самого числа: 1 подход, 3 подхода, 5 подходов. */
 const word = (n: number, one: string, few: string, many: string) => pluralRu(n, one, few, many).replace(/^\S+ /, '');
 
-function Tile({ value, label }: { value: string; label: string }) {
+/** Число, добегающее с нуля; дробное — с запятой. */
+function Count({ value }: { value: number }) {
+  return <>{String(useCountUp(value, 900)).replace('.', ',')}</>;
+}
+
+function Tile({ value, label }: { value: React.ReactNode; label: string }) {
   return (
     <div style={{ background: 'var(--surface)', borderRadius: 18, padding: '13px 12px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}>
       <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>

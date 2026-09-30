@@ -17,6 +17,7 @@ import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../components/SwapExerciseSheet.js';
 import { DayPreview } from '../components/DayPreview.js';
+import { useCheckInGate } from '../components/CheckIn.js';
 
 /**
  * Вкладка «Программа» у клиента. Раньше программа была одной карточкой в середине
@@ -46,10 +47,12 @@ export function MyProgramScreen() {
   const nextSeq = nextProgramDay(program);
   const doneSet = new Set(program?.doneDays ?? []);
 
+  // «Как ты сегодня?» перед стартом — как на главной: веса на сегодня считаются при старте
+  const { gate: checkInGate, sheet: checkInSheet } = useCheckInGate(clientId, isSelf);
   function startDay(weekNo: number, day: number) {
-    go(booked && booked.week === weekNo && booked.day === day
+    checkInGate(() => go(booked && booked.week === weekNo && booked.day === day
       ? `/clients/${clientId}/workout?session=${encodeURIComponent(booked.id)}`
-      : `/clients/${clientId}/workout?pw=${weekNo}&pd=${day}`);
+      : `/clients/${clientId}/workout?pw=${weekNo}&pd=${day}`));
   }
 
   // Обе кнопки ниже — только у занимающегося сам: у него один путь составить
@@ -60,6 +63,7 @@ export function MyProgramScreen() {
   return (
     <>
       <Header />
+      {checkInSheet}
       <div className="screen stagger-in" style={{ paddingBottom: 96 }}>
         <ScreenTitle
           title="План"

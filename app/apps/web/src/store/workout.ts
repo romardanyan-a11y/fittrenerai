@@ -7,6 +7,7 @@ import { haptics } from '../platform/telegram.js';
 import { useApp } from './app.js';
 import { api } from '../api/index.js';
 import { storageGet, storageSet, storageRemove } from '../lib/storage.js';
+import { playSound } from '../lib/sound.js';
 
 interface RestTimer {
   active: boolean;
@@ -368,6 +369,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
         // Конец отдыха должен чувствоваться рукой, телефон часто лежит на скамье
         // экраном вниз: «успех» и два плотных толчка следом, плюс тост на экране.
         haptics.success();
+        playSound('go');
         setTimeout(() => haptics.impact('heavy'), 220);
         setTimeout(() => haptics.impact('heavy'), 420);
         if (typeof document === 'undefined' || !document.hidden) useApp.getState().toast('Отдых окончен — следующий подход 💪');
@@ -381,6 +383,11 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
         }
       } else if (left !== st.rest.left) {
         patch.rest = { ...st.rest, left };
+        // 3-2-1: пора брать снаряд — лёгкий тик рукой и едва слышный звук
+        if (left <= 3) {
+          haptics.impact('light');
+          playSound('tick');
+        }
       }
     }
     set(patch);
