@@ -15,6 +15,7 @@ import { currentProgramWeek, todaysProgramSession, legacyPhase, repsLabel, rirLa
 import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../../components/SwapExerciseSheet.js';
 import { LIFTS, LIFT_RU } from '@fit/domain';
+import { isTimedExercise } from '@fit/shared';
 
 /**
  * Программа клиента: составленная ИИ-генератором на любой срок (1–16 недель)
@@ -374,7 +375,10 @@ function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: (
               {/* отдых тоже правится: его подхватит таймер отдыха на тренировке */}
               <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                 <NumBox label="сет" value={ex.sets} min={1} max={12} onChange={(v) => patchEx(i, { sets: v })} />
-                <NumBox label="повт" value={ex.reps} min={1} max={50} onChange={(v) => patchEx(i, { reps: v, repsMin: undefined, repsMax: undefined })} />
+                {/* у планки и прочего «на время» — секунды, шаг 5 */}
+                {isTimedExercise(ex.name)
+                  ? <NumBox label="сек" value={ex.reps} min={5} max={600} step={5} onChange={(v) => patchEx(i, { reps: v, repsMin: undefined, repsMax: undefined })} />
+                  : <NumBox label="повт" value={ex.reps} min={1} max={50} onChange={(v) => patchEx(i, { reps: v, repsMin: undefined, repsMax: undefined })} />}
                 <NumBox label="кг" value={ex.weightKg ?? 0} min={0} max={500} step={2.5} onChange={(v) => patchEx(i, { weightKg: v || null })} />
                 <NumBox label="отдых, с" value={ex.restSeconds} min={15} max={600} step={15} onChange={(v) => patchEx(i, { restSeconds: v })} />
               </div>

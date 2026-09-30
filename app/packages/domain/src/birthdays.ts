@@ -19,6 +19,10 @@ export function birthdayInfo(birthDate: string | null | undefined, today: string
   const [by, bm, bd] = [Number(b[1]), Number(b[2]), Number(b[3])];
   const [ty, tm, td] = [Number(t[1]), Number(t[2]), Number(t[3])];
   if (bm < 1 || bm > 12 || bd < 1 || bd > 31 || by > ty) return null;
+  // «1 января» — почти всегда не день рождения, а возраст из анкеты первого входа
+  // (там спрашивают возраст и пишут YYYY-01-01). Иначе 1 января тренер получил бы
+  // «день рождения» у всех, кто указал возраст. Настоящую дату человек ставит в анкете.
+  if (bm === 1 && bd === 1) return null;
   const todayUtc = Date.UTC(ty, tm - 1, td);
   const nextIn = (year: number) => {
     // 29 февраля в невисокосный год празднуют 28-го

@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
+import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { formatClock, platesFor, recommendLoad, warmupLadder } from '@fit/domain';
 import { EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout } from '../store/workout.js';
@@ -121,6 +122,30 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
 
   const doneOfEx = ex ? ex.sets.filter((s) => s.done).length : 0;
   const plannedReps = cur?.reps ?? ex?.sets[ex.sets.length - 1]?.reps ?? 0;
+  // упражнение на время (планка): секунды вместо повторов, вес — только если есть
+  const timed = ex ? isTimedExercise(ex.name) : false;
+  const recordSetReps = useWorkout((s) => s.recordSetReps);
+  const [watch, setWatch] = useState<{ setId: string; startedAt: number } | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!watch) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 250);
+    return () => window.clearInterval(t);
+  }, [watch]);
+  useEffect(() => { if (watch && watch.setId !== cur?.id) setWatch(null); }, [watch, cur?.id]);
+  const watchSec = watch ? Math.floor((Date.now() - watch.startedAt) / 1000) : 0;
+  /** «Засечь время»: первый тап — пошёл отсчёт, второй — записали секунды и отметили подход. */
+  function toggleWatch() {
+    if (!ex || !cur?.id) return;
+    haptics.impact('medium');
+    if (watch?.setId === cur.id) {
+      recordSetReps(ex.id, cur.id, Math.max(1, watchSec));
+      toggleSetDone(ex.id, cur.id);
+      setWatch(null);
+      return;
+    }
+    setWatch({ setId: cur.id, startedAt: Date.now() });
+  }
   const weight = cur?.weight ?? ex?.sets[0]?.weight ?? 0;
   const bar = ex ? isBarbell(ex) : false;
   const plates = bar && weight > 20 ? platesFor(weight, 20) : null;
@@ -133,7 +158,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const noteTarget = cur ?? ex?.sets[ex.sets.length - 1];
 
   // вес на сегодня: по прошлому разу, двойная прогрессия — как «умная прогрессия» у Symmetry
-  const rec = ex?.prev
+  // подсказка веса — не для планки: там растут секунды, а не килограммы
+  const rec = ex?.prev && !timed
     ? recommendLoad({
       lastWeightKg: ex.prev.weight, lastReps: ex.prev.reps, lastRpe: null,
       targetReps: [plannedReps, plannedReps], daysSinceLast: null, readiness: null, level: 'intermediate',
@@ -250,14 +276,22 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
 
           <h2 className="display" style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2, margin: '14px 0 4px', overflowWrap: 'anywhere' }}>{ex.name}</h2>
           <p style={{ margin: 0, fontSize: 14.5, color: 'var(--text-mute)', lineHeight: 1.4 }}>
-            <b style={{ color: 'var(--text)' }}>{ex.sets.length} × {plannedReps}</b>
+            <b style={{ color: 'var(--text)' }}>{ex.sets.length} × {timed ? fmtSeconds(plannedReps) : plannedReps}</b>
             {ex.muscles.length ? ` · ${ex.muscles.map(muscleName).join(', ')}` : ''}
-            {ex.prev ? ` · в прошлый раз ${fmt(ex.prev.weight)}×${ex.prev.reps}` : ''}
+            {ex.prev ? ` · в прошлый раз ${timed ? fmtSeconds(ex.prev.reps) : `${fmt(ex.prev.weight)}×${ex.prev.reps}`}` : ''}
           </p>
           {note && <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', overflowWrap: 'anywhere' }}>✎ {note}</p>}
 
           {/* действия упражнения — таблетками, как у Symmetry */}
           <div style={{ display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none', margin: '14px -16px 0', padding: '0 16px' }}>
+            {timed && cur && (
+              <Pill
+                icon="timer"
+                label={watch?.setId === cur.id ? `Стоп · ${fmtSeconds(watchSec)}` : 'Засечь время'}
+                onClick={toggleWatch}
+                active={watch?.setId === cur.id}
+              />
+            )}
             <Pill icon="play" label="Техника" onClick={() => onTech(ex)} />
             <Pill icon="refresh" label="Заменить" onClick={() => onReplace(ex)} />
             <Pill icon="edit" label="Заметка" onClick={() => noteTarget?.id && onNote(ex.id, noteTarget.id, noteTarget.note ?? '')} />
@@ -268,7 +302,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, margin: '18px 0 6px', padding: '0 2px', fontSize: 12, fontWeight: 700, letterSpacing: 0.6, color: 'var(--text-mute)' }}>
             <span>ПОДХОД</span>
             <span style={{ textAlign: 'center' }}>КГ</span>
-            <span style={{ textAlign: 'center' }}>ПОВТ</span>
+            <span style={{ textAlign: 'center' }}>{timed ? 'СЕК' : 'ПОВТ'}</span>
             <button
               onClick={() => setSuggest(true)}
               aria-label="Вес на сегодня"
@@ -285,6 +319,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                 index={i}
                 set={s}
                 current={i === curIdx}
+                timed={timed}
                 onWeight={(v) => s.id && setSetWeight(ex.id, s.id, v)}
                 onReps={(v) => s.id && setSetReps(ex.id, s.id, v)}
                 onToggle={() => { if (!s.id) return; haptics.impact('medium'); toggleSetDone(ex.id, s.id); }}
@@ -456,8 +491,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
 }
 
 /** Строка подхода: номер, вес и повторы полями (как у Symmetry — ввод прямо в таблице), галочка. */
-function SetRow({ index, set, current, onWeight, onReps, onToggle }: {
-  index: number; set: WorkoutSet; current: boolean;
+function SetRow({ index, set, current, timed, onWeight, onReps, onToggle }: {
+  index: number; set: WorkoutSet; current: boolean; timed?: boolean;
   onWeight: (v: number) => void; onReps: (v: number) => void; onToggle: () => void;
 }) {
   const commit = (raw: string, apply: (v: number) => void, int: boolean) => {
@@ -490,7 +525,7 @@ function SetRow({ index, set, current, onWeight, onReps, onToggle }: {
         key={`r-${set.reps}`}
         defaultValue={String(set.reps)}
         inputMode="numeric"
-        aria-label={`Подход ${index + 1}: повторы`}
+        aria-label={`Подход ${index + 1}: ${timed ? 'секунды' : 'повторы'}`}
         onFocus={(e) => e.currentTarget.select()}
         onBlur={(e) => commit(e.currentTarget.value || '0', onReps, true)}
         style={cell(set.done)}
@@ -511,11 +546,15 @@ function SetRow({ index, set, current, onWeight, onReps, onToggle }: {
   );
 }
 
-function Pill({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
+function Pill({ icon, label, onClick, active }: { icon: IconName; label: string; onClick: () => void; active?: boolean }) {
   return (
     <button
       onClick={onClick}
-      style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 7, height: 42, padding: '0 16px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 14.5, fontWeight: 600 }}
+      style={{
+        flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 7, height: 42, padding: '0 16px', borderRadius: 999, border: 0,
+        background: active ? 'var(--text)' : 'var(--surface)', color: active ? 'var(--bg)' : 'var(--text)', fontSize: 14.5, fontWeight: 600,
+        fontVariantNumeric: 'tabular-nums',
+      }}
     >
       <Icon name={icon} size={16} />
       {label}

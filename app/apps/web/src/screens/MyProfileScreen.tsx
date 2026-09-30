@@ -134,7 +134,23 @@ export function MyProfileScreen() {
             </p>
             <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0, overflowWrap: 'anywhere' }}>{name}</h1>
           </div>
-          <Avatar name={name} size={56} src={avatar} />
+          {/* тап по аватару — анкета: там фото, имя и дата рождения */}
+          <button
+            onClick={me ? () => setEditing(true) : undefined}
+            aria-label="Изменить фото, имя и анкету"
+            style={{ position: 'relative', padding: 0, border: 0, background: 'none', flexShrink: 0 }}
+          >
+            <Avatar name={name} size={56} src={avatar} />
+            <span
+              aria-hidden
+              style={{
+                position: 'absolute', right: 0, bottom: 0, width: 22, height: 22, borderRadius: 999, display: 'grid', placeItems: 'center',
+                background: 'var(--text)', color: 'var(--bg)', border: '2px solid var(--bg)',
+              }}
+            >
+              <Icon name="edit" size={11} strokeWidth={2.2} />
+            </span>
+          </button>
         </div>
 
         {/* три цифры за всё время — то, что накоплено и жалко бросать */}
@@ -155,7 +171,7 @@ export function MyProfileScreen() {
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1, lineHeight: 1.4 }}>
                 {me?.primaryGoal
                   ? [me.primaryGoal, me.experienceLevel ? LEVEL_RU[me.experienceLevel] : null, me.environment ? GOAL_HINT[me.environment] : null].filter(Boolean).join(' · ')
-                  : 'цель, опыт, где тренируешься, травмы'}
+                  : 'имя, фото, цель, опыт, травмы'}
               </div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
+import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { api } from '../api/index.js';
 import { rpeColor } from '@fit/domain';
 import { Icon, type IconName } from './Icon.js';
@@ -259,7 +260,7 @@ function SheetExercise({
               className="mono"
               style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
             >
-              {past.map((p) => `${p.weight}×${p.reps}`).join('  ·  ')}
+              {past.map((p) => (isTimedExercise(ex.name) ? (p.weight ? `${p.weight} кг · ${fmtSeconds(p.reps)}` : fmtSeconds(p.reps)) : `${p.weight}×${p.reps}`)).join('  ·  ')}
             </div>
           ) : (
             <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>первый раз</div>
@@ -268,7 +269,7 @@ function SheetExercise({
         {/* Калькулятор блинов переехал сюда из строки подхода: гриф запоминается
             на упражнение, а не на подход, и в строке эта кнопка съедала ширину,
             из-за которой ряд переносился на вторую строку на 375px. */}
-        {active && (
+        {active && !isTimedExercise(ex.name) && (
           <button
             onClick={() => onPlates(ex.id, active.id ?? '', active.weight)}
             aria-label="Калькулятор блинов"
@@ -449,6 +450,8 @@ function SheetSetRow({
   onEditNote: (exId: string, setId: string, current: string) => void;
 }) {
   const setId = s.id ?? '';
+  // планка и прочее «на время»: в reps секунды
+  const timed = isTimedExercise(ex.name);
   // Долгий тап по строке — заметка. Свободный комментарий на любой строке —
   // ровно то, чем гугл-таблица берёт: «левое плечо щёлкает», «последний в раскачку».
   const lp = useLongPress(() => onEditNote(ex.id, setId, s.note ?? ''));
@@ -491,18 +494,20 @@ function SheetSetRow({
             fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
           }}
         >
-          {s.weight}
+          {/* планка без веса — прочерк вместо «0»: вес ей не нужен */}
+          {timed && !s.weight ? '—' : s.weight}
         </button>
-        <span style={{ width: 14, textAlign: 'center', color: 'var(--text-mute)', fontSize: 12 }}>×</span>
+        <span style={{ width: 14, textAlign: 'center', color: 'var(--text-mute)', fontSize: 12 }}>{timed && !s.weight ? '' : '×'}</span>
         <button
           onClick={() => onEditReps(ex.id, setId, s.reps)}
           className="mono"
+          aria-label={timed ? 'Время подхода, секунды' : 'Повторы'}
           style={{
-            width: 42, textAlign: 'left', minHeight: 38, padding: '0 2px', background: 'none', border: 'none',
-            fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
+            width: 42, textAlign: 'left', minHeight: 38, padding: '0 2px', background: 'none', border: 'none', whiteSpace: 'nowrap',
+            fontSize: timed ? 13.5 : 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
           }}
         >
-          {s.reps}
+          {timed ? fmtSeconds(s.reps) : s.reps}
         </button>
         <button
           onClick={() => onCycleRpe(ex.id, setId)}

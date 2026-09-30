@@ -6,6 +6,7 @@ import { computeDelta, caloriesBurned, formatClock, rpeColor, workoutToTsv, work
 import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
+import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { useApp, useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
@@ -13,7 +14,8 @@ import { haptics, setClosingConfirmation, setVerticalSwipesEnabled } from '../pl
 import { copyText } from '../lib/clipboard.js';
 import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
-import { errorText } from '../lib/errors.js';
+import { errorText, isNetworkError } from '../lib/errors.js';
+import { reportError } from '../lib/errorReport.js';
 import { LoadHeatmap } from '../components/LoadHeatmap.js';
 import { WorkoutSheet } from '../components/WorkoutSheet.js';
 import { Icon, type IconName } from '../components/Icon.js';
@@ -30,6 +32,12 @@ const REST_PRESETS = [60, 90, 120, 180];
 
 function randId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** «60×8» — или «45 с» у упражнения на время (с весом — «10 кг · 45 с»). */
+export function setLabel(name: string, weight: number, reps: number): string {
+  if (!isTimedExercise(name)) return `${weight}×${reps}`;
+  return weight > 0 ? `${weight} кг · ${fmtSeconds(reps)}` : fmtSeconds(reps);
 }
 
 function muscleName(slug: MuscleSlug | string): string {
@@ -61,7 +69,10 @@ export function WorkoutScreen() {
   // сам, когда вспомнишь»: тост пропадал через пару секунд, а связь в зале может
   // вернуться не сразу. Теперь неудачную отправку помним и повторяем сами по
   // событию 'online' — без повторного нажатия.
-  const [sendFailed, setSendFailed] = useState(false);
+  // null — всё хорошо; network — нет связи (повторим сами); server — сервер отказал
+  // (показываем причину); lost — такой тренировки на сервере нет и сохранить её некуда
+  // (например, начата в демо «Глазами клиента»). Раньше всё это было «Нет связи».
+  const [sendFailed, setSendFailed] = useState<null | { kind: 'network' | 'server' | 'lost'; text: string }>(null);
   // Экран клиента `/clients/:id` не входит в таб-роуты (нет ID вкладки) — нижняя
   // навигация после completeWorkout молча исчезала бы, и вернуться на список
   // можно было только кнопкой «назад», которая вела обратно в завершённую
@@ -181,17 +192,39 @@ export function WorkoutScreen() {
         // режим правки завершённой тренировки: только сохраняем изменения,
         // НЕ запускаем complete повторно (не жжём занятие пакета, не шлём отчёт заново)
         await api.saveWorkout(current);
-        setSendFailed(false);
+        setSendFailed(null);
         useWorkout.getState().clear();
         void qc.invalidateQueries();
         nav(homeRoute, { replace: true });
         toast('Изменения сохранены ✓');
         return;
       }
-      // persist current set state first — the workout store is local-only
-      await api.saveWorkout(current);
-      const res = await api.completeWorkout(current.id);
-      setSendFailed(false);
+      let workoutId = current.id;
+      try {
+        // persist current set state first — the workout store is local-only
+        await api.saveWorkout(current);
+      } catch (e) {
+        // На сервере такой тренировки нет (её удалили, или её начали в демо «Глазами
+        // клиента», а заканчивают уже в рабочем режиме). Подходы при этом сделаны —
+        // заводим тренировку заново с тем же временем начала и пишем их туда.
+        if (!(e instanceof Error && e.message === 'WORKOUT_NOT_FOUND')) throw e;
+        const startedAt = useWorkout.getState().startedAtMs;
+        let fresh;
+        try {
+          fresh = await api.startWorkout(current.clientId, startedAt ? { startedAt: new Date(startedAt).toISOString() } : {});
+        } catch (e2) {
+          const code = e2 instanceof Error ? e2.message : '';
+          if (code === 'CLIENT_NOT_FOUND' || code === 'FORBIDDEN') {
+            setSendFailed({ kind: 'lost', text: 'Эта тренировка не из рабочей базы — скорее всего, её начали в режиме «Глазами клиента» (там демо-данные). Сохранить её некуда.' });
+            return;
+          }
+          throw e2;
+        }
+        workoutId = fresh.id;
+        await api.saveWorkout({ ...current, id: fresh.id });
+      }
+      const res = await api.completeWorkout(workoutId);
+      setSendFailed(null);
       useWorkout.getState().clear();
       // После тренировки меняется почти всё: готовность, уровень, достижения, рекорды,
       // следующий день программы. Кэш «свежий» 30 с — без сброса главная показывала
@@ -203,23 +236,39 @@ export function WorkoutScreen() {
       } else {
         toast('Тренировка сохранена 💪');
       }
-    } catch {
-      setSendFailed(true);
-      toast(editWorkoutId ? 'Нет связи — повторим сами' : 'Нет связи — повторим сами');
+    } catch (e) {
+      if (isNetworkError(e) || (e instanceof Error && e.message === 'BAD_RESPONSE')) {
+        setSendFailed({ kind: 'network', text: 'Нет связи — тренировка у вас на экране, ничего не потеряно. Отправим сами, как только сеть вернётся.' });
+        toast('Нет связи — повторим сами');
+      } else {
+        // сервер ответил отказом — называем причину и сообщаем о сбое, а не «нет связи»
+        const code = e instanceof Error ? e.message : String(e);
+        reportError('error', new Error(`workout finish failed: ${code}`));
+        setSendFailed({ kind: 'server', text: `Сервер не принял тренировку: ${errorText(e, `ошибка ${code}`).replace(/\.$/, '')}. Отметки подходов сохранены на экране — попробуйте ещё раз.` });
+        toast('Не удалось сохранить — причина внизу');
+      }
     } finally {
       setCompleting(false);
     }
   }
 
+  /** Тренировку сохранить некуда (демо) — закрываем её, чтобы не висела. */
+  function discardLost() {
+    useWorkout.getState().clear();
+    setSendFailed(null);
+    nav(homeRoute, { replace: true });
+    toast('Тренировка закрыта');
+  }
+
   // Автоповтор при возврате сети — без этого пришлось бы самому вспомнить нажать
   // «Завершить» ещё раз; тренировка тем временем цела в сторе, не в очереди на сервер.
   useEffect(() => {
-    if (!sendFailed) return;
+    if (sendFailed?.kind !== 'network') return;
     const onOnline = () => void finishOrSave();
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sendFailed]);
+  }, [sendFailed?.kind]);
 
   // Все подходы отмечены — кнопка «Завершить» начинает мягко пульсировать и
   // появляется подсказка: самое время закрыть тренировку и отправить отчёт.
@@ -278,6 +327,16 @@ export function WorkoutScreen() {
     if (v != null) setSetWeight(exId, setId, Number(v.replace(',', '.')));
   }
   async function editReps(exId: string, setId: string, current: number) {
+    const exName = workout?.exercises.find((e) => e.id === exId)?.name;
+    if (isTimedExercise(exName)) {
+      // упражнение на время: секунды, можно и «1:30»
+      const v = await prompt({ title: 'Время подхода', message: 'В секундах — или минуты:секунды, например 1:30', defaultValue: String(current), inputMode: 'text', confirmLabel: 'Готово' });
+      if (v == null) return;
+      const m = v.trim().match(/^(\d+):(\d{1,2})$/);
+      const sec = m ? Number(m[1]) * 60 + Number(m[2]) : Number(v.replace(',', '.'));
+      if (Number.isFinite(sec) && sec > 0) setSetReps(exId, setId, Math.min(3600, Math.round(sec)));
+      return;
+    }
     const v = await prompt({ title: 'Повторы', defaultValue: String(current), inputMode: 'numeric', confirmLabel: 'Готово' });
     if (v != null) setSetReps(exId, setId, Number(v.replace(',', '.')));
   }
@@ -407,7 +466,10 @@ export function WorkoutScreen() {
     if (!ok) return;
     setCancelling(true);
     try {
-      await api.cancelWorkout(current.id);
+      await api.cancelWorkout(current.id).catch((e: unknown) => {
+        // на сервере её нет (демо «Глазами клиента», удалена) — отменять там нечего
+        if (!(e instanceof Error && e.message === 'WORKOUT_NOT_FOUND')) throw e;
+      });
       useWorkout.getState().clear();
       setSheet(null);
       void qc.invalidateQueries();
@@ -802,16 +864,17 @@ export function WorkoutScreen() {
             minHeight: 52, fontSize: 15, padding: '0 10px',
             animation: everyDone && !completing && !editWorkoutId ? 'pulse-volt 2.4s ease-in-out infinite' : undefined,
           }}
-          onClick={() => void finishOrSave()}
+          onClick={() => (sendFailed?.kind === 'lost' ? discardLost() : void finishOrSave())}
         >
-          {completing ? 'Сохраняем…' : sendFailed ? 'Повторить отправку' : editWorkoutId ? 'Сохранить изменения' : 'Завершить тренировку'}
+          {completing ? 'Сохраняем…' : sendFailed?.kind === 'lost' ? 'Закрыть тренировку' : sendFailed ? 'Повторить отправку' : editWorkoutId ? 'Сохранить изменения' : 'Завершить тренировку'}
         </Button>
       </div>
       {sendFailed && (
         <div
           style={{
+            // выше режима зала (790): причину должно быть видно и там
             position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 76,
-            width: '100%', maxWidth: 396, padding: '0 14px', zIndex: 750,
+            width: '100%', maxWidth: 396, padding: '0 14px', zIndex: 795,
           }}
         >
           <div style={{
@@ -820,9 +883,14 @@ export function WorkoutScreen() {
           }}
           >
             <Icon name="warning" size={16} style={{ color: 'var(--fatigued)', flexShrink: 0 }} />
-            <span style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.4 }}>
-              Нет связи — тренировка у вас на экране, ничего не потеряно. Отправим сами, как только сеть вернётся.
+            <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.4 }}>
+              {sendFailed.text}
             </span>
+            {sendFailed.kind === 'lost' && (
+              <Button variant="surface" onClick={discardLost} style={{ minHeight: 34, padding: '0 10px', fontSize: 12.5, flexShrink: 0 }}>
+                Закрыть
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -956,6 +1024,8 @@ function ExerciseCard({
     return idx < 0 ? ex.sets.length - 1 : idx;
   })();
   const activeSet = ex.sets[activeSetIndex];
+  // планка и прочее «на время»: в reps секунды
+  const timed = isTimedExercise(ex.name);
   const delta = computeDelta(ex.prev ?? null, ex.sets);
   const deltaColor =
     delta == null
@@ -990,7 +1060,7 @@ function ExerciseCard({
           </Pill>
           {ex.prev && (
             <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 4 }}>
-              был {ex.prev.weight}×{ex.prev.reps}
+              был {setLabel(ex.name, ex.prev.weight, ex.prev.reps)}
             </div>
           )}
         </div>
@@ -998,7 +1068,7 @@ function ExerciseCard({
             на упражнение, а не на подход, а в строке эта кнопка отнимала ширину,
             из-за которой ряд переносился на вторую строку уже на 375px — на самой
             ходовой ширине телефона. */}
-        {activeSet && (
+        {activeSet && !timed && (
           <button
             onClick={() => onPlates(activeSet.id ?? '', activeSet.weight)}
             title="Калькулятор блинов"
@@ -1043,7 +1113,7 @@ function ExerciseCard({
               {showPrevHint && ex.prev && (
                 <div style={{ fontSize: 11, color: 'var(--text-mute)', padding: '0 8px', display: 'flex', alignItems: 'center', gap: 4 }}>
                   <Icon name="refresh" size={11} style={{ opacity: 0.6 }} />
-                  было {ex.prev.weight}×{ex.prev.reps}
+                  было {setLabel(ex.name, ex.prev.weight, ex.prev.reps)}
                   {suggestedWeight != null && suggestedWeight > ex.prev.weight && ` · попробуй ${suggestedWeight}кг`}
                 </div>
               )}
@@ -1074,20 +1144,24 @@ function ExerciseCard({
                 </span>
                 {isActive ? (
                   <>
-                    <Stepper
-                      compact
-                      value={s.weight}
-                      onStep={(dir) => onStepWeight(setId, dir)}
-                      onTap={() => onEditWeight(setId, s.weight)}
-                      format={(v) => `${v}кг`}
-                      width={34}
-                    />
+                    {/* на время (планка): только секунды; вес — если он есть (планка с блином) */}
+                    {(!timed || s.weight > 0) && (
+                      <Stepper
+                        compact
+                        value={s.weight}
+                        onStep={(dir) => onStepWeight(setId, dir)}
+                        onTap={() => onEditWeight(setId, s.weight)}
+                        format={(v) => `${v}кг`}
+                        width={34}
+                      />
+                    )}
                     <Stepper
                       compact
                       value={s.reps}
                       onStep={(dir) => onStepReps(setId, dir)}
                       onTap={() => onEditReps(setId, s.reps)}
-                      width={18}
+                      format={timed ? fmtSeconds : undefined}
+                      width={timed ? 40 : 18}
                     />
                     <button
                       onClick={() => onCycleRpe(setId)}
@@ -1105,20 +1179,24 @@ function ExerciseCard({
                 ) : (
                   <>
                     {/* спокойная строка: значения читаются, тап по ним правит вручную */}
-                    <button
-                      onClick={() => onEditWeight(setId, s.weight)}
-                      className="mono"
-                      style={{ minHeight: 40, padding: '0 6px', fontSize: 14, fontWeight: 700, color: 'var(--text)', background: 'none' }}
-                    >
-                      {s.weight} кг
-                    </button>
-                    <span style={{ color: 'var(--text-mute)', fontSize: 12 }}>×</span>
+                    {(!timed || s.weight > 0) && (
+                      <>
+                        <button
+                          onClick={() => onEditWeight(setId, s.weight)}
+                          className="mono"
+                          style={{ minHeight: 40, padding: '0 6px', fontSize: 14, fontWeight: 700, color: 'var(--text)', background: 'none' }}
+                        >
+                          {s.weight} кг
+                        </button>
+                        <span style={{ color: 'var(--text-mute)', fontSize: 12 }}>×</span>
+                      </>
+                    )}
                     <button
                       onClick={() => onEditReps(setId, s.reps)}
                       className="mono"
                       style={{ minHeight: 40, padding: '0 4px', fontSize: 14, fontWeight: 700, color: 'var(--text)', background: 'none' }}
                     >
-                      {s.reps}
+                      {timed ? fmtSeconds(s.reps) : s.reps}
                     </button>
                     <button
                       onClick={() => onCycleRpe(setId)}

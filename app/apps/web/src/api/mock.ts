@@ -27,7 +27,7 @@ function withTechnique(e: Exercise): Exercise {
   return { ...e, techniqueRu: t.steps.join(' '), techniqueJson: t };
 }
 import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone, BaselineInput, StrengthInfo, ProgramDraft, ProgramRequestInput, ProgramSchedule, ProgramScheduleInput, ProgramSession, Availability, BookingDay } from '@fit/shared';
-import { ProgramRequestSchema } from '@fit/shared';
+import { ProgramRequestSchema, isTimedExercise, timedSeconds } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES, SELF_TENANT } from '@fit/shared';
 import { storageGet, storageSet } from '../lib/storage.js';
 
@@ -1007,7 +1007,9 @@ export const mockApi: Api = {
             const we = makeWorkoutExercise(ex, i + 1);
             we.restSeconds = te.restSeconds ?? null;
             we.sets = Array.from({ length: te.sets }, (_, si) => ({
-              id: uid('set'), setIndex: si + 1, weight: te.weightKg ?? 0, reps: te.reps, rpe: null, done: false,
+              id: uid('set'), setIndex: si + 1, weight: te.weightKg ?? 0,
+              // планка — на время: секунды, как на сервере
+              reps: isTimedExercise(ex.nameRu) ? timedSeconds(te.reps, null) : te.reps, rpe: null, done: false,
             }));
             return [we];
           })
@@ -1824,6 +1826,7 @@ export const mockApi: Api = {
     await delay(150);
     const cl = clients.find((c) => c.id === 'cl_anna');
     if (!cl) throw new Error('CLIENT_NOT_FOUND');
+    if (patch.fullName) cl.fullName = patch.fullName;
     if (patch.sex !== undefined) cl.sex = patch.sex;
     if (patch.birthDate !== undefined) cl.birthDate = patch.birthDate;
     if (patch.currentWeightKg !== undefined) cl.currentWeightKg = patch.currentWeightKg;
@@ -1847,7 +1850,15 @@ export const mockApi: Api = {
       .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
       .slice(0, 12)
       .map(({ title: _t, ...s }) => s);
-    return { ...p, upcoming: p.schedule ? upcoming : [] };
+    // упражнения на время — секундами, как отдаёт сервер (programDto)
+    const weeks = p.weeks.map((w) => ({
+      ...w,
+      days: w.days.map((d) => ({
+        ...d,
+        exercises: d.exercises.map((e) => (isTimedExercise(e.name) ? { ...e, reps: timedSeconds(e.reps, null), repsMin: undefined, repsMax: undefined } : e)),
+      })),
+    }));
+    return { ...p, weeks, upcoming: p.schedule ? upcoming : [] };
   },
   async createProgram(clientId, templateKey) {
     await delay(400); // «генерация»

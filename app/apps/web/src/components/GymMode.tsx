@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import type { WorkoutExercise } from '@fit/shared';
+import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { formatClock, rpeColor, roundToPlate, nextGymFocus } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout } from '../store/workout.js';
@@ -45,6 +46,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
   const stepSetWeight = useWorkout((s) => s.stepSetWeight);
   const stepSetReps = useWorkout((s) => s.stepSetReps);
   const cycleSetRpe = useWorkout((s) => s.cycleSetRpe);
+  const recordSetReps = useWorkout((s) => s.recordSetReps);
   const addRest = useWorkout((s) => s.addRest);
   const skipRest = useWorkout((s) => s.skipRest);
 
@@ -76,9 +78,31 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
   const exIndex = ex ? exs.findIndex((e) => e.id === ex.id) : -1;
   const setIdx = ex ? ex.sets.findIndex((s) => !s.done) : -1;
   const set = ex && setIdx >= 0 ? ex.sets[setIdx] : undefined;
+  // Упражнение на время (планка): записываем секунды, а не вес и повторы. Секундомер
+  // засекает подход сам — держать в голове «сколько я простоял» в планке неудобно.
+  const timed = ex ? isTimedExercise(ex.name) : false;
+  const [watch, setWatch] = useState<{ setId: string; startedAt: number } | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!watch) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 250);
+    return () => window.clearInterval(t);
+  }, [watch]);
+  // ушли на другой подход или упражнение — секундомер не тянем за собой
+  useEffect(() => {
+    if (watch && watch.setId !== set?.id) setWatch(null);
+  }, [watch, set?.id]);
+  const watchSec = watch ? Math.floor((Date.now() - watch.startedAt) / 1000) : 0;
+  const reachedEdge = useRisingEdge(!!watch && !!set && watchSec >= set.reps);
+  useEffect(() => { if (reachedEdge) haptics.success(); }, [reachedEdge]);
 
   function markDone() {
     if (!ex || !set?.id) return;
+    // шёл секундомер — записываем, сколько простояли
+    if (watch && watch.setId === set.id) {
+      recordSetReps(ex.id, set.id, Math.max(1, watchSec));
+      setWatch(null);
+    }
     toggleSetDone(ex.id, set.id);
     setLastDone({ exId: ex.id, setId: set.id });
     const fresh = useWorkout.getState().workout;
@@ -190,7 +214,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
             <RestView
               left={rest.left}
               total={rest.total}
-              nextLabel={set ? `${ex.name} · подход ${setIdx + 1} · ${set.weight}×${set.reps}` : ex.name}
+              nextLabel={set ? `${ex.name} · подход ${setIdx + 1} · ${timed ? fmtSeconds(set.reps) : `${set.weight}×${set.reps}`}` : ex.name}
               onAdd={() => addRest(15)}
               onSkip={skipRest}
               onUndo={lastDone ? undoLast : undefined}
@@ -201,25 +225,50 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                 Подход {setIdx + 1} из {ex.sets.length}{(set as { setType?: string }).setType === 'warmup' ? ' · разминка' : ''}
                 {ex.prev && (
                   <div style={{ fontWeight: 500, marginTop: 4 }}>
-                    в прошлый раз {ex.prev.weight}×{ex.prev.reps}
-                    {roundToPlate(ex.prev.weight * 1.025) > ex.prev.weight ? ` · попробуй ${roundToPlate(ex.prev.weight * 1.025)} кг` : ''}
+                    в прошлый раз {timed ? fmtSeconds(ex.prev.reps) : `${ex.prev.weight}×${ex.prev.reps}`}
+                    {!timed && roundToPlate(ex.prev.weight * 1.025) > ex.prev.weight ? ` · попробуй ${roundToPlate(ex.prev.weight * 1.025)} кг` : ''}
                   </div>
                 )}
               </div>
-              <BigStepper
-                label="вес, кг"
-                value={set.weight}
-                onMinus={() => stepSetWeight(ex.id, set.id!, -1)}
-                onPlus={() => stepSetWeight(ex.id, set.id!, 1)}
-                onTap={() => onEditWeight(ex.id, set.id!, set.weight)}
-              />
-              <BigStepper
-                label="повторы"
-                value={set.reps}
-                onMinus={() => stepSetReps(ex.id, set.id!, -1)}
-                onPlus={() => stepSetReps(ex.id, set.id!, 1)}
-                onTap={() => onEditReps(ex.id, set.id!, set.reps)}
-              />
+              {/* планке вес не нужен — показываем, только если он есть (планка с блином) */}
+              {(!timed || set.weight > 0) && (
+                <BigStepper
+                  label={timed ? 'доп. вес, кг' : 'вес, кг'}
+                  value={set.weight}
+                  onMinus={() => stepSetWeight(ex.id, set.id!, -1)}
+                  onPlus={() => stepSetWeight(ex.id, set.id!, 1)}
+                  onTap={() => onEditWeight(ex.id, set.id!, set.weight)}
+                />
+              )}
+              {timed && watch?.setId === set.id ? (
+                <StopwatchView sec={watchSec} target={set.reps} />
+              ) : (
+                <BigStepper
+                  label={timed ? 'время подхода' : 'повторы'}
+                  value={set.reps}
+                  shown={timed ? fmtSeconds(set.reps) : undefined}
+                  onMinus={() => stepSetReps(ex.id, set.id!, -1)}
+                  onPlus={() => stepSetReps(ex.id, set.id!, 1)}
+                  onTap={() => onEditReps(ex.id, set.id!, set.reps)}
+                />
+              )}
+              {timed && (
+                <button
+                  onClick={() => {
+                    haptics.impact('medium');
+                    if (watch?.setId === set.id) { setWatch(null); return; }
+                    setWatch({ setId: set.id!, startedAt: Date.now() });
+                  }}
+                  style={{
+                    alignSelf: 'center', minHeight: 48, padding: '0 22px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 8,
+                    border: '1px solid var(--line)', background: watch?.setId === set.id ? 'var(--surface-2)' : 'var(--text)',
+                    color: watch?.setId === set.id ? 'var(--text-dim)' : 'var(--bg)', fontSize: 15, fontWeight: 800,
+                  }}
+                >
+                  <Icon name={watch?.setId === set.id ? 'close' : 'timer'} size={17} strokeWidth={2.2} />
+                  {watch?.setId === set.id ? 'Сбросить' : 'Засечь время'}
+                </button>
+              )}
               <button
                 onClick={() => cycleSetRpe(ex.id, set.id!)}
                 style={{ alignSelf: 'center', minHeight: 36, padding: '0 14px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
@@ -245,8 +294,14 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
               <button onClick={markDone} className="btn-volt" style={{ ...bigBtn, flex: 1 }} {...pressHandlers<HTMLButtonElement>(0.96)}>
                 <Icon name="check" size={24} strokeWidth={2.8} />
                 {/* на 320px «Подход выполнен» переносится на две строки — там короче */}
-                <span className="hide-narrow">Подход выполнен</span>
-                <span className="show-narrow">Готово</span>
+                {watch?.setId === set.id ? (
+                  <span>Стоп · {fmtSeconds(watchSec)}</span>
+                ) : (
+                  <>
+                    <span className="hide-narrow">Подход выполнен</span>
+                    <span className="show-narrow">Готово</span>
+                  </>
+                )}
               </button>
             ) : (
               <button onClick={() => go(1)} style={{ ...bigBtn, flex: 1, background: 'var(--surface-2)', color: 'var(--text)', boxShadow: 'none', border: '1px solid var(--line)' }}>
@@ -294,9 +349,24 @@ function RestView({ left, total, nextLabel, onAdd, onSkip, onUndo }: {
   );
 }
 
+/** Идёт подход на время: сколько простоял и сколько по плану — кольцом. */
+function StopwatchView({ sec, target }: { sec: number; target: number }) {
+  const done = sec >= target;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+      <Ring value={Math.min(sec, target)} max={Math.max(1, target)} size={170} stroke={11} color={done ? 'var(--c-green)' : 'var(--volt)'}>
+        <div style={{ textAlign: 'center' }}>
+          <div className="num" style={{ fontSize: 44, fontWeight: 800 }}>{formatClock(sec)}</div>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>{done ? 'план выполнен' : `план ${fmtSeconds(target)}`}</div>
+        </div>
+      </Ring>
+    </div>
+  );
+}
+
 /** Огромное число с круглыми ± по бокам: жмётся мокрым пальцем с вытянутой руки. */
-function BigStepper({ label, value, onMinus, onPlus, onTap }: {
-  label: string; value: number; onMinus: () => void; onPlus: () => void; onTap: () => void;
+function BigStepper({ label, value, shown, onMinus, onPlus, onTap }: {
+  label: string; value: number; shown?: string; onMinus: () => void; onPlus: () => void; onTap: () => void;
 }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -304,7 +374,7 @@ function BigStepper({ label, value, onMinus, onPlus, onTap }: {
         <Icon name="minus" size={26} strokeWidth={2.4} />
       </button>
       <button onClick={onTap} aria-label={`Ввести ${label}`} style={{ flex: 1, minWidth: 0, padding: 0, background: 'none', border: 'none', textAlign: 'center' }}>
-        <div key={value} className="num" style={{ fontSize: 64, fontWeight: 800, animation: 'count-pop .25s ease' }}>{value}</div>
+        <div key={value} className="num" style={{ fontSize: 64, fontWeight: 800, animation: 'count-pop .25s ease' }}>{shown ?? value}</div>
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 6 }}>{label}</div>
       </button>
       <button onClick={onPlus} aria-label={`Больше: ${label}`} style={roundBtn(64)} {...pressHandlers<HTMLButtonElement>(0.9)}>
