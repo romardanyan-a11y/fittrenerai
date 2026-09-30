@@ -217,7 +217,8 @@ export interface Api {
   getWorkout(id: string): Promise<Workout>;
   addExerciseToWorkout(workoutId: string, exerciseId: string): Promise<Workout>;
   saveWorkout(workout: Workout): Promise<Workout>;
-  completeWorkout(workoutId: string): Promise<{ ok: true; report?: WorkoutReport | null }>;
+  /** carryOver — сохранить сделанное, а несделанные подходы — в тренировку «Добить: …» */
+  completeWorkout(workoutId: string, opts?: { carryOver?: boolean }): Promise<{ ok: true; report?: WorkoutReport | null; carryOverId?: string | null }>;
   /** Выйти, не завершая, и отменить: из расписания — вернётся в расписание, разовая — отменена. */
   cancelWorkout(workoutId: string): Promise<{ status: 'planned' | 'cancelled' }>;
 

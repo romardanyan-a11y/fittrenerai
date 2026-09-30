@@ -11,6 +11,7 @@ import type { MuscleReadiness, MuscleSlug } from '@fit/shared';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useBuilder } from '../store/builder.js';
+import { useWorkout } from '../store/workout.js';
 import { fmtRecoveryEta, fmtDateShort } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { TrendChart } from '../components/TrendChart.js';
@@ -378,12 +379,32 @@ export function ClientProfileScreen() {
                   <Icon name="play" size={16} />
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>{a.title}</div>
+                  <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{a.title}</div>
                   <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-                    {a.exercisesCount} упр. · {a.setsCount} подходов · ждёт клиента
+                    {a.exercisesCount} упр. · {a.setsCount} подходов · {a.carryOver ? 'недоделанное с прошлой' : 'ждёт клиента'}
                   </div>
                 </div>
-                <Pill color="var(--volt-text)" bg="var(--volt-soft)">онлайн</Pill>
+                {a.carryOver ? (
+                  // «Добить» — продолжить с тренером: те же подходы, что не успели
+                  <Button
+                    variant="surface"
+                    onClick={async () => {
+                      try {
+                        const w = await api.startAssignedWorkout(a.id);
+                        useWorkout.getState().setWorkout(w);
+                        void qc.invalidateQueries({ queryKey: ['assigned', id] });
+                        go(`/clients/${id}/workout`);
+                      } catch (e) {
+                        toast(errorText(e, 'Не удалось начать'));
+                      }
+                    }}
+                    style={{ minHeight: 36, padding: '0 12px', fontSize: 12.5, flexShrink: 0 }}
+                  >
+                    Добить
+                  </Button>
+                ) : (
+                  <Pill color="var(--volt-text)" bg="var(--volt-soft)">онлайн</Pill>
+                )}
               </Card>
             ))}
           </div>

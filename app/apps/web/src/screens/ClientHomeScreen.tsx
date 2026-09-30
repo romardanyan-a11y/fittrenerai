@@ -145,10 +145,24 @@ function ClientHomeInner() {
   });
   const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
   const { data: habitsState } = useQuery({ queryKey: ['habits', clientId], queryFn: () => api.getHabits(clientId) });
-  const { data: assigned = [] } = useQuery({
+  const qcHome = useQueryClient();
+  const { data: assignedAll = [] } = useQuery({
     queryKey: ['assigned', clientId],
     queryFn: () => api.getAssignedWorkouts(clientId),
   });
+  // «Добить: …» — недоделанное с прошлой тренировки: наверху, отдельно от назначенного тренером
+  const carry = assignedAll.filter((a) => a.carryOver);
+  const assigned = assignedAll.filter((a) => !a.carryOver);
+  async function startPlanned(id: string) {
+    try {
+      const w = await api.startAssignedWorkout(id);
+      useWorkout.getState().setWorkout(w);
+      void qcHome.invalidateQueries({ queryKey: ['assigned', clientId] });
+      go(`/clients/${clientId}/workout`);
+    } catch {
+      toast('Не удалось начать тренировку');
+    }
+  }
   const { data: game } = useQuery({
     queryKey: ['gamification', clientId],
     queryFn: () => api.getGamification(clientId),
@@ -356,6 +370,21 @@ function ClientHomeInner() {
             onClose={() => setDayPreview(false)}
           />
         )}
+        {carry.map((a) => (
+          <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, border: '1.5px solid var(--c-blue)' }}>
+            <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--c-blue)' }}>
+              <Icon name="refresh" size={20} />
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 15, overflowWrap: 'anywhere' }}>{a.title}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
+                осталось {a.exercisesCount} упр. · {a.setsCount} подх.
+              </div>
+            </div>
+            <Button onClick={() => void startPlanned(a.id)} style={{ minHeight: 40, padding: '0 14px', flexShrink: 0 }}>Добить</Button>
+          </Card>
+        ))}
+
         {todayDay ? null : scheduled ? (
           // программа в расписании, но сегодня тренировки нет — это отдых, а не «программы нет»
           <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -370,6 +399,12 @@ function ClientHomeInner() {
                   : 'Мышцы растут, пока ты отдыхаешь.'}
               </div>
             </div>
+            {/* планы поменялись — следующую тренировку можно сделать сегодня */}
+            {nextSession && (
+              <Button variant="surface" onClick={() => void startPlanned(nextSession.id)} style={{ minHeight: 40, padding: '0 12px', flexShrink: 0, fontSize: 13 }}>
+                Сделать сегодня
+              </Button>
+            )}
           </Card>
         ) : isSelf ? (
           // занимается сам: программу составить некому, кроме ИИ — это и есть главное действие

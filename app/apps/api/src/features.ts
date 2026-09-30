@@ -514,6 +514,8 @@ export function registerFeatures(app: FastifyInstance) {
       scheduledAt: w.scheduledAt?.toISOString() ?? null,
       exercisesCount: w.exercises.length,
       setsCount: w.exercises.reduce((n, e) => n + e.sets.length, 0),
+      // «Добить: …» — недоделанное с прошлой тренировки
+      carryOver: w.source === 'carryover',
     })));
   });
 
@@ -2052,7 +2054,8 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     // Пакет не всегда означает «тренировка в приложении»: часть занятий ведут
     // офлайн и отмечают руками, а бывают пакеты консультаций. Раньше списание
     // было безусловным, и такие пакеты худели сами по себе.
-    const pkg = await prisma.clientPackage.findFirst({
+    // «Добить» недоделанное — продолжение той же тренировки, второй раз занятие не списываем
+    const pkg = w.source === 'carryover' ? null : await prisma.clientPackage.findFirst({
       where: { tenantId, clientId: w.clientId, status: 'active', autoDeduct: true },
     });
     if (pkg) {

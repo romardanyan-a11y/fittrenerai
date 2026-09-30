@@ -688,6 +688,8 @@ export const AssignedWorkoutSchema = z.object({
   scheduledAt: z.string().nullable(),
   exercisesCount: z.number(),
   setsCount: z.number(),
+  /** «Добить: …» — недоделанное с прошлой тренировки */
+  carryOver: z.boolean().optional(),
 });
 export type AssignedWorkout = z.infer<typeof AssignedWorkoutSchema>;
 
