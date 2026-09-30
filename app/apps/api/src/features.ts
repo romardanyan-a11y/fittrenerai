@@ -11,7 +11,7 @@ import {
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP, CURATED_PD_MEDIA } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
-import { AnketaSchema, type Anketa } from '@fit/shared';
+import { AnketaSchema, type Anketa, isTimedExercise, timedSeconds } from '@fit/shared';
 import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema, AnalyzeWorkoutRequestSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek, type ProgramMeta, type ProgramSchedule,
@@ -22,6 +22,7 @@ import { sellPackage } from './invoices.js';
 import { localDate, localDayRange } from './time.js';
 import { NOT_SELF_PROGRAM, validTimeZone, carryScheduleToNewProgram, claimAndFillPlanned, syncSessionTitles, unscheduleProgram, upcomingSessions } from './program-schedule.js';
 import { analyzeWorkoutAI } from './ai.js';
+import { recordError } from './errors.js';
 import { checkAndCountUsage } from './entitlements.js';
 import type { ResolvedStrength } from './programs.js';
 
@@ -590,25 +591,40 @@ export function registerFeatures(app: FastifyInstance) {
     return ok(workoutDto(fresh!));
   });
 
+  /**
+   * Сохранение тренировки прощает мелочи: число вне диапазона подрезаем, длинную
+   * заметку обрезаем. Раньше любое такое поле отклоняло ВСЁ сохранение (400), а
+   * приложение показывало «Нет связи» и повторяло без конца — завершить тренировку
+   * было нельзя, хотя подходы сделаны. Пропустить отметки хуже, чем подрезать число.
+   */
+  const num = (lo: number, hi: number, int = false) => z.preprocess(
+    (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, int ? Math.round(v) : v)) : v),
+    z.number(),
+  );
+  const cut = (n: number) => z.preprocess((v) => (typeof v === 'string' ? v.slice(0, n) : v), z.string());
   const SaveSetSchema = z.object({
     id: z.string().optional(), // существующий id набора → update; иначе (или неизвестный) → create
-    setIndex: z.number().int().min(1),
-    weight: z.number().min(0).max(1000),
-    reps: z.number().int().min(0).max(200),
-    rpe: z.number().min(1).max(10).nullable().optional(),
+    setIndex: num(1, 100, true),
+    weight: num(0, 1000),
+    // у упражнений на время здесь секунды (планка на 3 минуты — 180)
+    reps: num(0, 3600, true),
+    rpe: z.preprocess((v) => (typeof v === 'number' && Number.isFinite(v) ? (v < 1 || v > 10 ? null : v) : v), z.number().nullable().optional()),
     done: z.boolean().default(false),
-    note: z.string().max(280).nullable().optional(),
+    note: cut(280).nullable().optional(),
   });
   const SaveWorkoutSchema = z.object({
-    title: z.string().max(200).nullable().optional(),
+    title: cut(200).nullable().optional(),
     exercises: z.array(z.object({
       id: z.string().optional(), // существующий id упражнения тренировки → update; иначе → create
       exerciseId: z.string().min(1).max(64),
-      orderIndex: z.number().int().min(1),
-      supersetGroup: z.string().max(16).nullable().optional(),
-      restSeconds: z.number().int().min(15).max(600).nullable().optional(),
-      sets: z.array(SaveSetSchema).max(20),
-    })).max(30),
+      orderIndex: num(1, 1000, true),
+      supersetGroup: cut(16).nullable().optional(),
+      restSeconds: z.preprocess(
+        (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(600, Math.max(15, Math.round(v))) : v),
+        z.number().nullable().optional(),
+      ),
+      sets: z.array(SaveSetSchema).max(50),
+    })).max(40),
   });
 
   // Full-state save: reconciles exercise/set rows with the payload snapshot (update-in-place
@@ -628,7 +644,14 @@ export function registerFeatures(app: FastifyInstance) {
     // validate FK targets up-front → clean 4xx instead of a transaction blow-up
     const ids = [...new Set(body.exercises.map((e) => e.exerciseId))];
     const found = await prisma.exercise.findMany({ where: { id: { in: ids } }, select: { id: true } });
-    if (found.length !== ids.length) return fail('EXERCISE_NOT_FOUND', 'unknown exerciseId in payload');
+    if (found.length !== ids.length) {
+      // упражнения, которого нет в каталоге, сохранить нельзя (ссылка на каталог) — но из-за
+      // одного такого не теряем всю тренировку: сохраняем остальные, а случай записываем
+      const known = new Set(found.map((e) => e.id));
+      const lost = body.exercises.filter((e) => !known.has(e.exerciseId)).map((e) => e.exerciseId);
+      await recordError({ kind: 'server', message: `save workout: unknown exerciseId ${lost.join(',')}`.slice(0, 900), url: 'PATCH /workouts/:id' });
+      body.exercises = body.exercises.filter((e) => known.has(e.exerciseId));
+    }
 
     await prisma.$transaction(async (tx) => {
       if (body.title !== undefined) await tx.workout.update({ where: { id }, data: { title: body.title } });
@@ -1238,6 +1261,8 @@ export function registerFeatures(app: FastifyInstance) {
   app.patch('/me/client', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const body = parse(z.object({
+      // имя и фамилию человек правит сам в «Моей анкете» — у тренера карточка обновится тоже
+      fullName: z.string().trim().min(1).max(120).optional(),
       sex: z.enum(['male', 'female']).nullish(),
       birthDate: z.string().min(4).max(40).nullish(),
       heightCm: z.number().min(80).max(260).nullish(),
@@ -1259,7 +1284,7 @@ export function registerFeatures(app: FastifyInstance) {
       // «питание не считаю» — вечернее «в дневнике пусто» ни к чему
       if (body.anketa.nutritionMode) data.foodReminders = body.anketa.nutritionMode !== 'off';
     }
-    for (const k of ['sex', 'heightCm', 'currentWeightKg', 'experienceLevel', 'primaryGoal', 'environment', 'activityLevel'] as const) {
+    for (const k of ['fullName', 'sex', 'heightCm', 'currentWeightKg', 'experienceLevel', 'primaryGoal', 'environment', 'activityLevel'] as const) {
       if (body[k] !== undefined) data[k] = body[k];
     }
     if (body.birthDate !== undefined) {
@@ -1750,13 +1775,32 @@ function enrichWeeks(weeks: import('@fit/domain').ProgramPlanWeek[]): ProgramWee
 }
 
 export function programDto(p: { id: string; clientId: string; templateKey: string; title: string; plan: unknown; meta?: unknown; schedule?: unknown; createdAt: Date }) {
+  const level = (p.meta as { level?: string } | null | undefined)?.level ?? null;
   return {
     id: p.id, clientId: p.clientId, templateKey: p.templateKey, title: p.title,
     // дата по часам тренера (Москва), а не UTC: от неё считается текущая неделя программы
-    createdAt: localDate(p.createdAt), weeks: p.plan as ProgramWeek[],
+    createdAt: localDate(p.createdAt), weeks: withTimedSeconds(p.plan as ProgramWeek[], level),
     meta: (p.meta as ProgramMeta | null | undefined) ?? null,
     schedule: (p.schedule as ProgramSchedule | null | undefined) ?? null,
   };
+}
+
+/**
+ * Планка «3 × 15» — это не повторы, а секунды, и 15 секунд мало. Старые программы и
+ * шаблоны писали упражнениям на время повторы: при чтении ставим секунды по уровню
+ * (30/45/60), диапазон повторов у них не нужен.
+ */
+export function withTimedSeconds(weeks: ProgramWeek[], level: string | null): ProgramWeek[] {
+  if (!Array.isArray(weeks)) return weeks;
+  return weeks.map((w) => ({
+    ...w,
+    days: w.days.map((d) => ({
+      ...d,
+      exercises: d.exercises.map((ex) => (isTimedExercise(ex.name)
+        ? { ...ex, reps: timedSeconds(ex.reps, level), repsMin: undefined, repsMax: undefined, weightKg: ex.weightKg || null }
+        : ex)),
+    })),
+  }));
 }
 
 function packageDto(p: {

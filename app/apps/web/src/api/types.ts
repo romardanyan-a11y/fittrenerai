@@ -69,6 +69,8 @@ export interface StartWorkoutOpts {
   programWeek?: number;
   programDay?: number;
   repeatWorkoutId?: string;
+  /** когда начали на самом деле — при пересохранении тренировки, которой нет на сервере */
+  startedAt?: string;
 }
 
 export interface ProgressPhoto {
@@ -227,6 +229,7 @@ export interface Api {
   getMyCoach(): Promise<{ name: string | null; avatarFileId?: string | null; telegramPhotoUrl?: string | null } | null>;
   /** клиент заполняет/правит свою карточку в опеннинге */
   updateMyClient(patch: {
+    fullName?: string;
     sex?: 'male' | 'female' | null;
     birthDate?: string | null;
     heightCm?: number | null;

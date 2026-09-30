@@ -1,4 +1,5 @@
 import type { ClientProgram } from '@fit/shared';
+import { isTimedExercise, fmtSeconds } from '@fit/shared';
 
 type ProgramLike = Pick<ClientProgram, 'createdAt' | 'weeks' | 'schedule' | 'upcoming' | 'lastDone'>;
 
@@ -59,7 +60,9 @@ export function legacyPhase(week: number, total: number): 'intro' | 'build' | 'p
 }
 
 /** «3×6–8» — диапазон для двойной прогрессии; у старых программ — одно число. */
-export function repsLabel(ex: { reps: number; repsMin?: number | null; repsMax?: number | null }): string {
+export function repsLabel(ex: { reps: number; repsMin?: number | null; repsMax?: number | null; name?: string }): string {
+  // планка и прочее «на время»: в reps секунды — «45 с», а не «45»
+  if (isTimedExercise(ex.name)) return fmtSeconds(ex.reps);
   return ex.repsMin != null && ex.repsMax != null && ex.repsMin !== ex.repsMax ? `${ex.repsMin}–${ex.repsMax}` : String(ex.reps);
 }
 

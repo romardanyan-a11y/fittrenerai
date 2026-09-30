@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { setDemoPreview } from '../api/index.js';
 import { useApp } from '../store/app.js';
+import { useWorkout } from '../store/workout.js';
 import { useNavigate } from 'react-router-dom';
 import { backButton } from '../platform/telegram.js';
 import { useTransitionNav } from '../lib/transitions.js';
@@ -95,6 +96,12 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
       {canPreview && (
         <button
           onClick={async () => {
+            // Тренировка, начатая в одном режиме, не сохраняется в другом: в превью — демо-
+            // данные в памяти, в рабочем — база. Так тренировку однажды не удалось завершить.
+            if (useWorkout.getState().workout) {
+              useApp.getState().toast('Сначала завершите или отмените идущую тренировку');
+              return;
+            }
             const next = viewRole === 'client' ? 'owner' : 'client';
             // превью — на демо-клиентке: у тренера нет своей клиентской карточки, и экраны
             // были бы пустыми. Сначала дожидаемся демо-кода (грузится отдельно), потом

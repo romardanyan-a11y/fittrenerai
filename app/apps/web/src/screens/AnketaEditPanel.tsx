@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import type React from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import type { Anketa, Client } from '@fit/shared';
 import { useApp, useIsSelf } from '../store/app.js';
 import { errorText } from '../lib/errors.js';
-import { Panel, Card, Button, Chip, Segmented, Stepper, TextField, Skeleton } from '../components/ui.js';
+import { Panel, Card, Button, Chip, Segmented, Stepper, TextField, Skeleton, Avatar, textFieldStyle } from '../components/ui.js';
+import { photoUrl } from '../lib/media.js';
 import { Icon } from '../components/Icon.js';
 import {
-  ageFromBirthDate, birthDateFromAge, goalOptions,
+  ageFromBirthDate, goalOptions,
   ANKETA_CONSTRAINT_TYPE, isAnketaConstraint, INJURY_PLACEHOLDER, INJURY_MAX,
   FOCUS, AVOID, TIMES, FOOD_MODES, DIETS, type TrainTime, type FoodMode,
 } from './ClientOnboardingScreen.js';
@@ -34,7 +36,15 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
   const [level, setLevel] = useState<Level>(client.experienceLevel ?? 'beginner');
   const [environment, setEnvironment] = useState<Env>(client.environment ?? 'gym');
   const [sex, setSex] = useState<Sex>(client.sex ?? 'male');
-  const [age, setAge] = useState<number>(ageFromBirthDate(client.birthDate) ?? 30);
+  // имя и фамилия — раньше их можно было задать только при первом входе (из Telegram)
+  const [firstName, setFirstName] = useState(() => client.fullName.split(' ')[0] ?? '');
+  const [lastName, setLastName] = useState(() => client.fullName.split(' ').slice(1).join(' '));
+  // дата рождения, а не только возраст: по ней тренер поздравляет в день рождения
+  const [birth, setBirth] = useState<string>(client.birthDate?.slice(0, 10) ?? '');
+  const age = ageFromBirthDate(birth);
+  const [avatarId, setAvatarId] = useState<string | null>(client.avatarFileId ?? null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const avatarInput = useRef<HTMLInputElement>(null);
   const [weight, setWeight] = useState<number>(client.currentWeightKg ?? 70);
   const [height, setHeight] = useState<number>(client.heightCm ?? 170);
   const [activity, setActivity] = useState<Activity>(client.activityLevel ?? 'light');
@@ -66,6 +76,37 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
     setDraft('');
   }
 
+  async function onPickAvatar(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) { toast('Фото больше 20 МБ'); return; }
+    setAvatarBusy(true);
+    try {
+      const { fileId } = await api.uploadClientAvatar(client.id, file);
+      setAvatarId(fileId);
+      void qc.invalidateQueries({ queryKey: ['me-client'] });
+      toast('Фото обновлено ✓');
+    } catch (err) {
+      toast(errorText(err, 'Не удалось загрузить фото'));
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function removeAvatar() {
+    setAvatarBusy(true);
+    try {
+      await api.deleteClientAvatar(client.id);
+      setAvatarId(null);
+      void qc.invalidateQueries({ queryKey: ['me-client'] });
+    } catch (err) {
+      toast(errorText(err, 'Не удалось убрать фото'));
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
   async function save() {
     if (saving) return;
     setSaving(true);
@@ -76,9 +117,11 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
     const deleted: string[] = [];
     let created = 0;
     try {
+      const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
       await api.updateMyClient({
+        ...(fullName ? { fullName } : {}),
         primaryGoal: goal, experienceLevel: level, environment, sex, currentWeightKg: weight,
-        heightCm: height, activityLevel: activity, birthDate: birthDateFromAge(age),
+        heightCm: height, activityLevel: activity, birthDate: birth || null,
         anketa: { focus: focus as NonNullable<Anketa['focus']>, avoidExerciseIds: avoid, trainTime, nutritionMode: foodMode, pace, diet },
       });
       for (const id of removed) { await api.deleteConstraint(id); deleted.push(id); }
@@ -114,6 +157,44 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
   return (
     <Panel open onClose={onClose} title="Моя анкета" subtitle="от неё зависят программы и рабочие веса">
       <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {/* кто это: фото, имя, фамилия — тренер видит их в списке клиентов */}
+        <Card style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <button
+            onClick={() => avatarInput.current?.click()}
+            disabled={avatarBusy}
+            aria-label={avatarId ? 'Сменить фото' : 'Добавить фото'}
+            style={{ position: 'relative', padding: 0, border: 0, background: 'none', flexShrink: 0, opacity: avatarBusy ? 0.5 : 1 }}
+          >
+            <Avatar name={`${firstName} ${lastName}`.trim() || client.fullName} size={64} src={avatarId ? photoUrl(avatarId) : null} />
+            <span
+              aria-hidden
+              style={{
+                position: 'absolute', right: 0, bottom: 0, width: 24, height: 24, borderRadius: 999, display: 'grid', placeItems: 'center',
+                background: 'var(--text)', color: 'var(--bg)', border: '2px solid var(--surface)',
+              }}
+            >
+              <Icon name="camera" size={12} strokeWidth={2.2} />
+            </span>
+          </button>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: 14.5 }}>{avatarBusy ? 'Загружаю…' : avatarId ? 'Твоё фото' : 'Добавь фото'}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Тренер видит его в списке клиентов</div>
+            {avatarId && !avatarBusy && (
+              <button onClick={() => void removeAvatar()} style={{ marginTop: 4, padding: 0, minHeight: 28, border: 0, background: 'none', color: 'var(--fatigued)', fontSize: 12.5, fontWeight: 700 }}>
+                Убрать фото
+              </button>
+            )}
+          </div>
+          <input ref={avatarInput} type="file" accept="image/*" onChange={(e) => void onPickAvatar(e)} style={{ display: 'none' }} />
+        </Card>
+
+        <Field label="Имя и фамилия">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
+            <TextField value={firstName} onChange={(e) => setFirstName(e.target.value.slice(0, 60))} placeholder="Имя" aria-label="Имя" autoComplete="given-name" />
+            <TextField value={lastName} onChange={(e) => setLastName(e.target.value.slice(0, 60))} placeholder="Фамилия" aria-label="Фамилия" autoComplete="family-name" />
+          </div>
+        </Field>
+
         <Field label="Цель">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {goalOptions(client.primaryGoal).map((g) => (
@@ -158,9 +239,20 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
         </Field>
 
         <Card style={{ padding: '6px 14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0' }}>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>Возраст</span>
-            <Stepper value={age} onStep={(d) => setAge((a) => Math.min(90, Math.max(14, a + d)))} format={(v) => `${v} лет`} width={74} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '6px 0' }}>
+            <span style={{ fontSize: 14, fontWeight: 600, minWidth: 0 }}>
+              Дата рождения
+              {age != null && <span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: 'var(--text-mute)' }}>{yearsWord(age)}</span>}
+            </span>
+            <input
+              type="date"
+              value={birth}
+              max={new Date(Date.now() - 10 * 365.25 * 86_400_000).toISOString().slice(0, 10)}
+              min="1920-01-01"
+              onChange={(e) => setBirth(e.target.value)}
+              aria-label="Дата рождения"
+              style={{ ...textFieldStyle, width: 160, flexShrink: 0, padding: '8px 10px' }}
+            />
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--line-2)' }}>
             <span style={{ fontSize: 14, fontWeight: 600 }}>Вес тела</span>
@@ -173,6 +265,7 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
         </Card>
         <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-mute)', marginTop: -10 }}>
           Возраст влияет на то, сколько мышцам нужно на восстановление, вес тела — на рабочие веса, белок и воду, рост — на калории.
+          {birth.endsWith('-01-01') ? ' Стоит 1 января — если день рождения другой, поправь: тренер поздравит в настоящий.' : ''}
         </div>
 
         <Field label="Активность вне зала">
@@ -285,6 +378,13 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
       </div>
     </Panel>
   );
+}
+
+/** «29 лет», «31 год», «42 года». */
+function yearsWord(n: number): string {
+  const m10 = n % 10, m100 = n % 100;
+  const w = m10 === 1 && m100 !== 11 ? 'год' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'года' : 'лет';
+  return `${n} ${w}`;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

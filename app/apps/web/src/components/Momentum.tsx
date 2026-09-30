@@ -1,5 +1,6 @@
 import type { Momentum } from '@fit/domain';
 import type { ProgramDay } from '@fit/shared';
+import { isTimedExercise } from '@fit/shared';
 import { Card, SectionTitle } from './ui.js';
 import { Icon } from './Icon.js';
 import { repsLabel } from '../lib/program.js';
@@ -254,7 +255,9 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14.5, padding: '3px 0' }}>
             <span style={{ fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.name}</span>
             <b style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
-              {e.weightKg ? `${fmtKg(e.weightKg)} × ${e.reps}` : `${e.sets} × ${repsLabel(e)}`}
+              {isTimedExercise(e.name)
+                ? `${e.sets} × ${repsLabel(e)}${e.weightKg ? ` · ${fmtKg(e.weightKg)} кг` : ''}`
+                : e.weightKg ? `${fmtKg(e.weightKg)} × ${e.reps}` : `${e.sets} × ${repsLabel(e)}`}
             </b>
           </div>
         ))}

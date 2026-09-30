@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Workout, WorkoutExercise, WorkoutSet } from '@fit/shared';
+import { isTimedExercise } from '@fit/shared';
 import { stepWeight, stepReps, cycleRpe } from '@fit/domain';
 import { haptics } from '../platform/telegram.js';
 import { useApp } from './app.js';
@@ -37,6 +38,8 @@ interface WorkoutState {
   stepSetReps: (exId: string, setId: string, dir: 1 | -1) => void;
   setSetWeight: (exId: string, setId: string, value: number) => void;
   setSetReps: (exId: string, setId: string, value: number) => void;
+  /** факт подхода (секундомер планки): только этот подход, план следующих не трогаем */
+  recordSetReps: (exId: string, setId: string, value: number) => void;
   cycleSetRpe: (exId: string, setId: string) => void;
   /** «Как прошло?» по упражнению: одна оценка тяжести на все сделанные подходы */
   rateExercise: (exId: string, rpe: number) => void;
@@ -148,7 +151,9 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     set({
       workout: mapExercise(w, exId, (ex) => {
         const cur = ex.sets.find((s) => s.id === setId);
-        return cur ? spreadFrom(ex, setId, 'reps', stepReps(cur.reps, dir)) : ex;
+        // упражнение на время: в reps секунды, шаг — 5 с (планка по секунде не прибавляется)
+        const next = isTimedExercise(ex.name) ? Math.max(5, Math.round(cur?.reps ?? 0) + dir * 5) : stepReps(cur?.reps ?? 0, dir);
+        return cur ? spreadFrom(ex, setId, 'reps', next) : ex;
       }),
     });
   },
@@ -166,6 +171,11 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     if (!w || !Number.isFinite(value) || value < 0) return;
     haptics.selection();
     set({ workout: mapExercise(w, exId, (ex) => spreadFrom(ex, setId, 'reps', Math.round(value))) });
+  },
+  recordSetReps: (exId, setId, value) => {
+    const w = get().workout;
+    if (!w || !Number.isFinite(value) || value < 0) return;
+    set({ workout: mapExercise(w, exId, (ex) => mapSet(ex, setId, (st) => ({ ...st, reps: Math.round(value) }))) });
   },
   cycleSetRpe: (exId, setId) => {
     const w = get().workout;

@@ -33,7 +33,7 @@ import { registerNutrition, clientTargets, anketaField } from './nutrition.js';
 import { registerCoachLink } from './coach-link.js';
 import { registerCoachDay } from './coach-day.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
-import { APP_NAME } from '@fit/shared';
+import { APP_NAME, isTimedExercise, timedSeconds } from '@fit/shared';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
@@ -425,12 +425,15 @@ async function readinessDto(tenantId: string, clientId: string): Promise<MuscleR
   });
 }
 
-async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; birthDate?: Date | null; currentWeightKg: unknown; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null; questionnaire?: unknown }) {
+async function clientDto(tenantId: string, c: { id: string; fullName: string; sex: string | null; birthDate?: Date | null; currentWeightKg: unknown; heightCm?: unknown; activityLevel?: string | null; experienceLevel: string | null; primaryGoal: string | null; environment: string | null; status: string; avatarFileId?: string | null; questionnaire?: unknown }) {
   const live = await computeLiveReadiness(tenantId, c.id);
   const avg = averageReadiness(Object.values(live.scores));
   return {
     id: c.id, fullName: c.fullName, sex: c.sex,
     currentWeightKg: c.currentWeightKg ? Number(c.currentWeightKg) : null,
+    // рост и активность — в анкете клиента у тренера и в правке его данных
+    heightCm: c.heightCm ? Number(c.heightCm) : null,
+    activityLevel: (c.activityLevel ?? null) as 'sedentary' | 'light' | 'active' | 'heavy' | null,
     experienceLevel: c.experienceLevel, primaryGoal: c.primaryGoal, environment: c.environment,
     status: c.status, avgReadiness: avg, lastVisit: '', todayWorkouts: 0,
     avatarFileId: c.avatarFileId ?? null,
@@ -469,6 +472,8 @@ const ClientBodySchema = z.object({
   currentWeightKg: z.number().min(20).max(400).nullish(),
   environment: z.enum(['home', 'studio', 'gym']).nullish(),
   notes: z.string().max(2000).nullish(),
+  birthDate: z.string().min(4).max(40).nullish(),
+  heightCm: z.number().min(80).max(260).nullish(),
 });
 
 app.post('/clients', async (req) => {
@@ -501,8 +506,13 @@ app.patch('/clients/:id', async (req) => {
   const body = parseBody(ClientBodySchema.partial(), req.body);
   if (!body) return BAD();
   const data: Record<string, unknown> = {};
-  for (const k of ['fullName', 'sex', 'experienceLevel', 'primaryGoal', 'environment', 'notes', 'currentWeightKg'] as const) {
+  for (const k of ['fullName', 'sex', 'experienceLevel', 'primaryGoal', 'environment', 'notes', 'currentWeightKg', 'heightCm'] as const) {
     if (body[k] !== undefined) data[k] = body[k];
+  }
+  // дата рождения — для возраста (восстановление) и поздравления в день рождения
+  if (body.birthDate !== undefined) {
+    const d = body.birthDate ? new Date(body.birthDate) : null;
+    data.birthDate = d && !Number.isNaN(d.getTime()) ? d : null;
   }
   await prisma.client.updateMany({ where: { id, tenantId: c.tenantId }, data });
   const cl = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
@@ -863,6 +873,9 @@ app.post('/clients/:id/workouts', async (req) => {
     /** true — только назначить (status=planned), не начинать сейчас */
     assign: z.boolean().optional(),
     scheduledAt: z.string().datetime().optional(),
+    /** когда на самом деле начали — для тренировки, которую приложение пересохраняет
+     *  заново (прежней на сервере нет): иначе длительность и калории были бы нулевыми */
+    startedAt: z.string().datetime().optional(),
   }).passthrough(), req.body);
   const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
   if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
@@ -914,7 +927,10 @@ app.post('/clients/:id/workouts', async (req) => {
       tenantId: c.tenantId, clientId: id, coachId: coach.id,
       title: prefill?.title ?? 'Новая тренировка',
       status: assign ? 'planned' : 'in_progress',
-      startedAt: assign ? null : new Date(),
+      // присланное время старта — не раньше чем 12 часов назад и не в будущем
+      startedAt: assign ? null : body?.startedAt
+        ? new Date(Math.min(Date.now(), Math.max(Date.now() - 12 * 3_600_000, Date.parse(body.startedAt))))
+        : new Date(),
       scheduledAt: body?.scheduledAt ? new Date(body.scheduledAt) : null,
       mode: body?.mode ?? (assign ? 'online' : 'inperson'),
       source: prefill?.source ?? 'manual',
@@ -932,10 +948,12 @@ app.post('/clients/:id/workouts', async (req) => {
         // отдых из программы (3 мин на тяжёлую базу, минута на пресс) — в таймер тренировки
         data: { tenantId: c.tenantId, workoutId: w.id, exerciseId: ex.id, orderIndex: order++, restSeconds: te.restSeconds ?? null },
       });
+      // упражнение на время: в «повторах» секунды — старые планы писали планке 15 повторов
+      const timed = isTimedExercise(ex.nameRu, ex.nameEn);
       await prisma.workoutSet.createMany({
         data: Array.from({ length: te.sets }, (_, i) => ({
           tenantId: c.tenantId, workoutExerciseId: we.id, setIndex: i + 1,
-          plannedWeightKg: te.weightKg, plannedReps: te.reps,
+          plannedWeightKg: te.weightKg, plannedReps: timed ? timedSeconds(te.reps, null) : te.reps, // как в программе (programDto) — те же секунды
         })),
       });
     }

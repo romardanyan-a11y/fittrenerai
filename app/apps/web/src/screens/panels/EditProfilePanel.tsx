@@ -24,6 +24,11 @@ export function EditProfilePanel() {
   const [level, setLevel] = useState<ExperienceLevel>('beginner');
   const [environment, setEnvironment] = useState<Environment>('gym');
   const [weightKg, setWeightKg] = useState(80);
+  // имя, дата рождения и рост — раньше тренер не мог поправить даже опечатку в имени
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [birth, setBirth] = useState('');
+  const [heightCm, setHeightCm] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -35,6 +40,10 @@ export function EditProfilePanel() {
     setLevel(client.experienceLevel ?? 'beginner');
     setEnvironment((client.environment as Environment) ?? 'gym');
     setWeightKg(client.currentWeightKg ?? 80);
+    setFirstName(client.fullName.split(' ')[0] ?? '');
+    setLastName(client.fullName.split(' ').slice(1).join(' '));
+    setBirth(client.birthDate?.slice(0, 10) ?? '');
+    setHeightCm(client.heightCm ?? null);
   }, [client]);
 
   async function onPickAvatar(e: React.ChangeEvent<HTMLInputElement>) {
@@ -70,7 +79,11 @@ export function EditProfilePanel() {
     if (saving) return; // защита от двойного тапа
     setSaving(true);
     try {
+      const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
       await api.updateClient(clientId, {
+        ...(fullName ? { fullName } : {}),
+        birthDate: birth || null,
+        heightCm,
         sex,
         primaryGoal: goal,
         experienceLevel: level,
@@ -78,6 +91,7 @@ export function EditProfilePanel() {
         currentWeightKg: weightKg,
       });
       await qc.invalidateQueries({ queryKey: ['client', clientId] });
+      await qc.invalidateQueries({ queryKey: ['clients'] });
       await qc.invalidateQueries({ queryKey: ['readiness', clientId] });
       toast('Профиль сохранён ✓');
       close();
@@ -117,6 +131,26 @@ export function EditProfilePanel() {
           )}
         </div>
         <input ref={avatarInputRef} type="file" accept="image/*" onChange={onPickAvatar} style={{ display: 'none' }} />
+      </div>
+
+      <SectionTitle icon="user">Имя и фамилия</SectionTitle>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
+        <input value={firstName} onChange={(e) => setFirstName(e.target.value.slice(0, 60))} placeholder="Имя" aria-label="Имя" style={textFieldStyle} />
+        <input value={lastName} onChange={(e) => setLastName(e.target.value.slice(0, 60))} placeholder="Фамилия" aria-label="Фамилия" style={textFieldStyle} />
+      </div>
+
+      <SectionTitle icon="gift">Дата рождения</SectionTitle>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <input
+          type="date"
+          value={birth}
+          min="1920-01-01"
+          max={new Date(Date.now() - 10 * 365.25 * 86_400_000).toISOString().slice(0, 10)}
+          onChange={(e) => setBirth(e.target.value)}
+          aria-label="Дата рождения"
+          style={{ ...textFieldStyle, width: 170 }}
+        />
+        <span style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.4 }}>возраст — для восстановления, дата — чтобы поздравить</span>
       </div>
 
       <SectionTitle icon="user">Пол</SectionTitle>
@@ -165,10 +199,16 @@ export function EditProfilePanel() {
       {/* сохраняются сразу, не по «Сохранить»: каждая запись — отдельная строка в базе */}
       <ConstraintsEditor clientId={clientId} />
 
-      <SectionTitle>Вес тела</SectionTitle>
-      <Card style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>Для расчёта калорий</span>
-        <Stepper value={weightKg} onStep={(d) => setWeightKg((w) => Math.max(0, w + d))} format={(v) => `${v} кг`} width={64} />
+      <SectionTitle>Вес и рост</SectionTitle>
+      <Card style={{ padding: '6px 14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '6px 0' }}>
+          <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>Вес тела — для калорий и рабочих весов</span>
+          <Stepper value={weightKg} onStep={(d) => setWeightKg((w) => Math.max(0, w + d))} format={(v) => `${v} кг`} width={64} />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '6px 0', borderTop: '1px solid var(--line-2)' }}>
+          <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>Рост — для нормы калорий</span>
+          <Stepper value={heightCm ?? 170} onStep={(d) => setHeightCm((h) => Math.min(215, Math.max(130, (h ?? 170) + d)))} format={(v) => `${v} см`} width={64} />
+        </div>
       </Card>
     </Panel>
   );
