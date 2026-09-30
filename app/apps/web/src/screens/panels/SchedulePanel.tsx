@@ -8,7 +8,7 @@ import { fmtTime } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { haptics } from '../../platform/telegram.js';
-import { Panel, Card, Button, Chip, SectionTitle, ScrollRow, Sheet } from '../../components/ui.js';
+import { Panel, Card, Button, Chip, SectionTitle, ScrollRow, Sheet, Segmented } from '../../components/ui.js';
 import { Header } from '../../components/Header.js';
 import { WeekDays } from '../../components/Momentum.js';
 import { Icon } from '../../components/Icon.js';
@@ -67,6 +67,9 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
   // день из ссылки (?d= — тап по дню недели на «Сегодня»), иначе сегодня
   const fromUrl = asTab ? params.get('d') : null;
   const [selected, setSelected] = useState<string>(fromUrl && /^\d{4}-\d{2}-\d{2}$/.test(fromUrl) ? fromUrl : today);
+  // «Неделя» — все дни списком (просьба владельца: видеть неделю целиком), «День» — один.
+  // Пришли с конкретным днём (тап по дню на «Сегодня») — сразу он.
+  const [mode, setMode] = useState<'week' | 'day'>(fromUrl ? 'day' : 'week');
   // шторка записи: с клиентом из карточки клиента или по ?book=1 — сразу открыта
   const presetClient = (ctx.clientId as string) ?? '';
   const [booking, setBooking] = useState<{ date: string; clientId: string } | null>(
@@ -75,7 +78,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
   useEffect(() => {
     if (!asTab) return;
     const d = params.get('d');
-    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setSelected(d);
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) { setSelected(d); setMode('day'); }
     if (params.get('book')) setBooking((b) => b ?? { date: d ?? today, clientId: '' });
     // параметры одноразовые: «назад» не должен снова открывать шторку
     if (d || params.get('book')) setParams({}, { replace: true });
@@ -164,8 +167,8 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
         <WeekDays
           start={new Date(`${week[0]}T12:00:00`)}
           today={week.indexOf(today)}
-          selected={week.indexOf(selected)}
-          onPick={(i) => { haptics.selection(); setSelected(week[i]!); }}
+          selected={mode === 'day' ? week.indexOf(selected) : undefined}
+          onPick={(i) => { haptics.selection(); setSelected(week[i]!); setMode('day'); }}
           days={week.map((k) => {
             const n = byDay.get(k)?.length ?? 0;
             return { below: n ? String(n) : '', dim: k < today };
@@ -173,42 +176,87 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
         />
       </Card>
 
-      <SectionTitle
-        action={!past ? (
-          <button
-            onClick={() => setBooking({ date: selected, clientId: '' })}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 32, padding: 0, background: 'none', border: 'none', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700 }}
-          >
-            <Icon name="plus" size={13} strokeWidth={2.4} /> записать
-          </button>
-        ) : undefined}
-      >
-        {dayTitle(selected)}
-      </SectionTitle>
+      <div style={{ marginTop: 12 }}>
+        <Segmented
+          value={mode}
+          onChange={(m) => { haptics.selection(); setMode(m); }}
+          options={[{ value: 'week', label: 'Вся неделя' }, { value: 'day', label: 'Один день' }]}
+        />
+      </div>
 
-      {dayList.length > 0 ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {dayList.map((s) => (
-            <SessionCard key={s.id} session={s} onCancel={() => cancel(s.id)} onReschedule={(iso, t) => reschedule(s.id, iso, t)} />
-          ))}
+      {mode === 'week' ? (
+        // неделя целиком: каждый день заголовком, под ним записи; пустые будущие дни —
+        // строкой с «записать», прошедшие без записей — не показываем
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+          {week.filter((k) => k >= today || (byDay.get(k)?.length ?? 0) > 0).map((k) => {
+            const list = byDay.get(k) ?? [];
+            return (
+              <div key={k}>
+                <SectionTitle
+                  action={k >= today ? (
+                    <button
+                      onClick={() => setBooking({ date: k, clientId: '' })}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 32, padding: 0, background: 'none', border: 'none', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700 }}
+                    >
+                      <Icon name="plus" size={13} strokeWidth={2.4} /> записать
+                    </button>
+                  ) : undefined}
+                >
+                  {dayTitle(k)}{list.length ? ` · ${list.length}` : ''}
+                </SectionTitle>
+                {list.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {list.map((s) => (
+                      <SessionCard key={s.id} session={s} onCancel={() => cancel(s.id)} onReschedule={(iso, t) => reschedule(s.id, iso, t)} />
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '2px 4px 6px' }}>{isLoading ? 'Загружаю…' : 'Записей нет'}</div>
+                )}
+              </div>
+            );
+          })}
         </div>
-      ) : past ? (
-        <Card style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
-          День прошёл. Проведённые тренировки — в карточках клиентов.
-        </Card>
       ) : (
-        <Card style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 10, padding: '22px 16px' }}>
-          <span style={{ width: 48, height: 48, borderRadius: 16, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
-            <Icon name="calendar" size={22} />
-          </span>
-          <div style={{ fontWeight: 800, fontSize: 15 }}>{isLoading ? 'Загружаю…' : 'В этот день записей нет'}</div>
-          {!isLoading && (
-            <Button onClick={() => setBooking({ date: selected, clientId: '' })} style={{ minHeight: 44 }}>
-              <Icon name="plus" size={16} strokeWidth={2.2} />
-              Записать на {pickedDayLabel(selected)}
-            </Button>
-          )}
-        </Card>
+        <>
+      <SectionTitle
+          action={!past ? (
+            <button
+              onClick={() => setBooking({ date: selected, clientId: '' })}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 32, padding: 0, background: 'none', border: 'none', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700 }}
+            >
+              <Icon name="plus" size={13} strokeWidth={2.4} /> записать
+            </button>
+          ) : undefined}
+        >
+          {dayTitle(selected)}
+        </SectionTitle>
+  
+        {dayList.length > 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {dayList.map((s) => (
+              <SessionCard key={s.id} session={s} onCancel={() => cancel(s.id)} onReschedule={(iso, t) => reschedule(s.id, iso, t)} />
+            ))}
+          </div>
+        ) : past ? (
+          <Card style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            День прошёл. Проведённые тренировки — в карточках клиентов.
+          </Card>
+        ) : (
+          <Card style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 10, padding: '22px 16px' }}>
+            <span style={{ width: 48, height: 48, borderRadius: 16, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
+              <Icon name="calendar" size={22} />
+            </span>
+            <div style={{ fontWeight: 800, fontSize: 15 }}>{isLoading ? 'Загружаю…' : 'В этот день записей нет'}</div>
+            {!isLoading && (
+              <Button onClick={() => setBooking({ date: selected, clientId: '' })} style={{ minHeight: 44 }}>
+                <Icon name="plus" size={16} strokeWidth={2.2} />
+                Записать на {pickedDayLabel(selected)}
+              </Button>
+            )}
+          </Card>
+        )}
+        </>
       )}
 
       {/* выгрузка в календарь телефона — внизу: настраивают один раз */}

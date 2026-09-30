@@ -1297,6 +1297,10 @@ export const mockApi: Api = {
       note: null, notFood: false, left: foodAiLeft, photoId: null, label: { packageGrams: 140 },
     };
   },
+  async ensureSelfClient() {
+    // в демо «я как клиент» — Анна: у неё программа, питание и прогресс для показа
+    return { id: 'cl_anna', created: false };
+  },
   async getCoachDay() {
     await delay(100);
     const now = new Date();

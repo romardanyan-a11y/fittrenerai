@@ -20,6 +20,13 @@ const PORT = 8803;
 process.env.PORT = String(PORT);
 process.env.TELEGRAM_BOT_TOKEN = 'local-fake-token';
 delete process.env.MEDIA_CHAT_ID;
+// SLOW_DB_MS=150 — как в проде: API на Render (США), база на Neon (Франкфурт), каждый
+// запрос ~150 мс. Локально база рядом, и медленное сохранение здесь не ловилось.
+const SLOW = Number(process.env.SLOW_DB_MS ?? 0);
+if (SLOW > 0) {
+  prisma.$use(async (params, next) => { await new Promise((r) => setTimeout(r, SLOW)); return next(params); });
+  console.log(`(каждый запрос к базе медленнее на ${SLOW} мс)`);
+}
 await import('../src/server.js');
 await new Promise((r) => setTimeout(r, 1500));
 const base = `http://127.0.0.1:${PORT}`;
@@ -74,6 +81,29 @@ try {
     }
   }
   expect(`завершено дней (${days})`, problems, []);
+
+  console.log('большая тренировка — 40 подходов:');
+  {
+    await call('POST', `/clients/${client.id}/program`, { templateKey: 'mass_4d' });
+    const s = await call('POST', `/clients/${client.id}/workouts`, { start: true, programWeek: 1, programDay: 1 });
+    const w = s.data;
+    // добиваем до 8 подходов в каждом упражнении
+    for (const ex of w.exercises) {
+      while (ex.sets.length < 8) ex.sets.push({ id: `set_local_${ex.id}_${ex.sets.length}`, setIndex: ex.sets.length + 1, weight: 50, reps: 10, rpe: null, done: false });
+      ex.sets.forEach((st: Json, i: number) => { st.done = true; st.rpe = 8; st.reps = 10 + i; st.weight = 40 + i; });
+    }
+    const total = w.exercises.reduce((t: number, e: Json) => t + e.sets.length, 0);
+    const t0 = Date.now();
+    const save = await call('PATCH', `/workouts/${w.id}`, w);
+    const sec = Math.round((Date.now() - t0) / 100) / 10;
+    expect(`сохранено ${total} подходов (${sec} с)`, save.error?.code ?? 'OK', 'OK');
+    const back = save.data?.exercises.flatMap((e: Json) => e.sets) ?? [];
+    expect('  все отметки и числа на месте', [back.length, back.every((x: Json) => x.done && x.rpe === 8)], [total, true]);
+    // повторное сохранение без изменений — почти ничего не пишет и не падает
+    const again = await call('PATCH', `/workouts/${w.id}`, save.data);
+    expect('  повторное сохранение', again.error?.code ?? 'OK', 'OK');
+    expect('  и завершение', (await call('POST', `/workouts/${w.id}/complete`)).error?.code ?? 'OK', 'OK');
+  }
 
   console.log('упражнения на время:');
   await call('POST', `/clients/${client.id}/program`, { templateKey: 'upper_lower' });

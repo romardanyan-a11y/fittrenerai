@@ -62,6 +62,13 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
   } catch {
     throw new Error(res.status === 429 ? 'RATE_LIMITED' : 'BAD_RESPONSE');
   }
+  // Ошибка не нашего формата ({ statusCode, error: 'Internal Server Error' }) — сервер
+  // упал раньше, чем ответил сам (таймаут базы, лимит запросов, прокси). Кода там нет,
+  // и раньше человек видел «ошибка .» — теперь хотя бы номер: HTTP_500, HTTP_429…
+  if (body.error && typeof body.error !== 'object') {
+    throw new Error(res.status === 429 ? 'RATE_LIMITED' : `HTTP_${res.status}`);
+  }
+  if (!res.ok && !body.error) throw new Error(res.status === 429 ? 'RATE_LIMITED' : `HTTP_${res.status}`);
   if (body.error) {
     // session expired → transparently re-authenticate once and retry
     if (body.error.code === 'AUTH_REQUIRED' && !retried && !path.startsWith('/auth/')) {
@@ -196,6 +203,7 @@ export const liveApi: Api = {
   getQuickFoods: (id) => req(`/clients/${id}/nutrition/quick?tz=${encodeURIComponent(deviceTz())}`),
   getNutritionAnalytics: () => req('/analytics/nutrition'),
   getCoachDay: () => req(`/analytics/coach-day?tz=${encodeURIComponent(deviceTz())}`),
+  ensureSelfClient: () => req('/me/self-client', { method: 'POST' }),
   recognizeFoodText: (id, text) => req(`/clients/${id}/nutrition/recognize/text`, { method: 'POST', body: JSON.stringify({ text }) }),
   commentMeal: async (id, input) => { await req(`/clients/${id}/nutrition/comment`, { method: 'PUT', body: JSON.stringify(input) }); },
   setWater: (id, glasses, date) => req(`/clients/${id}/water`, { method: 'PUT', body: JSON.stringify({ glasses, date }) }),
