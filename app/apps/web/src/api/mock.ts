@@ -77,6 +77,8 @@ const clients: Client[] = [
     ...c,
     avgReadiness: averageReadiness(buildReadiness(c.id).map((r) => r.score)),
     birthDate: c.birthDate ?? demoBirthday(c.id),
+    // демо: Дмитрий в отпуске — в списке вместо «16 дн. без тренировок» видна пауза
+    pause: c.id === 'cl_dmitry' ? { reason: 'vacation' as const, until: new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10) } : null,
   })),
 ];
 // анкета демо-клиента — чтобы тренер в демо видел, как она выглядит в карточке
@@ -2361,6 +2363,19 @@ export const mockApi: Api = {
       { id: 'feed_d1', clientId: 'cl_dmitry', clientName: 'Дмитрий Кузнецов', title: 'Кардио и пресс', mode: 'online', completedAt: ago(70), minutes: 32, doneSets: 10, totalSets: 12, tonnageKg: 900 },
     ].map((x) => ({ ...x, avatarFileId: null, reaction: mockReactions.get(x.id) ?? null }));
     return [...done, ...demo];
+  },
+  async setPause(clientId, reason, days) {
+    await delay(150);
+    const d = new Date(Date.now() + (days - 1) * 86_400_000);
+    const until = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const c = clients.find((x) => x.id === clientId);
+    if (c) c.pause = { reason, until };
+    return { reason, until };
+  },
+  async endPause(clientId) {
+    await delay(120);
+    const c = clients.find((x) => x.id === clientId);
+    if (c) c.pause = null;
   },
   async reactToWorkout(workoutId, reaction) {
     await delay(200);

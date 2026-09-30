@@ -29,6 +29,7 @@ import { programProgress, todaysProgramSession, nextProgramDay } from '../lib/pr
 import { haptics } from '../platform/telegram.js';
 import { CheckInScale, NEUTRAL_CHECKIN, useCheckInGate } from '../components/CheckIn.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
+import { PauseBanner } from '../components/Pause.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -335,6 +336,9 @@ function ClientHomeInner() {
             <WeekStrip m={momentum} planned={plannedLetters} />
           </div>
         )}
+
+        {/* пауза (болею, травма, отпуск): серия не сгорает; вернуться раньше — отсюда */}
+        {me?.pause && <PauseBanner clientId={clientId} pause={me.pause} />}
 
         {/* today's workout — из реальной программы клиента, если она есть */}
         {!todayDay && <SectionTitle

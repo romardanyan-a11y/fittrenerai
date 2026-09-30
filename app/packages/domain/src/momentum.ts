@@ -109,6 +109,27 @@ export function monthRecap(workouts: MomentumWorkout[], today: string): MonthRec
 /** Сколько недель показывает календарь постоянства (≈ полгода). */
 export const HISTORY_WEEKS = 26;
 
+export type PauseReason = 'sick' | 'injury' | 'vacation';
+/**
+ * Пауза в тренировках — болею, травма, отпуск (как «перерыв» в Gentler Streak): недели
+ * паузы не рвут серию и не считаются пропуском. Даты — местные «YYYY-MM-DD», включительно.
+ */
+export interface TrainingPause { from: string; until: string; reason: PauseReason }
+
+/** Пауза, идущая сегодня (или null). */
+export function activePause(pauses: readonly TrainingPause[] | null | undefined, today: string): TrainingPause | null {
+  return (pauses ?? []).find((p) => p.from <= today && today <= p.until) ?? null;
+}
+
+/** Неделя с понедельника `monday` задета паузой хоть одним днём. */
+export function weekPaused(monday: string, pauses: readonly TrainingPause[]): boolean {
+  const sunday = shift(monday, 6);
+  return pauses.some((p) => p.from <= sunday && p.until >= monday);
+}
+
+/** Сколько недель паузы подряд серия переживает (дальше — это уже не пауза, а уход). */
+const MAX_PAUSED_WEEKS = 12;
+
 const DAY = 86_400_000;
 const toTime = (d: string) => Date.parse(`${d}T12:00:00Z`);
 /** 0 — пн … 6 — вс */
@@ -130,7 +151,7 @@ function bestSet(sets: { weight: number; reps: number; done: boolean }[]) {
  * @param goal тренировок в неделю (из программы; без программы — 3)
  * @param windowDays окно сравнения прогресса: последние N дней против N дней до них
  */
-export function computeMomentum(workouts: MomentumWorkout[], today: string, goal: number, windowDays = 28): Momentum {
+export function computeMomentum(workouts: MomentumWorkout[], today: string, goal: number, windowDays = 28, pauses: readonly TrainingPause[] = []): Momentum {
   const start = shift(today, -weekdayMon(today));
   const days = [0, 0, 0, 0, 0, 0, 0];
   for (const w of workouts) {
@@ -139,11 +160,18 @@ export function computeMomentum(workouts: MomentumWorkout[], today: string, goal
   }
   const done = days.reduce((a, b) => a + b, 0);
 
-  // серия: недели подряд с тренировкой, считая от этой; пустая текущая не рвёт серию
+  // серия: недели подряд с тренировкой, считая от этой; пустая текущая не рвёт серию,
+  // неделя на паузе (болел, отпуск) — тоже: не прибавляет, но и не обрывает
   const weeks = new Set(workouts.map((w) => shift(w.date, -weekdayMon(w.date))));
   let cursor = done > 0 ? start : shift(start, -7);
   let streakWeeks = 0;
-  while (weeks.has(cursor)) { streakWeeks += 1; cursor = shift(cursor, -7); }
+  let pausedRun = 0;
+  for (;;) {
+    if (weeks.has(cursor)) { streakWeeks += 1; pausedRun = 0; }
+    else if (pausedRun < MAX_PAUSED_WEEKS && weekPaused(cursor, pauses)) pausedRun += 1;
+    else break;
+    cursor = shift(cursor, -7);
+  }
 
   const last = workouts.reduce<string | null>((m, w) => (m == null || w.date > m ? w.date : m), null);
   const daysSinceLast = last ? Math.max(0, Math.round((toTime(today) - toTime(last)) / DAY)) : null;
@@ -190,7 +218,7 @@ export function computeMomentum(workouts: MomentumWorkout[], today: string, goal
   return {
     week: { start, days, done, goal: Math.max(1, Math.min(7, Math.round(goal))) },
     streakWeeks,
-    streakAtRisk: done === 0 && streakWeeks > 0,
+    streakAtRisk: done === 0 && streakWeeks > 0 && !weekPaused(start, pauses),
     daysSinceLast,
     progress: progress.slice(0, 3),
     history,

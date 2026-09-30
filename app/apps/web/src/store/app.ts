@@ -38,6 +38,10 @@ export interface PromptOptions {
   inputMode?: 'text' | 'decimal' | 'numeric';
   /** textarea вместо однострочного input — для длинного текста (заметки) */
   multiline?: boolean;
+  /** готовые ответы чипами под полем (как шаблоны ответов тренера в Everfit): тап — вставить */
+  suggestions?: string[];
+  /** пустое поле — тоже ответ (например, «убрать комментарий») */
+  allowEmpty?: boolean;
 }
 interface PromptState extends PromptOptions {
   resolve: (value: string | null) => void;

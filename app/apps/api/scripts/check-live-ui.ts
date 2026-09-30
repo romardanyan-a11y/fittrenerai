@@ -342,6 +342,25 @@ try {
   await click(tp, 'Список');
   await expectText(tp, /Вера/, 'занятия программы в расписании тренера');
   await shot(tp, '20-schedule');
+
+  /* ============ 7. пауза: клиент в отпуске — серия не сгорает, тренер видит ============ */
+  step('клиент: пауза «отпуск» → тренер видит → «вернуться»');
+  await cp.goto(`${WEB}/me/profile`, { waitUntil: 'networkidle' });
+  await cp.waitForTimeout(1000);
+  await click(cp, 'Пауза в тренировках');
+  await click(cp, 'Отпуск');
+  await click(cp, 'Поставить паузу');
+  await cp.waitForTimeout(800);
+  await cp.goto(`${WEB}/`, { waitUntil: 'networkidle' });
+  await expectText(cp, /Пауза · отпуск до/, 'на главной — плашка паузы');
+  await tp.goto(`${WEB}/clients`, { waitUntil: 'networkidle' });
+  await expectText(tp, /Вера[\s\S]*отпуск до/, 'тренер видит паузу в списке');
+  await click(cp, 'Пауза · отпуск');
+  await click(cp, 'Вернуться к тренировкам');
+  await cp.waitForTimeout(800);
+  const paused = (await prisma.client.findUnique({ where: { id: clientId }, select: { pauses: true } }))?.pauses as Array<{ from: string; until: string }> | null;
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
+  if (!(paused ?? []).some((p) => p.from <= today && today <= p.until)) good('пауза снята'); else bad(`пауза не снялась: ${JSON.stringify(paused)}`);
 } catch (e) {
   bad(`сбой прогона: ${(e as Error)?.stack ?? e}`);
 } finally {

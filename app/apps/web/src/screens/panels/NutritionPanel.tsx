@@ -217,9 +217,13 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
       message: 'Клиент увидит его в дневнике, и он придёт ему в Telegram. Пустое поле — убрать.',
       placeholder: 'Например: хороший обед, добавь овощей',
       defaultValue: current ?? '',
-      confirmLabel: 'Отправить',
+      confirmLabel: current ? 'Сохранить' : 'Отправить',
       maxLength: 600,
       multiline: true,
+      // частые ответы — одним касанием (как шаблоны ответов тренера в Everfit)
+      suggestions: ['Отлично! 👍', 'Добавь овощей 🥦', 'Больше белка: мясо, рыба, творог', 'Порция великовата', 'Не забывай про воду 💧'],
+      // был комментарий — пустое поле его убирает (раньше кнопка при пустом поле не нажималась)
+      allowEmpty: !!current,
     });
     if (text == null) return;
     try {

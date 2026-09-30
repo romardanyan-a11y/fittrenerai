@@ -13,6 +13,7 @@ import { Icon, type IconName } from '../components/Icon.js';
 import { AnketaEditPanel } from './AnketaEditPanel.js';
 import { useTour } from '../components/Tour.js';
 import { HomeScreenRow } from '../components/HomeScreenRow.js';
+import { PauseSheet, PAUSE_INFO, pauseUntil } from '../components/Pause.js';
 
 const GOAL_HINT: Record<string, string> = { home: 'дома', studio: 'в студии', gym: 'в зале' };
 const LEVEL_RU: Record<string, string> = { beginner: 'новичок', intermediate: 'средний уровень', advanced: 'опытный' };
@@ -38,6 +39,7 @@ export function MyProfileScreen() {
   const go = useTransitionNav();
   const qc = useQueryClient();
   const { me, clientId } = useMyClient();
+  const [pauseOpen, setPauseOpen] = useState(false);
   const [editing, setEditing] = useState(false);
 
   const { data: coach } = useQuery({ queryKey: ['me-coach'], queryFn: () => api.getMyCoach(), enabled: !isSelf });
@@ -268,6 +270,19 @@ export function MyProfileScreen() {
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>
+          {/* пауза: болею / травма / отпуск — серия не сгорает (как «перерыв» в Gentler Streak) */}
+          {me && (
+            <ListRow onClick={() => setPauseOpen(true)}>
+              <RowIcon name="sleep" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Пауза в тренировках</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
+                  {me.pause ? `${PAUSE_INFO[me.pause.reason].emoji} ${PAUSE_INFO[me.pause.reason].label.toLowerCase()} ${pauseUntil(me.pause.until)}` : 'болею, травма или отпуск — серия не сгорит'}
+                </div>
+              </div>
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
+            </ListRow>
+          )}
           <HomeScreenRow icon={<RowIcon name="home" />} />
           {/* экскурсия по приложению — повторить, если что-то забылось */}
           <ListRow onClick={() => { go('/me', 'tab'); window.setTimeout(() => useTour.getState().start('client'), 600); }}>
@@ -301,6 +316,7 @@ export function MyProfileScreen() {
         </ListCard>
 
       </div>
+      <PauseSheet open={pauseOpen} onClose={() => setPauseOpen(false)} clientId={clientId} pause={me?.pause} forClient />
     </>
   );
 }

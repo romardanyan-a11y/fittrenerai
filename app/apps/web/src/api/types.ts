@@ -381,6 +381,10 @@ export interface Api {
   /* coach analytics + client nudge */
   getCoachAnalytics(): Promise<CoachAnalytics>;
   nudgeClient(clientId: string, text?: string): Promise<{ sent: boolean }>;
+  /** Пауза в тренировках (болею / травма / отпуск): серия недель не сгорает. */
+  setPause(clientId: string, reason: 'sick' | 'injury' | 'vacation', days: number): Promise<{ reason: string; until: string }>;
+  /** «Вернулся раньше» — пауза заканчивается. */
+  endPause(clientId: string): Promise<void>;
   /** Лента тренера: сделанные клиентами тренировки за неделю, новые сверху. */
   getCoachFeed(): Promise<CoachFeedItem[]>;
   /** «👏» тренера на сделанную тренировку — клиенту уходит в бота (один раз). */

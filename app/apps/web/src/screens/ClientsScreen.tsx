@@ -11,6 +11,7 @@ import { Avatar, Chip, Ring, SearchField, ScrollRow, EmptyState, ListCard, ListR
 import { photoUrl } from '../lib/media.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
 import { TRAIN_FORMAT_INFO } from '../lib/trainFormat.js';
+import { PAUSE_INFO, pauseUntil } from '../components/Pause.js';
 
 type SortBy = 'attention' | 'recent' | 'name' | 'readiness';
 const SORT_OPTIONS: { key: SortBy; label: string }[] = [
@@ -228,7 +229,11 @@ export function ClientsScreen() {
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
                     {[c.anketa?.trainFormat ? TRAIN_FORMAT_INFO[c.anketa.trainFormat].label.toLowerCase() : null, c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                   </div>
-                  <SignalPills list={signals.get(c.id) ?? []} />
+                  <SignalPills list={c.pause
+                    // на паузе (болеет, отпуск) — не «пропал»: вместо тревог — причина и срок
+                    ? [{ text: `${PAUSE_INFO[c.pause.reason].emoji} ${PAUSE_INFO[c.pause.reason].short} ${pauseUntil(c.pause.until)}`, tone: 'var(--c-blue)', priority: 1 },
+                      ...(signals.get(c.id) ?? []).filter((x) => !/без тренировок|еду не пишет|сегодня в/.test(x.text))]
+                    : signals.get(c.id) ?? []} />
                 </div>
                 {/* готовность кольцом: цифра одна и та же, но видно «сколько до полной»;
                     под ним — неделя точками Пн–Вс (как активность за 7 дней у Hevy Coach) */}

@@ -2,6 +2,7 @@ import { prisma } from '@fit/db';
 import { SELF_TENANT, type ProgramWeek } from '@fit/shared';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { localDate, localHour } from './time.js';
+import { activePause, pausesOf } from './pauses.js';
 
 /**
  * «Вернись»: бот зовёт на тренировку того, кто занимается сам и пропал.
@@ -58,6 +59,8 @@ export async function runComebackNudges(now = new Date()) {
   for (const cl of candidates) {
     const tgId = cl.user?.telegramUserId;
     if (!tgId) continue;
+    // на паузе (болеет, отпуск) — «вернись» не зовём
+    if (activePause(pausesOf(cl.pauses), today)) continue;
     const last = await prisma.workout.findFirst({
       where: { clientId: cl.id, status: 'completed' },
       orderBy: { completedAt: 'desc' },

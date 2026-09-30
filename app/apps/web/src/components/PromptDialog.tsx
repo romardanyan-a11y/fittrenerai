@@ -26,7 +26,7 @@ export function PromptDialog() {
 function PromptBody({
   state, onResolve,
 }: {
-  state: { title: string; message?: string; placeholder?: string; defaultValue?: string; confirmLabel?: string; maxLength?: number; inputMode?: 'text' | 'decimal' | 'numeric'; multiline?: boolean };
+  state: { title: string; message?: string; placeholder?: string; defaultValue?: string; confirmLabel?: string; maxLength?: number; inputMode?: 'text' | 'decimal' | 'numeric'; multiline?: boolean; suggestions?: string[]; allowEmpty?: boolean };
   onResolve: (v: string | null) => void;
 }) {
   const [text, setText] = useState(state.defaultValue ?? '');
@@ -48,7 +48,7 @@ function PromptBody({
           placeholder={state.placeholder}
           maxLength={state.maxLength ?? 2000}
           rows={4}
-          style={{ ...textFieldStyle, resize: 'vertical', minHeight: 90, marginBottom: 16 }}
+          style={{ ...textFieldStyle, resize: 'vertical', minHeight: 90, marginBottom: state.suggestions?.length ? 10 : 16 }}
         />
       ) : (
         <input
@@ -62,9 +62,23 @@ function PromptBody({
           style={{ ...textFieldStyle, marginBottom: 16 }}
         />
       )}
+      {state.suggestions?.length ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
+          {state.suggestions.map((sug) => (
+            <button
+              key={sug}
+              type="button"
+              onClick={() => setText((t) => (t.trim() ? `${t.trim()} ${sug}` : sug).slice(0, state.maxLength ?? 2000))}
+              style={{ padding: '6px 10px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 12.5, fontWeight: 600, textAlign: 'left' }}
+            >
+              {sug}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div style={{ display: 'flex', gap: 8 }}>
         <Button variant="surface" full onClick={() => onResolve(null)}>Отмена</Button>
-        <Button full disabled={!text.trim()} onClick={() => onResolve(text.trim())}>
+        <Button full disabled={!text.trim() && !state.allowEmpty} onClick={() => onResolve(text.trim())}>
           {state.confirmLabel ?? 'Сохранить'}
         </Button>
       </div>
