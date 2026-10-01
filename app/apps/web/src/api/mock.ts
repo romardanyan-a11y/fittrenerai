@@ -32,7 +32,7 @@ function withTechnique(e: Exercise): Exercise {
   return { ...e, techniqueRu: t.steps.join(' '), techniqueJson: t };
 }
 import type { WeeklyReportDto, WeeklyReportAnswersDto } from '@fit/shared';
-import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone, BaselineInput, StrengthInfo, ProgramDraft, ProgramRequestInput, ProgramSchedule, ProgramScheduleInput, ProgramSession, Availability, BookingDay } from '@fit/shared';
+import type { ClientProgram, ProgramWeek, ProgramExercise, ClientNote, MeasurementZone, BaselineInput, StrengthInfo, ProgramDraft, ProgramRequestInput, ProgramSchedule, ProgramScheduleInput, ProgramSession, Availability, BookingDay } from '@fit/shared';
 import { ProgramRequestSchema, isTimedExercise, timedSeconds } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES, SELF_TENANT } from '@fit/shared';
 import { storageGet, storageSet } from '../lib/storage.js';
@@ -2164,6 +2164,41 @@ export const mockApi: Api = {
     }));
     programs[clientId] = { ...prog, weeks };
     return { ...programs[clientId]!, replaced };
+  },
+  // как на сервере (programs.ts → addProgramExercise): по образцу подсобного упражнения дня
+  async addProgramExercise(clientId, body) {
+    await delay(260);
+    const prog = programs[clientId];
+    const to = exerciseById(body.exerciseId);
+    if (!prog || !to) throw new Error('PROGRAM_NOT_FOUND');
+    const m = loadModelFor(to);
+    const timed = isTimedExercise(to.nameRu, to.nameEn);
+    // кор — пресс и косые (isCoreExercise — про «ядро каталога», не про мышцы)
+    const core = to.movementType === 'core' || to.primaryMuscles.some((m) => m === 'abs' || m === 'obliques');
+    let added = 0;
+    let exercise: ProgramExercise | null = null;
+    const weeks = prog.weeks.map((w) => ((body.scope === 'week' ? w.week !== body.week : w.week < body.week) ? w : {
+      ...w,
+      days: w.days.map((d, i) => {
+        if (i + 1 !== body.day || d.exercises.some((e) => e.exerciseId === to.id)) return d;
+        const last = (pred: (e: ProgramExercise) => boolean) => [...d.exercises].reverse().find(pred);
+        const tpl = core ? last((e) => e.role === 'core') : last((e) => e.role === 'accessory') ?? last((e) => e.role !== 'core');
+        const ex: ProgramExercise = {
+          exerciseId: to.id, name: to.nameRu, mediaId: to.mediaId ?? null, scheme: core ? 'core' : 'hyper',
+          sets: tpl?.sets ?? 3, reps: timed ? timedSeconds(null, null) : tpl && !isTimedExercise(tpl.name) ? tpl.reps : 10,
+          weightKg: null, restSeconds: tpl?.restSeconds ?? (core ? 60 : 90), targetRpe: tpl ? tpl.targetRpe ?? null : core ? null : 8, role: core ? 'core' : 'accessory',
+        };
+        if (!timed) ex.weightKg = mockSwapWeight(prog, to, null, ex, m);
+        if (w.week === body.week) exercise = ex;
+        added += 1;
+        const coreAt = d.exercises.findIndex((e) => e.role === 'core');
+        const at = core || coreAt < 0 ? d.exercises.length : coreAt;
+        return { ...d, exercises: [...d.exercises.slice(0, at), ex, ...d.exercises.slice(at)] };
+      }),
+    }));
+    if (!added) throw new Error('ALREADY_IN_DAY');
+    programs[clientId] = { ...prog, weeks };
+    return { ...programs[clientId]!, added, exercise };
   },
   async draftProgram(clientId, input: ProgramRequestInput) {
     await delay(1400); // мок не ходит в ИИ — даём увидеть экран «составляю»
