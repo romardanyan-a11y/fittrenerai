@@ -153,6 +153,25 @@ interface ChatCompletionsResponse {
  * нужны один и тот же fetch/auth/ретрай-на-429, но не одна и та же пост-обработка
  * ответа (первой — JSON.parse, второй — сырой текст).
  */
+/**
+ * «Число или пусто» списком типов (`type: ['number', 'null']`) новые Gemini (3.5 Flash Lite,
+ * 3.8 Flash) через прокси не принимают — 400 «could not process this request» (проверено
+ * 01.10.2026); запись через anyOf понимают все. Схемы в коде остаются как есть —
+ * переводим при отправке.
+ */
+function anyOfNullable(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(anyOfNullable);
+  if (!schema || typeof schema !== 'object') return schema;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(schema)) out[k] = anyOfNullable(v);
+  const t = out.type;
+  if (Array.isArray(t) && t.length === 2 && t.includes('null')) {
+    const { type: _type, ...rest } = out;
+    return { anyOf: [{ type: t.find((x) => x !== 'null'), ...rest }, { type: 'null' }] };
+  }
+  return out;
+}
+
 async function postChatCompletions(opts: {
   model: string; messages: unknown[]; maxTokens: number; jsonSchema?: Record<string, unknown>;
   /** общий срок на запрос и его повтор после 429 */
@@ -164,7 +183,7 @@ async function postChatCompletions(opts: {
     max_tokens: opts.maxTokens,
     messages: opts.messages,
     ...(opts.jsonSchema
-      ? { response_format: { type: 'json_schema', json_schema: { name: 'response', strict: true, schema: opts.jsonSchema } } }
+      ? { response_format: { type: 'json_schema', json_schema: { name: 'response', strict: true, schema: anyOfNullable(opts.jsonSchema) } } }
       : {}),
   };
   const signal = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined;
