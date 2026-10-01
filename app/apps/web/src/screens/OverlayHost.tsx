@@ -27,6 +27,8 @@ const ProgressReportPanel = lazy(() => import('./panels/ProgressReportPanel.js')
 const BroadcastPanel = lazy(() => import('./panels/BroadcastPanel.js').then((m) => ({ default: m.BroadcastPanel })));
 const AiGeneratorSheet = lazy(() => import('./sheets/AiGeneratorSheet.js').then((m) => ({ default: m.AiGeneratorSheet })));
 const ImportSheet = lazy(() => import('./sheets/ImportSheet.js').then((m) => ({ default: m.ImportSheet })));
+const WeeklyReportSheet = lazy(() => import('./sheets/WeeklyReportSheet.js').then((m) => ({ default: m.WeeklyReportSheet })));
+const WeeklyReviewSheet = lazy(() => import('./sheets/WeeklyReviewSheet.js').then((m) => ({ default: m.WeeklyReviewSheet })));
 const TechniqueSheet = lazy(() => import('./sheets/TechniqueSheet.js').then((m) => ({ default: m.TechniqueSheet })));
 const AttachVideoSheet = lazy(() => import('./sheets/AttachVideoSheet.js').then((m) => ({ default: m.AttachVideoSheet })));
 const PastWorkoutSheet = lazy(() => import('./sheets/PastWorkoutSheet.js').then((m) => ({ default: m.PastWorkoutSheet })));
@@ -67,6 +69,8 @@ export function OverlayHost() {
       {open === 'broadcast' && <BroadcastPanel />}
       {open === 'ai' && <AiGeneratorSheet />}
       {open === 'import' && <ImportSheet />}
+      {open === 'weekly-report' && <WeeklyReportSheet />}
+      {open === 'weekly-review' && <WeeklyReviewSheet />}
       {open === 'tech' && <TechniqueSheet />}
       {open === 'attach' && <AttachVideoSheet />}
       {open === 'past' && <PastWorkoutSheet />}

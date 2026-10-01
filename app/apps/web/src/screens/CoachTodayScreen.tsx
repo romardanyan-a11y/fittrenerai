@@ -17,6 +17,7 @@ import { errorText } from '../lib/errors.js';
 import { CoachFeed } from '../components/CoachFeed.js';
 import { WhatsNewCard } from '../components/WhatsNew.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
+import { WeeklyReportsCard } from '../components/WeeklyReport.js';
 
 type Feel = { clientId: string; clientName: string; sleep: number; soreness: number; energy: number; note: string | null };
 
@@ -151,6 +152,8 @@ export function CoachTodayScreen() {
 
         {/* что нового — под ближайшей тренировкой: она на «Сегодня» главнее */}
         {day && <WhatsNewCard role="coach" eligible={day.clients > 0} />}
+        {/* отчёты клиентов за неделю — прочитать и ответить (черновик пишет ИИ) */}
+        <WeeklyReportsCard />
 
         {/* что клиенты сделали за последние дни — и «👏» одним касанием */}
         <CoachFeed onOpen={(clientId) => go(`/clients/${clientId}`)} />

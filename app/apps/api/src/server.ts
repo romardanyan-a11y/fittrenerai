@@ -38,6 +38,7 @@ import { activePause, pausesOf } from './pauses.js';
 import { readinessCache, READINESS_TTL_MS, invalidateReadiness, type LiveReadiness } from './readiness-cache.js';
 import { adjustWorkoutForDay, setReadinessProvider, loadAdjustDto } from './day-adjust.js';
 import { registerImport } from './import.js';
+import { registerWeeklyReports } from './weekly-reports.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 import { APP_NAME, isTimedExercise, timedSeconds } from '@fit/shared';
 
@@ -1388,6 +1389,7 @@ registerInvoices(app);
 registerCalendar(app);
 registerPrograms(app);
 registerImport(app);
+registerWeeklyReports(app);
 registerBooking(app);
 registerClientContent(app);
 registerHabits(app);

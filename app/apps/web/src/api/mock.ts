@@ -19,6 +19,7 @@ import {
   parseImport, looksLikeTable, indexCatalog, matchCatalog, slangList, buildImportedProgram, describeDays,
   type ImportParsed, type ImportProgramDay,
   checkinAdjust, roundToPlate,
+  reportRulesDraft, weekStartOf,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
@@ -30,6 +31,7 @@ function withTechnique(e: Exercise): Exercise {
   if (!t) return e;
   return { ...e, techniqueRu: t.steps.join(' '), techniqueJson: t };
 }
+import type { WeeklyReportDto, WeeklyReportAnswersDto } from '@fit/shared';
 import type { ClientProgram, ProgramWeek, ClientNote, MeasurementZone, BaselineInput, StrengthInfo, ProgramDraft, ProgramRequestInput, ProgramSchedule, ProgramScheduleInput, ProgramSession, Availability, BookingDay } from '@fit/shared';
 import { ProgramRequestSchema, isTimedExercise, timedSeconds } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES, SELF_TENANT } from '@fit/shared';
@@ -427,6 +429,17 @@ let broadcastTemplates: import('./types.js').BroadcastTemplate[] = [
 ];
 
 /* ---- coach notes (demo seed) ---- */
+/** Отчёты клиентов за неделю (демо): у Анны — за прошлую неделю, тренер ещё не ответил. */
+const weeklyReports: WeeklyReportDto[] = (() => {
+  const prevWeek = weekStartOf(new Date(Date.now() - 7 * 86_400_000));
+  return [{
+    id: 'wr_anna_1', clientId: 'cl_anna', clientName: 'Анна Соколова', weekStart: prevWeek,
+    answers: { energy: 3, sleep: 2, mood: 4, nutrition: 4, weightKg: 61.9, wins: 'Впервые сделала 3 тренировки за неделю, присед 50 кг', struggles: 'Плохо сплю — работа допоздна', question: 'Можно пить кофе перед тренировкой?' },
+    coachReply: null, repliedAt: null, createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+  }];
+})();
+const DEMO_PREV_ANSWERS: WeeklyReportAnswersDto = { energy: 4, sleep: 4, mood: 4, nutrition: 3, weightKg: 62.5, wins: null, struggles: null, question: null };
+
 const notes: Record<string, ClientNote[]> = {
   cl_anna: [
     { id: 'n3', text: 'Анна, отличная неделя! В четверг попробуем присед 52,5 кг — выспись накануне.', toClient: true, createdAt: '2026-07-01T09:00:00.000Z' },
@@ -2276,6 +2289,42 @@ export const mockApi: Api = {
           : 'Перенесено как в источнике: упражнения, подходы, повторы и веса — ваши. Веса можно править в днях программы.',
       },
     } satisfies ProgramDraft;
+  },
+  async getWeeklyReports(clientId) {
+    await delay(120);
+    return weeklyReports.filter((r) => r.clientId === clientId).sort((a, b) => b.weekStart.localeCompare(a.weekStart)).map(({ clientName: _n, ...r }) => r);
+  },
+  async submitWeeklyReport(clientId, body) {
+    await delay(300);
+    const existing = weeklyReports.find((r) => r.clientId === clientId && r.weekStart === body.weekStart);
+    if (existing) { existing.answers = body.answers; return existing; }
+    const r: WeeklyReportDto = { id: uid('wr'), clientId, weekStart: body.weekStart, answers: body.answers, coachReply: null, repliedAt: null, createdAt: new Date().toISOString() };
+    weeklyReports.unshift(r);
+    return r;
+  },
+  async getCoachWeeklyReports() {
+    await delay(120);
+    return weeklyReports.filter((r) => !r.coachReply).map((r) => ({ ...r, clientName: r.clientName ?? clients.find((c) => c.id === r.clientId)?.fullName ?? 'Клиент' }));
+  },
+  async getWeeklyReportStats() {
+    await delay(150);
+    return { workoutsDone: 3, workoutsPlanned: 3, records: 1 };
+  },
+  async draftWeeklyReply(clientId, reportId) {
+    await delay(700);
+    const r = weeklyReports.find((x) => x.id === reportId && x.clientId === clientId);
+    if (!r) throw new Error('NOT_FOUND');
+    const week = { workoutsDone: 3, workoutsPlanned: 3, records: 1 };
+    // демо без ИИ — тот же черновик по правилам, что на сервере без ключа
+    return { draft: reportRulesDraft({ name: clients.find((c) => c.id === clientId)?.fullName ?? 'Клиент', answers: r.answers, prev: DEMO_PREV_ANSWERS, week }), via: 'rules' as const, week };
+  },
+  async replyWeeklyReport(clientId, reportId, text) {
+    await delay(300);
+    const r = weeklyReports.find((x) => x.id === reportId && x.clientId === clientId);
+    if (!r) throw new Error('NOT_FOUND');
+    r.coachReply = text; r.repliedAt = new Date().toISOString();
+    notes[clientId] = [{ id: uid('n'), text: `Ответ на отчёт за неделю: ${text}`, toClient: true, createdAt: new Date().toISOString() }, ...(notes[clientId] ?? [])];
+    return { report: r, delivered: true };
   },
   async getBot() {
     await delay(60);
