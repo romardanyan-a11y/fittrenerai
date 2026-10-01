@@ -134,12 +134,18 @@ export const useApp = create<AppState>((set, get) => ({
   toasts: [],
   toast: (text) => {
     const id = Math.random().toString(36).slice(2, 8);
-    set((st) => ({ toasts: [...st.toasts, { id, text }] }));
+    // одно сообщение за раз (как снекбар Material: новый сначала убирает прежний) —
+    // раньше они складывались стопкой и закрывали пол-экрана
+    set((st) => ({ toasts: [...st.toasts.map((t) => ({ ...t, leaving: true })), { id, text }] }));
+    setTimeout(() => set((st) => ({ toasts: st.toasts.filter((t) => t.id === id || !t.leaving) })), 200);
+    // на экране — по длине текста: «Сохранено» — 2,6 с, длинная фраза — до 6 с;
+    // раньше любое сообщение жило 2,4 с, и длинное не успевали дочитать
+    const ms = Math.min(6000, Math.max(2600, 1200 + text.length * 45));
     // сначала помечаем «уходит» (запускает fade-out), удаляем из списка после анимации
     setTimeout(() => {
       set((st) => ({ toasts: st.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) }));
       setTimeout(() => get().dismissToast(id), 200);
-    }, 2400);
+    }, ms);
   },
   dismissToast: (id) => set((st) => ({ toasts: st.toasts.filter((t) => t.id !== id) })),
 

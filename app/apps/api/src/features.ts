@@ -29,7 +29,7 @@ import { checkAndCountUsage } from './entitlements.js';
 import type { ResolvedStrength } from './programs.js';
 import { adjustWorkoutForDay, toggleLoadAdjust, loadAdjustDto } from './day-adjust.js';
 import { activePause, pausesOf } from './pauses.js';
-import { workoutFacts } from '@fit/domain';
+import { workoutFacts, pluralRu } from '@fit/domain';
 
 /**
  * Growth features (LAUNCH_PLAN §4): training packages, program templates,
@@ -1402,7 +1402,8 @@ export function registerFeatures(app: FastifyInstance) {
     const week1 = weeks[0];
     const lines = [
       `📅 Ваша программа: «${prog.title}»`,
-      `${weeks.length} недели · ${week1?.days.length ?? 0} тренировок в неделю`,
+      // «8 недель · 3 тренировки в неделю» — раньше было «8 недели · 3 тренировок»
+      `${pluralRu(weeks.length, 'неделя', 'недели', 'недель')} · ${pluralRu(week1?.days.length ?? 0, 'тренировка', 'тренировки', 'тренировок')} в неделю`,
       '',
       ...(week1?.days ?? []).map((d) => `• ${d.title} — ${d.exercises.length} упр. (${d.focus.join(', ')})`),
       '',
@@ -1821,7 +1822,7 @@ export function registerFeatures(app: FastifyInstance) {
       // клиент с 2+ тренировками на неделе, но без рекордов
       const cnt = activeByClient.get(w.clientId) ?? 0;
       if (cnt >= 2 && !prClientIds.has(w.clientId) && prCount >= 0) {
-        insights.push({ emoji: '🔁', icon: 'refresh', text: `${w.client.fullName}: ${cnt} тренировки без рекордов — возможно, пора сменить схему`, clientId: w.clientId });
+        insights.push({ emoji: '🔁', icon: 'refresh', text: `${w.client.fullName}: ${pluralRu(cnt, 'тренировка', 'тренировки', 'тренировок')} без рекордов — возможно, пора сменить схему`, clientId: w.clientId });
         prClientIds.add(w.clientId); // не дублируем
       }
     }

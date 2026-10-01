@@ -10,6 +10,7 @@ import { errorText } from '../../lib/errors.js';
 import { sessionRoute } from '../../lib/startSession.js';
 import { withTransition } from '../../lib/transitions.js';
 import type { WorkoutExercise } from '@fit/shared';
+import { pluralRu } from '@fit/domain';
 import { Panel, Card, Button, Stepper, SectionTitle, EmptyState, Sheet } from '../../components/ui.js';
 import { ClientPickList } from '../../components/ClientPicker.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
@@ -138,7 +139,7 @@ export function WorkoutBuilderPanel() {
       open
       onClose={close}
       title={templateId ? 'Правка тренировки' : 'Своя тренировка'}
-      subtitle={exercises.length ? `${exercises.length} упр. · ${totalSets} подходов` : clientView ? 'собери из базы' : 'соберите из базы'}
+      subtitle={exercises.length ? `${exercises.length} упр. · ${pluralRu(totalSets, 'подход', 'подхода', 'подходов')}` : clientView ? 'собери из базы' : 'соберите из базы'}
     >
       <input
         value={title}

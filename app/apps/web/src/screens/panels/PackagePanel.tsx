@@ -6,6 +6,7 @@ import { errorText } from '../../lib/errors.js';
 import { askPaymentDetails } from '../../lib/coachSettings.js';
 import type { PackageInvoice } from '../../api/types.js';
 import { fmtDateShort } from '../../lib/dates.js';
+import { pluralRu } from '@fit/domain';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, Pill, SectionTitle, Segmented, ListCard, ListRow } from '../../components/ui.js';
@@ -109,7 +110,7 @@ export function PackagePanel() {
       const ok = await confirm({
         title: 'Закрыть текущий пакет?',
         message: left > 0
-          ? `Останутся неиспользованными ${left} занятий из текущего пакета — они не переносятся в новый.`
+          ? `В текущем пакете осталось ${pluralRu(left, 'занятие', 'занятия', 'занятий')} — в новый ${left % 10 === 1 && left % 100 !== 11 ? 'оно не перенесётся' : 'они не перенесутся'}.`
           : 'Текущий пакет будет закрыт.',
         confirmLabel: 'Продать новый', cancelLabel: 'Отмена',
       });
@@ -119,7 +120,7 @@ export function PackagePanel() {
     try {
       await api.addPackage(clientId, { totalSessions: sessions, priceRub: price, autoDeduct });
       await qc.invalidateQueries({ queryKey: ['packages', clientId] });
-      toast(`Пакет ${sessions} занятий продан ✓`);
+      toast(`Пакет на ${pluralRu(sessions, 'занятие', 'занятия', 'занятий')} продан ✓`);
     } catch (e) {
       toast(errorText(e, 'Не удалось сохранить пакет'));
     } finally {
@@ -287,7 +288,7 @@ export function PackagePanel() {
           </Button>
         ) : (
           <Button full onClick={sell} disabled={saving || sessions < 1}>
-            {saving ? '…' : `Продать ${sessions} занятий за ${price.toLocaleString('ru-RU')} ₽`}
+            {saving ? '…' : `Продать ${pluralRu(sessions, 'занятие', 'занятия', 'занятий')} за ${price.toLocaleString('ru-RU')} ₽`}
           </Button>
         )}
         {mode === 'invoice' && settings?.paymentDetails && (

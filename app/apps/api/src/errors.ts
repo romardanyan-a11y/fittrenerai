@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { pluralRu } from '@fit/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
@@ -74,7 +75,7 @@ export async function recordError(e: {
     if (ALERT_CHAT && ALERT_AT.has(row.count)) {
       const where = e.kind === 'server' ? 'API' : 'приложении';
       const text = [
-        `⚠️ Ошибка в ${where}${row.count > 1 ? ` — уже ${row.count} раз` : ' (новая)'}`,
+        `⚠️ Ошибка в ${where}${row.count > 1 ? ` — уже ${pluralRu(row.count, 'раз', 'раза', 'раз')}` : ' (новая)'}`,
         '',
         clip(e.message, 400),
         e.url ? `\n${clip(e.url, 200)}` : '',

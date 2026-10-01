@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
+import { pluralRu } from '@fit/domain';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, SectionTitle, Skeleton, TextField, ListCard, ListRow } from '../../components/ui.js';
@@ -77,7 +78,7 @@ export function BroadcastPanel() {
     if (!text.trim()) { toast('Напишите сообщение'); return; }
     if (selected.size >= CONFIRM_THRESHOLD) {
       const ok = await confirm({
-        title: `Отправить ${selected.size} клиентам?`,
+        title: `Отправить ${pluralRu(selected.size, 'клиенту', 'клиентам', 'клиентам')}?`,
         message: 'Сообщение уйдёт всем выбранным в Telegram прямо сейчас.',
         confirmLabel: 'Отправить', cancelLabel: 'Отмена', danger: false,
       });
