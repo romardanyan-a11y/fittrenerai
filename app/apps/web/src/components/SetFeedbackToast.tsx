@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { estimate1rm, setFeedback, pluralRu, type SetFeedback } from '@fit/domain';
+import { estimate1rm, setFeedback, nextSetWeight, pluralRu, type SetFeedback } from '@fit/domain';
 import { isTimedExercise } from '@fit/shared';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
@@ -24,10 +24,17 @@ const LOOK: Record<SetFeedback['kind'], { icon: IconName; color: string }> = {
 const COMPOUND = /жим|присед|тяга|станов|выпад|подтяг|отжим|трастер|толчок|рывок/i;
 const rirOf = (rpe: number | null) => (rpe != null ? Math.min(4, Math.max(0, 10 - rpe)) : 0);
 
+const RIRS = [0, 1, 2, 3, 4] as const;
+const kgText = (n: number) => String(n).replace('.', ',');
+
 /**
  * Подсказка после каждого отмеченного подхода — сверху, на пару секунд: «лучше прошлого
  * раза», «новый рекорд» (с конфетти и фанфарой), «меньше — бывает», совет по технике из
  * темпа и запаса программы. Щелчок и «вылетающие» частицы — на каждый подход.
+ *
+ * Если впереди ещё подход с весом — вопрос «Сколько ещё мог бы?» (0…4+): по ответу вес
+ * следующего подхода пересчитывается под план (как в Alpha Progression), а не на
+ * фиксированные «+2,5 кг» / «−5 %». Не ответил — вес остаётся, тяжесть считается плановой.
  */
 export function SetFeedbackToast() {
   const workout = useWorkout((s) => s.workout);
@@ -56,7 +63,7 @@ export function SetFeedbackToast() {
   const sessionRepBest = useRef(new Map<string, number>());
   // то, что отметили до открытия экрана, не озвучиваем
   const seen = useRef(lastDone?.at ?? 0);
-  const [shown, setShown] = useState<{ fb: SetFeedback; key: number } | null>(null);
+  const [shown, setShown] = useState<{ fb: SetFeedback; key: number; exId: string; setId: string; rir: boolean } | null>(null);
 
   useEffect(() => {
     if (!lastDone || !workout || lastDone.at <= seen.current) return;
@@ -96,13 +103,15 @@ export function SetFeedbackToast() {
     if (feedback.kind === 'record') { playSound('record'); rain(); haptics.success(); }
     else if (feedback.kind === 'better' || feedback.kind === 'easy') { playSound('better'); burstAtPointer(18); }
     else { playSound('set'); burstAtPointer(8); }
-    setShown({ fb: feedback, key: lastDone.at });
+    // «сколько ещё мог бы» — когда есть что пересчитать: впереди подход с весом
+    const hasNext = weighted && ex.sets.some((x) => !x.done && x.weight > 0);
+    setShown({ fb: feedback, key: lastDone.at, exId: ex.id, setId: st.id ?? '', rir: hasNext && !!st.id });
   }, [lastDone, workout, bests, repBests]);
 
   useEffect(() => {
     if (!shown) return;
-    // с советом-кнопкой — дольше: нужно успеть прочитать и нажать
-    const t = window.setTimeout(() => setShown(null), shown.fb.adjust ? 5000 : shown.fb.kind === 'record' ? 4500 : 3200);
+    // с вопросом или советом-кнопкой — дольше: нужно успеть прочитать и нажать
+    const t = window.setTimeout(() => setShown(null), shown.rir ? 9000 : shown.fb.adjust ? 5000 : shown.fb.kind === 'record' ? 4500 : 3200);
     return () => window.clearTimeout(t);
   }, [shown]);
 
@@ -113,8 +122,30 @@ export function SetFeedbackToast() {
   const exId = lastDone?.exId ?? null;
   const adjust = shown.fb.adjust;
   const nextSet = exId ? workout?.exercises.find((e) => e.id === exId)?.sets.find((s) => !s.done && s.weight > 0) : undefined;
-  const canAdjust = !!adjust && !!exId && !!nextSet;
+  // точный пересчёт по запасу заменяет грубое «+2,5 кг» / «−5 %»
+  const canAdjust = !!adjust && !!exId && !!nextSet && !shown.rir;
   const upStep = nextSet && nextSet.weight < 10 ? '1' : '2,5';
+
+  /** Ответ «сколько ещё мог бы»: тяжесть подходу и вес следующим — под плановый запас. */
+  function answerRir(rir: number) {
+    const ws = useWorkout.getState();
+    const ex = ws.workout?.exercises.find((e) => e.id === shown!.exId);
+    const st = ex?.sets.find((x) => x.id === shown!.setId);
+    const next = ex?.sets.find((x) => !x.done && x.weight > 0);
+    setShown(null);
+    if (!ex || !st) return;
+    ws.setSetRpe(ex.id, shown!.setId, 10 - rir);
+    const targetRir = ex.targetRpe != null ? Math.max(0, Math.round(10 - ex.targetRpe)) : 2;
+    const r = next ? nextSetWeight({ weight: st.weight, reps: st.reps, rir, nextReps: next.plannedReps ?? next.reps, targetRir, current: next.weight }) : null;
+    if (!next || !r) return;
+    if (r.delta === 0) {
+      useApp.getState().toast(`Вес в самый раз — ${kgText(next.weight)} кг, так и держим`);
+      return;
+    }
+    ws.retargetExercise(ex.id, next.weight, r.weightKg);
+    useApp.getState().toast(`Следующий подход — ${kgText(r.weightKg)} кг: запас ${rir >= 4 ? '4+' : rir}, по плану ${targetRir}`);
+  }
+
   return (
     <div
       key={shown.key}
@@ -123,11 +154,12 @@ export function SetFeedbackToast() {
       onClick={() => setShown(null)}
       style={{
         position: 'fixed', left: 12, right: 12, top: 'calc(env(safe-area-inset-top, 0px) + 64px)', zIndex: 850,
-        maxWidth: 420, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px',
+        maxWidth: 420, margin: '0 auto', padding: '10px 12px',
         borderRadius: 16, background: 'var(--raised)', border: `1px solid ${shown.fb.kind === 'record' ? 'var(--c-yellow)' : 'var(--line)'}`,
         boxShadow: 'var(--card-shadow)', animation: 'pop-in .32s var(--ease-spring) both',
       }}
     >
+     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
       <span style={{ width: 34, height: 34, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: look.color }}>
         <Icon name={look.icon} size={18} strokeWidth={2.2} />
       </span>
@@ -149,6 +181,24 @@ export function SetFeedbackToast() {
         >
           {adjust === 'up' ? `+${upStep} кг` : '−5 %'}
         </button>
+      )}
+     </div>
+      {shown.rir && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 9, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--text-dim)', marginRight: 2 }}>Сколько ещё мог бы?</span>
+          <span style={{ display: 'flex', gap: 6, flex: 1, minWidth: 0 }}>
+            {RIRS.map((r) => (
+              <button
+                key={r}
+                onClick={(e) => { e.stopPropagation(); answerRir(r); }}
+                aria-label={r === 4 ? 'Ещё 4 повтора и больше' : r === 0 ? 'Ни одного — до отказа' : `Ещё ${pluralRu(r, 'повтор', 'повтора', 'повторов')}`}
+                style={{ flex: 1, minWidth: 34, minHeight: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 13.5, fontWeight: 800 }}
+              >
+                {r === 4 ? '4+' : r}
+              </button>
+            ))}
+          </span>
+        </div>
       )}
     </div>
   );

@@ -58,6 +58,13 @@ interface WorkoutState {
   cycleSetRpe: (exId: string, setId: string) => void;
   /** «Как прошло?» по упражнению: одна оценка тяжести на все сделанные подходы */
   rateExercise: (exId: string, rpe: number) => void;
+  /** Тяжесть одного подхода (RPE = 10 − запас): ответ «сколько ещё мог бы» после подхода. */
+  setSetRpe: (exId: string, setId: string, rpe: number) => void;
+  /**
+   * Новый вес оставшимся подходам упражнения — тем, у кого вес был как у следующего
+   * (вручную настроенные не трогаем). Пересчёт по запасу, см. nextSetWeight.
+   */
+  retargetExercise: (exId: string, fromKg: number, toKg: number) => void;
   /** заметка к подходу; пустая строка стирает её */
   setSetNote: (exId: string, setId: string, note: string) => void;
   toggleSetDone: (exId: string, setId: string) => void;
@@ -231,6 +238,22 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     if (!w) return;
     haptics.selection();
     set({ workout: mapExercise(w, exId, (ex) => ({ ...ex, sets: ex.sets.map((s) => (s.done ? { ...s, rpe } : s)) })) });
+  },
+  setSetRpe: (exId, setId, rpe) => {
+    const w = get().workout;
+    if (!w || !Number.isFinite(rpe)) return;
+    set({ workout: mapExercise(w, exId, (ex) => mapSet(ex, setId, (s) => ({ ...s, rpe: Math.min(10, Math.max(1, rpe)) }))) });
+  },
+  retargetExercise: (exId, fromKg, toKg) => {
+    const w = get().workout;
+    if (!w || !(toKg > 0) || fromKg === toKg) return;
+    haptics.selection();
+    set({
+      workout: mapExercise(w, exId, (ex) => ({
+        ...ex,
+        sets: ex.sets.map((s) => (!s.done && s.weight === fromKg ? { ...s, weight: toKg } : s)),
+      })),
+    });
   },
   setSetNote: (exId, setId, note) => {
     const w = get().workout;
