@@ -12,7 +12,8 @@ import {
 import {
   ProgramRequestSchema, ProgramDraftSchema, BaselineInputSchema, ProgramQuestionnaireSchema, ProgramScheduleInputSchema,
   type BaselineInput, type ProgramRequest, type ProgramDraft, type ProgramWeek, type StrengthInfo,
-  type GeneratedWorkout, type GeneratedPlan,
+  type GeneratedWorkout, type GeneratedPlan, type ProgramDay, type ProgramExercise,
+  isTimedExercise, timedSeconds,
 } from '@fit/shared';
 import { BASE_WEIGHTS, EXERCISES, isCoreExercise } from '@fit/shared/data';
 import { z } from 'zod';
@@ -957,6 +958,102 @@ export async function swapProgramExercise(
   return { program: updated, replaced };
 }
 
+/**
+ * Предписание для упражнения, добавленного в день программы руками: по образцу подсобного
+ * упражнения того же дня этой недели — так разгрузка остаётся разгрузкой, а интенсив
+ * интенсивом. Вес — как при замене: под упражнение и рост недели. На время — секунды.
+ */
+function prescribeAdded(
+  to: { id: string; nameRu: string; nameEn: string; equipment: string[] },
+  core: boolean, day: ProgramDay, growth: number, baselines: Baselines | null, mediaId: string | null, level: TrainingLevel,
+  /** без силовых (программа из шаблона): во сколько раз вес этой недели больше стартовой — по образцу дня */
+  scale = 1,
+): ProgramExercise {
+  const timed = isTimedExercise(to.nameRu, to.nameEn);
+  const last = (pred: (e: ProgramExercise) => boolean) => [...day.exercises].reverse().find(pred);
+  const tpl = core
+    ? last((e) => e.role === 'core') ?? last((e) => e.role !== 'main')
+    : last((e) => e.role === 'accessory') ?? last((e) => e.role === 'secondary') ?? last((e) => e.role !== 'core');
+  const ex: ProgramExercise = {
+    exerciseId: to.id, name: to.nameRu, mediaId,
+    scheme: core ? 'core' : tpl?.scheme === 'core' ? 'hyper' : tpl?.scheme ?? 'hyper',
+    sets: tpl?.sets ?? 3,
+    reps: timed ? timedSeconds(tpl && isTimedExercise(tpl.name) ? tpl.reps : null, level) : tpl && !isTimedExercise(tpl.name) ? tpl.reps : 10,
+    weightKg: null,
+    restSeconds: tpl?.restSeconds ?? (core ? 60 : 90),
+    // запас повторов — как у образца (в шаблонах его нет — тогда и тут нет); у кора не задаётся
+    targetRpe: tpl ? tpl.targetRpe ?? null : core ? null : 8,
+    role: core ? 'core' : 'accessory',
+  };
+  if (!timed) {
+    if (tpl?.repsMin != null && tpl.repsMax != null && !isTimedExercise(tpl.name)) { ex.repsMin = tpl.repsMin; ex.repsMax = tpl.repsMax; }
+    if (tpl?.tempo) ex.tempo = tpl.tempo;
+    if (baselines) ex.weightKg = swapWeight(to, null, ex, growth, baselines);
+    else {
+      const w0 = swapWeight(to, null, ex, 1, null);
+      // в стартовой неделе — как есть (гантели бывают по 24 кг), дальше — по шагу блина
+      ex.weightKg = w0 && scale !== 1 ? plate(w0 * scale) : w0;
+    }
+  }
+  return ex;
+}
+
+/**
+ * Добавить упражнение в день программы — только в этой неделе или во всех с неё.
+ * Раньше в готовой программе упражнение можно было только убрать: добавить — лишь
+ * запустив день как тренировку, и тогда оно попадало в одну тренировку, а не в программу.
+ */
+export async function addProgramExercise(
+  tenantId: string, clientId: string,
+  input: { exerciseId: string; week: number; day: number; scope: 'week' | 'forward' },
+) {
+  const program = await prisma.clientProgram.findFirst({ where: { tenantId, clientId } });
+  const client = await prisma.client.findFirst({ where: { id: clientId, tenantId } });
+  if (!program || !client) return { error: 'PROGRAM_NOT_FOUND' as const };
+  const to = await prisma.exercise.findUnique({
+    where: { id: input.exerciseId },
+    include: { media: { take: 1 }, muscles: { where: { involvement: 'primary' }, include: { muscleGroup: true } } },
+  });
+  if (!to || NOT_FOR_PROGRAMS.has(to.movementType ?? '')) return { error: 'EXERCISE_NOT_FOUND' as const };
+  // кор — пресс и косые (isCoreExercise тут не подходит: он про «ядро каталога», а не про мышцы)
+  const core = to.movementType === 'core' || to.muscles.some((m) => m.muscleGroup.slug === 'abs' || m.muscleGroup.slug === 'obliques');
+  const weeks = program.plan as ProgramWeek[];
+  const baselines = programBaselines(program.meta as ProgramDraft['meta']);
+  const level = levelOfClient(client.experienceLevel);
+  const specs = periodize(weeks.length, level);
+  const mediaId = mediaIdFor(to.id, to.media[0]);
+  // без силовых веса недель задаёт сам шаблон (рост, разгрузка) — добавленное идёт за ним:
+  // берём упражнение дня с весом и смотрим, во сколько раз его вес в неделе больше стартовой
+  const startWeek = weeks.find((w) => w.week === input.week);
+  const refId = baselines ? undefined : startWeek?.days[input.day - 1]?.exercises.find((e) => (e.weightKg ?? 0) > 0)?.exerciseId;
+  const refWeight = (w: ProgramWeek | undefined) => w?.days[input.day - 1]?.exercises.find((e) => e.exerciseId === refId)?.weightKg ?? null;
+  const startRef = refWeight(startWeek);
+  const scaleFor = (w: ProgramWeek) => { const r = refWeight(w); return startRef && r ? r / startRef : 1; };
+  let added = 0;
+  let duplicates = 0;
+  let exercise: ProgramExercise | null = null;
+  const next = weeks.map((w) => {
+    if (input.scope === 'week' ? w.week !== input.week : w.week < input.week) return w;
+    return {
+      ...w,
+      days: w.days.map((d, i) => {
+        if (i + 1 !== input.day) return d;
+        if (d.exercises.some((e) => e.exerciseId === to.id)) { duplicates += 1; return d; }
+        const ex = prescribeAdded(to, core, d, specs[w.week - 1]?.growth ?? 1, baselines, mediaId, level, scaleFor(w));
+        if (w.week === input.week) exercise = ex;
+        added += 1;
+        // подсобное — перед упражнениями на кор: их по традиции оставляют на конец дня
+        const coreAt = d.exercises.findIndex((e) => e.role === 'core');
+        const at = ex.role === 'core' || coreAt < 0 ? d.exercises.length : coreAt;
+        return { ...d, exercises: [...d.exercises.slice(0, at), ex, ...d.exercises.slice(at)] };
+      }),
+    };
+  });
+  if (!added) return { error: duplicates ? 'ALREADY_IN_DAY' as const : 'DAY_NOT_FOUND' as const };
+  const updated = await prisma.clientProgram.update({ where: { id: program.id }, data: { plan: next as object } });
+  return { program: updated, added, exercise };
+}
+
 /* ------------------------------------ роуты ------------------------------------ */
 
 export function registerPrograms(app: FastifyInstance) {
@@ -1174,6 +1271,25 @@ export function registerPrograms(app: FastifyInstance) {
       return fail(r.error, r.error === 'EXERCISE_NOT_FOUND' ? 'упражнение не найдено' : r.error === 'ALREADY_IN_DAY' ? 'это упражнение уже есть в дне' : 'нечего заменять');
     }
     return ok({ ...programDto(r.program), replaced: r.replaced });
+  });
+
+  // добавить упражнение в день программы: в этой неделе или во всех с неё
+  app.post('/clients/:id/program/add-exercise', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({
+      exerciseId: z.string().min(1).max(64),
+      week: z.number().int().min(1).max(16),
+      day: z.number().int().min(1).max(7),
+      scope: z.enum(['week', 'forward']),
+    }), req.body);
+    if (!body) return BAD();
+    const r = await addProgramExercise(c.tenantId, id, body);
+    if (r.error !== undefined) {
+      return fail(r.error, r.error === 'EXERCISE_NOT_FOUND' ? 'упражнение не найдено' : r.error === 'ALREADY_IN_DAY' ? 'это упражнение уже есть в дне' : r.error === 'DAY_NOT_FOUND' ? 'нет такого дня' : 'нет активной программы');
+    }
+    return ok({ ...programDto(r.program), added: r.added, exercise: r.exercise });
   });
 
   app.delete('/clients/:id/program/schedule', async (req) => {

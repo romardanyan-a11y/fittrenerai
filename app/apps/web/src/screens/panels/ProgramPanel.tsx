@@ -7,13 +7,14 @@ import type { ClientProgram, ProgramDay, ProgramExercise } from '@fit/shared';
 import { errorText } from '../../lib/errors.js';
 import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow } from '../../components/ui.js';
+import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow, Segmented } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
 import { currentProgramWeek, todaysProgramSession, legacyPhase, repsLabel, rirLabel, tempoLabel } from '../../lib/program.js';
 import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../../components/SwapExerciseSheet.js';
+import { AddProgramExerciseSheet, type AddTarget } from '../../components/AddProgramExerciseSheet.js';
 import { LIFTS, LIFT_RU, pluralRu } from '@fit/domain';
 import { ProgramWeeksTable, ProgramVolumeCard, ProgramWhyCard } from '../../components/ProgramOverview.js';
 import { isTimedExercise } from '@fit/shared';
@@ -38,6 +39,8 @@ export function ProgramPanel() {
   const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState(false); // принудительно показать выбор шаблона
   const [swap, setSwap] = useState<SwapTarget | null>(null);
+  // добавление в день: цель шторки и (в режиме правки) куда дописать добавленное в черновик
+  const [adding, setAdding] = useState<{ target: AddTarget; onAdded?: (ex: ProgramExercise) => void } | null>(null);
   // занимающемуся сам — тот же короткий поток, что при первом входе (большая форма
   // там по ссылке «Больше настроек»); тренеру — сразу большая форма генератора
   const openGenerator = () => (isSelf ? show('newProgram') : show('ai', { clientId, mode: 'program' }));
@@ -102,16 +105,24 @@ export function ProgramPanel() {
       : `/clients/${clientId}/workout?pw=${week}&pd=${day}`);
   }
 
-  // сохранение отредактированного дня: подменяем его в полном плане и шлём весь weeks
-  async function saveDay(weekNum: number, dayIdx: number, updated: ProgramDay) {
+  // сохранение отредактированного дня: подменяем его в полном плане и шлём весь weeks.
+  // Цифры — только этой недели (в остальных они свои, по росту программы), а убранное
+  // упражнение по умолчанию уходит из этого дня и во всех следующих неделях: раньше оно
+  // убиралось из одной недели и через неделю «возвращалось»
+  async function saveDay(weekNum: number, dayIdx: number, updated: ProgramDay, removedForward: string[] = []) {
     if (!program) return;
-    const weeks = program.weeks.map((w) =>
-      w.week !== weekNum ? w : { ...w, days: w.days.map((d, i) => (i === dayIdx ? updated : d)) },
-    );
+    const weeks = program.weeks.map((w) => {
+      if (w.week === weekNum) return { ...w, days: w.days.map((d, i) => (i === dayIdx ? updated : d)) };
+      if (removedForward.length && w.week > weekNum) {
+        return { ...w, days: w.days.map((d, i) => (i === dayIdx ? { ...d, exercises: d.exercises.filter((e) => !removedForward.includes(e.exerciseId)) } : d)) };
+      }
+      return w;
+    });
     await api.updateProgram(clientId, weeks);
     await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
-    toast('День обновлён ✓');
+    toast(removedForward.length ? `День обновлён, убранное — и в следующих неделях ✓` : 'День обновлён ✓');
   }
+  const laterWeeks = (week: number) => (program?.weeks ?? []).filter((w) => w.week > week).length;
 
   /* ---------- ошибка загрузки: не путаем с «программы ещё нет» ---------- */
   if (isError && !picking) {
@@ -306,15 +317,22 @@ export function ProgramPanel() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {program.weeks.find((w) => w.week === shownWeek)?.days.map((d, di) => (
               <DayCard
-                key={di}
+                key={`${shownWeek}-${di}`}
                 day={d}
+                week={shownWeek}
+                laterWeeks={laterWeeks(shownWeek)}
                 onStart={() => startDay(shownWeek, di + 1)}
-                onSave={(updated) => saveDay(shownWeek, di, updated)}
+                onSave={(updated, removedForward) => saveDay(shownWeek, di, updated, removedForward)}
                 onSwap={(ex) => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: shownWeek, day: di + 1 })}
+                onAdd={(existing, onAdded) => setAdding({
+                  target: { week: shownWeek, day: di + 1, dayTitle: d.title, focus: d.focus, existing, laterWeeks: laterWeeks(shownWeek) },
+                  onAdded,
+                })}
               />
             ))}
           </div>
           <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => setSwap(null)} />
+          <AddProgramExerciseSheet clientId={clientId} target={adding?.target ?? null} onClose={() => setAdding(null)} onAdded={adding?.onAdded} />
 
           {program.meta && <div style={{ marginTop: 10 }}><ProgramVolumeCard meta={program.meta} /></div>}
 
@@ -346,8 +364,8 @@ export function ProgramPanel() {
             Удалить программу
           </Button>
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
-            Разверни день и нажми карандаш, чтобы поправить название, сеты/повторы/вес или убрать упражнение прямо здесь.
-            Чтобы добавить упражнение из базы (1300+) — запусти день как тренировку.
+            Разверни день: «Добавить упражнение» — из базы (1300+) во все недели или в одну, карандаш — поправить
+            название, подходы, повторы, вес или убрать упражнение.
           </div>
         </>
       )}
@@ -355,15 +373,38 @@ export function ProgramPanel() {
   );
 }
 
-function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: () => void; onSave: (day: ProgramDay) => Promise<void>; onSwap: (ex: ProgramExercise) => void }) {
+/** Добавленное — перед упражнениями на кор (как на сервере): их оставляют на конец дня. */
+function insertBeforeCore(list: ProgramExercise[], ex: ProgramExercise): ProgramExercise[] {
+  if (list.some((e) => e.exerciseId === ex.exerciseId)) return list;
+  const coreAt = list.findIndex((e) => e.role === 'core');
+  const at = ex.role === 'core' || coreAt < 0 ? list.length : coreAt;
+  return [...list.slice(0, at), ex, ...list.slice(at)];
+}
+
+function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd }: {
+  day: ProgramDay;
+  week: number;
+  /** недель программы после этой — от этого зависит выбор «убрать везде / только здесь» */
+  laterWeeks: number;
+  onStart: () => void;
+  onSave: (day: ProgramDay, removedForward: string[]) => Promise<void>;
+  onSwap: (ex: ProgramExercise) => void;
+  /** открыть «Добавить упражнение»: что уже есть в дне и куда дописать добавленное */
+  onAdd: (existing: string[], onAdded?: (ex: ProgramExercise) => void) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ProgramDay>(day);
   const [saving, setSaving] = useState(false);
+  const [removeScope, setRemoveScope] = useState<'forward' | 'week'>('forward');
+  const toast = useApp((s) => s.toast);
+  // убрано в черновике относительно того, что сейчас в программе (с учётом добавленного)
+  const removed = editing ? day.exercises.filter((e) => !draft.exercises.some((x) => x.exerciseId === e.exerciseId)).map((e) => e.exerciseId) : [];
 
   function startEdit(e?: unknown) {
     (e as React.MouseEvent)?.stopPropagation?.();
     setDraft(day);
+    setRemoveScope('forward');
     setOpen(true);
     setEditing(true);
   }
@@ -376,8 +417,11 @@ function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: (
   async function save() {
     setSaving(true);
     try {
-      await onSave({ ...draft, title: draft.title.trim() || day.title });
+      await onSave({ ...draft, title: draft.title.trim() || day.title }, laterWeeks > 0 && removeScope === 'forward' ? removed : []);
       setEditing(false);
+    } catch (e) {
+      // раньше ошибка сохранения проходила молча: правка не закрывалась, и не было понятно почему
+      toast(errorText(e, 'Не удалось сохранить день'));
     } finally {
       setSaving(false);
     }
@@ -414,9 +458,31 @@ function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: (
             </div>
           ))}
           {draft.exercises.length === 0 && (
-            <div style={{ fontSize: 12, color: 'var(--text-mute)', padding: '4px 2px' }}>Все упражнения убраны — добавьте их, запустив день как тренировку.</div>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)', padding: '4px 2px' }}>Все упражнения убраны — добавьте новые кнопкой ниже.</div>
           )}
+          <AddExerciseButton onClick={() => onAdd(
+            [...new Set([...day.exercises, ...draft.exercises].map((e) => e.exerciseId))],
+            (ex) => setDraft((d) => ({ ...d, exercises: insertBeforeCore(d.exercises, ex) })),
+          )} />
         </div>
+        {laterWeeks > 0 && removed.length > 0 && (
+          <div style={{ marginTop: 10 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginBottom: 6 }}>Убранное:</div>
+            <Segmented
+              value={removeScope}
+              onChange={setRemoveScope}
+              options={[
+                { value: 'forward', label: `Во всех с ${week}-й недели` },
+                { value: 'week', label: `Только в ${week}-й` },
+              ]}
+            />
+          </div>
+        )}
+        {laterWeeks > 0 && (
+          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
+            Подходы, повторы и вес — для {week}-й недели: в остальных неделях они свои, по росту программы.
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
           <Button variant="surface" full disabled={saving} onClick={() => setEditing(false)}>Отмена</Button>
           <Button full disabled={saving} onClick={save}>{saving ? '…' : 'Сохранить'}</Button>
@@ -488,9 +554,26 @@ function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: (
               </button>
             </div>
           ))}
+          <AddExerciseButton onClick={() => onAdd(day.exercises.map((e) => e.exerciseId))} />
         </div>
       )}
     </Card>
+  );
+}
+
+/** «+ Добавить упражнение» в конце дня — пунктиром, как пустое место в списке. */
+function AddExerciseButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+      style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 40, borderRadius: 10,
+        border: '1.5px dashed var(--line)', background: 'none', color: 'var(--volt-text)', fontSize: 13, fontWeight: 700,
+      }}
+    >
+      <Icon name="plus" size={15} strokeWidth={2.4} />
+      Добавить упражнение
+    </button>
   );
 }
 

@@ -403,6 +403,8 @@ export interface Api {
   cancelBooking(id: string): Promise<void>;
   /** Заменить упражнение во всех неделях: в этом дне или везде; вес пересчитывается. */
   swapProgramExercise(clientId: string, body: { fromExerciseId: string; toExerciseId: string; day: number; scope: 'day' | 'all' }): Promise<ClientProgram & { replaced: number }>;
+  /** добавить упражнение в день программы: в этой неделе или во всех с неё; exercise — как встало в эту неделю */
+  addProgramExercise(clientId: string, body: { exerciseId: string; week: number; day: number; scope: 'week' | 'forward' }): Promise<ClientProgram & { added: number; exercise: import('@fit/shared').ProgramExercise | null }>;
 
   /* достижения клиента + недельный разбор тренера */
   getGamification(clientId: string): Promise<Gamification>;

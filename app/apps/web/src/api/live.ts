@@ -480,6 +480,8 @@ export const liveApi: Api = {
   },
   swapProgramExercise: (clientId, body) =>
     req(`/clients/${clientId}/program/swap`, { method: 'POST', body: JSON.stringify(body) }),
+  addProgramExercise: (clientId, body) =>
+    req(`/clients/${clientId}/program/add-exercise`, { method: 'POST', body: JSON.stringify(body) }),
 
   getAchievements: (clientId) => req(`/clients/${clientId}/achievements`),
   getGamification: (clientId) => req(`/clients/${clientId}/gamification`),
