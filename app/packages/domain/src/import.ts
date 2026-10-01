@@ -326,12 +326,14 @@ export function parseScheme(line: string): SchemeParse {
   // «Жим лёжа 3х8 40», «Тяга 3х12 по 35», «Подтягивания 3х8 +10» — в дневниках вес часто без «кг»:
   // единственное отдельное число рядом со схемой — вес (не «под 45°»)
   if (out.weightKg == null && out.sets != null && out.repsMin != null && out.seconds == null) {
-    const bare = [...s.matchAll(/(?<![\p{L}\d.,])(?:по\s+)?(\d+(?:[.,]\d+)?)(?![\p{L}\d.,°%])(?!\s*(?:°|град))/gu)];
-    const w = bare.length === 1 ? n(bare[0]![1]) : null;
-    if (w != null && w > 0 && w <= 400) { out.weightKg = w; cut(new RegExp(bare[0]![0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))); }
+    // без «взгляда назад» (lookbehind): на iOS до 16.4 он ломает разбор всего бандла — белый
+    // экран. Символ перед числом ловим группой 1, само «по 35» — группа 2, число — группа 3
+    const bare = [...s.matchAll(/(^|[^\p{L}\d.,])((?:по\s+)?(\d+(?:[.,]\d+)?))(?![\p{L}\d.,°%])(?!\s*(?:°|град))/gu)];
+    const w = bare.length === 1 ? n(bare[0]![3]) : null;
+    if (w != null && w > 0 && w <= 400) { out.weightKg = w; cut(new RegExp(bare[0]![2]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))); }
   }
   if (out.seconds != null && out.sets != null && out.repsMin != null && out.repsMin === out.seconds) { out.repsMin = out.repsMax = null; }
-  out.rest = s.replace(/(?<![\p{L}])(подход\p{L}*|повтор\p{L}*|раз|по|reps?|sets?|кг|kg|сек|мин)(?![\p{L}])/giu, ' ').replace(/[\d.,:;()@+]+/g, ' ').replace(/\s+-\s+|^\s*[-–•*]+\s*|\s+/g, ' ').trim();
+  out.rest = s.replace(/(^|[^\p{L}])(подход\p{L}*|повтор\p{L}*|раз|по|reps?|sets?|кг|kg|сек|мин)(?![\p{L}])/giu, '$1 ').replace(/[\d.,:;()@+]+/g, ' ').replace(/\s+-\s+|^\s*[-–•*]+\s*|\s+/g, ' ').trim();
   return out;
 }
 
