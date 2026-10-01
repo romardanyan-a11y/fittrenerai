@@ -81,6 +81,37 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
   return body.data as T;
 }
 
+/** Картинка для переноса тренировок — multipart, как фото еды; сессия могла истечь — перелогин и ещё раз. */
+async function uploadImportImage(clientId: string, image: Blob, retried = false): Promise<import('@fit/shared').ImportParseResult> {
+  const form = new FormData();
+  form.append('image', image, image.type === 'image/png' ? 'import.png' : 'import.jpg');
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/clients/${clientId}/import/parse-image`, {
+      method: 'POST', body: form,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      signal: reqTimeout(),
+    });
+  } catch {
+    throw new Error('NETWORK_ERROR');
+  }
+  let body: ApiEnvelope<import('@fit/shared').ImportParseResult>;
+  try {
+    body = (await res.json()) as ApiEnvelope<import('@fit/shared').ImportParseResult>;
+  } catch {
+    throw new Error(res.status === 429 ? 'RATE_LIMITED' : res.status === 413 ? 'FILE_TOO_LARGE' : 'BAD_RESPONSE');
+  }
+  if (body.error) {
+    if (body.error.code === 'AUTH_REQUIRED' && !retried) {
+      token = '';
+      await reAuth();
+      return uploadImportImage(clientId, image, true);
+    }
+    throw new Error(body.error.code);
+  }
+  return body.data as import('@fit/shared').ImportParseResult;
+}
+
 /** REST client against the Fastify backend. Same contract as the mock. */
 /**
  * Фото еды — multipart, мимо req(): тому нужен JSON. Сессия могла истечь, пока
@@ -413,6 +444,10 @@ export const liveApi: Api = {
     req(`/clients/${clientId}/program/ai`, { method: 'POST', body: JSON.stringify(r) }),
   saveProgram: (clientId, draft) =>
     req(`/clients/${clientId}/program`, { method: 'PUT', body: JSON.stringify(draft) }),
+  importParse: (clientId, text) => req(`/clients/${clientId}/import/parse`, { method: 'POST', body: JSON.stringify({ text }) }),
+  importParseImage: (clientId, image) => uploadImportImage(clientId, image),
+  importProgram: (clientId, body) => req(`/clients/${clientId}/import/program`, { method: 'POST', body: JSON.stringify(body) }),
+  importHistory: (clientId, body) => req(`/clients/${clientId}/import/history`, { method: 'POST', body: JSON.stringify(body) }),
   getStrength: (clientId) => req(`/clients/${clientId}/strength`),
   setStrength: (clientId, input) =>
     req(`/clients/${clientId}/strength`, { method: 'PUT', body: JSON.stringify(input) }),

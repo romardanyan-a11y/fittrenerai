@@ -14,7 +14,9 @@ export type Overlay =
   /** тема и цвет акцента */
   | 'appearance'
   /** ИИ-тренер в чате (только занимающимся сами) */
-  | 'coach';
+  | 'coach'
+  /** перенос тренировок из заметок, дневника, Excel, другого приложения или фото */
+  | 'import';
 
 interface OverlayState {
   open: Overlay | null;

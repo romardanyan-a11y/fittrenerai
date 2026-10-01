@@ -31,7 +31,7 @@ const fmt = (n: number) => String(n).replace('.', ',');
  * одной строкой и даёт цель: «до продвинутого — 12,5 кг».
  */
 export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: boolean; embedded?: boolean; clientId?: string } = {}) {
-  const { ctx, close } = useOverlay();
+  const { ctx, close, show } = useOverlay();
   // вкладка «Прогресс» у клиента передаёт свой id; из карточки клиента у тренера — через оверлей
   const clientId = ownId ?? (ctx.clientId as string);
 
@@ -73,11 +73,19 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
       <div key={tab} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
         {tab === 'strength' && (
           <>
-            {momentum?.history && (
-              <div style={{ marginBottom: 12 }}>
-                <ActivityCalendar history={momentum.history} forClient={!isCoach} />
-              </div>
-            )}
+            <div style={{ marginBottom: 12 }}>
+              {momentum?.history && <ActivityCalendar history={momentum.history} forClient={!isCoach} />}
+              {/* прошлые тренировки из дневника, Excel, Strong или Hevy — чтобы прогресс
+                  и рекорды начинались не с нуля, а с того, что уже сделано. Видно всегда:
+                  тому, кто только пришёл из дневника, это нужнее всего */}
+              <button
+                onClick={() => { haptics.selection(); show('import', { clientId, canProgram: isCoach }); }}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 44, margin: '4px 0 0', padding: '6px 2px', border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 12.5, fontWeight: 700, lineHeight: 1.35, textAlign: 'left' }}
+              >
+                <Icon name="note" size={14} />
+                <span>Перенести прошлые тренировки — из дневника, Excel, другого приложения</span>
+              </button>
+            </div>
             <button
               onClick={() => { haptics.selection(); setCalc(true); }}
               style={{

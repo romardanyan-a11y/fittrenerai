@@ -133,7 +133,7 @@ export function ProgramPanel() {
     const fits = (t: (typeof PROGRAM_TEMPLATES)[number]) => t.environment === 'any' || t.environment === env;
     const sorted = [...PROGRAM_TEMPLATES].sort((a, b) => Number(fits(b)) - Number(fits(a)));
     return (
-      <Panel open onClose={close} title="Программа" subtitle="ИИ на любой срок или готовый шаблон">
+      <Panel open onClose={close} title="Программа" subtitle="ИИ, своя из заметок или готовый шаблон">
         {program && (
           <Button variant="surface" full onClick={() => setPicking(false)} style={{ marginBottom: 12 }}>
             ← Вернуться к текущей программе
@@ -161,6 +161,25 @@ export function ProgramPanel() {
             </div>
             <Icon name="chevron" size={16} style={{ color: 'var(--volt-text)', flexShrink: 0 }} />
           </div>
+        </button>
+        {/* своя программа — из заметок, дневника, Excel, другого приложения или по фото */}
+        <button
+          onClick={() => show('import', { clientId })}
+          style={{
+            width: '100%', textAlign: 'left', padding: 14, marginBottom: 14, borderRadius: 'var(--r-lg)',
+            border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 12,
+          }}
+        >
+          <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
+            <Icon name="note" size={20} />
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Перенести свою</div>
+            <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.4 }}>
+              из заметок, Excel, другого приложения или по фото — как есть или с прогрессией
+            </div>
+          </div>
+          <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
         </button>
         <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--text-mute)', textTransform: 'uppercase', letterSpacing: 1.1, margin: '4px 2px 8px' }}>
           или готовый шаблон · 4 недели
@@ -313,6 +332,10 @@ export function ProgramPanel() {
           <Button variant="surface" full onClick={openGenerator} style={{ marginBottom: 8 }}>
             <Icon name="sparkles" size={15} />
             Составить с ИИ заново
+          </Button>
+          <Button variant="surface" full onClick={() => show('import', { clientId })} style={{ marginBottom: 8 }}>
+            <Icon name="note" size={15} />
+            Перенести из заметок или таблицы
           </Button>
           <Button variant="surface" full onClick={() => setPicking(true)} style={{ marginBottom: 8 }}>
             <Icon name="refresh" size={15} />

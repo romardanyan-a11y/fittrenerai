@@ -194,3 +194,92 @@ export const MicrocycleAISchema = z.object({
   warnings: z.array(z.string()),
 });
 export type MicrocycleAI = z.infer<typeof MicrocycleAISchema>;
+
+/* ------------------- перенос тренировок из своих источников ------------------- */
+// Заметки, дневник, Excel/Google Таблицы, выгрузки Strong/Hevy, фото. Разбор — на
+// сервере (таблицы и простой текст — без ИИ, остальное — моделью), см. domain/import.ts.
+const num = z.number().finite();
+export const ImportedExerciseSchema = z.object({
+  name: z.string().max(160),
+  sets: num,
+  repsMin: num.nullable(),
+  repsMax: num.nullable(),
+  weightKg: num.nullable(),
+  seconds: num.nullable(),
+  restSeconds: num.nullable(),
+  note: z.string().max(300).nullable(),
+});
+export const ImportedDaySchema = z.object({
+  title: z.string().max(120),
+  week: z.number().int().nullable(),
+  exercises: z.array(ImportedExerciseSchema).max(40),
+});
+export const ImportedSetSchema = z.object({ weightKg: num.nullable(), reps: num.nullable(), seconds: num.nullable() });
+export const ImportedWorkoutSchema = z.object({
+  date: z.string().max(10).nullable(),
+  title: z.string().max(120),
+  exercises: z.array(z.object({ name: z.string().max(160), sets: z.array(ImportedSetSchema).max(30) })).max(40),
+});
+export const ImportParsedSchema = z.object({
+  kind: z.enum(['program', 'history']),
+  title: z.string().max(120).nullable(),
+  days: z.array(ImportedDaySchema).max(120),
+  workouts: z.array(ImportedWorkoutSchema).max(600),
+  warnings: z.array(z.string().max(300)).max(12),
+});
+export type ImportParsedDto = z.infer<typeof ImportParsedSchema>;
+
+/** Сопоставление названия из источника с каталогом: уверенно — сразу, нет — варианты на выбор. */
+export const ImportMatchSchema = z.object({
+  exerciseId: z.string().nullable(),
+  name: z.string().nullable(),
+  mediaId: z.string().nullable(),
+  confidence: z.number(),
+  suggestions: z.array(z.object({ exerciseId: z.string(), name: z.string(), mediaId: z.string().nullable() })).max(5),
+});
+export type ImportMatch = z.infer<typeof ImportMatchSchema>;
+export interface ImportParseResult {
+  parsed: ImportParsedDto;
+  /** по названию из источника (как есть) */
+  matches: Record<string, ImportMatch>;
+  /** чем разобрано: таблица без ИИ, модель или правила (ИИ недоступен) */
+  via: 'table' | 'ai' | 'rules';
+}
+
+const ImportExerciseRefSchema = z.object({
+  exerciseId: z.string().min(1).max(64),
+  sets: z.number().int().min(1).max(12),
+  repsMin: z.number().int().min(1).max(100).nullable(),
+  repsMax: z.number().int().min(1).max(100).nullable(),
+  weightKg: z.number().min(0).max(1000).nullable(),
+  seconds: z.number().int().min(1).max(3600).nullable(),
+  restSeconds: z.number().int().min(15).max(900).nullable(),
+  note: z.string().max(300).nullable(),
+});
+export const ImportProgramRequestSchema = z.object({
+  title: z.string().trim().max(60).nullable(),
+  weeks: z.number().int().min(1).max(16),
+  mode: z.enum(['as_is', 'progressive']),
+  days: z.array(z.object({
+    title: z.string().trim().min(1).max(80),
+    week: z.number().int().min(1).max(52).nullable(),
+    exercises: z.array(ImportExerciseRefSchema).min(1).max(30),
+  })).min(1).max(60),
+});
+export type ImportProgramRequest = z.infer<typeof ImportProgramRequestSchema>;
+
+export const ImportHistoryRequestSchema = z.object({
+  workouts: z.array(z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    title: z.string().trim().min(1).max(80),
+    exercises: z.array(z.object({
+      exerciseId: z.string().min(1).max(64),
+      sets: z.array(z.object({
+        weightKg: z.number().min(0).max(1000).nullable(),
+        reps: z.number().int().min(0).max(300).nullable(),
+        seconds: z.number().int().min(0).max(3600).nullable(),
+      })).min(1).max(30),
+    })).min(1).max(30),
+  })).min(1).max(500),
+});
+export type ImportHistoryRequest = z.infer<typeof ImportHistoryRequestSchema>;

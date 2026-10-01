@@ -27,6 +27,7 @@ import type {
   WorkoutAnalysis, AnalyzeWorkoutRequest, ConstraintType,
   StrengthInfo, BaselineInput, ProgramRequestInput, ProgramDraft, ProgramSchedule, ProgramScheduleInput,
   Availability, BookingSlots, MyBooking, SavedNutritionPlan, FoodItem, FoodRecognition, MealSlot, QuickFoods,
+  ImportParseResult, ImportProgramRequest, ImportHistoryRequest,
 } from '@fit/shared';
 
 export interface ExerciseAlternative {
@@ -350,6 +351,16 @@ export interface Api {
   draftProgram(clientId: string, req: ProgramRequestInput): Promise<ProgramDraft>;
   /** Сохранить черновик клиенту — заменяет текущую программу. */
   saveProgram(clientId: string, draft: ProgramDraft): Promise<ClientProgram>;
+  /**
+   * Перенос тренировок из своих источников: заметки, дневник, ячейки Excel и Google
+   * Таблиц, CSV (в том числе выгрузки Strong и Hevy) — текстом; фото и скриншоты — картинкой.
+   */
+  importParse(clientId: string, text: string): Promise<ImportParseResult>;
+  importParseImage(clientId: string, image: Blob): Promise<ImportParseResult>;
+  /** своя программа → черновик в обычный предпросмотр; сохраняется saveProgram */
+  importProgram(clientId: string, body: ImportProgramRequest): Promise<ProgramDraft>;
+  /** дневник → завершённые тренировки по датам (повторный перенос не задваивает) */
+  importHistory(clientId: string, body: ImportHistoryRequest): Promise<{ created: number; skipped: number; from: string | null; to: string | null }>;
   /** Силовые клиента (1ПМ по базовым движениям) с источниками цифр. */
   getStrength(clientId: string): Promise<StrengthInfo>;
   /** Тренер вписал 1ПМ; null — забыть цифру. */

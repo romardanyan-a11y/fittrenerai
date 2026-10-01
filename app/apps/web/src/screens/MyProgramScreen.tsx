@@ -113,7 +113,12 @@ export function MyProgramScreen() {
                   Начать <Icon name="chevron" size={15} strokeWidth={2.4} />
                 </div>
               </button>
-              <Button variant="surface" full onClick={() => show('program', { clientId })} style={{ marginTop: 10 }}>
+              {/* уже есть своя — в заметках, Excel или другом приложении: перенести, а не набирать заново */}
+              <Button variant="surface" full onClick={() => show('import', { clientId })} style={{ marginTop: 10 }}>
+                <Icon name="note" size={15} />
+                Перенести свою — из заметок, Excel, фото
+              </Button>
+              <Button variant="surface" full onClick={() => show('program', { clientId })} style={{ marginTop: 8 }}>
                 <Icon name="blocks" size={15} />
                 Готовые шаблоны на 4 недели
               </Button>
@@ -191,6 +196,10 @@ export function MyProgramScreen() {
                     Новая с ИИ
                   </Button>
                 </div>
+                <Button variant="surface" full onClick={() => show('import', { clientId })} style={{ marginTop: 8 }}>
+                  <Icon name="note" size={15} />
+                  Перенести из заметок, Excel или дневника
+                </Button>
                 <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
                   Заменить упражнение — кнопка ↻ рядом с ним. В «Настроить» — подходы и веса дня, шаблоны, удаление программы.
                 </div>
