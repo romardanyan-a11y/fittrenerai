@@ -665,7 +665,7 @@ function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (v: num
 }
 
 /** Выбор одного варианта с пояснением — отдых, отказ, темп, модель циклов. */
-function ChoiceList<T extends string>({ value, onChange, options }: {
+export function ChoiceList<T extends string>({ value, onChange, options }: {
   value: T;
   onChange: (v: T) => void;
   options: Array<{ value: T; label: string; hint: string }>;
@@ -808,7 +808,7 @@ function Thinking({ kind, weeks }: { kind: Kind; weeks: number }) {
 
 /* ================================ превью программы ================================ */
 
-function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: TrainingLevel }) {
+export function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: TrainingLevel }) {
   const [week, setWeek] = useState(1);
   const cur = draft.weeks.find((w) => w.week === week) ?? draft.weeks[0]!;
   const meta = draft.meta;
@@ -827,7 +827,7 @@ function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: Training
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div className="display" style={{ fontSize: 20, fontWeight: 800, minWidth: 0 }}>{draft.title}</div>
           <Pill bg={meta.source === 'ai' ? 'var(--volt-soft)' : 'var(--surface-2)'} color={meta.source === 'ai' ? 'var(--volt-text)' : 'var(--text-mute)'}>
-            {meta.source === 'ai' ? 'ИИ' : 'по правилам'}
+            {meta.source === 'ai' ? 'ИИ' : meta.source === 'import' ? 'своя' : 'по правилам'}
           </Pill>
         </div>
         <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 3 }}>
@@ -878,7 +878,12 @@ function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: Training
         )}
         <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, marginTop: 8 }}>
           {cur.label}
-          {cur.phase && <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}> · {phaseHint(cur.phase)}</span>}
+          {cur.phase && (
+            <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}>
+              {/* своя программа «как в источнике» — без запаса повторов: фаза тут ничего не обещает */}
+              {' · '}{meta.source === 'import' && cur.days.every((d) => d.exercises.every((e) => e.targetRpe == null)) ? 'как в источнике' : phaseHint(cur.phase)}
+            </span>
+          )}
           {cur.emphasis && cur.emphasis !== 'base' && (
             <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}> · {MESO_EMPHASIS_RU[cur.emphasis].label.toLowerCase()}</span>
           )}

@@ -16,6 +16,8 @@ import {
   computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
   buildMicrocycle, expandProgram, splitForWeekdays, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
   programBias, weeklyMuscleSets, muscleTarget, TRACKED_MUSCLES, MUSCLE_RU,
+  parseImport, looksLikeTable, indexCatalog, matchCatalog, slangList, buildImportedProgram, describeDays,
+  type ImportParsed, type ImportProgramDay,
   checkinAdjust, roundToPlate,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
@@ -2229,6 +2231,76 @@ export const mockApi: Api = {
     };
     return draft;
   },
+  async importParse(_clientId, text) {
+    await delay(700); // как будто разбираем
+    const parsed = parseImport(text);
+    return { parsed, matches: mockImportMatches(parsed), via: looksLikeTable(text) ? 'table' : 'rules' };
+  },
+  async importParseImage() {
+    await delay(600);
+    // в демо модели нет — фото разбирает только сервер
+    throw new Error('DEMO_NO_AI');
+  },
+  async importProgram(clientId, body) {
+    await delay(400);
+    const cl = clients.find((c) => c.id === clientId);
+    const level = (cl?.experienceLevel ?? 'intermediate') as 'beginner' | 'intermediate' | 'advanced';
+    const musclesOf = (id: string) => {
+      const e = exerciseById(id);
+      return e ? { primary: e.primaryMuscles, secondary: e.secondaryMuscles } : null;
+    };
+    const days: ImportProgramDay[] = body.days.map((d) => {
+      let mains = 0;
+      return {
+        title: d.title, focus: [], week: d.week,
+        exercises: d.exercises.map((e) => {
+          const ex = exerciseById(e.exerciseId);
+          const core = !!ex && ex.primaryMuscles.every((m) => m === 'abs' || m === 'obliques');
+          const compound = !!ex && !core && isCompoundMovement(ex);
+          const role = core ? 'core' as const : compound && e.weightKg != null && mains < 2 ? (mains++, 'main' as const) : compound ? 'secondary' as const : 'accessory' as const;
+          return { ...e, name: ex?.nameRu ?? e.exerciseId, mediaId: ex?.mediaId ?? null, role };
+        }),
+      };
+    });
+    const described = describeDays(days.map((d) => ({ exercises: d.exercises })), musclesOf);
+    days.forEach((d, i) => { d.focus = described[i]!.focus; });
+    const weeks = buildImportedProgram(days, { weeks: body.weeks, mode: body.mode, level });
+    return {
+      templateKey: 'import_v1',
+      title: (body.title?.trim() || 'Своя программа').slice(0, 60),
+      weeks,
+      meta: {
+        weeks: weeks.length, daysPerWeek: weeks[0]?.days.length ?? days.length, source: 'import', level, warnings: [],
+        explanation: body.mode === 'progressive'
+          ? 'Упражнения, подходы и повторы — из вашей программы. Нагрузка идёт волной: вес из источника — рабочая неделя, вход чуть легче, интенсив тяжелее, разгрузка — меньше подходов; неделя за неделей вес растёт.'
+          : 'Перенесено как в источнике: упражнения, подходы, повторы и веса — ваши. Веса можно править в днях программы.',
+      },
+    } satisfies ProgramDraft;
+  },
+  async importHistory(clientId, body) {
+    await delay(500);
+    const today = new Date().toISOString().slice(0, 10);
+    const dates: string[] = [];
+    for (const w of body.workouts) {
+      const date = w.date && w.date <= today ? w.date : today;
+      dates.push(date);
+      const at = new Date(`${date}T12:00:00Z`);
+      const id = uid('wk');
+      workouts[id] = {
+        id, clientId, title: w.title, status: 'completed',
+        startedAt: new Date(at.getTime() - 3_600_000).toISOString(), completedAt: at.toISOString(),
+        exercises: w.exercises.flatMap((e, i) => {
+          const ex = exerciseById(e.exerciseId);
+          if (!ex) return [];
+          const we = makeWorkoutExercise(ex, i + 1);
+          we.sets = e.sets.map((st, j) => ({ id: uid('set'), setIndex: j + 1, weight: st.weightKg ?? 0, reps: st.reps ?? st.seconds ?? 0, rpe: null, done: true }));
+          return [we];
+        }),
+      };
+    }
+    dates.sort();
+    return { created: body.workouts.length, skipped: 0, from: dates[0] ?? null, to: dates[dates.length - 1] ?? null };
+  },
   async saveProgram(clientId, draft) {
     await delay(200);
     const prev = programs[clientId]?.schedule;
@@ -2425,6 +2497,28 @@ export const mockApi: Api = {
     return { comment: clean, sent: true };
   },
 };
+
+/** Сопоставление названий из переноса с каталогом — тот же алгоритм, что на сервере (демо: только ядро каталога). */
+let mockCatalogIndex: ReturnType<typeof indexMockCatalog> | null = null;
+function indexMockCatalog() {
+  const aliases = new Map<string, string[]>();
+  for (const [alias, id] of Object.entries(EXERCISE_ALIASES)) aliases.set(id, [...(aliases.get(id) ?? []), alias]);
+  return indexCatalog(EXERCISES.map((e) => ({
+    id: e.id, nameRu: e.nameRu, mediaId: e.mediaId ?? null,
+    names: [e.nameRu, e.nameEn ?? ''], aliases: aliases.get(e.id) ?? [],
+    equipment: e.equipment, rank: 2 + (e.mediaId ? 1 : 0),
+  })));
+}
+function mockImportMatches(parsed: ImportParsed): Record<string, import('@fit/shared').ImportMatch> {
+  mockCatalogIndex ??= indexMockCatalog();
+  const slang = slangList(EXERCISE_ALIASES);
+  const names = new Set<string>();
+  for (const d of parsed.days) for (const e of d.exercises) names.add(e.name);
+  for (const w of parsed.workouts) for (const e of w.exercises) names.add(e.name);
+  const out: Record<string, import('@fit/shared').ImportMatch> = {};
+  for (const name of names) out[name] = matchCatalog(name, mockCatalogIndex, slang);
+  return out;
+}
 
 /** Реакции тренера на тренировки (демо). */
 const mockReactions = new Map<string, import('./types.js').WorkoutReaction>();
