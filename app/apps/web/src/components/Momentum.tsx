@@ -9,6 +9,7 @@ import { storageGet, storageSet } from '../lib/storage.js';
 import { rain } from '../lib/confetti.js';
 import { playSound } from '../lib/sound.js';
 import { haptics } from '../platform/telegram.js';
+import { useMountedFlag } from '../lib/motion.js';
 
 /*
  * Главная клиента в стиле «Ромы» (выбор владельца, сентябрь 2026): кольца недели,
@@ -49,6 +50,12 @@ export function RingsCard({ m, habits, readiness }: { m: Momentum; habits: numbe
 export function RingStack({ rows, onClick }: { rows: RingRow[]; onClick?: () => void }) {
   const size = 124;
   const stroke = 12;
+  // кольца заливаются при появлении — как одиночное Ring и кольца активности Apple; раньше
+  // возникали сразу полными, «картинкой». Лесенка между кольцами — только в первый раз:
+  // отметка привычки потом двигает кольцо без задержки
+  const mounted = useMountedFlag();
+  const [intro, setIntro] = useState(true);
+  useEffect(() => { const t = window.setTimeout(() => setIntro(false), 1600); return () => window.clearTimeout(t); }, []);
   return (
     // на самых узких экранах (320px) подписи уходят под кольца, а не сжимаются
     <Card onClick={onClick} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 16, padding: '16px 18px' }}>
@@ -62,8 +69,8 @@ export function RingStack({ rows, onClick }: { rows: RingRow[]; onClick?: () => 
               <circle cx={size / 2} cy={size / 2} r={rad} fill="none" stroke={r.color} strokeOpacity={0.18} strokeWidth={stroke} />
               <circle
                 cx={size / 2} cy={size / 2} r={rad} fill="none" stroke={r.color} strokeWidth={stroke} strokeLinecap="round"
-                strokeDasharray={c} strokeDashoffset={c * (1 - pct)}
-                style={{ transition: 'stroke-dashoffset 1.1s var(--ease-out)' }}
+                strokeDasharray={c} strokeDashoffset={c * (1 - (mounted ? pct : 0))}
+                style={{ transition: `stroke-dashoffset 1.1s var(--ease-out) ${intro ? i * 0.12 : 0}s` }}
               />
             </g>
           );

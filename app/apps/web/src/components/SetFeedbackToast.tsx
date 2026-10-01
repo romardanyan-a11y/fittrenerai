@@ -15,6 +15,7 @@ const LOOK: Record<SetFeedback['kind'], { icon: IconName; color: string }> = {
   better: { icon: 'up', color: 'var(--c-green)' },
   less: { icon: 'bolt', color: 'var(--text-dim)' },
   short: { icon: 'down', color: 'var(--partial)' },
+  easy: { icon: 'up', color: 'var(--c-blue)' },
   failure: { icon: 'warning', color: 'var(--partial)' },
   cue: { icon: 'check', color: 'var(--text-dim)' },
 };
@@ -86,29 +87,34 @@ export function SetFeedbackToast() {
       const was = Math.max(byReps?.get(st.reps) ?? 0, sessionRepBest.current.get(key) ?? 0);
       if (byReps && byReps.size > 0 && was > 0 && st.weight > was) {
         const kg = (n: number) => String(n).replace('.', ',');
-        feedback = { kind: 'record', title: `Рекорд: ${kg(st.weight)} кг на ${pluralRu(st.reps, 'повтор', 'повтора', 'повторов')}!`, hint: `было ${kg(was)} кг` };
+        // «вес лёгкий» + рекорд — празднуем, но совет прибавить не теряем
+        feedback = { kind: 'record', title: `Рекорд: ${kg(st.weight)} кг на ${pluralRu(st.reps, 'повтор', 'повтора', 'повторов')}!`, hint: `было ${kg(was)} кг`, ...(fb.adjust ? { adjust: fb.adjust } : {}) };
       }
       sessionRepBest.current.set(key, Math.max(sessionRepBest.current.get(key) ?? 0, st.weight));
     }
 
     if (feedback.kind === 'record') { playSound('record'); rain(); haptics.success(); }
-    else if (feedback.kind === 'better') { playSound('better'); burstAtPointer(18); }
+    else if (feedback.kind === 'better' || feedback.kind === 'easy') { playSound('better'); burstAtPointer(18); }
     else { playSound('set'); burstAtPointer(8); }
     setShown({ fb: feedback, key: lastDone.at });
   }, [lastDone, workout, bests, repBests]);
 
   useEffect(() => {
     if (!shown) return;
-    const t = window.setTimeout(() => setShown(null), shown.fb.kind === 'record' ? 4500 : 3200);
+    // с советом-кнопкой — дольше: нужно успеть прочитать и нажать
+    const t = window.setTimeout(() => setShown(null), shown.fb.adjust ? 5000 : shown.fb.kind === 'record' ? 4500 : 3200);
     return () => window.clearTimeout(t);
   }, [shown]);
 
   if (!shown) return null;
   const look = LOOK[shown.fb.kind];
-  // «вес тяжеловат» / «отказ» — совет сразу действием (как пересчёт следующего подхода в Alpha Progression)
+  // «вес тяжеловат» / «отказ» / «вес лёгкий» — совет сразу действием на оставшиеся подходы
+  // (как пересчёт следующего подхода в Alpha Progression)
   const exId = lastDone?.exId ?? null;
-  const canLighten = (shown.fb.kind === 'short' || shown.fb.kind === 'failure') && !!exId
-    && !!workout?.exercises.find((e) => e.id === exId)?.sets.some((s) => !s.done && s.weight > 0);
+  const adjust = shown.fb.adjust;
+  const nextSet = exId ? workout?.exercises.find((e) => e.id === exId)?.sets.find((s) => !s.done && s.weight > 0) : undefined;
+  const canAdjust = !!adjust && !!exId && !!nextSet;
+  const upStep = nextSet && nextSet.weight < 10 ? '1' : '2,5';
   return (
     <div
       key={shown.key}
@@ -129,18 +135,19 @@ export function SetFeedbackToast() {
         <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>{shown.fb.title}</div>
         {shown.fb.hint && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, marginTop: 1 }}>{shown.fb.hint}</div>}
       </div>
-      {canLighten && (
+      {canAdjust && (
         <button
           onClick={(e) => {
             e.stopPropagation();
-            const kg = useWorkout.getState().lightenExercise(exId!, 0.95);
+            const st = useWorkout.getState();
+            const kg = adjust === 'up' ? st.heavierExercise(exId!) : st.lightenExercise(exId!, 0.95);
             setShown(null);
             if (kg != null) useApp.getState().toast(`Следующие подходы — ${String(kg).replace('.', ',')} кг`);
           }}
-          aria-label="Следующие подходы на 5 % легче"
+          aria-label={adjust === 'up' ? 'Следующие подходы тяжелее' : 'Следующие подходы на 5 % легче'}
           style={{ flexShrink: 0, minHeight: 36, padding: '0 12px', borderRadius: 999, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 13, fontWeight: 800 }}
         >
-          −5 %
+          {adjust === 'up' ? `+${upStep} кг` : '−5 %'}
         </button>
       )}
     </div>

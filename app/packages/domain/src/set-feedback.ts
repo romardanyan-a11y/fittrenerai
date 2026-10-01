@@ -8,12 +8,17 @@
  */
 import { estimate1rm } from './repmax.js';
 
-export type SetFeedbackKind = 'record' | 'better' | 'less' | 'short' | 'failure' | 'cue';
+export type SetFeedbackKind = 'record' | 'better' | 'less' | 'short' | 'easy' | 'failure' | 'cue';
 
 export interface SetFeedback {
   kind: SetFeedbackKind;
   title: string;
   hint?: string;
+  /**
+   * Совет сразу действием на оставшиеся подходы (как пересчёт следующего подхода в
+   * Alpha Progression): down — на 5 % легче, up — на шаг блина тяжелее.
+   */
+  adjust?: 'down' | 'up';
 }
 
 export interface SetFeedbackInput {
@@ -86,15 +91,20 @@ export function setFeedback(i: SetFeedbackInput): SetFeedback {
     return { kind: 'cue', title: i.prev ? 'Как в прошлый раз' : 'Подход засчитан', hint: cue };
   }
 
+  // на два повтора и больше сверх плана, и не на пределе — вес лёгкий: зеркало «тяжеловат»
+  const easy = !!i.plannedReps && i.reps >= i.plannedReps + 2 && (i.rpe == null || i.rpe <= 8.5);
   const curRec = estimate1rm(i.weight, i.reps, rirOf(i.rpe));
   if (i.best != null && i.best > 0 && curRec > i.best * 1.005) {
-    return { kind: 'record', title: `Новый рекорд! ≈ ${fmt(curRec)} кг на раз`, hint: `было ${fmt(i.best)} кг — ${fmt(i.weight)} × ${i.reps}` };
+    return { kind: 'record', title: `Новый рекорд! ≈ ${fmt(curRec)} кг на раз`, hint: `было ${fmt(i.best)} кг — ${fmt(i.weight)} × ${i.reps}`, ...(easy ? { adjust: 'up' as const } : {}) };
   }
   if (i.rpe != null && i.rpe >= 10 && i.targetRpe != null && i.targetRpe <= 8.5) {
-    return { kind: 'failure', title: 'Это был отказ', hint: `По плану — запас ${Math.round(rirOf(i.targetRpe))}. Следующий подход чуть легче или на повтор меньше.` };
+    return { kind: 'failure', title: 'Это был отказ', hint: `По плану — запас ${Math.round(rirOf(i.targetRpe))}. Следующий подход чуть легче или на повтор меньше.`, adjust: 'down' };
   }
   if (i.plannedReps && i.reps <= i.plannedReps - 2) {
-    return { kind: 'short', title: `${i.reps} из ${i.plannedReps} — вес тяжеловат`, hint: 'Следующий подход можно на 5 % легче: полный подход лучше рваного.' };
+    return { kind: 'short', title: `${i.reps} из ${i.plannedReps} — вес тяжеловат`, hint: 'Следующий подход можно на 5 % легче: полный подход лучше рваного.', adjust: 'down' };
+  }
+  if (easy) {
+    return { kind: 'easy', title: `${i.reps} из ${i.plannedReps} — вес лёгкий`, hint: 'Следующие подходы можно тяжелее: так вес растёт вместе с тобой.', adjust: 'up' };
   }
   const cur = estimate1rm(i.weight, i.reps);
   const prev = i.prev && i.prev.weight > 0 ? estimate1rm(i.prev.weight, i.prev.reps) : null;

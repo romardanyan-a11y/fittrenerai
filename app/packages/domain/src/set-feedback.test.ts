@@ -23,6 +23,21 @@ describe('подсказка после подхода', () => {
   it('недобор повторов — совет облегчить следующий', () => {
     expect(setFeedback({ ...base, reps: 5, best: 200 })).toMatchObject({ kind: 'short', title: '5 из 8 — вес тяжеловат' });
   });
+  it('перебор повторов — «вес лёгкий» и совет прибавить', () => {
+    expect(setFeedback({ ...base, reps: 10, best: 200 })).toMatchObject({ kind: 'easy', title: '10 из 8 — вес лёгкий', adjust: 'up' });
+    // на один повтор больше — это ещё по плану
+    expect(setFeedback({ ...base, reps: 9, best: 200 }).kind).not.toBe('easy');
+    // сверх плана, но на пределе (RPE 9,5) — прибавлять не советуем
+    expect(setFeedback({ ...base, reps: 10, rpe: 9.5, best: 200 }).adjust).toBeUndefined();
+  });
+  it('рекорд с перебором — празднуем и всё равно предлагаем прибавить', () => {
+    expect(setFeedback({ ...base, weight: 70, reps: 11, best: 90 })).toMatchObject({ kind: 'record', adjust: 'up' });
+    expect(setFeedback({ ...base, weight: 80, reps: 6, best: 90 }).adjust).toBeUndefined();
+  });
+  it('недобор и отказ — совет облегчить действием', () => {
+    expect(setFeedback({ ...base, reps: 5, best: 200 }).adjust).toBe('down');
+    expect(setFeedback({ ...base, rpe: 10, best: 200 }).adjust).toBe('down');
+  });
   it('отказ при запасе по плану', () => {
     expect(setFeedback({ ...base, rpe: 10, best: 200 }).kind).toBe('failure');
   });

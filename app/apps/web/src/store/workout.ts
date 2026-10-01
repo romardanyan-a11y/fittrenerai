@@ -89,6 +89,8 @@ interface WorkoutState {
   undoLightDay: () => void;
   /** несделанные подходы одного упражнения легче (×factor, до блина) — «вес тяжеловат»; вернёт новый вес */
   lightenExercise: (exId: string, factor: number) => number | null;
+  /** «вес лёгкий» — оставшиеся подходы на шаг блина тяжелее; вернёт вес следующего */
+  heavierExercise: (exId: string) => number | null;
   toggleRestNotify: () => void;
 }
 
@@ -479,6 +481,25 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     if (!Object.keys(original).length) return;
     haptics.success();
     set({ workout: { ...w, exercises }, lightDay: original });
+  },
+  heavierExercise: (exId) => {
+    const w = get().workout;
+    if (!w) return null;
+    let first: number | null = null;
+    const exercises = w.exercises.map((ex) => (ex.id !== exId ? ex : {
+      ...ex,
+      sets: ex.sets.map((s) => {
+        if (s.done || !(s.weight > 0)) return s;
+        // шаг как у «−5 %»: гантели до 10 кг — по килограмму, остальное — по 2,5
+        const next = +(s.weight + (s.weight < 10 ? 1 : 2.5)).toFixed(2);
+        first ??= next;
+        return { ...s, weight: next };
+      }),
+    }));
+    if (first == null) return null;
+    haptics.selection();
+    set({ workout: { ...w, exercises } });
+    return first;
   },
   lightenExercise: (exId, factor) => {
     const w = get().workout;
