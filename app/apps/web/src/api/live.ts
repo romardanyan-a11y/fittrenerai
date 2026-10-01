@@ -448,6 +448,7 @@ export const liveApi: Api = {
   importParseImage: (clientId, image) => uploadImportImage(clientId, image),
   importProgram: (clientId, body) => req(`/clients/${clientId}/import/program`, { method: 'POST', body: JSON.stringify(body) }),
   importHistory: (clientId, body) => req(`/clients/${clientId}/import/history`, { method: 'POST', body: JSON.stringify(body) }),
+  getStrengthIndex: (clientId) => req(`/clients/${clientId}/strength-index`),
   getWeeklyReports: (clientId) => req(`/clients/${clientId}/weekly-reports`),
   submitWeeklyReport: (clientId, body) => req(`/clients/${clientId}/weekly-reports`, { method: 'POST', body: JSON.stringify(body) }),
   getCoachWeeklyReports: () => req('/coach/weekly-reports'),

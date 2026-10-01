@@ -18,6 +18,7 @@ import { Icon } from '../../components/Icon.js';
 import { ActivityCalendar } from '../../components/ActivityCalendar.js';
 import { VolumeLandmarks } from '../../components/LoadHeatmap.js';
 import { errorText } from '../../lib/errors.js';
+import { StrengthIndexCard } from '../../components/StrengthIndexCard.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
 
@@ -73,6 +74,8 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
       <div key={tab} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
         {tab === 'strength' && (
           <>
+            {/* индекс силы и баланс мышц — главный ответ на «а я сильный?» (как у Caliber) */}
+            <StrengthIndexCard clientId={clientId} />
             <div style={{ marginBottom: 12 }}>
               {momentum?.history && <ActivityCalendar history={momentum.history} forClient={!isCoach} />}
               {/* прошлые тренировки из дневника, Excel, Strong или Hevy — чтобы прогресс

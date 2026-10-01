@@ -19,7 +19,7 @@ import {
   parseImport, looksLikeTable, indexCatalog, matchCatalog, slangList, buildImportedProgram, describeDays,
   type ImportParsed, type ImportProgramDay,
   checkinAdjust, roundToPlate,
-  reportRulesDraft, weekStartOf,
+  reportRulesDraft, weekStartOf, strengthIndex, strengthIndexTrend,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
@@ -2289,6 +2289,19 @@ export const mockApi: Api = {
           : 'Перенесено как в источнике: упражнения, подходы, повторы и веса — ваши. Веса можно править в днях программы.',
       },
     } satisfies ProgramDraft;
+  },
+  async getStrengthIndex(clientId) {
+    await delay(150);
+    // демо: по тренировкам Анны и Михаила — сейчас и месяц назад; у остальных данных мало
+    const demo: Record<string, { sex: string; bw: number; now: Record<string, number>; before: Record<string, number> }> = {
+      cl_anna: { sex: 'female', bw: 62, now: { bench: 45, squat: 70, deadlift: 80, ohp: 25, row: 30 }, before: { bench: 42.5, squat: 65, deadlift: 75 } },
+      cl_mikhail: { sex: 'male', bw: 84, now: { bench: 100, squat: 130, deadlift: 160, ohp: 60, row: 85 }, before: { bench: 95, squat: 125, deadlift: 155, ohp: 57.5 } },
+    };
+    const d = demo[clientId];
+    const asBaselines = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([l, kg]) => [l, { kg, source: 'history' as const }]));
+    if (!d) return { ...strengthIndex({}, null, null), trend: null, bodyWeightKg: null };
+    const now = strengthIndex(asBaselines(d.now), d.bw, d.sex);
+    return { ...now, trend: strengthIndexTrend(now, strengthIndex(asBaselines(d.before), d.bw, d.sex)), bodyWeightKg: d.bw };
   },
   async getWeeklyReports(clientId) {
     await delay(120);
