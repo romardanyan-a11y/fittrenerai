@@ -1,16 +1,25 @@
-# Production: весь FitTrenerAI на одном VPS.
-#   cp .env.prod.example .env   → заполнить → docker compose -f docker-compose.prod.yml up -d --build
-# Миграции применяются автоматически при старте api (prisma migrate deploy).
+# Production: весь Setly на одном VPS в России — база, сервер, сайт и HTTPS рядом.
+#
+# Зачем: сейчас сервер на Render (США, засыпает), база в Neon (Франкфурт, ~145 мс на
+# запрос), сайт и прокси на Cloudflare (с июня 2025 российские провайдеры обрезают его
+# соединения). Здесь всё в одной машине: запрос к базе — доли миллисекунды, CDN нет.
+#
+#   cp .env.prod.example .env → заполнить → docker compose -f docker-compose.prod.yml up -d --build
+# Миграции применяются при старте api (prisma migrate deploy). Переезд — deploy/README.md.
+name: setly
+
 services:
   db:
-    image: postgres:16-alpine
+    # не ниже версии в Neon: дамп более новой версии в старую не ложится (перед переездом
+    # сверить: deploy/README.md, шаг «Данные»)
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: fit
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задай POSTGRES_PASSWORD в .env}
       POSTGRES_DB: fittrenerai
     volumes:
-      - fit_pg_prod:/var/lib/postgresql/data
+      - pg:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fit -d fittrenerai"]
       interval: 5s
@@ -22,22 +31,25 @@ services:
       context: .
       dockerfile: Dockerfile.api
     restart: unless-stopped
+    # всё из .env как есть: боты, ИИ, оплата, алерты (чего нет в .env — того нет и тут)
+    env_file: .env
+    # а это собирается из DOMAIN и пароля базы — руками не задавать
     environment:
       NODE_ENV: production
       PORT: "8787"
       DATABASE_URL: postgresql://fit:${POSTGRES_PASSWORD}@db:5432/fittrenerai?schema=public
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?задай TELEGRAM_BOT_TOKEN в .env}
-      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-FitTrenerAI_Bot}
-      INVITE_SECRET: ${INVITE_SECRET:?задай INVITE_SECRET в .env}
       APP_URL: https://${DOMAIN:?задай DOMAIN в .env}
       ALLOWED_ORIGINS: https://${DOMAIN}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
-      AI_MODEL: ${AI_MODEL:-gemini-2.5-flash}
-      AI_MODEL_PARSE: ${AI_MODEL_PARSE:-gemini-2.5-flash}
-      YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
-      YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
-      EXERCISE_MEDIA_BASE_URL: ${EXERCISE_MEDIA_BASE_URL:-}
+      # Caddy снимает /api: https://домен/api/telegram/webhook → /telegram/webhook
+      TELEGRAM_WEBHOOK_URL: https://${DOMAIN}/api/telegram/webhook
+      # адрес клиента — из X-Forwarded-For от Caddy (иначе все — один адрес для лимитов)
+      TRUST_PROXY: "1"
+      # медиа упражнений с кэшем на диске (apps/api/src/exmedia.ts)
+      EXMEDIA_DIR: /exmedia
+      # коммит сборки для /health (его передаёт deploy/push.sh)
+      GIT_COMMIT: ${GIT_COMMIT:-}
+    volumes:
+      - exmedia:/exmedia
     depends_on:
       db:
         condition: service_healthy
@@ -50,6 +62,7 @@ services:
     ports:
       - "80:80"
       - "443:443"
+      - "443:443/udp"
     environment:
       DOMAIN: ${DOMAIN}
     volumes:
@@ -58,7 +71,37 @@ services:
     depends_on:
       - api
 
+  # будильник уведомлений бота: раз в час POST /cron/tick — как cron воркера Cloudflare
+  # (тело — JSON: форму, которую wget шлёт по умолчанию, сервер отклоняет с 415)
+  # (напоминание за пару часов до тренировки, «Приду / Перенести», утренний план тренеру)
+  cron:
+    image: alpine:3.20
+    restart: unless-stopped
+    command: >-
+      sh -c "echo '7 * * * * wget -q -O /dev/null --header=Content-Type:application/json --post-data={} http://api:8787/cron/tick' > /etc/crontabs/root && exec crond -f -l 8"
+    depends_on:
+      - api
+
+  # резервная копия базы раз в сутки (≈03:00 МСК), хранится 14 дней — deploy/backup.sh
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: fit
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: fittrenerai
+      KEEP_DAYS: "14"
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+      - ./deploy/backup.sh:/backup.sh:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
-  fit_pg_prod:
+  pg:
+  exmedia:
   caddy_data:
   caddy_config:

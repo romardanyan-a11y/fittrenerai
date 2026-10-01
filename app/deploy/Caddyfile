@@ -1,14 +1,27 @@
-# Caddy: HTTPS сам (Let's Encrypt), статика SPA, /api → Fastify.
+# Caddy: HTTPS сам (Let's Encrypt), сайт, /api → сервер, медиа упражнений → сервер (кэш на диске).
+# Повторяет worker.js (Cloudflare), только без Cloudflare.
 {$DOMAIN} {
 	encode zstd gzip
 
+	# API: /api/x → api:8787/x — фронт ходит на тот же адрес, CORS не нужен
 	handle /api/* {
 		uri strip_prefix /api
 		reverse_proxy api:8787
 	}
 
+	# анимации и рисунки упражнений — сервер качает их один раз и отдаёт с диска
+	handle /exmedia/* {
+		reverse_proxy api:8787
+	}
+
 	handle {
 		root * /srv
+		# хешированные файлы сборки — навсегда; оболочку index.html — никогда:
+		# иначе webview Telegram держит старый index.html и с ним старую сборку
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@shell not path /assets/*
+		header @shell Cache-Control "no-store, must-revalidate"
 		try_files {path} /index.html
 		file_server
 	}

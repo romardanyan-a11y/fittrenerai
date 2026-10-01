@@ -39,6 +39,7 @@ import { readinessCache, READINESS_TTL_MS, invalidateReadiness, type LiveReadine
 import { adjustWorkoutForDay, setReadinessProvider, loadAdjustDto } from './day-adjust.js';
 import { registerImport } from './import.js';
 import { registerWeeklyReports } from './weekly-reports.js';
+import { registerExmedia } from './exmedia.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 import { APP_NAME, isTimedExercise, timedSeconds } from '@fit/shared';
 
@@ -55,6 +56,10 @@ if (!DEV) {
 const app = Fastify({
   logger: DEV ? true : { level: 'info', redact: ['req.headers.authorization'] },
   bodyLimit: 64 * 1024, // 64 KB — largest legit payload is a parsed workout text
+  // за своим прокси (Caddy на VPS) адрес клиента — в X-Forwarded-For: TRUST_PROXY=1 — верить
+  // одному прокси. Без этого все клиенты для лимита запросов — один адрес прокси, и общий
+  // потолок 300/мин делился бы на всех сразу
+  trustProxy: Number(process.env.TRUST_PROXY ?? 0) > 0 ? Number(process.env.TRUST_PROXY) : false,
 });
 // пустое JSON-тело (POST/DELETE без body) → {} вместо 400 FST_ERR_CTP_EMPTY_JSON_BODY
 app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
@@ -1384,6 +1389,8 @@ registerTelegram(app);
 registerReferral(app);
 registerFeatures(app);
 await registerMedia(app);
+// медиа упражнений с кэшем на диске — только на своём сервере (EXMEDIA_DIR); на Render это делает воркер
+registerExmedia(app);
 registerReminders(app);
 registerInvoices(app);
 registerCalendar(app);
@@ -1414,7 +1421,8 @@ app.get('/health', async (req) => {
   return ok({ status: 'up', aiLive, version: VERSION });
 });
 // какой коммит сейчас работает (Render подставляет его сам) — видно, доехала ли выкладка
-const VERSION = process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null;
+// коммит сборки: на Render его выставляет Render, на своём сервере — deploy/push.sh
+const VERSION = (process.env.GIT_COMMIT?.trim() || process.env.RENDER_GIT_COMMIT)?.slice(0, 7) ?? null;
 
 /** Замер → DTO: стандартные колонки + произвольные зоны из extra. */
 function measurementDto(m: {

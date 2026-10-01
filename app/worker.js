@@ -6,6 +6,13 @@
  * Заодно исчезает CORS: фронт и API на одном origin.
  */
 const API_ORIGIN = 'https://fittrenerai-api.onrender.com';
+/**
+ * После переезда на свой сервер (deploy/README.md) в wrangler.jsonc задаётся NEW_ORIGIN (vars) —
+ * например https://setlyapp.ru. Тогда старый адрес никого не теряет: страницы уводят на
+ * новый адрес, а запросы /api/* из уже открытого приложения идут на новый сервер. Пусто —
+ * всё как раньше (Render).
+ */
+const newOrigin = (env) => (env && env.NEW_ORIGIN ? String(env.NEW_ORIGIN).replace(/\/$/, '') : '');
 /** Закреплённая версия рисунков Everkinetic (github.com/everkinetic/data). */
 const EK_COMMIT = '446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6';
 
@@ -17,7 +24,9 @@ export default {
    * Render на бесплатном тарифе спит и просыпается до минуты — воркер
    * дождётся (у cron-вызова лимит по времени — минуты, а не миллисекунды).
    */
-  async scheduled(event, _env, ctx) {
+  async scheduled(event, env, ctx) {
+    // переехали — у своего сервера свой будильник (cron в docker-compose.prod.yml)
+    if (newOrigin(env)) return;
     // раз в час (:07) — уведомления; остальные срабатывания (каждые 10 минут) —
     // просто не дать Render уснуть: GET /health без обращения к базе
     const hourly = event.cron === '7 * * * *';
@@ -35,10 +44,15 @@ export default {
     const url = new URL(request.url);
     // всё /api/* (включая /api/media/* — воспроизведение видео) проксируем на Render,
     // у которого уже есть токен бота. Токен в воркер не кладём.
+    const moved = newOrigin(env);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
-      const target = API_ORIGIN + url.pathname.slice(4) + url.search; // '/api/x' → '/x'
+      // на своём сервере /api/ остаётся в пути — его снимает Caddy
+      const target = moved ? moved + url.pathname + url.search : API_ORIGIN + url.pathname.slice(4) + url.search; // '/api/x' → '/x'
       return fetch(new Request(target, request));
     }
+    // страницы, картинки упражнений, сборка — уже с нового адреса (хеш с данными Telegram
+    // браузер переносит через переадресацию сам)
+    if (moved) return Response.redirect(moved + url.pathname + url.search, 302);
     // Медиа техники упражнений: браузер грузит с того же origin, воркер тянет их с
     // jsDelivr со стороны Cloudflare (edge-to-edge, RU-DPI не мешает) и кэширует на краю.
     // /exmedia/frame/<id>/<n> → кадр старт/финиш из free-exercise-db (public domain).
