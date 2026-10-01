@@ -48,9 +48,9 @@ const CoachTodayScreen = lazy(() => import('./screens/CoachTodayScreen.js').then
 // Раньше главным текстом шли технические причины («подпись не сошлась», «токен
 // другого бота»), понятные только разработчику. Человеку нужно одно: что сделать
 // прямо сейчас. Код ошибки остаётся мелкой строкой внизу — для разбора по скриншоту.
-function authHint(code: string): string {
+function authHint(code: string, bot: string): string {
   if (code === 'AUTH_REQUIRED' && !isTelegram()) {
-    return 'Приложение открывается только внутри Telegram — через кнопку меню бота @FitTrenerAI_Bot.';
+    return `Приложение открывается только внутри Telegram — через кнопку меню бота @${bot}.`;
   }
   if (code === 'AUTH_REQUIRED' || code === 'AUTH_INVALID') {
     return 'Закройте приложение и откройте его заново из Telegram — кнопкой меню бота. Если не поможет, обновите Telegram.';
@@ -67,6 +67,10 @@ export function App() {
   const qc = useQueryClient();
   const [authErr, setAuthErr] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
+  // открыли не в Telegram — подсказать @адрес бота (при переезде — нового), без входа
+  const { data: botPublic } = useQuery({
+    queryKey: ['bot-public'], queryFn: () => api.getBotPublic(), enabled: authErr === 'AUTH_REQUIRED' && !isTelegram(), retry: false,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -130,7 +134,7 @@ export function App() {
         <div style={{ textAlign: 'center', maxWidth: 320 }}>
           <div className="display" style={{ fontSize: 22, color: 'var(--volt-text)', marginBottom: 10 }}>{APP_NAME}</div>
           <div style={{ color: 'var(--text)', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Не удалось войти</div>
-          <div style={{ color: 'var(--text-mute)', fontSize: 13, lineHeight: 1.5, marginBottom: 18 }}>{authHint(authErr)}</div>
+          <div style={{ color: 'var(--text-mute)', fontSize: 13, lineHeight: 1.5, marginBottom: 18 }}>{authHint(authErr, botPublic?.username ?? 'FitTrenerAI_Bot')}</div>
           <button
             onClick={() => window.location.reload()}
             style={{ background: 'var(--volt)', color: 'var(--volt-ink)', border: 'none', borderRadius: 12, padding: '11px 22px', fontWeight: 700, fontSize: 14 }}

@@ -32,6 +32,7 @@ import { MonthRecapCard } from '../components/MonthRecap.js';
 import { PauseBanner } from '../components/Pause.js';
 import { FirstStepsCard } from '../components/FirstSteps.js';
 import { WhatsNewCard } from '../components/WhatsNew.js';
+import { BotMoveCard } from '../components/BotMoveCard.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -295,6 +296,7 @@ function ClientHomeInner() {
         </div>
 
         {/* начатая и забытая тренировка (таймер тикает часами) — спросить, что с ней */}
+        <BotMoveCard />
         <StaleWorkoutBanner />
 
         {/* Идёт тренировка — самое важное, что сейчас можно показать, поэтому

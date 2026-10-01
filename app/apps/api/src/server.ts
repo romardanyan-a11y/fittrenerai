@@ -10,14 +10,14 @@ import {
 } from '@fit/domain';
 import { EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, AnketaSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
-import { validateInitData, issueToken, registerEmail, loginEmail, findOrCreateTelegramUser } from './auth.js';
+import { issueToken, registerEmail, loginEmail, findOrCreateTelegramUser } from './auth.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
 } from './ai.js';
 import { ok, fail, ctx, canAccessClient, ownClientId } from './http.js';
 import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
-import { registerTelegram, attachClientByInvite, setupTelegramWebhook, tgCall, openAppKeyboard } from './telegram-bot.js';
+import { registerTelegram, attachClientByInvite, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf } from './features.js';
 import { registerMedia } from './media.js';
@@ -42,7 +42,6 @@ import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeig
 import { APP_NAME, isTimedExercise, timedSeconds } from '@fit/shared';
 
 const PORT = Number(process.env.PORT ?? 8787);
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
 const DEV = process.env.NODE_ENV !== 'production';
 
 /* ---- fail fast on missing production config (better than dying on first request) ---- */
@@ -121,9 +120,15 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   let photoUrl: string | undefined;
   let isDevFallback = false;
 
-  if (initData && BOT_TOKEN) {
-    const u = validateInitData(initData, BOT_TOKEN);
-    if (!u) return fail('AUTH_INVALID', 'initData signature invalid');
+  let viaMainBot = false;
+  let allowsWrite = false;
+  if (initData && telegramConfigured) {
+    // открыть приложение можно из чата прежнего бота и нового — подпись любого из них
+    const v = verifyInitData(initData);
+    if (!v) return fail('AUTH_INVALID', 'initData signature invalid');
+    const u = v.user;
+    viaMainBot = v.viaMain;
+    allowsWrite = u.allowsWriteToPm === true;
     tgId = u.id;
     displayName = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || 'Тренер';
     startParam = u.startParam;
@@ -144,6 +149,8 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
 
   const found = await findOrCreateTelegramUser(tgId, { displayName, telegramPhotoUrl: photoUrl ?? null });
   let user = found.user;
+  // открыл из чата основного бота и разрешил ему писать — уведомления дальше от него
+  if (viaMainBot && allowsWrite) await markMainBotChat(tgId);
   const isNewUser = found.created;
   if (!isNewUser && photoUrl && photoUrl !== user.telegramPhotoUrl) {
     // фото профиля могло смениться с прошлого входа — держим свежим

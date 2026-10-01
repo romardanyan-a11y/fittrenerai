@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { makeShortCode, readShortCode, readLegacyCode } from './deeplink-code.js';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
 import { afterAttach } from './coach-link.js';
-import { findOrCreateTelegramUser } from './auth.js';
+import { findOrCreateTelegramUser, validateInitData, type TelegramUser } from './auth.js';
 import { APP_NAME } from '@fit/shared';
 
 /**
@@ -12,8 +13,64 @@ import { APP_NAME } from '@fit/shared';
  * Deep links are HMAC-signed and validated server-side (never trust startapp param, ADR-005).
  */
 
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
-const BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME ?? 'FitTrenerAIbot';
+// A well-known fallback secret in production would let anyone forge invites — refuse to boot.
+const SECRET = process.env.INVITE_SECRET ?? 'dev-invite-secret';
+const hmacHex = (label: string) => crypto.createHmac('sha256', SECRET).update(label).digest('hex').slice(0, 48);
+
+/**
+ * Два бота на время переезда на новый адрес (просьба владельца 01.10.2026: «ссылка на
+ * бота со старым названием, а нужно новое»; @адрес бота в Telegram не меняется — только
+ * новым ботом):
+ *  - прежний (TELEGRAM_BOT_TOKEN) остаётся: в его чатах люди, через него хранятся фото и
+ *    видео (file_id может скачать только бот, который их получил), по нему старые ссылки;
+ *  - основной (TELEGRAM_NEW_BOT_TOKEN, если задан): ссылки-приглашения, меню, «поделиться»
+ *    и уведомления тем, кто уже начал с ним чат (User.mainBotChatAt); остальным пишет
+ *    прежний — первым бот написать не может, сообщение просто не дошло бы.
+ * Без TELEGRAM_NEW_BOT_TOKEN всё как раньше — один бот.
+ */
+interface Bot { key: 'old' | 'new'; token: string; username: string | null; path: string; secret: string }
+// TELEGRAM_API_BASE — только для проверок (scripts/check-two-bots.ts): поддельный Telegram
+const TG_API = (process.env.TELEGRAM_API_BASE ?? 'https://api.telegram.org').replace(/\/$/, '');
+const OLD_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
+const NEW_TOKEN = process.env.TELEGRAM_NEW_BOT_TOKEN ?? '';
+const OLD_BOT: Bot | null = OLD_TOKEN
+  ? { key: 'old', token: OLD_TOKEN, username: process.env.TELEGRAM_BOT_USERNAME ?? null, path: '/telegram/webhook', secret: hmacHex('tg-webhook') }
+  : null;
+const NEW_BOT: Bot | null = NEW_TOKEN && NEW_TOKEN !== OLD_TOKEN
+  ? { key: 'new', token: NEW_TOKEN, username: process.env.TELEGRAM_NEW_BOT_USERNAME ?? null, path: '/telegram/webhook/new', secret: hmacHex('tg-webhook-new') }
+  : null;
+const MAIN_BOT = NEW_BOT ?? OLD_BOT;
+/** Какой бот получил обновление — ответы и кнопки внутри обработки уходят от него же. */
+const botScope = new AsyncLocalStorage<Bot>();
+
+/** @адрес основного бота (без @) — для ссылок-приглашений, «поделиться», подсказок. */
+export function botUsername(): string {
+  return MAIN_BOT?.username ?? process.env.TELEGRAM_BOT_USERNAME ?? 'FitTrenerAI_Bot';
+}
+/** Идёт переезд на новый адрес: куда и откуда. */
+export function botMove(): { to: string; from: string } | null {
+  if (!NEW_BOT || !OLD_BOT) return null;
+  return { to: botUsername(), from: OLD_BOT.username ?? process.env.TELEGRAM_BOT_USERNAME ?? 'FitTrenerAI_Bot' };
+}
+/** Подпись initData мини-аппа: основным ботом или прежним (люди открывают из обоих чатов). */
+export function verifyInitData(initData: string): { user: TelegramUser; viaMain: boolean } | null {
+  if (NEW_BOT) {
+    const u = validateInitData(initData, NEW_BOT.token);
+    if (u) return { user: u, viaMain: true };
+  }
+  if (OLD_BOT) {
+    const u = validateInitData(initData, OLD_BOT.token);
+    if (u) return { user: u, viaMain: !NEW_BOT };
+  }
+  return null;
+}
+export const telegramConfigured = Boolean(MAIN_BOT);
+/** Человек начал чат с основным ботом — дальше уведомления ему пишет основной. */
+export async function markMainBotChat(tgId: string | number | undefined | null): Promise<void> {
+  if (!NEW_BOT || tgId == null) return;
+  await prisma.user.updateMany({ where: { telegramUserId: String(tgId), mainBotChatAt: null }, data: { mainBotChatAt: new Date() } })
+    .catch(() => undefined);
+}
 // URL мини-аппа (тот же домен, что у кнопки меню) — для web_app-кнопки «Открыть».
 // web_app-кнопка запускает приложение напрямую и НЕ зависит от Main Mini App (?startapp=).
 export const APP_URL = process.env.APP_URL ?? 'https://fittrenerai1.romardanyan.workers.dev';
@@ -65,13 +122,15 @@ export function onBotPhoto(handler: BotPhotoHandler) {
   photoHandler = handler;
 }
 
-/** Скачать файл из Telegram по file_id (до 20 МБ — ограничение getFile). */
+/** Скачать файл из Telegram по file_id (до 20 МБ — ограничение getFile). Файл может скачать
+ * только бот, который его получил, — поэтому тот, чьё обновление сейчас обрабатываем. */
 export async function tgDownload(fileId: string): Promise<Buffer | null> {
-  if (!BOT_TOKEN) return null;
-  const gf = (await tgCall('getFile', { file_id: fileId }).catch(() => null)) as { result?: { file_path?: string } } | null;
+  const bot = botScope.getStore() ?? OLD_BOT ?? MAIN_BOT;
+  if (!bot) return null;
+  const gf = (await callBot(bot, 'getFile', { file_id: fileId }).catch(() => null)) as { result?: { file_path?: string } } | null;
   const path = gf?.result?.file_path;
   if (!path) return null;
-  const res = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${path}`).catch(() => null);
+  const res = await fetch(`${TG_API}/file/bot${bot.token}/${path}`).catch(() => null);
   if (!res?.ok) return null;
   return Buffer.from(await res.arrayBuffer());
 }
@@ -85,9 +144,6 @@ export async function closeButtons(q: BotCallbackQuery, suffix: string) {
     text: `${q.message.text ?? ''}\n\n${suffix}`.trim(),
   }).catch(() => undefined);
 }
-// A well-known fallback secret in production would let anyone forge invites — refuse to boot.
-const SECRET = process.env.INVITE_SECRET ?? 'dev-invite-secret';
-
 /** Код приглашения клиента — короткий, чтобы Telegram донёс его до бота (см. deeplink-code.ts). */
 export function makeInviteCode(coachId: string): string {
   return makeShortCode('inv', coachId);
@@ -200,12 +256,11 @@ async function attachOnce(
 
 // Секрет вебхука активен только после успешной саморегистрации (см. setupTelegramWebhook).
 // До неё (или при ручном вебхуке без секрета) проверку не навязываем, чтобы не сломать вход.
-let expectedWebhookSecret: string | null = null;
 // Секрет детерминированный (HMAC от INVITE_SECRET), поэтому его можно знать и до
 // регистрации. Для нажатий кнопок он обязателен ВСЕГДА (в проде): callback_query
 // вообще приходят только после нашей же регистрации с этим секретом, а кнопка
 // «Подтвердить оплату» верит from.id — подделанный вызов активировал бы пакет.
-const WEBHOOK_SECRET = crypto.createHmac('sha256', SECRET).update('tg-webhook').digest('hex').slice(0, 48);
+const registered = new Set<Bot['key']>();
 
 /**
  * Регистрирует вебхук бота в Telegram на старте сервера — БЕЗ этого `/start inv_…`
@@ -214,36 +269,63 @@ const WEBHOOK_SECRET = crypto.createHmac('sha256', SECRET).update('tg-webhook').
  * Если URL неизвестен — ничего не трогаем (чтобы не сломать вручную настроенный вебхук).
  */
 export async function setupTelegramWebhook(log: (msg: string) => void): Promise<void> {
-  if (!BOT_TOKEN) { log('Telegram: TELEGRAM_BOT_TOKEN не задан — вебхук не регистрируется'); return; }
+  if (!MAIN_BOT) { log('Telegram: TELEGRAM_BOT_TOKEN не задан — вебхук не регистрируется'); return; }
+  // настоящий @адрес — у самого Telegram: для ссылок и подсказок, переменная может устареть
+  for (const bot of [OLD_BOT, NEW_BOT]) {
+    if (!bot) continue;
+    const me = (await callBot(bot, 'getMe', {}).catch(() => null)) as { result?: { username?: string } } | null;
+    if (me?.result?.username) bot.username = me.result.username;
+  }
   const explicit = process.env.TELEGRAM_WEBHOOK_URL;
   const render = process.env.RENDER_EXTERNAL_URL;
   const base = explicit ?? (render ? `${render.replace(/\/$/, '')}/telegram/webhook` : null);
   if (!base) { log('Telegram: нет TELEGRAM_WEBHOOK_URL/RENDER_EXTERNAL_URL — вебхук не трогаю (настройте вручную)'); return; }
-  const secret = WEBHOOK_SECRET;
-  const res = (await tgCall('setWebhook', {
-    url: base,
-    secret_token: secret,
-    // callback_query — нажатия кнопок под сообщениями бота (напоминания, счета)
-    allowed_updates: ['message', 'callback_query'],
-  })) as { ok?: boolean; description?: string };
-  if (res.ok) {
-    expectedWebhookSecret = secret;
-    log(`Telegram: вебхук зарегистрирован → ${base}`);
-    // кнопка-меню «Открыть» в чате бота — вход в приложение всегда под рукой
-    await tgCall('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Открыть', web_app: { url: APP_URL } } });
-  } else {
-    log(`Telegram: setWebhook не удался (${res.description ?? 'unknown'}) — проверьте URL/токен`);
+  for (const bot of [OLD_BOT, NEW_BOT]) {
+    if (!bot) continue;
+    const url = bot.key === 'new' ? `${base.replace(/\/$/, '')}/new` : base;
+    const res = (await callBot(bot, 'setWebhook', {
+      url,
+      secret_token: bot.secret,
+      // callback_query — нажатия кнопок под сообщениями бота (напоминания, счета)
+      allowed_updates: ['message', 'callback_query'],
+    }).catch((e: unknown) => ({ ok: false, description: String(e) }))) as { ok?: boolean; description?: string };
+    if (res.ok) {
+      registered.add(bot.key);
+      log(`Telegram: вебхук @${bot.username ?? bot.key} зарегистрирован → ${url}`);
+      // кнопка-меню «Открыть» в чате бота — вход в приложение всегда под рукой
+      await callBot(bot, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Открыть', web_app: { url: APP_URL } } }).catch(() => undefined);
+    } else {
+      log(`Telegram: setWebhook @${bot.username ?? bot.key} не удался (${res.description ?? 'unknown'}) — проверьте URL/токен`);
+    }
   }
 }
 
-export async function tgCall(method: string, body: Record<string, unknown>) {
-  if (!BOT_TOKEN) return { ok: false, skipped: true };
-  const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
+async function callBot(bot: Bot, method: string, body: Record<string, unknown>) {
+  const res = await fetch(`${TG_API}/bot${bot.token}/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   return res.json();
+}
+
+/**
+ * Кто пишет вне обработки обновления (уведомления, напоминания): группам — журнал ошибок,
+ * хранилище медиа — прежний бот, он в них состоит; человеку — основной, если тот уже
+ * начал с ним чат, иначе прежний.
+ */
+async function botFor(chatId: unknown): Promise<Bot | null> {
+  if (!NEW_BOT || !OLD_BOT) return MAIN_BOT;
+  const id = Number(chatId);
+  if (!Number.isFinite(id) || id <= 0) return OLD_BOT;
+  const u = await prisma.user.findUnique({ where: { telegramUserId: String(chatId) }, select: { mainBotChatAt: true } }).catch(() => null);
+  return u?.mainBotChatAt ? NEW_BOT : OLD_BOT;
+}
+
+export async function tgCall(method: string, body: Record<string, unknown>) {
+  const bot = botScope.getStore() ?? (await botFor(body.chat_id));
+  if (!bot?.token) return { ok: false, skipped: true };
+  return callBot(bot, method, body);
 }
 
 export function registerTelegram(app: FastifyInstance) {
@@ -260,21 +342,36 @@ export function registerTelegram(app: FastifyInstance) {
       code,
       // продиктовать вслух: клиент вводит его в «Я» → «Появился тренер?» / «Сменить тренера»
       spokenCode: await spokenInviteCode(c.tenantId, coach.id),
-      deeplink: `https://t.me/${BOT_USERNAME}?start=${code}`,
+      deeplink: `https://t.me/${botUsername()}?start=${code}`,
       // главный мини-апп (без /app): открывается по startapp, короткое имя не нужно.
       // /app требует named-mini-app «app» через /newapp — которого может не быть → ошибка у клиента.
-      miniAppLink: `https://t.me/${BOT_USERNAME}?startapp=${code}`,
+      miniAppLink: `https://t.me/${botUsername()}?startapp=${code}`,
     });
   });
 
-  // Bot webhook — handle /start with invite, and successful payments
-  app.post('/telegram/webhook', async (req) => {
+  // Bot webhook — handle /start with invite, and successful payments. У каждого бота свой
+  // адрес и секрет; ответы внутри обработки уходят от того бота, которому написали.
+  const webhook = (bot: Bot | null) => async (req: FastifyRequest) => {
     // если мы сами зарегистрировали вебхук с секретом — принимаем только запросы с ним
     // (Telegram шлёт его в этом заголовке); защита от поддельных вызовов вебхука
-    if (expectedWebhookSecret) {
-      const got = req.headers['x-telegram-bot-api-secret-token'];
-      if (got !== expectedWebhookSecret) return fail('FORBIDDEN', 'bad webhook secret');
+    if (bot && registered.has(bot.key) && req.headers['x-telegram-bot-api-secret-token'] !== bot.secret) {
+      return fail('FORBIDDEN', 'bad webhook secret');
     }
+    return bot ? botScope.run(bot, () => handleUpdate(bot, req)) : handleUpdate(null, req);
+  };
+  app.post('/telegram/webhook', webhook(OLD_BOT ?? MAIN_BOT));
+  if (NEW_BOT) app.post(NEW_BOT.path, webhook(NEW_BOT));
+  // публично: @адрес основного бота — подсказка «откройте в Telegram», ссылки «поделиться»
+  app.get('/telegram/bot', async () => ok({ username: botUsername(), move: botMove() }));
+  // свой: переезжает ли бот и начат ли уже чат с новым — для плашки «Подключите бота»
+  app.get('/me/bot', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const user = await prisma.user.findUnique({ where: { id: c.userId }, select: { mainBotChatAt: true, telegramUserId: true } });
+    const move = botMove();
+    return ok({ username: botUsername(), move, connected: !move || !user?.telegramUserId || Boolean(user.mainBotChatAt) });
+  });
+
+  async function handleUpdate(bot: Bot | null, req: FastifyRequest) {
     const update = (req.body ?? {}) as {
       message?: {
         message_id?: number; chat?: { id: number }; from?: { id: number; first_name?: string }; text?: string; successful_payment?: unknown;
@@ -283,8 +380,10 @@ export function registerTelegram(app: FastifyInstance) {
       callback_query?: BotCallbackQuery;
     };
     const cq = update.callback_query;
+    // написал или нажал кнопку основному боту — чат с ним есть, дальше уведомления от него
+    if (bot?.key === 'new') await markMainBotChat(update.message?.from?.id ?? cq?.from?.id);
     if (cq?.id) {
-      if (process.env.NODE_ENV === 'production' && req.headers['x-telegram-bot-api-secret-token'] !== WEBHOOK_SECRET) {
+      if (process.env.NODE_ENV === 'production' && req.headers['x-telegram-bot-api-secret-token'] !== (bot?.secret ?? hmacHex('tg-webhook'))) {
         return fail('FORBIDDEN', 'bad webhook secret');
       }
       const data = cq.data ?? '';
@@ -314,6 +413,11 @@ export function registerTelegram(app: FastifyInstance) {
     if (msg?.text?.startsWith('/start')) {
       const param = msg.text.split(' ')[1] ?? '';
       const from = msg.from;
+      // переезд: прежний бот к каждому ответу добавляет «мы теперь @новый» и кнопку туда
+      // (с тем же кодом — приглашение сработает и там, а чат с новым ботом начнётся)
+      const mv = bot?.key === 'old' ? botMove() : null;
+      const moveNote = (text: string) => (mv ? `${text}\n\nТеперь мы — @${mv.to}. Нажмите «Перейти» и «Запустить» — напоминания и уведомления будут приходить оттуда.` : text);
+      const moveRows = (rows: unknown[][]) => (mv ? [...rows, [{ text: `➡️ Перейти в @${mv.to}`, url: `https://t.me/${mv.to}?start=${param || 'moved'}` }]] : rows);
       if (param && from?.id) {
         // привязываем клиента СРАЗУ — тренер видит его ещё до открытия Mini App
         const attached = await attachClientByInvite(param, String(from.id), from.first_name ?? 'Клиент');
@@ -333,13 +437,13 @@ export function registerTelegram(app: FastifyInstance) {
           const tenant = await prisma.tenant.findUnique({ where: { id: attached.tenantId } });
           await tgCall('sendMessage', {
             chat_id: msg.chat?.id,
-            text: `Вас пригласил тренер (${tenant?.name ?? APP_NAME}) — вы добавлены! Откройте приложение 💪`,
+            text: moveNote(`Вас пригласил тренер (${tenant?.name ?? APP_NAME}) — вы добавлены! Откройте приложение 💪`),
             reply_markup: {
               // web_app-кнопка открывает приложение напрямую (клиент уже привязан выше),
               // не завися от Main Mini App / ?startapp=. Код передаём ещё и в URL (?redeem=…):
               // если по какой-то причине привязка не прошла, приложение привяжет клиента само,
               // без ручного ввода ссылки — экран выбора роли для приглашённого не появится.
-              inline_keyboard: [[{ text: `▶ Открыть ${APP_NAME}`, web_app: { url: `${APP_URL}?redeem=${encodeURIComponent(param)}` } }]],
+              inline_keyboard: moveRows([[{ text: `▶ Открыть ${APP_NAME}`, web_app: { url: `${APP_URL}?redeem=${encodeURIComponent(param)}` } }]]),
             },
           });
           return ok({ handled: 'invite' });
@@ -351,7 +455,8 @@ export function registerTelegram(app: FastifyInstance) {
           chat_id: msg.chat?.id,
           text: `Вас пригласили в ${APP_NAME} 💪 Откройте приложение и заведите своих клиентов — это бесплатно.`,
           reply_markup: {
-            inline_keyboard: [[{ text: `▶ Открыть ${APP_NAME}`, url: `https://t.me/${BOT_USERNAME}?startapp=${param}` }]],
+            // ссылка — на основного бота: при переезде человек сразу попадает к новому
+            inline_keyboard: [[{ text: `▶ Открыть ${APP_NAME}`, url: `https://t.me/${botUsername()}?startapp=${param}` }]],
           },
         });
         return ok({ handled: 'referral' });
@@ -364,7 +469,7 @@ export function registerTelegram(app: FastifyInstance) {
       // Для уже привязанного клиента это лишний шаг, а для непривязанного — тупик:
       // из меню приложение открывается без кода и спрашивает роль.
       // Поэтому отвечаем по-разному и всегда даём кнопку, открывающую приложение.
-      const openBtn = { inline_keyboard: [[{ text: `▶ Открыть ${APP_NAME}`, web_app: { url: APP_URL } }]] };
+      const openBtn = { inline_keyboard: moveRows([[{ text: `▶ Открыть ${APP_NAME}`, web_app: { url: APP_URL } }]]) };
       const known = from?.id
         ? await prisma.user.findUnique({
             where: { telegramUserId: String(from.id) },
@@ -376,23 +481,24 @@ export function registerTelegram(app: FastifyInstance) {
       if (roles.includes('client')) {
         await tgCall('sendMessage', {
           chat_id: msg.chat?.id,
-          text: 'С возвращением! Ваш тренер уже подключён — открывайте приложение.',
+          text: moveNote('С возвращением! Ваш тренер уже подключён — открывайте приложение.'),
           reply_markup: openBtn,
         });
       } else if (roles.length) {
         await tgCall('sendMessage', {
           chat_id: msg.chat?.id,
-          text: 'С возвращением! Открывайте кабинет.',
+          text: moveNote('С возвращением! Открывайте кабинет.'),
           reply_markup: openBtn,
         });
       } else {
         await tgCall('sendMessage', {
           chat_id: msg.chat?.id,
-          text:
+          text: moveNote(
             `Добро пожаловать в ${APP_NAME} 💪\n\n` +
             'Если вас пригласил тренер — откройте ЕГО ссылку ещё раз, прямо из переписки. ' +
             'По ней вы привяжетесь автоматически, ничего выбирать не придётся.\n\n' +
             'Если вы сами тренер — открывайте приложение и заводите клиентов.',
+          ),
           reply_markup: openBtn,
         });
       }
@@ -411,7 +517,7 @@ export function registerTelegram(app: FastifyInstance) {
       return ok({ handled: 'payment' });
     }
     return ok({ handled: 'ignored' });
-  });
+  }
 
   // Send a notification to a user (internal/job-triggered, e.g. "тренировка готова")
   app.post('/telegram/send-notification', async (req) => {

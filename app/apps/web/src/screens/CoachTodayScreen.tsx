@@ -16,6 +16,7 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { errorText } from '../lib/errors.js';
 import { CoachFeed } from '../components/CoachFeed.js';
 import { WhatsNewCard } from '../components/WhatsNew.js';
+import { BotMoveCard } from '../components/BotMoveCard.js';
 
 type Feel = { clientId: string; clientName: string; sleep: number; soreness: number; energy: number; note: string | null };
 
@@ -116,6 +117,7 @@ export function CoachTodayScreen() {
       <div className="screen stagger-in" style={{ paddingBottom: 96 }}>
         {hello}
 
+        <BotMoveCard />
         <StaleWorkoutBanner />
 
         {/* кольца и неделя — как у клиента: день и неделя тренера одним взглядом.
