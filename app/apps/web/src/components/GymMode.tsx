@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutExercise } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { formatClock, rpeColor, roundToPlate, nextGymFocus } from '@fit/domain';
@@ -7,6 +7,7 @@ import { MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout } from '../store/workout.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { useRisingEdge } from '../lib/motion.js';
+import { useBottomStack } from '../lib/bottomStack.js';
 import { Icon } from './Icon.js';
 import { Ring, pressHandlers } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
@@ -41,6 +42,9 @@ function muscleName(slug: string): string {
 export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps, onTech }: Props) {
   const workout = useWorkout((s) => s.workout);
   const rest = useWorkout((s) => s.rest);
+  // нижний ряд — опора для подсказки после подхода: она встаёт ровно над ним
+  const bottomRow = useRef<HTMLDivElement>(null);
+  useBottomStack(bottomRow);
   const elapsed = useWorkout((s) => s.elapsedSec);
   const toggleSetDone = useWorkout((s) => s.toggleSetDone);
   const stepSetWeight = useWorkout((s) => s.stepSetWeight);
@@ -216,8 +220,6 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
               left={rest.left}
               total={rest.total}
               nextLabel={set ? `${ex.name} · подход ${setIdx + 1} · ${timed ? fmtSeconds(set.reps) : `${set.weight}×${set.reps}`}` : ex.name}
-              onAdd={() => addRest(15)}
-              onSkip={skipRest}
               onUndo={lastDone ? undoLast : undefined}
             />
           ) : set ? (
@@ -284,13 +286,21 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
             </div>
           )}
 
-          {/* низ: предыдущее / главная кнопка / следующее */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {/* низ: предыдущее / главная кнопка / следующее. В отдых на месте главной кнопки —
+              «+15 с» и «Пропустить»: под большим пальцем, а не посреди экрана (разбор Impeccable) */}
+          <div ref={bottomRow} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button onClick={() => go(-1)} aria-label="Предыдущее упражнение" disabled={exs.length < 2} style={roundBtn(52)}>
               <Icon name="back" size={20} strokeWidth={2} />
             </button>
             {resting ? (
-              <div style={{ flex: 1 }} />
+              <div style={{ flex: 1, display: 'flex', gap: 8 }}>
+                <button onClick={() => { haptics.selection(); addRest(15); }} style={{ ...bigBtn, flex: 1, background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' }}>
+                  +15 с
+                </button>
+                <button onClick={() => { haptics.selection(); skipRest(); }} className="btn-volt" style={{ ...bigBtn, flex: 1.4 }}>
+                  Пропустить
+                </button>
+              </div>
             ) : set ? (
               <button onClick={markDone} className="btn-volt" style={{ ...bigBtn, flex: 1 }} {...pressHandlers<HTMLButtonElement>(0.96)}>
                 <Icon name="check" size={24} strokeWidth={2.8} />
@@ -320,8 +330,8 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
 }
 
 /** Отдых: большое кольцо обратного отсчёта и что будет дальше. */
-function RestView({ left, total, nextLabel, onAdd, onSkip, onUndo }: {
-  left: number; total: number; nextLabel: string; onAdd: () => void; onSkip: () => void; onUndo?: () => void;
+function RestView({ left, total, nextLabel, onUndo }: {
+  left: number; total: number; nextLabel: string; onUndo?: () => void;
 }) {
   const hurry = left <= 5;
   return (
@@ -332,10 +342,6 @@ function RestView({ left, total, nextLabel, onAdd, onSkip, onUndo }: {
           {formatClock(left)}
         </div>
       </Ring>
-      <div style={{ display: 'flex', gap: 10 }}>
-        <button onClick={onAdd} style={pillBtn}>+15 с</button>
-        <button onClick={onSkip} style={{ ...pillBtn, color: 'var(--volt-text)' }}>Пропустить</button>
-      </div>
       <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', textAlign: 'center', lineHeight: 1.45, maxWidth: 300 }}>
         Дальше: <b style={{ color: 'var(--text)' }}>{nextLabel}</b>
       </div>
@@ -369,13 +375,26 @@ function StopwatchView({ sec, target }: { sec: number; target: number }) {
 function BigStepper({ label, value, shown, onMinus, onPlus, onTap }: {
   label: string; value: number; shown?: string; onMinus: () => void; onPlus: () => void; onTap: () => void;
 }) {
+  // «57,5», а не «57.5»: в русском дробь пишется через запятую
+  const text = shown ?? String(value).replace('.', ',');
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
       <button onClick={onMinus} aria-label={`Меньше: ${label}`} style={roundBtn(64)} {...pressHandlers<HTMLButtonElement>(0.9)}>
         <Icon name="minus" size={26} strokeWidth={2.4} />
       </button>
       <button onClick={onTap} aria-label={`Ввести ${label}`} style={{ flex: 1, minWidth: 0, padding: 0, background: 'none', border: 'none', textAlign: 'center' }}>
-        <div key={value} className="num" style={{ fontSize: 64, fontWeight: 800, animation: 'count-pop .25s ease' }}>{shown ?? value}</div>
+        {/* на 320 px «57,5» в 64 px не влезало между кнопками ± (check-layout): размер — по длине
+            числа и ширине экрана, не больше 64. 184 = поля + две кнопки по 64 + зазоры */}
+        <div
+          key={value}
+          className="num"
+          style={{
+            fontSize: `min(64px, calc((100vw - 184px) / ${(text.length * 0.7).toFixed(2)}))`,
+            fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', animation: 'count-pop .25s ease',
+          }}
+        >
+          {text}
+        </div>
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 6 }}>{label}</div>
       </button>
       <button onClick={onPlus} aria-label={`Больше: ${label}`} style={roundBtn(64)} {...pressHandlers<HTMLButtonElement>(0.9)}>
@@ -399,8 +418,3 @@ const bigBtn: React.CSSProperties = {
   fontSize: 17, fontWeight: 800, border: 'none', minWidth: 0,
 };
 
-const pillBtn: React.CSSProperties = {
-  minHeight: 44, padding: '0 18px', borderRadius: 999,
-  background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text)',
-  fontSize: 'var(--t-md)', fontWeight: 700,
-};

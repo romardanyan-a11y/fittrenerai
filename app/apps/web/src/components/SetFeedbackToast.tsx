@@ -28,7 +28,8 @@ const RIRS = [0, 1, 2, 3, 4] as const;
 const kgText = (n: number) => String(n).replace('.', ',');
 
 /**
- * Подсказка после каждого отмеченного подхода — сверху, на пару секунд: «лучше прошлого
+ * Подсказка после каждого отмеченного подхода — снизу, над кнопками открытого вида (см.
+ * lib/bottomStack.ts; сверху до неё было не дотянуться пальцем), на пару секунд: «лучше прошлого
  * раза», «новый рекорд» (с конфетти и фанфарой), «меньше — бывает», совет по технике из
  * темпа и запаса программы. Щелчок и «вылетающие» частицы — на каждый подход.
  *
@@ -153,7 +154,8 @@ export function SetFeedbackToast() {
       aria-live="polite"
       onClick={() => setShown(null)}
       style={{
-        position: 'fixed', left: 12, right: 12, top: 'calc(env(safe-area-inset-top, 0px) + 64px)', zIndex: 850,
+        // над режимом зала (850) и «по одному упражнению» (790), под шторками (900)
+        position: 'fixed', left: 12, right: 12, bottom: 'calc(var(--bottom-stack, 96px) + 8px)', zIndex: 870,
         maxWidth: 420, margin: '0 auto', padding: '10px 12px',
         borderRadius: 16, background: 'var(--raised)', border: `1px solid ${shown.fb.kind === 'record' ? 'var(--c-yellow)' : 'var(--line)'}`,
         boxShadow: 'var(--card-shadow)', animation: 'pop-in .32s var(--ease-spring) both',

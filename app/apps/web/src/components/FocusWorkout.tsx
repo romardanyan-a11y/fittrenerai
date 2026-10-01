@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { formatClock, platesFor, recommendLoad, warmupLadder } from '@fit/domain';
@@ -7,6 +7,7 @@ import { EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout } from '../store/workout.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { playSound } from '../lib/sound.js';
+import { useBottomStack } from '../lib/bottomStack.js';
 import { Icon, type IconName } from './Icon.js';
 import { Sheet, ListCard, ListRow, pressHandlers } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
@@ -69,6 +70,11 @@ const RATES: Array<{ key: string; label: string; rpe: number }> = [
 export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing, onTech, onReplace, onNote }: Props) {
   const workout = useWorkout((s) => s.workout);
   const rest = useWorkout((s) => s.rest);
+  // главная кнопка и таймер отдыха внизу — опора для подсказки после подхода (lib/bottomStack),
+  // и на их высоту отступает содержимое: таймер больше не ложится на ± следующего подхода
+  const ctaRef = useRef<HTMLDivElement>(null);
+  const restRef = useRef<HTMLDivElement>(null);
+  useBottomStack(ctaRef);
   const elapsed = useWorkout((s) => s.elapsedSec);
   const toggleSetDone = useWorkout((s) => s.toggleSetDone);
   const setSetWeight = useWorkout((s) => s.setSetWeight);
@@ -188,6 +194,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   // перерендер раз в секунду даёт секундомер тренировки (elapsed) — отсюда и «+0:23»
   const overtimeSec = !rest.active && restDoneAtMs ? Math.floor((Date.now() - restDoneAtMs) / 1000) : null;
   const overtime = overtimeSec != null && overtimeSec < 180 && elapsed >= 0 ? overtimeSec : null;
+  useBottomStack(restRef, rest.active || overtime != null);
   // следующий подход для таймера отдыха: в этом упражнении, иначе — первое несделанное дальше
   const nextUp = (() => {
     const after = ex && cur ? ex : exs.find((e, i) => i > idx && e.sets.some((s) => !s.done)) ?? exs.find((e) => e.sets.some((s) => !s.done));
@@ -230,7 +237,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
       style={{
         // ниже панелей (800): база упражнений и техника открываются поверх, а не под экраном
         position: 'fixed', inset: 0, zIndex: 790, maxWidth: 420, margin: '0 auto', overflowY: 'auto',
-        background: 'var(--bg)', paddingBottom: 'calc(120px + env(safe-area-inset-bottom, 0px))',
+        background: 'var(--bg)', paddingBottom: 'calc(var(--bottom-stack, 120px) + 16px)',
       }}
     >
       {/* шапка: свернуть, время и прогресс, «Завершить», меню */}
@@ -465,6 +472,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           зелёным (как в Alpha Progression): видно, сколько реально отдыхал */}
       {(rest.active || overtime != null) && (
         <div
+          ref={restRef}
           role="timer"
           style={{
             position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))', zIndex: 9,
@@ -505,7 +513,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
       )}
 
       {/* одна главная кнопка */}
-      <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 420, zIndex: 8, padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)' }}>
+      <div ref={ctaRef} style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 420, zIndex: 8, padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)' }}>
         {allDone ? (
           <button onClick={onFinish} disabled={finishing} style={{ ...cta, background: 'var(--c-green)', color: '#fff' }}>
             <Icon name="check" size={20} strokeWidth={2.6} />

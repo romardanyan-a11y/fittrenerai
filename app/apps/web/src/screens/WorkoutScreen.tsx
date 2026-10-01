@@ -16,6 +16,7 @@ import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
 import { errorText, isNetworkError } from '../lib/errors.js';
 import { reportError } from '../lib/errorReport.js';
+import { useBottomStack } from '../lib/bottomStack.js';
 import { LoadHeatmap } from '../components/LoadHeatmap.js';
 import { WorkoutSheet } from '../components/WorkoutSheet.js';
 import { Icon, type IconName } from '../components/Icon.js';
@@ -93,19 +94,24 @@ export function WorkoutScreen() {
     queryFn: () => api.getMuscleWeek(id),
   });
   // док сам сворачивается через несколько секунд: время видно, но подходы не закрыты
-  const [restCollapsed, setRestCollapsed] = useState(false);
+  // настройки отдыха (длина, «написать в Telegram») — по тапу, а не восемь кнопок разом
+  const [restSettings, setRestSettings] = useState(false);
   // Во время тренировки на экране только подходы. Всё, что нужно раз за сессию
   // (вид, разбор, копия таблицей, шаблон, заметки, карта нагрузки), — в «Ещё».
   const [sheet, setSheet] = useState<'more' | 'text' | 'heat' | 'exit' | 'finish' | null>(null);
   // что сделать перед завершением из шторки «Завершить?» (режим зала закрывается только тогда);
   // хук — здесь, наверху: ниже есть ранний выход, и хук после него ломал порядок хуков React
   const beforeFinish = useRef<(() => void) | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
   // замена упражнения — своей шторкой поверх тренировки (база открывалась под экраном)
   const [swapEx, setSwapEx] = useState<WorkoutExercise | null>(null);
   const [cancelling, setCancelling] = useState(false);
   // Режим зала запоминается, как и вид: кто тренирует «по одному подходу на
-  // экран», тот и следующую тренировку начнёт так же.
-  const [gym, setGymState] = useState(() => storageGet('fit.workout.gym') === '1');
+  // экран», тот и следующую тренировку начнёт так же. По умолчанию — включён (разбор
+  // Impeccable: это лучший экран для зала, а лист с мелкими кнопками был по умолчанию);
+  // кто выйдет из него в лист, у того лист и останется.
+  const [gym, setGymState] = useState(() => storageGet('fit.workout.gym') !== '0');
   const setGym = useCallback((on: boolean) => {
     setGymState(on);
     storageSet('fit.workout.gym', on ? '1' : '0');
@@ -172,14 +178,11 @@ export function WorkoutScreen() {
     };
   }, [id, templateId, programWeek, programDay, repeatWorkoutId, editWorkoutId, sessionId, toast, qc]);
 
-  // Док разворачивается на старте отдыха (выбрать пресет, добавить 15с) и сам
-  // сворачивается через 6 секунд — дальше он только закрывал бы подходы.
+  // Док отдыха больше не сжимается через 6 секунд до кольца 34 px с цифрами 10 px —
+  // из зала их было не прочесть (разбор Impeccable). Настройки — свёрнуты к новому отдыху.
   useEffect(() => {
-    if (!rest.active) { setRestCollapsed(false); return; }
-    setRestCollapsed(false);
-    const t = setTimeout(() => setRestCollapsed(true), 6000);
-    return () => clearTimeout(t);
-  }, [rest.active, rest.total]);
+    if (!rest.active) setRestSettings(false);
+  }, [rest.active]);
 
   // Прогресс тренировки хранится только локально (стор) до «Завершить» — случайный
   // свайп вниз или закрытие мини-аппа посреди тренировки унёс бы всё без следа.
@@ -287,12 +290,27 @@ export function WorkoutScreen() {
   // появляется подсказка: самое время закрыть тренировку и отправить отчёт.
   const setsNow = workout ? workout.exercises.flatMap((e) => e.sets) : [];
   const everyDone = setsNow.length > 0 && setsNow.every((st) => st.done);
+  // следующий несделанный подход по порядку упражнений — главная кнопка внизу листа и «дальше:» в отдыхе
+  const nextUp = (() => {
+    for (const ex of workout?.exercises ?? []) {
+      const st = ex.sets.find((x) => !x.done);
+      if (st) return { ex, set: st, label: isTimedExercise(ex.name) ? fmtSeconds(st.reps) : `${String(st.weight).replace('.', ',')}×${st.reps}` };
+    }
+    return null;
+  })();
   const allDoneEdge = useRisingEdge(everyDone);
   useEffect(() => {
     if (!allDoneEdge || editWorkoutId) return;
     haptics.success();
     toast('Все подходы сделаны — можно завершать 🎉');
   }, [allDoneEdge, editWorkoutId, toast]);
+
+  // низ листа — опора для подсказки после подхода (lib/bottomStack): нижняя панель и док
+  // отдыха; когда лист закрыт режимом зала или «по одному упражнению», опора — у них
+  const overlayOpen = Boolean(workout) && !editWorkoutId && ((clientView && focusPref) || (gym && (workout?.exercises.length ?? 0) > 0));
+  const listShown = Boolean(workout) && !overlayOpen;
+  useBottomStack(barRef, listShown);
+  useBottomStack(dockRef, listShown && rest.active);
 
   if (!workout) {
     return (
@@ -563,7 +581,7 @@ export function WorkoutScreen() {
   return (
     <>
       <Header back />
-      <div className="screen" style={{ paddingBottom: rest.active ? (restCollapsed ? 150 : 232) : 96 }}>
+      <div className="screen" style={{ paddingBottom: 'calc(var(--bottom-stack, 96px) + 16px)' }}>
         {/* Session bar */}
         <Card style={{ padding: '14px 14px 12px', marginBottom: 14 }}>
           <div style={{ display: 'flex' }}>
@@ -696,6 +714,7 @@ export function WorkoutScreen() {
           // Клиенту с тренером — ни шаблонов (они падали в библиотеку тренера), ни журнала
           // тренера (он личный). Занимающемуся сам — свои шаблоны и свои заметки.
           const rows = [
+            nextUp && !everyDone && !sendFailed && !editWorkoutId && { icon: 'check' as const, title: 'Завершить тренировку', hint: 'сохранить сделанное — про остальное спросим', onClick: () => { setSheet(null); setTimeout(() => requestFinish(), 180); } },
             has && { icon: 'flame' as const, title: 'Карта нагрузки', hint: 'какие мышцы уже нагружены сегодня и за неделю', onClick: () => setSheet('heat') },
             has && { icon: 'sparkles' as const, title: 'Разобрать тренировку', hint: 'что получилось и что поправить', onClick: () => fromMenu(openAnalysis) },
             has && { icon: 'copy' as const, title: 'Скопировать таблицей', hint: 'для гугл-таблицы или переписки', onClick: () => fromMenu(copyAsTable) },
@@ -820,8 +839,13 @@ export function WorkoutScreen() {
 
       {/* Таймер отдыха: сворачивается в узкую полоску, чтобы не закрывать подходы */}
       {/* в режиме зала отдых показывает он сам — док под ним не нужен */}
+      {/* Отдых в листе: крупные цифры, «+15 с» и «Пропустить» под пальцем, что дальше. Раньше док
+          через 6 секунд сжимался до кольца 34 px с цифрами 10 px — из зала не прочесть, а
+          развёрнутый давал восемь кнопок разом (разбор Impeccable). Длина отдыха и «написать
+          в Telegram» — по «Настроить». */}
       {rest.active && !gym && !(clientView && focusPref && !editWorkoutId) && (
         <div
+          ref={dockRef}
           style={{
             position: 'fixed',
             left: '50%',
@@ -838,10 +862,7 @@ export function WorkoutScreen() {
         >
           <Card
             style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: restCollapsed ? 0 : 10,
-              padding: restCollapsed ? '8px 10px' : 12,
+              padding: '12px 12px 6px',
               background: 'var(--glass)',
               backdropFilter: 'blur(18px) saturate(160%)',
               WebkitBackdropFilter: 'blur(18px) saturate(160%)',
@@ -849,82 +870,82 @@ export function WorkoutScreen() {
               boxShadow: 'var(--shadow)',
             }}
           >
-            {restCollapsed ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Ring value={rest.left} max={rest.total} size={34} stroke={4} color={rest.left <= 5 ? 'var(--fatigued)' : 'var(--volt)'}>
-                  <span className="mono" style={{ fontSize: 10, fontWeight: 800 }}>{formatClock(rest.left)}</span>
-                </Ring>
-                <span style={{ flex: 1, fontSize: 12, color: 'var(--text-mute)' }}>Отдых идёт</span>
-                <Button variant="ghost" onClick={skipRest} style={{ minHeight: 32, padding: '0 10px', fontSize: 12 }}>
-                  Пропустить
-                </Button>
-                <button
-                  onClick={() => setRestCollapsed(false)}
-                  aria-label="Развернуть таймер"
-                  style={{ width: 32, height: 32, borderRadius: 9, display: 'grid', placeItems: 'center', color: 'var(--text-mute)', background: 'none' }}
-                >
-                  <Icon name="chevron" size={15} style={{ transform: 'rotate(-90deg)' }} />
-                </button>
-              </div>
-            ) : (
-            <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <Ring value={rest.left} max={rest.total} size={56} stroke={6} color={rest.left <= 5 ? 'var(--fatigued)' : 'var(--volt)'}>
-                <span
-                  className="mono"
-                  style={{ fontSize: 13, fontWeight: 700, animation: rest.left > 0 && rest.left <= 5 ? 'ring-pulse 1s ease infinite' : undefined }}
-                >
-                  {formatClock(rest.left)}
-                </span>
-              </Ring>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 700, fontSize: 13 }}>Отдых</div>
-                <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>до следующего подхода</div>
-              </div>
-              <Button variant="surface" onClick={() => addRest(15)} style={{ minHeight: 38, padding: '0 12px' }}>
-                +15с
-              </Button>
-              <Button variant="ghost" onClick={skipRest} style={{ minHeight: 38, padding: '0 12px' }}>
-                Пропустить
-              </Button>
-              <button
-                onClick={() => setRestCollapsed(true)}
-                aria-label="Свернуть таймер"
-                style={{ width: 32, height: 32, borderRadius: 9, display: 'grid', placeItems: 'center', color: 'var(--text-mute)', background: 'none', flexShrink: 0 }}
-              >
-                <Icon name="chevron" size={15} style={{ transform: 'rotate(90deg)' }} />
-              </button>
-            </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              {/* назначенный программой отдых (например, 150с) — тоже кнопкой, чтобы было видно, какой идёт */}
-              {(REST_PRESETS.includes(rest.total) ? REST_PRESETS : [...REST_PRESETS, rest.total].sort((x, y) => x - y)).map((sec) => (
-                <button
-                  key={sec}
-                  onClick={() => setRestPreset(sec)}
+            <div role="timer" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div
+                  className="display"
                   style={{
-                    flex: 1, minHeight: 32, borderRadius: 8, fontSize: 12, fontWeight: 700,
-                    border: rest.total === sec ? '1px solid var(--volt)' : '1px solid var(--line)',
-                    background: rest.total === sec ? 'var(--volt-soft)' : 'var(--surface)',
-                    color: rest.total === sec ? 'var(--volt-text)' : 'var(--text-mute)',
+                    fontSize: 28, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
+                    color: rest.left <= 5 ? 'var(--fatigued)' : 'var(--text)',
+                    animation: rest.left > 0 && rest.left <= 5 ? 'ring-pulse 1s ease infinite' : undefined,
                   }}
                 >
-                  {sec}с
-                </button>
-              ))}
+                  {formatClock(rest.left)}
+                </div>
+                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {nextUp ? `дальше: ${nextUp.ex.name} · ${nextUp.label}` : 'отдых'}
+                </div>
+              </div>
+              <Button variant="surface" onClick={() => addRest(15)} style={{ minHeight: 44, padding: '0 14px', flexShrink: 0 }}>
+                +15 с
+              </Button>
+              <Button onClick={skipRest} style={{ minHeight: 44, padding: '0 14px', flexShrink: 0 }}>
+                Пропустить
+              </Button>
             </div>
-            {/* WebApp не даёт push — если свернуть приложение, единственный способ
-                узнать, что отдых кончился, это сообщение от бота (Ф4.4.8) */}
+            <div aria-hidden style={{ height: 4, borderRadius: 999, background: 'var(--surface-2)', marginTop: 10, overflow: 'hidden' }}>
+              <div
+                style={{
+                  height: '100%', borderRadius: 999, transformOrigin: 'left',
+                  background: rest.left <= 5 ? 'var(--fatigued)' : 'var(--volt)',
+                  transform: `scaleX(${Math.max(0, Math.min(1, rest.left / Math.max(1, rest.total)))})`,
+                  transition: 'transform 1s linear',
+                }}
+              />
+            </div>
             <button
-              onClick={toggleRestNotify}
+              onClick={() => setRestSettings((v) => !v)}
+              aria-expanded={restSettings}
               style={{
-                display: 'flex', alignItems: 'center', gap: 6, background: 'none', alignSelf: 'flex-start',
-                color: restNotifyEnabled ? 'var(--volt-text)' : 'var(--text-mute)', fontSize: 11.5, fontWeight: 600,
+                display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: 0, background: 'none', border: 'none',
+                color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700,
               }}
             >
-              <Icon name="bell" size={13} />
-              {restNotifyEnabled ? 'Напишем в Telegram, если свернёшь' : 'Уведомить в Telegram, если свернёшь'}
+              Настроить отдых · {rest.total} с
+              <Icon name="chevron" size={12} style={{ transform: restSettings ? 'rotate(-90deg)' : 'rotate(90deg)' }} />
             </button>
-            </>
+            {restSettings && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 6 }}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {/* назначенный программой отдых (например, 150с) — тоже кнопкой, чтобы было видно, какой идёт */}
+                  {(REST_PRESETS.includes(rest.total) ? REST_PRESETS : [...REST_PRESETS, rest.total].sort((x, y) => x - y)).map((sec) => (
+                    <button
+                      key={sec}
+                      onClick={() => setRestPreset(sec)}
+                      style={{
+                        flex: 1, minHeight: 40, borderRadius: 10, fontSize: 'var(--t-sm)', fontWeight: 700,
+                        border: rest.total === sec ? '1px solid var(--volt)' : '1px solid var(--line)',
+                        background: rest.total === sec ? 'var(--volt-soft)' : 'var(--surface)',
+                        color: rest.total === sec ? 'var(--volt-text)' : 'var(--text-mute)',
+                      }}
+                    >
+                      {sec}с
+                    </button>
+                  ))}
+                </div>
+                {/* WebApp не даёт push — если свернуть приложение, единственный способ
+                    узнать, что отдых кончился, это сообщение от бота (Ф4.4.8) */}
+                <button
+                  onClick={toggleRestNotify}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: 0, background: 'none', border: 'none', alignSelf: 'flex-start',
+                    color: restNotifyEnabled ? 'var(--volt-text)' : 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700,
+                  }}
+                >
+                  <Icon name="bell" size={13} />
+                  {restNotifyEnabled ? 'Напишем в Telegram, если свернёшь' : 'Уведомить в Telegram, если свернёшь'}
+                </button>
+              </div>
             )}
           </Card>
         </div>
@@ -932,6 +953,7 @@ export function WorkoutScreen() {
 
       {/* Bottom bar */}
       <div
+        ref={barRef}
         className="tab-bar"
         style={{
           position: 'fixed',
@@ -964,19 +986,37 @@ export function WorkoutScreen() {
         >
           <Icon name="more" size={22} />
         </button>
-        <Button
-          full
-          disabled={completing}
-          className="cta-tight"
-          style={{
-            minHeight: 52, fontSize: 15, padding: '0 10px',
-            animation: everyDone && !completing && !editWorkoutId ? 'pulse-volt 2.4s ease-in-out infinite' : undefined,
-          }}
-          // повтор отправки — сразу; обычное «Завершить» — через защиту от пустой и недоделанной
-          onClick={() => (sendFailed?.kind === 'lost' ? discardLost() : sendFailed ? void finishOrSave() : requestFinish())}
-        >
-          {completing ? 'Сохраняем…' : sendFailed?.kind === 'lost' ? 'Закрыть тренировку' : sendFailed ? 'Повторить отправку' : editWorkoutId ? 'Сохранить изменения' : 'Завершить тренировку'}
-        </Button>
+        {/* Пока есть несделанные подходы, главная кнопка отмечает следующий: самой крупной
+            кнопкой под пальцем раньше было необратимое «Завершить» (разбор Impeccable). Всё
+            сделано, повтор отправки или правка готовой — как было. «Завершить» — в «Ещё». */}
+        {nextUp && !everyDone && !sendFailed && !editWorkoutId ? (
+          <Button
+            full
+            className="cta-tight"
+            style={{ minHeight: 52, fontSize: 15, padding: '0 12px', gap: 8 }}
+            onClick={() => toggleSetDone(nextUp.ex.id, nextUp.set.id ?? '')}
+            aria-label={`Отметить подход: ${nextUp.ex.name}, ${nextUp.label}`}
+          >
+            <Icon name="check" size={18} strokeWidth={2.6} />
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {nextUp.ex.name} · {nextUp.label}
+            </span>
+          </Button>
+        ) : (
+          <Button
+            full
+            disabled={completing}
+            className="cta-tight"
+            style={{
+              minHeight: 52, fontSize: 15, padding: '0 10px',
+              animation: everyDone && !completing && !editWorkoutId ? 'pulse-volt 2.4s ease-in-out infinite' : undefined,
+            }}
+            // повтор отправки — сразу; обычное «Завершить» — через защиту от пустой и недоделанной
+            onClick={() => (sendFailed?.kind === 'lost' ? discardLost() : sendFailed ? void finishOrSave() : requestFinish())}
+          >
+            {completing ? 'Сохраняем…' : sendFailed?.kind === 'lost' ? 'Закрыть тренировку' : sendFailed ? 'Повторить отправку' : editWorkoutId ? 'Сохранить изменения' : 'Завершить тренировку'}
+          </Button>
+        )}
       </div>
       {sendFailed && (
         <div
