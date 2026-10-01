@@ -72,9 +72,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const elapsed = useWorkout((s) => s.elapsedSec);
   const toggleSetDone = useWorkout((s) => s.toggleSetDone);
   const setSetWeight = useWorkout((s) => s.setSetWeight);
-  const setSetReps = useWorkout((s) => s.setSetReps);
   const stepSetWeight = useWorkout((s) => s.stepSetWeight);
-  const stepSetReps = useWorkout((s) => s.stepSetReps);
   const addSet = useWorkout((s) => s.addSet);
   const rateExercise = useWorkout((s) => s.rateExercise);
   const setExerciseRest = useWorkout((s) => s.setExerciseRest);
@@ -391,9 +389,16 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                 current={i === curIdx}
                 timed={timed}
                 onWeight={(v) => s.id && setSetWeight(ex.id, s.id, v)}
-                onReps={(v) => s.id && setSetReps(ex.id, s.id, v)}
+                // повторы — факт этого подхода, а не новый план: раньше «сделал 2 из 10»
+                // переписывало цель следующих подходов на 2, а с «+2,5 кг» выходила двойная прибавка
+                onReps={(v) => s.id && recordSetReps(ex.id, s.id, v)}
                 onStepWeight={(dir) => { if (!s.id) return; haptics.selection(); stepSetWeight(ex.id, s.id, dir); }}
-                onStepReps={(dir) => { if (!s.id) return; haptics.selection(); stepSetReps(ex.id, s.id, dir); }}
+                onStepReps={(dir) => {
+                  if (!s.id) return;
+                  haptics.selection();
+                  // на время — шагом 5 с (планка по секунде не прибавляется)
+                  recordSetReps(ex.id, s.id, timed ? Math.max(5, Math.round(s.reps) + dir * 5) : Math.max(0, s.reps + dir));
+                }}
                 onToggle={() => { if (!s.id) return; haptics.impact('medium'); toggleSetDone(ex.id, s.id); }}
               />
             ))}
@@ -593,10 +598,10 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
 
 /**
  * Строка подхода: номер, вес и повторы полями (как у Symmetry — ввод прямо в таблице), галочка.
- * У текущего подхода под полями — «−/+»: ±2,5 кг и ±1 повтор без клавиатуры (как у Peloton
- * и MacroFactor). Раньше, чтобы добавить 2,5 кг, надо было открыть клавиатуру, стереть и
- * набрать число заново — в зале, между подходами. Шаг тот же, что в тренировке списком,
- * и так же тянет за собой следующие подходы с тем же весом.
+ * У текущего подхода под полями — «−/+»: ±2,5 кг и ±1 повтор без клавиатуры (ввод без
+ * системной клавиатуры, как у MacroFactor). Раньше, чтобы добавить 2,5 кг, надо было открыть
+ * клавиатуру, стереть и набрать число заново — в зале, между подходами. Вес тянет за собой
+ * следующие подходы с тем же весом (как в тренировке списком); повторы — только этот подход.
  */
 function SetRow({ index, set, current, timed, onWeight, onReps, onStepWeight, onStepReps, onToggle }: {
   index: number; set: WorkoutSet; current: boolean; timed?: boolean;
