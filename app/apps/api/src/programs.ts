@@ -503,6 +503,17 @@ export async function buildProgramDraft(
   };
 }
 
+/**
+ * Почему программа составлена без ИИ — первой фразой в «Как составлена». Раньше на
+ * «Старте» (ИИ-составлений 0) мастер из пяти шагов заканчивался ошибкой «лимит»;
+ * теперь — программа по правилам: цель, акцент, объём и периодизация в них те же.
+ */
+export function noAiNote(limit: number): string {
+  return limit === 0
+    ? 'Составлено по правилам, без ИИ: на тарифе «Старт» ИИ-составление не входит. Цель, акцент, объём по мышцам и периодизация учтены.'
+    : `Составлено по правилам, без ИИ: ИИ-составления на этот месяц (${limit}) закончились. Цель, акцент, объём по мышцам и периодизация учтены.`;
+}
+
 /** Что из ответов мастера поменяло программу — одной-двумя фразами для тренера. */
 function prefsSentence(
   prefs: { rest: RestPref; effort: EffortPref; tempo: TempoPref; model: CycleModel },
@@ -988,8 +999,9 @@ export function registerPrograms(app: FastifyInstance) {
     if (!body) return BAD();
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    // ИИ по тарифу нет (на «Старте» 0, или месячные закончились) — не ошибка в конце
+    // мастера, а программа по правилам с честной пометкой
     const usage = await checkAndCountUsage(c.tenantId, 'ai_workout_gen_count', 'ai_workout_generation_monthly_limit');
-    if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-генерации исчерпан (${usage.limit}/мес). Обновите тариф.`);
 
     // параметры мастера — на клиенте: в следующий раз он откроется с ними. Поверх
     // прежнего, а не вместо: там же ответы анкеты (темп питания, диета, формат
@@ -998,8 +1010,9 @@ export function registerPrograms(app: FastifyInstance) {
     const prevQ = (client.questionnaire && typeof client.questionnaire === 'object' ? client.questionnaire : {}) as Record<string, unknown>;
     await prisma.client.update({ where: { id }, data: { questionnaire: { ...prevQ, ...remember } } });
 
-    const meta: AiCallMeta = {};
+    const meta: AiCallMeta = { noAi: !usage.allowed };
     const draft = await buildProgramDraft(c, client, body, meta);
+    if (!usage.allowed) draft.meta.explanation = `${noAiNote(usage.limit)} ${draft.meta.explanation ?? ''}`.trim();
     await prisma.aiRequest.create({
       data: {
         tenantId: c.tenantId, clientId: id, type: 'generate_program', status: 'ok',
@@ -1043,15 +1056,15 @@ export function registerPrograms(app: FastifyInstance) {
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const usage = await checkAndCountUsage(c.tenantId, 'ai_workout_gen_count', 'ai_workout_generation_monthly_limit');
-    if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-генерации исчерпан (${usage.limit}/мес). Обновите тариф.`);
     const body: ProgramRequest = {
       weeks: 4, daysPerWeek: Math.min(6, q.daysPerWeek), minutesPerSession: q.minutesPerSession,
       focus: [], baselines: {}, note: q.note, equipment: q.equipment,
       favoriteExerciseIds: q.favoriteExerciseIds, avoidExerciseIds: q.avoidExerciseIds, split: 'auto',
       rest: 'standard', effort: 'standard', tempo: 'controlled', model: 'wave',
     };
-    const meta: AiCallMeta = {};
+    const meta: AiCallMeta = { noAi: !usage.allowed };
     const draft = await buildProgramDraft(c, client, body, meta);
+    if (!usage.allowed) draft.meta.explanation = `${noAiNote(usage.limit)} ${draft.meta.explanation ?? ''}`.trim();
     const prev = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId }, select: { schedule: true } });
     const p = await prisma.$transaction(async (tx) => {
       await tx.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });

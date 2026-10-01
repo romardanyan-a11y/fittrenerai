@@ -397,6 +397,16 @@ if (tEx) {
   expect('шаблон: замена с весом и ростом к 3-й неделе', tPick.weightKg == null || (w1 > 0 && w3 >= w1), true);
 }
 
+/* ---------- «Старт»: ИИ-составлений 0 ---------- */
+// раньше мастер из пяти шагов заканчивался ошибкой «лимит» — теперь программа по правилам
+console.log('тариф «Старт» (ИИ-составлений 0):');
+await prisma.subscription.updateMany({ where: { tenantId: tenant.id }, data: { status: 'canceled' } });
+const start = await call('POST', `/clients/${home.id}/program/ai`, coachToken, { weeks: 8, daysPerWeek: 3, minutesPerSession: 60, focus: ['Ягодицы'] });
+expect('программа без ошибки, по правилам', [start.json?.error ?? null, start.json?.data?.meta?.source, start.json?.data?.weeks?.length], [null, 'rules', 8]);
+expect('  первой фразой — почему без ИИ', String(start.json?.data?.meta?.explanation ?? '').startsWith('Составлено по правилам, без ИИ: на тарифе «Старт»'), true);
+const startOne = await call('POST', '/ai/generate-workout', coachToken, { clientId: home.id, mode: 'single', durationMinutes: 45 });
+expect('  тренировка тоже собирается, с пометкой', [startOne.json?.error ?? null, String(startOne.json?.data?.coachNotes ?? '').startsWith('Собрано по правилам, без ИИ')], [null, true]);
+
 /* ---------- уборка ---------- */
 await prisma.clientProgram.deleteMany({ where: { tenantId: tenant.id } });
 await prisma.tenant.delete({ where: { id: tenant.id } });

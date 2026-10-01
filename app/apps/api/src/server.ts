@@ -1278,8 +1278,8 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
   if (!body) return BAD();
   const client = await prisma.client.findFirst({ where: { id: body.clientId, tenantId: c.tenantId } });
   if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+  // ИИ по тарифу нет — тренировка по правилам (как без ключа), а не ошибка
   const usage = await checkAndCountUsage(c.tenantId, 'ai_workout_gen_count', 'ai_workout_generation_monthly_limit');
-  if (!usage.allowed) return fail('LIMIT_REACHED', `Лимит AI-генерации исчерпан (${usage.limit}/мес). Обновите тариф.`);
   const readiness = await readinessDto(c.tenantId, body.clientId);
 
   // Ограничения клиента — до промпта, не после (WORKPLAN Ф2.1 п.5): запреты вырезают
@@ -1323,16 +1323,18 @@ app.post('/ai/generate-workout', AI_RATE, async (req) => {
     })),
   };
 
-  const meta: import('./ai.js').AiCallMeta = {};
+  const meta: import('./ai.js').AiCallMeta = { noAi: !usage.allowed };
   const result = body.mode === 'week'
     ? await generateWeekAI(body, readiness, candidates, meta, profile, clientCtx)
     : await generateAI(body, readiness, candidates, meta, profile, clientCtx);
   const poolById = new Map(pool.map((e) => [e.id, e]));
   normalizeWorkoutDose(result, poolById, body.intensity, levelOf(client.experienceLevel));
   applyStrengthWeights(result, poolById, strength.baselines, body.intensity);
+  // без ИИ по тарифу — первой фразой, чтобы тренер не гадал, почему тренировка проще
+  const noAi = usage.allowed ? '' : 'Собрано по правилам, без ИИ: его нет в тарифе или закончился месячный лимит.';
   const basis = `Веса — от силовых клиента: ${baselinesSummary(strength.baselines)}.`;
-  if ('days' in result) result.explanation = `${result.explanation} ${basis}`.trim();
-  else result.coachNotes = `${result.coachNotes ? `${result.coachNotes} ` : ''}${basis}`;
+  if ('days' in result) result.explanation = [noAi, result.explanation, basis].filter(Boolean).join(' ');
+  else result.coachNotes = [noAi, result.coachNotes, basis].filter(Boolean).join(' ');
   await prisma.aiRequest.create({
     data: {
       tenantId: c.tenantId, clientId: body.clientId, type: 'generate_workout', status: 'ok',
