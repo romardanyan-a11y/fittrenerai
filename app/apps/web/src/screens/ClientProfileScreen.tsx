@@ -500,7 +500,7 @@ export function ClientProfileScreen() {
                   icon="check"
                   dot={adherence.pct >= 80 ? 'var(--c-green)' : adherence.pct >= 50 ? 'var(--c-yellow)' : 'var(--c-red)'}
                   label={`${adherence.done} из ${adherence.plan} за 4 нед.`}
-                  ariaLabel={`Выполнение плана: ${adherence.done} из ${adherence.plan} тренировок за 4 недели`}
+                  ariaLabel={`Выполнение плана: ${adherence.done} из ${adherence.plan} ${adherence.plan % 10 === 1 && adherence.plan % 100 !== 11 ? 'тренировки' : 'тренировок'} за 4 недели`}
                   onClick={() => selectTab('progress')}
                 />
               )}

@@ -14,6 +14,12 @@ import { errorText } from '../lib/errors.js';
 import { photoUrl } from '../lib/media.js';
 import { askPaymentDetails } from '../lib/coachSettings.js';
 import { rubShort } from '../lib/money.js';
+import { pluralRu } from '@fit/domain';
+
+/** слово без числа: «тренировка / тренировки / тренировок» */
+const word = (n: number, one: string, few: string, many: string) => pluralRu(n, one, few, many).replace(/^\S+ /, '');
+/** «из 1 клиента», «из 5 клиентов» — после «из» число и родительный падеж */
+const ofClients = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'клиента' : 'клиентов');
 import { useQueryClient } from '@tanstack/react-query';
 import { HomeScreenRow } from '../components/HomeScreenRow.js';
 
@@ -105,7 +111,7 @@ export function ProfileScreen() {
   ];
   const business: Item[] = [
     { icon: 'chart', title: 'Мой бизнес', hint: 'выручка, удержание, загрузка недели', onClick: () => show('analytics') },
-    { icon: 'card', title: 'Тариф и оплата', hint: sub ? `${sub.planCode.toUpperCase()} · ${sub.currentClients}/${sub.maxClients} клиентов` : 'план и лимиты', onClick: () => show('billing') },
+    { icon: 'card', title: 'Тариф и оплата', hint: sub ? `${sub.planCode.toUpperCase()} · ${sub.currentClients}/${sub.maxClients} ${ofClients(sub.maxClients)}` : 'план и лимиты', onClick: () => show('billing') },
     { icon: 'gift', title: 'Пригласить тренера', hint: 'коллега придёт — обоим месяц Pro', onClick: () => show('referral') },
   ];
   const menu = (list: Item[]) => (
@@ -167,8 +173,8 @@ export function ProfileScreen() {
 
         {/* три цифры — как у клиента в «Я»: клиенты, тренировки за месяц, выручка */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 16 }}>
-          <StatTile value={sub ? String(sub.currentClients) : '—'} label={sub ? `из ${sub.maxClients} клиентов` : 'клиентов'} onClick={() => go('/clients', 'tab')} />
-          <StatTile value={analytics ? String(analytics.sessionsThisMonth) : '—'} label="тренировок в месяце" onClick={() => show('analytics')} />
+          <StatTile value={sub ? String(sub.currentClients) : '—'} label={sub ? `из ${sub.maxClients} ${ofClients(sub.maxClients)}` : 'клиентов'} onClick={() => go('/clients', 'tab')} />
+          <StatTile value={analytics ? String(analytics.sessionsThisMonth) : '—'} label={`${analytics ? word(analytics.sessionsThisMonth, 'тренировка', 'тренировки', 'тренировок') : 'тренировок'} в месяце`} onClick={() => show('analytics')} />
           <StatTile value={analytics ? rubShort(analytics.revenueRub) : '—'} label="выручка, ₽" onClick={() => show('analytics')} />
         </div>
 

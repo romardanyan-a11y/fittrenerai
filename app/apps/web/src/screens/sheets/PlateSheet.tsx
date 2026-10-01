@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { platesFor, nearestAchievable, warmupLadder, BAR_WEIGHTS, DEFAULT_PLATES, e1rmFromSet, roundToPlate } from '@fit/domain';
+import { platesFor, nearestAchievable, warmupLadder, BAR_WEIGHTS, DEFAULT_PLATES, e1rmFromSet, roundToPlate, pluralRu } from '@fit/domain';
 import { useOverlay } from '../../store/ui.js';
 import { useWorkout } from '../../store/workout.js';
 import { useApp } from '../../store/app.js';
@@ -75,7 +75,7 @@ export function PlateSheet() {
     const st = useWorkout.getState();
     if (!st.workout || !exId) { toast('Разминку можно добавить во время тренировки'); return; }
     st.prependWarmup(exId, ladder.map((w) => ({ weight: w.weightKg, reps: w.reps })));
-    toast(`Разминка добавлена: ${ladder.length} подхода`);
+    toast(`Разминка добавлена: ${pluralRu(ladder.length, 'подход', 'подхода', 'подходов')}`);
     close();
   }
 

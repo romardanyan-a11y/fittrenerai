@@ -3,7 +3,8 @@ import { useApp } from '../store/app.js';
 export function Toasts() {
   const toasts = useApp((s) => s.toasts);
   return (
-    <div className="toast-wrap">
+    // role=status — экранный диктор зачитывает сообщение, не прерывая человека
+    <div className="toast-wrap" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div
           key={t.id}
