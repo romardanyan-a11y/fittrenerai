@@ -650,6 +650,46 @@ export type ProgramDay = z.infer<typeof ProgramDaySchema>;
 export type ProgramExercise = z.infer<typeof ProgramExerciseSchema>;
 
 /* ------------------------------ Coach notes (timeline) ----------------------- */
+/* ------------------------- отчёт клиента за неделю ------------------------- */
+const scale = z.number().int().min(1).max(5);
+export const WeeklyReportAnswersSchema = z.object({
+  energy: scale,
+  sleep: scale,
+  mood: scale,
+  nutrition: scale,
+  weightKg: z.number().min(25).max(350).nullable(),
+  wins: z.string().max(500).nullable(),
+  struggles: z.string().max(500).nullable(),
+  question: z.string().max(500).nullable(),
+});
+export type WeeklyReportAnswersDto = z.infer<typeof WeeklyReportAnswersSchema>;
+export const WeeklyReportSchema = z.object({
+  id: z.string(),
+  clientId: z.string(),
+  /** в списке тренера — имя клиента */
+  clientName: z.string().optional(),
+  /** понедельник недели, ГГГГ-ММ-ДД */
+  weekStart: z.string(),
+  answers: WeeklyReportAnswersSchema,
+  coachReply: z.string().nullable(),
+  repliedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type WeeklyReportDto = z.infer<typeof WeeklyReportSchema>;
+export const WeeklyReportSubmitSchema = z.object({
+  weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  answers: WeeklyReportAnswersSchema,
+});
+/** Неделя отчёта для тренера: тренировки, план, рекорды — чтобы ответ опирался на дело. */
+export const WeeklyReportStatsSchema = z.object({
+  workoutsDone: z.number(),
+  workoutsPlanned: z.number().nullable(),
+  records: z.number(),
+});
+export type WeeklyReportStatsDto = z.infer<typeof WeeklyReportStatsSchema>;
+/** Ответ модели: черновик ответа тренера на отчёт. */
+export const WeeklyReplyDraftSchema = z.object({ draft: z.string().min(10).max(1500) });
+
 export const ClientNoteSchema = z.object({
   id: z.string(),
   text: z.string(),

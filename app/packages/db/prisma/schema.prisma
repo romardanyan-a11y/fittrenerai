@@ -153,6 +153,7 @@ model Client {
   constraints  ClientConstraint[]
   habitDays    ClientHabitDay[]
   coachChat    CoachChatMessage[]
+  weeklyReports WeeklyReport[]
   workouts     Workout[]
   readiness    ReadinessScore[]
   measurements BodyMeasurement[]
@@ -215,6 +216,25 @@ model ProgressPhoto {
 }
 
 // Заметка тренера о клиенте — датированная лента (замена одному полю notes).
+/// Отчёт клиента за неделю (weekly check-in): шкалы, вес, пара фраз — и ответ тренера.
+/// Один на клиента и неделю (weekStart — понедельник, ГГГГ-ММ-ДД); повторная отправка правит.
+model WeeklyReport {
+  id         String    @id @default(uuid())
+  tenantId   String
+  clientId   String
+  weekStart  String
+  answers    Json
+  coachReply String?
+  repliedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, weekStart])
+  @@index([tenantId, createdAt])
+}
+
 model ClientNote {
   id        String   @id @default(uuid())
   tenantId  String

@@ -16,7 +16,10 @@ export type Overlay =
   /** ИИ-тренер в чате (только занимающимся сами) */
   | 'coach'
   /** перенос тренировок из заметок, дневника, Excel, другого приложения или фото */
-  | 'import';
+  | 'import'
+  /** отчёт за неделю: клиенту — заполнить, тренеру — прочитать и ответить */
+  | 'weekly-report'
+  | 'weekly-review';
 
 interface OverlayState {
   open: Overlay | null;

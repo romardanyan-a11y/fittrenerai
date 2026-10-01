@@ -33,6 +33,7 @@ import { PauseBanner } from '../components/Pause.js';
 import { FirstStepsCard } from '../components/FirstSteps.js';
 import { WhatsNewCard } from '../components/WhatsNew.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
+import { WeeklyReportCard } from '../components/WeeklyReport.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -472,6 +473,8 @@ function ClientHomeInner() {
         <div style={{ marginTop: 12 }}>
           <CheckInCard clientId={clientId} isSelf={isSelf} />
         </div>
+        {/* отчёт за неделю — клиенту тренера, с пятницы по понедельник */}
+        {!isSelf && <WeeklyReportCard clientId={clientId} />}
         {checkInSheet}
 
         {/* первые 7 дней месяца — итоги прошлого (тренировки, тоннаж, рост) */}

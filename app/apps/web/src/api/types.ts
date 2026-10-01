@@ -27,7 +27,7 @@ import type {
   WorkoutAnalysis, AnalyzeWorkoutRequest, ConstraintType,
   StrengthInfo, BaselineInput, ProgramRequestInput, ProgramDraft, ProgramSchedule, ProgramScheduleInput,
   Availability, BookingSlots, MyBooking, SavedNutritionPlan, FoodItem, FoodRecognition, MealSlot, QuickFoods,
-  ImportParseResult, ImportProgramRequest, ImportHistoryRequest,
+  ImportParseResult, ImportProgramRequest, ImportHistoryRequest, WeeklyReportDto, WeeklyReportAnswersDto, WeeklyReportStatsDto,
 } from '@fit/shared';
 
 export interface ExerciseAlternative {
@@ -361,6 +361,18 @@ export interface Api {
   importProgram(clientId: string, body: ImportProgramRequest): Promise<ProgramDraft>;
   /** дневник → завершённые тренировки по датам (повторный перенос не задваивает) */
   importHistory(clientId: string, body: ImportHistoryRequest): Promise<{ created: number; skipped: number; from: string | null; to: string | null }>;
+  /** Отчёты клиента за неделю (свои — клиенту, тренеру — его клиента), новые сверху. */
+  getWeeklyReports(clientId: string): Promise<WeeklyReportDto[]>;
+  /** Клиент присылает отчёт за неделю; повторно за ту же неделю — правит. */
+  submitWeeklyReport(clientId: string, body: { weekStart: string; answers: WeeklyReportAnswersDto }): Promise<WeeklyReportDto>;
+  /** Тренеру: отчёты без ответа за последние 8 дней. */
+  getCoachWeeklyReports(): Promise<WeeklyReportDto[]>;
+  /** Неделя отчёта в делах: тренировки, план, рекорды. */
+  getWeeklyReportStats(clientId: string, reportId: string): Promise<WeeklyReportStatsDto>;
+  /** Черновик ответа тренера: ИИ по данным недели, без него — по правилам. */
+  draftWeeklyReply(clientId: string, reportId: string): Promise<{ draft: string; via: 'ai' | 'rules'; week: WeeklyReportStatsDto }>;
+  /** Ответ тренера: в отчёт, клиенту в «От тренера» и в Telegram. */
+  replyWeeklyReport(clientId: string, reportId: string, text: string): Promise<{ report: WeeklyReportDto; delivered: boolean }>;
   /** Бот приложения: @адрес основного, идёт ли переезд на новый и начат ли уже чат с ним. */
   getBot(): Promise<BotInfo>;
   /** То же без входа — для подсказки «откройте в Telegram». */
