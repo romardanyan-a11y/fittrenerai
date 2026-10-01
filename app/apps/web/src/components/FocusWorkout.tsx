@@ -257,7 +257,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           </button>
         </div>
         <div style={{ height: 3, background: 'var(--line)', margin: '0 16px', borderRadius: 2, overflow: 'hidden' }}>
-          <i style={{ display: 'block', height: '100%', background: 'var(--c-green)', width: `${allSets.length ? (done / allSets.length) * 100 : 0}%`, transition: 'width .6s var(--ease-out)' }} />
+          <i style={{ display: 'block', height: '100%', background: 'var(--c-green)', transformOrigin: 'left', transform: `scaleX(${allSets.length ? done / allSets.length : 0})`, transition: 'transform .6s var(--ease-out)' }} />
         </div>
         {/* лента упражнений кружками: текущее — в обводке, сделанные — с галочкой */}
         <div role="tablist" aria-label="Упражнения" style={{ display: 'flex', gap: 10, overflowX: 'auto', scrollbarWidth: 'none', padding: '12px 16px 10px' }}>
