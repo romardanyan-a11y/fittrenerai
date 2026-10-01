@@ -2277,6 +2277,17 @@ export const mockApi: Api = {
       },
     } satisfies ProgramDraft;
   },
+  async getBot() {
+    await delay(60);
+    // демо переезда бота: ?botmove в адресе — плашка «Подключите нового бота»
+    const moving = typeof location !== 'undefined' && new URLSearchParams(location.search).has('botmove');
+    return moving
+      ? { username: 'SetlyAppBot', move: { to: 'SetlyAppBot', from: 'FitTrenerAI_Bot' }, connected: false }
+      : { username: 'FitTrenerAI_Bot', move: null, connected: true };
+  },
+  async getBotPublic() {
+    return { username: 'FitTrenerAI_Bot' };
+  },
   async importHistory(clientId, body) {
     await delay(500);
     const today = new Date().toISOString().slice(0, 10);

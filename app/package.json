@@ -25,6 +25,7 @@
     "check:bot": "pnpm --filter @fit/api exec tsx scripts/check-bot-notifications.ts",
     "check:program": "pnpm --filter @fit/api exec tsx scripts/check-program-ai.ts && pnpm --filter @fit/api exec tsx scripts/check-program-ai-llm.ts",
     "check:import": "pnpm --filter @fit/api exec tsx scripts/check-import.ts",
+    "check:two-bots": "pnpm --filter @fit/api exec tsx scripts/check-two-bots.ts",
     "check:layout": "node scripts/check-layout.mjs",
     "check:contrast": "node scripts/check-contrast.mjs",
     "profile:screens": "pnpm --filter @fit/api exec tsx scripts/profile-screens.ts",

@@ -7,6 +7,7 @@ import { storageGet, storageSet } from '../lib/storage.js';
 import { shareToTelegram, haptics } from '../platform/telegram.js';
 import { Card, CountUp } from './ui.js';
 import { Icon } from './Icon.js';
+import { useBotUsername } from './BotMoveCard.js';
 
 const GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const PREP = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре'];
@@ -36,6 +37,7 @@ function Delta({ now, before, unit = '' }: { now: number; before: number; unit?:
 export function MonthRecapCard({ clientId, recap }: { clientId: string; recap: MonthRecap }) {
   const key = `fit.monthRecap.${clientId}.${recap.month}`;
   const [hidden, setHidden] = useState(() => storageGet(key) === '1');
+  const bot = useBotUsername();
   if (hidden) return null;
   const mi = Number(recap.month.slice(5, 7)) - 1;
   const prevMi = (mi + 11) % 12;
@@ -51,7 +53,7 @@ export function MonthRecapCard({ clientId, recap }: { clientId: string; recap: M
       tons > 0 ? `⚖️ ${fmt(tons)} т поднято` : '',
       ...recap.gains.map((g) => `📈 ${g.name}: +${fmt(g.gainKg)} кг к максимуму`),
     ].filter(Boolean);
-    shareToTelegram('https://t.me/FitTrenerAI_Bot', lines.join('\n'));
+    shareToTelegram(`https://t.me/${bot}`, lines.join('\n'));
   }
 
   return (

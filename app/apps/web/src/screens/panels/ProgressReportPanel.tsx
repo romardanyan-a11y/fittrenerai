@@ -8,6 +8,7 @@ import { renderProgressCard } from '../../lib/progressCard.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram } from '../../platform/telegram.js';
+import { useBotUsername } from '../../components/BotMoveCard.js';
 import { Panel, Card, Button, Pill } from '../../components/ui.js';
 import { Icon, ACHIEVEMENT_ICON } from '../../components/Icon.js';
 import { APP_NAME } from '@fit/shared';
@@ -18,6 +19,8 @@ import { APP_NAME } from '@fit/shared';
  * занимается сам, — себе в чат с ботом.
  */
 export function ProgressReportPanel() {
+  // «поделиться» ведёт к боту приложения — при переезде к новому адресу
+  const bot = useBotUsername();
   const { ctx, close } = useOverlay();
   const clientId = ctx.clientId as string;
   const toast = useApp((s) => s.toast);
@@ -85,7 +88,7 @@ export function ProgressReportPanel() {
     for (const c of circ) parts.push(`${c.label}: ${signed(c.delta)} см`);
     if (records.length) parts.push(`Рекорды: ${records.map((r) => `${r.label} ${r.value}`).join(', ')}`);
     parts.push(`— веду в ${APP_NAME}`);
-    shareToTelegram('https://t.me/FitTrenerAI_Bot', parts.join('\n'));
+    shareToTelegram(`https://t.me/${bot}`, parts.join('\n'));
   }
 
   return (

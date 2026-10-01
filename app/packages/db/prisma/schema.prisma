@@ -40,6 +40,10 @@ model User {
   telegramPhotoUrl String?
   /// своя аватарка: file_id в Telegram (тот же путь, что фото прогресса), перекрывает telegramPhotoUrl
   avatarFileId     String?
+  /// когда человек начал чат с основным (новым) ботом — с этого момента уведомления идут
+  /// от него; до этого — от прежнего бота, иначе сообщения не дошли бы (бот не может
+  /// написать первым). См. telegram-bot.ts, переезд на новый адрес бота.
+  mainBotChatAt    DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

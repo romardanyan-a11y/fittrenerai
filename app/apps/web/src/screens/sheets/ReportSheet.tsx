@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { WorkoutReport, MuscleReadiness } from '@fit/shared';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram, haptics, canShareToStory, shareToStory } from '../../platform/telegram.js';
+import { useBotUsername } from '../../components/BotMoveCard.js';
 import { Panel, Card, Pill, Button, SectionTitle } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { MuscleMap } from '../../components/MuscleMap.js';
@@ -47,6 +48,7 @@ function Confetti() {
  * бессмысленно: клиент — это они; поэтому им те же факты, но на «ты».
  */
 export function ReportSheet() {
+  const bot = useBotUsername();
   const { ctx, close } = useOverlay();
   const report = ctx.report as WorkoutReport | undefined;
   if (!report) return null;
@@ -187,7 +189,7 @@ export function ReportSheet() {
         full
         variant="surface"
         style={{ marginTop: 10 }}
-        onClick={() => shareToTelegram('https://t.me/FitTrenerAI_Bot', `${report.text}\n\n— записано в ${APP_NAME}`)}
+        onClick={() => shareToTelegram(`https://t.me/${bot}`, `${report.text}\n\n— записано в ${APP_NAME}`)}
       >
         <Icon name="send" size={16} />
         Поделиться результатом

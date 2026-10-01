@@ -361,6 +361,10 @@ export interface Api {
   importProgram(clientId: string, body: ImportProgramRequest): Promise<ProgramDraft>;
   /** дневник → завершённые тренировки по датам (повторный перенос не задваивает) */
   importHistory(clientId: string, body: ImportHistoryRequest): Promise<{ created: number; skipped: number; from: string | null; to: string | null }>;
+  /** Бот приложения: @адрес основного, идёт ли переезд на новый и начат ли уже чат с ним. */
+  getBot(): Promise<BotInfo>;
+  /** То же без входа — для подсказки «откройте в Telegram». */
+  getBotPublic(): Promise<{ username: string }>;
   /** Силовые клиента (1ПМ по базовым движениям) с источниками цифр. */
   getStrength(clientId: string): Promise<StrengthInfo>;
   /** Тренер вписал 1ПМ; null — забыть цифру. */
@@ -497,4 +501,12 @@ export interface Api {
   /* meta */
   readonly mode: 'mock' | 'live';
   readonly aiLive: boolean;
+}
+
+/** Бот приложения при переезде на новый адрес (см. api telegram-bot.ts). */
+export interface BotInfo {
+  username: string;
+  move: { to: string; from: string } | null;
+  /** чат с новым ботом уже начат — плашка «Подключите» не нужна */
+  connected: boolean;
 }

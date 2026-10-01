@@ -448,6 +448,8 @@ export const liveApi: Api = {
   importParseImage: (clientId, image) => uploadImportImage(clientId, image),
   importProgram: (clientId, body) => req(`/clients/${clientId}/import/program`, { method: 'POST', body: JSON.stringify(body) }),
   importHistory: (clientId, body) => req(`/clients/${clientId}/import/history`, { method: 'POST', body: JSON.stringify(body) }),
+  getBot: () => req('/me/bot'),
+  getBotPublic: () => req('/telegram/bot'),
   getStrength: (clientId) => req(`/clients/${clientId}/strength`),
   setStrength: (clientId, input) =>
     req(`/clients/${clientId}/strength`, { method: 'PUT', body: JSON.stringify(input) }),

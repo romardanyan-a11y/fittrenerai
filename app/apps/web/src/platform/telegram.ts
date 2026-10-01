@@ -248,6 +248,15 @@ export const mainButton = {
   },
 };
 
+/** Открыть t.me-ссылку внутри Telegram (чат бота, канал); вне Telegram — новой вкладкой. */
+export function openTelegramLink(link: string): void {
+  try {
+    WebApp.openTelegramLink(link);
+  } catch {
+    window.open(link, '_blank');
+  }
+}
+
 export function shareToTelegram(url: string, text: string): void {
   const link = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
   try {

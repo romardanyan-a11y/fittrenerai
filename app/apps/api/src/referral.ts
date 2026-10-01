@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
-import { tgCall } from './telegram-bot.js';
+import { tgCall, botUsername } from './telegram-bot.js';
 import { makeShortCode, readShortCode, readLegacyCode } from './deeplink-code.js';
 import { SELF_TENANT, APP_NAME } from '@fit/shared';
 
@@ -12,7 +12,6 @@ import { SELF_TENANT, APP_NAME } from '@fit/shared';
  * а реферер получает +1 месяц Pro. Награда — ровно один раз на приглашённого (unique).
  */
 
-const BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME ?? 'FitTrenerAIbot';
 // Тот же секрет, что и у клиентских инвайтов — префикс `ref_` разводит домены кодов.
 const PLAN_RANK: Record<string, number> = { start: 0, pro: 1, studio: 2 };
 
@@ -136,8 +135,8 @@ export function registerReferral(app: FastifyInstance) {
     ]);
     return ok({
       code,
-      deeplink: `https://t.me/${BOT_USERNAME}?start=${code}`,
-      miniAppLink: `https://t.me/${BOT_USERNAME}?startapp=${code}`,
+      deeplink: `https://t.me/${botUsername()}?start=${code}`,
+      miniAppLink: `https://t.me/${botUsername()}?startapp=${code}`,
       referredCount: count,
       monthsEarned: agg._sum.rewardMonths ?? 0,
       badge: badgeFor(count),
