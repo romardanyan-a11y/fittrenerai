@@ -14,6 +14,7 @@ import { AnketaEditPanel } from './AnketaEditPanel.js';
 import { useTour } from '../components/Tour.js';
 import { HomeScreenRow } from '../components/HomeScreenRow.js';
 import { PauseSheet, PAUSE_INFO, pauseUntil } from '../components/Pause.js';
+import { WhatsNewCard } from '../components/WhatsNew.js';
 
 const GOAL_HINT: Record<string, string> = { home: 'дома', studio: 'в студии', gym: 'в зале' };
 const LEVEL_RU: Record<string, string> = { beginner: 'новичок', intermediate: 'средний уровень', advanced: 'опытный' };
@@ -164,6 +165,9 @@ export function MyProfileScreen() {
             <StatTile value={String(Math.round(game.tonnage / 100) / 10).replace('.', ',')} label="тонн поднято" />
           </div>
         )}
+
+        {/* что нового после обновления — переехало сюда с главной (там — точка на аватарке) */}
+        <WhatsNewCard role="client" eligible={(game?.workouts ?? 0) >= 3} />
 
         {/* анкета — от неё зависят программы и рабочие веса, поэтому первой */}
         <ListCard>

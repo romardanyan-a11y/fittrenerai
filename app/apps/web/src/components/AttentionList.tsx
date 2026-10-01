@@ -9,8 +9,8 @@ import { Icon } from './Icon.js';
  * в domain (attentionRows), цвета — как у сигналов в «Клиентах».
  */
 
-const TONE = { red: 'var(--c-red)', yellow: 'var(--c-yellow)' } as const;
-const ACT_LABEL: Record<AttentionAct, string> = { nudge: 'Напомнить', package: 'Продлить', program: 'Следующая' };
+const TONE = { red: 'var(--c-red)', yellow: 'var(--c-yellow)', blue: 'var(--c-blue)' } as const;
+const ACT_LABEL: Record<AttentionAct, string> = { nudge: 'Напомнить', package: 'Продлить', program: 'Следующая', congratulate: 'Поздравить' };
 const SHOWN = 5;
 
 export function AttentionList({ rows, nudged, onOpen, onAct }: {

@@ -398,10 +398,9 @@ h1.display,
   gap: 2px;
   padding: 6px;
   border-radius: 26px;
+  /* непрозрачная: сквозь полупрозрачную плашку просвечивали карточки, и подписи
+     вкладок читались через раз (разбор Impeccable, 01.10.2026) */
   background: var(--surface);
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(1.6);
-  backdrop-filter: blur(20px) saturate(1.6);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22), inset 0 0 0 1px var(--line);
 }
 

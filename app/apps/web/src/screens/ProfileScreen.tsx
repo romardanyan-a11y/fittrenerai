@@ -8,6 +8,7 @@ import { useBuilder } from '../store/builder.js';
 import { useTour } from '../components/Tour.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { Header } from '../components/Header.js';
+import { WhatsNewCard } from '../components/WhatsNew.js';
 import { Pill, SectionTitle, ListCard, ListRow, Avatar, Button, Switch } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { errorText } from '../lib/errors.js';
@@ -177,6 +178,9 @@ export function ProfileScreen() {
           <StatTile value={analytics ? String(analytics.sessionsThisMonth) : '—'} label={`${analytics ? word(analytics.sessionsThisMonth, 'тренировка', 'тренировки', 'тренировок') : 'тренировок'} в месяце`} onClick={() => show('analytics')} />
           <StatTile value={analytics ? rubShort(analytics.revenueRub) : '—'} label="выручка, ₽" onClick={() => show('analytics')} />
         </div>
+
+        {/* что нового после обновления — переехало сюда с «Сегодня» (там — точка на аватарке) */}
+        {sub && <WhatsNewCard role="coach" eligible={sub.currentClients > 0} />}
 
         {/* Меню было стопкой из семи отдельных карточек с семью зелёными значками —
             ёлка, на которой ничего не выделено. Это список разделов: одна

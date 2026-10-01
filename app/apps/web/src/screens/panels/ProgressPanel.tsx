@@ -19,6 +19,7 @@ import { ActivityCalendar } from '../../components/ActivityCalendar.js';
 import { VolumeLandmarks } from '../../components/LoadHeatmap.js';
 import { errorText } from '../../lib/errors.js';
 import { StrengthIndexCard } from '../../components/StrengthIndexCard.js';
+import { RewardsSection } from '../../components/Rewards.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
 
@@ -61,7 +62,9 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
   const active = series.find((s) => s.metric === metric) ?? series[0];
   // Сила · Тело · Фото — всё про прогресс в одном месте: замеры и фото раньше были
   // отдельными кнопками рядом с «Прогрессом», и человек терялся, куда нажать
-  const [tab, setTab] = useState<'strength' | 'body' | 'photos'>('strength');
+  // «Награды» (уровень, лига, достижения) — у самого клиента: переехали сюда с главной.
+  // Тренеру в карточке клиента они ни к чему — там три вкладки, как раньше.
+  const [tab, setTab] = useState<'strength' | 'body' | 'photos' | 'rewards'>('strength');
   const [calc, setCalc] = useState(false);
 
   const body = (
@@ -69,7 +72,12 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
       <Segmented
         value={tab}
         onChange={(t) => { haptics.selection(); setTab(t); }}
-        options={[{ value: 'strength', label: 'Сила' }, { value: 'body', label: 'Тело' }, { value: 'photos', label: 'Фото' }]}
+        options={[
+          { value: 'strength', label: 'Сила' },
+          { value: 'body', label: 'Тело' },
+          { value: 'photos', label: 'Фото' },
+          ...(asTab ? [{ value: 'rewards' as const, label: 'Награды' }] : []),
+        ]}
       />
       <div key={tab} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
         {tab === 'strength' && (
@@ -141,6 +149,7 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
           </>
         )}
         {tab === 'photos' && <ProgressPhotosPanel clientId={clientId} embedded />}
+        {tab === 'rewards' && <RewardsSection clientId={clientId} />}
       </div>
       <Sheet local open={calc} onClose={() => setCalc(false)} title="Калькулятор максимума">
         <RepMaxCalculator />
@@ -150,7 +159,7 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
   // в карточке клиента у тренера — вкладкой, без своей шапки
   if (embedded) return body;
   return (
-    <Panel open onClose={close} title="Прогресс" subtitle="сила · тело · фото" variant={asTab ? 'tab' : 'overlay'}>
+    <Panel open onClose={close} title="Прогресс" subtitle={asTab ? 'сила · тело · фото · награды' : 'сила · тело · фото'} variant={asTab ? 'tab' : 'overlay'}>
       {body}
     </Panel>
   );

@@ -10,12 +10,14 @@
  * поводу, где есть что нажать; пакет раньше программы — это деньги и записи.
  */
 import { pluralRu } from './analysis.js';
+import { yearsRu } from './birthdays.js';
 
-export type AttentionAct = 'nudge' | 'package' | 'program';
+export type AttentionAct = 'nudge' | 'package' | 'program' | 'congratulate';
 export interface AttentionReason {
   text: string;
-  tone: 'red' | 'yellow';
-  /** 5 — жалоба на самочувствие, 4 — пропал, 3 — пакет или программа закончились, 2 — кончаются */
+  /** красное — здоровье и посещения, жёлтое — пакет и программа, синее — повод порадоваться */
+  tone: 'red' | 'yellow' | 'blue';
+  /** 5 — жалоба на самочувствие, 4,5 — день рождения сегодня, 4 — пропал, 3 — пакет или программа закончились, 2 — кончаются */
   priority: number;
   act?: AttentionAct;
 }
@@ -35,6 +37,8 @@ export interface AttentionInput {
   atRisk?: Array<{ clientId: string; clientName: string; daysSinceVisit: number }>;
   expiring?: Array<{ clientId: string; clientName: string; left: number; total: number }>;
   ending?: Array<{ clientId: string; clientName: string; left: number }>;
+  /** дни рождения сегодня — поздравить одним касанием (раньше — отдельной карточкой над списком) */
+  birthdays?: Array<{ clientId: string; clientName: string; turns: number }>;
 }
 
 export function attentionRows(input: AttentionInput): AttentionRow[] {
@@ -54,6 +58,9 @@ export function attentionRows(input: AttentionInput): AttentionRow[] {
       r.badFeel = true;
     }
     r.note = note;
+  }
+  for (const b of input.birthdays ?? []) {
+    row(b.clientId, b.clientName).reasons.push({ text: `день рождения сегодня · ${yearsRu(b.turns)}`, tone: 'blue', priority: 4.5, act: 'congratulate' });
   }
   for (const x of input.atRisk ?? []) {
     row(x.clientId, x.clientName).reasons.push({

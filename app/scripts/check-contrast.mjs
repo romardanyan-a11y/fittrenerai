@@ -97,7 +97,27 @@ function collect() {
   });
   /** null — если по пути встретился градиент: контраст поверх него не посчитать. */
   const bgOf = (el) => {
-    for (let n = el; n; n = n.parentElement) {
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    for (let n = el, child = null; n; child = n, n = n.parentElement) {
+      // Подложка-слой под текстом (подсветка активной вкладки, бегунок переключателя) —
+      // соседний элемент с position: absolute раньше по DOM: рисуется под текстом, но
+      // его предком не является, и подъём по родителям её не видел. Пока панель вкладок
+      // была полупрозрачной, её подписи проверка пропускала; стала непрозрачной — сверяла
+      // тёмную подпись активной вкладки с панелью, а не со светлой подсветкой под ней.
+      if (child) {
+        for (const sib of n.children) {
+          if (sib === child) break;
+          const ss = getComputedStyle(sib);
+          if (ss.position !== 'absolute' || ss.display === 'none' || ss.visibility === 'hidden' || Number(ss.opacity) < 0.9) continue;
+          const sr = sib.getBoundingClientRect();
+          if (cx < sr.left || cx > sr.right || cy < sr.top || cy > sr.bottom) continue;
+          if (ss.backgroundImage && ss.backgroundImage !== 'none') return null;
+          const sc = parse(ss.backgroundColor);
+          if (sc && sc.a > 0.9) return sc;
+        }
+      }
       const cs = getComputedStyle(n);
       if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;
       const c = parse(cs.backgroundColor);

@@ -1,34 +1,39 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { storageGet, storageSet } from '../lib/storage.js';
 import { haptics } from '../platform/telegram.js';
 import { Card } from './ui.js';
 import { Icon } from './Icon.js';
 
 /**
- * «Новое в Setly» — короткая карточка на главной после большого обновления: без неё
- * новое находят случайно или никогда («−/+» у подхода, пауза, «💬» клиенту).
+ * «Новое в Setly» — короткая карточка после большого обновления: без неё новое находят
+ * случайно или никогда («−/+» у подхода, пауза, «💬» клиенту).
  * Спокойная карточка, а не экскурсия поверх экрана: человек уже пользуется приложением.
  * Не для новичков — у них своя экскурсия и «Первые шаги». «Скрыть» — навсегда;
  * через три недели карточка пропадает сама, чтобы не висела устаревшей новостью.
+ *
+ * Живёт в профиле, а не на главной: главная — про сегодняшнюю тренировку (разбор
+ * Impeccable, 01.10.2026). О том, что новое есть, говорит точка на аватарке главной —
+ * до первого открытия профиля.
  */
-const RELEASE = '2026-10-01';
-const UNTIL = '2026-10-22';
+const RELEASE = '2026-10-02';
+const UNTIL = '2026-10-23';
 const KEY = `fit.whatsNew.${RELEASE}`;
+const SEEN = `${KEY}.seen`;
 
 type Item = { emoji: string; text: string };
 
 const CLIENT: Item[] = [
+  { emoji: '🏆', text: 'Уровень, лига и достижения — в «Прогрессе», вкладка «Награды»' },
   { emoji: '➕', text: '«−» и «+» под текущим подходом — вес и повторы без клавиатуры' },
   { emoji: '🙂', text: '«Как ты сегодня?» перед стартом — веса подстроятся под самочувствие' },
-  { emoji: '🪶', text: '«Лёгкий день» в меню ⋯ на тренировке, если сегодня тяжело' },
-  { emoji: '🏖', text: 'Пауза «болею» или «отпуск» в «Я» — серия недель не сгорит' },
+  { emoji: '🏖', text: 'Пауза «болею» или «отпуск» здесь, в профиле, — серия недель не сгорит' },
 ];
 
 const COACH: Item[] = [
+  { emoji: '🏋️', text: 'Тренировка открывается в режиме зала: крупные цифры, отдых и «Отметить подход» — внизу, под пальцем' },
   { emoji: '➕', text: 'В готовую программу можно добавить упражнение — сразу во все недели' },
-  { emoji: '👏', text: '«Сделали тренировку» на «Сегодня»: «👏» и «💬 Написать» клиенту' },
-  { emoji: '📅', text: 'В «Клиентах» — кому нужно внимание и неделя каждого точками' },
-  { emoji: '🔔', text: '«Нужно внимание» на «Сегодня»: самочувствие, пропуски, пакеты и программы — одним списком' },
+  { emoji: '🔔', text: '«Нужно внимание» на «Сегодня»: самочувствие, пропуски, пакеты, программы и дни рождения — одним списком' },
+  { emoji: '🛡', text: 'Случайное «Завершить» без подходов больше не списывает занятие из пакета' },
   { emoji: '🏖', text: 'Пауза клиента: отпуск или болезнь вместо тревоги «пропал»' },
 ];
 
@@ -37,13 +42,38 @@ function today(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function pending(eligible: boolean): boolean {
+  return eligible && today() <= UNTIL && storageGet(KEY) !== '1';
+}
+
+/** Точка на аватарке главной: новое есть, а профиль после обновления ещё не открывали. */
+export function whatsNewDot(eligible: boolean): boolean {
+  return pending(eligible) && storageGet(SEEN) !== '1';
+}
+
+/** Точка поверх аватарки (кнопка вокруг — position: relative). */
+export function WhatsNewDot() {
+  return (
+    <span
+      aria-hidden
+      style={{
+        position: 'absolute', top: 0, right: 0, width: 12, height: 12, borderRadius: 999,
+        background: 'var(--volt)', border: '2px solid var(--bg)',
+      }}
+    />
+  );
+}
+
 export function WhatsNewCard({ role, eligible }: {
   role: 'coach' | 'client';
   /** уже пользуется приложением: у клиента есть тренировки, у тренера — клиенты */
   eligible: boolean;
 }) {
   const [hidden, setHidden] = useState(() => storageGet(KEY) === '1');
-  if (hidden || !eligible || today() > UNTIL) return null;
+  const shown = !hidden && pending(eligible);
+  // карточку увидели — точка на главной гаснет; сама карточка остаётся до «Скрыть»
+  useEffect(() => { if (shown) storageSet(SEEN, '1'); }, [shown]);
+  if (!shown) return null;
   const items = role === 'coach' ? COACH : CLIENT;
   return (
     <Card style={{ marginBottom: 14 }}>

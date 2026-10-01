@@ -48,6 +48,16 @@ describe('«Нужно внимание» на «Сегодня»', () => {
     expect(attentionRows({ ending: [{ clientId: 'x', clientName: 'x', left: 1 }] })[0]!.reasons[0]!.text).toBe('программа: осталось 1 тренировка');
   });
 
+  it('день рождения сегодня — в том же списке, с кнопкой «поздравить», выше пропавших', () => {
+    const rows = attentionRows({
+      atRisk: [{ clientId: 'Олег', clientName: 'Олег', daysSinceVisit: 20 }],
+      birthdays: [{ clientId: 'Анна', clientName: 'Анна', turns: 29 }],
+      expiring: [{ clientId: 'Анна', clientName: 'Анна', left: 1, total: 10 }],
+    });
+    expect(rows.map((r) => [r.clientId, r.act])).toEqual([['Анна', 'congratulate'], ['Олег', 'nudge']]);
+    expect(rows[0]!.reasons.map((x) => [x.text, x.tone])).toEqual([['день рождения сегодня · 29 лет', 'blue'], ['пакет: осталось 1 из 10', 'yellow']]);
+  });
+
   it('пусто — пусто', () => {
     expect(attentionRows({})).toEqual([]);
     expect(attentionRows({ feel: [feel('Вера', 3, 3, 3, '   ')] })).toEqual([]);
