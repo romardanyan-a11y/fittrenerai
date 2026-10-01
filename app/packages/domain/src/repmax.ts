@@ -80,3 +80,33 @@ export function exerciseTrend(points: Array<{ at: number; value: number }>, now 
     monthPct: base && base !== pts[pts.length - 1] ? pct(base.value, last) : null,
   };
 }
+
+/**
+ * Вес следующего подхода по названному запасу (как пересчёт в Alpha Progression): из
+ * сделанного подхода и «сколько ещё мог бы» — расчётный максимум, из него — вес, с которым
+ * следующий подход выйдет на плановые повторы с плановым запасом. «60 × 8, запас 4» при
+ * плане «запас 2» → 62,5; тот же подход до отказа → 57,5.
+ *
+ * Шаг — как у снаряда (12 кг и тяжелее, кратные 2,5, — блины; иначе по 1 кг); за раз не
+ * больше ±10 %: «запас 4» после подхода на пределе — скорее ошибка оценки, чем сила.
+ * null — пересчитывать нечего (без веса, на время, нет следующего подхода).
+ */
+export function nextSetWeight(i: {
+  /** сделанный подход */
+  weight: number; reps: number;
+  /** сколько повторов ещё мог бы (RIR) */
+  rir: number;
+  /** план следующего подхода: повторы и запас (из программы; нет — 2) */
+  nextReps: number; targetRir: number;
+  /** вес следующего подхода сейчас */
+  current: number;
+}): { weightKg: number; delta: number } | null {
+  if (!(i.weight > 0) || !(i.reps > 0) || !(i.nextReps > 0) || !(i.current > 0)) return null;
+  const one = estimate1rm(i.weight, i.reps, Math.max(0, i.rir));
+  const raw = weightForReps(one, i.nextReps + Math.max(0, i.targetRir));
+  const step = i.current < 12 || i.current % 2.5 !== 0 ? 1 : 2.5;
+  const clamped = Math.min(i.current * 1.1, Math.max(i.current * 0.9, raw));
+  const rounded = Math.max(step, Math.round(clamped / step) * step);
+  const weightKg = Math.abs(rounded - i.current) < step / 2 ? i.current : +rounded.toFixed(2);
+  return { weightKg, delta: +(weightKg - i.current).toFixed(2) };
+}

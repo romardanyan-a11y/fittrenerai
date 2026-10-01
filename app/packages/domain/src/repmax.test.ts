@@ -43,3 +43,24 @@ describe('повторный максимум', () => {
     expect(exerciseTrend([{ at: now, value: 50 }], now)).toMatchObject({ changePct: null, monthPct: null });
   });
 });
+
+import { nextSetWeight } from './repmax.js';
+
+describe('вес следующего подхода по запасу', () => {
+  const base = { weight: 60, reps: 8, nextReps: 8, targetRir: 2, current: 60 };
+  it('запас как по плану — вес тот же', () => {
+    expect(nextSetWeight({ ...base, rir: 2 })).toEqual({ weightKg: 60, delta: 0 });
+  });
+  it('запас больше плана — тяжелее, меньше — легче', () => {
+    expect(nextSetWeight({ ...base, rir: 4 })).toEqual({ weightKg: 62.5, delta: 2.5 });
+    expect(nextSetWeight({ ...base, rir: 0 })).toEqual({ weightKg: 57.5, delta: -2.5 });
+  });
+  it('недобрал повторы до отказа — легче, но не больше 10 % за раз', () => {
+    expect(nextSetWeight({ ...base, reps: 6, rir: 0 })).toEqual({ weightKg: 55, delta: -5 });
+    expect(nextSetWeight({ ...base, reps: 3, rir: 0 })!.weightKg).toBe(55);
+  });
+  it('гантели — шаг 1 кг; без веса — нечего пересчитывать', () => {
+    expect(nextSetWeight({ weight: 12, reps: 10, rir: 4, nextReps: 10, targetRir: 2, current: 12 })).toEqual({ weightKg: 13, delta: 1 });
+    expect(nextSetWeight({ ...base, weight: 0, rir: 2 })).toBeNull();
+  });
+});
