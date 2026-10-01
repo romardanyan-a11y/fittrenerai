@@ -30,7 +30,8 @@ import { haptics } from '../platform/telegram.js';
 /** Ширины колонок: одинаковые у всех строк, иначе числа не читаются столбиком. */
 const W_INDEX = 16;
 const W_RPE = 30;
-const W_DONE = 32;
+/** галочка — главный жест тренировки (20–30 раз): 44 px по ширине, как требуют нормы касания */
+const W_DONE = 44;
 
 /** Метка суперсета упражнения (A1, A2…) — считает экран тренировки, общая с карточками. */
 export interface SupersetMark { tag: string | null; groupedWithPrev: boolean }
@@ -137,6 +138,7 @@ export function WorkoutSheet({
         onAttach={onAttach}
         onToggleSuperset={onToggleSuperset}
         onTech={onOpenExercise}
+        onRemove={onRemoveExercise}
       />
       {/* Подсказка про долгий тап: жест невидим, а заметка на строке — половина
           того, зачем тренеры сидят в таблице. Одна строка внизу дешевле, чем
@@ -282,7 +284,7 @@ function SheetExercise({
           <button
             onClick={() => onPlates(ex.id, active.id ?? '', active.weight)}
             aria-label="Калькулятор блинов"
-            style={{ width: 28, height: 28, borderRadius: 8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+            style={{ width: 36, height: 36, borderRadius: 10, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
           >
             <Icon name="dumbbell" size={15} />
           </button>
@@ -292,7 +294,7 @@ function SheetExercise({
             onClick={() => setOpen((v) => !v)}
             aria-label={collapsed ? `Показать подходы: ${ex.name}` : `Свернуть: ${ex.name}`}
             aria-expanded={!collapsed}
-            style={{ width: 28, height: 28, borderRadius: 8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+            style={{ width: 36, height: 36, borderRadius: 10, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
           >
             <Icon name={collapsed ? 'down' : 'up'} size={15} />
           </button>
@@ -300,17 +302,12 @@ function SheetExercise({
         <button
           onClick={onMenu}
           aria-label={`Действия с упражнением «${ex.name}»`}
-          style={{ width: 28, height: 28, borderRadius: 8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+          style={{ width: 36, height: 36, borderRadius: 10, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
         >
           <Icon name="more" size={16} />
         </button>
-        <button
-          onClick={() => onRemoveExercise(ex.id)}
-          aria-label={`Убрать ${ex.name}`}
-          style={{ width: 28, height: 28, borderRadius: 8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
-        >
-          <Icon name="close" size={14} strokeWidth={2.2} />
-        </button>
+        {/* «×» удаления жил здесь, вплотную к «⋯» — промах удалял упражнение (разбор
+            Impeccable): теперь «Убрать упражнение» — последним пунктом в «⋯» */}
       </div>
 
       {collapsed && (
@@ -334,16 +331,16 @@ function SheetExercise({
         />
       ))}
 
-      {!collapsed && <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '7px var(--s-3) var(--s-3)' }}>
+      {!collapsed && <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '4px var(--s-3) var(--s-2)' }}>
         <button
           onClick={() => onAddSet(ex.id)}
           style={{
-            display: 'flex', alignItems: 'center', gap: 6,
+            display: 'flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '0 10px 0 2px',
             background: 'none', border: 'none',
-            color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700,
+            color: 'var(--text-mute)', fontSize: 'var(--t-sm)', fontWeight: 700,
           }}
         >
-          <Icon name="plus" size={13} strokeWidth={2.4} />
+          <Icon name="plus" size={14} strokeWidth={2.4} />
           подход
         </button>
         {/* видимая убавка — раньше единственный способ был свайп влево, который
@@ -355,12 +352,12 @@ function SheetExercise({
               if (last) onRemoveSet(ex.id, last.id ?? '');
             }}
             style={{
-              display: 'flex', alignItems: 'center', gap: 6, marginLeft: 4,
+              display: 'flex', alignItems: 'center', gap: 6, marginLeft: 4, minHeight: 36, padding: '0 10px',
               background: 'none', border: 'none',
-              color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700,
+              color: 'var(--text-mute)', fontSize: 'var(--t-sm)', fontWeight: 700,
             }}
           >
-            <Icon name="minus" size={13} strokeWidth={2.4} />
+            <Icon name="minus" size={14} strokeWidth={2.4} />
             убрать
           </button>
         )}
@@ -383,6 +380,7 @@ function ExerciseMenu({
   onAttach,
   onToggleSuperset,
   onTech,
+  onRemove,
 }: {
   exercises: WorkoutExercise[];
   supersets: SupersetMark[];
@@ -392,6 +390,7 @@ function ExerciseMenu({
   onAttach: (ex: WorkoutExercise) => void;
   onToggleSuperset: (ex: WorkoutExercise) => void;
   onTech: (ex: WorkoutExercise) => void;
+  onRemove: (exId: string) => void;
 }) {
   // пока шторка уезжает, её содержимое не должно пропасть раньше неё
   const last = useRef<string | null>(exId);
@@ -424,6 +423,7 @@ function ExerciseMenu({
             />
           )}
           <ActionRow icon="play" title="Техника" hint="как выполнять и прошлые подходы" onClick={() => run(onTech)} />
+          <ActionRow icon="trash" title="Убрать упражнение" hint="вместе с его подходами — спросим ещё раз" onClick={() => run((e) => onRemove(e.id))} />
         </ListCard>
       )}
     </Sheet>,
@@ -495,7 +495,7 @@ function SheetSetRow({
           alignItems: 'center',
           gap: 6,
           padding: '0 var(--s-3)',
-          minHeight: 38,
+          minHeight: 46,
           background: s.done ? 'var(--volt-soft)' : 'transparent',
           // текущий подход подсвечен слева — глазу есть за что зацепиться
           // в столбце одинаковых строк, но он не кричит цветом на всю строку
@@ -514,7 +514,7 @@ function SheetSetRow({
           onClick={() => onEditWeight(ex.id, setId, s.weight)}
           className="mono"
           style={{
-            flex: 1, textAlign: 'right', minHeight: 38, padding: '0 2px', background: 'none', border: 'none',
+            flex: 1, textAlign: 'right', minHeight: 44, padding: '0 2px', background: 'none', border: 'none',
             fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
           }}
         >
@@ -527,7 +527,7 @@ function SheetSetRow({
           className="mono"
           aria-label={timed ? 'Время подхода, секунды' : 'Повторы'}
           style={{
-            width: 42, textAlign: 'left', minHeight: 38, padding: '0 2px', background: 'none', border: 'none', whiteSpace: 'nowrap',
+            width: 42, textAlign: 'left', minHeight: 44, padding: '0 2px', background: 'none', border: 'none', whiteSpace: 'nowrap',
             fontSize: timed ? 13.5 : 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
           }}
         >
@@ -538,7 +538,7 @@ function SheetSetRow({
           aria-label="Тяжесть подхода (RPE)"
           className="mono"
           style={{
-            width: W_RPE, minHeight: 38, background: 'none', border: 'none',
+            width: W_RPE, minHeight: 44, background: 'none', border: 'none',
             fontSize: 13, fontWeight: 700, color: rpeColor(s.rpe),
           }}
         >
@@ -550,7 +550,7 @@ function SheetSetRow({
           aria-label={s.done ? 'Отменить подход' : 'Отметить подход'}
           style={{
             position: 'relative',
-            width: W_DONE, height: 30, flexShrink: 0, borderRadius: 9,
+            width: W_DONE, height: 40, flexShrink: 0, borderRadius: 11, marginLeft: 2,
             display: 'grid', placeItems: 'center',
             border: `1px solid ${s.done ? 'var(--volt)' : 'var(--line-2)'}`,
             background: s.done ? 'var(--volt)' : 'var(--surface-2)',
@@ -559,7 +559,7 @@ function SheetSetRow({
             animation: s.done && celebrate > 0 ? 'check-pop .4s var(--ease-spring), done-ring .6s ease-out' : undefined,
           }}
         >
-          <Icon name="check" size={15} strokeWidth={2.6} />
+          <Icon name="check" size={18} strokeWidth={2.6} />
         </button>
       </div>
       {s.note && (
