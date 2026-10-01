@@ -14,7 +14,8 @@ import { PhaseChart } from '../../components/PhaseChart.js';
 import { currentProgramWeek, todaysProgramSession, legacyPhase, repsLabel, rirLabel, tempoLabel } from '../../lib/program.js';
 import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../../components/SwapExerciseSheet.js';
-import { LIFTS, LIFT_RU } from '@fit/domain';
+import { LIFTS, LIFT_RU, pluralRu } from '@fit/domain';
+import { ProgramWeeksTable, ProgramVolumeCard, ProgramWhyCard } from '../../components/ProgramOverview.js';
 import { isTimedExercise } from '@fit/shared';
 
 /**
@@ -250,7 +251,10 @@ export function ProgramPanel() {
             <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, marginTop: 6 }}>
               {program.weeks.find((w) => w.week === shownWeek)?.label}{shownWeek === nowWeek && program.weeks.length > 1 ? ' · идёт сейчас' : ''}
             </div>
+            {/* вся программа таблицей: как тают запас и объём, как растут веса главных движений */}
+            <ProgramWeeksTable program={program} selected={shownWeek} now={nowWeek} onSelect={(w) => { setOpenWeek(w); setWeekPicked(true); }} />
           </Card>
+          {program.meta && <ProgramWhyCard meta={program.meta} />}
           <ProgramScheduleCard clientId={clientId} program={program} />
           {program.meta?.baselines && (
             <div style={{ display: 'flex', gap: 6, overflowX: 'auto', margin: '0 0 10px', paddingBottom: 2, scrollbarWidth: 'none' }}>
@@ -292,6 +296,8 @@ export function ProgramPanel() {
             ))}
           </div>
           <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => setSwap(null)} />
+
+          {program.meta && <div style={{ marginTop: 10 }}><ProgramVolumeCard meta={program.meta} /></div>}
 
           <SectionTitle>Управление</SectionTitle>
           {!isSelf && (
@@ -367,7 +373,7 @@ function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: (
           {draft.exercises.map((ex, i) => (
             <div key={i} style={{ padding: '6px 8px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
+                <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</div>
                 <button onClick={() => removeEx(i)} aria-label="Убрать" style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--fatigued)', display: 'grid', placeItems: 'center' }}>
                   <Icon name="close" size={14} strokeWidth={2.2} />
                 </button>
@@ -396,13 +402,16 @@ function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: (
     );
   }
 
+  // темп у всех упражнений дня одинаковый — пишем его один раз под названием, а не в каждой строке
+  const tempos = new Set(day.exercises.map((e) => e.tempo).filter(Boolean));
+  const dayTempo = tempos.size === 1 && day.exercises.filter((e) => e.role !== 'core').every((e) => e.tempo) ? [...tempos][0]! : null;
   return (
     <Card style={{ padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }} onClick={() => setOpen(!open)}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 14 }}>{day.title}</div>
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 2 }}>
-            {day.focus.join(' · ')} · {day.exercises.length} упражнений
+            {[day.focus.join(' · '), pluralRu(day.exercises.length, 'упражнение', 'упражнения', 'упражнений'), dayTempo ? tempoLabel(dayTempo) : null].filter(Boolean).join(' · ')}
           </div>
         </div>
         <span style={{ color: 'var(--text-mute)', display: 'grid', placeItems: 'center', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .18s ease' }}>
@@ -435,15 +444,16 @@ function DayCard({ day, onStart, onSave, onSwap }: { day: ProgramDay; onStart: (
           {day.exercises.map((ex, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 8px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
               <TechniqueThumb mediaId={ex.mediaId} size={36} radius={9} animate={false} />
+              {/* название переносится, а не обрезается: «Тяга штанги в нак…» не прочитать */}
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
+                <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</div>
               </div>
               <span style={{ textAlign: 'right', flexShrink: 0 }}>
                 <span className="mono" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>
-                  {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
+                  {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${fmtKg(ex.weightKg)} кг` : ''}
                 </span>
                 {ex.targetRpe != null && <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>{rirLabel(ex.targetRpe)}</span>}
-                {ex.tempo && <span className="mono" style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>{tempoLabel(ex.tempo)}</span>}
+                {ex.tempo && ex.tempo !== dayTempo && <span className="mono" style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>{tempoLabel(ex.tempo)}</span>}
               </span>
               {/* замена в один тап: те же мышцы, вес пересчитан во всех неделях */}
               <button

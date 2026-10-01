@@ -525,6 +525,26 @@ export const ProgramMetaSchema = z.object({
   explanation: z.string().optional(),
   warnings: z.array(z.string()).optional(),
   source: z.enum(['ai', 'rules']).optional(),
+  /** уровень клиента, под который составлена программа */
+  level: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
+  /** акцент тренера («Ягодицы», «Ноги»…) и уклон раскладки по нему */
+  focus: z.array(z.string().max(40)).max(8).optional(),
+  bias: z.enum(['lower', 'upper']).optional(),
+  /**
+   * Подходы в неделю по мышцам в рабочую неделю и норма для каждой (у акцента — выше,
+   * у остальных — поддержка): тренер видит, что акцент настоящий.
+   */
+  volume: z.object({
+    week: z.number().int(),
+    rows: z.array(z.object({
+      muscle: z.string(),
+      label: z.string(),
+      sets: z.number(),
+      min: z.number(),
+      max: z.number(),
+      focus: z.boolean(),
+    })).max(20),
+  }).optional(),
   /** выбранная схема недели (auto — по числу дней) */
   split: z.enum(['auto', 'fullbody', 'upperlower', 'ppl', 'bodypart']).optional(),
   /** ответы мастера: дни недели, отдых, усилие, темп, модель циклов */

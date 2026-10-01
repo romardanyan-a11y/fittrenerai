@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { balanceWeeklyVolume, heavyDayMap, repRange, rpeFor, weeklyMuscleSets, emphasisMuscles, type MuscleInfo } from './prescription.js';
+import { balanceWeeklyVolume, heavyDayMap, repRange, rpeFor, weeklyMuscleSets, emphasisMuscles, muscleTarget, programBias, niceRange, describeDays, type MuscleInfo } from './prescription.js';
 import { expandProgram, completeBaselines, type MicroDay, type LoadModel } from './strength.js';
 
 const M: Record<string, MuscleInfo> = {
@@ -120,5 +120,86 @@ describe('безопасность базы', () => {
   it('подсказка модели не теряет напоминание о разминке', () => {
     const [w1] = expandProgram({ micro: [{ title: 'А', focus: [], exercises: [{ exerciseId: 'dl', role: 'main', sets: 3, reps: 5, note: 'Спина прямая' }] }], weeks: 4, baselines, models });
     expect(w1!.days[0]!.exercises[0]!.note).toBe('Сначала 2–3 разминочных подхода. Спина прямая');
+  });
+});
+
+describe('акцент тренера: фокус и поддержка', () => {
+  const day = (ex: Array<[string, 'main' | 'secondary' | 'accessory' | 'core', number]>) => ({
+    title: 'd', focus: [], exercises: ex.map(([exerciseId, role, sets]) => ({ exerciseId, role, sets, reps: 8 })),
+  });
+  const MG: Record<string, MuscleInfo> = {
+    ...M,
+    thrust: { primary: ['glutes'], secondary: ['hamstrings'] },
+    abduct: { primary: ['abductors'], secondary: [] },
+    curlLeg: { primary: ['hamstrings'], secondary: [] },
+  };
+  const mo = (id: string) => MG[id] ?? null;
+  const week: MicroDay[] = [
+    day([['thrust', 'main', 3], ['rdl', 'secondary', 3], ['abduct', 'accessory', 2], ['curlLeg', 'accessory', 2], ['raise', 'accessory', 2]]),
+    day([['bench', 'secondary', 3], ['row', 'secondary', 3], ['raise', 'accessory', 2], ['curl', 'accessory', 2]]),
+    day([['squat', 'main', 3], ['thrust', 'secondary', 3], ['abduct', 'accessory', 2], ['plank', 'core', 2]]),
+  ];
+
+  it('ягодицам — объём фокуса, махам и рукам — без добора', () => {
+    const { days } = balanceWeeklyVolume(week, { level: 'beginner', minutes: 75, musclesOf: mo, emphasis: ['glutes'] });
+    const v = weeklyMuscleSets(days, mo);
+    expect(v.get('glutes')!).toBeGreaterThanOrEqual(10); // FOCUS_SETS.beginner.major[0]
+    const raises = days.flatMap((d) => d.exercises).filter((e) => e.exerciseId === 'raise').map((e) => e.sets);
+    expect(raises).toEqual([2, 2]); // раньше махи добирались до нормы «крупной» мышцы
+    expect(days.every((d) => d.exercises.every((e) => e.sets <= 4))).toBe(true);
+  });
+
+  it('отведение бедра — это работа ягодиц', () => {
+    expect(weeklyMuscleSets([day([['abduct', 'accessory', 3]])], mo).get('glutes')).toBe(3);
+  });
+
+  it('нормы: фокус выше обычной, вне фокуса — поддержка, мелким — без минимума', () => {
+    const focus = new Set(['glutes']);
+    expect(muscleTarget('glutes', 'intermediate', focus)).toEqual([14, 20]);
+    expect(muscleTarget('chest', 'intermediate', focus)).toEqual([4, 10]);
+    expect(muscleTarget('side_delts', 'intermediate', focus)[0]).toBe(0);
+    expect(muscleTarget('chest', 'intermediate', new Set())).toEqual([10, 16]);
+  });
+
+  it('уклон программы по акценту', () => {
+    expect(programBias(emphasisMuscles(['Ноги', 'Ягодицы']))).toBe('lower');
+    expect(programBias(emphasisMuscles(['Грудь', 'Спина']))).toBe('upper');
+    expect(programBias(emphasisMuscles(['Ягодицы', 'Плечи']))).toBe('balanced');
+    expect(programBias([])).toBe('balanced');
+  });
+});
+
+describe('стандартные диапазоны повторов', () => {
+  it('после сдвига блока — ближайший «тренерский» диапазон', () => {
+    expect(niceRange(12, 17, 'up')).toEqual([12, 15]);
+    expect(niceRange(12, 22, 'up')).toEqual([15, 20]);
+    expect(niceRange(5, 9, 'down')).toEqual([5, 8]);
+    expect(niceRange(6, 10)).toEqual([6, 10]);
+    expect(niceRange(8, 12)).toEqual([8, 12]);
+  });
+});
+
+describe('название дня — по тому, что в нём', () => {
+  const MG: Record<string, MuscleInfo> = {
+    ...M,
+    thrust: { primary: ['glutes'], secondary: ['hamstrings'] },
+    curlLeg: { primary: ['hamstrings'], secondary: [] },
+    pulldown: { primary: ['lats'], secondary: ['biceps'] },
+    abduct: { primary: ['abductors'], secondary: [] },
+  };
+  const mo = (id: string) => MG[id] ?? null;
+  const ex = (exerciseId: string, sets = 3, role = 'secondary') => ({ exerciseId, sets, role });
+  it('ягодичный день, верх, всё тело; одинаковые — с буквой', () => {
+    const d = describeDays([
+      { exercises: [ex('thrust', 4), ex('rdl'), ex('curlLeg', 2), ex('abduct', 2, 'accessory')] },
+      { exercises: [ex('pulldown'), ex('bench'), ex('row')] },
+      { exercises: [ex('thrust'), ex('bench'), ex('pulldown')] },
+      { exercises: [ex('pulldown', 4), ex('bench'), ex('row')] },
+    ], mo);
+    expect(d[0]!.title).toBe('Ягодицы и задняя поверхность бедра');
+    expect(d[0]!.focus[0]).toBe('ягодицы');
+    expect(d[1]!.title).toBe('Верх: спина и грудь (А)');
+    expect(d[3]!.title).toBe('Верх: спина и грудь (Б)');
+    expect(d[2]!.title).toMatch(/^Всё тело: акцент на /);
   });
 });
