@@ -44,7 +44,7 @@ export function StrengthIndexCard({ clientId }: { clientId: string }) {
         {data.trend != null && data.trend !== 0 && (
           <span style={{
             marginLeft: 'auto', fontSize: 12, fontWeight: 800, padding: '3px 9px', borderRadius: 999,
-            background: 'var(--surface-2)', color: data.trend > 0 ? 'var(--c-green)' : 'var(--text-mute)',
+            background: 'var(--surface-2)', color: data.trend > 0 ? 'var(--c-green-text)' : 'var(--text-mute)',
           }}>
             {data.trend > 0 ? '▲ +' : '▼ −'}{Math.abs(data.trend)} за месяц
           </span>

@@ -14,7 +14,7 @@ import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
 import { StateRings } from '../components/StateRings.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, ScrollRow, CountUp } from '../components/ui.js';
-import { RingsCard, WeekStrip, DayHero, ProgressMomentumCard, dayLetter } from '../components/Momentum.js';
+import { MomentumCard, DayHero, ProgressMomentumCard, dayLetter } from '../components/Momentum.js';
 import { HabitsCard, habitsPercent } from '../components/Habits.js';
 import { CoachAskCard } from '../components/CoachAskCard.js';
 import { WaterCard } from '../components/WaterCard.js';
@@ -334,11 +334,11 @@ function ClientHomeInner() {
           </Card>
         )}
 
-        {/* кольца недели и полоса дней — как в «Роме»: движение к цели видно сразу */}
+        {/* кольца недели и полоса дней — как в «Роме»: движение к цели видно сразу.
+            Одной компактной карточкой (выбор владельца, октябрь 2026) — тренировка дня выше */}
         {momentum && (
           <div style={{ marginBottom: 14 }}>
-            <RingsCard m={momentum} habits={habitsPct} readiness={avg} />
-            <WeekStrip m={momentum} planned={plannedLetters} />
+            <MomentumCard m={momentum} habits={habitsPct} readiness={avg} planned={plannedLetters} />
           </div>
         )}
 

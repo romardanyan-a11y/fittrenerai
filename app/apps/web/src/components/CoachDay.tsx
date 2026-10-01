@@ -169,18 +169,20 @@ function SessionHero({ s, now, onStart, onOpen }: { s: ScheduledSession; now: nu
 /**
  * Неделя тренера — та же полоса, что у клиента: зелёный день — всё проведено,
  * сегодня — в обводке, под числом — сколько записей. Тап по дню — расписание на него.
+ * Живёт в карточке с кольцами (RingsWeek), как неделя клиента.
  */
-export function CoachWeekCard({ day, onPick }: { day: CoachDay; onPick: (date: string) => void }) {
+export function CoachWeekStrip({ day, onPick }: { day: CoachDay; onPick: (date: string) => void }) {
   const first = day.week[0];
   if (!first) return null;
   const todayIdx = day.week.findIndex((d) => d.date === day.today);
   const total = day.week.reduce((a, d) => a + d.planned + d.done, 0);
   const done = day.week.reduce((a, d) => a + d.done, 0);
   return (
-    <Card style={{ padding: '12px 8px', marginTop: 12 }}>
+    <>
       <WeekDays
         start={new Date(`${first.date}T12:00:00`)}
         today={todayIdx}
+        diameter={34}
         onPick={(i) => { const d = day.week[i]; if (d) { haptics.selection(); onPick(d.date); } }}
         days={day.week.map((d) => {
           const n = d.planned + d.done;
@@ -199,7 +201,7 @@ export function CoachWeekCard({ day, onPick }: { day: CoachDay; onPick: (date: s
             </>)
           : 'На этой неделе записей нет — нажмите на день, чтобы записать клиента'}
       </div>
-    </Card>
+    </>
   );
 }
 

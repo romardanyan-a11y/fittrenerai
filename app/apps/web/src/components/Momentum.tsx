@@ -4,7 +4,7 @@ import { isTimedExercise } from '@fit/shared';
 import { Card, SectionTitle } from './ui.js';
 import { Icon } from './Icon.js';
 import { repsLabel } from '../lib/program.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { storageGet, storageSet } from '../lib/storage.js';
 import { rain } from '../lib/confetti.js';
 import { playSound } from '../lib/sound.js';
@@ -31,25 +31,10 @@ export const dayLetter = (dayNumber: number) => DAY_LETTERS[(dayNumber - 1) % DA
 export interface RingRow { label: string; value: number | null; max: number; shown: string; unit?: string; color: string }
 
 /**
- * Три кольца, как в «Роме» (и в Apple Fitness): тренировки недели, режим дня,
- * готовность мышц. Кольцо, которое почти замкнулось, — сильный повод сделать
- * последний шаг сегодня.
+ * Три кольца, как в «Роме» (и в Apple Fitness), рядом — подписи с цифрами. Кольцо,
+ * которое почти замкнулось, — сильный повод сделать последний шаг сегодня.
  */
-export function RingsCard({ m, habits, readiness }: { m: Momentum; habits: number | null; readiness: number | null }) {
-  return (
-    <RingStack rows={[
-      { label: 'Тренировки недели', value: m.week.done, max: m.week.goal, shown: String(m.week.done), unit: `/${m.week.goal}`, color: 'var(--rg1)' },
-      // как в «Роме»: второе кольцо — режим дня (привычки за сегодня)
-      { label: 'Режим дня', value: habits, max: 100, shown: habits == null ? '—' : String(habits), unit: habits == null ? undefined : '%', color: 'var(--rg2)' },
-      { label: 'Готовность мышц', value: readiness, max: 100, shown: readiness == null ? '—' : String(readiness), unit: readiness == null ? undefined : '%', color: 'var(--rg3)' },
-    ]} />
-  );
-}
-
-/** Кольца любых трёх цифр — у клиента и у тренера один и тот же вид. */
-export function RingStack({ rows, onClick }: { rows: RingRow[]; onClick?: () => void }) {
-  const size = 124;
-  const stroke = 12;
+function Rings({ rows, size = 86, stroke = 9 }: { rows: RingRow[]; size?: number; stroke?: number }) {
   // кольца заливаются при появлении — как одиночное Ring и кольца активности Apple; раньше
   // возникали сразу полными, «картинкой». Лесенка между кольцами — только в первый раз:
   // отметка привычки потом двигает кольцо без задержки
@@ -57,11 +42,10 @@ export function RingStack({ rows, onClick }: { rows: RingRow[]; onClick?: () => 
   const [intro, setIntro] = useState(true);
   useEffect(() => { const t = window.setTimeout(() => setIntro(false), 1600); return () => window.clearTimeout(t); }, []);
   return (
-    // на самых узких экранах (320px) подписи уходят под кольца, а не сжимаются
-    <Card onClick={onClick} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 16, padding: '16px 18px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden style={{ flexShrink: 0, transform: 'rotate(-90deg)' }}>
         {rows.map((r, i) => {
-          const rad = size / 2 - stroke / 2 - i * (stroke + 3);
+          const rad = size / 2 - stroke / 2 - i * (stroke + 2.5);
           const c = 2 * Math.PI * rad;
           const pct = r.value == null || r.max <= 0 ? 0 : Math.max(0, Math.min(1, r.value / r.max));
           return (
@@ -76,18 +60,73 @@ export function RingStack({ rows, onClick }: { rows: RingRow[]; onClick?: () => 
           );
         })}
       </svg>
-      <div style={{ flex: '1 1 150px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 11 }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {rows.map((r) => (
-          <div key={r.label} style={{ display: 'grid', gridTemplateColumns: '10px 1fr auto', gap: 9, alignItems: 'center' }}>
-            <i style={{ width: 10, height: 10, borderRadius: 999, background: r.color }} />
-            <span style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.2 }}>{r.label}</span>
-            <b className="display" style={{ fontSize: 18, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-              {r.shown}{r.unit && <small style={{ fontFamily: 'var(--font-ui)', fontSize: 12, color: 'var(--text-mute)', fontWeight: 600 }}>{r.unit}</small>}
+          <div key={r.label} style={{ display: 'grid', gridTemplateColumns: '8px minmax(0, 1fr) auto', gap: 8, alignItems: 'center' }}>
+            <i style={{ width: 8, height: 8, borderRadius: 999, background: r.color }} />
+            <span style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.2 }}>{r.label}</span>
+            <b className="display" style={{ fontSize: 16, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+              {r.shown}{r.unit && <small style={{ fontFamily: 'var(--font-ui)', fontSize: 11.5, color: 'var(--text-mute)', fontWeight: 600 }}>{r.unit}</small>}
             </b>
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Кольца и неделя — одной карточкой (distill по Impeccable, выбор владельца 01.10.2026).
+ * Раньше это были две карточки подряд — кольца крупно и полоса недели отдельно, — и
+ * тренировка дня уезжала за первый экран. Цифры и дни те же, места — меньше.
+ * У клиента и у тренера вид один; тап по кольцам — onRings (у тренера — «Мой бизнес»).
+ */
+export function RingsWeek({ rows, onRings, ringsLabel, children }: {
+  rows: RingRow[];
+  onRings?: () => void;
+  /** подпись кнопки колец для скринридера */
+  ringsLabel?: string;
+  /** полоса недели и строка под ней */
+  children: ReactNode;
+}) {
+  return (
+    <Card style={{ padding: '14px 8px 12px' }}>
+      <div style={{ padding: '0 8px' }}>
+        {onRings ? (
+          <button
+            onClick={() => { haptics.selection(); onRings(); }}
+            aria-label={ringsLabel}
+            style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'none', color: 'inherit', textAlign: 'left', borderRadius: 12 }}
+          >
+            <Rings rows={rows} />
+          </button>
+        ) : <Rings rows={rows} />}
+      </div>
+      <div aria-hidden style={{ height: 1, background: 'var(--line)', margin: '12px 8px 10px' }} />
+      {children}
     </Card>
+  );
+}
+
+/**
+ * Главная клиента: тренировки недели, режим дня (привычки за сегодня), готовность
+ * мышц — и неделя с буквами дней программы под ними.
+ */
+export function MomentumCard({ m, habits, readiness, planned }: {
+  m: Momentum;
+  habits: number | null;
+  readiness: number | null;
+  planned: Record<number, string>;
+}) {
+  return (
+    <RingsWeek rows={[
+      { label: 'Тренировки недели', value: m.week.done, max: m.week.goal, shown: String(m.week.done), unit: `/${m.week.goal}`, color: 'var(--rg1)' },
+      // как в «Роме»: второе кольцо — режим дня (привычки за сегодня)
+      { label: 'Режим дня', value: habits, max: 100, shown: habits == null ? '—' : String(habits), unit: habits == null ? undefined : '%', color: 'var(--rg2)' },
+      { label: 'Готовность мышц', value: readiness, max: 100, shown: readiness == null ? '—' : String(readiness), unit: readiness == null ? undefined : '%', color: 'var(--rg3)' },
+    ]}>
+      <WeekStrip m={m} planned={planned} />
+    </RingsWeek>
   );
 }
 
@@ -122,14 +161,20 @@ function DayDots({ done, planned }: { done: number; planned: number }) {
  * Семь дней с понедельника: числа, закрытые дни — зелёные, сегодня — в обводке,
  * выбранный (если полосой выбирают день) — залит цветом текста, как активная вкладка.
  */
-export function WeekDays({ start, days, today, selected, onPick }: {
+export function WeekDays({ start, days, today, selected, onPick, diameter = 38, collapseEmpty = false }: {
   start: Date;
   days: WeekDay[];
   /** индекс сегодняшнего дня; нет в этой неделе — -1 */
   today: number;
   selected?: number;
   onPick?: (i: number) => void;
+  /** диаметр кружка дня: в карточке с кольцами — поменьше */
+  diameter?: number;
+  /** подписей под числами нет ни у одного дня — не держать под них строку (в расписании
+   *  не сворачиваем: полоса прыгала бы при листании недель) */
+  collapseEmpty?: boolean;
 }) {
+  const below = !collapseEmpty || days.some((d) => d.below || d.dots);
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }}>
       {WD.map((d, i) => {
@@ -140,8 +185,8 @@ export function WeekDays({ start, days, today, selected, onPick }: {
         const circle = (
           <span
             style={{
-              width: 38, height: 38, maxWidth: '100%', borderRadius: 999, display: 'grid', placeItems: 'center',
-              fontWeight: 700, fontSize: 15, fontVariantNumeric: 'tabular-nums',
+              width: diameter, height: diameter, maxWidth: '100%', borderRadius: 999, display: 'grid', placeItems: 'center',
+              fontWeight: 700, fontSize: diameter < 38 ? 14 : 15, fontVariantNumeric: 'tabular-nums',
               background: picked ? 'var(--text)' : day.done ? 'var(--c-green)' : 'transparent',
               color: picked ? 'var(--bg)' : day.done ? '#fff' : day.dim ? 'var(--text-mute)' : 'var(--text)',
               boxShadow: isToday && !day.done && !picked ? 'inset 0 0 0 2px var(--text)' : undefined,
@@ -155,9 +200,11 @@ export function WeekDays({ start, days, today, selected, onPick }: {
           <>
             <span style={{ fontSize: 12, color: 'var(--text-mute)', fontWeight: 500 }}>{d}</span>
             {circle}
-            <span style={{ fontSize: 11, fontWeight: 700, color: picked ? 'var(--text)' : 'var(--text-mute)', height: 14, display: 'grid', placeItems: 'center' }}>
-              {day.dots ? <DayDots {...day.dots} /> : day.below ?? ''}
-            </span>
+            {below && (
+              <span style={{ fontSize: 11, fontWeight: 700, color: picked ? 'var(--text)' : 'var(--text-mute)', height: 14, display: 'grid', placeItems: 'center' }}>
+                {day.dots ? <DayDots {...day.dots} /> : day.below ?? ''}
+              </span>
+            )}
           </>
         );
         return onPick ? (
@@ -180,9 +227,9 @@ export function WeekDays({ start, days, today, selected, onPick }: {
 
 /**
  * Полоса недели: числа, сделанные дни — зелёные, сегодня — в обводке, под числом —
- * буква дня программы, если на этот день стоит тренировка.
+ * буква дня программы, если на этот день стоит тренировка. Живёт в карточке с кольцами.
  */
-export function WeekStrip({ m, planned }: { m: Momentum; planned: Record<number, string> }) {
+function WeekStrip({ m, planned }: { m: Momentum; planned: Record<number, string> }) {
   const todayIdx = (new Date().getDay() + 6) % 7;
   const start = new Date(`${m.week.start}T12:00:00`);
   // цель недели закрыта — один раз за неделю маленький праздник: конфетти, отклик и строка вспыхивает
@@ -202,10 +249,12 @@ export function WeekStrip({ m, planned }: { m: Momentum; planned: Record<number,
     return () => window.clearTimeout(t);
   }, [goalDone, m.week.start]);
   return (
-    <Card style={{ padding: '12px 8px', marginTop: 12 }}>
+    <>
       <WeekDays
         start={start}
         today={todayIdx}
+        diameter={34}
+        collapseEmpty
         days={WD.map((_, i) => ({ done: (m.week.days[i] ?? 0) > 0, below: planned[i] }))}
       />
       {(m.streakWeeks > 0 || m.week.done > 0) && (
@@ -220,7 +269,7 @@ export function WeekStrip({ m, planned }: { m: Momentum; planned: Record<number,
           </span>
         </div>
       )}
-    </Card>
+    </>
   );
 }
 

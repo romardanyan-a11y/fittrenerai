@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { birthdayInfo, pluralRu } from '@fit/domain';
+import { attentionRows, birthdayInfo, pluralRu, type AttentionAct, type AttentionRow } from '@fit/domain';
 import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
 import { Avatar, Button, Card, EmptyState, ListCard, ListRow, SectionTitle } from '../components/ui.js';
-import { BirthdayStrip, TodaySessions, CoachWeekCard, StaleWorkoutBanner, localToday } from '../components/CoachDay.js';
-import { RingStack } from '../components/Momentum.js';
+import { BirthdayStrip, TodaySessions, CoachWeekStrip, StaleWorkoutBanner, localToday } from '../components/CoachDay.js';
+import { RingsWeek } from '../components/Momentum.js';
 import { photoUrl } from '../lib/media.js';
 import { haptics } from '../platform/telegram.js';
 import { sessionRoute } from '../lib/startSession.js';
@@ -18,8 +18,7 @@ import { CoachFeed } from '../components/CoachFeed.js';
 import { WhatsNewCard } from '../components/WhatsNew.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
 import { WeeklyReportsCard } from '../components/WeeklyReport.js';
-
-type Feel = { clientId: string; clientName: string; sleep: number; soreness: number; energy: number; note: string | null };
+import { AttentionList } from '../components/AttentionList.js';
 
 /** «Доброе утро» по часам телефона — приветствие, как у клиента, а не сухое «Сегодня». */
 function greeting(): string {
@@ -33,9 +32,12 @@ function greeting(): string {
  * кому пора продлить пакет — то, что раньше было разбросано по «Клиентам»,
  * «Моему бизнесу» и карточкам клиентов, и о чём тренер вспоминал уже в зале.
  *
- * Вид — как у клиента («Рома», сентябрь 2026): приветствие с аватаркой, кольца,
- * полоса недели и ближайшая тренировка большой цветной карточкой. Тренер и клиент
- * пользуются одним приложением — и оно должно выглядеть одним.
+ * Вид — как у клиента («Рома», сентябрь 2026): приветствие с аватаркой, кольца и
+ * неделя одной карточкой, ближайшая тренировка большой цветной карточкой. Тренер и
+ * клиент пользуются одним приложением — и оно должно выглядеть одним.
+ *
+ * Кому нужно внимание — одним списком «Нужно внимание» (выбор владельца, октябрь 2026):
+ * раньше это были четыре раздела, и один клиент мог стоять в трёх.
  */
 export function CoachTodayScreen() {
   const go = useTransitionNav();
@@ -51,14 +53,17 @@ export function CoachTodayScreen() {
   const [nudged, setNudged] = useState<Set<string>>(new Set());
 
   const date = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
-  const atRisk = (a?.atRiskClients ?? []).slice(0, 5);
-  const expiring = a?.expiringPackages ?? [];
-  const ending = a?.endingPrograms ?? [];
-  // хуже всего себя чувствующие — первыми: к ним на тренировке нужен другой план
-  const worst = (f: Feel) => Math.min(f.sleep, f.soreness, f.energy);
-  const feelSorted = [...feel].sort((x, y) => worst(x) - worst(y));
+  // самочувствие с жалобами, пропавшие, пакеты и программы на исходе — строка на клиента
+  const attention = attentionRows({ feel, atRisk: a?.atRiskClients, expiring: a?.expiringPackages, ending: a?.endingPrograms });
   const today = localToday();
   const birthdaysSoon = clients.some((c) => (birthdayInfo(c.birthDate, today)?.daysUntil ?? 99) <= 7);
+
+  /** кнопка строки «Нужно внимание»: напомнить, продлить пакет или готовить следующую программу */
+  function act(r: AttentionRow, what: AttentionAct) {
+    if (what === 'nudge') { void nudge(r.clientId, r.clientName); return; }
+    go(`/clients/${r.clientId}`);
+    setTimeout(() => show(what, { clientId: r.clientId }), 60);
+  }
 
   async function nudge(clientId: string, clientName: string) {
     try {
@@ -110,7 +115,7 @@ export function CoachTodayScreen() {
     );
   }
 
-  const calm = !feel.length && !atRisk.length && !expiring.length && !ending.length && !birthdaysSoon && !food.some((f) => f.flag !== 'ok');
+  const calm = !attention.length && !birthdaysSoon && !food.some((f) => f.flag !== 'ok');
 
   return (
     <>
@@ -121,12 +126,13 @@ export function CoachTodayScreen() {
         <BotMoveCard />
         <StaleWorkoutBanner />
 
-        {/* кольца и неделя — как у клиента: день и неделя тренера одним взглядом.
-            Тап по кольцам — «Мой бизнес», по дню недели — расписание на этот день */}
+        {/* кольца и неделя — как у клиента, одной карточкой: день и неделя тренера одним
+            взглядом. Тап по кольцам — «Мой бизнес», по дню недели — расписание на этот день */}
         {day && (
           <div data-tour="coach-rings" style={{ marginBottom: 14 }}>
-            <RingStack
-              onClick={() => show('analytics')}
+            <RingsWeek
+              onRings={() => show('analytics')}
+              ringsLabel="Мой бизнес: тренировки, посещаемость и питание клиентов"
               rows={[
                 {
                   label: 'Тренировки сегодня', value: day.todayDone, max: day.todayTotal,
@@ -135,11 +141,11 @@ export function CoachTodayScreen() {
                 { label: 'Были на неделе', value: day.activeClients, max: day.clients, shown: String(day.activeClients), unit: `/${day.clients}`, color: 'var(--rg2)' },
                 { label: 'Ведут питание', value: day.foodTrackers, max: day.clients, shown: String(day.foodTrackers), unit: `/${day.clients}`, color: 'var(--rg3)' },
               ]}
-            />
-            <CoachWeekCard day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} />
+            >
+              <CoachWeekStrip day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} />
+            </RingsWeek>
           </div>
         )}
-
 
         <TodaySessions
           onStart={async (clientId, sessionId) => {
@@ -155,6 +161,14 @@ export function CoachTodayScreen() {
         {/* отчёты клиентов за неделю — прочитать и ответить (черновик пишет ИИ) */}
         <WeeklyReportsCard />
 
+        {/* кому нужно внимание — выше ленты: здесь то, что надо сделать сегодня */}
+        <AttentionList
+          rows={attention}
+          nudged={nudged}
+          onOpen={(clientId) => go(`/clients/${clientId}`)}
+          onAct={act}
+        />
+
         {/* что клиенты сделали за последние дни — и «👏» одним касанием */}
         <CoachFeed onOpen={(clientId) => go(`/clients/${clientId}`)} />
 
@@ -162,59 +176,6 @@ export function CoachTodayScreen() {
           clientIds: [c.id],
           text: `${c.fullName.split(' ')[0]}, с днём рождения! 🎉 Здоровья, сил и новых рекордов — рад, что тренируемся вместе 💪`,
         })} />
-
-        {feelSorted.length > 0 && (
-          <>
-            <SectionTitle icon="bolt">Самочувствие сегодня</SectionTitle>
-            <ListCard>
-              {feelSorted.slice(0, 8).map((f, i) => (
-                <ListRow key={f.clientId} first={i === 0} onClick={() => go(`/clients/${f.clientId}`)}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{f.clientName}</div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 5 }}>
-                      <FeelChip label="сон" v={f.sleep} />
-                      <FeelChip label="мышцы" v={f.soreness} />
-                      <FeelChip label="энергия" v={f.energy} />
-                    </div>
-                    {f.note && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5, overflowWrap: 'anywhere' }}>«{f.note}»</div>}
-                  </div>
-                  <Icon name="chevron" size={16} color="var(--text-mute)" />
-                </ListRow>
-              ))}
-            </ListCard>
-            {feelSorted.some((f) => worst(f) <= 2) && (
-              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '6px 2px 0', lineHeight: 1.45 }}>
-                Красное — 1–2 из 5: такому клиенту сегодня легче вес или меньше подходов.
-              </div>
-            )}
-          </>
-        )}
-
-        {atRisk.length > 0 && (
-          <>
-            <SectionTitle icon="warning">Давно не были</SectionTitle>
-            <ListCard>
-              {atRisk.map((r, i) => (
-                <ListRow key={r.clientId} first={i === 0} onClick={() => go(`/clients/${r.clientId}`)}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{r.clientName}</div>
-                    <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
-                      {pluralRu(r.daysSinceVisit, 'день', 'дня', 'дней')} без тренировок
-                    </div>
-                  </div>
-                  <Button
-                    variant="surface"
-                    disabled={nudged.has(r.clientId)}
-                    onClick={(e) => { e?.stopPropagation(); void nudge(r.clientId, r.clientName); }}
-                    style={{ minHeight: 36, padding: '0 12px', fontSize: 13, flexShrink: 0 }}
-                  >
-                    {nudged.has(r.clientId) ? 'Отправлено' : 'Напомнить'}
-                  </Button>
-                </ListRow>
-              ))}
-            </ListCard>
-          </>
-        )}
 
         {food.length > 0 && (
           <>
@@ -236,57 +197,6 @@ export function CoachTodayScreen() {
           </>
         )}
 
-        {expiring.length > 0 && (
-          <>
-            <SectionTitle icon="ticket">Кончаются пакеты</SectionTitle>
-            <ListCard>
-              {expiring.map((p, i) => (
-                <ListRow key={p.clientId} first={i === 0} onClick={() => go(`/clients/${p.clientId}`)}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{p.clientName}</div>
-                    <div style={{ fontSize: 'var(--t-xs)', color: p.left === 0 ? 'var(--c-red)' : 'var(--text-mute)', marginTop: 2 }}>
-                      {p.left === 0 ? 'пакет закончился' : `осталось ${p.left} из ${p.total}`}
-                    </div>
-                  </div>
-                  <Button
-                    variant="surface"
-                    onClick={(e) => { e?.stopPropagation(); go(`/clients/${p.clientId}`); setTimeout(() => show('package', { clientId: p.clientId }), 60); }}
-                    style={{ minHeight: 36, padding: '0 12px', fontSize: 13, flexShrink: 0 }}
-                  >
-                    Продлить
-                  </Button>
-                </ListRow>
-              ))}
-            </ListCard>
-          </>
-        )}
-
-        {/* программа кончается (как Due Soon у TrueCoach) — следующую лучше готовить заранее */}
-        {ending.length > 0 && (
-          <>
-            <SectionTitle icon="calendar">Кончаются программы</SectionTitle>
-            <ListCard>
-              {ending.map((p, i) => (
-                <ListRow key={p.clientId} first={i === 0} onClick={() => go(`/clients/${p.clientId}`)}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{p.clientName}</div>
-                    <div style={{ fontSize: 'var(--t-xs)', color: p.left === 0 ? 'var(--c-red)' : 'var(--text-mute)', marginTop: 2 }}>
-                      {p.left === 0 ? 'программа пройдена' : `осталось ${pluralRu(p.left, 'тренировка', 'тренировки', 'тренировок')}`}
-                    </div>
-                  </div>
-                  <Button
-                    variant="surface"
-                    onClick={(e) => { e?.stopPropagation(); go(`/clients/${p.clientId}`); setTimeout(() => show('program', { clientId: p.clientId }), 60); }}
-                    style={{ minHeight: 36, padding: '0 12px', fontSize: 13, flexShrink: 0 }}
-                  >
-                    Следующая
-                  </Button>
-                </ListRow>
-              ))}
-            </ListCard>
-          </>
-        )}
-
         {calm && !isLoading && (
           <Card style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12, padding: 14 }}>
             <span aria-hidden style={{ fontSize: 24 }}>🌿</span>
@@ -297,20 +207,6 @@ export function CoachTodayScreen() {
         )}
       </div>
     </>
-  );
-}
-
-/** «сон 2/5» — красным, если 1–2: на это тренеру стоит посмотреть до тренировки. */
-function FeelChip({ label, v }: { label: string; v: number }) {
-  const bad = v <= 2;
-  return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 8px', borderRadius: 999, fontSize: 12, fontWeight: 600,
-      background: bad ? 'color-mix(in srgb, var(--c-red) 16%, transparent)' : 'var(--surface-2)',
-      color: bad ? 'var(--c-red)' : 'var(--text-dim)',
-    }}>
-      {label} {v}/5
-    </span>
   );
 }
 
