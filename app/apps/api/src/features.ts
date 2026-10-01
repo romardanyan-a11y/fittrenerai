@@ -2215,8 +2215,12 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     // Пакет не всегда означает «тренировка в приложении»: часть занятий ведут
     // офлайн и отмечают руками, а бывают пакеты консультаций. Раньше списание
     // было безусловным, и такие пакеты худели сами по себе.
-    // «Добить» недоделанное — продолжение той же тренировки, второй раз занятие не списываем
-    const pkg = w.source === 'carryover' ? null : await prisma.clientPackage.findFirst({
+    // «Добить» недоделанное — продолжение той же тренировки, второй раз занятие не списываем.
+    // Ни одного сделанного подхода — это не занятие: не списываем и отчёт клиенту не шлём
+    // (раньше случайное «Завершить» при 0 из 6 сжигало оплаченное занятие; приложение теперь
+    // такое не пускает, а это — страховка для старых версий и других путей)
+    const nothingDone = !w.exercises.some((e) => e.sets.some((s) => s.completed));
+    const pkg = w.source === 'carryover' || nothingDone ? null : await prisma.clientPackage.findFirst({
       where: { tenantId, clientId: w.clientId, status: 'active', autoDeduct: true },
     });
     if (pkg) {
@@ -2354,7 +2358,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     // 3) best-effort Telegram send
     let sent = false;
     const tgId = client.user?.telegramUserId;
-    if (tgId) {
+    if (tgId && !nothingDone) {
       const res = await tgCall('sendMessage', { chat_id: tgId, text });
       sent = !('skipped' in (res as object));
     }
