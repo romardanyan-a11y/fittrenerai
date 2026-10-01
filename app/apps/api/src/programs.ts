@@ -5,7 +5,7 @@ import {
   buildMicrocycle, workingWeight, e1rmFromSet, usableForBaseline, periodize, E1RM_MIN, E1RM_MAX,
   balanceWeeklyVolume, emphasisMuscles, workoutPrescription, isCompoundMovement, splitFor, splitFrequency, deloadEvery, SPLIT_RU,
   splitForWeekdays, hasBackToBack, cyclePlan, tempoLoadFactor, MESO_EMPHASIS_RU,
-  programBias, describeDays, biasLayoutHint, weeklyMuscleSets, muscleTarget, TRACKED_MUSCLES, TEMPLATE_EXERCISE_IDS, MUSCLE_RU,
+  programBias, describeDays, biasLayoutHint, weeklyMuscleSets, muscleTarget, TRACKED_MUSCLES, TEMPLATE_EXERCISE_IDS, MUSCLE_RU, strengthIndex, strengthIndexTrend,
   type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
   type RestPref, type EffortPref, type TempoPref, type CycleModel,
 } from '@fit/domain';
@@ -16,7 +16,7 @@ import {
 } from '@fit/shared';
 import { BASE_WEIGHTS, EXERCISES, isCoreExercise } from '@fit/shared/data';
 import { z } from 'zod';
-import { ok, fail, ctx, type Ctx } from './http.js';
+import { ok, fail, ctx, canAccessClient, type Ctx } from './http.js';
 import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT, GIFS_ON } from './features.js';
 import { checkAndCountUsage } from './entitlements.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
@@ -93,14 +93,16 @@ async function personaOf(tenantId: string, client: ClientRow): Promise<StrengthP
  * Дата лучшего подхода нужна, чтобы понять, свежее ли он цифры тренера.
  */
 type HistoryBaselines = PartialBaselines & { dates?: Partial<Record<Lift, number>> };
-async function historyBaselines(tenantId: string, clientId: string, excludeWorkoutId?: string): Promise<HistoryBaselines> {
-  const since = new Date(Date.now() - 120 * 86_400_000);
+async function historyBaselines(tenantId: string, clientId: string, excludeWorkoutId?: string, until?: Date): Promise<HistoryBaselines> {
+  // until — лучшее «на ту дату» (индекс силы месяц назад); по умолчанию — на сейчас
+  const end = until ?? new Date();
+  const since = new Date(end.getTime() - 120 * 86_400_000);
   const sets = await prisma.workoutSet.findMany({
     where: {
       tenantId, completed: true,
       workoutExercise: {
         workout: {
-          clientId, status: 'completed', completedAt: { gte: since },
+          clientId, status: 'completed', completedAt: { gte: since, ...(until ? { lt: until } : {}) },
           ...(excludeWorkoutId ? { id: { not: excludeWorkoutId } } : {}),
         },
       },
@@ -968,6 +970,26 @@ export function registerPrograms(app: FastifyInstance) {
     const dto = strengthDto(await resolveStrength(c.tenantId, client));
     const q = client.questionnaire;
     return ok({ ...dto, lastRequest: q && typeof q === 'object' && 'weeks' in q ? q as Record<string, unknown> : null });
+  });
+
+  /**
+   * Индекс силы и баланс мышц (как Strength Score у Caliber) — тренеру и самому клиенту.
+   * Рост за месяц — по тренировкам «тогда» и «сейчас» (цифры тренера в рост не входят:
+   * сравниваем одинаково посчитанное).
+   */
+  app.get('/clients/:id/strength-index', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    if (!(await canAccessClient(c, id))) return fail('FORBIDDEN', 'нет доступа к другому клиенту');
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const r = await resolveStrength(c.tenantId, client);
+    const bw = r.persona.bodyWeightKg ?? null;
+    const sex = r.persona.sex ?? null;
+    const now = strengthIndex(r.baselines, bw, sex);
+    const monthAgo = await historyBaselines(c.tenantId, id, undefined, new Date(Date.now() - 30 * 86_400_000));
+    const trend = strengthIndexTrend(strengthIndex(r.history, bw, sex), strengthIndex(monthAgo, bw, sex));
+    return ok({ ...now, trend, bodyWeightKg: bw });
   });
 
   // тренер вписал цифры: сохраняем как «вписал тренер», null — забыть цифру

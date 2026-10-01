@@ -1,4 +1,4 @@
-import type { LiftTrend, Momentum, SleepInsight } from '@fit/domain';
+import type { LiftTrend, Momentum, SleepInsight, StrengthIndexResult } from '@fit/domain';
 import type { HabitsConfig } from '@fit/shared/data';
 
 /** Реплика в чате с ИИ-тренером (только у занимающихся сами). */
@@ -361,6 +361,8 @@ export interface Api {
   importProgram(clientId: string, body: ImportProgramRequest): Promise<ProgramDraft>;
   /** дневник → завершённые тренировки по датам (повторный перенос не задваивает) */
   importHistory(clientId: string, body: ImportHistoryRequest): Promise<{ created: number; skipped: number; from: string | null; to: string | null }>;
+  /** Индекс силы 0…100, группы мышц и перекосы (как Strength Score у Caliber); рост за месяц. */
+  getStrengthIndex(clientId: string): Promise<StrengthIndexInfo>;
   /** Отчёты клиента за неделю (свои — клиенту, тренеру — его клиента), новые сверху. */
   getWeeklyReports(clientId: string): Promise<WeeklyReportDto[]>;
   /** Клиент присылает отчёт за неделю; повторно за ту же неделю — правит. */
@@ -521,4 +523,10 @@ export interface BotInfo {
   move: { to: string; from: string } | null;
   /** чат с новым ботом уже начат — плашка «Подключите» не нужна */
   connected: boolean;
+}
+
+/** Индекс силы клиента: результат domain strengthIndex + рост за месяц (по общим движениям). */
+export interface StrengthIndexInfo extends StrengthIndexResult {
+  trend: number | null;
+  bodyWeightKg: number | null;
 }
