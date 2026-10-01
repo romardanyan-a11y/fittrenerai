@@ -15,10 +15,10 @@ import { sessionRoute } from '../lib/startSession.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { errorText } from '../lib/errors.js';
 import { CoachFeed } from '../components/CoachFeed.js';
-import { WhatsNewCard } from '../components/WhatsNew.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
 import { WeeklyReportsCard } from '../components/WeeklyReport.js';
 import { AttentionList } from '../components/AttentionList.js';
+import { WhatsNewDot, whatsNewDot } from '../components/WhatsNew.js';
 
 /** «Доброе утро» по часам телефона — приветствие, как у клиента, а не сухое «Сегодня». */
 function greeting(): string {
@@ -46,6 +46,8 @@ export function CoachTodayScreen() {
   const session = useApp((s) => s.session);
   const { data: clients = [], isLoading } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients('') });
   const { data: day } = useQuery({ queryKey: ['coach-day'], queryFn: () => api.getCoachDay(), enabled: clients.length > 0 });
+  // «Новое в Setly» — в профиле; здесь только точка на аватарке
+  const newsDot = whatsNewDot(clients.length > 0);
   const { data: a } = useQuery({ queryKey: ['coach-analytics'], queryFn: () => api.getCoachAnalytics(), enabled: clients.length > 0 });
   const { data: feel = [] } = useQuery({ queryKey: ['checkins-today'], queryFn: () => api.getTodayCheckIns(), enabled: clients.length > 0 });
   // питание клиентов за неделю — только тех, кто ведёт дневник
@@ -54,13 +56,23 @@ export function CoachTodayScreen() {
 
   const date = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
   // самочувствие с жалобами, пропавшие, пакеты и программы на исходе — строка на клиента
-  const attention = attentionRows({ feel, atRisk: a?.atRiskClients, expiring: a?.expiringPackages, ending: a?.endingPrograms });
   const today = localToday();
+  // дни рождения сегодня — строкой в «Нужно внимание» с «Поздравить» (была отдельная карточка над лентой)
+  const birthdays = clients.flatMap((c) => {
+    const b = birthdayInfo(c.birthDate, today);
+    return b && b.daysUntil === 0 ? [{ clientId: c.id, clientName: c.fullName, turns: b.turns }] : [];
+  });
+  const attention = attentionRows({ feel, atRisk: a?.atRiskClients, expiring: a?.expiringPackages, ending: a?.endingPrograms, birthdays });
+  const congratulate = (c: { id: string; fullName: string }) => show('broadcast', {
+    clientIds: [c.id],
+    text: `${c.fullName.split(' ')[0]}, с днём рождения! 🎉 Здоровья, сил и новых рекордов — рад, что тренируемся вместе 💪`,
+  });
   const birthdaysSoon = clients.some((c) => (birthdayInfo(c.birthDate, today)?.daysUntil ?? 99) <= 7);
 
   /** кнопка строки «Нужно внимание»: напомнить, продлить пакет или готовить следующую программу */
   function act(r: AttentionRow, what: AttentionAct) {
     if (what === 'nudge') { void nudge(r.clientId, r.clientName); return; }
+    if (what === 'congratulate') { congratulate({ id: r.clientId, fullName: r.clientName }); return; }
     go(`/clients/${r.clientId}`);
     setTimeout(() => show(what, { clientId: r.clientId }), 60);
   }
@@ -80,17 +92,18 @@ export function CoachTodayScreen() {
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <h1 className="display" style={{ fontSize: 22, fontWeight: 800, margin: 0, overflowWrap: 'anywhere' }}>
-          {greeting()}, {name.split(' ')[0]} 👋
+          {greeting()}, {name.split(' ')[0]}
         </h1>
         <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>{date}</div>
       </div>
       {/* аватарка — вход в «Я», как у клиента */}
       <button
         onClick={() => { haptics.selection(); go('/profile', 'tab'); }}
-        aria-label="Профиль и настройки"
-        style={{ padding: 0, border: 0, background: 'none', borderRadius: 999, flexShrink: 0 }}
+        aria-label={newsDot ? 'Профиль и настройки — есть новое' : 'Профиль и настройки'}
+        style={{ position: 'relative', padding: 0, border: 0, background: 'none', borderRadius: 999, flexShrink: 0 }}
       >
         <Avatar name={name} size={46} src={session?.user.avatarFileId ? photoUrl(session.user.avatarFileId) : session?.user.telegramPhotoUrl ?? null} />
+        {newsDot && <WhatsNewDot />}
       </button>
     </div>
   );
@@ -126,27 +139,6 @@ export function CoachTodayScreen() {
         <BotMoveCard />
         <StaleWorkoutBanner />
 
-        {/* кольца и неделя — как у клиента, одной карточкой: день и неделя тренера одним
-            взглядом. Тап по кольцам — «Мой бизнес», по дню недели — расписание на этот день */}
-        {day && (
-          <div data-tour="coach-rings" style={{ marginBottom: 14 }}>
-            <RingsWeek
-              onRings={() => show('analytics')}
-              ringsLabel="Мой бизнес: тренировки, посещаемость и питание клиентов"
-              rows={[
-                {
-                  label: 'Тренировки сегодня', value: day.todayDone, max: day.todayTotal,
-                  shown: day.todayTotal ? String(day.todayDone) : '—', unit: day.todayTotal ? `/${day.todayTotal}` : undefined, color: 'var(--rg1)',
-                },
-                { label: 'Были на неделе', value: day.activeClients, max: day.clients, shown: String(day.activeClients), unit: `/${day.clients}`, color: 'var(--rg2)' },
-                { label: 'Ведут питание', value: day.foodTrackers, max: day.clients, shown: String(day.foodTrackers), unit: `/${day.clients}`, color: 'var(--rg3)' },
-              ]}
-            >
-              <CoachWeekStrip day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} />
-            </RingsWeek>
-          </div>
-        )}
-
         <TodaySessions
           onStart={async (clientId, sessionId) => {
             const to = await sessionRoute(clientId, sessionId);
@@ -156,11 +148,6 @@ export function CoachTodayScreen() {
           onPlan={() => go('/schedule?book=1', 'tab')}
         />
 
-        {/* что нового — под ближайшей тренировкой: она на «Сегодня» главнее */}
-        {day && <WhatsNewCard role="coach" eligible={day.clients > 0} />}
-        {/* отчёты клиентов за неделю — прочитать и ответить (черновик пишет ИИ) */}
-        <WeeklyReportsCard />
-
         {/* кому нужно внимание — выше ленты: здесь то, что надо сделать сегодня */}
         <AttentionList
           rows={attention}
@@ -169,13 +156,14 @@ export function CoachTodayScreen() {
           onAct={act}
         />
 
+        {/* отчёты клиентов за неделю — прочитать и ответить (черновик пишет ИИ) */}
+        <WeeklyReportsCard />
+
         {/* что клиенты сделали за последние дни — и «👏» одним касанием */}
         <CoachFeed onOpen={(clientId) => go(`/clients/${clientId}`)} />
 
-        <BirthdayStrip clients={clients} onCongratulate={(c) => show('broadcast', {
-          clientIds: [c.id],
-          text: `${c.fullName.split(' ')[0]}, с днём рождения! 🎉 Здоровья, сил и новых рекордов — рад, что тренируемся вместе 💪`,
-        })} />
+        {/* ближайшие дни рождения — тихой строкой; сегодняшние уже в «Нужно внимание» */}
+        <BirthdayStrip soonOnly clients={clients} onCongratulate={congratulate} />
 
         {food.length > 0 && (
           <>
@@ -195,6 +183,27 @@ export function CoachTodayScreen() {
               ))}
             </ListCard>
           </>
+        )}
+
+        {/* кольца и неделя — как у клиента, одной карточкой: день и неделя тренера одним
+            взглядом. Тап по кольцам — «Мой бизнес», по дню недели — расписание на этот день */}
+        {day && (
+          <div data-tour="coach-rings" style={{ marginTop: 14 }}>
+            <RingsWeek
+              onRings={() => show('analytics')}
+              ringsLabel="Мой бизнес: тренировки, посещаемость и питание клиентов"
+              rows={[
+                {
+                  label: 'Тренировки сегодня', value: day.todayDone, max: day.todayTotal,
+                  shown: day.todayTotal ? String(day.todayDone) : '—', unit: day.todayTotal ? `/${day.todayTotal}` : undefined, color: 'var(--rg1)',
+                },
+                { label: 'Были на неделе', value: day.activeClients, max: day.clients, shown: String(day.activeClients), unit: `/${day.clients}`, color: 'var(--rg2)' },
+                { label: 'Ведут питание', value: day.foodTrackers, max: day.clients, shown: String(day.foodTrackers), unit: `/${day.clients}`, color: 'var(--rg3)' },
+              ]}
+            >
+              <CoachWeekStrip day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} />
+            </RingsWeek>
+          </div>
         )}
 
         {calm && !isLoading && (

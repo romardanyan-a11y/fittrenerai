@@ -282,14 +282,19 @@ export function localToday(): string {
  * Дни рождения клиентов. Поздравление в день рождения — самое дешёвое
  * удержание, какое бывает, но про него забывают: приложение напоминает само.
  */
-export function BirthdayStrip({ clients, onCongratulate }: { clients: Client[]; onCongratulate: (c: Client) => void }) {
+export function BirthdayStrip({ clients, onCongratulate, soonOnly }: {
+  clients: Client[];
+  onCongratulate: (c: Client) => void;
+  /** только ближайшие (без сегодняшних): сегодняшние — строкой в «Нужно внимание» с «Поздравить» */
+  soonOnly?: boolean;
+}) {
   const today = localToday();
   const list = clients
     .map((c) => ({ c, b: birthdayInfo(c.birthDate, today) }))
     .filter((x): x is { c: Client; b: NonNullable<ReturnType<typeof birthdayInfo>> } => !!x.b && x.b.daysUntil <= 7)
     .sort((a, b) => a.b.daysUntil - b.b.daysUntil);
-  if (list.length === 0) return null;
-  const todays = list.filter((x) => x.b.daysUntil === 0);
+  if (list.length === 0 || (soonOnly && !list.some((x) => x.b.daysUntil > 0))) return null;
+  const todays = soonOnly ? [] : list.filter((x) => x.b.daysUntil === 0);
   const soon = list.filter((x) => x.b.daysUntil > 0);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 'var(--s-4)' }}>

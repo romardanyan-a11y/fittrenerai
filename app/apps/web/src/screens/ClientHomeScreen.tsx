@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
 import { averageReadiness, readinessColor, readinessTextColor, pluralRu } from '@fit/domain';
-import type { Achievement, NutritionDay } from '@fit/shared';
+import type { NutritionDay } from '@fit/shared';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp, useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
@@ -13,7 +13,7 @@ import { errorText } from '../lib/errors.js';
 import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
 import { StateRings } from '../components/StateRings.js';
-import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, ScrollRow, CountUp } from '../components/ui.js';
+import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, CountUp } from '../components/ui.js';
 import { MomentumCard, DayHero, ProgressMomentumCard, dayLetter } from '../components/Momentum.js';
 import { HabitsCard, habitsPercent } from '../components/Habits.js';
 import { CoachAskCard } from '../components/CoachAskCard.js';
@@ -21,19 +21,18 @@ import { WaterCard } from '../components/WaterCard.js';
 import { DayPreview } from '../components/DayPreview.js';
 import { StaleWorkoutBanner } from '../components/CoachDay.js';
 import { photoUrl } from '../lib/media.js';
-import { Icon, ACHIEVEMENT_ICON, type IconName } from '../components/Icon.js';
+import { Icon, type IconName } from '../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
 import { FirstProgramScreen } from './FirstProgramScreen.js';
 import { programProgress, todaysProgramSession, nextProgramDay } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
 import { CheckInScale, NEUTRAL_CHECKIN, useCheckInGate } from '../components/CheckIn.js';
-import { MonthRecapCard } from '../components/MonthRecap.js';
 import { PauseBanner } from '../components/Pause.js';
 import { FirstStepsCard } from '../components/FirstSteps.js';
-import { WhatsNewCard } from '../components/WhatsNew.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
 import { WeeklyReportCard } from '../components/WeeklyReport.js';
+import { WhatsNewDot, whatsNewDot } from '../components/WhatsNew.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -61,27 +60,6 @@ function readinessBlurb(avg: number, checkin?: DailyCheckIn | null): string {
   if (avg >= 50 && feelsBad) return `${base} Но по самочувствию сегодня не очень — доверяй себе, а не только цифре.`;
   if (avg < 50 && feelsGreat) return `${base} Хотя чувствуешь себя бодро — можно попробовать размяться полегче.`;
   return base;
-}
-
-/**
- * Ближайшее закрытое достижение — то, до которого меньше всего осталось (по доле
- * пути). Показываем одно: ряд серых значков «ещё не открыто» у новичка был просто
- * стеной недоступного, а одна цель с «ещё 2 тренировки» — повод прийти.
- */
-function nearestLocked(list: Achievement[]): (Achievement & { progress: { current: number; target: number } }) | null {
-  const open = list.filter((a): a is Achievement & { progress: { current: number; target: number } } =>
-    !a.unlocked && a.progress != null && a.progress.target > 0);
-  // sort стабильный: при равной доле (у новичка у всех 0) выигрывает первое по списку — «Первый шаг»
-  return [...open].sort((a, b) => b.progress.current / b.progress.target - a.progress.current / a.progress.target)[0] ?? null;
-}
-
-/** «ещё 2 тренировки», «ещё 3,5 т», «ещё 1 неделя подряд» — сколько осталось до достижения. */
-function achievementLeft(a: Achievement & { progress: { current: number; target: number } }): string {
-  const left = Math.max(0, a.progress.target - a.progress.current);
-  if (a.key === 'first' || /^w\d+$/.test(a.key)) return `ещё ${pluralRu(left, 'тренировка', 'тренировки', 'тренировок')}`;
-  if (/^t\d+$/.test(a.key)) return left >= 1000 ? `ещё ${String(Math.round(left / 100) / 10).replace('.', ',')} т` : `ещё ${left} кг`;
-  if (a.key.startsWith('streak')) return `ещё ${pluralRu(left, 'неделя', 'недели', 'недель')} подряд`;
-  return `${a.progress.current} из ${a.progress.target}`;
 }
 
 /**
@@ -153,6 +131,8 @@ function ClientHomeInner() {
     queryFn: () => api.getNutrition(clientId),
   });
   const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
+  // «Новое в Setly» — в профиле; здесь только точка на аватарке (для тех, кто уже тренируется)
+  const newsDot = whatsNewDot((momentum?.history ?? []).reduce((n, h) => n + h.count, 0) >= 3);
   const { data: habitsState } = useQuery({ queryKey: ['habits', clientId], queryFn: () => api.getHabits(clientId) });
   const qcHome = useQueryClient();
   const { data: assignedAll = [] } = useQuery({
@@ -175,14 +155,6 @@ function ClientHomeInner() {
       toast('Не удалось начать тренировку');
     }
   }
-  const { data: game } = useQuery({
-    queryKey: ['gamification', clientId],
-    queryFn: () => api.getGamification(clientId),
-  });
-  const { data: achievements = [] } = useQuery({
-    queryKey: ['achievements', clientId],
-    queryFn: () => api.getAchievements(clientId),
-  });
   const { data: program } = useQuery({
     queryKey: ['program', clientId],
     queryFn: () => api.getProgram(clientId),
@@ -264,8 +236,6 @@ function ClientHomeInner() {
     }
   }
 
-  const unlocked = achievements.filter((a) => a.unlocked);
-  const nextAchievement = nearestLocked(achievements);
 
   const logsFood = useLogsFood(clientId, nutrition);
   const kcalLeft = nutrition ? Math.max(0, nutrition.targetKcal - nutrition.consumedKcal) : null;
@@ -278,7 +248,7 @@ function ClientHomeInner() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
           <div style={{ flex: 1 }}>
             <h1 className="display" style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
-              Привет, {firstName} 👋
+              Привет, {firstName}
             </h1>
             <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>
               {!isSelf && coach?.name ? `Тренер: ${coach.name}` : todayLabel()}
@@ -288,11 +258,12 @@ function ClientHomeInner() {
               Аватарка — вход в «Я»: вкладки «Я» больше нет, её место заняло «Питание» */}
           <button
             onClick={() => { haptics.selection(); go('/me/profile'); }}
-            aria-label="Профиль и настройки"
+            aria-label={newsDot ? 'Профиль и настройки — есть новое' : 'Профиль и настройки'}
             data-tour="avatar"
-            style={{ padding: 0, border: 0, background: 'none', borderRadius: 999, flexShrink: 0 }}
+            style={{ position: 'relative', padding: 0, border: 0, background: 'none', borderRadius: 999, flexShrink: 0 }}
           >
             <Avatar name={clientName} size={46} src={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null} />
+            {newsDot && <WhatsNewDot />}
           </button>
         </div>
 
@@ -332,14 +303,6 @@ function ClientHomeInner() {
               </div>
             )}
           </Card>
-        )}
-
-        {/* кольца недели и полоса дней — как в «Роме»: движение к цели видно сразу.
-            Одной компактной карточкой (выбор владельца, октябрь 2026) — тренировка дня выше */}
-        {momentum && (
-          <div style={{ marginBottom: 14 }}>
-            <MomentumCard m={momentum} habits={habitsPct} readiness={avg} planned={plannedLetters} />
-          </div>
         )}
 
         {/* пауза (болею, травма, отпуск): серия не сгорает; вернуться раньше — отсюда */}
@@ -468,6 +431,35 @@ function ClientHomeInner() {
 
         </div>
 
+        {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
+        {assigned.length > 0 && (
+          <>
+            <SectionTitle>Тренировка от тренера</SectionTitle>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {assigned.map((a) => (
+                <Card key={a.id} accent="var(--volt)">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>{a.title}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+                        {a.exercisesCount} упр. · {a.setsCount} подходов
+                        {a.scheduledAt ? ` · на ${a.scheduledAt.slice(8, 10)}.${a.scheduledAt.slice(5, 7)}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    full
+                    style={{ marginTop: 12 }}
+                    onClick={() => startPlanned(a.id)}
+                  >
+                    Начать тренировку
+                  </Button>
+                </Card>
+              ))}
+            </div>
+          </>
+        )}
+
         {/* самочувствие сегодня — сразу под тренировкой дня: от него зависят веса на сегодня
             (стояло в самом низу, и его отмечали уже после тренировки — поправка не срабатывала) */}
         <div style={{ marginTop: 12 }}>
@@ -477,8 +469,32 @@ function ClientHomeInner() {
         {!isSelf && <WeeklyReportCard clientId={clientId} />}
         {checkInSheet}
 
-        {/* первые 7 дней месяца — итоги прошлого (тренировки, тоннаж, рост) */}
-        {momentum?.month && <MonthRecapCard clientId={clientId} recap={momentum.month} />}
+        {/* последнее сообщение тренера — только если оно есть: пустая карточка
+            «тренер пока ничего не писал» занимала место зря. Все сообщения — во вкладке «Я». */}
+        {!isSelf && lastNote && (
+          <>
+            <SectionTitle>От тренера</SectionTitle>
+            <Card accent="var(--volt)" onClick={() => show('notes', { clientId })}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Avatar name={coach?.name ?? 'Тренер'} size={36} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, lineHeight: 1.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                    «{lastNote.text}»
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>{fmtRelativeDay(lastNote.createdAt)} · открыть →</div>
+                </div>
+              </div>
+            </Card>
+          </>
+        )}
+
+        {/* кольца недели и полоса дней — как в «Роме»: движение к цели видно сразу.
+            Одной компактной карточкой (выбор владельца, октябрь 2026) — тренировка дня выше */}
+        {momentum && (
+          <div style={{ marginBottom: 14 }}>
+            <MomentumCard m={momentum} habits={habitsPct} readiness={avg} planned={plannedLetters} />
+          </div>
+        )}
 
         {/* новичку — чек-лист «Первые шаги» (как у Caliber): программа, первая тренировка, фото, замеры */}
         {momentum && me && (
@@ -489,9 +505,6 @@ function ClientHomeInner() {
             workouts={(momentum.history ?? []).reduce((n, h) => n + h.count, 0)}
           />
         )}
-        {/* что нового — тем, кто уже тренируется (новичкам — «Первые шаги» выше) */}
-        {momentum && <WhatsNewCard role="client" eligible={(momentum.history ?? []).reduce((n, h) => n + h.count, 0) >= 3} />}
-
         {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
         <div data-tour="habits">
           <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} />
@@ -553,177 +566,6 @@ function ClientHomeInner() {
 
         {/* прирост в весах за месяц — то, чего не видно в зеркале */}
         {momentum && <ProgressMomentumCard m={momentum} />}
-
-        {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
-        {assigned.length > 0 && (
-          <>
-            <SectionTitle>Тренировка от тренера</SectionTitle>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {assigned.map((a) => (
-                <Card key={a.id} accent="var(--volt)">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>{a.title}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
-                        {a.exercisesCount} упр. · {a.setsCount} подходов
-                        {a.scheduledAt ? ` · на ${a.scheduledAt.slice(8, 10)}.${a.scheduledAt.slice(5, 7)}` : ''}
-                      </div>
-                    </div>
-                  </div>
-                  <Button
-                    full
-                    style={{ marginTop: 12 }}
-                    onClick={() => startPlanned(a.id)}
-                  >
-                    Начать тренировку
-                  </Button>
-                </Card>
-              ))}
-            </div>
-          </>
-        )}
-
-        {/* уровень, серия недель и мини-лига — ради возвращаемости, а не ради цифр.
-            Уровень — только когда есть опыт: «уровень 1, 0 XP» новичку ни о чём не говорит. */}
-        {game && game.xp > 0 && (
-          <>
-            <SectionTitle>Уровень</SectionTitle>
-            <Card>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div
-                  style={{
-                    width: 46, height: 46, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center',
-                    background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 900, fontSize: 18,
-                  }}
-                >
-                  {game.level}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, fontSize: 15 }}>{game.title}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-                    {game.xpToNext != null ? `до следующего уровня ${game.xpToNext} XP` : 'максимальный уровень'}
-                  </div>
-                </div>
-                {/* серия недель — в карточке «Эта неделя» наверху, здесь не дублируем */}
-              </div>
-              {game.xpForLevel != null && (
-                <div style={{ marginTop: 10 }}>
-                  <ProgressBar value={game.xpInLevel} max={game.xpForLevel} />
-                  <div className="mono" style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 4, textAlign: 'right' }}>
-                    {game.xpInLevel} / {game.xpForLevel} XP
-                  </div>
-                </div>
-              )}
-            </Card>
-          </>
-        )}
-
-        {game && game.league.length > 1 && (
-          <>
-            <SectionTitle icon="trophy">
-              Лига недели
-              {game.myPlace ? <span style={{ fontWeight: 400, textTransform: 'none' }}> · твоё место {game.myPlace}</span> : null}
-            </SectionTitle>
-            <Card style={{ padding: 10 }}>
-              {game.league.slice(0, 5).map((row) => (
-                <div
-                  key={row.clientId}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 10, padding: '7px 4px',
-                    borderRadius: 10, background: row.isMe ? 'var(--volt-soft)' : 'transparent',
-                  }}
-                >
-                  <span
-                    className="mono"
-                    style={{ width: 20, textAlign: 'center', fontWeight: 800, fontSize: 13, color: row.place <= 3 ? 'var(--volt-text)' : 'var(--text-mute)' }}
-                  >
-                    {row.place}
-                  </span>
-                  <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: row.isMe ? 800 : 600 }}>
-                    {row.isMe ? 'Ты' : row.name}
-                  </span>
-                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>
-                    {row.tonnage >= 1000 ? `${(row.tonnage / 1000).toFixed(1)} т` : `${row.tonnage} кг`}
-                  </span>
-                </div>
-              ))}
-              <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 6, textAlign: 'center' }}>
-                по поднятому весу за эту неделю · обновляется после тренировки
-              </div>
-            </Card>
-          </>
-        )}
-
-        {/* Достижения: открытые — значками, из закрытых — одно ближайшее с тем, сколько
-            до него осталось. Ряд серых «ещё не открыто» раньше был просто стеной. */}
-        {(unlocked.length > 0 || nextAchievement) && (
-          <>
-            <SectionTitle icon="trophy">Достижения</SectionTitle>
-            {unlocked.length > 0 && (
-              <ScrollRow gap={8}>
-                {unlocked.map((a) => (
-                  <div
-                    key={a.key}
-                    title={a.description}
-                    style={{
-                      flexShrink: 0, width: 92, padding: '10px 8px', borderRadius: 13, textAlign: 'center',
-                      border: '1px solid var(--volt)', background: 'var(--volt-soft)',
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 34, height: 34, margin: '0 auto', borderRadius: 999, display: 'grid', placeItems: 'center',
-                        background: 'var(--volt-soft)', color: 'var(--volt-text)',
-                      }}
-                    >
-                      <Icon name={ACHIEVEMENT_ICON[a.key] ?? 'trophy'} size={17} />
-                    </span>
-                    <div style={{ fontSize: 11, fontWeight: 700, marginTop: 4, lineHeight: 1.25 }}>{a.title}</div>
-                  </div>
-                ))}
-              </ScrollRow>
-            )}
-            {nextAchievement && (
-              <Card style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, marginTop: unlocked.length > 0 ? 8 : 0 }}>
-                <span
-                  style={{
-                    width: 38, height: 38, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
-                    background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-mute)',
-                  }}
-                >
-                  <Icon name={ACHIEVEMENT_ICON[nextAchievement.key] ?? 'trophy'} size={17} />
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.35 }}>
-                    {achievementLeft(nextAchievement)} до «{nextAchievement.title}»
-                  </div>
-                  <div style={{ marginTop: 6 }}>
-                    <ProgressBar value={nextAchievement.progress.current} max={nextAchievement.progress.target} />
-                  </div>
-                </div>
-              </Card>
-            )}
-          </>
-        )}
-
-        {/* последнее сообщение тренера — только если оно есть: пустая карточка
-            «тренер пока ничего не писал» занимала место зря. Все сообщения — во вкладке «Я». */}
-        {!isSelf && lastNote && (
-          <>
-            <SectionTitle>От тренера</SectionTitle>
-            <Card accent="var(--volt)" onClick={() => show('notes', { clientId })}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Avatar name={coach?.name ?? 'Тренер'} size={36} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, lineHeight: 1.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                    «{lastNote.text}»
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>{fmtRelativeDay(lastNote.createdAt)} · открыть →</div>
-                </div>
-              </div>
-            </Card>
-          </>
-        )}
 
         {/* питание — только тем, кто его ведёт (см. useLogsFood). Пока данные грузятся,
             блока нет совсем: раньше на это время рисовалось «0 ккал». */}
