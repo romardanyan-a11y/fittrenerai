@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseStrengthFromText, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor,
-  percentOf1RM, workingWeight, periodize, expandProgram, buildMicrocycle, splitFor, splitsFor, splitFrequency, deloadEvery, e1rmFromSet, strengthLevel, usableForBaseline,
+  percentOf1RM, workingWeight, periodize, expandProgram, buildMicrocycle, splitFor, TEMPLATE_EXERCISE_IDS, splitsFor, splitFrequency, deloadEvery, e1rmFromSet, strengthLevel, usableForBaseline,
   type LoadModel, type MicroDay,
 } from './strength.js';
 
@@ -265,7 +265,10 @@ describe('развёртка недельного шаблона в програ
     expect(w[0]!.weightKg!).toBeLessThan(w[1]!.weightKg!);
     expect(w[1]!.weightKg!).toBeLessThan(w[2]!.weightKg!);
     expect(w[2]!.weightKg!).toBeLessThan(w[3]!.weightKg!);
-    expect(w[4]!.weightKg!).toBeLessThan(w[0]!.weightKg!);
+    // разгрузка — легче недель перед ней и не тяжелее старта: с недельным ростом силы
+    // её вес может сравняться с первой неделей, но не с пиком блока
+    expect(w[4]!.weightKg!).toBeLessThan(w[3]!.weightKg!);
+    expect(w[4]!.weightKg!).toBeLessThanOrEqual(w[0]!.weightKg!);
     expect(w[4]!.sets).toBe(3); // разгрузка: 5 × 0,6
     expect(w[0]!.weightKg).toBeGreaterThan(150); // «жмёт 200» дошло до программы
   });
@@ -347,5 +350,35 @@ describe('уровень силы относительно веса тела', (
   it('элита — без «до следующего», без веса тела — без уровня', () => {
     expect(strengthLevel('deadlift', 300, 90, 'male')).toMatchObject({ label: 'элита', toNextKg: null, progress: 1 });
     expect(strengthLevel('squat', 100, null)).toBeNull();
+  });
+});
+
+describe('раскладка под акцент тренера', () => {
+  it('ягодицы и ноги: дни вокруг низа, верх — один день', () => {
+    expect(splitFor(4, 'beginner', 'auto', 'lower')).toEqual(['gluteHam', 'upperMaint', 'quadGlute', 'gluteUpper']);
+    expect(splitFor(3, 'beginner', 'auto', 'lower')).toEqual(['gluteHam', 'upperMaint', 'quadGlute']);
+    expect(splitFor(4, 'intermediate', 'auto', 'upper')).toEqual(['push', 'pull', 'lowerMaint', 'upperA']);
+    // выбранная тренером схема важнее акцента
+    expect(splitFor(4, 'beginner', 'upperlower', 'lower')).toEqual(['upperA', 'lowerA', 'upperB', 'lowerB']);
+    expect(splitFor(4)).toEqual(['upperA', 'lowerA', 'upperB', 'lowerB']);
+  });
+
+  it('без ИИ: ягодичная программа — без жима лёжа и подтягиваний, с ягодичным мостом', () => {
+    const micro = buildMicrocycle({ daysPerWeek: 4, minutes: 60, level: 'beginner', bias: 'lower', available: () => true });
+    const ids = micro.flatMap((d) => d.exercises.map((e) => e.exerciseId));
+    expect(ids).toContain('ex_hip_thrust');
+    expect(ids).toContain('xdb_0597'); // отведение бедра в тренажёре
+    expect(ids).not.toContain('ex_bench_press');
+    expect(ids).not.toContain('ex_pullup');
+    expect(micro.map((d) => d.title)).toEqual(['Ягодицы и задняя поверхность бедра', 'Верх тела', 'Квадрицепс и ягодицы', 'Ягодицы и верх тела']);
+    // нет упражнения из расширенной базы — слот берёт следующее
+    const core = buildMicrocycle({ daysPerWeek: 4, minutes: 60, level: 'beginner', bias: 'lower', available: (id) => !id.startsWith('xdb_') });
+    expect(core.flatMap((d) => d.exercises.map((e) => e.exerciseId)).some((id) => id.startsWith('xdb_'))).toBe(false);
+    expect(core.every((d) => d.exercises.length >= 4)).toBe(true);
+  });
+
+  it('шаблонные упражнения известны серверу', () => {
+    expect(TEMPLATE_EXERCISE_IDS.has('xdb_0597')).toBe(true);
+    expect(TEMPLATE_EXERCISE_IDS.has('ex_hip_thrust')).toBe(true);
   });
 });

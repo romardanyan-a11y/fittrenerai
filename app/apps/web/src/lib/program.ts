@@ -92,3 +92,79 @@ export function upcomingProgramDay(program: ClientProgram | null | undefined) {
   if (!day) return null;
   return { week: week.week, dayNumber: pos.day, day, phase: week.phase ?? null, session };
 }
+
+/* ------------------------------ обзор периодизации ------------------------------ */
+
+export type ProgramPhase = 'intro' | 'build' | 'peak' | 'deload';
+
+export interface WeekSummary {
+  week: number;
+  phase: ProgramPhase;
+  block: number;
+  emphasis: 'base' | 'accumulation' | 'intensification' | 'realization' | null;
+  /** запас повторов основных движений (среднее), null — нет основных */
+  rir: number | null;
+  /** все рабочие подходы недели */
+  sets: number;
+}
+export interface LiftRow {
+  exerciseId: string;
+  name: string;
+  /** по неделям: самый тяжёлый вариант недели (у движения в двух днях — тяжёлый день) */
+  cells: Array<{ weightKg: number | null; reps: string } | null>;
+}
+
+/**
+ * Программа по неделям — то, по чему тренер видит периодизацию: фазы и блоки, как
+ * тает запас повторов, как меняется объём и как растут веса главных движений.
+ * Раньше в программе была только полоска фаз и дни одной недели — понять, как ИИ
+ * выстроил 12 недель, было не из чего.
+ */
+export function programWeeksSummary(program: Pick<ClientProgram, 'weeks'>): { weeks: WeekSummary[]; lifts: LiftRow[]; blocks: Array<{ index: number; from: number; to: number; emphasis: WeekSummary['emphasis'] }> } {
+  const total = program.weeks.length;
+  const weeks: WeekSummary[] = program.weeks.map((w) => {
+    const all = w.days.flatMap((d) => d.exercises);
+    const main = all.filter((e) => e.role === 'main' && e.targetRpe != null);
+    const rir = main.length ? Math.round((main.reduce((t, e) => t + (10 - (e.targetRpe ?? 10)), 0) / main.length) * 2) / 2 : null;
+    return {
+      week: w.week,
+      phase: (w.phase ?? legacyPhase(w.week, total)) as ProgramPhase,
+      block: w.block ?? 0,
+      emphasis: w.emphasis ?? null,
+      rir,
+      sets: all.reduce((t, e) => t + e.sets, 0),
+    };
+  });
+  // главные движения: базовые с весом, по числу подходов за программу; до четырёх.
+  // Только те, что идут через всю программу: второстепенные во втором блоке меняются
+  // на замену, и строка с «—» на полпрограммы выглядела бы как пропуск
+  const load = new Map<string, { name: string; sets: number; main: boolean; weeks: Set<number> }>();
+  for (const w of program.weeks) for (const d of w.days) for (const e of d.exercises) {
+    if (e.weightKg == null || (e.role !== 'main' && e.role !== 'secondary')) continue;
+    const cur = load.get(e.exerciseId) ?? { name: e.name, sets: 0, main: false, weeks: new Set<number>() };
+    cur.sets += e.sets;
+    cur.main ||= e.role === 'main';
+    cur.weeks.add(w.week);
+    load.set(e.exerciseId, cur);
+  }
+  const steady = [...load.entries()].filter(([, x]) => x.weeks.size >= total * 0.75);
+  const picked = (steady.length >= 2 ? steady : [...load.entries()])
+    .sort((a, b) => Number(b[1].main) - Number(a[1].main) || b[1].sets - a[1].sets).slice(0, 4);
+  const lifts: LiftRow[] = picked.map(([id, info]) => ({
+    exerciseId: id,
+    name: info.name,
+    cells: program.weeks.map((w) => {
+      const hits = w.days.flatMap((d) => d.exercises).filter((e) => e.exerciseId === id);
+      if (!hits.length) return null;
+      const top = hits.reduce((a, b) => ((b.weightKg ?? 0) > (a.weightKg ?? 0) ? b : a));
+      return { weightKg: top.weightKg, reps: repsLabel(top) };
+    }),
+  }));
+  const blocks: Array<{ index: number; from: number; to: number; emphasis: WeekSummary['emphasis'] }> = [];
+  for (const w of weeks) {
+    const b = blocks[blocks.length - 1];
+    if (b && b.index === w.block) b.to = w.week;
+    else blocks.push({ index: w.block, from: w.week, to: w.week, emphasis: w.emphasis });
+  }
+  return { weeks, lifts, blocks };
+}

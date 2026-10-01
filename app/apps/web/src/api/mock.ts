@@ -15,6 +15,7 @@ import {
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
   computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
   buildMicrocycle, expandProgram, splitForWeekdays, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
+  programBias, weeklyMuscleSets, muscleTarget, TRACKED_MUSCLES, MUSCLE_RU,
   checkinAdjust, roundToPlate,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
@@ -2154,7 +2155,10 @@ export const mockApi: Api = {
     const parsed = ProgramRequestSchema.parse(input);
     // дни недели: их число — тренировок в неделю; подряд — другая схема (как на сервере)
     const weekdays = parsed.weekdays?.length ? [...parsed.weekdays].sort((a, b) => a - b).slice(0, 6) : null;
-    const req = weekdays ? { ...parsed, daysPerWeek: weekdays.length, split: splitForWeekdays(weekdays, parsed.split) } : parsed;
+    // как на сервере: акцент при «Авто» строит дни вокруг себя (ягодицы — три дня из четырёх)
+    const focusMuscles = emphasisMuscles(parsed.focus ?? []);
+    const bias = parsed.split === 'auto' ? programBias(focusMuscles) : 'balanced';
+    const req = weekdays ? { ...parsed, daysPerWeek: weekdays.length, split: bias === 'balanced' ? splitForWeekdays(weekdays, parsed.split) : parsed.split } : parsed;
     const prefs = { rest: req.rest, effort: req.effort, tempo: req.tempo, model: req.model };
     const { baselines: _b, ...remember } = req;
     lastProgramRequest[clientId] = remember;
@@ -2168,14 +2172,12 @@ export const mockApi: Api = {
       if (!ex || avoid.has(id)) return false;
       return !home || ex.equipment.every((q) => HOME_OK.has(q));
     };
-    const draftMicro = buildMicrocycle({ daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level, split: req.split, available });
-    const { days: micro, notes } = balanceWeeklyVolume(draftMicro, {
-      level, minutes: req.minutesPerSession, emphasis: emphasisMuscles(req.focus ?? []),
-      musclesOf: (id) => {
-        const e = exerciseById(id);
-        return e ? { primary: e.primaryMuscles, secondary: e.secondaryMuscles } : null;
-      },
-    });
+    const draftMicro = buildMicrocycle({ daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level, split: req.split, bias, available });
+    const musclesOf = (id: string) => {
+      const e = exerciseById(id);
+      return e ? { primary: e.primaryMuscles, secondary: e.secondaryMuscles } : null;
+    };
+    const { days: micro, notes } = balanceWeeklyVolume(draftMicro, { level, minutes: req.minutesPerSession, emphasis: focusMuscles, musclesOf });
     const models = new Map<string, LoadModel | null>(EXERCISES.map((e) => [e.id, loadModelFor(e)]));
     const expanded = expandProgram({ micro, weeks: req.weeks, level, baselines: strength.baselines, models, prefs });
     const weeks: ProgramWeek[] = expanded.map((w) => ({
@@ -2194,15 +2196,34 @@ export const mockApi: Api = {
       : req.daysPerWeek <= 3 ? 'всё тело' : req.daysPerWeek === 4 ? 'верх / низ' : req.daysPerWeek === 5 ? 'верх / низ + жим / тяга / ноги' : 'жим / тяга / ноги ×2';
     const freq = splitFrequency(split, req.daysPerWeek);
     const every = deloadEvery(level);
+    // объём по мышцам рабочей недели — как на сервере, для «Объём по мышцам»
+    const volWeek = expanded.find((w) => w.phase === 'build') ?? expanded[0];
+    const emphSet = new Set(focusMuscles);
+    const vol = volWeek ? weeklyMuscleSets(volWeek.days.map((d) => ({ exercises: d.exercises.map((e) => ({ exerciseId: e.exerciseId, role: e.role, sets: e.sets })) })), musclesOf) : null;
+    const volume = volWeek && vol ? {
+      week: volWeek.week,
+      rows: TRACKED_MUSCLES.map((m) => {
+        const [min, max] = muscleTarget(m, level, emphSet);
+        return { muscle: m, label: MUSCLE_RU[m] ?? m, sets: Math.round((vol.get(m) ?? 0) * 2) / 2, min, max, focus: emphSet.has(m) };
+      }).filter((r) => r.sets > 0 || r.min > 0),
+    } : undefined;
+    const focusTitle = (req.focus ?? []).length ? (() => { const t = (req.focus ?? []).slice(0, 2).map((f) => f.toLowerCase()).reverse().join(' и '); return t[0]!.toUpperCase() + t.slice(1); })() : null;
     const draft: ProgramDraft = {
       templateKey: 'rules_v3',
-      title: `${req.daysPerWeek}×/нед · ${splitRu}`,
+      title: focusTitle ? `${focusTitle} · ${req.daysPerWeek}×/нед` : `${req.daysPerWeek}×/нед · ${splitRu}`,
       weeks,
       meta: {
         weeks: req.weeks, daysPerWeek: req.daysPerWeek, minutesPerSession: req.minutesPerSession, split,
         baselines: strength.baselines,
-        explanation: `${freq === 1 ? 'Каждая мышца — раз в неделю, но большим объёмом' : freq === 3 ? 'Каждая мышца — трижды в неделю понемногу' : 'Каждая мышца — дважды в неделю'}, объём в норме для уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= every ? `, каждая ${every}-я неделя — разгрузка` : ''}.`,
-        warnings: notes, source: 'rules',
+        explanation: [
+          bias === 'lower' ? `Акцент — ${(req.focus ?? []).map((f) => f.toLowerCase()).join(', ')}: дни строятся вокруг низа, верх — поддерживающим объёмом.`
+            : bias === 'upper' ? `Акцент — ${(req.focus ?? []).map((f) => f.toLowerCase()).join(', ')}: основной объём — верх тела, ноги — поддерживающий.` : '',
+          `${bias !== 'balanced' ? 'Мышцам акцента — повышенный объём, остальным — поддерживающий' : freq === 1 ? 'Каждая мышца — раз в неделю, но большим объёмом' : freq === 3 ? 'Каждая мышца — трижды в неделю понемногу' : 'Каждая мышца — дважды в неделю'}, объём в норме для уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= every ? `, каждая ${every}-я неделя — разгрузка` : ''}.`,
+        ].filter(Boolean).join(' '),
+        warnings: notes, source: 'rules', level,
+        ...((req.focus ?? []).length ? { focus: (req.focus ?? []).slice(0, 6) } : {}),
+        ...(bias !== 'balanced' ? { bias } : {}),
+        ...(volume ? { volume } : {}),
         prefs: { ...prefs, ...(weekdays ? { weekdays } : {}) },
       },
     };

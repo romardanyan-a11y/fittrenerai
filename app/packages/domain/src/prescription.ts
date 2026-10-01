@@ -30,7 +30,9 @@ const REP_ZONES: Record<RepZone, Record<PrescriptionLevel, [number, number]>> = 
   heavy: { beginner: [6, 8], intermediate: [4, 6], advanced: [3, 5] },
   volume: { beginner: [8, 12], intermediate: [6, 10], advanced: [6, 10] },
   moderate: { beginner: [8, 12], intermediate: [8, 12], advanced: [6, 10] },
-  light: { beginner: [10, 15], intermediate: [10, 15], advanced: [10, 20] },
+  // у опытных тоже 10–15: «10–20» в блоке накопления превращалось в «12–22» — по такому
+  // диапазону вес почти никогда не прибавишь
+  light: { beginner: [10, 15], intermediate: [10, 15], advanced: [10, 15] },
   core: { beginner: [10, 15], intermediate: [12, 20], advanced: [12, 20] },
 };
 
@@ -50,6 +52,25 @@ export const REP_ZONE_RU: Record<RepZone, string> = {
 
 export function repRange(zone: RepZone, level: PrescriptionLevel = 'intermediate'): [number, number] {
   return REP_ZONES[zone][level] ?? REP_ZONES[zone].intermediate;
+}
+
+/** Диапазоны, которыми пишут программы тренеры: после сдвигов блока приводим к ближайшему. */
+const NICE_RANGES: Array<[number, number]> = [[3, 5], [4, 6], [5, 8], [6, 8], [6, 10], [8, 10], [8, 12], [10, 12], [10, 15], [12, 15], [15, 20]];
+
+/**
+ * Ближайший «человеческий» диапазон повторов: «12–17» → «12–15», «5–9» → «5–8».
+ * prefer — куда склоняться при равенстве: вверх (накопление) или вниз (реализация).
+ */
+export function niceRange(lo: number, hi: number, prefer: 'up' | 'down' = 'up'): [number, number] {
+  const mid = (lo + hi) / 2;
+  const width = hi - lo;
+  let best: [number, number] = NICE_RANGES[0]!;
+  let score = Infinity;
+  for (const r of NICE_RANGES) {
+    const s = Math.abs((r[0] + r[1]) / 2 - mid) + Math.abs(r[1] - r[0] - width) * 0.5 + (prefer === 'up' ? -r[0] : r[0]) * 1e-3;
+    if (s < score) { score = s; best = r; }
+  }
+  return [best[0], best[1]];
 }
 
 /** Целевые повторы (под них считается вес, их подставляем в тренировку) — середина диапазона. */
@@ -117,6 +138,8 @@ export interface MuscleInfo {
 /** Мышцы, на которые считаем объём. Широчайшие и «спина» — одна группа. */
 const MAJOR = ['chest', 'back', 'quads', 'hamstrings', 'glutes', 'side_delts'] as const;
 const MINOR = ['biceps', 'triceps', 'calves', 'rear_delts'] as const;
+/** Мышцы, по которым считаем и показываем недельный объём: крупные, затем мелкие. */
+export const TRACKED_MUSCLES: readonly string[] = [...MAJOR, ...MINOR];
 
 export const MUSCLE_RU: Record<string, string> = {
   chest: 'грудь', back: 'спина', quads: 'квадрицепс', hamstrings: 'бицепс бедра', glutes: 'ягодицы',
@@ -133,8 +156,9 @@ export const VOLUME_TARGETS: Record<PrescriptionLevel, { major: [number, number]
   advanced: { major: [12, 20], minor: [8, 14] },
 };
 
+/** Широчайшие — это спина, отводящие бедро — средняя ягодичная, то есть ягодицы. */
 function norm(slug: string): string {
-  return slug === 'lats' ? 'back' : slug;
+  return slug === 'lats' ? 'back' : slug === 'abductors' ? 'glutes' : slug;
 }
 
 type Day = { title?: string; exercises: { exerciseId: string; role: PrescriptionRole | string; sets: number }[] };
@@ -171,6 +195,51 @@ export function sessionSetBudget(minutes: number): number {
   return clamp(Math.round(minutes / 3) + 1, 8, 40);
 }
 
+/**
+ * Объём при акценте. Если тренер выбрал «Ягодицы», недельный объём идёт туда, а
+ * остальным мышцам — поддерживающий: форму держат 3–10 подходов в неделю, и это
+ * освобождает время и силы на главное. Раньше нормы были одни на все мышцы, и
+ * девушке с целью «ноги и ягодицы» код сам добирал жим лёжа и по 6 подходов махов.
+ */
+export const FOCUS_SETS: Record<PrescriptionLevel, { major: [number, number]; minor: [number, number] }> = {
+  beginner: { major: [10, 16], minor: [8, 12] },
+  intermediate: { major: [14, 20], minor: [10, 16] },
+  advanced: { major: [16, 24], minor: [12, 18] },
+};
+// поддержка — около трети «растущего» объёма: форму держат и 3–4 тяжёлых подхода в неделю
+export const MAINTENANCE_SETS: Record<PrescriptionLevel, [number, number]> = {
+  beginner: [3, 8],
+  intermediate: [4, 10],
+  advanced: [6, 12],
+};
+
+const MAINTAIN = new Set(['chest', 'back', 'quads', 'hamstrings', 'glutes']);
+
+/** Норма подходов в неделю для мышцы: без акцента — обычная, с акцентом — фокус или поддержка. */
+export function muscleTarget(m: string, level: PrescriptionLevel, emphasis: ReadonlySet<string>): [number, number] {
+  const major = (MAJOR as readonly string[]).includes(m);
+  if (emphasis.size === 0) return major ? VOLUME_TARGETS[level].major : VOLUME_TARGETS[level].minor;
+  if (emphasis.has(m)) return major ? FOCUS_SETS[level].major : FOCUS_SETS[level].minor;
+  // вне акцента минимум держим только крупным (грудь, спина, ноги); дельтам и рукам
+  // хватает работы в жимах и тягах — их не добираем, только не даём разрастись
+  return MAINTAIN.has(m) ? MAINTENANCE_SETS[level] : [0, MAINTENANCE_SETS[level][1]];
+}
+
+/** Мышцы, которые считаем «низом» и «верхом» — для уклона программы. */
+const LOWER_MUSCLES = new Set(['glutes', 'quads', 'hamstrings', 'calves', 'adductors', 'abductors']);
+const UPPER_MUSCLES = new Set(['chest', 'back', 'lats', 'side_delts', 'rear_delts', 'front_delts', 'biceps', 'triceps', 'traps']);
+export type ProgramBias = 'lower' | 'upper' | 'balanced';
+/**
+ * Уклон программы по акценту: всё в акценте — ноги и ягодицы → «низ», всё —
+ * верх тела → «верх», иначе или без акцента — ровно. От уклона зависит раскладка дней.
+ */
+export function programBias(emphasis: readonly string[]): ProgramBias {
+  if (!emphasis.length) return 'balanced';
+  if (emphasis.every((m) => LOWER_MUSCLES.has(m))) return 'lower';
+  if (emphasis.every((m) => UPPER_MUSCLES.has(m))) return 'upper';
+  return 'balanced';
+}
+
 /** Акценты мастера («Грудь», «Ягодицы»…) → мышцы, которым добавить объёма. */
 const FOCUS_TO_MUSCLES: Array<[RegExp, string[]]> = [
   [/груд/i, ['chest']],
@@ -203,12 +272,8 @@ export function balanceWeeklyVolume<D extends Day>(days: D[], opts: {
   emphasis?: string[];
 }): { days: D[]; notes: string[] } {
   const level = opts.level ?? 'intermediate';
-  const t = VOLUME_TARGETS[level];
   const emph = new Set(opts.emphasis ?? []);
-  const target = (m: string): [number, number] => {
-    const [lo, hi] = (MAJOR as readonly string[]).includes(m) ? t.major : t.minor;
-    return emph.has(m) ? [lo + 3, hi + 4] : [lo, hi];
-  };
+  const target = (m: string): [number, number] => muscleTarget(m, level, emph);
   const out = days.map((d) => ({ ...d, exercises: d.exercises.map((e) => ({ ...e })) })) as D[];
   const budget = sessionSetBudget(opts.minutes);
   const daySets = (d: Day) => d.exercises.reduce((n, e) => n + e.sets, 0);
@@ -228,8 +293,9 @@ export function balanceWeeklyVolume<D extends Day>(days: D[], opts: {
       if (daySets(d) >= budget) continue;
       for (const e of d.exercises) {
         // потолок по роли: тяжёлую базу не раздуваем — лишние подходы там бьют по
-        // восстановлению сильнее всего; объём добирает изоляция
-        const cap = e.role === 'main' ? 4 : e.role === 'secondary' ? 4 : 5;
+        // восстановлению сильнее всего; объём добирает изоляция, но не больше 4 подходов
+        // на упражнение: шестой подход махов уже не даёт роста, только время
+        const cap = 4;
         if (e.role === 'core' || e.sets >= cap || !primaryOf(e.exerciseId).includes(need)) continue;
         // изоляции — в первую очередь: она добавляет объём, почти не утомляя остальное
         const score = e.sets + (e.role === 'accessory' ? 0 : e.role === 'secondary' ? 0.5 : 1.5);
@@ -240,10 +306,12 @@ export function balanceWeeklyVolume<D extends Day>(days: D[], opts: {
     best.e.sets += 1;
   }
 
-  // снимаем лишнее: сначала изоляцию, не ниже двух подходов
-  for (let guard = 0; guard < 80; guard++) {
+  // снимаем лишнее: сначала изоляцию, не ниже двух подходов. Мышцу, у которой снимать
+  // уже нечего, пропускаем дальше — раньше на ней цикл обрывался и до остальных не доходил
+  const done = new Set<string>();
+  for (let guard = 0; guard < 120; guard++) {
     const vol = weeklyMuscleSets(out, opts.musclesOf);
-    const over = tracked.find((m) => (vol.get(m) ?? 0) > target(m)[1]);
+    const over = tracked.find((m) => !done.has(m) && (vol.get(m) ?? 0) > target(m)[1]);
     if (!over) break;
     let cut: Day['exercises'][number] | null = null;
     for (const d of out) {
@@ -252,23 +320,100 @@ export function balanceWeeklyVolume<D extends Day>(days: D[], opts: {
         if (!cut || (e.role === 'accessory' && cut.role !== 'accessory') || e.sets > cut.sets) cut = e;
       }
     }
-    if (!cut) break;
+    if (!cut) { done.add(over); continue; }
     cut.sets -= 1;
   }
 
   const notes: string[] = [];
   const vol = weeklyMuscleSets(out, opts.musclesOf);
   const freq = muscleFrequency(out, opts.musclesOf);
-  for (const m of MAJOR) {
+  // с акцентом сначала говорим о фокусных мышцах — остальным хватает поддержки
+  const order = emph.size ? [...[...emph].filter((m) => tracked.includes(m)), ...MAJOR.filter((m) => !emph.has(m))] : [...MAJOR];
+  for (const m of order) {
     const v = vol.get(m) ?? 0;
     const [lo] = target(m);
     if (v < lo - 1) notes.push(`Мало подходов на «${MUSCLE_RU[m] ?? m}»: ${Math.round(v)} в неделю при норме от ${lo} — добавьте упражнение.`);
-    else if (days.length >= 3 && (freq.get(m) ?? 0) < 2 && v > 0) {
+    else if (days.length >= 3 && (freq.get(m) ?? 0) < 2 && v > 0 && (emph.size === 0 || emph.has(m))) {
       const ru = MUSCLE_RU[m] ?? m;
       notes.push(`${ru[0]!.toUpperCase()}${ru.slice(1)} тренируется раз в неделю — лучше дважды: объём распределится.`);
     }
   }
   return { days: out, notes: notes.slice(0, 3) };
+}
+
+/* --------------------------- название и метки дня --------------------------- */
+
+/** Мышцы для подписей: дельты — «плечи», пресс и косые — кор (в названия не идут). */
+function labelMuscle(slug: string): string | null {
+  const n = norm(slug);
+  if (n === 'front_delts' || n === 'side_delts' || n === 'rear_delts') return 'shoulders';
+  if (n === 'abs' || n === 'obliques' || n === 'lower_back' || n === 'traps' || n === 'forearms' || n === 'neck') return null;
+  return n;
+}
+const LABEL_RU: Record<string, { title: string; chip: string; acc: string }> = {
+  glutes: { title: 'Ягодицы', chip: 'ягодицы', acc: 'ягодицы' },
+  quads: { title: 'Квадрицепс', chip: 'квадрицепс', acc: 'квадрицепс' },
+  hamstrings: { title: 'Задняя поверхность бедра', chip: 'бицепс бедра', acc: 'заднюю поверхность бедра' },
+  calves: { title: 'Икры', chip: 'икры', acc: 'икры' },
+  adductors: { title: 'Приводящие', chip: 'приводящие', acc: 'приводящие' },
+  chest: { title: 'Грудь', chip: 'грудь', acc: 'грудь' },
+  back: { title: 'Спина', chip: 'спина', acc: 'спину' },
+  shoulders: { title: 'Плечи', chip: 'плечи', acc: 'плечи' },
+  biceps: { title: 'Бицепс', chip: 'бицепс', acc: 'бицепс' },
+  triceps: { title: 'Трицепс', chip: 'трицепс', acc: 'трицепс' },
+};
+const LOWER_LABELS = new Set(['glutes', 'quads', 'hamstrings', 'calves', 'adductors']);
+
+/**
+ * Название и метки дня — по тому, что в нём на самом деле: доля подходов на мышцу
+ * (основная — целый подход, вспомогательная — половина). Модель называла дни
+ * «Всё тело А» дважды за неделю и «Объём и растяжение» без единой растяжки, а метки
+ * «Ноги · Ягодицы» стояли и под днём, где почти весь объём — жимы и тяги.
+ */
+export function describeDays(
+  days: Array<{ exercises: Array<{ exerciseId: string; role?: string; sets: number }> }>,
+  musclesOf: (id: string) => MuscleInfo | null,
+): Array<{ title: string; focus: string[] }> {
+  const out = days.map((d) => {
+    const w = new Map<string, number>();
+    // при равенстве выше та мышца, что работает основной: бицепс в тягах — помощник
+    const mainW = new Map<string, number>();
+    for (const e of d.exercises) {
+      if (e.role === 'core') continue;
+      const m = musclesOf(e.exerciseId);
+      if (!m) continue;
+      const prim = new Set(m.primary.map(labelMuscle).filter((x): x is string => !!x));
+      for (const x of prim) { w.set(x, (w.get(x) ?? 0) + e.sets); mainW.set(x, (mainW.get(x) ?? 0) + e.sets); }
+      for (const x of new Set(m.secondary.map(labelMuscle).filter((y): y is string => !!y))) if (!prim.has(x)) w.set(x, (w.get(x) ?? 0) + e.sets * 0.5);
+    }
+    // в названии — мышцы с прямой работой; помощники (бицепс в тягах) — только при равенстве
+    const top = [...mainW.entries()].filter(([k]) => LABEL_RU[k]).sort((a, b) => b[1] - a[1] || (w.get(b[0]) ?? 0) - (w.get(a[0]) ?? 0));
+    const total = top.reduce((t, [, v]) => t + v, 0);
+    if (!total) return { title: 'Кор и мобильность', focus: ['кор'] };
+    const lower = top.filter(([k]) => LOWER_LABELS.has(k));
+    const upper = top.filter(([k]) => !LOWER_LABELS.has(k));
+    const share = lower.reduce((t, [, v]) => t + v, 0) / total;
+    const two = (list: Array<[string, number]>) => {
+      const [a, b] = list;
+      // вторая мышца — в названии, только если её заметно (≥ 40 % от первой)
+      return b && b[1] >= a![1] * 0.4 ? `${LABEL_RU[a![0]]!.title} и ${LABEL_RU[b[0]]!.title.toLowerCase()}` : LABEL_RU[a![0]]!.title;
+    };
+    const title = share >= 0.7 ? two(lower)
+      : share <= 0.3 ? `Верх: ${two(upper).toLowerCase()}`
+      : `Всё тело: акцент на ${LABEL_RU[top[0]![0]]!.acc}`;
+    return { title, focus: top.slice(0, 3).map(([k]) => LABEL_RU[k]!.chip) };
+  });
+  // одинаковые названия — с буквой: «Верх: спина и грудь (А)», «(Б)»
+  const count = new Map<string, number>();
+  for (const d of out) count.set(d.title, (count.get(d.title) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  const LETTERS = 'АБВГДЕ';
+  return out.map((d) => {
+    if ((count.get(d.title) ?? 0) < 2) return d;
+    const i = seen.get(d.title) ?? 0;
+    seen.set(d.title, i + 1);
+    return { ...d, title: `${d.title} (${LETTERS[i] ?? i + 1})` };
+  });
 }
 
 /* ------------------------------ разовая тренировка ------------------------------ */

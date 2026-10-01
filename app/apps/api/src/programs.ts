@@ -5,6 +5,7 @@ import {
   buildMicrocycle, workingWeight, e1rmFromSet, usableForBaseline, periodize, E1RM_MIN, E1RM_MAX,
   balanceWeeklyVolume, emphasisMuscles, workoutPrescription, isCompoundMovement, splitFor, splitFrequency, deloadEvery, SPLIT_RU,
   splitForWeekdays, hasBackToBack, cyclePlan, tempoLoadFactor, MESO_EMPHASIS_RU,
+  programBias, describeDays, biasLayoutHint, weeklyMuscleSets, muscleTarget, TRACKED_MUSCLES, TEMPLATE_EXERCISE_IDS, MUSCLE_RU,
   type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
   type RestPref, type EffortPref, type TempoPref, type CycleModel,
 } from '@fit/domain';
@@ -301,17 +302,40 @@ async function candidatePool(opts: PoolOpts): Promise<{ all: ProgramCandidate[];
   return { all, constraintTexts };
 }
 
+/**
+ * Что человеку пока не по силам: со своим весом нельзя облегчить. Новичку — подтягивания,
+ * брусья, подъём ног в висе; среднему уровню — подтягивания без поддержки, если человек
+ * (по полу — в среднем) их вряд ли сделает, а тренер не отметил их в избранном. Раньше
+ * девушке 60 кг программа ставила «Подтягивания 3×8–12» — невыполнимо для большинства.
+ * Гравитрон и подтягивания с резинкой остаются.
+ */
+function beyondReach(c: { id: string; nameRu: string }, level: TrainingLevel, sex: string | null): boolean {
+  const n = c.nameRu.toLowerCase();
+  const assisted = /поддерж|резинк|гравитрон|с колен/.test(n);
+  const pullup = c.id === 'ex_pullup' || (/подтягиван/.test(n) && !assisted);
+  const dips = c.id === 'ex_dips' || (/на брусьях/.test(n) && !assisted);
+  const hard = /пистолет|нордическ|выход силой|в стойке на руках|флажок/.test(n);
+  if (level === 'beginner') return pullup || dips || hard || c.id === 'ex_hanging_leg_raise' || (/в висе/.test(n) && !assisted);
+  if (level === 'intermediate') return hard || (pullup && sex !== 'male');
+  return false;
+}
+
 export async function programCandidates(opts: PoolOpts & {
   favoriteExerciseIds?: string[];
   limit?: number;
+  /** уровень и пол — чтобы не предлагать невыполнимое (см. beyondReach) */
+  level?: TrainingLevel;
+  sex?: string | null;
 }): Promise<{ list: ProgramCandidate[]; constraintTexts: string[] }> {
-  const { all, constraintTexts } = await candidatePool(opts);
+  const { all: pool, constraintTexts } = await candidatePool(opts);
   const favorites = new Set(opts.favoriteExerciseIds ?? []);
+  const all = opts.level ? pool.filter((c) => favorites.has(c.id) || !beyondReach(c, opts.level!, opts.sex ?? null)) : pool;
   const limit = opts.limit ?? 150;
-  const core = all.filter((c) => c.core || favorites.has(c.id));
+  // шаблонные упражнения (отведение бедра, гоблет-присед…) — всегда: на них стоит сборщик без ИИ
+  const core = all.filter((c) => c.core || favorites.has(c.id) || TEMPLATE_EXERCISE_IDS.has(c.id));
   const perMuscle = new Map<string, number>();
   const extra = all
-    .filter((c) => !c.core && !favorites.has(c.id) && c.mediaId && !c.mediaId.startsWith('~'))
+    .filter((c) => !c.core && !favorites.has(c.id) && !TEMPLATE_EXERCISE_IDS.has(c.id) && c.mediaId && !c.mediaId.startsWith('~'))
     .sort((a, b) => Number(b.loadable) - Number(a.loadable) || a.nameRu.localeCompare(b.nameRu, 'ru'))
     .filter((c) => {
       const m = c.primaryMuscles[0]!;
@@ -341,35 +365,51 @@ export async function buildProgramDraft(
   // дни недели из мастера: их число — тренировок в неделю, а дни подряд (пн + вт)
   // при «Авто» меняют «всё тело» на схему, где соседние дни грузят разные мышцы
   const weekdays = reqIn.weekdays?.length ? [...reqIn.weekdays].sort((a, b) => a - b).slice(0, 6) : null;
+  const focus = reqIn.focus.length ? reqIn.focus : strs(anketa.focus).slice(0, 4);
+  const focusMuscles = emphasisMuscles(focus);
+  // уклон по акценту — при «Авто»: дни строятся вокруг акцента. Раскладки уклона сами
+  // чередуют низ и верх, поэтому замена «всего тела» на жим/тягу/ноги при днях подряд
+  // им не нужна — она оставила бы ягодицам один день из трёх
+  const bias = reqIn.split === 'auto' ? programBias(focusMuscles) : 'balanced';
   const req: ProgramRequest = {
     ...reqIn,
-    ...(weekdays ? { daysPerWeek: weekdays.length, split: splitForWeekdays(weekdays, reqIn.split) } : {}),
-    focus: reqIn.focus.length ? reqIn.focus : strs(anketa.focus).slice(0, 4),
+    ...(weekdays ? { daysPerWeek: weekdays.length, split: bias === 'balanced' ? splitForWeekdays(weekdays, reqIn.split) : reqIn.split } : {}),
+    focus,
     avoidExerciseIds: [...new Set([...reqIn.avoidExerciseIds, ...strs(anketa.avoidExerciseIds)])].slice(0, 20),
   };
   const prefs = { rest: req.rest, effort: req.effort, tempo: req.tempo, model: req.model };
   const strength = await resolveStrength(c.tenantId, client, req.baselines, req.note);
+  const level = levelOf(client.experienceLevel);
   const { list: candidates, constraintTexts } = await programCandidates({
     tenantId: c.tenantId, clientId: client.id, environment: client.environment,
     equipment: req.equipment, avoidExerciseIds: req.avoidExerciseIds, favoriteExerciseIds: req.favoriteExerciseIds,
+    level, sex: client.sex,
   });
   const byId = new Map(candidates.map((x) => [x.id, x]));
-  const level = levelOf(client.experienceLevel);
-  const clientCtx: GenerateContext = { goal: client.primaryGoal, environment: client.environment, constraints: constraintTexts };
+  const age = client.birthDate ? Math.floor((Date.now() - client.birthDate.getTime()) / (365.25 * 86_400_000)) : null;
+  const clientCtx: GenerateContext = {
+    goal: client.primaryGoal, environment: client.environment, constraints: constraintTexts,
+    sex: client.sex, age, bodyweightKg: client.currentWeightKg ? Number(client.currentWeightKg) : null,
+  };
+  const musclesOf = (id: string) => {
+    const x = byId.get(id);
+    return x ? { primary: x.primaryMuscles, secondary: x.secondaryMuscles } : null;
+  };
 
-  const ai = await generateMicrocycleAI(req, candidates, strength.baselines, meta, clientCtx, level);
-  const draftMicro = ai?.days ?? buildMicrocycle({
-    daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level, split: req.split,
+  const layoutHint = biasLayoutHint(req.daysPerWeek, bias, (id) => byId.get(id)?.nameRu ?? null);
+  const ai = await generateMicrocycleAI(req, candidates, strength.baselines, meta, clientCtx, level, { bias, layoutHint, focusMuscles });
+  // дни от модели называем по тому, что в них на самом деле (модель называла два дня
+  // «Всё тело А» и писала «растяжение» там, где растяжки нет); у шаблонов названия свои
+  const aiDays = ai?.days.map((d, i, all) => ({ ...d, ...describeDays(all, musclesOf)[i]! }));
+  const draftMicro = aiDays ?? buildMicrocycle({
+    daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level, split: req.split, bias,
     available: (id) => byId.has(id),
   });
   // Объём по мышцам считает код, а не модель: добираем подходы до нормы и снимаем
   // лишнее — модель хорошо выбирает упражнения, но в арифметике недельного объёма ошибается.
+  // С акцентом — мышцам акцента норма выше, остальным поддержка (muscleTarget).
   const { days: micro, notes: volumeNotes } = balanceWeeklyVolume(draftMicro, {
-    level, minutes: req.minutesPerSession, emphasis: emphasisMuscles(req.focus),
-    musclesOf: (id) => {
-      const c = byId.get(id);
-      return c ? { primary: c.primaryMuscles, secondary: c.secondaryMuscles } : null;
-    },
+    level, minutes: req.minutesPerSession, emphasis: focusMuscles, musclesOf,
   });
 
   const models = new Map<string, LoadModel | null>(candidates.map((x) => [x.id, x.model]));
@@ -403,6 +443,21 @@ export async function buildProgramDraft(
     })),
   }));
 
+  // объём по мышцам в рабочую неделю (первая «набор»; нет — первая) — тренер видит, что
+  // акцент настоящий: ягодицам 16 подходов, груди — поддерживающие 6
+  const volWeek = expanded.find((w) => w.phase === 'build') ?? expanded[0];
+  const emphSet = new Set(focusMuscles);
+  const volume = volWeek ? (() => {
+    const v = weeklyMuscleSets(volWeek.days.map((d) => ({ exercises: d.exercises.map((e) => ({ exerciseId: e.exerciseId, role: e.role, sets: e.sets })) })), musclesOf);
+    return {
+      week: volWeek.week,
+      rows: TRACKED_MUSCLES.map((m) => {
+        const [min, max] = muscleTarget(m, level, emphSet);
+        return { muscle: m, label: MUSCLE_RU[m] ?? m, sets: Math.round((v.get(m) ?? 0) * 2) / 2, min, max, focus: emphSet.has(m) };
+      }).filter((r) => r.sets > 0 || r.min > 0),
+    };
+  })() : undefined;
+
   // схема по факту (невозможная при таком числе дней превращается в «Авто»)
   const splitKeys = splitFor(req.daysPerWeek, level, req.split).join(',');
   const autoKeys = splitFor(req.daysPerWeek, level, 'auto').join(',');
@@ -413,10 +468,17 @@ export async function buildProgramDraft(
   const every = deloadEvery(level);
   // «масса / сила / тонус» в названии — ровно тот миф, от которого ушли
   const aiTitle = ai?.title?.trim();
-  const title = aiTitle && !/(^|[^а-яё])(масс[аыуеой]?|сил[аыуеой]?|тонус[а-яё]*)(?![а-яё])/iu.test(aiTitle) ? aiTitle : `${req.daysPerWeek}×/нед · ${splitRu}`;
+  // без названия от модели — по акценту («Ягодицы и ноги · 4×/нед»), иначе по схеме
+  const focusTitle = req.focus.length ? (() => { const t = req.focus.slice(0, 2).map((f) => f.toLowerCase()).reverse().join(' и '); return t[0]!.toUpperCase() + t.slice(1); })() : null;
+  const title = aiTitle && !/(^|[^а-яё])(масс[аыуеой]?|сил[аыуеой]?|тонус[а-яё]*)(?![а-яё])/iu.test(aiTitle) ? aiTitle
+    : focusTitle ? `${focusTitle} · ${req.daysPerWeek}×/нед` : `${req.daysPerWeek}×/нед · ${splitRu}`;
+  const focusText = req.focus.map((f) => f.toLowerCase()).join(', ');
+  const biasText = bias === 'lower'
+    ? `Акцент — ${focusText}: из ${req.daysPerWeek} дн. ${req.daysPerWeek >= 3 ? `${micro.filter((d) => /ягод|квадр|задн|ноги/i.test(d.title)).length} строятся вокруг низа` : 'оба — с упором на низ'}, верх — поддерживающим объёмом.`
+    : bias === 'upper' ? `Акцент — ${focusText}: основной объём — верх тела, ноги — поддерживающий.` : '';
   const explanation = [
     ai?.explanation?.trim()
-      || `${freq === 1 ? 'Каждая мышца — раз в неделю, но большим объёмом' : freq === 3 ? 'Каждая мышца — трижды в неделю понемногу' : 'Каждая мышца — дважды в неделю'}, объём в норме для твоего уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= every ? `, каждая ${every}-я неделя — разгрузка` : ''}.`,
+      || [biasText, `${bias !== 'balanced' ? 'Мышцам акцента — повышенный объём, остальным — поддерживающий' : freq === 1 ? 'Каждая мышца — раз в неделю, но большим объёмом' : freq === 3 ? 'Каждая мышца — трижды в неделю понемногу' : 'Каждая мышца — дважды в неделю'}, всё в норме для уровня. Базовые движения идут волной: тяжёлый день на силу, объёмный — на рост; изоляция 10–15 повторов. Запас повторов уменьшается от недели к неделе${req.weeks >= every ? `, каждая ${every}-я неделя — разгрузка` : ''}.`].filter(Boolean).join(' '),
     prefsSentence(prefs, weekdays, req.weeks, level),
   ].filter(Boolean).join(' ');
   return {
@@ -432,6 +494,10 @@ export async function buildProgramDraft(
       explanation,
       warnings: [...(ai?.warnings ?? []), ...volumeNotes].slice(0, 6),
       source: ai ? 'ai' : 'rules',
+      level,
+      ...(req.focus.length ? { focus: req.focus.slice(0, 6) } : {}),
+      ...(bias !== 'balanced' ? { bias } : {}),
+      ...(volume ? { volume } : {}),
       prefs: { ...prefs, ...(weekdays ? { weekdays } : {}) },
     },
   };

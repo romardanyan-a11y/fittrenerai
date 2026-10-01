@@ -22,6 +22,7 @@ import {
 import { Sheet, Card, Button, Chip, Segmented, Stepper, Pill, Skeleton } from '../../components/ui.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
+import { ProgramWeeksTable, ProgramVolumeCard } from '../../components/ProgramOverview.js';
 import { CyclesDiagram } from '../../components/CyclesDiagram.js';
 import { DEFAULT_DAYS } from '../../components/ProgramScheduleCard.js';
 import { StrengthEditor, type StrengthRow } from '../../components/StrengthEditor.js';
@@ -882,7 +883,12 @@ function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: Training
             <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}> · {MESO_EMPHASIS_RU[cur.emphasis].label.toLowerCase()}</span>
           )}
         </div>
+        {/* до сохранения видно всю программу: как тают запас и объём, как растут веса */}
+        <ProgramWeeksTable program={draft} selected={week} now={0} onSelect={setWeek} />
       </Card>
+
+      {/* акцент настоящий: ягодицам — объём фокуса, остальным — поддержка */}
+      <ProgramVolumeCard meta={meta} />
 
       <div key={week} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {cur.days.map((d, i) => <DayPreview key={i} day={d} index={i} />)}
@@ -920,7 +926,7 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 {ex.role === 'main' && <span aria-label="основное" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--volt)', flexShrink: 0 }} />}
-                <span style={{ fontSize: 'var(--t-sm)', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</span>
+                <span style={{ fontSize: 'var(--t-sm)', fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</span>
               </div>
               {ex.note && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.note}</div>}
             </div>

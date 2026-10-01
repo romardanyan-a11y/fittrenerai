@@ -20,7 +20,7 @@
  * в интерфейсе (мастер показывает найденные в тексте цифры, пока тренер печатает).
  */
 import { clamp } from './readiness.js';
-import { REST_BY_ZONE, heavyDayMap, repRange, rpeFor, setsForRole, targetReps, zoneOf, type RepZone } from './prescription.js';
+import { REST_BY_ZONE, heavyDayMap, repRange, rpeFor, setsForRole, targetReps, zoneOf, niceRange, type RepZone, type ProgramBias } from './prescription.js';
 import { roundToPlate } from './units.js';
 import { restFor, tempoFor, tempoLoadFactor, effortRpe, mesoEmphasis, emphasisShift, type ProgramPrefs, type MesoEmphasis, type CycleModel } from './program-prefs.js';
 
@@ -497,7 +497,15 @@ const RPE_BY_LEVEL: Record<TrainingLevel, [number, number, number]> = {
   intermediate: [7, 8, 8.5],
   advanced: [7.5, 8.5, 9],
 };
-const GROWTH_PER_BLOCK: Record<TrainingLevel, number> = { beginner: 0.03, intermediate: 0.02, advanced: 0.01 };
+/**
+ * Ожидаемый прирост силы за рабочую неделю (к 1ПМ на старте) и потолок за программу.
+ * Новичок прибавляет почти каждую неделю — линейная прогрессия; опытный — медленно.
+ * Раньше прирост был только между блоками (+3 % новичку за 6 недель), и внутри блока
+ * веса стояли на месте: тренер видел «прогрессии нет». Разгрузка прирост не добавляет.
+ * «Живая программа» потом поправит веса по факту тренировок.
+ */
+const GROWTH_PER_WEEK: Record<TrainingLevel, number> = { beginner: 0.012, intermediate: 0.006, advanced: 0.003 };
+const GROWTH_CAP: Record<TrainingLevel, number> = { beginner: 1.2, intermediate: 1.1, advanced: 1.05 };
 
 /**
  * Блок (мезоцикл) по уровню. Структура «вход → набор → интенсив → разгрузка» —
@@ -533,6 +541,7 @@ export function periodize(weeks: number, level: TrainingLevel = 'intermediate'):
   const pattern = BLOCK_BY_LEVEL[level] ?? BLOCK_BY_LEVEL.intermediate;
   const builds = pattern.filter((p) => p === 'build').length;
   const out: WeekSpec[] = [];
+  let worked = 0;
   for (let i = 0; i < n; i++) {
     const block = Math.floor(i / pattern.length);
     const inBlock = i % pattern.length;
@@ -544,7 +553,9 @@ export function periodize(weeks: number, level: TrainingLevel = 'intermediate'):
       : phase === 'intro' ? rpe[0]
       : phase === 'peak' ? rpe[2]
       : Math.round((rpe[0] + ((rpe[1] - rpe[0]) * buildIdx) / builds) * 2) / 2;
-    const growth = Math.min(1.1, 1 + block * (GROWTH_PER_BLOCK[level] ?? 0.02));
+    // первая неделя — от силовых как есть; каждая следующая рабочая — чуть тяжелее
+    if (i > 0 && phase !== 'deload') worked += 1;
+    const growth = Math.min(GROWTH_CAP[level] ?? 1.1, 1 + worked * (GROWTH_PER_WEEK[level] ?? 0.006));
     out.push({
       week: i + 1,
       block,
@@ -685,7 +696,8 @@ export function expandProgram(opts: {
             const model = opts.models.get(exerciseId) ?? null;
             const zone = zoneOf(ex.role, heavy.get(`${di}:${ei}`) ?? true);
             // кор (планка на время и т. п.) — как задано, если число вменяемое
-            let [lo, hi] = ex.role === 'core' && ex.reps >= 8 && ex.reps <= 60 ? [ex.reps, ex.reps] : repRange(zone, level);
+            const fixedCore = ex.role === 'core' && ex.reps >= 8 && ex.reps <= 60;
+            let [lo, hi] = fixedCore ? [ex.reps, ex.reps] : repRange(zone, level);
             if (ex.role === 'main' && model) {
               // 3–5 повторов — только для главных движений (присед, жим лёжа, становая, жим
               // стоя). Румынской тяге и тягам в наклоне тяжёлый день даёт 6–8: мелкие
@@ -695,17 +707,15 @@ export function expandProgram(opts: {
               // классическая становая — не больше 8: на длинных подходах первой ломается техника
               if (big && model.lift === 'deadlift' && hi > 8) { lo = Math.max(5, lo - 2); hi = 8; }
             }
+            // задача блока (накопление / реализация) сдвигает повторы, RPE и подходы;
+            // диапазон после сдвига — стандартный («12–15», а не «12–17»)
+            const shift = deload ? { reps: 0, rpe: 0, sets: 0 } : emphasisShift(emphasis, ex.role);
+            if (shift.reps && !fixedCore) [lo, hi] = niceRange(lo + shift.reps, hi + shift.reps, shift.reps > 0 ? 'up' : 'down');
             // своё тело прогрессирует повторами: +1 за рабочую неделю блока, в разгрузку −2
             if (!model && ex.role !== 'core') {
               const inc = deload ? -2 : spec.phase === 'build' ? 1 : spec.phase === 'peak' ? 2 : 0;
               lo = Math.max(3, lo + inc);
               hi = Math.max(lo, hi + inc);
-            }
-            // задача блока (накопление / реализация) сдвигает повторы, RPE и подходы
-            const shift = deload ? { reps: 0, rpe: 0, sets: 0 } : emphasisShift(emphasis, ex.role);
-            if (shift.reps) {
-              lo = Math.max(2, lo + shift.reps);
-              hi = Math.max(lo, hi + shift.reps);
             }
             const reps = targetReps([lo, hi]);
             const sets = deload ? Math.max(2, Math.round(ex.sets * 0.6)) : clamp(Math.round(ex.sets) + shift.sets, 1, 8);
@@ -900,6 +910,117 @@ const DAYS: Record<string, { title: string; focus: string[]; slots: Slot[] }> = 
       ['core', 'ex_pallof', 'ex_side_plank', 'ex_plank'],
     ],
   },
+  // ── уклон «низ»: акцент на ягодицы и ноги, верх — поддерживающим объёмом ──
+  // xdb_* — упражнения расширенной базы (тренажёр отведения, блок, гоблет): нет в
+  // каталоге — слот берёт следующее доступное
+  gluteHam: {
+    title: 'Ягодицы и задняя поверхность бедра', focus: ['ягодицы', 'бицепс бедра'],
+    slots: [
+      ['main', 'ex_hip_thrust', 'xdb_3562', 'ex_rdl'],
+      ['secondary', 'ex_rdl', 'xdb_1757', 'ex_deadlift'],
+      ['secondary', 'ex_bulgarian', 'xdb_0431', 'ex_lunge'],
+      ['accessory', 'ex_leg_curl'],
+      ['accessory', 'xdb_0597', 'xdb_3006'],
+      ['accessory', 'xdb_0593', 'xdb_0228', 'xdb_2286'],
+      ['core', 'ex_plank', 'ex_side_plank', 'ex_pallof'],
+    ],
+  },
+  quadGlute: {
+    title: 'Квадрицепс и ягодицы', focus: ['квадрицепс', 'ягодицы'],
+    slots: [
+      ['main', 'ex_squat', 'ex_leg_press', 'xdb_1760'],
+      ['secondary', 'xdb_0431', 'ex_lunge', 'ex_bulgarian'],
+      // сгибание ног — чтобы задняя поверхность бедра работала дважды в неделю
+      ['accessory', 'ex_leg_curl'],
+      ['accessory', 'ex_leg_ext'],
+      ['accessory', 'xdb_0228', 'xdb_2286', 'xdb_0593'],
+      ['secondary', 'ex_leg_press', 'xdb_1760'],
+      ['accessory', 'xdb_0597', 'xdb_3006'],
+      ['core', 'ex_crunch', 'ex_pallof', 'ex_plank'],
+    ],
+  },
+  gluteUpper: {
+    title: 'Ягодицы и верх тела', focus: ['ягодицы', 'спина', 'плечи'],
+    slots: [
+      ['main', 'ex_hip_thrust', 'xdb_3562', 'ex_rdl'],
+      // становая на одной ноге — ещё раз задняя поверхность и ягодицы, без второй штанги
+      ['secondary', 'xdb_1757', 'ex_rdl', 'ex_bulgarian'],
+      ['secondary', 'ex_lat_pulldown', 'xdb_0017', 'ex_seated_row'],
+      ['secondary', 'ex_db_shoulder_press', 'ex_machine_press', 'ex_pushup'],
+      ['accessory', 'xdb_0597', 'xdb_3006'],
+      ['accessory', 'xdb_0228', 'xdb_0593', 'xdb_2286'],
+      ['core', 'ex_side_plank', 'ex_pallof'],
+    ],
+  },
+  glutePump: {
+    title: 'Ягодицы: объём', focus: ['ягодицы'],
+    slots: [
+      ['secondary', 'ex_hip_thrust', 'xdb_3562'],
+      ['secondary', 'xdb_0431', 'ex_bulgarian', 'ex_lunge'],
+      ['accessory', 'xdb_0228', 'xdb_2286'],
+      ['accessory', 'xdb_0597', 'xdb_3006'],
+      ['accessory', 'xdb_0593', 'xdb_0489'],
+      ['core', 'ex_side_plank', 'ex_plank'],
+    ],
+  },
+  upperMaint: {
+    title: 'Верх тела', focus: ['спина', 'грудь', 'плечи'],
+    slots: [
+      ['secondary', 'ex_lat_pulldown', 'xdb_0017', 'ex_pullup'],
+      ['secondary', 'ex_db_bench', 'ex_machine_press', 'ex_pushup', 'ex_bench_press'],
+      ['secondary', 'ex_seated_row', 'ex_db_row'],
+      ['accessory', 'ex_db_shoulder_press', 'ex_lat_raise'],
+      ['accessory', 'ex_face_pull', 'ex_rear_fly'],
+      ['core', 'ex_crunch', 'ex_plank'],
+    ],
+  },
+  upperMaintB: {
+    title: 'Верх тела: тяга и руки', focus: ['спина', 'плечи', 'руки'],
+    slots: [
+      ['secondary', 'ex_seated_row', 'ex_db_row'],
+      ['secondary', 'ex_db_shoulder_press', 'ex_machine_press'],
+      ['secondary', 'ex_lat_pulldown', 'xdb_0017'],
+      ['accessory', 'ex_db_curl', 'ex_hammer_curl'],
+      ['accessory', 'ex_tricep_pushdown', 'ex_french_press'],
+      ['core', 'ex_pallof', 'ex_plank'],
+    ],
+  },
+  fullLowerA: {
+    title: 'Всё тело: акцент на ягодицы', focus: ['ягодицы', 'ноги', 'спина'],
+    slots: [
+      ['main', 'ex_hip_thrust', 'xdb_3562', 'ex_rdl'],
+      ['secondary', 'ex_squat', 'ex_leg_press', 'xdb_1760'],
+      ['secondary', 'ex_lat_pulldown', 'xdb_0017', 'ex_seated_row'],
+      ['accessory', 'ex_leg_curl'],
+      ['accessory', 'xdb_0597', 'xdb_3006'],
+      ['secondary', 'ex_db_bench', 'ex_machine_press', 'ex_pushup'],
+      ['core', 'ex_plank', 'ex_pallof'],
+    ],
+  },
+  fullLowerB: {
+    title: 'Всё тело: ягодицы и спина', focus: ['ягодицы', 'бицепс бедра', 'спина'],
+    slots: [
+      ['main', 'ex_rdl', 'xdb_0117', 'ex_deadlift'],
+      ['secondary', 'ex_bulgarian', 'xdb_0431', 'ex_lunge'],
+      ['secondary', 'ex_seated_row', 'ex_db_row'],
+      ['accessory', 'xdb_0228', 'xdb_0593', 'ex_hip_thrust'],
+      ['accessory', 'ex_db_shoulder_press', 'ex_lat_raise'],
+      ['accessory', 'xdb_0597', 'xdb_3006'],
+      ['core', 'ex_side_plank', 'ex_pallof'],
+    ],
+  },
+  // ── уклон «верх»: ноги — поддерживающим объёмом ──
+  lowerMaint: {
+    title: 'Ноги: поддержка', focus: ['ноги', 'ягодицы'],
+    slots: [
+      ['secondary', 'ex_leg_press', 'ex_squat', 'xdb_1760'],
+      ['secondary', 'ex_rdl', 'ex_hip_thrust'],
+      ['accessory', 'ex_leg_ext'],
+      ['accessory', 'ex_leg_curl'],
+      ['accessory', 'ex_calf_raise'],
+      ['core', 'ex_hanging_leg_raise', 'ex_crunch'],
+    ],
+  },
   arms: {
     title: 'Руки', focus: ['бицепс', 'трицепс'],
     slots: [
@@ -945,6 +1066,39 @@ const SPLIT_DAYS: Record<Exclude<SplitStyle, 'auto'>, Partial<Record<number, str
   },
 };
 
+/**
+ * «Авто» с акцентом. Если тренер выбрал «Ягодицы» или «Ноги», дни строятся вокруг
+ * них: при 4 днях — три на низ (ягодицы с задней поверхностью, квадрицепс с
+ * ягодицами, ягодицы с верхом) и один на верх. Верх получает поддерживающий объём.
+ * С акцентом на верх — наоборот: ноги раз в неделю на поддержку. Выбранную
+ * тренером схему («Верх / низ», «Всё тело»…) не трогаем — акцент тогда даёт объём.
+ */
+const BIAS_SPLITS: Record<Exclude<ProgramBias, 'balanced'>, Record<number, string[]>> = {
+  lower: {
+    1: ['fullLowerA'],
+    2: ['fullLowerA', 'fullLowerB'],
+    3: ['gluteHam', 'upperMaint', 'quadGlute'],
+    4: ['gluteHam', 'upperMaint', 'quadGlute', 'gluteUpper'],
+    5: ['gluteHam', 'upperMaint', 'quadGlute', 'upperMaintB', 'glutePump'],
+    6: ['gluteHam', 'upperMaint', 'quadGlute', 'upperMaintB', 'glutePump', 'fullLowerB'],
+  },
+  upper: {
+    1: ['fullA'],
+    2: ['upperA', 'fullA'],
+    3: ['upperA', 'lowerMaint', 'upperB'],
+    4: ['push', 'pull', 'lowerMaint', 'upperA'],
+    5: ['push', 'pull', 'lowerMaint', 'upperA', 'upperB'],
+    6: ['push', 'pull', 'lowerMaint', 'push', 'pull', 'upperA'],
+  },
+};
+
+/**
+ * Все упражнения шаблонов дней. Сервер всегда кладёт их в список кандидатов, если
+ * они есть в каталоге: иначе отведение бедра или гоблет-присед из расширенной базы
+ * могли не попасть в выборку «по 8 на мышцу» — и шаблон «ягодиц» собирался бы без них.
+ */
+export const TEMPLATE_EXERCISE_IDS: ReadonlySet<string> = new Set(Object.values(DAYS).flatMap((t) => t.slots.flatMap(([, ...ids]) => ids)));
+
 /** Какие схемы возможны при таком числе дней («Авто» — всегда). */
 export function splitsFor(daysPerWeek: number): SplitStyle[] {
   const d = clamp(Math.round(daysPerWeek), 1, 6);
@@ -979,17 +1133,36 @@ export function splitDescription(style: SplitStyle, daysPerWeek: number): string
  * в неделю. `level` оставлен в сигнатуре для совместимости — от опыта теперь
  * зависят дозировка и объём, а не сплит.
  */
-export function splitFor(daysPerWeek: number, _level: TrainingLevel = 'intermediate', style: SplitStyle = 'auto'): string[] {
+export function splitFor(daysPerWeek: number, _level: TrainingLevel = 'intermediate', style: SplitStyle = 'auto', bias: ProgramBias = 'balanced'): string[] {
   const d = clamp(Math.round(daysPerWeek), 1, 6);
   // выбранная схема, если она возможна при таком числе дней; иначе — «Авто»
   const chosen = style !== 'auto' ? SPLIT_DAYS[style][d] : undefined;
   if (chosen) return [...chosen];
+  if (bias !== 'balanced') return [...BIAS_SPLITS[bias][d]!];
   if (d === 1) return ['fullA'];
   if (d === 2) return ['fullA', 'fullB'];
   if (d === 3) return ['fullA', 'fullB', 'fullC'];
   if (d === 4) return ['upperA', 'lowerA', 'upperB', 'lowerB'];
   if (d === 5) return ['upperA', 'lowerA', 'push', 'pull', 'legs'];
   return ['push', 'pull', 'legs', 'push', 'pull', 'legs'];
+}
+
+/**
+ * Раскладка «Авто» словами — для подсказки модели: дни и что в них (роль · варианты).
+ * Модель получает тот же каркас, что и сборщик без ИИ, и выбирает конкретные упражнения.
+ */
+export function biasLayoutHint(daysPerWeek: number, bias: ProgramBias, nameOf: (id: string) => string | null): string | null {
+  if (bias === 'balanced') return null;
+  const keys = splitFor(daysPerWeek, 'intermediate', 'auto', bias);
+  const ROLE = { main: 'база', secondary: 'многосуставное', accessory: 'изоляция', core: 'кор' } as const;
+  return keys.map((k, i) => {
+    const tpl = DAYS[k]!;
+    const slots = tpl.slots.map(([role, ...ids]) => {
+      const names = ids.map(nameOf).filter((n): n is string => !!n).slice(0, 3);
+      return names.length ? `${ROLE[role]}: ${names.join(' / ')}` : null;
+    }).filter(Boolean);
+    return `День ${i + 1} — ${tpl.title.toLowerCase()}: ${slots.join('; ')}`;
+  }).join('\n');
 }
 
 /** Сколько упражнений влезает в тренировку: ~13 минут на упражнение, от 3 до 10 (2 часа и больше). */
@@ -1010,11 +1183,13 @@ export function buildMicrocycle(opts: {
   level?: TrainingLevel;
   /** схема недели; по умолчанию «Авто» */
   split?: SplitStyle;
+  /** уклон по акценту тренера: «низ» — дни вокруг ягодиц и ног, «верх» — вокруг верха */
+  bias?: ProgramBias;
   available: (exerciseId: string) => boolean;
 }): MicroDay[] {
   const level = opts.level ?? 'intermediate';
   const limit = exercisesForMinutes(opts.minutes);
-  const split = splitFor(opts.daysPerWeek, level, opts.split ?? 'auto');
+  const split = splitFor(opts.daysPerWeek, level, opts.split ?? 'auto', opts.bias ?? 'balanced');
   const seen = new Map<string, number>();
   return split.map((key) => {
     const tpl = DAYS[key]!;

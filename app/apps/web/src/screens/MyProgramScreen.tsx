@@ -11,6 +11,7 @@ import { Header } from '../components/Header.js';
 import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
 import { PHASE_RU } from '../components/PhaseChart.js';
+import { ProgramWeeksTable } from '../components/ProgramOverview.js';
 import { dayLetter } from '../components/Momentum.js';
 import { weeksWord } from './sheets/AiGeneratorSheet.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
@@ -169,6 +170,13 @@ export function MyProgramScreen() {
               done={doneSet}
               onPick={(w) => { setPicked(w === nowWeek ? null : w); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
             />
+            {/* занимающемуся сам — как тренеру: как растут веса и тает запас неделя за неделей */}
+            {isSelf && program.weeks.length > 1 && (
+              <Card style={{ padding: '12px 12px 10px', marginTop: 10 }}>
+                <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>Неделя за неделей</div>
+                <ProgramWeeksTable program={program} selected={shownWeek} now={nowWeek} onSelect={(w) => { setPicked(w === nowWeek ? null : w); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+              </Card>
+            )}
 
             {isSelf && (
               <>

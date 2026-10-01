@@ -90,11 +90,23 @@ expect('выдуманный id вырезан, повтор в дне убра�
 expect('выдуманная замена обнулена', day1.some((e: any) => e.exerciseId.includes('выдуман')), false);
 const bench = day1.find((e: any) => e.exerciseId === 'ex_bench_press');
 expect('жим от 200 кг: 1-я неделя ≥ 150', (bench?.weightKg ?? 0) >= 150, true);
-expect('подсказка модели сохранена', bench?.note, 'пауза на груди');
+// перед первой тяжёлой базой дня код ставит разминку, подсказка модели — после неё
+expect('подсказка модели сохранена (после разминки)', [bench?.note?.startsWith('Сначала 2–3 разминочных'), bench?.note?.endsWith('пауза на груди')], [true, true]);
 expect('8 недель развёрнуто кодом', draft?.weeks?.length, 8);
-expect('в промпте — силовые клиента', lastPrompt.includes('Жим лёжа 200'), true);
+// силовые модели не нужны (веса считает код), а со списком «присед, жим, становая» она
+// ставила именно их — девушке с акцентом на ягодицы доставался жим лёжа
+expect('в промпте нет силовых клиента', [lastPrompt.includes('Жим лёжа 200'), /1ПМ в кг/.test(lastPrompt)], [false, false]);
+expect('в промпте — «обязательных упражнений нет»', lastPrompt.includes('Обязательных упражнений нет'), true);
 expect('в промпте — пожелание тренера целиком', lastPrompt.includes('Клиент жмёт 200 кг'), true);
 expect('запрет тренера вырезан из кандидатов', /"id":"ex_deadlift"/.test(lastPrompt), false);
+
+console.log('акцент на ноги и ягодицы: каркас в запросе, дни — по мышцам:');
+const g = await post(`/clients/${client.id}/program/ai`, token, { weeks: 8, daysPerWeek: 4, focus: ['Ноги', 'Ягодицы'] });
+expect('  без ошибки', g.error ?? null, null);
+expect('  в запросе — акцент и каркас недели', [lastPrompt.includes('АКЦЕНТ'), lastPrompt.includes('ягодицы и задняя поверхность бедра')], [true, true]);
+const gDays: any[] = g.data?.weeks?.[0]?.days ?? [];
+expect('  названия дней — по мышцам, а не «День N» от модели', [gDays.length, gDays.some((d) => /^День \d/.test(d.title))], [4, false]);
+expect('  объём по мышцам — для экрана тренера, акцент отмечен', (g.data?.meta?.volume?.rows ?? []).some((r: any) => r.muscle === 'glutes' && r.focus), true);
 
 console.log('негодный ответ — откат на шаблон по правилам:');
 mode = 'wrong-days';
