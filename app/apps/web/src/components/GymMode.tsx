@@ -156,8 +156,9 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
       <div style={{ height: 4, borderRadius: 2, background: 'var(--surface-2)', margin: '12px 0 4px', overflow: 'hidden' }}>
         <div
           style={{
-            height: '100%', borderRadius: 2, background: 'var(--volt-grad)',
-            width: `${allSets.length ? (doneCount / allSets.length) * 100 : 0}%`, transition: 'width .5s var(--ease-out)',
+            // масштаб, а не ширина: без пересчёта раскладки на каждый подход (края режет контейнер)
+            height: '100%', background: 'var(--volt-grad)', transformOrigin: 'left',
+            transform: `scaleX(${allSets.length ? doneCount / allSets.length : 0})`, transition: 'transform .5s var(--ease-out)',
           }}
         />
       </div>
