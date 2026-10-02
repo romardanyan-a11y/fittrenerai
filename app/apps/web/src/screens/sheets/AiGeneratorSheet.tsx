@@ -376,7 +376,7 @@ export function AiGeneratorSheet() {
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 9px', borderRadius: 8,
                 background: 'var(--volt-soft)', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700,
-                animation: 'pop-in .28s var(--ease-spring) both',
+                animation: 'pop-in .28s var(--ease-quick) both',
               }}
             >
               <Icon name="check" size={12} strokeWidth={2.6} />
@@ -792,7 +792,7 @@ function Thinking({ kind, weeks }: { kind: Kind; weeks: number }) {
                   width: 22, height: 22, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center',
                   background: state === 'done' ? 'var(--volt)' : 'var(--surface-2)', color: 'var(--volt-ink)',
                   border: state === 'now' ? '2px solid var(--volt)' : '1px solid var(--line)',
-                  animation: state === 'done' ? 'check-pop .3s var(--ease-spring) both' : undefined,
+                  animation: state === 'done' ? 'check-pop .3s var(--ease-quick) both' : undefined,
                 }}
               >
                 {state === 'done' && <Icon name="check" size={12} strokeWidth={3} />}

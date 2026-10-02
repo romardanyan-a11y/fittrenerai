@@ -258,7 +258,7 @@ function WeekStrip({ m, planned }: { m: Momentum; planned: Record<number, string
         days={WD.map((_, i) => ({ done: (m.week.days[i] ?? 0) > 0, below: planned[i] }))}
       />
       {(m.streakWeeks > 0 || m.week.done > 0) && (
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, margin: '8px 8px 0', fontSize: 'var(--t-sm)', lineHeight: 1.4, color: m.streakAtRisk ? 'var(--partial)' : celebrate ? 'var(--c-green-text)' : 'var(--text-mute)', fontWeight: celebrate ? 700 : undefined, animation: celebrate ? 'badge-pop .6s var(--ease-spring)' : undefined }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, margin: '8px 8px 0', fontSize: 'var(--t-sm)', lineHeight: 1.4, color: m.streakAtRisk ? 'var(--partial)' : celebrate ? 'var(--c-green-text)' : 'var(--text-mute)', fontWeight: celebrate ? 700 : undefined, animation: celebrate ? 'badge-pop .6s var(--ease-quick)' : undefined }}>
           {m.streakWeeks > 0 && <Icon name="flame" size={13} strokeWidth={2.2} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 2 }} />}
           <span>
             {m.streakAtRisk
@@ -295,7 +295,6 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
   onStart: () => void;
   onOpen: () => void;
 }) {
-  const color = PHASE_COLOR[phase ?? ''] ?? 'var(--c-blue)';
   const sets = day.exercises.reduce((a, e) => a + e.sets, 0);
   const shown = day.exercises.slice(0, 4);
   const more = day.exercises.length - shown.length;
@@ -316,9 +315,8 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
       // кольцо в углу обрезано намеренно — проверка вёрстки это знает (data-clip-ok)
       data-clip-ok
       style={{
-        position: 'relative', overflow: 'hidden', borderRadius: 26, padding: '20px 20px 18px', color: '#fff', cursor: 'pointer',
-        // тёмнее самого цвета: на чистом голубом мелкий белый текст читался бы плохо
-        background: `linear-gradient(150deg, color-mix(in srgb, ${color} 82%, #000) 0%, color-mix(in srgb, ${color} 50%, #000) 100%)`,
+        // фон — гриф с насечкой из .day-hero (облик «Мел и гриф»), а не цветной градиент
+        position: 'relative', overflow: 'hidden', borderRadius: 16, padding: '20px 20px 18px', color: '#fff', cursor: 'pointer',
       }}
     >
       <span aria-hidden className="day-hero-ring" />

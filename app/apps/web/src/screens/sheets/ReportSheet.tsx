@@ -253,7 +253,7 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
       <div style={{ textAlign: 'center', padding: '12px 0 8px' }}>
         {/* kinetics.colorion.co · «Success Check»: кольцо дорисовывается (.5s), затем галочка (.3s) —
             «сделано» рисуется на глазах, а не просто появляется */}
-        <svg width={84} height={84} viewBox="0 0 84 84" aria-hidden style={{ display: 'block', margin: '0 auto 12px', animation: 'badge-pop .7s var(--ease-spring)' }}>
+        <svg width={84} height={84} viewBox="0 0 84 84" aria-hidden style={{ display: 'block', margin: '0 auto 12px', animation: 'badge-pop .7s var(--ease-quick)' }}>
           <circle cx={42} cy={42} r={35} fill="var(--c-green)" />
           <circle
             cx={42} cy={42} r={40} fill="none" stroke="var(--c-green)" strokeOpacity={0.5} strokeWidth={3} strokeLinecap="round"
@@ -274,7 +274,7 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
               display: 'inline-flex', alignItems: 'center', gap: 8, margin: '10px 0 0', padding: '8px 14px', borderRadius: 999,
               fontWeight: 800, fontSize: 14.5, color: '#1a1206',
               background: 'linear-gradient(110deg, #ffb547 0%, #ffd56b 40%, #fff1b8 50%, #ffd56b 60%, #ffb547 100%)',
-              backgroundSize: '250% 100%', animation: 'badge-pop .6s var(--ease-spring) .5s both, sheen 2.4s ease-in-out 1.1s 2',
+              backgroundSize: '250% 100%', animation: 'badge-pop .6s var(--ease-quick) .5s both, sheen 2.4s ease-in-out 1.1s 2',
             }}
           >
             <Icon name="flame" size={17} />

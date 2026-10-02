@@ -10,7 +10,7 @@
  * семейства в те, что записаны в tokens.css.
  *
  * Запуск (из app/):  node apps/web/scripts/build-fonts.mjs
- * Нужен после обновления пакетов @fontsource-variable/*.
+ * Нужен после обновления пакетов @fontsource-variable/* и @fontsource/*.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,11 +19,17 @@ import { fileURLToPath } from 'node:url';
 const WEB = path.resolve(fileURLToPath(import.meta.url), '../..');
 
 const FAMILIES = [
-  { pkg: 'unbounded', from: 'Unbounded Variable', to: 'Unbounded' },
-  { pkg: 'manrope', from: 'Manrope Variable', to: 'Manrope' },
-  // основной текст с сентября 2026 (стиль «Ромы»); Manrope оставлен как запасной
-  { pkg: 'golos-text', from: 'Golos Text Variable', to: 'Golos Text' },
+  // облик «Мел и гриф» (октябрь 2026): лица подобраны по утверждённому макету
+  // (Impeccable font-match по пикселям): Moderustic — интерфейс и заголовки,
+  // Alumni Sans — крупные цифры веса, как клеймо на блине. Unbounded, Manrope и
+  // Golos Text ушли вместе со старым обликом.
+  { pkg: 'moderustic', from: 'Moderustic Variable', to: 'Moderustic' },
+  { pkg: 'alumni-sans', from: 'Alumni Sans Variable', to: 'Alumni Sans' },
   { pkg: 'jetbrains-mono', from: 'JetBrains Mono Variable', to: 'JetBrains Mono' },
+  // заголовок тренировки на грифе («ВЕРХ ТЕЛА»): чёрное сжатое начертание, как на
+  // макете — штрих 29 % высоты буквы (финальный разбор Impeccable, 02.10.2026).
+  // Переменной версии нет — берём одно статическое начертание 900.
+  { scope: '@fontsource', pkg: 'fira-sans-condensed', weight: 900, from: 'Fira Sans Condensed', to: 'Fira Sans Condensed' },
 ];
 /** Остальные (greek, vietnamese) приложению не нужны — это лишние файлы в сборке. */
 const KEEP = ['cyrillic-ext', 'cyrillic', 'latin-ext', 'latin'];
@@ -45,15 +51,20 @@ const head = `/**
 
 let out = head;
 for (const f of FAMILIES) {
-  const css = fs.readFileSync(path.join(WEB, 'node_modules/@fontsource-variable', f.pkg, 'index.css'), 'utf8');
+  const scope = f.scope ?? '@fontsource-variable';
+  // статический пакет — один файл на начертание (900.css), переменный — index.css
+  const css = fs.readFileSync(path.join(WEB, 'node_modules', scope, f.pkg, f.weight ? `${f.weight}.css` : 'index.css'), 'utf8');
+  const tag = f.weight ? `${f.weight}-normal` : 'wght-normal';
   for (const raw of css.split('/*').slice(1)) {
     const block = '/*' + raw;
     const name = block.match(/\/\*\s*([^*]+?)\s*\*\//)?.[1] ?? '';
     if (name.includes('italic')) continue;
-    if (!KEEP.some((k) => name.includes(`-${k}-wght-normal`))) continue;
+    if (!KEEP.some((k) => name.includes(`-${k}-${tag}`))) continue;
     out += '\n' + block
       .replace(f.from, f.to)
-      .replace('url(./files/', `url(@fontsource-variable/${f.pkg}/files/`)
+      // запасной .woff не нужен: woff2 понимают все браузеры, где работает приложение
+      .replace(/, url\(\.\/files\/[^)]+\.woff\) format\('woff'\)/g, '')
+      .replace('url(./files/', `url(${scope}/${f.pkg}/files/`)
       .trimEnd() + '\n';
   }
 }

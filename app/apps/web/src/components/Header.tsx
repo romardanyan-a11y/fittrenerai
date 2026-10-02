@@ -4,7 +4,7 @@ import { api } from '../api/index.js';
 import { errorText } from '../lib/errors.js';
 import { useApp } from '../store/app.js';
 import { useNavigate } from 'react-router-dom';
-import { backButton, isTelegram } from '../platform/telegram.js';
+import { backButton } from '../platform/telegram.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { Icon } from './Icon.js';
 import { APP_NAME } from '@fit/shared';
@@ -44,11 +44,11 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
   }, [back, go]);
   const showOwnBack = back;
 
-  // В Telegram название и так стоит в шапке самого Telegram — строка логотипа на главных
-  // вкладках только отнимала ~58 px у дела: на небольшом телефоне «Начать тренировку»
-  // уезжала за край (разбор Impeccable, 01.10.2026). Логотип остаётся в браузере, на
-  // экранах с заголовком и у админа с переключателем превью.
-  if (!back && !title && !canPreview && isTelegram()) {
+  // Строки логотипа на главных вкладках нет: в Telegram название и так стоит в его шапке,
+  // а на утверждённом макете «Мела и грифа» экран начинается сразу с даты и приветствия
+  // (разбор Impeccable, 01.10.2026: строка отнимала ~58 px, «Начать тренировку» уезжала
+  // за край). Логотип остаётся на экранах с заголовком и у админа с переключателем превью.
+  if (!back && !title && !canPreview) {
     return <div aria-hidden style={{ height: 'calc(4px + env(safe-area-inset-top, 0px))' }} />;
   }
 

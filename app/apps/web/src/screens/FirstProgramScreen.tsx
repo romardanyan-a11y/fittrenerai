@@ -336,7 +336,7 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
   return (
     <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
       <div style={{ display: 'grid', placeItems: 'center', marginTop: 8 }}>
-        <span style={{ width: 64, height: 64, borderRadius: 20, display: 'grid', placeItems: 'center', background: 'var(--volt-grad)', color: 'var(--volt-ink)', boxShadow: 'var(--volt-glow)', animation: 'check-pop .5s var(--ease-spring) both' }}>
+        <span style={{ width: 64, height: 64, borderRadius: 20, display: 'grid', placeItems: 'center', background: 'var(--volt-grad)', color: 'var(--volt-ink)', boxShadow: 'var(--volt-glow)', animation: 'check-pop .5s var(--ease-quick) both' }}>
           <Icon name="check" size={32} strokeWidth={2.6} />
         </span>
       </div>

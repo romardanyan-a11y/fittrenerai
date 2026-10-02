@@ -9,7 +9,7 @@ import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { errorText } from '../lib/errors.js';
 import { Card, Sheet, ListCard, ListRow, Switch, textFieldStyle, Button, Bump } from './ui.js';
-import { Icon } from './Icon.js';
+import { Icon, type IconName } from './Icon.js';
 
 /**
  * «Режим дня» — привычки пузырьками, как в «Роме»: тап — отметить за сегодня,
@@ -19,6 +19,12 @@ import { Icon } from './Icon.js';
  */
 
 type Item = { id: string; title: string; short: string; emoji: string; color: string; def?: HabitDef };
+
+/** Стандартные привычки — штриховыми иконками вместо эмодзи (облик «Мел и гриф»); у своих
+ * привычек человек сам выбирает эмодзи — их оставляем. */
+const HABIT_ICON: Record<string, IconName> = {
+  sleep: 'sleep', protein: 'protein', water: 'drop', steps: 'steps', noalc: 'nope', creatine: 'pill', caffeine: 'cup',
+};
 
 export function habitItems(state: HabitsState | undefined, weightKg: number | null | undefined): Item[] {
   return activeHabits(state?.config).map((a) => (a.def
@@ -63,7 +69,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
   if (!items.length) {
     return (
       <>
-        <Card style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+        <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
           <span aria-hidden style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', fontSize: 22 }}>🌱</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 800, fontSize: 15 }}>Режим дня</div>
@@ -106,7 +112,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
 
   return (
     <>
-      <Card style={{ marginTop: 14 }}>
+      <Card style={{ marginTop: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
           <div style={{ minWidth: 0 }}>
             <h3 style={{ margin: '0 0 2px', fontSize: 17 }}>Режим дня</h3>
@@ -116,8 +122,9 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
             <Bump value={n}><b className="display" style={{ fontSize: 20, color: 'var(--text)' }}>{n}</b></Bump>/{items.length}
           </span>
         </div>
+        {/* ровная полоса чернилами: цвет в мире «Мела и грифа» — только у главного действия */}
         <div style={{ height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden', margin: '-2px 0 12px' }}>
-          <i style={{ display: 'block', height: '100%', borderRadius: 3, width: `${items.length ? (n / items.length) * 100 : 0}%`, background: 'linear-gradient(90deg, var(--rg2), color-mix(in srgb, var(--rg2) 60%, var(--rg3)))', transition: 'width .6s var(--ease-out)' }} />
+          <i style={{ display: 'block', height: '100%', borderRadius: 3, width: '100%', background: 'var(--text)', transform: `scaleX(${items.length ? n / items.length : 0})`, transformOrigin: '0 50%', transition: 'transform .6s var(--ease-out)' }} />
         </div>
         {/* пять пузырьков помещаются в строку на обычном телефоне; больше — ряд листается */}
         <div style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', margin: '0 -16px', padding: '6px 16px 4px' }}>
@@ -135,22 +142,24 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
                 onClick={() => { if (!press.current.fired) void toggle(it); }}
                 style={{ flex: '1 0 58px', maxWidth: 76, border: 0, background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: 0, userSelect: 'none', WebkitUserSelect: 'none' }}
               >
+                {/* «Мел и гриф»: не отмечено — светлый круг, отмечено — тёмная «грифельная»
+                    плашка с белым знаком и меловой галочкой; без градиентов и цветного ореола */}
                 <span
                   style={{
-                    position: 'relative', width: 56, height: 56, borderRadius: 999, display: 'grid', placeItems: 'center', fontSize: 26,
-                    background: on ? `radial-gradient(circle at 32% 26%, color-mix(in srgb, ${it.color} 45%, #fff), ${it.color} 70%)` : 'var(--surface-2)',
-                    boxShadow: on ? `0 0 0 3px var(--surface), 0 0 0 5px ${it.color}, 0 8px 18px color-mix(in srgb, ${it.color} 38%, transparent)` : undefined,
-                    transition: 'transform .35s var(--ease-spring), box-shadow .3s, background .3s',
-                    animation: popped === it.id ? 'badge-pop .6s var(--ease-spring)' : undefined,
+                    position: 'relative', width: 56, height: 56, borderRadius: 999, display: 'grid', placeItems: 'center', fontSize: 24,
+                    background: on ? 'var(--slate)' : 'var(--surface-2)',
+                    color: on ? 'var(--chalk)' : 'var(--text-dim)',
+                    transition: 'transform .35s var(--ease-quick), background .25s, color .25s',
+                    animation: popped === it.id ? 'badge-pop .6s var(--ease-quick)' : undefined,
                   }}
                 >
-                  {it.emoji}
+                  {HABIT_ICON[it.id] ? <Icon name={HABIT_ICON[it.id]!} size={24} strokeWidth={1.9} /> : it.emoji}
                   <span
                     aria-hidden
                     style={{
-                      position: 'absolute', right: -3, bottom: -3, width: 22, height: 22, borderRadius: 999, background: 'var(--c-green)', color: '#fff',
+                      position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 999, background: 'var(--text)', color: 'var(--bg)',
                       display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--surface)',
-                      transform: on ? 'scale(1)' : 'scale(0)', transition: 'transform .35s var(--ease-spring)',
+                      transform: on ? 'scale(1)' : 'scale(0)', transition: 'transform .35s var(--ease-quick)',
                     }}
                   >
                     <Icon name="check" size={12} strokeWidth={3} />
@@ -325,5 +334,5 @@ function HabitsConfigEditor({ clientId, state, weightKg }: { clientId: string; s
   );
 }
 
-const linkBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 2, border: 0, background: 'transparent', color: 'var(--c-blue)', fontWeight: 600, fontSize: 14, padding: '6px 0' };
+const linkBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 2, border: 0, background: 'transparent', color: 'var(--text)', fontWeight: 700, fontSize: 14, padding: '6px 0', textDecoration: 'underline', textUnderlineOffset: 3 };
 const para: React.CSSProperties = { fontSize: 14.5, margin: '10px 0 0', lineHeight: 1.5 };

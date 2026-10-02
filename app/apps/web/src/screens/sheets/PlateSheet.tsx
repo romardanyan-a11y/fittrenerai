@@ -250,7 +250,7 @@ function OneRmCalc({ initialWeight, initialReps, onPick }: { initialWeight: numb
         </div>
         <div style={{ textAlign: 'center', marginTop: 14 }}>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>максимум на раз</div>
-          <div key={orm} className="display mono" style={{ fontSize: 40, fontWeight: 800, color: 'var(--volt-text)', animation: 'count-pop .35s var(--ease-spring)' }}>
+          <div key={orm} className="display mono" style={{ fontSize: 40, fontWeight: 800, color: 'var(--volt-text)', animation: 'count-pop .35s var(--ease-quick)' }}>
             {String(orm).replace('.', ',')} <span style={{ fontSize: 18 }}>кг</span>
           </div>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>по формуле Эпли · точнее всего до 10 повторов</div>

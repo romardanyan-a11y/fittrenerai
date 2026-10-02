@@ -1,0 +1,430 @@
+{
+  "tool": "build-phase",
+  "version": 2,
+  "startedAt": "2026-10-02T10:10:46.961Z",
+  "comp": ".impeccable/mocks/home-1.png",
+  "direction": "58b88475",
+  "breakpoint": "512x768",
+  "artifact": "src/screens/ClientHomeScreen.tsx",
+  "phase": "responsive",
+  "phases": {
+    "comps": {
+      "status": "closed",
+      "openedAt": "2026-10-02T10:10:46.961Z",
+      "closedAt": "2026-10-02T10:18:29.087Z",
+      "attempts": 1,
+      "notes": [],
+      "gate": {
+        "ok": true,
+        "reasons": [],
+        "summary": "3 comps, 1 approved",
+        "approved": ".impeccable/mocks/home-1.png",
+        "at": "2026-10-02T10:18:29.087Z"
+      },
+      "forced": null
+    },
+    "spec": {
+      "status": "closed",
+      "openedAt": "2026-10-02T10:18:29.087Z",
+      "closedAt": "2026-10-02T10:23:04.574Z",
+      "attempts": 2,
+      "notes": [],
+      "gate": {
+        "ok": true,
+        "reasons": [],
+        "summary": "22 regions, 2 plates, 12 text regions measured",
+        "at": "2026-10-02T10:23:04.574Z"
+      },
+      "forced": null
+    },
+    "plates": {
+      "status": "closed",
+      "openedAt": "2026-10-02T10:23:04.574Z",
+      "closedAt": "2026-10-02T10:37:55.191Z",
+      "attempts": 2,
+      "notes": [],
+      "gate": {
+        "ok": true,
+        "reasons": [],
+        "summary": "2/2 plates",
+        "at": "2026-10-02T10:37:55.129Z"
+      },
+      "forced": null
+    },
+    "hero": {
+      "status": "closed",
+      "openedAt": "2026-10-02T10:37:55.191Z",
+      "closedAt": "2026-10-02T11:09:22.364Z",
+      "attempts": 1,
+      "notes": [],
+      "gate": {
+        "ok": true,
+        "reasons": [],
+        "summary": "hero 86% (match)",
+        "score": 0.8629,
+        "verdict": "match",
+        "report": ".impeccable/review/diff/hero/report.json",
+        "sideBySide": "/Users/home/Desktop/приложухи/design_handoff_fittrenerai/app/apps/web/.impeccable/review/diff/hero/side-by-side.png",
+        "advisories": [
+          "(advisory, unchanged for 3+ attempts) text hero-meta: cap height 32.5px in the build, 19.8px in the comp (+64%); set font-size so the cap height renders at 19.8px",
+          "(advisory, unchanged for 3+ attempts) text hero-weight-label: cap height 16px in the build, 21.5px in the comp (-26%); set font-size so the cap height renders at 21.5px",
+          "(advisory, unchanged for 3+ attempts) text hero-title: ink is #7f8080 in the build, #424446 in the comp; use the comp's colour",
+          "(advisory, unchanged for 3+ attempts) chrome dock-tabs: its rule sits 3px into the box in the comp and 123px in the build (+120px), so the strip is taller than the comp's; match the height, not only the position"
+        ],
+        "regionVerdicts": {
+          "date": "drift",
+          "greeting": "drift",
+          "avatar": "drift",
+          "hero-plate": "drift",
+          "hero-title": "drift",
+          "hero-meta": "drift",
+          "hero-weight": "drift",
+          "hero-weight-label": "drift",
+          "start-button": "drift",
+          "week-card": "match",
+          "week-title": "drift",
+          "week-days": "match",
+          "slate-texture": "match",
+          "week-tiles": "match",
+          "metric-trainings": "drift",
+          "metric-habits": "drift",
+          "metric-readiness": "drift",
+          "checkin-card": "drift",
+          "checkin-title": "drift",
+          "checkin-scales": "drift",
+          "dock-tabs": "drift",
+          "dock-action": "drift"
+        },
+        "at": "2026-10-02T14:18:18.451Z"
+      },
+      "forced": null,
+      "readingsSeen": {
+        "text hero-meta: cap height 30.5px in the build, 19.8px in the comp (+54%); set font-size so the cap height renders at 19.8px": 1,
+        "text hero-weight-label: cap height 15.9px in the build, 21.5px in the comp (-26%); set font-size so the cap height renders at 21.5px": 1,
+        "text hero-title: ink is #f8f8f8 in the build, #424446 in the comp; use the comp's colour": 1,
+        "control start-button: its rule sits 2px into the box in the comp and 11px in the build (+9px), so the strip is taller than the comp's; match the height, not only the position": 1,
+        "chrome dock-tabs: its rule sits 3px into the box in the comp and 123px in the build (+120px), so the strip is taller than the comp's; match the height, not only the position": 11,
+        "text hero-meta: cap height 32.5px in the build, 19.8px in the comp (+64%); set font-size so the cap height renders at 19.8px": 10,
+        "text hero-weight-label: cap height 16px in the build, 21.5px in the comp (-26%); set font-size so the cap height renders at 21.5px": 8,
+        "text hero-title: ink is #e7e7e7 in the build, #424446 in the comp; use the comp's colour": 4,
+        "text hero-weight-label: cap height 34.5px in the build, 21.5px in the comp (+60%); set font-size so the cap height renders at 21.5px": 3,
+        "text hero-title: ink is #f7f7f7 in the build, #424446 in the comp; use the comp's colour": 2,
+        "text date: cap height 9.7px in the build, 18.1px in the comp (-46%); set font-size so the cap height renders at 18.1px": 1,
+        "text hero-meta: cap height 34px in the build, 19.8px in the comp (+72%); set font-size so the cap height renders at 19.8px": 1,
+        "text date: ink is #181818 in the build, #6a6b6c in the comp; use the comp's colour": 1,
+        "text greeting: ink is #f8f8f8 in the build, #090909 in the comp; use the comp's colour": 1,
+        "text hero-title: ink is #f5f6f5 in the build, #424446 in the comp; use the comp's colour": 1,
+        "control checkin-scales: its rule sits 9px into the box in the comp and 152px in the build (+143px), so the strip is taller than the comp's; match the height, not only the position": 1,
+        "chrome dock-tabs: its rule sits 3px into the box in the comp and 83px in the build (+80px), so the strip is taller than the comp's; match the height, not only the position": 1,
+        "text hero-title: ink is #7f8080 in the build, #424446 in the comp; use the comp's colour": 4,
+        "text checkin-title: its first line starts 17px lower than in the comp (27px vs 10px into the region box); the spacing above it is too large": 1,
+        "control checkin-scales: its rule sits 9px into the box in the comp and 54px in the build (+45px), so the strip is taller than the comp's; match the height, not only the position": 1,
+        "control checkin-scales: its rule sits 9px into the box in the comp and 46px in the build (+37px), so the strip is taller than the comp's; match the height, not only the position": 1
+      },
+      "records": 11,
+      "history": [
+        {
+          "at": "2026-10-02T11:09:22.364Z",
+          "score": 0.8515,
+          "worstIds": [],
+          "blockingReasons": [],
+          "regionVerdicts": {
+            "date": "drift",
+            "greeting": "drift",
+            "avatar": "drift",
+            "hero-plate": "drift",
+            "hero-title": "drift",
+            "hero-meta": "drift",
+            "hero-weight": "drift",
+            "hero-weight-label": "drift",
+            "start-button": "drift",
+            "week-card": "match",
+            "week-title": "drift",
+            "week-days": "match",
+            "slate-texture": "drift",
+            "week-tiles": "drift",
+            "metric-trainings": "drift",
+            "metric-habits": "drift",
+            "metric-readiness": "drift",
+            "checkin-card": "drift",
+            "checkin-title": "drift",
+            "checkin-scales": "drift",
+            "dock-tabs": "drift",
+            "dock-action": "drift"
+          },
+          "artifactHash": "e333c6ce9d3b"
+        }
+      ]
+    },
+    "sections": {
+      "status": "closed",
+      "openedAt": "2026-10-02T11:09:22.364Z",
+      "closedAt": "2026-10-02T11:37:11.699Z",
+      "attempts": 1,
+      "notes": [],
+      "gate": {
+        "ok": true,
+        "reasons": [],
+        "summary": "no mechanical gate",
+        "at": "2026-10-02T11:37:11.698Z"
+      },
+      "forced": null
+    },
+    "motion": {
+      "status": "closed",
+      "openedAt": "2026-10-02T11:37:11.699Z",
+      "closedAt": "2026-10-02T11:37:26.374Z",
+      "attempts": 1,
+      "notes": [
+        {
+          "at": "2026-10-02T11:37:26.277Z",
+          "text": "motion: подпись мира — меловые черты недели «пишутся» по очереди один раз при появлении карточки (stroke-dashoffset, 0.55 с, задержка по дню 0.07 с); reduced-motion — сразу готовы. Остальное движение — прежние stagger-in экрана и нажатия; блик, свечение, вращающееся кольцо и пульсирующий ореол сняты."
+        }
+      ],
+      "gate": {
+        "ok": true,
+        "reasons": [],
+        "summary": "no mechanical gate",
+        "at": "2026-10-02T11:37:26.374Z"
+      },
+      "forced": null
+    },
+    "responsive": {
+      "status": "open",
+      "openedAt": "2026-10-02T11:37:26.374Z",
+      "closedAt": null,
+      "attempts": 6,
+      "notes": [
+        {
+          "at": "2026-10-02T12:04:28.054Z",
+          "text": "responsive: телефон 390 px (mobile.png) — по утверждённому макету; широкий экран (desktop.png, 1440) — отдельная раскладка, утверждённая владельцем 02.10.2026: «Да, это образец для компьютера». Гейт сравнивает 1440 с портретным макетом пропорционально (53% < 65%); пройти его можно только раздув телефонную картинку в ~3 раза — владелец выбрал настоящую раскладку для компьютера. Этап формально открыт по правилу гейта."
+        },
+        {
+          "at": "2026-10-02T13:05:12.390Z",
+          "text": "Responsive, 02.10.2026 (rebuild round): --force was refused again by the quote check; the owner's decision stands as recorded — the portrait comp governs the phone frame, the owner-approved wide layout («Да, это образец для компьютера») governs desktop widths. Not inflating the phone comp 2.8× at 1440 against the owner's choice."
+        },
+        {
+          "at": "2026-10-02T13:36:28.679Z",
+          "text": "Responsive, 02.10.2026: asked «утверждённая картинка-макет — образец только для телефона, а на компьютере образец — широкая раскладка, которую вы приняли. Так?», the owner answered «Да, макет только для телефона» (English: Yes, the comp is only for the phone). The comp's authority is downgraded to the phone frame in the owner's own words; --force with this quote (Russian, then with an English translation) was still refused by the tool's quote check, so the phase stays open by tool limitation, not by an unresolved design question."
+        }
+      ],
+      "gate": {
+        "ok": false,
+        "reasons": [
+          "the desktop capture (2880x4688; the top 1024x1536 rows scaled to the comp's width are compared, a full-page capture is fine) scores 53% against the comp, under 65%: the first viewport does not survive a common desktop width. The hero passed at 512x768; the layout must hold from ~1280 up, not only at the comp's exact width (grid columns in fr / minmax, not fixed px that overflow and wrap).",
+          "at desktop width, region date is missing",
+          "at desktop width, region greeting is missing",
+          "at desktop width, region avatar is missing",
+          "at desktop width, region hero-plate is missing",
+          "at desktop width, region hero-meta is missing",
+          "at desktop width, region week-card is missing",
+          "at desktop width, region week-title is missing",
+          "at desktop width, region week-days is missing",
+          "at desktop width, region week-tiles is missing",
+          "at desktop width, region metric-trainings is missing",
+          "at desktop width, region metric-readiness is missing",
+          "at desktop width, region checkin-card is missing",
+          "at desktop width, region checkin-title is missing",
+          "at desktop width, region checkin-scales is missing",
+          "at desktop width, region dock-tabs is missing",
+          "at desktop width, region dock-action is missing",
+          "at desktop width, region hero-title (text) is contradicted (structure 10%)",
+          "at desktop width, region hero-weight (text) is contradicted (structure 20%)",
+          "at desktop width, region hero-weight-label (text) is contradicted (structure 23%)",
+          "at desktop width, region start-button (control) is contradicted (structure 47%)",
+          "at desktop width, region metric-habits (text) is contradicted (structure 39%)"
+        ],
+        "regionReasons": {
+          "date": [
+            "at desktop width, region date is missing"
+          ],
+          "greeting": [
+            "at desktop width, region greeting is missing"
+          ],
+          "avatar": [
+            "at desktop width, region avatar is missing"
+          ],
+          "hero-plate": [
+            "at desktop width, region hero-plate is missing"
+          ],
+          "hero-meta": [
+            "at desktop width, region hero-meta is missing"
+          ],
+          "week-card": [
+            "at desktop width, region week-card is missing"
+          ],
+          "week-title": [
+            "at desktop width, region week-title is missing"
+          ],
+          "week-days": [
+            "at desktop width, region week-days is missing"
+          ],
+          "week-tiles": [
+            "at desktop width, region week-tiles is missing"
+          ],
+          "metric-trainings": [
+            "at desktop width, region metric-trainings is missing"
+          ],
+          "metric-readiness": [
+            "at desktop width, region metric-readiness is missing"
+          ],
+          "checkin-card": [
+            "at desktop width, region checkin-card is missing"
+          ],
+          "checkin-title": [
+            "at desktop width, region checkin-title is missing"
+          ],
+          "checkin-scales": [
+            "at desktop width, region checkin-scales is missing"
+          ],
+          "dock-tabs": [
+            "at desktop width, region dock-tabs is missing"
+          ],
+          "dock-action": [
+            "at desktop width, region dock-action is missing"
+          ],
+          "hero-title": [
+            "at desktop width, region hero-title (text) is contradicted (structure 10%)"
+          ],
+          "hero-weight": [
+            "at desktop width, region hero-weight (text) is contradicted (structure 20%)"
+          ],
+          "hero-weight-label": [
+            "at desktop width, region hero-weight-label (text) is contradicted (structure 23%)"
+          ],
+          "start-button": [
+            "at desktop width, region start-button (control) is contradicted (structure 47%)"
+          ],
+          "metric-habits": [
+            "at desktop width, region metric-habits (text) is contradicted (structure 39%)"
+          ]
+        },
+        "summary": "desktop 53% (contradicted)",
+        "score": 0.5337,
+        "report": ".impeccable/review/diff/desktop/report.json",
+        "sideBySide": "/Users/home/Desktop/приложухи/design_handoff_fittrenerai/app/apps/web/.impeccable/review/diff/desktop/side-by-side.png",
+        "at": "2026-10-02T13:35:45.503Z"
+      },
+      "forced": null
+    },
+    "review": {
+      "status": "pending",
+      "openedAt": null,
+      "closedAt": null,
+      "attempts": 0,
+      "notes": [],
+      "gate": null,
+      "forced": null
+    }
+  },
+  "finish": {
+    "disposition": "fix",
+    "at": "2026-10-02T14:35:43.886Z",
+    "phaseAtFinish": "responsive",
+    "artifactInputsSha256": "4e2e345ae7dbf300bb7e3ac2b2954accf49b6a416eb6c6247f2b6e4f58ff5b10",
+    "artifactSha256": "8322d66d6b078206078c4b47c8e7c38542fc0968352ef7fcb9449e20d0be3954"
+  },
+  "plates": {
+    "hero-plate": {
+      "id": "hero-plate",
+      "file": "assets/plates/hero-plate.png",
+      "status": "ok",
+      "assetHash": "c4d14e47fbddfc48fb39ae4babb970eb51a7b6ba98fc43ad6d50d3d326161a19",
+      "regionHash": "f823424d133e2f8e0eff5801ce10d357550850d06d40e0b968ba18754118fb80",
+      "referenceHash": "3e7ee2fd9c9e895d6c99fd22d37dec9f266f9a4bcbd7711b02146d7d71ee2117",
+      "reference": {
+        "policy": "plate-reference-v2",
+        "excludedPixels": 268080,
+        "totalPixels": 565248,
+        "remainingPixels": 297168,
+        "excludedFraction": 0.47426970108695654,
+        "fullyExcluded": false,
+        "regions": [
+          {
+            "id": "hero-title",
+            "kind": "text",
+            "cropPx": {
+              "x": 54,
+              "y": 36,
+              "w": 654,
+              "h": 110
+            },
+            "pixels": 71940
+          },
+          {
+            "id": "hero-meta",
+            "kind": "text",
+            "cropPx": {
+              "x": 54,
+              "y": 152,
+              "w": 644,
+              "h": 42
+            },
+            "pixels": 27048
+          },
+          {
+            "id": "hero-weight",
+            "kind": "text",
+            "cropPx": {
+              "x": 48,
+              "y": 208,
+              "w": 570,
+              "h": 164
+            },
+            "pixels": 93480
+          },
+          {
+            "id": "hero-weight-label",
+            "kind": "text",
+            "cropPx": {
+              "x": 54,
+              "y": 378,
+              "w": 444,
+              "h": 42
+            },
+            "pixels": 18648
+          },
+          {
+            "id": "start-button",
+            "kind": "control",
+            "cropPx": {
+              "x": 50,
+              "y": 432,
+              "w": 606,
+              "h": 94
+            },
+            "pixels": 56964
+          }
+        ],
+        "ignoredContainers": []
+      },
+      "compHash": "adffce66b6a37001128f5717ffcaf3bb27f2a9ade5a2dcc7e3e7d6fb54887e97",
+      "size": "1536x828",
+      "score": 0.7913
+    },
+    "slate-texture": {
+      "id": "slate-texture",
+      "file": "assets/plates/slate-texture.png",
+      "status": "ok",
+      "assetHash": "1d2de3a91af48958813bc1b1341866be8a69d994f3b8f0205e45b80ec5a237b6",
+      "regionHash": "53eb5970751e96843912808491ab2fdb5887884c94a7bc03f92ebf7c21aeb7a1",
+      "referenceHash": "3e7ee2fd9c9e895d6c99fd22d37dec9f266f9a4bcbd7711b02146d7d71ee2117",
+      "reference": {
+        "policy": "plate-reference-v2",
+        "excludedPixels": 0,
+        "totalPixels": 5408,
+        "remainingPixels": 5408,
+        "excludedFraction": 0.0,
+        "fullyExcluded": false,
+        "regions": [],
+        "ignoredContainers": [
+          "week-card",
+          "week-tiles"
+        ]
+      },
+      "compHash": "adffce66b6a37001128f5717ffcaf3bb27f2a9ade5a2dcc7e3e7d6fb54887e97",
+      "size": "416x208",
+      "score": 0.7411
+    }
+  }
+}

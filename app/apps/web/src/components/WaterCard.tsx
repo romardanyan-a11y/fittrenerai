@@ -7,8 +7,8 @@ import { haptics } from '../platform/telegram.js';
 import { Card, Bump } from './ui.js';
 import { Icon } from './Icon.js';
 
-// цвет привычки «Вода» в «Режиме дня» — одна вода, один цвет
-const WATER = '#2F9BE6';
+// выпитое — чернилами, пустое — контуром: в «Меле и грифе» цвет только у главного действия
+const WATER = 'var(--text)';
 const liters = (glasses: number) => String(glasses / 4).replace('.', ',');
 
 /** Стакан: пустой — контур, выпитый — налит водой. Рисуем сами — иконки стакана в наборе нет. */
@@ -80,13 +80,13 @@ export function WaterCard({ clientId, date, glasses, goal, editable, style }: {
             onClick={() => void set(count - 1)}
             disabled={count === 0}
             aria-label="Убрать стакан"
-            style={{ width: 48, height: 44, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center', opacity: count === 0 ? 0.4 : 1 }}
+            style={{ width: 52, height: 44, borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center', opacity: count === 0 ? 0.4 : 1 }}
           >
             <Icon name="minus" size={17} strokeWidth={2.2} />
           </button>
           <button
             onClick={() => void set(count + 1)}
-            style={{ flex: 1, height: 44, borderRadius: 12, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, boxShadow: `inset 0 0 0 1px ${count >= goal ? 'var(--line)' : WATER}` }}
+            style={{ flex: 1, height: 44, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, boxShadow: `inset 0 0 0 1px ${count >= goal ? 'var(--line)' : WATER}` }}
           >
             <Icon name="plus" size={16} strokeWidth={2.2} />
             Стакан 250 мл

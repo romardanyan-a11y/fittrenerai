@@ -67,7 +67,7 @@ select {
 
 .app-frame {
   width: 100%;
-  max-width: 420px;
+  max-width: var(--frame-w);
   margin: 0 auto;
   min-height: 100%;
   background: var(--bg-grad);
@@ -279,7 +279,7 @@ a:focus-visible,
 }
 .num-bump {
   display: inline-block;
-  animation: num-bump 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: num-bump 0.4s var(--ease-quick);
 }
 /* «Breathing Orb»: шар дышит. У них цикл 5 с (scale .9↔1.08); у нас 8 с — 4 на вдох,
    4 на выдох, и размах шире: это подсказка дыханию в отдыхе, а не украшение. */
@@ -328,9 +328,9 @@ h1.display,
   letter-spacing: -0.02em;
 }
 .num {
-  font-family: var(--font-display);
+  font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
+  letter-spacing: 0;
   line-height: 1;
 }
 
@@ -343,7 +343,7 @@ h1.display,
   -webkit-backdrop-filter: blur(18px) saturate(160%);
 }
 /* мягкий край вместо линейки: контент растворяется, уходя под шапку */
-/* Та же история, что у .tab-bar::before: растушёвка — фон, а не наложение.
+/* Растушёвка — фон, а не наложение.
    Без z-index она перекрывает всё, что выступает из шапки вниз. */
 .app-header::after {
   content: '';
@@ -357,18 +357,12 @@ h1.display,
   z-index: -1;
 }
 
-/* Нижние вкладки — та же логика: непрозрачная подложка + затухание над ней */
-.tab-bar {
+/* Нижняя панель экрана тренировки: непрозрачная подложка и растушёвка над ней —
+   ФОН, а не наложение (z-index обязателен, иначе градиент ложится поверх кнопок). */
+.bottom-bar {
   background: var(--bg);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
 }
-/* Растушёвка над панелью — это ФОН, а не наложение.
-   z-index обязателен: псевдоэлемент позиционированный, а кнопки внутри панели —
-   нет, и по правилам отрисовки он ложится ПОВЕРХ них. Центральная кнопка
-   «Тренировка» приподнята и торчит над панелью на 8px — эти 8px градиент и
-   срезал. Видно было только когда кнопка яркая (идёт тренировка). */
-.tab-bar::before {
+.bottom-bar::before {
   content: '';
   position: absolute;
   left: 0;
@@ -380,28 +374,98 @@ h1.display,
   z-index: -1;
 }
 
-/* Клиентская панель — плавающая «таблетка» (стиль «Ромы»): сама панель прозрачная,
-   парит только скруглённая подложка с размытием. */
-.tab-bar.tab-pill {
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+/* Нижняя навигация — док, как в приложении владельца «Молитва» (октябрь 2026):
+   таблетка вкладок чёрного железа и отдельная круглая красная кнопка тренировки.
+   Сам док прозрачный и пропускает касания — ловят их только таблетка и кнопка. */
+.dock {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  width: 100%;
+  max-width: var(--frame-w);
+  padding: 0 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 700;
   pointer-events: none;
 }
-.tab-bar.tab-pill::before {
-  display: none;
-}
-.tab-pill-in {
-  pointer-events: auto;
+.dock-in {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 10px;
+}
+.dock-tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   padding: 6px;
-  border-radius: 26px;
-  /* непрозрачная: сквозь полупрозрачную плашку просвечивали карточки, и подписи
-     вкладок читались через раз (разбор Impeccable, 01.10.2026) */
-  background: var(--surface);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22), inset 0 0 0 1px var(--line);
+  border-radius: 30px;
+  background: var(--dock-bg);
+  /* кромка железа: светлая фаска сверху, тёмная снизу */
+  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+}
+/* вкладка шириной по подписи, но не уже 44px под палец: поровну на 320px
+   «Расписание» тренера не влезало */
+.dock-tab {
+  flex: 1 1 auto;
+  min-width: 44px;
+  min-height: 52px;
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  border-radius: 24px;
+  background: none;
+  /* почти белые, как на макете: на 62 % подписи вкладок терялись на чёрном железе */
+  color: rgba(242, 242, 240, 0.88);
+  font-size: 10.5px;
+  /* подписи обычным начертанием, как на макете; жирнее — только активная */
+  font-weight: 500;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.dock-tab.on {
+  background: var(--chalk);
+  /* красный потемнее: на меловой подложке #d92827 мелкой подписью — 4,37:1 */
+  color: #c42221;
+  font-weight: 600;
+}
+.dock-tab.on .dock-tab-icon {
+  animation: tab-icon-in 0.32s var(--ease-out);
+}
+.dock-tab-icon {
+  display: grid;
+}
+.dock-tab-label {
+  white-space: nowrap;
+}
+.dock-action {
+  position: relative;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--volt);
+  color: var(--volt-ink);
+  box-shadow: 0 14px 30px -10px rgba(var(--volt-rgb), 0.7);
+  pointer-events: auto;
+  animation: plus-press 0.32s ease;
+}
+.dock-action-halo {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.dock-action-clock {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 
 /* Главная кнопка в нижней панели: держим в одну строку, но на очень узких
@@ -571,6 +635,16 @@ h1.display,
     opacity: 1;
   }
 }
+@keyframes tab-icon-in {
+  from {
+    opacity: 0.4;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 @keyframes icon-bounce {
   0% {
     transform: translateY(0) scale(1);
@@ -698,13 +772,13 @@ h1.display,
 .app-header {
   view-transition-name: app-header;
 }
-.tab-bar {
-  view-transition-name: tab-bar;
+.dock {
+  view-transition-name: dock;
 }
 /* В смене темы всё должно быть одним слоем — иначе круг раскрытия не
    захватил бы шапку и вкладки, и они просто мигнули бы отдельно. */
 :root[data-vt='theme'] .app-header,
-:root[data-vt='theme'] .tab-bar {
+:root[data-vt='theme'] .dock {
   view-transition-name: none;
 }
 ::view-transition-group(*) {
@@ -811,8 +885,8 @@ h1.display,
 }
 .phase-bar {
   transform-origin: 50% 100%;
-  animation: bar-grow 0.46s var(--ease-spring) both;
-  transition: height 0.34s var(--ease-spring), background 0.2s ease, box-shadow 0.2s ease;
+  animation: bar-grow 0.46s var(--ease-quick) both;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
 }
 /* «Думаю»: кольцо вращается, ядро дышит. Только transform/opacity — дёшево для webview. */
 @keyframes ai-orbit { to { transform: rotate(360deg); } }
@@ -892,7 +966,7 @@ h1.display,
   to { transform: rotate(360deg); }
 }
 .day-hero {
-  transition: transform 0.22s var(--ease-spring);
+  transition: transform 0.22s var(--ease-quick);
 }
 .day-hero:active {
   transform: scale(0.985);
@@ -944,4 +1018,491 @@ h1.display,
   outline: 2px solid var(--volt);
   outline-offset: 2px;
   border-radius: 8px;
+}
+
+/* ── Главная клиента: облик «Мел и гриф» (утверждённый макет .impeccable/mocks/home-1.png) ──
+   Размеры — в долях ширины экрана: --cw = 1% ширины контейнера. На 512 px экран совпадает
+   с макетом (его кадр 512×768), на телефоне сжимается целиком; мелкие подписи и кнопки
+   ограничены снизу, чтобы не стать нечитаемыми. Тёмное на экране — только полоса грифа
+   и «грифельные» плашки, остальное светлое (риск «мрачной качалки» снят так). */
+.screen.home-chalk {
+  container-type: inline-size;
+  padding: 0 0 calc(104px + env(safe-area-inset-bottom, 0px));
+}
+.home-chalk > * {
+  --cw: 1cqw;
+}
+@supports not (width: 1cqw) {
+  .home-chalk > * {
+    --cw: min(1vw, 4.4px);
+  }
+}
+.hc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(var(--cw) * 1.6) calc(var(--cw) * 3.9) 0 calc(var(--cw) * 4.5);
+}
+.hc-date {
+  font-size: max(12px, calc(var(--cw) * 2.54));
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--text-mute);
+}
+.hc-greet {
+  margin: calc(var(--cw) * 0.6) 0 0;
+  font-family: var(--font-display);
+  font-size: calc(var(--cw) * 6.3);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.hc-avatar {
+  position: relative;
+  flex: none;
+  width: max(44px, calc(var(--cw) * 9.2));
+  height: max(44px, calc(var(--cw) * 9.2));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+.hc-avatar > :first-child,
+.hc-avatar > :first-child > :first-child {
+  width: 100% !important;
+  height: 100% !important;
+}
+/* ── SteelNumber: число из картинок стальных знаков. Высота цифры — --steel-h у
+   родителя; знаки стоят на общей базовой линии, хвосты уходят ниже. ── */
+.steel {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--steel-h) * 0.17);
+}
+.steel-run {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--steel-h) * 0.03);
+}
+.steel-run > img {
+  display: block;
+  flex: none;
+  width: calc(var(--steel-h) * var(--gw));
+  height: calc(var(--steel-h) * var(--gh));
+  margin-bottom: calc(var(--steel-h) * var(--gb) * -1);
+  user-select: none;
+  -webkit-user-drag: none;
+}
+/* запасной вид, если картинка знака не загрузилась: тот же размер, ровная сталь */
+.steel-text {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--steel-h) * 0.17);
+  font-family: var(--font-display);
+  font-size: calc(var(--steel-h) * 1.43);
+  font-weight: 800;
+  line-height: 0.74;
+  letter-spacing: -0.03em;
+  color: #cfd1d3;
+}
+.steel-text-unit {
+  font-size: 0.5em;
+  letter-spacing: 0;
+}
+.hc-hero {
+  position: relative;
+  margin-top: calc(var(--cw) * 0.8);
+  min-height: calc(var(--cw) * 53.9);
+  overflow: hidden;
+  background: var(--slate);
+  color: #fff;
+  cursor: pointer;
+}
+.hc-hero-plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+.hc-hero::before {
+  /* условие владельца «без пыли над текстом»: колонка текста темнее, магнезия — справа */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(10, 11, 12, 0.8) 0%, rgba(10, 11, 12, 0.66) 50%, rgba(10, 11, 12, 0.5) 66%, rgba(10, 11, 12, 0) 88%);
+  pointer-events: none;
+}
+.hc-hero-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: calc(var(--cw) * 3.5) calc(var(--cw) * 5) calc(var(--cw) * 1.2) calc(var(--cw) * 5.3);
+}
+/* название — чёрное сжатое начертание (Fira Sans Condensed 900), прописные как на макете:
+   49 px на ширине 512, штрих ~29 % высоты буквы (разбор Impeccable: Moderustic 800 был
+   светлее и шире макета). Длинное название мельче — --title-scale из ChalkHome.tsx */
+.hc-title {
+  margin: 0;
+  max-width: 78%;
+  font-family: var(--font-title);
+  font-size: calc(var(--cw) * 13.9 * var(--title-scale, 1));
+  font-weight: 900;
+  line-height: 0.78;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--chalk);
+  text-wrap: balance;
+  /* мел: чистые белые середины, износ по краю — фильтр #hc-chalk-edge в ChalkHome.tsx */
+  filter: url(#hc-chalk-edge);
+}
+.hc-meta {
+  /* как на макете: строка кончается на 68 % ширины, дальше — меловая пыль; на 512
+     помещается в одну строку, на телефоне уже — переносится между частями */
+  max-width: calc(var(--cw) * 64);
+  margin-top: calc(var(--cw) * 0.6);
+  font-size: max(12.5px, calc(var(--cw) * 2.7));
+  font-weight: 500;
+  line-height: 1.5;
+  color: rgba(242, 242, 240, 0.92);
+}
+/* вес — стальное клеймо из картинок знаков (SteelNumber): фаска, тёмный ободок и
+   кованая фактура нарисованы, а не подделаны заливкой шрифта. Высота цифры — как на
+   макете, 72,5 px на ширине 512. Снизу — место под хвост запятой и «р»: подпись не
+   наезжает на них ни на какой ширине (разбор Impeccable: на телефоне запятая задевала
+   «· ж» в подписи). */
+.hc-weight {
+  --steel-h: calc(var(--cw) * 14.2);
+  margin-top: calc(var(--cw) * 1.55);
+  padding-bottom: calc(var(--steel-h) * 0.14);
+}
+.hc-meta-part {
+  white-space: nowrap;
+}
+.hc-weight-label {
+  margin-top: 0;
+  line-height: 1.35;
+  font-size: max(13px, calc(var(--cw) * 3.05));
+  font-weight: 500;
+  color: rgba(242, 242, 240, 0.9);
+}
+.hc-start {
+  margin-top: calc(var(--cw) * 1.2);
+  width: max(220px, calc(var(--cw) * 59.2));
+  max-width: 100%;
+  height: max(48px, calc(var(--cw) * 9.2));
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #111213;
+  font-size: max(16px, calc(var(--cw) * 3.9));
+  font-weight: 700;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+/* шаг между карточками главной — как на макете (1,8 % ширины, на 512 это 9–10 px), но не
+   меньше 10 px: на телефоне неделя и самочувствие стояли через 7 px, а блоки ниже через 12 —
+   ритм рвался. Край общий с блоками ниже (.hc-flow) */
+.hc-card {
+  margin: max(10px, calc(var(--cw) * 1.8)) calc(var(--cw) * 3.13) 0;
+  padding: calc(var(--cw) * 2.2) calc(var(--cw) * 3) calc(var(--cw) * 2.2);
+  border-radius: max(14px, calc(var(--cw) * 3.1));
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.hc-card-title {
+  margin: 0 0 0 calc(var(--cw) * 0.6);
+  font-family: var(--font-display);
+  font-size: calc(var(--cw) * 4.5);
+  font-weight: 800;
+  line-height: 1.15;
+}
+.hc-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: calc(var(--cw) * 1.1);
+  margin-top: calc(var(--cw) * 1.2);
+}
+.hc-day {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(var(--cw) * 0.4);
+}
+.hc-day-label {
+  line-height: 1.4;
+  text-align: center;
+  font-size: max(12px, calc(var(--cw) * 2.75));
+  font-weight: 600;
+  color: var(--text-dim);
+}
+/* сегодня отмечает меловой круг на плашке — подпись дня остаётся серой, как на макете */
+/* «грифельная» плашка: фактура доски из макета, мел — только чистые черты на ней */
+.hc-tile {
+  display: grid;
+  place-items: center;
+  /* как на макете: 32,5 px на ширине 512 */
+  height: max(30px, calc(var(--cw) * 6.4));
+  border-radius: max(6px, calc(var(--cw) * 1.4));
+  background-color: var(--slate);
+  background-image: url('../../assets/plates/slate-texture.png');
+  background-image: image-set(url('../../assets/plates/slate-texture.webp') type('image/webp'), url('../../assets/plates/slate-texture.png') type('image/png'));
+  /* фактура — кусок доски с макета, отражённый сеткой 4×4. Плашка показывает ровно одну
+     клетку сетки: шва и зеркального «калейдоскопа» внутри нет, соседние плашки — разные
+     отражения (разбор Impeccable: семь одинаковых плашек со швом не выглядели отдельными
+     кусками грифеля). WebP вдвое крупнее PNG — клетка не мылится при растяжении. */
+  background-size: 400% 400%;
+}
+/* «Вт» — исходная клетка, ровно тот кусок доски, что на макете; соседи — его отражения */
+.hc-day:nth-child(4n + 1) .hc-tile {
+  background-position: 33.333% 0;
+}
+.hc-day:nth-child(4n + 3) .hc-tile {
+  background-position: 0 33.333%;
+}
+.hc-day:nth-child(4n + 4) .hc-tile {
+  background-position: 33.333% 33.333%;
+}
+.hc-chalk {
+  width: 70%;
+  height: 80%;
+}
+.hc-metrics {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1.65fr;
+  margin-top: calc(var(--cw) * 1.4);
+  padding-top: calc(var(--cw) * 1.8);
+  border-top: 1px solid var(--line);
+}
+.hc-metric {
+  min-width: 0;
+}
+.hc-metric + .hc-metric {
+  padding-left: calc(var(--cw) * 2.6);
+  border-left: 1px solid var(--line);
+}
+.hc-metric-label {
+  font-size: max(12px, calc(var(--cw) * 2.9));
+  font-weight: 500;
+  color: var(--text-dim);
+}
+.hc-metric-value {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--cw) * 1.8);
+  margin-top: calc(var(--cw) * 0.8);
+  font-family: var(--font-display);
+  font-size: max(20px, calc(var(--cw) * 6.6));
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+/* метки тушью (Tally, Dashes в ChalkHome.tsx): форма — маска сухой кисти, цвет — из темы */
+.hc-ink {
+  display: block;
+  flex: none;
+  background: var(--idle);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.hc-ink.on {
+  background: var(--text);
+}
+.hc-tally {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.04em;
+  height: 0.84em;
+}
+.hc-tally > .hc-ink {
+  height: 100%;
+}
+.hc-dashes {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--cw) * 0.5);
+}
+.hc-dash {
+  width: calc(var(--cw) * 3.6);
+}
+.hc-checkin .hc-card-title {
+  margin-bottom: calc(var(--cw) * 0.4);
+}
+
+/* самочувствие — пять полосок на вопрос (и на главной, и в окне перед стартом) */
+.checkin-bars {
+  display: flex;
+  flex-direction: column;
+}
+.checkin-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.checkin-label {
+  width: 30%;
+  flex: none;
+  font-size: 15px;
+  font-weight: 600;
+}
+.checkin-track {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+}
+.checkin-track > .checkin-seg {
+  flex: 1;
+  margin: 7px 0;
+}
+.checkin-hit {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+}
+.checkin-seg {
+  display: block;
+  width: 100%;
+  height: 14px;
+  /* квадратные блоки, как на макете: скруглённые полоски читались «таблетками» */
+  border-radius: 3px;
+  background: var(--surface-2);
+  transition: background 0.15s ease;
+}
+.checkin-seg.on {
+  background: var(--text);
+}
+/* потоки обычного содержимого между блоками «Мела и грифа» — с прежними боковыми полями */
+.hc-flow {
+  padding: 0 calc(var(--cw) * 3.13);
+}
+.hc-flow:not(:empty) {
+  margin-top: 10px;
+}
+
+/* ── «Мел и гриф» снимает украшения старого облика (разбор Impeccable, 01.10.2026:
+   блик на кнопках, свечение под карточками, вращающееся кольцо и пульсирующий ореол —
+   приметы «ИИшного» вида). Классы оставлены, чтобы не трогать разметку экранов. */
+.glow-volt::after,
+.btn-volt::after,
+.day-hero-ring {
+  display: none;
+}
+@keyframes pulse-volt {
+  0%, 100% {
+    box-shadow: none;
+  }
+}
+/* в тёмной теме плашки темнее карточки, но без канта сливались с ней */
+:root:not([data-theme='light']) .hc-tile {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+/* Большие карточки тренировки (ближайшая у тренера, тренировка дня в карточке клиента) —
+   на том же грифе, что и главная клиента: затемнение слева держит белый текст читаемым. */
+.day-hero {
+  background-color: var(--slate);
+  background-image: linear-gradient(100deg, rgba(10, 11, 12, 0.86) 0%, rgba(10, 11, 12, 0.6) 55%, rgba(10, 11, 12, 0.25) 100%), url('../../assets/plates/hero-plate.png');
+  background-image: linear-gradient(100deg, rgba(10, 11, 12, 0.86) 0%, rgba(10, 11, 12, 0.6) 55%, rgba(10, 11, 12, 0.25) 100%), image-set(url('../../assets/plates/hero-plate.webp') type('image/webp'), url('../../assets/plates/hero-plate.png') type('image/png'));
+  background-size: cover;
+  background-position: center right;
+}
+
+/* Подпись мира — мел: черты недели «пишутся» по очереди один раз, когда карточка
+   появилась (как тренер отмечает подходы мелом на доске). Без движения — сразу готовы. */
+.hc-chalk-draw path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: chalk-draw 0.55s var(--ease-out) both;
+}
+.hc-day:nth-child(1) .hc-chalk-draw path { animation-delay: 0.15s; }
+.hc-day:nth-child(2) .hc-chalk-draw path { animation-delay: 0.22s; }
+.hc-day:nth-child(3) .hc-chalk-draw path { animation-delay: 0.29s; }
+.hc-day:nth-child(4) .hc-chalk-draw path { animation-delay: 0.36s; }
+.hc-day:nth-child(5) .hc-chalk-draw path { animation-delay: 0.43s; }
+.hc-day:nth-child(6) .hc-chalk-draw path { animation-delay: 0.5s; }
+.hc-day:nth-child(7) .hc-chalk-draw path { animation-delay: 0.57s; }
+@keyframes chalk-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hc-chalk-draw path {
+    animation: none;
+  }
+}
+
+/* ── Главная на широком экране (компьютер; пригодится и будущему сайту) ──
+   Рамка приложения на главной раскрывается во всю ширину, а сама главная
+   перестраивается: полоса грифа — на весь экран, содержимое — по сетке шириной
+   до 1200 px; «Неделя» и «Как ты сегодня?» рядом, остальное — колонкой по центру.
+   Размеры не растут вслед за шириной экрана бесконечно: --cw ограничено, как если бы
+   экран был ~660 px, иначе на 1440 px заголовок вырастал до 180 px. Узкое окно
+   Telegram на компьютере и телефон остаются прежними (ниже 900 px). */
+@media (min-width: 900px) {
+  .app-frame:has(.home-chalk) {
+    max-width: none;
+  }
+}
+@container (min-width: 900px) {
+  .home-chalk > * {
+    --cw: min(1cqw, 6.6px);
+  }
+  .hc-head {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 28px 32px 10px;
+  }
+  .hc-hero {
+    margin-top: 10px;
+    min-height: clamp(420px, 36cqw, 560px);
+    display: flex;
+    align-items: center;
+  }
+  .hc-hero-inner {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 40px 32px;
+  }
+  .hc-title {
+    max-width: 62%;
+  }
+  .hc-meta {
+    max-width: 62%;
+  }
+  .hc-start {
+    margin-top: 18px;
+  }
+  .hc-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    /* каждая карточка по своему содержимому: «Как ты сегодня?» не тянется до высоты недели */
+    align-items: start;
+    gap: 20px;
+    max-width: 1200px;
+    margin: 20px auto 0;
+    padding: 0 32px;
+  }
+  .hc-pair > .hc-card {
+    margin: 0;
+  }
+  .hc-flow {
+    max-width: 760px;
+    margin-left: auto;
+    margin-right: auto;
+    padding: 0 32px;
+  }
 }

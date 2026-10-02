@@ -280,7 +280,7 @@ function LevelBar({ index, progress }: { index: number; progress: number }) {
             style={{
               position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'var(--volt)', transformOrigin: '0 50%',
               transform: `scaleX(${i < index ? 1 : i === index ? Math.max(0.06, progress) : 0})`,
-              transition: 'transform .6s var(--ease-spring)',
+              transition: 'transform .6s var(--ease-quick)',
             }}
           />
         </span>

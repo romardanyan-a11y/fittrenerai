@@ -343,12 +343,12 @@ export function ClientProfileScreen() {
 
         <div style={{ marginTop: 14 }}>
           {recoveryView === 'anatomy' ? (
-            <MuscleMap readiness={previewReadiness} sex={client.sex} theme={theme} />
+            <MuscleMap readiness={previewReadiness} sex={client.sex} theme={theme} ink />
           ) : (
             <ReadinessGrid readiness={previewReadiness} theme={theme} />
           )}
         </div>
-        <ReadinessLegend />
+        <ReadinessLegend theme={theme} />
       </Card>
 
       {/* динамика готовности во времени — снимок после каждой тренировки */}
@@ -704,7 +704,7 @@ function SectionTabs({ value, onChange, top, stuck }: { value: Tab; onChange: (t
                   minHeight: 54, padding: '6px 2px', borderRadius: 14, display: 'flex', flexDirection: 'column',
                   alignItems: 'center', justifyContent: 'center', gap: 4,
                   background: on ? 'var(--text)' : 'transparent', color: on ? 'var(--bg)' : 'var(--text-mute)',
-                  animation: on ? 'tab-pill-in .42s var(--ease-spring)' : undefined,
+                  animation: on ? 'tab-pill-in .42s var(--ease-quick)' : undefined,
                 }}
               >
                 <Icon name={t.icon} size={19} strokeWidth={on ? 2.1 : 1.8} />

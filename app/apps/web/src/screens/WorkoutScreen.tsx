@@ -852,12 +852,12 @@ export function WorkoutScreen() {
             transform: 'translateX(-50%)',
             bottom: 76,
             width: '100%',
-            maxWidth: 420,
+            maxWidth: 'var(--frame-w)',
             padding: '0 14px',
             zIndex: 40,
             // своя анимация, а не panel-in: та перезаписывала transform целиком,
             // и док на время появления съезжал вправо на полширины
-            animation: 'dock-in .42s var(--ease-spring)',
+            animation: 'dock-in .42s var(--ease-quick)',
           }}
         >
           <Card
@@ -954,14 +954,14 @@ export function WorkoutScreen() {
       {/* Bottom bar */}
       <div
         ref={barRef}
-        className="tab-bar"
+        className="bottom-bar"
         style={{
           position: 'fixed',
           left: '50%',
           transform: 'translateX(-50%)',
           bottom: 0,
           width: '100%',
-          maxWidth: 420,
+          maxWidth: 'var(--frame-w)',
           display: 'flex',
           gap: 8,
           padding: '12px 14px calc(12px + env(safe-area-inset-bottom, 0px))',
@@ -1467,7 +1467,7 @@ function DoneCheck({ done, onToggle }: { done: boolean; onToggle: () => void }) 
           color: done ? 'var(--volt-ink)' : 'var(--text-mute)',
           boxShadow: done ? 'var(--volt-glow)' : 'none',
           flexShrink: 0,
-          animation: done && celebrate > 0 ? 'check-pop .4s var(--ease-spring), done-ring .6s ease-out' : undefined,
+          animation: done && celebrate > 0 ? 'check-pop .4s var(--ease-quick), done-ring .6s ease-out' : undefined,
         }}
       >
         <Icon name="check" size={19} strokeWidth={2.6} />

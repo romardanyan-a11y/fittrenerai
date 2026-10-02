@@ -15,9 +15,24 @@ export type IconName =
   | 'sleep' | 'muscle' | 'bolt' | 'ticket' | 'scale' | 'star'
   | 'send' | 'refresh' | 'close' | 'mic' | 'warning' | 'money' | 'pin'
   | 'book' | 'chain' | 'news' | 'up' | 'down' | 'copy' | 'minus' | 'bell'
-  | 'more' | 'expand' | 'home';
+  | 'more' | 'expand' | 'home'
+  // привычки дня без эмодзи (облик «Мел и гриф», октябрь 2026)
+  | 'drop' | 'steps' | 'protein' | 'nope' | 'pill' | 'cup'
+  // док «Мел и гриф»: еда — вилка с ножом, прогресс — столбики, сегодня — стопка блинов (как на макете)
+  | 'utensils' | 'bars' | 'stack';
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  utensils: <><path d="M7 3.5v6.2a2.3 2.3 0 0 0 2.3 2.3h0A2.3 2.3 0 0 0 11.6 9.7V3.5M9.3 3.5V21" /><path d="M17.4 21V3.6c-2.1.6-3.4 2.8-3.4 6.2v3.4h3.4" /></>,
+  // «Прогресс» на доке, как на макете: три тяжёлых столбика по возрастанию, без оси
+  bars: <><rect x="3.6" y="13.6" width="4.2" height="7.4" rx="2.1" fill="currentColor" stroke="none" /><rect x="9.9" y="8.6" width="4.2" height="12.4" rx="2.1" fill="currentColor" stroke="none" /><rect x="16.2" y="3" width="4.2" height="18" rx="2.1" fill="currentColor" stroke="none" /></>,
+  // «Сегодня» клиента, как на макете: стопка блинов сбоку — пять полос, середина шире
+  stack: <><rect x="8.3" y="3.4" width="7.4" height="2.7" rx="1.35" fill="currentColor" stroke="none" /><rect x="5" y="7.1" width="14" height="2.7" rx="1.35" fill="currentColor" stroke="none" /><rect x="3.4" y="10.8" width="17.2" height="2.7" rx="1.35" fill="currentColor" stroke="none" /><rect x="5" y="14.5" width="14" height="2.7" rx="1.35" fill="currentColor" stroke="none" /><rect x="8.3" y="18.2" width="7.4" height="2.7" rx="1.35" fill="currentColor" stroke="none" /></>,
+  drop: <><path d="M12 3.5c3.2 4 5.8 7.2 5.8 10.4a5.8 5.8 0 0 1-11.6 0C6.2 10.7 8.8 7.5 12 3.5z" /><path d="M9.4 14.4a2.7 2.7 0 0 0 2.4 2.5" /></>,
+  steps: <><path d="M7.4 3.8c1.7 0 2.7 1.9 2.7 4.3 0 2-.8 3.4-2.4 3.4S5 10.6 5 8.4c0-2.4.8-4.6 2.4-4.6z" /><path d="M5.6 14.2h4.1v1.6a2 2 0 0 1-4.1 0z" /><path d="M16.6 8.3c1.6 0 2.4 2.2 2.4 4.6 0 2.2-1 3.1-2.6 3.1s-2.4-1.4-2.4-3.4c0-2.4 1-4.3 2.6-4.3z" /><path d="M14.3 18.7h4.1v1.5a2 2 0 0 1-4.1 0z" /></>,
+  protein: <><path d="M12 3.6c3.6 0 6.3 4.6 6.3 8.9a6.3 6.3 0 0 1-12.6 0C5.7 8.2 8.4 3.6 12 3.6z" /><circle cx="12" cy="13.4" r="2.6" /></>,
+  nope: <><circle cx="12" cy="12" r="8.3" /><path d="M6.2 6.2l11.6 11.6" /></>,
+  pill: <><rect x="3.6" y="8.6" width="16.8" height="6.8" rx="3.4" transform="rotate(-35 12 12)" /><path d="M10.1 9.2l3.9 5.6" /></>,
+  cup: <><path d="M5 8.5h11v5.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z" /><path d="M16 10h1.6a2.4 2.4 0 0 1 0 4.8H16" /><path d="M8.5 3.6c-.6.9.6 1.6 0 2.6M12 3.6c-.6.9.6 1.6 0 2.6" /></>,
   users: <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" /><path d="M16 5.6a3.2 3.2 0 0 1 0 6.2" /><path d="M17.5 14.8c2 .6 3.5 2.4 3.5 4.7" /></>,
   calendar: <><rect x="3.2" y="5" width="17.6" height="16" rx="3.2" /><path d="M3.2 10h17.6M8 3v4M16 3v4" /><circle cx="8.5" cy="14.5" r="1.1" fill="currentColor" stroke="none" /></>,
   dumbbell: <><path d="M4 9v6M7 7.5v9M17 7.5v9M20 9v6M7 12h10" /></>,

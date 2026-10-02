@@ -113,7 +113,6 @@ export function TodaySessions({ onStart, onOpen, onPlan }: {
  * время крупно, кто и что, одна белая кнопка. Тап по карточке — карточка клиента.
  */
 function SessionHero({ s, now, onStart, onOpen }: { s: ScheduledSession; now: number; onStart: () => void; onOpen: () => void }) {
-  const color = 'var(--c-blue)';
   return (
     <div
       role="button"
@@ -124,8 +123,8 @@ function SessionHero({ s, now, onStart, onOpen }: { s: ScheduledSession; now: nu
       data-tour="coach-next"
       data-clip-ok
       style={{
-        position: 'relative', overflow: 'hidden', borderRadius: 26, padding: '20px 20px 18px', color: '#fff', cursor: 'pointer',
-        background: `linear-gradient(150deg, color-mix(in srgb, ${color} 82%, #000) 0%, color-mix(in srgb, ${color} 50%, #000) 100%)`,
+        // фон — гриф с насечкой из .day-hero (облик «Мел и гриф»), а не цветной градиент
+        position: 'relative', overflow: 'hidden', borderRadius: 16, padding: '20px 20px 18px', color: '#fff', cursor: 'pointer',
       }}
     >
       <span aria-hidden className="day-hero-ring" />

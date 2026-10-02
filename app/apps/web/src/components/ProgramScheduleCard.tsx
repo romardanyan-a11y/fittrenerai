@@ -185,7 +185,7 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
   /* ---------- настройка ---------- */
   const label: CSSProperties = { fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--text-mute)', textTransform: 'uppercase', letterSpacing: 1, margin: '12px 2px 6px' };
   return (
-    <Card style={{ padding: 12, marginBottom: 10, animation: 'rise-in .32s var(--ease-spring) both' }}>
+    <Card style={{ padding: 12, marginBottom: 10, animation: 'rise-in .32s var(--ease-quick) both' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Icon name="calendar" size={16} style={{ color: 'var(--volt-text)' }} />
         <div style={{ flex: 1, fontWeight: 800, fontSize: 'var(--t-md)' }}>{current ? 'Переставить расписание' : 'В расписание'}</div>

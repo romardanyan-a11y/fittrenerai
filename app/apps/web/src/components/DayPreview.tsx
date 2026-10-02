@@ -51,7 +51,7 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
     <div
       role="dialog"
       aria-label={`Тренировка дня: ${title}`}
-      style={{ position: 'fixed', inset: 0, zIndex: 860, maxWidth: 420, margin: '0 auto', overflowY: 'auto', background: 'var(--bg)', paddingBottom: 'calc(110px + env(safe-area-inset-bottom, 0px))', animation: 'panel-in .3s var(--ease-out)' }}
+      style={{ position: 'fixed', inset: 0, zIndex: 860, maxWidth: 'var(--frame-w)', margin: '0 auto', overflowY: 'auto', background: 'var(--bg)', paddingBottom: 'calc(110px + env(safe-area-inset-bottom, 0px))', animation: 'panel-in .3s var(--ease-out)' }}
     >
       {/* шапка цвета фазы — вместо фото у Symmetry: цвет говорит, что за неделя */}
       <div style={{ position: 'relative', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 26px', color: '#fff', background: `linear-gradient(160deg, ${color} 0%, color-mix(in srgb, ${color} 55%, #000) 100%)`, overflow: 'hidden' }}>
@@ -120,7 +120,7 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
         </div>
       </div>
 
-      <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 420, padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)', zIndex: 2 }}>
+      <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 'var(--frame-w)', padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)', zIndex: 2 }}>
         <button
           onClick={() => { haptics.impact('medium'); onStart(); }}
           style={{ width: '100%', height: 58, borderRadius: 18, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 17, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9 }}
