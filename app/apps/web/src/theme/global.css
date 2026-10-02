@@ -1080,6 +1080,11 @@ h1.display,
   display: flex;
   align-items: flex-end;
   gap: calc(var(--steel-h) * 0.17);
+  /* место занято сразу, а знаки появляются все вместе — см. SteelNumber */
+  opacity: 0;
+}
+.steel.ready {
+  opacity: 1;
 }
 .steel-run {
   display: flex;
