@@ -236,7 +236,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
       data-focus-scroll
       style={{
         // ниже панелей (800): база упражнений и техника открываются поверх, а не под экраном
-        position: 'fixed', inset: 0, zIndex: 790, maxWidth: 420, margin: '0 auto', overflowY: 'auto',
+        position: 'fixed', inset: 0, zIndex: 790, maxWidth: 'var(--frame-w)', margin: '0 auto', overflowY: 'auto',
         background: 'var(--bg)', paddingBottom: 'calc(var(--bottom-stack, 120px) + 16px)',
       }}
     >
@@ -478,7 +478,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))', zIndex: 9,
             display: 'flex', alignItems: 'center', gap: 8, padding: 6, borderRadius: 999, maxWidth: 'calc(100% - 24px)',
             background: rest.left <= 0 ? 'var(--c-green)' : 'var(--text)', color: 'var(--bg)', boxShadow: '0 8px 30px rgba(0,0,0,.25)',
-            animation: 'gym-in .3s var(--ease-spring)',
+            animation: 'gym-in .3s var(--ease-quick)',
           }}
         >
           <svg width={40} height={40} viewBox="0 0 40 40" aria-hidden style={{ transform: 'rotate(-90deg)', flexShrink: 0 }}>
@@ -513,7 +513,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
       )}
 
       {/* одна главная кнопка */}
-      <div ref={ctaRef} style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 420, zIndex: 8, padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)' }}>
+      <div ref={ctaRef} style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 'var(--frame-w)', zIndex: 8, padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)' }}>
         {allDone ? (
           <button onClick={onFinish} disabled={finishing} style={{ ...cta, background: 'var(--c-green)', color: '#fff' }}>
             <Icon name="check" size={20} strokeWidth={2.6} />
@@ -660,7 +660,7 @@ function SetRow({ index, set, current, timed, onWeight, onReps, onStepWeight, on
         style={{
           justifySelf: 'center', width: 40, height: 40, borderRadius: 999, border: 0, display: 'grid', placeItems: 'center',
           background: set.done ? 'var(--c-green)' : 'var(--surface-2)', color: set.done ? '#fff' : 'var(--text-mute)',
-          transition: 'background .2s, transform .25s var(--ease-spring)', transform: set.done ? 'scale(1.04)' : undefined,
+          transition: 'background .2s, transform .25s var(--ease-quick)', transform: set.done ? 'scale(1.04)' : undefined,
         }}
       >
         <Icon name="check" size={17} strokeWidth={2.8} />

@@ -1,0 +1,1540 @@
+{
+  "tool": "comp-spec",
+  "version": 1,
+  "createdAt": "2026-10-02T10:23:58.424Z",
+  "comp": ".impeccable/mocks/home-1.png",
+  "warnings": [
+    "region hero-plate: \"bleed\": true set in the regions file (the clipped-artwork refusal is overridden: the page crops it there)",
+    "region week-card: \"container\": true set in the regions file (the region-size refusal is overridden: one undivided element)",
+    "region week-tiles: \"codeDrawn\": true set in the regions file (the painted-material refusal is overridden: code draws this region)",
+    "region week-tiles: \"container\": true set in the regions file (the region-size refusal is overridden: one undivided element)",
+    "region metric-trainings: \"codeDrawn\": true set in the regions file (the painted-material refusal is overridden: code draws this region)",
+    "region metric-readiness: \"codeDrawn\": true set in the regions file (the painted-material refusal is overridden: code draws this region)",
+    "region checkin-card: \"container\": true set in the regions file (the region-size refusal is overridden: one undivided element)"
+  ],
+  "uncoveredInkCells": [],
+  "compSize": {
+    "width": 1024,
+    "height": 1536
+  },
+  "aspect": 0.6667,
+  "orientation": "portrait",
+  "palette": [
+    {
+      "hex": "#f7f7f7",
+      "coverage": 0.5536
+    },
+    {
+      "hex": "#171819",
+      "coverage": 0.3193
+    },
+    {
+      "hex": "#414446",
+      "coverage": 0.0527
+    },
+    {
+      "hex": "#bfc0c1",
+      "coverage": 0.0378
+    },
+    {
+      "hex": "#808284",
+      "coverage": 0.0366
+    }
+  ],
+  "bands": [
+    {
+      "y": 0.0521,
+      "strength": 0.5956
+    },
+    {
+      "y": 0.0885,
+      "strength": 1
+    },
+    {
+      "y": 0.1198,
+      "strength": 1
+    },
+    {
+      "y": 0.1823,
+      "strength": 1
+    },
+    {
+      "y": 0.2083,
+      "strength": 0.5834
+    },
+    {
+      "y": 0.2344,
+      "strength": 0.3032
+    },
+    {
+      "y": 0.3281,
+      "strength": 0.4438
+    },
+    {
+      "y": 0.3542,
+      "strength": 0.3266
+    },
+    {
+      "y": 0.375,
+      "strength": 1
+    },
+    {
+      "y": 0.4115,
+      "strength": 0.5915
+    },
+    {
+      "y": 0.4323,
+      "strength": 1
+    },
+    {
+      "y": 0.4531,
+      "strength": 1
+    },
+    {
+      "y": 0.4896,
+      "strength": 0.315
+    },
+    {
+      "y": 0.5521,
+      "strength": 1
+    },
+    {
+      "y": 0.5938,
+      "strength": 1
+    },
+    {
+      "y": 0.6406,
+      "strength": 0.4398
+    },
+    {
+      "y": 0.6823,
+      "strength": 0.5057
+    },
+    {
+      "y": 0.7448,
+      "strength": 0.5491
+    },
+    {
+      "y": 0.7813,
+      "strength": 1
+    },
+    {
+      "y": 0.8021,
+      "strength": 1
+    },
+    {
+      "y": 0.8542,
+      "strength": 1
+    },
+    {
+      "y": 0.875,
+      "strength": 1
+    },
+    {
+      "y": 0.9063,
+      "strength": 1
+    },
+    {
+      "y": 0.9844,
+      "strength": 1
+    }
+  ],
+  "regions": [
+    {
+      "id": "date",
+      "kind": "text",
+      "note": "small grey date «пятница, 2 октября»",
+      "grid": null,
+      "box": {
+        "x": 0.0449,
+        "y": 0.0156,
+        "w": 0.2383,
+        "h": 0.0221
+      },
+      "px": {
+        "x": 46,
+        "y": 24,
+        "w": 244,
+        "h": 34
+      },
+      "aspect": 7.1765,
+      "palette": [
+        {
+          "hex": "#f7f7f6",
+          "coverage": 0.8222
+        },
+        {
+          "hex": "#6a6b6c",
+          "coverage": 0.0945
+        },
+        {
+          "hex": "#c9caca",
+          "coverage": 0.0407
+        },
+        {
+          "hex": "#989998",
+          "coverage": 0.0366
+        },
+        {
+          "hex": "#505060",
+          "coverage": 0.0061
+        }
+      ],
+      "detail": {
+        "energy": 37.777
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      },
+      "type": {
+        "comp": {
+          "lines": 1,
+          "glyphs": 15,
+          "capHeightPx": 18.1,
+          "inkIsDark": true,
+          "allCaps": false,
+          "advance": 0.6344,
+          "advTall": 0.6758,
+          "advX": 0.6344,
+          "gap": 0.1379,
+          "xRatio": 0.7341,
+          "stemW": 0.158,
+          "contrast": 1.1518,
+          "serif": 0.7475,
+          "densTall": 0.4733,
+          "densX": 0.5581,
+          "weight": 0.4733
+        },
+        "widthClass": "normal",
+        "weightClass": "regular"
+      }
+    },
+    {
+      "id": "greeting",
+      "kind": "text",
+      "note": "bold greeting «Привет, Анна»",
+      "grid": null,
+      "box": {
+        "x": 0.0449,
+        "y": 0.0378,
+        "w": 0.4199,
+        "h": 0.043
+      },
+      "px": {
+        "x": 46,
+        "y": 58,
+        "w": 430,
+        "h": 66
+      },
+      "aspect": 6.5152,
+      "palette": [
+        {
+          "hex": "#f7f7f6",
+          "coverage": 0.6471
+        },
+        {
+          "hex": "#090909",
+          "coverage": 0.2859
+        },
+        {
+          "hex": "#c4c5c4",
+          "coverage": 0.0312
+        },
+        {
+          "hex": "#919292",
+          "coverage": 0.0197
+        },
+        {
+          "hex": "#474747",
+          "coverage": 0.0162
+        }
+      ],
+      "detail": {
+        "energy": 63.3307
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      },
+      "type": {
+        "comp": {
+          "lines": 1,
+          "glyphs": 11,
+          "capHeightPx": 45.7,
+          "inkIsDark": true,
+          "allCaps": false,
+          "advance": 0.7003,
+          "advTall": 0.2626,
+          "advX": 0.7003,
+          "gap": 0.1313,
+          "xRatio": 0.7441,
+          "stemW": 0.2442,
+          "contrast": 1.2929,
+          "serif": null,
+          "densTall": 0.9603,
+          "densX": 0.7498,
+          "weight": 0.9603
+        },
+        "widthClass": "normal",
+        "weightClass": "black",
+        "chosen": {
+          "family": "Moderustic",
+          "weight": 700,
+          "fontSizePx": 64,
+          "source": "index",
+          "fp": {
+            "lines": 1,
+            "glyphs": 11,
+            "capHeightPx": 45.6,
+            "inkIsDark": true,
+            "allCaps": false,
+            "advance": 0.7021,
+            "advTall": 0.2633,
+            "advX": 0.7021,
+            "gap": 0.1097,
+            "xRatio": 0.7286,
+            "stemW": 0.2454,
+            "contrast": 1.3281,
+            "serif": 1,
+            "densTall": 0.9464,
+            "densX": 0.7678,
+            "weight": 0.9464
+          },
+          "stamp": "de93bbce9f74"
+        }
+      }
+    },
+    {
+      "id": "avatar",
+      "kind": "control",
+      "note": "round grey avatar with initials «АС», opens the profile",
+      "grid": null,
+      "box": {
+        "x": 0.8691,
+        "y": 0.0156,
+        "w": 0.0918,
+        "h": 0.0612
+      },
+      "px": {
+        "x": 890,
+        "y": 24,
+        "w": 94,
+        "h": 94
+      },
+      "aspect": 1,
+      "palette": [
+        {
+          "hex": "#8a8a8d",
+          "coverage": 0.5361
+        },
+        {
+          "hex": "#f7f7f7",
+          "coverage": 0.4434
+        },
+        {
+          "hex": "#c7caca",
+          "coverage": 0.0205
+        }
+      ],
+      "detail": {
+        "energy": 6.4156
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      }
+    },
+    {
+      "id": "hero-plate",
+      "kind": "plate",
+      "note": "dark iron barbell grip with diamond knurling and white chalk dust, close-up photograph filling the hero band",
+      "grid": null,
+      "bleed": true,
+      "box": {
+        "x": 0,
+        "y": 0.0911,
+        "w": 1,
+        "h": 0.3594
+      },
+      "px": {
+        "x": 0,
+        "y": 140,
+        "w": 1024,
+        "h": 552
+      },
+      "aspect": 1.8551,
+      "palette": [
+        {
+          "hex": "#131617",
+          "coverage": 0.5474
+        },
+        {
+          "hex": "#f0f0f0",
+          "coverage": 0.1736
+        },
+        {
+          "hex": "#414446",
+          "coverage": 0.1262
+        },
+        {
+          "hex": "#afb0b2",
+          "coverage": 0.0911
+        },
+        {
+          "hex": "#76787a",
+          "coverage": 0.0617
+        }
+      ],
+      "detail": {
+        "energy": 52.6612
+      },
+      "medium": "raster",
+      "plate": "assets/plates/hero-plate.png",
+      "text": null
+    },
+    {
+      "id": "hero-title",
+      "kind": "text",
+      "note": "huge chalk-white heavy grotesque «ВЕРХ ТЕЛА», today's workout title",
+      "grid": null,
+      "box": {
+        "x": 0.0527,
+        "y": 0.1146,
+        "w": 0.6387,
+        "h": 0.0716
+      },
+      "px": {
+        "x": 54,
+        "y": 176,
+        "w": 654,
+        "h": 110
+      },
+      "aspect": 5.9455,
+      "palette": [
+        {
+          "hex": "#ebebeb",
+          "coverage": 0.5309
+        },
+        {
+          "hex": "#171919",
+          "coverage": 0.3341
+        },
+        {
+          "hex": "#424446",
+          "coverage": 0.0651
+        },
+        {
+          "hex": "#b1afb2",
+          "coverage": 0.0472
+        },
+        {
+          "hex": "#747575",
+          "coverage": 0.0226
+        }
+      ],
+      "detail": {
+        "energy": 67.3701
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": true,
+        "rules": false
+      },
+      "type": {
+        "comp": null,
+        "measuredAt": "2026-10-02T10:20:47.591Z",
+        "note": "no separable lettering in the crop; size by the region box"
+      }
+    },
+    {
+      "id": "hero-meta",
+      "kind": "text",
+      "note": "white detail line «6 упражнений · ~50 мин · неделя 2 из 4 — набор»",
+      "grid": null,
+      "box": {
+        "x": 0.0527,
+        "y": 0.1901,
+        "w": 0.6289,
+        "h": 0.0273
+      },
+      "px": {
+        "x": 54,
+        "y": 292,
+        "w": 644,
+        "h": 42
+      },
+      "aspect": 15.3333,
+      "palette": [
+        {
+          "hex": "#0f1314",
+          "coverage": 0.8324
+        },
+        {
+          "hex": "#e0e1e3",
+          "coverage": 0.1068
+        },
+        {
+          "hex": "#3d4041",
+          "coverage": 0.022
+        },
+        {
+          "hex": "#636769",
+          "coverage": 0.0213
+        },
+        {
+          "hex": "#adb0b2",
+          "coverage": 0.0176
+        }
+      ],
+      "detail": {
+        "energy": 69.6282
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": true,
+        "rules": false
+      },
+      "type": {
+        "comp": {
+          "lines": 1,
+          "glyphs": 35,
+          "capHeightPx": 19.8,
+          "inkIsDark": false,
+          "allCaps": false,
+          "advance": 0.6313,
+          "advTall": 0.6818,
+          "advX": 0.606,
+          "gap": 0.1515,
+          "xRatio": 0.7229,
+          "stemW": 0.1587,
+          "contrast": 1.068,
+          "serif": 1.0124,
+          "densTall": 0.5064,
+          "densX": 0.5863,
+          "weight": 0.5064
+        },
+        "widthClass": "normal",
+        "weightClass": "medium"
+      }
+    },
+    {
+      "id": "hero-weight",
+      "kind": "text",
+      "note": "giant stamped-steel numerals «42,5 кг», the first set's weight",
+      "grid": null,
+      "box": {
+        "x": 0.0469,
+        "y": 0.2266,
+        "w": 0.5566,
+        "h": 0.1068
+      },
+      "px": {
+        "x": 48,
+        "y": 348,
+        "w": 570,
+        "h": 164
+      },
+      "aspect": 3.4756,
+      "palette": [
+        {
+          "hex": "#0d0f10",
+          "coverage": 0.5126
+        },
+        {
+          "hex": "#a1a2a3",
+          "coverage": 0.2765
+        },
+        {
+          "hex": "#727378",
+          "coverage": 0.1054
+        },
+        {
+          "hex": "#d2d4d4",
+          "coverage": 0.086
+        },
+        {
+          "hex": "#3d3f40",
+          "coverage": 0.0196
+        }
+      ],
+      "detail": {
+        "energy": 39.978
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": true,
+        "rules": false
+      },
+      "type": {
+        "comp": {
+          "lines": 1,
+          "glyphs": 5,
+          "capHeightPx": 148.2,
+          "inkIsDark": false,
+          "allCaps": false,
+          "advance": 0.749,
+          "advTall": 0.7557,
+          "advX": 0.4049,
+          "gap": 0.1248,
+          "xRatio": 0.4422,
+          "stemW": 0.1305,
+          "contrast": 1.2721,
+          "serif": null,
+          "densTall": 0.7019,
+          "densX": 0.6959,
+          "weight": 0.7019
+        },
+        "widthClass": "compressed",
+        "weightClass": "black",
+        "chosen": {
+          "family": "Alumni Sans",
+          "weight": 700,
+          "fontSizePx": 250,
+          "source": "index",
+          "fp": {
+            "lines": 1,
+            "glyphs": 5,
+            "capHeightPx": 147.5,
+            "inkIsDark": true,
+            "allCaps": false,
+            "advance": 0.583,
+            "advTall": 0.583,
+            "advX": 0.5085,
+            "gap": 0.2339,
+            "xRatio": 0.8214,
+            "stemW": 0.2115,
+            "contrast": 1.2783,
+            "serif": 1,
+            "densTall": 0.6541,
+            "densX": 0.6505,
+            "weight": 0.6541
+          },
+          "stamp": "39c0a61ab35c"
+        }
+      }
+    },
+    {
+      "id": "hero-weight-label",
+      "kind": "text",
+      "note": "white label «первый подход · жим гантелей»",
+      "grid": null,
+      "box": {
+        "x": 0.0527,
+        "y": 0.3372,
+        "w": 0.4336,
+        "h": 0.0273
+      },
+      "px": {
+        "x": 54,
+        "y": 518,
+        "w": 444,
+        "h": 42
+      },
+      "aspect": 10.5714,
+      "palette": [
+        {
+          "hex": "#0b0d0e",
+          "coverage": 0.8242
+        },
+        {
+          "hex": "#cecfd1",
+          "coverage": 0.1107
+        },
+        {
+          "hex": "#4b4f4f",
+          "coverage": 0.033
+        },
+        {
+          "hex": "#929496",
+          "coverage": 0.0301
+        },
+        {
+          "hex": "#404050",
+          "coverage": 0.0019
+        }
+      ],
+      "detail": {
+        "energy": 64.4665
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": true,
+        "rules": false
+      },
+      "type": {
+        "comp": {
+          "lines": 1,
+          "glyphs": 25,
+          "capHeightPx": 21.5,
+          "inkIsDark": false,
+          "allCaps": false,
+          "advance": 0.6265,
+          "advTall": 0.6265,
+          "advX": 0.6033,
+          "gap": 0.1276,
+          "xRatio": 0.7345,
+          "stemW": 0.1604,
+          "contrast": 1.2049,
+          "serif": 0.9474,
+          "densTall": 0.5699,
+          "densX": 0.63,
+          "weight": 0.5699
+        },
+        "widthClass": "normal",
+        "weightClass": "bold"
+      }
+    },
+    {
+      "id": "start-button",
+      "kind": "control",
+      "note": "white rounded button «Начать тренировку» with black text",
+      "grid": null,
+      "box": {
+        "x": 0.0488,
+        "y": 0.3724,
+        "w": 0.5918,
+        "h": 0.0612
+      },
+      "px": {
+        "x": 50,
+        "y": 572,
+        "w": 606,
+        "h": 94
+      },
+      "aspect": 6.4468,
+      "palette": [
+        {
+          "hex": "#f7f7f7",
+          "coverage": 0.7631
+        },
+        {
+          "hex": "#111213",
+          "coverage": 0.1816
+        },
+        {
+          "hex": "#616566",
+          "coverage": 0.0327
+        },
+        {
+          "hex": "#3a3f3f",
+          "coverage": 0.015
+        },
+        {
+          "hex": "#b2b2b2",
+          "coverage": 0.0077
+        }
+      ],
+      "detail": {
+        "energy": 60.7558
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": true,
+        "rules": false
+      }
+    },
+    {
+      "id": "week-card",
+      "kind": "chrome",
+      "note": "white card holding the week",
+      "grid": null,
+      "container": true,
+      "box": {
+        "x": 0.0313,
+        "y": 0.4635,
+        "w": 0.9375,
+        "h": 0.2461
+      },
+      "px": {
+        "x": 32,
+        "y": 712,
+        "w": 960,
+        "h": 378
+      },
+      "aspect": 2.5397,
+      "palette": [
+        {
+          "hex": "#f8f8f8",
+          "coverage": 0.8037
+        },
+        {
+          "hex": "#1c1e1e",
+          "coverage": 0.1668
+        },
+        {
+          "hex": "#4a4b4b",
+          "coverage": 0.0147
+        },
+        {
+          "hex": "#c9c9c9",
+          "coverage": 0.0087
+        },
+        {
+          "hex": "#8f8f8f",
+          "coverage": 0.0061
+        }
+      ],
+      "detail": {
+        "energy": 35.7595
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": true,
+        "rules": true
+      }
+    },
+    {
+      "id": "week-title",
+      "kind": "text",
+      "note": "card title «Неделя»",
+      "grid": null,
+      "box": {
+        "x": 0.0664,
+        "y": 0.4779,
+        "w": 0.1758,
+        "h": 0.0365
+      },
+      "px": {
+        "x": 68,
+        "y": 734,
+        "w": 180,
+        "h": 56
+      },
+      "aspect": 3.2143,
+      "palette": [
+        {
+          "hex": "#f8f8f8",
+          "coverage": 0.688
+        },
+        {
+          "hex": "#0a0a0a",
+          "coverage": 0.2496
+        },
+        {
+          "hex": "#797b7b",
+          "coverage": 0.0387
+        },
+        {
+          "hex": "#454645",
+          "coverage": 0.0185
+        },
+        {
+          "hex": "#b8b8b8",
+          "coverage": 0.0053
+        }
+      ],
+      "detail": {
+        "energy": 34.0531
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      },
+      "type": {
+        "comp": {
+          "lines": 1,
+          "glyphs": 6,
+          "capHeightPx": 33.6,
+          "inkIsDark": true,
+          "allCaps": false,
+          "advance": 0.7142,
+          "advTall": 0.863,
+          "advX": 0.7142,
+          "gap": 0.0893,
+          "xRatio": 0.7471,
+          "stemW": 0.2259,
+          "contrast": 1.2355,
+          "serif": 0.4672,
+          "densTall": 0.6171,
+          "densX": 0.6814,
+          "weight": 0.6171
+        },
+        "widthClass": "normal",
+        "weightClass": "bold"
+      }
+    },
+    {
+      "id": "week-days",
+      "kind": "text",
+      "note": "day labels «Пн Вт Ср Чт Пт Сб Вс»",
+      "grid": null,
+      "box": {
+        "x": 0.0918,
+        "y": 0.5221,
+        "w": 0.8145,
+        "h": 0.0247
+      },
+      "px": {
+        "x": 94,
+        "y": 802,
+        "w": 834,
+        "h": 38
+      },
+      "aspect": 21.9474,
+      "palette": [
+        {
+          "hex": "#f8f8f8",
+          "coverage": 0.947
+        },
+        {
+          "hex": "#5c5d5d",
+          "coverage": 0.0311
+        },
+        {
+          "hex": "#cacacb",
+          "coverage": 0.0125
+        },
+        {
+          "hex": "#999999",
+          "coverage": 0.0094
+        }
+      ],
+      "detail": {
+        "energy": 21.7761
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      },
+      "type": {
+        "comp": {
+          "lines": 1,
+          "glyphs": 16,
+          "capHeightPx": 19.3,
+          "inkIsDark": true,
+          "allCaps": false,
+          "advance": 0.6226,
+          "advTall": 0.6874,
+          "advX": 0.6226,
+          "gap": 0.1556,
+          "xRatio": 0.7186,
+          "stemW": 0.1609,
+          "contrast": 1.0948,
+          "serif": 0.9606,
+          "densTall": 0.626,
+          "densX": 0.4386,
+          "weight": 0.626
+        },
+        "widthClass": "normal",
+        "weightClass": "bold"
+      }
+    },
+    {
+      "id": "slate-texture",
+      "kind": "texture",
+      "note": "dark slate board surface sample with faint chalk haze, no marks",
+      "grid": null,
+      "parentId": "week-tiles",
+      "box": {
+        "x": 0.1953,
+        "y": 0.5547,
+        "w": 0.1016,
+        "h": 0.0339
+      },
+      "px": {
+        "x": 200,
+        "y": 852,
+        "w": 104,
+        "h": 52
+      },
+      "aspect": 2,
+      "palette": [
+        {
+          "hex": "#242628",
+          "coverage": 0.9968
+        },
+        {
+          "hex": "#203020",
+          "coverage": 0.0032
+        }
+      ],
+      "detail": {
+        "energy": 4.2696
+      },
+      "medium": "raster",
+      "plate": "assets/plates/slate-texture.png",
+      "text": null
+    },
+    {
+      "id": "week-tiles",
+      "kind": "chrome",
+      "note": "seven rounded dark slate tiles in a row; done days carry one chalk stroke and today a chalk circle, drawn from data",
+      "grid": null,
+      "codeDrawn": true,
+      "container": true,
+      "box": {
+        "x": 0.0605,
+        "y": 0.5475,
+        "w": 0.8809,
+        "h": 0.0482
+      },
+      "px": {
+        "x": 62,
+        "y": 841,
+        "w": 902,
+        "h": 74
+      },
+      "aspect": 12.1892,
+      "palette": [
+        {
+          "hex": "#1f2122",
+          "coverage": 0.7718
+        },
+        {
+          "hex": "#f7f7f7",
+          "coverage": 0.2
+        },
+        {
+          "hex": "#5f6060",
+          "coverage": 0.0123
+        },
+        {
+          "hex": "#c9c9c9",
+          "coverage": 0.0106
+        },
+        {
+          "hex": "#929292",
+          "coverage": 0.0052
+        }
+      ],
+      "detail": {
+        "energy": 66.6771
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      }
+    },
+    {
+      "id": "metric-trainings",
+      "kind": "text",
+      "note": "label «Тренировки», number «2/3» and three tally strokes, two dark one grey",
+      "grid": null,
+      "codeDrawn": true,
+      "box": {
+        "x": 0.0645,
+        "y": 0.6224,
+        "w": 0.2402,
+        "h": 0.0677
+      },
+      "px": {
+        "x": 66,
+        "y": 956,
+        "w": 246,
+        "h": 104
+      },
+      "aspect": 2.3654,
+      "palette": [
+        {
+          "hex": "#f8f8f8",
+          "coverage": 0.8206
+        },
+        {
+          "hex": "#131313",
+          "coverage": 0.0874
+        },
+        {
+          "hex": "#c5c5c5",
+          "coverage": 0.0435
+        },
+        {
+          "hex": "#444545",
+          "coverage": 0.0396
+        },
+        {
+          "hex": "#707070",
+          "coverage": 0.0088
+        }
+      ],
+      "detail": {
+        "energy": 29.7403
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      },
+      "type": {
+        "comp": {
+          "lines": 1,
+          "glyphs": 5,
+          "capHeightPx": 47,
+          "inkIsDark": true,
+          "allCaps": false,
+          "advance": 0.5849,
+          "advTall": 0.6168,
+          "advX": 0.553,
+          "gap": 0.0638,
+          "xRatio": 0.7644,
+          "stemW": 0.2167,
+          "contrast": 1.1936,
+          "serif": 0.926,
+          "densTall": 0.6086,
+          "densX": 0.5854,
+          "weight": 0.6086
+        },
+        "widthClass": "condensed",
+        "weightClass": "bold"
+      }
+    },
+    {
+      "id": "metric-habits",
+      "kind": "text",
+      "note": "label «Привычки» and number «60%»",
+      "grid": null,
+      "box": {
+        "x": 0.3848,
+        "y": 0.6224,
+        "w": 0.1309,
+        "h": 0.0677
+      },
+      "px": {
+        "x": 394,
+        "y": 956,
+        "w": 134,
+        "h": 104
+      },
+      "aspect": 1.2885,
+      "palette": [
+        {
+          "hex": "#f7f7f7",
+          "coverage": 0.7434
+        },
+        {
+          "hex": "#0a0a0a",
+          "coverage": 0.1668
+        },
+        {
+          "hex": "#515151",
+          "coverage": 0.0455
+        },
+        {
+          "hex": "#888888",
+          "coverage": 0.0225
+        },
+        {
+          "hex": "#b8b9b8",
+          "coverage": 0.0218
+        }
+      ],
+      "detail": {
+        "energy": 26.2643
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      },
+      "type": {
+        "comp": {
+          "lines": 1,
+          "glyphs": 3,
+          "capHeightPx": 42.5,
+          "inkIsDark": true,
+          "allCaps": false,
+          "advance": 0.7522,
+          "advTall": 0.7522,
+          "advX": null,
+          "gap": 0.1175,
+          "xRatio": 0.8281,
+          "stemW": 0.2357,
+          "contrast": 1.1227,
+          "serif": null,
+          "densTall": 0.6399,
+          "densX": null,
+          "weight": 0.6399
+        },
+        "widthClass": "normal",
+        "weightClass": "bold"
+      }
+    },
+    {
+      "id": "metric-readiness",
+      "kind": "text",
+      "note": "label «Готовность», number «4/5» and five short dashes, four dark one grey",
+      "grid": null,
+      "codeDrawn": true,
+      "box": {
+        "x": 0.6309,
+        "y": 0.6224,
+        "w": 0.3086,
+        "h": 0.0677
+      },
+      "px": {
+        "x": 646,
+        "y": 956,
+        "w": 316,
+        "h": 104
+      },
+      "aspect": 3.0385,
+      "palette": [
+        {
+          "hex": "#f8f8f8",
+          "coverage": 0.8633
+        },
+        {
+          "hex": "#131313",
+          "coverage": 0.0757
+        },
+        {
+          "hex": "#4e4f4f",
+          "coverage": 0.0274
+        },
+        {
+          "hex": "#c4c5c5",
+          "coverage": 0.0252
+        },
+        {
+          "hex": "#888888",
+          "coverage": 0.0084
+        }
+      ],
+      "detail": {
+        "energy": 27.7987
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      },
+      "type": {
+        "comp": {
+          "lines": 1,
+          "glyphs": 7,
+          "capHeightPx": 23.5,
+          "inkIsDark": true,
+          "allCaps": false,
+          "advance": 1.4146,
+          "advTall": null,
+          "advX": 1.4146,
+          "gap": 0.3191,
+          "xRatio": 0.5473,
+          "stemW": 0.3997,
+          "contrast": 1.4591,
+          "serif": 1.1993,
+          "densTall": null,
+          "densX": 0.6656,
+          "weight": 0.6656
+        },
+        "widthClass": "wide",
+        "weightClass": "black"
+      }
+    },
+    {
+      "id": "checkin-card",
+      "kind": "chrome",
+      "note": "white card holding the daily check-in",
+      "grid": null,
+      "container": true,
+      "box": {
+        "x": 0.0313,
+        "y": 0.7201,
+        "w": 0.9375,
+        "h": 0.1797
+      },
+      "px": {
+        "x": 32,
+        "y": 1106,
+        "w": 960,
+        "h": 276
+      },
+      "aspect": 3.4783,
+      "palette": [
+        {
+          "hex": "#f6f6f6",
+          "coverage": 0.795
+        },
+        {
+          "hex": "#242424",
+          "coverage": 0.1753
+        },
+        {
+          "hex": "#555656",
+          "coverage": 0.0183
+        },
+        {
+          "hex": "#cccdcd",
+          "coverage": 0.008
+        },
+        {
+          "hex": "#8e8e8e",
+          "coverage": 0.0034
+        }
+      ],
+      "detail": {
+        "energy": 36.4605
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": true,
+        "rules": false
+      }
+    },
+    {
+      "id": "checkin-title",
+      "kind": "text",
+      "note": "card title «Как ты сегодня?»",
+      "grid": null,
+      "box": {
+        "x": 0.0664,
+        "y": 0.7331,
+        "w": 0.3711,
+        "h": 0.0378
+      },
+      "px": {
+        "x": 68,
+        "y": 1126,
+        "w": 380,
+        "h": 58
+      },
+      "aspect": 6.5517,
+      "palette": [
+        {
+          "hex": "#f8f8f8",
+          "coverage": 0.7528
+        },
+        {
+          "hex": "#090909",
+          "coverage": 0.2084
+        },
+        {
+          "hex": "#4a4a4a",
+          "coverage": 0.017
+        },
+        {
+          "hex": "#7a7a7c",
+          "coverage": 0.0115
+        },
+        {
+          "hex": "#bcbcbc",
+          "coverage": 0.0103
+        }
+      ],
+      "detail": {
+        "energy": 63.157
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      },
+      "type": {
+        "comp": {
+          "lines": 1,
+          "glyphs": 14,
+          "capHeightPx": 33.1,
+          "inkIsDark": true,
+          "allCaps": false,
+          "advance": 0.6648,
+          "advTall": 0.7555,
+          "advX": 0.6648,
+          "gap": 0.0907,
+          "xRatio": 0.7451,
+          "stemW": 0.2314,
+          "contrast": 1.2218,
+          "serif": 0.6427,
+          "densTall": 0.5238,
+          "densX": 0.6967,
+          "weight": 0.5238
+        },
+        "widthClass": "normal",
+        "weightClass": "medium"
+      }
+    },
+    {
+      "id": "checkin-scales",
+      "kind": "control",
+      "note": "three rows «Сон», «Мышцы», «Энергия», each a 5-step segmented scale, chosen steps dark",
+      "grid": null,
+      "box": {
+        "x": 0.0664,
+        "y": 0.7754,
+        "w": 0.8711,
+        "h": 0.1068
+      },
+      "px": {
+        "x": 68,
+        "y": 1191,
+        "w": 892,
+        "h": 164
+      },
+      "aspect": 5.439,
+      "palette": [
+        {
+          "hex": "#f5f5f5",
+          "coverage": 0.6885
+        },
+        {
+          "hex": "#262626",
+          "coverage": 0.2961
+        },
+        {
+          "hex": "#c7c7c7",
+          "coverage": 0.0102
+        },
+        {
+          "hex": "#535353",
+          "coverage": 0.0039
+        },
+        {
+          "hex": "#787878",
+          "coverage": 0.0013
+        }
+      ],
+      "detail": {
+        "energy": 45.2365
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      }
+    },
+    {
+      "id": "dock-tabs",
+      "kind": "chrome",
+      "note": "floating black pill tab bar with four tabs, «Сегодня» active on a white pill with a red icon, «План», «Питание», «Прогресс»",
+      "grid": null,
+      "box": {
+        "x": 0.0313,
+        "y": 0.9036,
+        "w": 0.7891,
+        "h": 0.082
+      },
+      "px": {
+        "x": 32,
+        "y": 1388,
+        "w": 808,
+        "h": 126
+      },
+      "aspect": 6.4127,
+      "palette": [
+        {
+          "hex": "#181818",
+          "coverage": 0.6972
+        },
+        {
+          "hex": "#f4f4f3",
+          "coverage": 0.2513
+        },
+        {
+          "hex": "#c1c1c1",
+          "coverage": 0.0293
+        },
+        {
+          "hex": "#e12a1e",
+          "coverage": 0.0117
+        },
+        {
+          "hex": "#7d7d7d",
+          "coverage": 0.0105
+        }
+      ],
+      "detail": {
+        "energy": 44.7351
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      }
+    },
+    {
+      "id": "dock-action",
+      "kind": "control",
+      "note": "round red button with a white play icon, starts a workout",
+      "grid": null,
+      "box": {
+        "x": 0.8398,
+        "y": 0.9023,
+        "w": 0.1309,
+        "h": 0.0872
+      },
+      "px": {
+        "x": 860,
+        "y": 1386,
+        "w": 134,
+        "h": 134
+      },
+      "aspect": 1,
+      "palette": [
+        {
+          "hex": "#d92827",
+          "coverage": 0.5906
+        },
+        {
+          "hex": "#f0f0ef",
+          "coverage": 0.3964
+        },
+        {
+          "hex": "#d85853",
+          "coverage": 0.009
+        },
+        {
+          "hex": "#ecb8b4",
+          "coverage": 0.004
+        }
+      ],
+      "detail": {
+        "energy": 7.1184
+      },
+      "medium": "semantic",
+      "plate": null,
+      "text": null,
+      "surface": {
+        "flat": false,
+        "rules": false
+      }
+    }
+  ],
+  "compSha256": "ff2861c8ec2e3c1cd4c37dd8b5e6659a6945583cacbc779cacbb6eacda291b71",
+  "regionsSource": {
+    "path": ".impeccable/build/regions.json",
+    "sha256": "c656cbbfa6026b91abed56604e7d207e0c3fe86d58b8853d5e0c4275569ece49"
+  }
+}

@@ -17,7 +17,7 @@ export function Toasts() {
             borderRadius: 12,
             fontSize: 13,
             fontWeight: 600,
-            animation: t.leaving ? 'toast-out .2s var(--ease-in) forwards' : 'toast-in .38s var(--ease-spring)',
+            animation: t.leaving ? 'toast-out .2s var(--ease-in) forwards' : 'toast-in .38s var(--ease-quick)',
           }}
         >
           {t.text}

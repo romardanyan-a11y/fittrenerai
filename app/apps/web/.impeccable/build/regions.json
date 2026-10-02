@@ -1,0 +1,254 @@
+{
+ "regions": [
+  {
+   "id": "date",
+   "kind": "text",
+   "pixelBox": {
+    "x": 46,
+    "y": 24,
+    "w": 244,
+    "h": 34
+   },
+   "note": "small grey date «пятница, 2 октября»"
+  },
+  {
+   "id": "greeting",
+   "kind": "text",
+   "pixelBox": {
+    "x": 46,
+    "y": 58,
+    "w": 430,
+    "h": 66
+   },
+   "note": "bold greeting «Привет, Анна»"
+  },
+  {
+   "id": "avatar",
+   "kind": "control",
+   "pixelBox": {
+    "x": 890,
+    "y": 24,
+    "w": 94,
+    "h": 94
+   },
+   "note": "round grey avatar with initials «АС», opens the profile"
+  },
+  {
+   "id": "hero-plate",
+   "kind": "plate",
+   "pixelBox": {
+    "x": 0,
+    "y": 140,
+    "w": 1024,
+    "h": 552
+   },
+   "note": "dark iron barbell grip with diamond knurling and white chalk dust, close-up photograph filling the hero band",
+   "bleed": true
+  },
+  {
+   "id": "hero-title",
+   "kind": "text",
+   "pixelBox": {
+    "x": 54,
+    "y": 176,
+    "w": 654,
+    "h": 110
+   },
+   "note": "huge chalk-white heavy grotesque «ВЕРХ ТЕЛА», today's workout title"
+  },
+  {
+   "id": "hero-meta",
+   "kind": "text",
+   "pixelBox": {
+    "x": 54,
+    "y": 292,
+    "w": 644,
+    "h": 42
+   },
+   "note": "white detail line «6 упражнений · ~50 мин · неделя 2 из 4 — набор»"
+  },
+  {
+   "id": "hero-weight",
+   "kind": "text",
+   "pixelBox": {
+    "x": 48,
+    "y": 348,
+    "w": 570,
+    "h": 164
+   },
+   "note": "giant stamped-steel numerals «42,5 кг», the first set's weight"
+  },
+  {
+   "id": "hero-weight-label",
+   "kind": "text",
+   "pixelBox": {
+    "x": 54,
+    "y": 518,
+    "w": 444,
+    "h": 42
+   },
+   "note": "white label «первый подход · жим гантелей»"
+  },
+  {
+   "id": "start-button",
+   "kind": "control",
+   "pixelBox": {
+    "x": 50,
+    "y": 572,
+    "w": 606,
+    "h": 94
+   },
+   "note": "white rounded button «Начать тренировку» with black text"
+  },
+  {
+   "id": "week-card",
+   "kind": "chrome",
+   "container": true,
+   "pixelBox": {
+    "x": 32,
+    "y": 712,
+    "w": 960,
+    "h": 378
+   },
+   "note": "white card holding the week"
+  },
+  {
+   "id": "week-title",
+   "kind": "text",
+   "pixelBox": {
+    "x": 68,
+    "y": 734,
+    "w": 180,
+    "h": 56
+   },
+   "note": "card title «Неделя»"
+  },
+  {
+   "id": "week-days",
+   "kind": "text",
+   "pixelBox": {
+    "x": 94,
+    "y": 802,
+    "w": 834,
+    "h": 38
+   },
+   "note": "day labels «Пн Вт Ср Чт Пт Сб Вс»"
+  },
+  {
+   "id": "slate-texture",
+   "kind": "texture",
+   "pixelBox": {
+    "x": 200,
+    "y": 852,
+    "w": 104,
+    "h": 52
+   },
+   "note": "dark slate board surface sample with faint chalk haze, no marks",
+   "parentId": "week-tiles"
+  },
+  {
+   "id": "week-tiles",
+   "kind": "chrome",
+   "pixelBox": {
+    "x": 62,
+    "y": 841,
+    "w": 902,
+    "h": 74
+   },
+   "note": "seven rounded dark slate tiles in a row; done days carry one chalk stroke and today a chalk circle, drawn from data",
+   "codeDrawn": true,
+   "container": true
+  },
+  {
+   "id": "metric-trainings",
+   "kind": "text",
+   "pixelBox": {
+    "x": 66,
+    "y": 956,
+    "w": 246,
+    "h": 104
+   },
+   "note": "label «Тренировки», number «2/3» and three tally strokes, two dark one grey",
+   "codeDrawn": true
+  },
+  {
+   "id": "metric-habits",
+   "kind": "text",
+   "pixelBox": {
+    "x": 394,
+    "y": 956,
+    "w": 134,
+    "h": 104
+   },
+   "note": "label «Привычки» and number «60%»"
+  },
+  {
+   "id": "metric-readiness",
+   "kind": "text",
+   "pixelBox": {
+    "x": 646,
+    "y": 956,
+    "w": 316,
+    "h": 104
+   },
+   "note": "label «Готовность», number «4/5» and five short dashes, four dark one grey",
+   "codeDrawn": true
+  },
+  {
+   "id": "checkin-card",
+   "kind": "chrome",
+   "container": true,
+   "pixelBox": {
+    "x": 32,
+    "y": 1106,
+    "w": 960,
+    "h": 276
+   },
+   "note": "white card holding the daily check-in"
+  },
+  {
+   "id": "checkin-title",
+   "kind": "text",
+   "pixelBox": {
+    "x": 68,
+    "y": 1126,
+    "w": 380,
+    "h": 58
+   },
+   "note": "card title «Как ты сегодня?»"
+  },
+  {
+   "id": "checkin-scales",
+   "kind": "control",
+   "pixelBox": {
+    "x": 68,
+    "y": 1191,
+    "w": 892,
+    "h": 164
+   },
+   "note": "three rows «Сон», «Мышцы», «Энергия», each a 5-step segmented scale, chosen steps dark"
+  },
+  {
+   "id": "dock-tabs",
+   "kind": "chrome",
+   "pixelBox": {
+    "x": 32,
+    "y": 1388,
+    "w": 808,
+    "h": 126
+   },
+   "note": "floating black pill tab bar with four tabs, «Сегодня» active on a white pill with a red icon, «План», «Питание», «Прогресс»"
+  },
+  {
+   "id": "dock-action",
+   "kind": "control",
+   "pixelBox": {
+    "x": 860,
+    "y": 1386,
+    "w": 134,
+    "h": 134
+   },
+   "note": "round red button with a white play icon, starts a workout"
+  }
+ ]
+}

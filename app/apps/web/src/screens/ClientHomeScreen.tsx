@@ -14,7 +14,7 @@ import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
 import { StateRings } from '../components/StateRings.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, CountUp } from '../components/ui.js';
-import { MomentumCard, DayHero, ProgressMomentumCard, dayLetter } from '../components/Momentum.js';
+import { ProgressMomentumCard, PHASE_RU } from '../components/Momentum.js';
 import { HabitsCard, habitsPercent } from '../components/Habits.js';
 import { CoachAskCard } from '../components/CoachAskCard.js';
 import { WaterCard } from '../components/WaterCard.js';
@@ -32,7 +32,8 @@ import { PauseBanner } from '../components/Pause.js';
 import { FirstStepsCard } from '../components/FirstSteps.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
 import { WeeklyReportCard } from '../components/WeeklyReport.js';
-import { WhatsNewDot, whatsNewDot } from '../components/WhatsNew.js';
+import { whatsNewDot } from '../components/WhatsNew.js';
+import { HomeHead, BarHero, ChalkWeek, Dashes, heroMeta } from '../components/ChalkHome.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -225,17 +226,6 @@ function ClientHomeInner() {
   const avg = averageReadiness(readiness.map((r) => r.score));
   // кольцо «Режим дня» — доля привычек, отмеченных сегодня (тот же запрос, что в карточке ниже)
   const habitsPct = habitsPercent(habitsState);
-  // буквы дней программы в полосе недели: записи из расписания, попавшие на эту неделю
-  const plannedLetters: Record<number, string> = {};
-  if (momentum) {
-    const weekStart = new Date(`${momentum.week.start}T00:00:00`).getTime();
-    for (const sess of program?.upcoming ?? []) {
-      const d = new Date(sess.scheduledAt);
-      const idx = Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - weekStart) / 86_400_000);
-      if (idx >= 0 && idx < 7) plannedLetters[idx] = dayLetter(sess.day);
-    }
-  }
-
 
   const logsFood = useLogsFood(clientId, nutrition);
   const kcalLeft = nutrition ? Math.max(0, nutrition.targetKcal - nutrition.consumedKcal) : null;
@@ -243,30 +233,17 @@ function ClientHomeInner() {
   return (
     <>
       <Header />
-      <div className="screen stagger-in">
-        {/* greeting */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-          <div style={{ flex: 1 }}>
-            <h1 className="display" style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
-              Привет, {firstName}
-            </h1>
-            <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>
-              {!isSelf && coach?.name ? `Тренер: ${coach.name}` : todayLabel()}
-            </div>
-          </div>
-          {/* без цветной точки готовности: готовность — одной карточкой ниже, а не в четырёх местах.
-              Аватарка — вход в «Я»: вкладки «Я» больше нет, её место заняло «Питание» */}
-          <button
-            onClick={() => { haptics.selection(); go('/me/profile'); }}
-            aria-label={newsDot ? 'Профиль и настройки — есть новое' : 'Профиль и настройки'}
-            data-tour="avatar"
-            style={{ position: 'relative', padding: 0, border: 0, background: 'none', borderRadius: 999, flexShrink: 0 }}
-          >
-            <Avatar name={clientName} size={46} src={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null} />
-            {newsDot && <WhatsNewDot />}
-          </button>
-        </div>
+      <div className="screen home-chalk stagger-in">
+        {/* облик «Мел и гриф»: дата сверху, крупное приветствие, аватар — вход в профиль */}
+        <HomeHead
+          date={todayLabel()}
+          name={clientName}
+          avatarSrc={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
+          newsDot={newsDot}
+          onAvatar={() => { haptics.selection(); go('/me/profile'); }}
+        />
 
+        <div className="hc-flow">
         {/* начатая и забытая тренировка (таймер тикает часами) — спросить, что с ней */}
         <BotMoveCard />
         <StaleWorkoutBanner />
@@ -307,38 +284,38 @@ function ClientHomeInner() {
 
         {/* пауза (болею, травма, отпуск): серия не сгорает; вернуться раньше — отсюда */}
         {me?.pause && <PauseBanner clientId={clientId} pause={me.pause} />}
+        </div>
 
-        {/* today's workout — из реальной программы клиента, если она есть */}
-        {!todayDay && <SectionTitle
-          action={program ? (
-            <button onClick={() => go('/me/program', 'tab')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt-text)', background: 'none' }}>
-              Программа
-            </button>
-          ) : undefined}
-        >
-          Тренировка на сегодня
-        </SectionTitle>}
-        {/* всё про сегодняшнюю тренировку — одна цель для экскурсии */}
+        {/* тренировка дня — на грифе: название, вес первого подхода клеймом, «Начать» */}
         <div data-tour="today-hero">
         {todayDay ? (
-          <DayHero
+          <BarHero
             day={todayDay}
-            dayNumber={booked ? booked.day : todayIdx + 1}
-            week={booked ? booked.week : curWeek?.week ?? 1}
-            phase={(booked ? bookedWeek : curWeek)?.phase ?? null}
-            minutes={program?.meta?.minutesPerSession ?? null}
-            readiness={avg}
+            meta={heroMeta(
+              todayDay,
+              program?.meta?.minutesPerSession ?? null,
+              booked ? booked.week : curWeek?.week ?? 1,
+              program?.weeks.length ?? 1,
+              PHASE_RU[(booked ? bookedWeek : curWeek)?.phase ?? ''] ?? null,
+              booked ? new Date(booked.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : null,
+            )}
             onStart={() => void startToday()}
-            // тап по карточке — «Тренировка дня»: упражнения, минуты, замена, «Начать»
+            // тап по полосе — «Тренировка дня»: упражнения, минуты, замена, «Начать»
             onOpen={() => setDayPreview(true)}
-            note={[
-              booked
-                ? `По расписанию — в ${new Date(booked.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}${booked.mode === 'inperson' ? ', с тренером' : ''}.`
-                : floating ? 'Следующая по порядку — график плавающий.' : '',
-              isSelf ? 'Веса следующих недель подстроятся по результату.' : 'Тренер увидит результат и рекорды.',
-            ].filter(Boolean).join(' ')}
           />
-        ) : null}
+        ) : (
+          <div className="hc-flow">
+            <SectionTitle
+              action={program ? (
+                <button onClick={() => go('/me/program', 'tab')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt-text)', background: 'none' }}>
+                  Программа
+                </button>
+              ) : undefined}
+            >
+              Тренировка на сегодня
+            </SectionTitle>
+          </div>
+        )}
         {todayDay && dayPreview && (
           <DayPreview
             day={todayDay}
@@ -352,6 +329,7 @@ function ClientHomeInner() {
             onClose={() => setDayPreview(false)}
           />
         )}
+        <div className="hc-flow">
         {carry.map((a) => (
           <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, border: '1.5px solid var(--c-blue)' }}>
             <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--c-blue)' }}>
@@ -428,9 +406,11 @@ function ClientHomeInner() {
             }
           />
         )}
+        </div>
 
         </div>
 
+        <div className="hc-flow">
         {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
         {assigned.length > 0 && (
           <>
@@ -460,11 +440,24 @@ function ClientHomeInner() {
           </>
         )}
 
-        {/* самочувствие сегодня — сразу под тренировкой дня: от него зависят веса на сегодня
-            (стояло в самом низу, и его отмечали уже после тренировки — поправка не срабатывала) */}
-        <div style={{ marginTop: 12 }}>
-          <CheckInCard clientId={clientId} isSelf={isSelf} />
         </div>
+
+        {/* неделя и самочувствие — парой: на телефоне друг под другом, на широком экране рядом */}
+        <div className="hc-pair">
+        {/* неделя мелом: черта — тренировался, круг — сегодня; ниже три счёта (макет «Мела и грифа») */}
+        {momentum && (
+          <ChalkWeek
+            m={momentum}
+            habits={habitsPct}
+            readiness5={avg != null ? Math.max(1, Math.min(5, Math.round(avg / 20))) : null}
+          />
+        )}
+
+        {/* самочувствие сегодня — от него зависят веса на сегодня (поправка считается при старте) */}
+        <CheckInCard clientId={clientId} isSelf={isSelf} />
+        </div>
+
+        <div className="hc-flow">
         {/* отчёт за неделю — клиенту тренера, с пятницы по понедельник */}
         {!isSelf && <WeeklyReportCard clientId={clientId} />}
         {checkInSheet}
@@ -488,13 +481,6 @@ function ClientHomeInner() {
           </>
         )}
 
-        {/* кольца недели и полоса дней — как в «Роме»: движение к цели видно сразу.
-            Одной компактной карточкой (выбор владельца, октябрь 2026) — тренировка дня выше */}
-        {momentum && (
-          <div style={{ marginBottom: 14 }}>
-            <MomentumCard m={momentum} habits={habitsPct} readiness={avg} planned={plannedLetters} />
-          </div>
-        )}
 
         {/* новичку — чек-лист «Первые шаги» (как у Caliber): программа, первая тренировка, фото, замеры */}
         {momentum && me && (
@@ -544,21 +530,25 @@ function ClientHomeInner() {
             путь к данным — отметка самочувствия выше и первая тренировка. */}
         {avg != null && (
           <>
-            <SectionTitle icon="muscle">Готовность</SectionTitle>
+            {/* одна шкала готовности на экране: «4/5», как в неделе, — а не «73» рядом с «4/5»
+                (разбор Impeccable, 02.10.2026); здесь подробно — по мышцам */}
+            <SectionTitle icon="muscle">Восстановление мышц</SectionTitle>
             <Card>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                <Ring value={avg} max={100} size={84} stroke={9} color={readinessColor(avg, theme)}>
-                  <div className="display" style={{ fontSize: 24, fontWeight: 800, lineHeight: 1, color: readinessTextColor(avg, theme) }}>
-                    <CountUp value={avg} durationMs={900} />
+              {/* «Мел и гриф»: вместо кольца — крупная цифра и пять черт, как «Готовность 4/5» в неделе */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div className="display" style={{ fontSize: 40, fontWeight: 800, lineHeight: 1 }}>
+                    {Math.max(1, Math.min(5, Math.round(avg / 20)))}/5
                   </div>
-                </Ring>
+                  <Dashes value={Math.max(1, Math.min(5, Math.round(avg / 20)))} />
+                </div>
                 <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--text-dim)' }}>
                   {readinessBlurb(avg, todayCheckin)}
                 </div>
               </div>
               <div style={{ marginTop: 14 }}>
-                <MuscleMap readiness={readiness} sex={me?.sex ?? null} theme={theme} />
-                <ReadinessLegend />
+                <MuscleMap readiness={readiness} sex={me?.sex ?? null} theme={theme} ink />
+                <ReadinessLegend theme={theme} />
               </div>
             </Card>
           </>
@@ -574,19 +564,19 @@ function ClientHomeInner() {
             <SectionTitle>Питание сегодня</SectionTitle>
             <Card onClick={() => go('/me/nutrition', 'tab')}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                <Ring value={nutrition.consumedKcal} max={nutrition.targetKcal || 1} size={88} stroke={9} color="var(--volt-text)">
-                  <div>
-                    <div className="mono" style={{ fontSize: 18, fontWeight: 800, lineHeight: 1 }}>{kcalLeft}</div>
-                    <div style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: 2 }}>осталось ккал</div>
-                  </div>
-                </Ring>
+                {/* вместо кольца — крупная цифра «осталось» и ровная полоса съеденного */}
+                <div style={{ flexShrink: 0, width: 104 }}>
+                  <div className="display" style={{ fontSize: 34, fontWeight: 800, lineHeight: 1 }}>{kcalLeft}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-mute)', margin: '4px 0 8px' }}>ккал осталось</div>
+                  <ProgressBar value={nutrition.consumedKcal} max={nutrition.targetKcal || 1} color="var(--text)" />
+                </div>
                 {/* Б/Ж/У вписывать необязательно — пустые полоски «0/130 г» выглядели как
                     недобор, хотя человек просто считает только калории */}
                 {nutrition.protein.current + nutrition.fat.current + nutrition.carbs.current > 0 ? (
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <MacroBar label="Белки" current={nutrition.protein.current} target={nutrition.protein.target} color="var(--ready)" />
-                    <MacroBar label="Жиры" current={nutrition.fat.current} target={nutrition.fat.target} color="var(--partial)" />
-                    <MacroBar label="Углеводы" current={nutrition.carbs.current} target={nutrition.carbs.target} color="var(--volt-text)" />
+                    <MacroBar label="Белки" current={nutrition.protein.current} target={nutrition.protein.target} color="var(--text)" />
+                    <MacroBar label="Жиры" current={nutrition.fat.current} target={nutrition.fat.target} color="var(--text)" />
+                    <MacroBar label="Углеводы" current={nutrition.carbs.current} target={nutrition.carbs.target} color="var(--text)" />
                   </div>
                 ) : (
                   <div style={{ flex: 1, fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
@@ -597,6 +587,7 @@ function ClientHomeInner() {
             </Card>
           </>
         )}
+        </div>
 
       </div>
     </>
@@ -654,31 +645,34 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
 
   if (existing && !editing) {
     return (
-      <Card onClick={() => { setDraft(existing); setEditing(true); }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <span style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Самочувствие сегодня</span>
-          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt-text)' }}>изменить</span>
-        </div>
-        <StateRings clientId={clientId} bare />
-      </Card>
+      <section
+        className="hc-card hc-checkin"
+        role="button"
+        tabIndex={0}
+        aria-label="Самочувствие сегодня — изменить"
+        onClick={() => { setDraft(existing); setEditing(true); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') { setDraft(existing); setEditing(true); } }}
+      >
+        <h2 className="hc-card-title">Как ты сегодня?</h2>
+        <CheckInScale value={existing} readOnly />
+      </section>
     );
   }
 
   return (
-    <Card>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
-        <span style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Как ты сегодня?</span>
-        <span style={{ fontSize: 11.5, color: 'var(--text-mute)' }}>{isSelf ? 'поправит готовность' : 'тренер увидит'}</span>
+    <section className="hc-card hc-checkin">
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+        <h2 className="hc-card-title">Как ты сегодня?</h2>
+        <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>{isSelf ? 'поправит веса' : 'тренер увидит'}</span>
       </div>
       <CheckInScale value={draft} onChange={setDraft} />
-      <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
         {existing && (
           <Button variant="surface" full disabled={saving} onClick={() => setEditing(false)}>Отмена</Button>
         )}
-        {/* не акцентная: главная кнопка экрана — тренировка выше; две одинаково яркие
-            кнопки подряд спорили, куда жать */}
+        {/* не акцентная: главная кнопка экрана — «Начать тренировку» на грифе */}
         <Button variant="surface" full disabled={saving} onClick={submit}>{saving ? 'Сохраняю…' : 'Отметить'}</Button>
       </div>
-    </Card>
+    </section>
   );
 }

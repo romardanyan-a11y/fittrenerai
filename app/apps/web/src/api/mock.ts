@@ -749,6 +749,75 @@ const SELF_SESSION: Session = {
 };
 
 /* --------------------------------- the API --------------------------------- */
+/* ---- демо «Мел и гриф»: ?mock=self&demo=chalk (снять — ?demo=off) ----
+   Главная клиента ровно как на утверждённом макете (.impeccable/mocks/home-1.png): по
+   нему сверяется вёрстка (Impeccable comp-diff). Программа на 4 недели, сегодня «Верх
+   тела» с жимом гантелей 42,5 кг первым, сделаны понедельник и среда из трёх, привычки
+   3 из 5, самочувствие 4 / 3 / 4. На живые данные не влияет — только мок. */
+const CHALK_DEMO = (() => {
+  if (typeof window === 'undefined') return false;
+  const asked = new URLSearchParams(window.location.search).get('demo');
+  if (asked) storageSet('fit-mock-demo', asked);
+  return (asked ?? storageGet('fit-mock-demo')) === 'chalk';
+})();
+if (CHALK_DEMO) {
+  const ex = (exerciseId: string, name: string, sets: number, reps: number, weightKg: number | null, scheme: ProgramExercise['scheme'] = 'hyper', restSeconds = 90): ProgramExercise =>
+    ({ exerciseId, name, mediaId: null, scheme, sets, reps, weightKg, restSeconds });
+  const week = (n: number, phase: ProgramWeek['phase'], k: number): ProgramWeek => ({
+    week: n,
+    label: `Неделя ${n}`,
+    phase,
+    days: [
+      { title: 'Ноги', focus: ['ноги', 'ягодицы'], exercises: [
+        ex('ex_squat', 'Приседания со штангой', 4, 8, Math.round(55 * k * 2) / 2, 'strength', 150),
+        ex('ex_hip_thrust', 'Ягодичный мост', 4, 10, Math.round(70 * k * 2) / 2),
+        ex('ex_leg_press', 'Жим ногами', 3, 12, Math.round(100 * k * 2) / 2),
+        ex('ex_leg_curl', 'Сгибания ног', 3, 12, Math.round(30 * k * 2) / 2),
+        ex('ex_calf_raise', 'Подъёмы на носки', 3, 15, Math.round(40 * k * 2) / 2),
+      ] },
+      { title: 'Спина', focus: ['спина'], exercises: [
+        ex('ex_lat_pulldown', 'Тяга верхнего блока', 4, 10, Math.round(40 * k * 2) / 2),
+        ex('ex_cable_row', 'Тяга блока к поясу', 4, 10, Math.round(35 * k * 2) / 2),
+        ex('ex_db_row', 'Тяга гантели в наклоне', 3, 12, Math.round(16 * k * 2) / 2),
+        ex('ex_face_pull', 'Тяга к лицу', 3, 15, Math.round(15 * k * 2) / 2),
+        ex('ex_db_curl', 'Сгибания с гантелями', 3, 12, Math.round(8 * k * 2) / 2),
+      ] },
+      { title: 'Верх тела', focus: ['грудь', 'спина', 'плечи'], exercises: [
+        ex('ex_db_bench', 'Жим гантелей', 4, 8, Math.round(42.5 * k * 2) / 2, 'strength', 120),
+        ex('ex_lat_pulldown', 'Тяга верхнего блока', 4, 10, Math.round(40 * k * 2) / 2),
+        ex('ex_db_ohp', 'Жим гантелей сидя', 3, 10, Math.round(20 * k * 2) / 2),
+        ex('ex_cable_row', 'Тяга блока к поясу', 3, 12, Math.round(35 * k * 2) / 2),
+        ex('ex_lateral_raise', 'Разведения гантелей', 3, 12, Math.round(8 * k * 2) / 2),
+        ex('ex_plank', 'Планка', 3, 45, null, 'core', 60),
+      ] },
+    ],
+  });
+  const created = new Date(Date.now() - 12 * 86_400_000);
+  // вторая неделя — точные веса макета (42,5 кг); остальные — по ходу блока
+  programs.cl_anna = {
+    id: 'prog_chalk_demo', clientId: 'cl_anna', templateKey: 'ai', title: 'Рельеф и тонус',
+    createdAt: created.toISOString(),
+    weeks: [week(1, 'intro', 0.94), week(2, 'build', 1), week(3, 'peak', 1.06), week(4, 'deload', 0.85)],
+    meta: { weeks: 4, daysPerWeek: 3, minutesPerSession: 50, source: 'ai', level: 'intermediate' },
+    schedule: null,
+    lastDone: { week: 2, day: 2, at: new Date(Date.now() - 2 * 86_400_000).toISOString() },
+  } as ClientProgram;
+  checkIns.cl_anna = [{ date: todayKey(), sleepQuality: 4, soreness: 3, energy: 4, note: null }];
+  mockHabitDays.cl_anna = { [new Date().toISOString().slice(0, 10)]: ['sleep', 'protein', 'water'] };
+}
+/** Тренировки для полосы недели в демо: эта неделя — понедельник и среда (что уже прошло), раньше — по три. */
+function chalkDemoWorkouts(): MomentumWorkout[] {
+  const now = new Date();
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12);
+  const at = (offset: number) => {
+    const d = new Date(monday.getTime() + offset * 86_400_000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const days = [0, 2].filter((o) => monday.getTime() + o * 86_400_000 <= now.getTime());
+  for (let w = 1; w <= 5; w++) days.push(-7 * w, -7 * w + 2, -7 * w + 4);
+  return days.map((o) => ({ date: at(o), exercises: [] }));
+}
+
 export const mockApi: Api = {
   mode: 'mock',
   aiLive: false,
@@ -943,7 +1012,7 @@ export const mockApi: Api = {
         })),
     ];
     const goal = programs[clientId]?.weeks[0]?.days.length ?? 3;
-    return computeMomentum(list, today, goal);
+    return computeMomentum(CHALK_DEMO && clientId === 'cl_anna' ? chalkDemoWorkouts() : list, today, goal);
   },
   async getSleepInsight(clientId) {
     await delay(90);

@@ -28,7 +28,7 @@ export function CoachAskCard({ clientId }: { clientId: string }) {
         style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', border: 0, background: 'transparent', padding: 0, textAlign: 'left', color: 'var(--text)' }}
       >
         <span style={{ width: 40, height: 40, borderRadius: 13, background: 'var(--surface-2)', display: 'grid', placeItems: 'center', flex: '0 0 auto' }}>
-          <Icon name="sparkles" size={20} />
+          <Icon name="note" size={20} />
         </span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <b style={{ display: 'block', fontSize: 16 }}>Спроси тренера</b>

@@ -1,0 +1,782 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-02T14:34:11.947Z",
+  "title": "Design System: Setly",
+  "extensions": {
+    "colorMeta": {
+      "plate-red": {
+        "role": "primary",
+        "displayName": "Красный блина",
+        "canonical": "oklch(57.3% 0.2112 27.3)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0627 27.3)",
+          "oklch(26.4% 0.1083 27.3)",
+          "oklch(37.9% 0.1547 27.3)",
+          "oklch(49.3% 0.2012 27.3)",
+          "oklch(60.7% 0.2112 27.3)",
+          "oklch(72.1% 0.1732 27.3)",
+          "oklch(83.6% 0.0908 27.3)",
+          "oklch(95.0% 0.0249 27.3)"
+        ]
+      },
+      "plate-red-text": {
+        "role": "primary",
+        "displayName": "Красный блина для текста",
+        "canonical": "oklch(53.0% 0.1965 27.4)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0627 27.4)",
+          "oklch(26.4% 0.1083 27.4)",
+          "oklch(37.9% 0.1547 27.4)",
+          "oklch(49.3% 0.1965 27.4)",
+          "oklch(60.7% 0.1965 27.4)",
+          "oklch(72.1% 0.1732 27.4)",
+          "oklch(83.6% 0.0908 27.4)",
+          "oklch(95.0% 0.0249 27.4)"
+        ]
+      },
+      "plate-red-text-dark": {
+        "role": "primary",
+        "displayName": "Красный блина для текста на графите",
+        "canonical": "oklch(71.7% 0.1768 24.2)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0622 24.2)",
+          "oklch(26.4% 0.1074 24.2)",
+          "oklch(37.9% 0.1534 24.2)",
+          "oklch(49.3% 0.1768 24.2)",
+          "oklch(60.7% 0.1768 24.2)",
+          "oklch(72.1% 0.1731 24.2)",
+          "oklch(83.6% 0.0906 24.2)",
+          "oklch(95.0% 0.0249 24.2)"
+        ]
+      },
+      "chalk-bg": {
+        "role": "neutral",
+        "displayName": "Меловой белый",
+        "canonical": "oklch(97.6% 0.0013 0)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0013 0)",
+          "oklch(26.4% 0.0013 0)",
+          "oklch(37.9% 0.0013 0)",
+          "oklch(49.3% 0.0013 0)",
+          "oklch(60.7% 0.0013 0)",
+          "oklch(72.1% 0.0013 0)",
+          "oklch(83.6% 0.0013 0)",
+          "oklch(95.0% 0.0013 0)"
+        ]
+      },
+      "card-white": {
+        "role": "neutral",
+        "displayName": "Белая карточка",
+        "canonical": "oklch(100.0% 0.0000 0)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0000 0)",
+          "oklch(26.4% 0.0000 0)",
+          "oklch(37.9% 0.0000 0)",
+          "oklch(49.3% 0.0000 0)",
+          "oklch(60.7% 0.0000 0)",
+          "oklch(72.1% 0.0000 0)",
+          "oklch(83.6% 0.0000 0)",
+          "oklch(95.0% 0.0000 0)"
+        ]
+      },
+      "well": {
+        "role": "neutral",
+        "displayName": "Меловая лунка",
+        "canonical": "oklch(95.5% 0.0027 106.4)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0027 106.4)",
+          "oklch(26.4% 0.0027 106.4)",
+          "oklch(37.9% 0.0027 106.4)",
+          "oklch(49.3% 0.0027 106.4)",
+          "oklch(60.7% 0.0027 106.4)",
+          "oklch(72.1% 0.0027 106.4)",
+          "oklch(83.6% 0.0027 106.4)",
+          "oklch(95.0% 0.0027 106.4)"
+        ]
+      },
+      "iron-ink": {
+        "role": "neutral",
+        "displayName": "Чёрное железо",
+        "canonical": "oklch(20.8% 0.0025 247.9)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0025 247.9)",
+          "oklch(26.4% 0.0025 247.9)",
+          "oklch(37.9% 0.0025 247.9)",
+          "oklch(49.3% 0.0025 247.9)",
+          "oklch(60.7% 0.0025 247.9)",
+          "oklch(72.1% 0.0025 247.9)",
+          "oklch(83.6% 0.0025 247.9)",
+          "oklch(95.0% 0.0025 247.9)"
+        ]
+      },
+      "ink-dim": {
+        "role": "neutral",
+        "displayName": "Серая тушь",
+        "canonical": "oklch(38.5% 0.0053 236.6)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0053 236.6)",
+          "oklch(26.4% 0.0053 236.6)",
+          "oklch(37.9% 0.0053 236.6)",
+          "oklch(49.3% 0.0053 236.6)",
+          "oklch(60.7% 0.0053 236.6)",
+          "oklch(72.1% 0.0053 236.6)",
+          "oklch(83.6% 0.0053 236.6)",
+          "oklch(95.0% 0.0053 236.6)"
+        ]
+      },
+      "ink-mute": {
+        "role": "neutral",
+        "displayName": "Бледная тушь",
+        "canonical": "oklch(50.2% 0.0040 247.9)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0040 247.9)",
+          "oklch(26.4% 0.0040 247.9)",
+          "oklch(37.9% 0.0040 247.9)",
+          "oklch(49.3% 0.0040 247.9)",
+          "oklch(60.7% 0.0040 247.9)",
+          "oklch(72.1% 0.0040 247.9)",
+          "oklch(83.6% 0.0040 247.9)",
+          "oklch(95.0% 0.0040 247.9)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Волосяная линия",
+        "canonical": "oklch(20.8% 0.0025 247.9 / 0.1)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0025 247.9)",
+          "oklch(26.4% 0.0025 247.9)",
+          "oklch(37.9% 0.0025 247.9)",
+          "oklch(49.3% 0.0025 247.9)",
+          "oklch(60.7% 0.0025 247.9)",
+          "oklch(72.1% 0.0025 247.9)",
+          "oklch(83.6% 0.0025 247.9)",
+          "oklch(95.0% 0.0025 247.9)"
+        ]
+      },
+      "idle-mark": {
+        "role": "neutral",
+        "displayName": "Пустая метка",
+        "canonical": "oklch(89.6% 0.0029 128.5)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0029 128.5)",
+          "oklch(26.4% 0.0029 128.5)",
+          "oklch(37.9% 0.0029 128.5)",
+          "oklch(49.3% 0.0029 128.5)",
+          "oklch(60.7% 0.0029 128.5)",
+          "oklch(72.1% 0.0029 128.5)",
+          "oklch(83.6% 0.0029 128.5)",
+          "oklch(95.0% 0.0029 128.5)"
+        ]
+      },
+      "slate": {
+        "role": "neutral",
+        "displayName": "Грифель",
+        "canonical": "oklch(24.6% 0.0035 228.9)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0035 228.9)",
+          "oklch(26.4% 0.0035 228.9)",
+          "oklch(37.9% 0.0035 228.9)",
+          "oklch(49.3% 0.0035 228.9)",
+          "oklch(60.7% 0.0035 228.9)",
+          "oklch(72.1% 0.0035 228.9)",
+          "oklch(83.6% 0.0035 228.9)",
+          "oklch(95.0% 0.0035 228.9)"
+        ]
+      },
+      "chalk": {
+        "role": "neutral",
+        "displayName": "Мел",
+        "canonical": "oklch(96.1% 0.0027 106.4)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0027 106.4)",
+          "oklch(26.4% 0.0027 106.4)",
+          "oklch(37.9% 0.0027 106.4)",
+          "oklch(49.3% 0.0027 106.4)",
+          "oklch(60.7% 0.0027 106.4)",
+          "oklch(72.1% 0.0027 106.4)",
+          "oklch(83.6% 0.0027 106.4)",
+          "oklch(95.0% 0.0027 106.4)"
+        ]
+      },
+      "steel": {
+        "role": "neutral",
+        "displayName": "Сталь аватара",
+        "canonical": "oklch(54.0% 0.0079 248.0)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0079 248.0)",
+          "oklch(26.4% 0.0079 248.0)",
+          "oklch(37.9% 0.0079 248.0)",
+          "oklch(49.3% 0.0079 248.0)",
+          "oklch(60.7% 0.0079 248.0)",
+          "oklch(72.1% 0.0079 248.0)",
+          "oklch(83.6% 0.0079 248.0)",
+          "oklch(95.0% 0.0079 248.0)"
+        ]
+      },
+      "graphite-bg": {
+        "role": "neutral",
+        "displayName": "Графит",
+        "canonical": "oklch(20.5% 0.0020 0)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0020 0)",
+          "oklch(26.4% 0.0020 0)",
+          "oklch(37.9% 0.0020 0)",
+          "oklch(49.3% 0.0020 0)",
+          "oklch(60.7% 0.0020 0)",
+          "oklch(72.1% 0.0020 0)",
+          "oklch(83.6% 0.0020 0)",
+          "oklch(95.0% 0.0020 0)"
+        ]
+      },
+      "graphite-card": {
+        "role": "neutral",
+        "displayName": "Графитовая карточка",
+        "canonical": "oklch(24.9% 0.0037 286.1)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0037 286.1)",
+          "oklch(26.4% 0.0037 286.1)",
+          "oklch(37.9% 0.0037 286.1)",
+          "oklch(49.3% 0.0037 286.1)",
+          "oklch(60.7% 0.0037 286.1)",
+          "oklch(72.1% 0.0037 286.1)",
+          "oklch(83.6% 0.0037 286.1)",
+          "oklch(95.0% 0.0037 286.1)"
+        ]
+      },
+      "graphite-well": {
+        "role": "neutral",
+        "displayName": "Графитовая лунка",
+        "canonical": "oklch(28.6% 0.0054 286.1)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0054 286.1)",
+          "oklch(26.4% 0.0054 286.1)",
+          "oklch(37.9% 0.0054 286.1)",
+          "oklch(49.3% 0.0054 286.1)",
+          "oklch(60.7% 0.0054 286.1)",
+          "oklch(72.1% 0.0054 286.1)",
+          "oklch(83.6% 0.0054 286.1)",
+          "oklch(95.0% 0.0054 286.1)"
+        ]
+      },
+      "graphite-dim": {
+        "role": "neutral",
+        "displayName": "Мел приглушённый",
+        "canonical": "oklch(82.8% 0.0043 236.5)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0043 236.5)",
+          "oklch(26.4% 0.0043 236.5)",
+          "oklch(37.9% 0.0043 236.5)",
+          "oklch(49.3% 0.0043 236.5)",
+          "oklch(60.7% 0.0043 236.5)",
+          "oklch(72.1% 0.0043 236.5)",
+          "oklch(83.6% 0.0043 236.5)",
+          "oklch(95.0% 0.0043 236.5)"
+        ]
+      },
+      "graphite-mute": {
+        "role": "neutral",
+        "displayName": "Мел бледный",
+        "canonical": "oklch(70.7% 0.0074 247.9)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0074 247.9)",
+          "oklch(26.4% 0.0074 247.9)",
+          "oklch(37.9% 0.0074 247.9)",
+          "oklch(49.3% 0.0074 247.9)",
+          "oklch(60.7% 0.0074 247.9)",
+          "oklch(72.1% 0.0074 247.9)",
+          "oklch(83.6% 0.0074 247.9)",
+          "oklch(95.0% 0.0074 247.9)"
+        ]
+      },
+      "hairline-dark": {
+        "role": "neutral",
+        "displayName": "Волосяная линия на графите",
+        "canonical": "oklch(100.0% 0.0000 0 / 0.09)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0000 0)",
+          "oklch(26.4% 0.0000 0)",
+          "oklch(37.9% 0.0000 0)",
+          "oklch(49.3% 0.0000 0)",
+          "oklch(60.7% 0.0000 0)",
+          "oklch(72.1% 0.0000 0)",
+          "oklch(83.6% 0.0000 0)",
+          "oklch(95.0% 0.0000 0)"
+        ]
+      },
+      "idle-mark-dark": {
+        "role": "neutral",
+        "displayName": "Пустая метка на графите",
+        "canonical": "oklch(36.2% 0.0117 258.4)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0117 258.4)",
+          "oklch(26.4% 0.0117 258.4)",
+          "oklch(37.9% 0.0117 258.4)",
+          "oklch(49.3% 0.0117 258.4)",
+          "oklch(60.7% 0.0117 258.4)",
+          "oklch(72.1% 0.0117 258.4)",
+          "oklch(83.6% 0.0117 258.4)",
+          "oklch(95.0% 0.0117 258.4)"
+        ]
+      },
+      "slate-dark": {
+        "role": "neutral",
+        "displayName": "Тёмный грифель",
+        "canonical": "oklch(17.6% 0.0038 229.0)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0038 229.0)",
+          "oklch(26.4% 0.0038 229.0)",
+          "oklch(37.9% 0.0038 229.0)",
+          "oklch(49.3% 0.0038 229.0)",
+          "oklch(60.7% 0.0038 229.0)",
+          "oklch(72.1% 0.0038 229.0)",
+          "oklch(83.6% 0.0038 229.0)",
+          "oklch(95.0% 0.0038 229.0)"
+        ]
+      },
+      "dock-iron-dark": {
+        "role": "neutral",
+        "displayName": "Кованое железо",
+        "canonical": "oklch(15.4% 0.0027 248.0)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0027 248.0)",
+          "oklch(26.4% 0.0027 248.0)",
+          "oklch(37.9% 0.0027 248.0)",
+          "oklch(49.3% 0.0027 248.0)",
+          "oklch(60.7% 0.0027 248.0)",
+          "oklch(72.1% 0.0027 248.0)",
+          "oklch(83.6% 0.0027 248.0)",
+          "oklch(95.0% 0.0027 248.0)"
+        ]
+      },
+      "ready": {
+        "role": "status",
+        "displayName": "Готов",
+        "canonical": "oklch(52.8% 0.1255 152.1)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0406 152.1)",
+          "oklch(26.4% 0.0698 152.1)",
+          "oklch(37.9% 0.0995 152.1)",
+          "oklch(49.3% 0.1255 152.1)",
+          "oklch(60.7% 0.1255 152.1)",
+          "oklch(72.1% 0.1255 152.1)",
+          "oklch(83.6% 0.1255 152.1)",
+          "oklch(95.0% 0.0814 152.1)"
+        ]
+      },
+      "partial": {
+        "role": "status",
+        "displayName": "Частично",
+        "canonical": "oklch(53.3% 0.1187 65.9)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0349 65.9)",
+          "oklch(26.4% 0.0593 65.9)",
+          "oklch(37.9% 0.0846 65.9)",
+          "oklch(49.3% 0.1099 65.9)",
+          "oklch(60.7% 0.1187 65.9)",
+          "oklch(72.1% 0.1187 65.9)",
+          "oklch(83.6% 0.1187 65.9)",
+          "oklch(95.0% 0.0341 65.9)"
+        ]
+      },
+      "fatigued": {
+        "role": "status",
+        "displayName": "Устал",
+        "canonical": "oklch(50.5% 0.1748 28.5)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0629 28.5)",
+          "oklch(26.4% 0.1087 28.5)",
+          "oklch(37.9% 0.1552 28.5)",
+          "oklch(49.3% 0.1748 28.5)",
+          "oklch(60.7% 0.1748 28.5)",
+          "oklch(72.1% 0.1734 28.5)",
+          "oklch(83.6% 0.0910 28.5)",
+          "oklch(95.0% 0.0250 28.5)"
+        ]
+      },
+      "ready-dark": {
+        "role": "status",
+        "displayName": "Готов на графите",
+        "canonical": "oklch(69.3% 0.1450 154.8)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0384 154.8)",
+          "oklch(26.4% 0.0660 154.8)",
+          "oklch(37.9% 0.0941 154.8)",
+          "oklch(49.3% 0.1224 154.8)",
+          "oklch(60.7% 0.1450 154.8)",
+          "oklch(72.1% 0.1450 154.8)",
+          "oklch(83.6% 0.1450 154.8)",
+          "oklch(95.0% 0.0794 154.8)"
+        ]
+      },
+      "partial-dark": {
+        "role": "status",
+        "displayName": "Частично на графите",
+        "canonical": "oklch(81.1% 0.1656 85.0)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0321 85.0)",
+          "oklch(26.4% 0.0546 85.0)",
+          "oklch(37.9% 0.0778 85.0)",
+          "oklch(49.3% 0.1011 85.0)",
+          "oklch(60.7% 0.1245 85.0)",
+          "oklch(72.1% 0.1479 85.0)",
+          "oklch(83.6% 0.1656 85.0)",
+          "oklch(95.0% 0.0530 85.0)"
+        ]
+      },
+      "fatigued-dark": {
+        "role": "status",
+        "displayName": "Устал на графите",
+        "canonical": "oklch(71.7% 0.1768 24.2)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0622 24.2)",
+          "oklch(26.4% 0.1074 24.2)",
+          "oklch(37.9% 0.1534 24.2)",
+          "oklch(49.3% 0.1768 24.2)",
+          "oklch(60.7% 0.1768 24.2)",
+          "oklch(72.1% 0.1731 24.2)",
+          "oklch(83.6% 0.0906 24.2)",
+          "oklch(95.0% 0.0249 24.2)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "bar-title": {
+        "displayName": "Название на грифе",
+        "purpose": "Только название тренировки дня на полосе грифа: прописные, меловой край, уменьшается целиком для длинных слов."
+      },
+      "greeting": {
+        "displayName": "Приветствие",
+        "purpose": "«Привет, Анна» в шапке главной."
+      },
+      "screen-title": {
+        "displayName": "Заголовок экрана",
+        "purpose": "Заголовок остальных экранов, резиновый от 23 до 30 px."
+      },
+      "card-title": {
+        "displayName": "Заголовок карточки главной",
+        "purpose": "«Неделя», «Как ты сегодня?» — жирные обычные слова."
+      },
+      "section-title": {
+        "displayName": "Заголовок блока",
+        "purpose": "Заголовки блоков в потоке, обычными словами, с иконкой по желанию."
+      },
+      "metric": {
+        "displayName": "Счёт",
+        "purpose": "Крупные числа карточек: «2/3», «60%», «4/5»."
+      },
+      "body": {
+        "displayName": "Основной текст",
+        "purpose": "Текст интерфейса; пояснения 13 px."
+      },
+      "caption": {
+        "displayName": "Подпись",
+        "purpose": "Дата, дни недели, метки счётчиков, строка деталей на грифе; не мельче 12 px."
+      },
+      "button": {
+        "displayName": "Кнопка",
+        "purpose": "Подписи кнопок‑таблеток."
+      },
+      "button-hero": {
+        "displayName": "Кнопка на грифе",
+        "purpose": "«Начать тренировку» на белой таблетке; не мельче 16 px."
+      },
+      "nav-label": {
+        "displayName": "Подпись вкладки",
+        "purpose": "Подписи вкладок дока; активная — 600."
+      },
+      "numeric": {
+        "displayName": "Живой счётчик",
+        "purpose": "Alumni Sans для живых цифр: время тренировки в доке, подходы, сумма блинов."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-light",
+        "value": "0 1px 2px rgba(23, 24, 25, 0.04), 0 6px 18px rgba(23, 24, 25, 0.05)",
+        "purpose": "Все карточки на меловом белом; рамок нет."
+      },
+      {
+        "name": "card-graphite",
+        "value": "0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.04)",
+        "purpose": "Карточки тёмной темы: тон плюс волосяной блик сверху."
+      },
+      {
+        "name": "slate-tile-rim-graphite",
+        "value": "inset 0 0 0 1px rgba(255, 255, 255, 0.07)",
+        "purpose": "Кант грифельной плашки в тёмной теме."
+      },
+      {
+        "name": "start-on-bar",
+        "value": "0 8px 22px rgba(0, 0, 0, 0.35)",
+        "purpose": "Белая таблетка «Начать тренировку» над плитой грифа."
+      },
+      {
+        "name": "dock-iron",
+        "value": "0 14px 34px -12px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.5)",
+        "purpose": "Таблетка дока: глубокая мягкая тень и фаска железа."
+      },
+      {
+        "name": "dock-action",
+        "value": "0 14px 30px -10px rgba(217, 40, 39, 0.7)",
+        "purpose": "Круглая красная кнопка тренировки приподнята над содержимым."
+      },
+      {
+        "name": "button-primary-light",
+        "value": "0 8px 20px rgba(217, 40, 39, 0.24)",
+        "purpose": "Основная красная таблетка вне грифа, светлая тема."
+      },
+      {
+        "name": "button-primary-graphite",
+        "value": "0 8px 22px rgba(0, 0, 0, 0.35)",
+        "purpose": "Основная красная таблетка, тёмная тема."
+      },
+      {
+        "name": "sheet-light",
+        "value": "0 18px 44px rgba(23, 24, 25, 0.16)",
+        "purpose": "Нижние шторки, диалоги, тосты — светлая тема."
+      },
+      {
+        "name": "sheet-graphite",
+        "value": "0 20px 48px rgba(0, 0, 0, 0.55)",
+        "purpose": "Нижние шторки, диалоги, тосты — тёмная тема."
+      },
+      {
+        "name": "bar-text-column",
+        "value": "linear-gradient(90deg, rgba(10, 11, 12, 0.8) 0%, rgba(10, 11, 12, 0.66) 50%, rgba(10, 11, 12, 0.5) 66%, rgba(10, 11, 12, 0) 88%)",
+        "purpose": "Не тень, а затемнение плиты грифа: колонка текста тёмная, магнезия справа открыта."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "Появление и перемещение: быстро стартует, мягко садится."
+      },
+      {
+        "name": "ease-quick",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Живые отклики (отпускание нажатия, отметка, вкладка) — без перелёта."
+      },
+      {
+        "name": "ease-in",
+        "value": "cubic-bezier(0.4, 0, 1, 1)",
+        "purpose": "Уход с экрана: разгоняется, не задерживает взгляд."
+      },
+      {
+        "name": "press",
+        "value": "scale(0.96) 0.08s ease → scale(1) 0.42s ease-quick",
+        "purpose": "Нажатие кнопки (карточки — 0.985)."
+      },
+      {
+        "name": "chalk-draw",
+        "value": "0.55s ease-out, шаг 70 мс от 0.15 с",
+        "purpose": "Меловые черты недели «пишутся» по одной один раз при появлении."
+      },
+      {
+        "name": "screen-in",
+        "value": "translateY(6px) → 0, 0.24s ease-out",
+        "purpose": "Появление экрана при переходе."
+      },
+      {
+        "name": "stagger-in",
+        "value": "rise-in 0.22s ease-out, задержки 0 / 20 / 40 / 60 мс",
+        "purpose": "Блоки главной собираются за ~0,25 с, дальние не ждут."
+      },
+      {
+        "name": "tab-icon-in",
+        "value": "0.32s ease-out",
+        "purpose": "Иконка активной вкладки дока въезжает."
+      },
+      {
+        "name": "progress-grow",
+        "value": "scaleX, 0.6–0.7s ease-out",
+        "purpose": "Полосы растут масштабом, а не шириной."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation/transition ≈ 0",
+        "purpose": "При «меньше движения» всё стоит сразу; черты недели — готовые."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "359px"
+      },
+      {
+        "name": "compact",
+        "value": "389px"
+      },
+      {
+        "name": "frame",
+        "value": "512px"
+      },
+      {
+        "name": "wide",
+        "value": "900px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Pill Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Главное действие экрана вне грифа: таблетка красного блина. Второстепенные действия рядом — лункой.",
+      "html": "<button class=\"ds-btn-primary\">Составить программу</button> <button class=\"ds-btn-primary\" disabled>Сохраняю…</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--volt, #d92827); color: var(--volt-ink, #ffffff); font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); font-size: 14px; font-weight: 800; letter-spacing: 0.1px; box-shadow: var(--volt-glow, 0 8px 20px rgba(217, 40, 39, 0.24)); cursor: pointer; transition: transform .42s var(--ease-quick, cubic-bezier(0.22, 1, 0.36, 1)), opacity .15s ease; } .ds-btn-primary:active { transform: scale(0.96); transition: transform .08s ease; } .ds-btn-primary:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; } .ds-btn-primary:disabled { background: var(--surface-2, #f0f0ee); color: var(--text-mute, #626466); border: 1px solid var(--line, rgba(23, 24, 25, 0.1)); box-shadow: none; cursor: default; }"
+    },
+    {
+      "name": "Start Pill on the Bar",
+      "kind": "button",
+      "refersTo": "button-start",
+      "description": "Главное действие на полосе грифа: белая таблетка «Начать тренировку». На железе белое сильнее красного.",
+      "html": "<div class=\"ds-bar-swatch\"><button class=\"ds-btn-start\">Начать тренировку</button></div>",
+      "css": ".ds-bar-swatch { container-type: inline-size; padding: 20px; background: var(--slate, #1f2122); } .ds-btn-start { --cw: 1cqw; width: max(220px, calc(var(--cw) * 59.2)); max-width: 100%; height: max(48px, calc(var(--cw) * 9.2)); border: 0; border-radius: 999px; background: #ffffff; color: #111213; font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); font-size: max(16px, calc(var(--cw) * 3.9)); font-weight: 700; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35); cursor: pointer; } .ds-btn-start:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; }"
+    },
+    {
+      "name": "Surface Pill Button",
+      "kind": "button",
+      "refersTo": "button-surface",
+      "description": "Второстепенное действие на экране, где главное уже есть: «Отметить», «Отмена», «Пропустить».",
+      "html": "<button class=\"ds-btn-surface\">Отметить</button>",
+      "css": ".ds-btn-surface { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--line, rgba(23, 24, 25, 0.1)); border-radius: 999px; background: var(--surface-2, #f0f0ee); color: var(--text, #171819); font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); font-size: 14px; cursor: pointer; transition: transform .42s var(--ease-quick, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-surface:active { transform: scale(0.96); transition: transform .08s ease; } .ds-btn-surface:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "text-field",
+      "description": "Поле ввода: белая подложка, волосяной контур, скругление 12 px; фокус — красная обводка.",
+      "html": "<input class=\"ds-input\" placeholder=\"Например: без сладкого\" aria-label=\"Своя привычка\">",
+      "css": ".ds-input { width: 100%; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line, rgba(23, 24, 25, 0.1)); background: var(--surface, #ffffff); color: var(--text, #171819); font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); font-size: 14px; } .ds-input::placeholder { color: var(--text-mute, #626466); } .ds-input:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; }"
+    },
+    {
+      "name": "Dock",
+      "kind": "nav",
+      "refersTo": "dock-pill",
+      "description": "Нижняя навигация, как в «Молитве»: таблетка чёрного железа с вкладками и отдельная круглая кнопка тренировки красного блина.",
+      "html": "<nav class=\"ds-dock\" aria-label=\"Разделы\"><div class=\"ds-dock-tabs\"><button class=\"ds-dock-tab on\" aria-current=\"page\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"8.3\" y=\"3.4\" width=\"7.4\" height=\"2.7\" rx=\"1.35\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"5\" y=\"7.1\" width=\"14\" height=\"2.7\" rx=\"1.35\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"3.4\" y=\"10.8\" width=\"17.2\" height=\"2.7\" rx=\"1.35\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"5\" y=\"14.5\" width=\"14\" height=\"2.7\" rx=\"1.35\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"8.3\" y=\"18.2\" width=\"7.4\" height=\"2.7\" rx=\"1.35\" fill=\"currentColor\" stroke=\"none\"/></svg><span>Сегодня</span></button><button class=\"ds-dock-tab\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3.2\" y=\"5\" width=\"17.6\" height=\"16\" rx=\"3.2\"/><path d=\"M3.2 10h17.6M8 3v4M16 3v4\"/><circle cx=\"8.5\" cy=\"14.5\" r=\"1.1\" fill=\"currentColor\" stroke=\"none\"/></svg><span>План</span></button><button class=\"ds-dock-tab\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 3.5v6.2a2.3 2.3 0 0 0 2.3 2.3h0A2.3 2.3 0 0 0 11.6 9.7V3.5M9.3 3.5V21\"/><path d=\"M17.4 21V3.6c-2.1.6-3.4 2.8-3.4 6.2v3.4h3.4\"/></svg><span>Питание</span></button><button class=\"ds-dock-tab\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3.6\" y=\"13.6\" width=\"4.2\" height=\"7.4\" rx=\"2.1\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"9.9\" y=\"8.6\" width=\"4.2\" height=\"12.4\" rx=\"2.1\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"16.2\" y=\"3\" width=\"4.2\" height=\"18\" rx=\"2.1\" fill=\"currentColor\" stroke=\"none\"/></svg><span>Прогресс</span></button></div><button class=\"ds-dock-action\" aria-label=\"Тренировка\"><svg width=\"26\" height=\"26\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 5.2v13.6c0 .8.9 1.3 1.6.8l10.1-6.8a1 1 0 0 0 0-1.6L9.6 4.4C8.9 3.9 8 4.4 8 5.2Z\" fill=\"currentColor\"/></svg></button></nav>",
+      "css": ".ds-dock { display: flex; align-items: center; gap: 10px; padding: 0 14px 12px; font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); } .ds-dock-tabs { flex: 1; min-width: 0; display: flex; padding: 6px; border-radius: 30px; background: var(--dock-bg, #171819); box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.5); } .ds-dock-tab { flex: 1 1 auto; min-width: 44px; min-height: 52px; padding: 0 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 24px; background: none; color: rgba(242, 242, 240, 0.88); font-family: inherit; font-size: 10.5px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .2s ease, color .2s ease; } .ds-dock-tab.on { background: var(--chalk, #f2f2f0); color: #c42221; font-weight: 600; } .ds-dock-tab.on svg { animation: ds-tab-icon-in .32s var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)); } @keyframes ds-tab-icon-in { from { opacity: 0.4; transform: translateY(2px); } to { opacity: 1; transform: none; } } .ds-dock-action { flex: none; width: 64px; height: 64px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--volt, #d92827); color: var(--volt-ink, #ffffff); box-shadow: 0 14px 30px -10px rgba(217, 40, 39, 0.7); cursor: pointer; } .ds-dock-tab:focus-visible, .ds-dock-action:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-dock-tab.on svg { animation: none; } }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Белая карточка без рамки: скругление 16 px, поля 14 px, мягкая двойная тень; нажимаемая — сжимается до 0,985.",
+      "html": "<div class=\"ds-card\" role=\"button\" tabindex=\"0\"><div class=\"ds-card-title\">Сегодня отдых</div><div class=\"ds-card-sub\">Мышцы растут, пока ты отдыхаешь.</div></div>",
+      "css": ".ds-card { position: relative; overflow: hidden; padding: 14px; border-radius: 16px; background: var(--surface, #ffffff); color: var(--text, #171819); box-shadow: var(--card-shadow, 0 1px 2px rgba(23, 24, 25, 0.04), 0 6px 18px rgba(23, 24, 25, 0.05)); font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); cursor: pointer; transition: transform .42s var(--ease-quick, cubic-bezier(0.22, 1, 0.36, 1)), box-shadow .2s ease; } .ds-card:active { transform: scale(0.985); transition: transform .08s ease; } .ds-card:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; } .ds-card-title { font-size: 15px; font-weight: 800; } .ds-card-sub { margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--text-mute, #626466); }"
+    },
+    {
+      "name": "Bar Hero",
+      "kind": "custom",
+      "refersTo": "bar-hero",
+      "description": "Тренировка дня на грифе. В превью нет растров: плита грифа заменена грифельной основой с тем же затемнением, стальное клеймо — его собственным запасным видом (ровный текст). В продукте вес всегда собирается из стальных знаков.",
+      "html": "<section class=\"ds-hero\" aria-label=\"Тренировка на сегодня\"><svg width=\"0\" height=\"0\" aria-hidden=\"true\" style=\"position:absolute\"><filter id=\"ds-chalk-edge\" x=\"-4%\" y=\"-8%\" width=\"108%\" height=\"116%\" color-interpolation-filters=\"sRGB\"><feMorphology in=\"SourceAlpha\" operator=\"erode\" radius=\"0.8\" result=\"core\"/><feComposite in=\"SourceAlpha\" in2=\"core\" operator=\"out\" result=\"edge\"/><feTurbulence type=\"fractalNoise\" baseFrequency=\"0.9\" numOctaves=\"2\" seed=\"5\" result=\"noise\"/><feColorMatrix in=\"noise\" type=\"matrix\" values=\"0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2.4 0 0 0 1.75\" result=\"keep\"/><feComposite in=\"edge\" in2=\"keep\" operator=\"in\" result=\"worn\"/><feComposite in=\"core\" in2=\"worn\" operator=\"over\" result=\"mask\"/><feDisplacementMap in=\"mask\" in2=\"noise\" scale=\"1\" xChannelSelector=\"R\" yChannelSelector=\"G\" result=\"rough\"/><feComposite in=\"SourceGraphic\" in2=\"rough\" operator=\"in\"/></filter></svg><div class=\"ds-hero-in\"><h2 class=\"ds-hero-title\">Верх тела</h2><div class=\"ds-hero-meta\">6 упражнений · ~50 мин · неделя 2 из 4 — набор</div><div class=\"ds-hero-weight\" role=\"img\" aria-label=\"Первый подход: 42,5 килограмма\">42,5<span>кг</span></div><div class=\"ds-hero-label\">первый подход · жим гантелей</div><button class=\"ds-hero-start\">Начать тренировку</button></div></section>",
+      "css": ".ds-hero { container-type: inline-size; position: relative; overflow: hidden; background: var(--slate, #1f2122); color: #ffffff; font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); } .ds-hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 11, 12, 0.8) 0%, rgba(10, 11, 12, 0.66) 50%, rgba(10, 11, 12, 0.5) 66%, rgba(10, 11, 12, 0) 88%); pointer-events: none; } .ds-hero-in { --cw: 1cqw; position: relative; display: flex; flex-direction: column; align-items: flex-start; min-height: calc(var(--cw) * 53.9); padding: calc(var(--cw) * 3.5) calc(var(--cw) * 5) calc(var(--cw) * 1.2) calc(var(--cw) * 5.3); } .ds-hero-title { margin: 0; max-width: 78%; font-family: var(--font-title, 'Fira Sans Condensed', 'Moderustic', system-ui, sans-serif); font-size: calc(var(--cw) * 13.9); font-weight: 900; line-height: 0.78; letter-spacing: 0.02em; text-transform: uppercase; color: var(--chalk, #f2f2f0); text-wrap: balance; filter: url(#ds-chalk-edge); } .ds-hero-meta { max-width: calc(var(--cw) * 64); margin-top: calc(var(--cw) * 0.6); font-size: max(12.5px, calc(var(--cw) * 2.7)); font-weight: 500; line-height: 1.5; color: rgba(242, 242, 240, 0.92); } .ds-hero-weight { --steel-h: calc(var(--cw) * 14.2); display: flex; align-items: baseline; gap: calc(var(--steel-h) * 0.17); margin-top: calc(var(--cw) * 1.55); padding-bottom: calc(var(--steel-h) * 0.14); font-family: var(--font-display, 'Moderustic', system-ui, sans-serif); font-size: calc(var(--steel-h) * 1.43); font-weight: 800; line-height: 0.74; letter-spacing: -0.03em; color: #cfd1d3; } .ds-hero-weight span { font-size: 0.5em; letter-spacing: 0; } .ds-hero-label { line-height: 1.35; font-size: max(13px, calc(var(--cw) * 3.05)); font-weight: 500; color: rgba(242, 242, 240, 0.9); } .ds-hero-start { margin-top: calc(var(--cw) * 1.2); width: max(220px, calc(var(--cw) * 59.2)); max-width: 100%; height: max(48px, calc(var(--cw) * 9.2)); border: 0; border-radius: 999px; background: #ffffff; color: #111213; font-family: inherit; font-size: max(16px, calc(var(--cw) * 3.9)); font-weight: 700; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35); cursor: pointer; } .ds-hero-start:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; }"
+    },
+    {
+      "name": "Chalk Week",
+      "kind": "card",
+      "refersTo": "card-home",
+      "description": "Неделя мелом: черта — тренировался, круг — сегодня, черты «пишутся» один раз. В продукте плашки несут растровую фактуру грифеля, а счёты — растровые метки сухой кисти; в превью растры не подгружаются, показаны грифельная основа и числа.",
+      "html": "<div class=\"ds-home\"><section class=\"ds-week\" aria-label=\"Неделя\"><h2 class=\"ds-week-title\">Неделя</h2><div class=\"ds-days\"><div class=\"ds-day\"><span class=\"ds-day-label\">Пн</span><span class=\"ds-tile\"><svg viewBox=\"0 0 40 24\" class=\"ds-chalk\" aria-hidden=\"true\"><defs><filter id=\"ds-chalk-dry\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feTurbulence type=\"fractalNoise\" baseFrequency=\"1.1\" numOctaves=\"2\" seed=\"7\" result=\"n\"/><feDisplacementMap in=\"SourceGraphic\" in2=\"n\" scale=\"1.4\"/></filter></defs><g filter=\"url(#ds-chalk-dry)\" fill=\"none\" stroke=\"var(--chalk, #f2f2f0)\" stroke-linecap=\"round\"><path d=\"M16.5 19.5 L22.5 4.5\" stroke-width=\"3\" pathLength=\"1\"/><path d=\"M17.6 18.6 L23.1 5.6\" stroke-width=\"1\" opacity=\".45\" pathLength=\"1\"/></g></svg></span></div><div class=\"ds-day\"><span class=\"ds-day-label\">Вт</span><span class=\"ds-tile\"></span></div><div class=\"ds-day\"><span class=\"ds-day-label\">Ср</span><span class=\"ds-tile\"><svg viewBox=\"0 0 40 24\" class=\"ds-chalk\" aria-hidden=\"true\"><g filter=\"url(#ds-chalk-dry)\" fill=\"none\" stroke=\"var(--chalk, #f2f2f0)\" stroke-linecap=\"round\"><path d=\"M16.5 19.5 L22.5 4.5\" stroke-width=\"3\" pathLength=\"1\"/><path d=\"M17.6 18.6 L23.1 5.6\" stroke-width=\"1\" opacity=\".45\" pathLength=\"1\"/></g></svg></span></div><div class=\"ds-day\"><span class=\"ds-day-label\">Чт</span><span class=\"ds-tile\"></span></div><div class=\"ds-day\"><span class=\"ds-day-label\">Пт</span><span class=\"ds-tile\"><svg viewBox=\"0 0 40 24\" class=\"ds-chalk\" aria-hidden=\"true\"><g filter=\"url(#ds-chalk-dry)\" fill=\"none\" stroke=\"var(--chalk, #f2f2f0)\" stroke-linecap=\"round\"><path d=\"M20 4.2 C27.5 4 30.6 7.6 30.2 12.2 C29.8 17.4 25.3 20 19.4 19.8 C13.5 19.6 9.6 16.6 10 11.6 C10.4 7.4 14.6 4.4 21.6 4.9\" stroke-width=\"2.6\" pathLength=\"1\"/></g></svg></span></div><div class=\"ds-day\"><span class=\"ds-day-label\">Сб</span><span class=\"ds-tile\"></span></div><div class=\"ds-day\"><span class=\"ds-day-label\">Вс</span><span class=\"ds-tile\"></span></div></div><div class=\"ds-metrics\"><div class=\"ds-metric\"><div class=\"ds-metric-label\">Тренировки</div><div class=\"ds-metric-value\">2/3</div></div><div class=\"ds-metric\"><div class=\"ds-metric-label\">Привычки</div><div class=\"ds-metric-value\">60%</div></div><div class=\"ds-metric\"><div class=\"ds-metric-label\">Готовность</div><div class=\"ds-metric-value\">4/5</div></div></div></section></div>",
+      "css": ".ds-home { container-type: inline-size; font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); } .ds-week { --cw: 1cqw; margin: 0 calc(var(--cw) * 3.13); padding: calc(var(--cw) * 2.2) calc(var(--cw) * 3); border-radius: max(14px, calc(var(--cw) * 3.1)); background: var(--surface, #ffffff); color: var(--text, #171819); box-shadow: var(--card-shadow, 0 1px 2px rgba(23, 24, 25, 0.04), 0 6px 18px rgba(23, 24, 25, 0.05)); } .ds-week-title { margin: 0 0 0 calc(var(--cw) * 0.6); font-family: var(--font-display, 'Moderustic', system-ui, sans-serif); font-size: calc(var(--cw) * 4.5); font-weight: 800; line-height: 1.15; } .ds-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(var(--cw) * 1.1); margin-top: calc(var(--cw) * 1.2); } .ds-day { display: flex; flex-direction: column; gap: calc(var(--cw) * 0.4); } .ds-day-label { text-align: center; font-size: max(12px, calc(var(--cw) * 2.75)); font-weight: 600; line-height: 1.4; color: var(--text-dim, #414446); } .ds-tile { display: grid; place-items: center; height: max(30px, calc(var(--cw) * 6.4)); border-radius: max(6px, calc(var(--cw) * 1.4)); background: var(--slate, #1f2122); } .ds-chalk { width: 70%; height: 80%; } .ds-chalk path { stroke-dasharray: 1; stroke-dashoffset: 0; animation: ds-chalk-draw .55s var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)) both; } .ds-day:nth-child(1) .ds-chalk path { animation-delay: .15s; } .ds-day:nth-child(3) .ds-chalk path { animation-delay: .29s; } .ds-day:nth-child(5) .ds-chalk path { animation-delay: .43s; } @keyframes ds-chalk-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } } @media (prefers-reduced-motion: reduce) { .ds-chalk path { animation: none; } } .ds-metrics { display: grid; grid-template-columns: 1.35fr 1fr 1.65fr; margin-top: calc(var(--cw) * 1.4); padding-top: calc(var(--cw) * 1.8); border-top: 1px solid var(--line, rgba(23, 24, 25, 0.1)); } .ds-metric { min-width: 0; } .ds-metric + .ds-metric { padding-left: calc(var(--cw) * 2.6); border-left: 1px solid var(--line, rgba(23, 24, 25, 0.1)); } .ds-metric-label { font-size: max(12px, calc(var(--cw) * 2.9)); font-weight: 500; color: var(--text-dim, #414446); } .ds-metric-value { margin-top: calc(var(--cw) * 0.8); font-family: var(--font-display, 'Moderustic', system-ui, sans-serif); font-size: max(20px, calc(var(--cw) * 6.6)); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Check-in Scale",
+      "kind": "custom",
+      "refersTo": "checkin-block",
+      "description": "«Как ты сегодня?»: пять почти квадратных блоков на вопрос, закрашенные тушью; каждый блок — радиокнопка высотой 44 px.",
+      "html": "<div class=\"ds-checkin\"><div class=\"ds-checkin-row\"><span class=\"ds-checkin-label\">Сон</span><div class=\"ds-checkin-track\" role=\"radiogroup\" aria-label=\"Сон\"><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Сон: 1 из 5\"><span class=\"ds-seg on\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Сон: 2 из 5\"><span class=\"ds-seg on\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Сон: 3 из 5\"><span class=\"ds-seg on\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"true\" aria-label=\"Сон: 4 из 5\"><span class=\"ds-seg on\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Сон: 5 из 5\"><span class=\"ds-seg\"></span></button></div></div><div class=\"ds-checkin-row\"><span class=\"ds-checkin-label\">Мышцы</span><div class=\"ds-checkin-track\" role=\"radiogroup\" aria-label=\"Мышцы\"><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Мышцы: 1 из 5\"><span class=\"ds-seg on\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Мышцы: 2 из 5\"><span class=\"ds-seg on\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"true\" aria-label=\"Мышцы: 3 из 5\"><span class=\"ds-seg on\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Мышцы: 4 из 5\"><span class=\"ds-seg\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Мышцы: 5 из 5\"><span class=\"ds-seg\"></span></button></div></div><div class=\"ds-checkin-row\"><span class=\"ds-checkin-label\">Энергия</span><div class=\"ds-checkin-track\" role=\"radiogroup\" aria-label=\"Энергия\"><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Энергия: 1 из 5\"><span class=\"ds-seg on\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Энергия: 2 из 5\"><span class=\"ds-seg on\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Энергия: 3 из 5\"><span class=\"ds-seg on\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"true\" aria-label=\"Энергия: 4 из 5\"><span class=\"ds-seg on\"></span></button><button class=\"ds-checkin-hit\" role=\"radio\" aria-checked=\"false\" aria-label=\"Энергия: 5 из 5\"><span class=\"ds-seg\"></span></button></div></div></div>",
+      "css": ".ds-checkin { display: flex; flex-direction: column; font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); color: var(--text, #171819); } .ds-checkin-row { display: flex; align-items: center; gap: 12px; } .ds-checkin-label { width: 30%; flex: none; font-size: 15px; font-weight: 600; } .ds-checkin-track { flex: 1; display: flex; gap: 6px; } .ds-checkin-hit { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; cursor: pointer; } .ds-checkin-hit:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; } .ds-seg { display: block; width: 100%; height: 14px; border-radius: 3px; background: var(--surface-2, #f0f0ee); transition: background .15s ease; } .ds-seg.on { background: var(--text, #171819); }"
+    },
+    {
+      "name": "Habit Bubble",
+      "kind": "chip",
+      "refersTo": "habit-bubble",
+      "description": "Привычка дня: не отмечено — меловая лунка с серой иконкой; отмечено — грифельный круг с меловой иконкой и галочкой тушью.",
+      "html": "<div class=\"ds-habits\"><button class=\"ds-habit\" aria-pressed=\"true\"><span class=\"ds-habit-dot on\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19.5 14.8A8 8 0 0 1 9.2 4.5a8 8 0 1 0 10.3 10.3z\"/></svg><span class=\"ds-habit-check\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7\"/></svg></span></span><span class=\"ds-habit-name on\">Сон</span></button><button class=\"ds-habit\" aria-pressed=\"false\"><span class=\"ds-habit-dot\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3.5c3.2 4 5.8 7.2 5.8 10.4a5.8 5.8 0 0 1-11.6 0C6.2 10.7 8.8 7.5 12 3.5z\"/><path d=\"M9.4 14.4a2.7 2.7 0 0 0 2.4 2.5\"/></svg><span class=\"ds-habit-check\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7\"/></svg></span></span><span class=\"ds-habit-name\">Вода</span></button></div>",
+      "css": ".ds-habits { display: flex; gap: 6px; font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); } .ds-habit { flex: 1 0 58px; max-width: 76px; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 0; cursor: pointer; } .ds-habit:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; } .ds-habit-dot { position: relative; width: 56px; height: 56px; border-radius: 999px; display: grid; place-items: center; background: var(--surface-2, #f0f0ee); color: var(--text-dim, #414446); transition: transform .35s var(--ease-quick, cubic-bezier(0.22, 1, 0.36, 1)), background .25s, color .25s; } .ds-habit-dot.on { background: var(--slate, #1f2122); color: var(--chalk, #f2f2f0); } .ds-habit-check { position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-radius: 999px; background: var(--text, #171819); color: var(--bg, #f7f7f6); display: grid; place-items: center; box-shadow: 0 0 0 2.5px var(--surface, #ffffff); transform: scale(0); transition: transform .35s var(--ease-quick, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-habit-dot.on .ds-habit-check { transform: scale(1); } .ds-habit-name { font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; color: var(--text-mute, #626466); } .ds-habit-name.on { color: var(--text, #171819); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Мел и гриф",
+    "overview": "Зал без глянца. Экран — меловой белый лист: белые карточки, чёрная тушь текста, плоский фон без градиентов и подсвета. Тёмное появляется только там, где в зале железо: одна полоса грифа с насечкой и магнезией, «грифельные» плашки под меловые черты и железный док внизу. Тренировка дня выбита на грифе: название — сжатым чёрным начертанием с меловым краем, вес первого подхода — стальным клеймом. Сделанное отмечается сухой меловой чертой или чертой тушью. Красный 25‑килограммового блина — только главное действие и активное состояние.\n\nЭто рабочий экран (Operate) для телефона в одной руке между подходами: одно главное действие, крупные числа, простые слова, цели под мокрый палец. Композиция главной масштабируется целиком от ширины экрана, как утверждённый макет 512 px, но подписи и цели никогда не опускаются ниже читаемого размера. Материалы мира — растры с провенансом (плита грифа, фактура грифеля, лист стальных знаков, маски сухой кисти); код рисует поверх них только чёткие черты.\n\nПодтверждённый отказ: категорийный дефолт фитнес‑приложений — тёмный экран с неоновыми кольцами и равными карточками. Риск «мрачной качалки / грязного мела» снят правилами владельца: тёмное — только полоса грифа; красный — только главное и активное; мел — только чёткими чертами на тёмной плашке; никакой пыли над текстом.",
+    "keyCharacteristics": [
+      "Светлый мир по умолчанию: меловой белый фон, белые карточки без рамок, чёрная тушь; тёмная тема — нейтральный графит без синевы.",
+      "Одна тёмная полоса грифа на экран (растровая плита) с названием мелом, весом‑клеймом и белой кнопкой‑таблеткой.",
+      "Один акцент — красный блина, только у главного действия и активного состояния.",
+      "Мел — чистые белые черты на грифельных плашках; тушь — растровые маски сухой кисти, окрашенные темой.",
+      "Числа крупно: стальное клеймо из растровых знаков на грифе, Moderustic 800 в карточках, Alumni Sans в живых счётчиках.",
+      "Плавающий док: таблетка чёрного железа с вкладками и отдельная круглая красная кнопка тренировки."
+    ],
+    "rules": [
+      {
+        "name": "The One Plate Rule",
+        "body": "Красный блина — только главное действие и активное состояние. Не украшение: ни красных подложек иконок, ни красных рамок, ни красных второстепенных ссылок. Второй акцентный цвет миру не нужен.",
+        "section": "colors"
+      },
+      {
+        "name": "The Bar Band Rule",
+        "body": "Тёмное на светлом экране — только полоса грифа, грифельные плашки и железный док. Всё остальное стоит на меловом белом.",
+        "section": "colors"
+      },
+      {
+        "name": "The Clean Chalk Rule",
+        "body": "Мел живёт только на тёмном и только чёткими чертами: чистая белая середина, износ лишь по кромке. Никакой меловой пыли поверх текста, никакого мела на белой карточке.",
+        "section": "colors"
+      },
+      {
+        "name": "The Stamped Weight Rule",
+        "body": "Вес на грифе — не шрифт, а стальное клеймо: число собирается из растровых знаков (0–9, запятая, «к г р а з с») на общей базовой линии, высота цифры 14,2 cw (73 px на 512), запятая 0,68, единица строчными на 0,72 высоты; хвосты запятой и «р» уходят ниже строки. Диктор читает словами («42,5 килограмма»). Нет знака или картинка не загрузилась — то же число ровным текстом Moderustic 800 цвета светлой стали (#cfd1d3).",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence-Case Rule",
+        "body": "Заголовки — жирные обычные слова, как «Неделя» и «Как ты сегодня?». Единственные прописные в мире — название тренировки на грифе. Мелких прописных подписей над заголовками нет.",
+        "section": "typography"
+      },
+      {
+        "name": "The Comma Rule",
+        "body": "Дробные числа — с запятой (42,5 кг), единица — строчными после числа.",
+        "section": "typography"
+      },
+      {
+        "name": "The Scale-Whole Rule",
+        "body": "Композиция главной масштабируется в --cw целиком, но у каждой подписи и цели есть нижний предел в пикселях: текст не мельче 12 px, цели не меньше 44 px (кнопка на грифе — не ниже 48 px и не уже 220 px, аватар — не меньше 44 px, плашка дня — не ниже 30 px).",
+        "section": "layout"
+      },
+      {
+        "name": "The No-Gloss Rule",
+        "body": "Никакого глянца: ни бликов на кнопках, ни свечения под карточками, ни градиентного фона, ни пульсирующих колец. Глубина — тон, мягкая тень и материал.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Raster Material Rule",
+        "body": "Железо, насечка, магнезия, грифель, клеймёная сталь и сухая кисть — растры с файлом провенанса рядом. Их не подделывают CSS‑градиентами, шумовой заливкой шрифта или тенями текста; код рисует поверх только чёткие черты.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do держать светлый экран меловым белым (#f7f7f6) с белыми карточками, а тёмное — только в полосе грифа, грифельных плашках и железном доке.",
+      "Do отдавать красный блина (#d92827) только главному действию и активному состоянию; второстепенные действия на том же экране — лункой.",
+      "Do писать мел только на тёмном: чёткие черты на грифельной плашке, чистая белая середина букв.",
+      "Do собирать вес на грифе из стальных знаков с подписью для диктора словами, а при сбое показывать то же число ровным текстом.",
+      "Do строить главную в --cw с нижними пределами: текст не мельче 12 px, цели не меньше 44 px.",
+      "Do класть новый растровый материал вместе с файлом провенанса и окрашивать метки тушью через тему, а не через сам растр.",
+      "Do рисовать готовность мышц тушью (серый одного тона), а не светофором.",
+      "Do давать отклик без перелёта (кривая 0.22, 1, 0.36, 1) и гасить движение при «меньше движения»."
+    ],
+    "donts": [
+      "Don't собирать категорийный дефолт: тёмный экран, неоновые кольца, равные карточки.",
+      "Don't класть меловую пыль или фактуру поверх текста и не делать «грязный мел» шумом по всей букве.",
+      "Don't подделывать сталь, грифель или мел CSS‑градиентом, шумовой заливкой шрифта или тенью текста.",
+      "Don't использовать красный как украшение: красные подложки иконок, красные рамки и полосы сбоку карточки, красные второстепенные ссылки.",
+      "Don't вводить второй акцентный цвет: у «Мела и грифа» один акцент.",
+      "Don't возвращать глянец: блик на кнопках, свечение под карточками, вращающиеся и пульсирующие кольца, градиентные аватары.",
+      "Don't ставить мелкие прописные подписи над заголовками и эмодзи вместо иконок интерфейса.",
+      "Don't скруглять блоки шкал в таблетки: значения — почти квадратные блоки (3 px)."
+    ]
+  }
+}

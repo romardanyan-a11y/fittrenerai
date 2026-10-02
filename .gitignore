@@ -31,3 +31,17 @@ Thumbs.db
 # Prisma local db
 app/packages/db/prisma/migrations/dev.db*
 *.tsbuildinfo
+
+# Impeccable: снимки сверок и рабочие файлы пересоздаются — в git только бриф,
+# состояние сборки, спецификация, утверждённый макет и исходник стальных знаков
+!app/apps/web/.impeccable/build/
+app/apps/web/.impeccable/review/
+app/apps/web/.impeccable/questions/
+app/apps/web/.impeccable/build/plates-work/
+app/apps/web/.impeccable/build/scaffold/
+app/apps/web/.impeccable/build/font-match/
+app/apps/web/.impeccable/build/comp-grid.png
+app/apps/web/.impeccable/mocks/decision/
+app/apps/web/.impeccable/mocks/home-2*
+app/apps/web/.impeccable/mocks/home-3*
+app/apps/web/.impeccable/mocks/prompts-home-*

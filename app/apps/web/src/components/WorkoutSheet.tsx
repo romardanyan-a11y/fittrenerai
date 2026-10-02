@@ -257,7 +257,7 @@ function SheetExercise({
                 style={{
                   width: 18, height: 18, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
                   background: 'var(--volt)', color: 'var(--volt-ink)',
-                  animation: finished ? 'badge-pop .5s var(--ease-spring)' : undefined,
+                  animation: finished ? 'badge-pop .5s var(--ease-quick)' : undefined,
                 }}
               >
                 <Icon name="check" size={12} strokeWidth={3} />
@@ -556,7 +556,7 @@ function SheetSetRow({
             background: s.done ? 'var(--volt)' : 'var(--surface-2)',
             color: s.done ? 'var(--volt-ink)' : 'var(--text-mute)',
             transition: 'background .2s ease, border-color .2s ease, color .2s ease',
-            animation: s.done && celebrate > 0 ? 'check-pop .4s var(--ease-spring), done-ring .6s ease-out' : undefined,
+            animation: s.done && celebrate > 0 ? 'check-pop .4s var(--ease-quick), done-ring .6s ease-out' : undefined,
           }}
         >
           <Icon name="check" size={18} strokeWidth={2.6} />

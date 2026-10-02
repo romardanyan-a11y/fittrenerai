@@ -31,10 +31,10 @@ export const CLIENT_TABS: Tab[] = [
   // как в «Роме» (выбор владельца): «Прогресс» — вкладкой, а не строкой в «Я»;
   // база упражнений — внутри «Плана». «Питание» — вкладкой (сентябрь 2026), а «Я»
   // переехал в аватарку на «Сегодня»: шестая вкладка на узком телефоне не влезает
-  { path: '/me', icon: 'home', label: 'Сегодня' },
+  { path: '/me', icon: 'stack', label: 'Сегодня' },
   { path: '/me/program', icon: 'calendar', label: 'План' },
-  { path: '/me/nutrition', icon: 'apple', label: 'Питание' },
-  { path: '/me/progress', icon: 'chart', label: 'Прогресс' },
+  { path: '/me/nutrition', icon: 'utensils', label: 'Питание' },
+  { path: '/me/progress', icon: 'bars', label: 'Прогресс' },
 ];
 
 /** Демо-карточка для превью тренера «глазами клиента» — та же, что на главной клиента. */
@@ -54,9 +54,14 @@ function clock(sec: number): string {
 }
 
 /**
- * Нижняя навигация. В центре — тренировка: пока она идёт, тренер может уйти в
- * расписание или каталог и вернуться одним тапом, не вспоминая, у какого клиента
- * она была. Кнопка показывает бегущее время, значит видно, что сессия жива.
+ * Нижняя навигация — док, как в приложении владельца «Молитва» (октябрь 2026): слева
+ * плавающая «таблетка» с вкладками, справа отдельная круглая кнопка тренировки. Цвета —
+ * облика «Мел и гриф»: таблетка чёрного железа, активная вкладка на белой подложке с
+ * красной иконкой, кнопка — красный блина.
+ *
+ * Кнопка тренировки: пока тренировка идёт, тренер может уйти в расписание или каталог и
+ * вернуться одним тапом, не вспоминая, у какого клиента она была. В кнопке бегущее время
+ * и кольцо прогресса подходов — видно, что сессия жива и сколько осталось.
  */
 export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   const go = useTransitionNav();
@@ -64,190 +69,83 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   const { pathname } = useLocation();
   const workout = useWorkout((s) => s.workout);
   const elapsed = useWorkout((s) => s.elapsedSec);
-  // Перезапускает CSS-анимацию нажатия через key: без активной тренировки тап по
-  // «+» раньше сразу перекидывал на «Клиенты» без всякой обратной связи.
+  // перезапускает анимацию нажатия через key: без идущей тренировки тап должен ощущаться
   const [pressBump, setPressBump] = useState(0);
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: forClient });
   if (!isTabRoute(pathname)) return null;
 
   const active = !!workout;
-  // плавающая «таблетка», как в «Роме»: активная вкладка залита цветом текста, панель
-  // парит над контентом. Сперва была только у клиента — теперь и у тренера: одно
-  // приложение должно выглядеть одним (просьба владельца, сентябрь 2026)
-  const pill = true;
   const tabs = forClient ? CLIENT_TABS : TABS;
-  const left = tabs.slice(0, 2);
-  const right = tabs.slice(2);
-
-  // прогресс идущей тренировки — кольцом вокруг центральной кнопки: видно,
-  // сколько подходов осталось, не заходя в тренировку
   const sets = workout ? workout.exercises.flatMap((e) => e.sets) : [];
   const progress = sets.length ? sets.filter((st) => st.done).length / sets.length : 0;
 
-  const tab = (t: typeof TABS[number]) => {
-    const on = pathname === t.path;
-    return (
-      <button
-        key={t.path}
-        data-tour={`tab-${t.path}`}
-        onClick={() => { if (!on) { haptics.selection(); go(t.path, 'tab'); } }}
-        style={{
-          position: 'relative',
-          // в «таблетке» вкладка шириной по подписи (но не уже 44px под палец): поровну
-          // на 320px «Расписание» тренера не влезало и панель вылезала за край
-          flex: pill ? '1 1 auto' : 1,
-          minWidth: pill ? 44 : undefined,
-          padding: pill ? '0 3px' : undefined,
-          minHeight: 52,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 4,
-          borderRadius: pill ? 20 : 14,
-          color: on ? (pill ? 'var(--bg)' : 'var(--volt-text)') : 'var(--text-mute)',
-          transition: 'color .2s ease',
-        }}
-      >
-        {/* подложка активной вкладки «надувается» из центра, иконка подпрыгивает */}
-        {on && (
-          <span
-            aria-hidden
-            style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: pill ? 20 : 14, background: pill ? 'var(--text)' : 'var(--volt-soft)', animation: 'tab-pill-in .42s var(--ease-spring)' }}
-          />
-        )}
-        <span key={on ? 'on' : 'off'} style={{ position: 'relative', display: 'grid', animation: on ? 'icon-bounce .5s var(--ease-out)' : undefined }}>
-          <Icon name={t.icon} size={21} strokeWidth={on ? 2.1 : 1.75} />
-        </span>
-        <span style={{ position: 'relative', fontSize: 10, fontWeight: on ? 800 : 600, letterSpacing: 0.2 }}>{t.label}</span>
-      </button>
-    );
-  };
-
-  // центральная кнопка тренировки
-  const center = (
-      <button
-        data-tour="tab-plus"
-        onClick={() => {
-          haptics.impact('medium');
-          if (workout) go(`/clients/${workout.clientId}/workout`);
-          else {
-            setPressBump((b) => b + 1);
-            // Без идущей тренировки тренеру — шторка «Кого тренируем?» (записанные
-            // на сегодня сверху, тап сразу открывает тренировку). Клиенту — «Новая
-            // тренировка»: собрать самому, ИИ, повторить прошлую или начать пустую.
-            if (forClient) show('newWorkout', { clientId: me?.id ?? PREVIEW_CLIENT_ID });
-            else show('quickStart');
-          }
-        }}
-        style={{
-          // 62px не хватало подписи «Тренировка» — обрезало на 3px
-          width: pill ? 62 : 68,
-          flexShrink: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 4,
-          background: 'none',
-          // в «таблетке» кнопка не торчит над панелью — она внутри, как остальные
-          marginTop: pill ? 0 : -18,
-          ...(pill ? { minHeight: 52, justifyContent: 'center' } : {}),
-        }}
-      >
-        {/* 64px с отрицательными полями: в раскладке это те же 54px кнопки, но
-            кольцу прогресса есть место — не вылезает за свой блок */}
-        <span style={{ position: 'relative', width: pill ? 26 : 64, height: pill ? 26 : 64, margin: pill ? 0 : -5, display: 'grid', placeItems: 'center' }}>
-          {active && !pill && <ProgressHalo value={progress} />}
-          <span
-            key={active ? 'active' : pressBump}
-            style={{
-              width: pill ? 26 : 54,
-              height: pill ? 26 : 54,
-              borderRadius: 999,
-              display: 'grid',
-              placeItems: 'center',
-              background: active ? 'var(--volt-grad)' : 'var(--surface-2)',
-              color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
-              border: active ? 'none' : '1px solid var(--line)',
-              boxShadow: active ? 'var(--volt-glow)' : 'var(--card-shadow)',
-              animation: active ? 'pulse-volt 2.4s ease-in-out infinite' : 'plus-press .32s ease',
-            }}
-          >
-            <Icon name={active ? 'play' : 'plus'} size={pill ? 15 : active ? 22 : 24} strokeWidth={2.2} />
-          </span>
-        </span>
-        <span
-          className={active ? 'num' : undefined}
-          style={{ fontSize: active ? 11 : 10, fontWeight: 800, whiteSpace: 'nowrap', color: active ? 'var(--volt-text)' : 'var(--text-mute)' }}
-        >
-          {active ? clock(elapsed) : 'Тренировка'}
-        </span>
-      </button>
-  );
-
-  if (pill) {
-    return (
-      <nav
-        className="tab-bar tab-pill"
-        style={{
-          position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 420,
-          padding: '0 12px calc(10px + env(safe-area-inset-bottom, 0px))', zIndex: 700,
-        }}
-      >
-        <div className="tab-pill-in">
-          {left.map(tab)}
-          {center}
-          {right.map(tab)}
-        </div>
-      </nav>
-    );
-  }
-
   return (
-    <nav
-      className="tab-bar"
-      style={{
-        position: 'fixed',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        bottom: 0,
-        width: '100%',
-        maxWidth: 420,
-        display: 'flex',
-        alignItems: 'flex-end',
-        gap: 2,
-        padding: '8px 10px calc(8px + env(safe-area-inset-bottom, 0px))',
-        borderTop: '1px solid var(--line)',
-        zIndex: 700,
-      }}
-    >
-      {left.map(tab)}
-      {center}
-      {right.map(tab)}
+    <nav className="dock" aria-label="Разделы">
+      <div className="dock-in">
+        <div className="dock-tabs">
+          {tabs.map((t) => {
+            const on = pathname === t.path;
+            return (
+              <button
+                key={t.path}
+                data-tour={`tab-${t.path}`}
+                aria-current={on ? 'page' : undefined}
+                className={on ? 'dock-tab on' : 'dock-tab'}
+                onClick={() => { if (!on) { haptics.selection(); go(t.path, 'tab'); } }}
+              >
+                <span key={on ? 'on' : 'off'} className="dock-tab-icon">
+                  <Icon name={t.icon} size={22} strokeWidth={2.3} />
+                </span>
+                <span className="dock-tab-label">{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <button
+          key={active ? 'active' : pressBump}
+          data-tour="tab-plus"
+          className={active ? 'dock-action live' : 'dock-action'}
+          aria-label={active ? `Вернуться к тренировке, идёт ${clock(elapsed)}` : 'Тренировка'}
+          onClick={() => {
+            haptics.impact('medium');
+            if (workout) go(`/clients/${workout.clientId}/workout`);
+            else {
+              setPressBump((b) => b + 1);
+              // тренеру — «Кого тренируем?» (записанные на сегодня сверху); клиенту —
+              // «Новая тренировка»: собрать самому, ИИ, повторить прошлую или пустую
+              if (forClient) show('newWorkout', { clientId: me?.id ?? PREVIEW_CLIENT_ID });
+              else show('quickStart');
+            }
+          }}
+        >
+          {active && <ProgressHalo value={progress} />}
+          {active ? (
+            <span className="dock-action-clock num">{clock(elapsed)}</span>
+          ) : (
+            // залитый треугольник, как на утверждённом макете: кнопка — «пуск», а не контур
+            <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.8l10.1-6.8a1 1 0 0 0 0-1.6L9.6 4.4C8.9 3.9 8 4.4 8 5.2Z" fill="currentColor" /></svg>
+          )}
+        </button>
+      </div>
     </nav>
   );
 }
 
-/** Тонкое кольцо вокруг центральной кнопки: доля отмеченных подходов. */
+/** Кольцо по краю кнопки тренировки: доля отмеченных подходов. */
 function ProgressHalo({ value }: { value: number }) {
   const size = 64;
   const stroke = 3;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   return (
-    <svg
-      aria-hidden
-      width={size}
-      height={size}
-      style={{ position: 'absolute', left: 0, top: 0, transform: 'rotate(-90deg)', pointerEvents: 'none' }}
-    >
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--line)" strokeWidth={stroke} />
+    <svg aria-hidden width={size} height={size} className="dock-action-halo">
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,.28)" strokeWidth={stroke} />
       <circle
         cx={size / 2}
         cy={size / 2}
         r={r}
         fill="none"
-        stroke="var(--volt-text)"
+        stroke="#fff"
         strokeWidth={stroke}
         strokeLinecap="round"
         strokeDasharray={c}

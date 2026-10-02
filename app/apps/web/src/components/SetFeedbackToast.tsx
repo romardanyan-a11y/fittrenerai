@@ -156,9 +156,9 @@ export function SetFeedbackToast() {
       style={{
         // над режимом зала (850) и «по одному упражнению» (790), под шторками (900)
         position: 'fixed', left: 12, right: 12, bottom: 'calc(var(--bottom-stack, 96px) + 8px)', zIndex: 870,
-        maxWidth: 420, margin: '0 auto', padding: '10px 12px',
+        maxWidth: 'var(--frame-w)', margin: '0 auto', padding: '10px 12px',
         borderRadius: 16, background: 'var(--raised)', border: `1px solid ${shown.fb.kind === 'record' ? 'var(--c-yellow)' : 'var(--line)'}`,
-        boxShadow: 'var(--card-shadow)', animation: 'pop-in .32s var(--ease-spring) both',
+        boxShadow: 'var(--card-shadow)', animation: 'pop-in .32s var(--ease-quick) both',
       }}
     >
      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

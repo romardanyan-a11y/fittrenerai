@@ -136,7 +136,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
       role="dialog"
       aria-label="Режим зала"
       style={{
-        position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 850, maxWidth: 420, margin: '0 auto',
+        position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 850, maxWidth: 'var(--frame-w)', margin: '0 auto',
         background: 'var(--bg-grad), var(--bg)', display: 'flex', flexDirection: 'column',
         padding: 'calc(10px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px))',
         animation: 'gym-open .34s var(--ease-out)',
@@ -173,7 +173,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
         </div>
       ) : allDone ? (
         <div key={`done-${finishedEdge}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 14, animation: 'gym-in .4s var(--ease-out)' }}>
-          <div style={{ width: 96, height: 96, borderRadius: 999, display: 'grid', placeItems: 'center', background: 'var(--volt-grad)', color: 'var(--volt-ink)', boxShadow: 'var(--volt-glow)', animation: 'badge-pop .6s var(--ease-spring)' }}>
+          <div style={{ width: 96, height: 96, borderRadius: 999, display: 'grid', placeItems: 'center', background: 'var(--volt-grad)', color: 'var(--volt-ink)', boxShadow: 'var(--volt-glow)', animation: 'badge-pop .6s var(--ease-quick)' }}>
             <Icon name="trophy" size={44} strokeWidth={2} />
           </div>
           <div className="display" style={{ fontSize: 26, fontWeight: 800 }}>Все подходы сделаны</div>
@@ -209,7 +209,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                   width: i === setIdx ? 22 : 10, height: 10, borderRadius: 999,
                   background: s.done ? 'var(--volt)' : i === setIdx ? 'transparent' : 'var(--surface-2)',
                   border: i === setIdx ? '2px solid var(--volt)' : '1px solid var(--line)',
-                  transition: 'width .3s var(--ease-spring), background .2s ease',
+                  transition: 'width .3s var(--ease-quick), background .2s ease',
                 }}
               />
             ))}

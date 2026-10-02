@@ -24,7 +24,7 @@ export function pressHandlers<T extends HTMLElement>(scale = 0.97) {
     el.style.transform = transform;
   };
   const down = (e: React.PointerEvent<T>) => set(e.currentTarget, `scale(${scale})`, '.08s ease');
-  const up = (e: React.PointerEvent<T>) => set(e.currentTarget, 'scale(1)', '.42s var(--ease-spring)');
+  const up = (e: React.PointerEvent<T>) => set(e.currentTarget, 'scale(1)', '.42s var(--ease-quick)');
   return { onPointerDown: down, onPointerUp: up, onPointerLeave: up, onPointerCancel: up };
 }
 
@@ -68,10 +68,10 @@ export function Card({
       {...a11y}
       {...press}
       style={{
+        // «Мел и гриф»: белая карточка без рамки, отделена тенью и тоном, скругление 16
         background: 'var(--surface)',
-        border: '1px solid var(--line-2)',
         boxShadow: 'var(--card-shadow)',
-        borderRadius: 'var(--r-lg)',
+        borderRadius: 16,
         padding: 14,
         position: 'relative',
         overflow: 'hidden',
@@ -119,9 +119,8 @@ export function Button({
     surface: { background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' },
     danger: { background: 'var(--fatigued)', color: '#fff', fontWeight: 700 },
   };
-  // блик пробегает только по главной (вольтовой) кнопке — у второстепенных он
-  // спорил бы с ней за внимание
-  const cls = [variant === 'volt' && !disabled ? 'btn-volt' : '', className ?? ''].filter(Boolean).join(' ') || undefined;
+  // блика по кнопке больше нет («Мел и гриф»): главное действие видно цветом и местом
+  const cls = className || undefined;
   return (
     <button
       type={type}
@@ -135,8 +134,9 @@ export function Button({
         justifyContent: 'center',
         gap: 8,
         minHeight: 44,
-        padding: '0 16px',
-        borderRadius: 'var(--r-md)',
+        padding: '0 18px',
+        // кнопки — «таблетки», как «Начать тренировку» на утверждённом макете
+        borderRadius: 999,
         fontSize: 14,
         width: full ? '100%' : undefined,
         transition: 'transform .08s ease, opacity .15s ease',
@@ -265,7 +265,7 @@ export function Segmented<T extends string>({
           boxShadow: 'var(--card-shadow)',
           transform: `translateX(${idx * 100}%)`,
           opacity: found < 0 ? 0 : 1,
-          transition: 'transform .34s var(--ease-spring)',
+          transition: 'transform .34s var(--ease-quick)',
         }}
       />
       {options.map((o) => {
@@ -318,7 +318,7 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boo
           position: 'absolute', top: 2, left: 2, width: 22, height: 22, borderRadius: 999,
           background: on ? 'var(--volt-ink)' : 'var(--text-mute)',
           transform: `translateX(${on ? 18 : 0}px)`,
-          transition: 'transform .3s var(--ease-spring), background .22s ease',
+          transition: 'transform .3s var(--ease-quick), background .22s ease',
         }}
       />
     </button>
@@ -483,16 +483,9 @@ export function Bump({ value, children }: { value: number; children?: React.Reac
 }
 
 /* ------------------------------- Avatar ------------------------------- */
-const GRADIENTS = [
-  ['#c8f135', '#39e08a'],
-  ['#ff5e54', '#ffc24b'],
-  ['#5b8def', '#9b6dff'],
-  ['#39e08a', '#5b8def'],
-];
 export function Avatar({ name, size = 44, dot, src }: { name: string; size?: number; dot?: string; src?: string | null }) {
   const [failed, setFailed] = useState(false);
   const initials = name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
-  const g = GRADIENTS[name.charCodeAt(0) % GRADIENTS.length]!;
   return (
     <div style={{ position: 'relative', width: size, height: size }}>
       {src && !failed ? (
@@ -500,18 +493,21 @@ export function Avatar({ name, size = 44, dot, src }: { name: string; size?: num
           src={src}
           alt={name}
           onError={() => setFailed(true)}
-          style={{ width: size, height: size, borderRadius: size * 0.36, objectFit: 'cover', display: 'block' }}
+          style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', display: 'block' }}
         />
       ) : (
         <div
           style={{
             width: size,
             height: size,
-            borderRadius: size * 0.36,
-            background: `linear-gradient(135deg, ${g[0]}, ${g[1]})`,
+            // «Мел и гриф»: круг цвета стали с белыми инициалами — градиентные аватарки
+            // разбор Impeccable назвал приметой «ИИшного» вида (01.10.2026)
+            borderRadius: '50%',
+            // темнее стали макета: белые инициалы на #808284 давали 3,9:1 вместо 4,5
+            background: '#6b6f73',
             display: 'grid',
             placeItems: 'center',
-            color: '#0c0d10',
+            color: '#fff',
             fontWeight: 800,
             fontSize: size * 0.36,
           }}
@@ -622,7 +618,7 @@ export function Sheet({
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: 420,
+          maxWidth: 'var(--frame-w)',
           maxHeight: '88vh',
           overflowY: 'auto',
           background: 'var(--surface)',
@@ -703,7 +699,7 @@ export function Panel({
         // поэтому в режиме вкладки ширину берём от родителя, без своих полей.
         ...(isTab
           ? { minHeight: '100%', width: '100%', minWidth: 0 }
-          : { top: 0, right: 0, bottom: 0, left: 0, maxWidth: 420, margin: '0 auto' }),
+          : { top: 0, right: 0, bottom: 0, left: 0, maxWidth: 'var(--frame-w)', margin: '0 auto' }),
         zIndex: isTab ? undefined : 800,
         background: 'var(--bg)',
         display: 'flex',
@@ -765,21 +761,23 @@ export function SectionTitle({
   icon?: IconName;
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, margin: '18px 2px 8px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, margin: '22px 2px 10px' }}>
       <span
+        // обычные слова жирным, как «Неделя» и «Как ты сегодня?» на макете: мелкие
+        // ЗАГЛАВНЫЕ подписи разбор Impeccable назвал приметой «ИИшного» вида
         style={{
           display: 'inline-flex',
           alignItems: 'center',
-          gap: 6,
+          gap: 7,
           minWidth: 0,
-          fontSize: 11.5,
+          fontFamily: 'var(--font-display)',
+          fontSize: 18,
           fontWeight: 800,
-          color: 'var(--text-mute)',
-          textTransform: 'uppercase',
-          letterSpacing: 1.1,
+          lineHeight: 1.2,
+          color: 'var(--text)',
         }}
       >
-        {icon && <Icon name={icon} size={13} strokeWidth={2} />}
+        {icon && <Icon name={icon} size={17} strokeWidth={2.1} />}
         {children}
       </span>
       {action}
@@ -792,7 +790,8 @@ export function ProgressBar({ value, max, color = 'var(--volt)' }: { value: numb
   const pct = mounted ? Math.max(0, Math.min(1, value / max)) * 100 : 0;
   return (
     <div style={{ height: 8, borderRadius: 4, background: 'var(--surface-2)', overflow: 'hidden' }}>
-      <div style={{ width: `${pct}%`, height: '100%', borderRadius: 4, background: color, transition: 'width .7s var(--ease-out)' }} />
+      {/* растёт масштабом, а не шириной: ширину анимировать — дёргать раскладку */}
+      <div style={{ width: '100%', height: '100%', borderRadius: 4, background: color, transform: `scaleX(${pct / 100})`, transformOrigin: '0 50%', transition: 'transform .7s var(--ease-out)' }} />
     </div>
   );
 }

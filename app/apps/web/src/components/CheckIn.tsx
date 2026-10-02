@@ -21,42 +21,46 @@ export const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; labe
 
 export const NEUTRAL_CHECKIN: DailyCheckIn = { sleepQuality: 3, soreness: 3, energy: 3, note: null };
 
-/** Три вопроса самочувствия: строка на вопрос, выбор — лицо в цветной подложке. */
-export function CheckInScale({ value, onChange }: { value: DailyCheckIn; onChange: (v: DailyCheckIn) => void }) {
+/**
+ * Три вопроса самочувствия — строка на вопрос, пять полосок: чем лучше, тем больше
+ * закрашено (облик «Мел и гриф», октябрь 2026). Было: пять смайликов в ряд — эмодзи
+ * разбор Impeccable насчитал 61 на экран, и они читались как игрушка, а не шкала.
+ * Каждая полоска — кнопка во всю высоту строки (44 px под палец), подсказка «не
+ * выспался / выспался» — в подписи для экранного диктора и под строкой у выбранного.
+ */
+export function CheckInScale({ value, onChange, readOnly = false }: {
+  value: DailyCheckIn;
+  onChange?: (v: DailyCheckIn) => void;
+  /** только показать (уже отмечено) — тап по карточке открывает правку */
+  readOnly?: boolean;
+}) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div className="checkin-bars">
       {CHECKIN_FIELDS.map((f) => {
         const v = value[f.key];
+        const hint = v <= 2 ? f.lowHint : v >= 4 ? f.highHint : 'нормально';
         return (
-          <div key={f.key}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, marginBottom: 5 }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, color: 'var(--text-dim)' }}>
-                <Icon name={f.icon} size={14} strokeWidth={2} />
-                {f.label}
-              </span>
-              <span style={{ color: MOOD_TONE[v - 1], fontWeight: 600 }}>{v <= 2 ? f.lowHint : v >= 4 ? f.highHint : 'нормально'}</span>
-            </div>
-            <div role="radiogroup" aria-label={f.label} style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 13, background: 'var(--surface-2)' }}>
+          <div key={f.key} className="checkin-row">
+            <span className="checkin-label">{f.label}</span>
+            <div
+              role={readOnly ? 'img' : 'radiogroup'}
+              aria-label={readOnly ? `${f.label}: ${v} из 5, ${hint}` : `${f.label}, сейчас ${hint}`}
+              className="checkin-track"
+            >
               {[1, 2, 3, 4, 5].map((n) => {
-                const on = v === n;
-                return (
+                const filled = n <= v;
+                return readOnly ? (
+                  <span key={n} className={filled ? 'checkin-seg on' : 'checkin-seg'} />
+                ) : (
                   <button
                     key={n}
                     role="radio"
-                    aria-checked={on}
+                    aria-checked={v === n}
                     aria-label={`${f.label}: ${n} из 5`}
-                    onClick={() => { haptics.selection(); onChange({ ...value, [f.key]: n }); }}
-                    style={{
-                      flex: 1, minWidth: 0, height: 38, padding: 0, borderRadius: 10, border: 0,
-                      display: 'grid', placeItems: 'center', lineHeight: 1,
-                      fontSize: on ? 21 : 16,
-                      background: on ? 'var(--surface)' : 'transparent',
-                      boxShadow: on ? `inset 0 0 0 1.5px ${MOOD_TONE[n - 1]}, var(--card-shadow)` : 'none',
-                      opacity: on ? 1 : 0.42,
-                      transition: 'font-size .2s var(--ease-spring), opacity .15s ease, background .15s ease',
-                    }}
+                    className="checkin-hit"
+                    onClick={() => { haptics.selection(); onChange?.({ ...value, [f.key]: n }); }}
                   >
-                    {MOOD[n - 1]}
+                    <span className={filled ? 'checkin-seg on' : 'checkin-seg'} />
                   </button>
                 );
               })}

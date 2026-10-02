@@ -146,7 +146,7 @@ export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
                 display: 'grid', placeItems: 'center',
                 background: w.reaction ? 'color-mix(in srgb, var(--c-yellow) 22%, transparent)' : 'var(--surface-2)',
                 filter: w.reaction ? undefined : 'grayscale(0.35)',
-                animation: w.reaction ? 'check-pop .35s var(--ease-spring)' : undefined,
+                animation: w.reaction ? 'check-pop .35s var(--ease-quick)' : undefined,
               }}
             >
               👏
