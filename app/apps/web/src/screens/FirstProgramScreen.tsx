@@ -8,7 +8,7 @@ import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { useMyClient } from '../lib/me.js';
-import { todaysProgramSession, repsLabel } from '../lib/program.js';
+import { todaysProgramSession, repsLabel, plainProgramSummary } from '../lib/program.js';
 import { errorText } from '../lib/errors.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { Button, Card, Chip, Segmented } from '../components/ui.js';
@@ -344,9 +344,8 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
       <div style={{ fontSize: 14, color: 'var(--text-mute)', textAlign: 'center', marginTop: 6 }}>
         {program.title} · {program.weeks.length} недель
       </div>
-      {program.meta?.explanation && (
-        <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 14, textAlign: 'center' }}>{program.meta.explanation}</div>
-      )}
+      {/* простыми словами, а не методикой тренера (волна, изоляция, запас повторов) */}
+      <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 14, textAlign: 'center' }}>{plainProgramSummary(program)}</div>
 
       {firstDay && (
         <Card style={{ marginTop: 18 }}>
