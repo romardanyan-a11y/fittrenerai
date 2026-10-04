@@ -68,7 +68,8 @@ export function RewardsSection({ clientId }: { clientId: string }) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 800, fontSize: 15 }}>{game.title}</div>
                 <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-                  {game.xpToNext != null ? `до следующего уровня ${game.xpToNext} XP` : 'максимальный уровень'}
+                  {/* очки, а не XP: аббревиатура из игр ничего не говорит тому, кто пришёл тренироваться */}
+                  {game.xpToNext != null ? `до следующего уровня — ${pluralRu(game.xpToNext, 'очко', 'очка', 'очков')}` : 'максимальный уровень'}
                 </div>
               </div>
               {/* серия недель — в карточке «Эта неделя» наверху, здесь не дублируем */}
@@ -77,7 +78,7 @@ export function RewardsSection({ clientId }: { clientId: string }) {
               <div style={{ marginTop: 10 }}>
                 <ProgressBar value={game.xpInLevel} max={game.xpForLevel} />
                 <div className="mono" style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 4, textAlign: 'right' }}>
-                  {game.xpInLevel} / {game.xpForLevel} XP
+                  {game.xpInLevel} из {game.xpForLevel}
                 </div>
               </div>
             )}

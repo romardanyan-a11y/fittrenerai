@@ -1444,7 +1444,7 @@ export const mockApi: Api = {
     report.text = [
       `💪 Тренировка «${report.title}» завершена!`,
       `Подходы: ${report.doneSets}/${report.totalSets} · Тоннаж: ${report.tonnageKg} кг · ${durationMin} мин${calories ? ` · ~${calories} ккал` : ''}`,
-      ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — e1RM ${p.e1rm} кг${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
+      ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — ≈ ${p.e1rm} кг на раз${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
       `🔥 Серия: ${report.streakWeeks} нед. подряд`,
       pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions)} из ${pkg.totalSessions} занятий` : '',
     ].filter(Boolean).join('\n');
@@ -2653,7 +2653,7 @@ export const mockApi: Api = {
       workouts: 7, workoutsPrev: 5,
       tonnageKg: 21_450, tonnagePrevKg: 17_800, prCount: 3,
       insights: [
-        { emoji: '🏆', icon: 'trophy', text: 'Рекорд недели: Михаил Орлов — Жим лёжа, e1RM 96 кг', clientId: 'cl_mikhail' },
+        { emoji: '🏆', icon: 'trophy', text: 'Рекорд недели: Михаил Орлов — Жим лёжа, ≈ 96 кг на раз', clientId: 'cl_mikhail' },
         { emoji: '📈', icon: 'chart', text: 'Всего личных рекордов за неделю: 3' },
         { emoji: '🔁', icon: 'refresh', text: 'Анна Соколова: 2 тренировки без рекордов — возможно, пора сменить схему', clientId: 'cl_anna' },
         { emoji: '💪', icon: 'up', text: 'Суммарный тоннаж вырос на 21% к прошлой неделе' },

@@ -476,6 +476,8 @@ function ClientHomeInner() {
             isSelf={isSelf}
             hasProgram={!!program}
             workouts={(momentum.history ?? []).reduce((n, h) => n + h.count, 0)}
+            // короткая анкета (без «подробнее») не спрашивала про питание
+            anketaShort={!me.anketa?.nutritionMode}
           />
         )}
         {/* Главная — только про сегодняшний день: тренировка, неделя, самочувствие, привычки и

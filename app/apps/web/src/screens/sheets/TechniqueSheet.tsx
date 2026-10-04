@@ -159,7 +159,7 @@ export function TechniqueSheet() {
           ) : (
             <Card>
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 }}>
-                <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>Лучший подход (e1RM)</span>
+                <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>Максимум на раз — по лучшему подходу</span>
                 <span className="mono display" style={{ fontSize: 22, fontWeight: 800, color: 'var(--text)' }}>
                   {history.bestE1rm != null ? `${String(history.bestE1rm).replace('.', ',')} кг` : '—'}
                 </span>
@@ -182,7 +182,7 @@ export function TechniqueSheet() {
                     <span className="mono" style={{ flex: 1, fontWeight: 700, fontSize: 14 }}>
                       {p.weight} × {p.reps}
                     </span>
-                    <Pill bg="var(--surface)" color="var(--text-dim)">e1RM {p.e1rm}</Pill>
+                    <Pill bg="var(--surface)" color="var(--text-dim)">≈ {p.e1rm} на раз</Pill>
                   </div>
                 ))}
               </div>

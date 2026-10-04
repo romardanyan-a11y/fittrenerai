@@ -97,7 +97,7 @@ function LiftRow({ lift, row, history, first, onEdit }: {
             <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>по тренировкам {history}</span>
           )}
           {converted != null && (
-            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', fontWeight: 700 }}>= 1ПМ {converted}</span>
+            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', fontWeight: 700 }}>≈ {converted} на раз</span>
           )}
         </div>
       </div>

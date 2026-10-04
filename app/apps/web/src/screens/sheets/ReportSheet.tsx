@@ -133,7 +133,8 @@ export function ReportSheet() {
           {report.prs.map((p, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
               <span style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>{p.exercise}</span>
-              <span className="mono" style={{ fontWeight: 800, fontSize: 14 }}>e1RM {p.e1rm} кг</span>
+              {/* «максимум на раз» словами, а не e1RM (разбор 04.10: аббревиатуры без расшифровки) */}
+              <span className="mono" style={{ fontWeight: 800, fontSize: 14 }}>≈ {p.e1rm} кг на раз</span>
               {p.prevE1rm != null && (
                 <Pill color="var(--ready)" bg="var(--surface-2)">+{p.e1rm - p.prevE1rm}</Pill>
               )}

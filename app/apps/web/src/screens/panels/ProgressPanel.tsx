@@ -221,7 +221,7 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
           </button>
         }
       >
-        Силовые · 1ПМ
+        Силовые · максимум на раз
       </SectionTitle>
       {editing ? (
         <Card style={{ padding: '2px 12px 12px' }}>

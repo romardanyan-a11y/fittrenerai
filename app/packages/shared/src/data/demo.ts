@@ -121,13 +121,13 @@ export const DEMO_PROGRESS: Record<string, ProgressSeries[]> = {
       ],
     },
     {
-      metric: '1ПМ · Жим лёжа',
+      metric: 'Максимум · Жим лёжа',
       points: [
         { label: 'Н1', value: 50 }, { label: 'Н2', value: 51 }, { label: 'Н3', value: 52 },
         { label: 'Н4', value: 52 }, { label: 'Н5', value: 54 }, { label: 'Н6', value: 55 },
         { label: 'Н7', value: 56 }, { label: 'Н8', value: 58 },
       ],
-      records: [{ label: 'e1RM жим', value: '58 кг', date: '20.06' }],
+      records: [{ label: 'Максимум на раз · жим', value: '58 кг', date: '20.06' }],
     },
     {
       metric: 'Вес тела',

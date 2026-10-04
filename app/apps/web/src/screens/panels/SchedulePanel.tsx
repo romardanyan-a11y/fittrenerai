@@ -192,6 +192,17 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
         )}
       </Card>
 
+      {/* главное действие экрана — подписанной кнопкой сразу под неделей: после сетки она на
+          первом экране наполовину уходила под нижнюю панель (разбор Impeccable 04.10) */}
+      <Button
+        full
+        style={{ marginTop: 12, minHeight: 52, fontSize: 15 }}
+        onClick={() => { haptics.selection(); setBooking({ date: past ? today : selected, clientId: '' }); }}
+      >
+        <Icon name="plus" size={16} strokeWidth={2.2} />
+        Записать клиента
+      </Button>
+
       {mode === 'grid' ? (
         <WeekGrid
           week={week}
@@ -287,15 +298,6 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
         </>
       )}
 
-      {/* главное действие экрана — подписанной кнопкой под неделей, а не «+» в углу */}
-      <Button
-        full
-        style={{ marginTop: 16, minHeight: 52, fontSize: 15 }}
-        onClick={() => { haptics.selection(); setBooking({ date: past ? today : selected, clientId: '' }); }}
-      >
-        <Icon name="plus" size={16} strokeWidth={2.2} />
-        Записать клиента
-      </Button>
 
       {/* выгрузка в календарь телефона — внизу: настраивают один раз */}
       <button
