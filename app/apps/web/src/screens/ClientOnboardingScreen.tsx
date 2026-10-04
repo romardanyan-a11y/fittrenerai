@@ -1,4 +1,5 @@
 import type React from 'react';
+import { habitIcon } from '../lib/habitIcons.js';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
@@ -610,7 +611,8 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         <div>
           <Options>
             {HABITS.map((h) => (
-              <Option key={h.id} on={habitsPick.includes(h.id)} label={`${h.emoji}  ${habitTitle(h, weight)}`} sub={h.pitch} onClick={() => toggleHabit(h.id)} />
+              // значок набора, а не эмодзи в подписи (облик «Мел и гриф»)
+              <Option key={h.id} on={habitsPick.includes(h.id)} icon={habitIcon(h.id, h.emoji) ?? undefined} label={habitTitle(h, weight)} sub={h.pitch} onClick={() => toggleHabit(h.id)} />
             ))}
           </Options>
           <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-dim)', margin: '18px 2px 8px' }}>Ещё — из готовых</div>
@@ -629,7 +631,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
                     color: 'var(--text)', opacity: full ? 0.45 : 1,
                   }}
                 >
-                  <span aria-hidden>{t.emoji}</span>{t.title}
+                  {(() => { const ic = habitIcon(t.id, t.emoji); return ic ? <Icon name={ic} size={15} strokeWidth={1.9} /> : <span aria-hidden>{t.emoji}</span>; })()}{t.title}
                 </button>
               );
             })}

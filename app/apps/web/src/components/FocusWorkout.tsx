@@ -13,7 +13,7 @@ import { useBottomStack } from '../lib/bottomStack.js';
 import { Icon, type IconName } from './Icon.js';
 import { Sheet, ListCard, ListRow, pressHandlers } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
-import { xdbGifUrl } from '../lib/exerciseArt.js';
+import { xdbGifUrl, XRAY_GROUND } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
 import { rirLabel } from '../lib/program.js';
 import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
@@ -350,11 +350,11 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <button
             onClick={() => onTech(ex)}
             aria-label={`Техника: ${ex.name}`}
-            // фон — тот же, что у картинки техники: сливается с карточкой, без «коробки в коробке»
-            // (у анимации ExerciseDB — чёрный в «рентгене», белый как есть)
+            // фон — тот же, что у картинки техники: сливается с карточкой, без «коробки в коробке».
+            // «Негатив» ExerciseDB — на грифеле мира, а не в чёрной коробке (lib/exerciseArt.ts)
             style={{
-              position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: 200, padding: 0, border: 0, borderRadius: 28, overflow: 'hidden',
-              background: xdbGifUrl(ex.mediaId, ex.exerciseId) ? '#000' : 'var(--raised)',
+              position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: 200, padding: 0, border: 0, borderRadius: 16, overflow: 'hidden',
+              background: xdbGifUrl(ex.mediaId, ex.exerciseId) ? XRAY_GROUND : 'var(--raised)',
             }}
           >
             <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={200} radius={0} bordered={false} animate icon="dumbbell" label="техника" />
