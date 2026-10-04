@@ -125,7 +125,7 @@ export function CoachChatPanel() {
     <Panel
       open
       onClose={close}
-      title="Тренер"
+      title="ИИ-тренер"
       // коротко: длинная подпись на узком экране переносилась рядом с кнопкой «новый разговор»
       subtitle={left != null ? `осталось ${pluralRu(left, 'вопрос', 'вопроса', 'вопросов')}` : 'видит программу и журнал'}
       right={messages.length > 0 && !busy ? (
@@ -143,9 +143,9 @@ export function CoachChatPanel() {
               <span style={{ width: 36, height: 36, borderRadius: 12, background: 'var(--surface-2)', display: 'grid', placeItems: 'center' }}>
                 <Icon name="sparkles" size={19} />
               </span>
-              <b style={{ fontSize: 16 }}>Спроси тренера</b>
+              <b style={{ fontSize: 16 }}>Спроси ИИ-тренера</b>
             </div>
-            Про программу, веса, технику, замены, восстановление или питание. Тренер видит твою анкету, программу,
+            Про программу, веса, технику, замены, восстановление или питание. ИИ-тренер видит твою анкету, программу,
             последние тренировки и режим дня. Диагнозов не ставит — с болью и травмами к врачу.
           </div>
         )}

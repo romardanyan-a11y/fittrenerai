@@ -20,6 +20,8 @@ import { VolumeLandmarks } from '../../components/LoadHeatmap.js';
 import { errorText } from '../../lib/errors.js';
 import { StrengthIndexCard } from '../../components/StrengthIndexCard.js';
 import { RewardsSection } from '../../components/Rewards.js';
+import { RecoveryCard } from '../../components/RecoveryCard.js';
+import { ProgressMomentumCard } from '../../components/Momentum.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
 
@@ -82,6 +84,8 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
       <div key={tab} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
         {tab === 'strength' && (
           <>
+            {/* прирост в весах за месяц — то, чего не видно в зеркале (раньше — на главной клиента) */}
+            {asTab && momentum && <ProgressMomentumCard m={momentum} />}
             {/* индекс силы и баланс мышц — главный ответ на «а я сильный?» (как у Caliber) */}
             <StrengthIndexCard clientId={clientId} />
             <div style={{ marginBottom: 12 }}>
@@ -141,6 +145,8 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
         )}
         {tab === 'body' && (
           <>
+            {/* восстановление мышц — у самого клиента (раньше на главной); тренер видит его в карточке */}
+            {asTab && <RecoveryCard clientId={clientId} />}
             {/* вес — средним за неделю, как в «Роме»: разовое взвешивание врёт из-за воды */}
             <BodyWeightCard clientId={clientId} />
             <SleepInsightCard clientId={clientId} />
