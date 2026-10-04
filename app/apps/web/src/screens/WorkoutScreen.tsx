@@ -1044,8 +1044,9 @@ export function WorkoutScreen() {
         </div>
       )}
 
-      {/* подсказка после подхода: лучше прошлого, рекорд, техника — со звуком и частицами */}
-      {!editWorkoutId && <SetFeedbackToast />}
+      {/* подсказка после подхода: лучше прошлого, рекорд, техника — со звуком и частицами;
+          режим фокуса показывает её сам, в своей нижней полосе (один слой вместо трёх) */}
+      {!editWorkoutId && !(clientView && focusPref) && <SetFeedbackToast />}
 
       {clientView && focusPref && !editWorkoutId && (
         <FocusWorkout

@@ -296,15 +296,16 @@ try {
     await click(cp, 'Подход 1: вес −2,5 кг');
     if ((await kgOf(1)) !== w1) bad('«−» не вернул вес');
   }
-  // сделала меньше плана — «вес тяжеловат», на «Сколько ещё мог бы?» ответила «0» (до отказа):
-  // следующий подход пересчитан легче по запасу (плановые повторы — с сервера)
+  // сделала меньше плана — «вес тяжеловат», на «Как первый подход?» (один раз на упражнение,
+  // в нижней полосе режима фокуса) ответила «Тяжело» — запас 0: следующий подход пересчитан
+  // легче по запасу (плановые повторы — с сервера)
   const before = await cp.inputValue('[aria-label="Подход 2: вес, кг"]').catch(() => '');
   await cp.fill('[aria-label="Подход 1: повторы"]', '2').catch(() => bad('нет поля «Подход 1: повторы»'));
   // поле сохраняет при уходе фокуса — как при настоящем касании кнопки (программный click фокус не уводит)
   await cp.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await click(cp, 'Отметить подход 1');
   await expectText(cp, /вес тяжеловат/, 'подсказка «вес тяжеловат» после недобора');
-  await click(cp, 'Ни одного — до отказа');
+  await click(cp, 'Тяжело');
   await expectText(cp, /Следующий подход — [\d,]+ кг: запас 0/, 'пересчёт по запасу «0»');
   await cp.waitForTimeout(300);
   const after = await cp.inputValue('[aria-label="Подход 2: вес, кг"]').catch(() => '');
@@ -312,11 +313,11 @@ try {
   if (before && after && num(after) < num(before)) good(`следующий подход легче: ${before} → ${after} кг`);
   else bad(`вес следующего подхода не изменился: ${before} → ${after}`);
 
-  // «Лёгкий день» вручную (меню «Действия»): сперва веса «как в плане», затем −10 % и обратно
+  // «Лёгкий день» вручную (меню «Действия с тренировкой»): сперва веса «как в плане», затем −10 % и обратно
   await click(cp, 'Как в плане');
   await cp.waitForTimeout(1200);
   const planKg = num(await cp.inputValue('[aria-label="Подход 4: вес, кг"]').catch(() => '0'));
-  await click(cp, 'Действия');
+  await click(cp, 'Действия с тренировкой');
   await click(cp, 'Лёгкий день');
   await expectText(cp, /Лёгкий день: веса −10/, 'плашка «Лёгкий день»');
   const lightKg = num(await cp.inputValue('[aria-label="Подход 4: вес, кг"]').catch(() => '0'));
@@ -325,7 +326,7 @@ try {
   await cp.waitForTimeout(500);
   const backKg = num(await cp.inputValue('[aria-label="Подход 4: вес, кг"]').catch(() => '0'));
   if (backKg === planKg) good('«Как в плане» вернул веса'); else bad(`после «Как в плане»: ${backKg} вместо ${planKg}`);
-  // перебор плана — «вес лёгкий», ответ «4+»: следующий подход пересчитан тяжелее
+  // перебор плана — «вес лёгкий» и одна кнопка «+2,5 кг» в нижней полосе: следующие подходы тяжелее
   {
     const planned = Number(await cp.inputValue('[aria-label="Подход 2: повторы"]').catch(() => '0'));
     const w3 = num(await cp.inputValue('[aria-label="Подход 3: вес, кг"]').catch(() => '0'));
@@ -334,10 +335,10 @@ try {
     await click(cp, 'Отметить подход 2');
     await expectText(cp, /вес лёгкий/, `подсказка «вес лёгкий» после ${planned + 2} из ${planned}`);
     await shot(cp, '11b-easy');
-    await click(cp, 'Ещё 4 повтора и больше');
+    await click(cp, 'Следующие подходы тяжелее');
     await cp.waitForTimeout(500);
     const u3 = num(await cp.inputValue('[aria-label="Подход 3: вес, кг"]').catch(() => '0'));
-    if (u3 > w3) good(`следующий подход тяжелее: ${w3} → ${u3} кг`); else bad(`ответ «4+» не прибавил: ${w3} → ${u3}`);
+    if (u3 > w3) good(`следующий подход тяжелее: ${w3} → ${u3} кг`); else bad(`«+2,5 кг» не прибавил: ${w3} → ${u3}`);
   }
   await shot(cp, '11-set-feedback');
   await cp.waitForTimeout(2000);
