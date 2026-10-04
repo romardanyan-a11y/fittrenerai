@@ -90,17 +90,26 @@ function WeekDots({ days }: { days: number[] }) {
   );
 }
 
-function SignalPills({ list }: { list: Signal[] }) {
+/**
+ * Поводы под именем — строками с точкой смыслового тона, как в «Нужно внимание», а не
+ * таблетками (DESIGN.md, Lists → Reasons): таблетки читались кнопками. Два самых срочных,
+ * остальное — числом.
+ */
+function SignalLines({ list }: { list: Signal[] }) {
   if (!list.length) return null;
+  const shown = list.slice(0, 2);
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
-      {list.slice(0, 2).map((sig) => (
-        <span key={sig.text} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 11.5, fontWeight: 650, color: 'var(--text-dim)', lineHeight: 1.2 }}>
-          <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: sig.tone, flexShrink: 0 }} />
+    <div style={{ marginTop: 4 }}>
+      {shown.map((sig, j) => (
+        <div
+          key={sig.text}
+          style={{ position: 'relative', paddingLeft: 12, marginTop: j ? 2 : 0, fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-dim)', lineHeight: 1.35, overflowWrap: 'anywhere' }}
+        >
+          <span aria-hidden style={{ position: 'absolute', left: 0, top: '0.5em', width: 6, height: 6, borderRadius: 999, background: sig.tone }} />
           {sig.text}
-        </span>
+          {j === shown.length - 1 && list.length > 2 && <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}> · ещё {list.length - 2}</span>}
+        </div>
       ))}
-      {list.length > 2 && <span style={{ fontSize: 11.5, color: 'var(--text-mute)', alignSelf: 'center' }}>+{list.length - 2}</span>}
     </div>
   );
 }
@@ -122,6 +131,9 @@ export function ClientsScreen() {
     queryFn: () => api.listClients(search),
   });
   const activeCount = clients.length;
+  // всего клиентов без учёта поиска (тот же кэш, что на «Сегодня»): от него — показывать ли поиск
+  const { data: allClients = [] } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients('') });
+  const many = allClients.length >= SEARCH_FROM || !!search;
   // тот же запрос, что на «Сегодня»: «были на неделе» — в подписи под заголовком
   const { data: day } = useQuery({ queryKey: ['coach-day'], queryFn: () => api.getCoachDay(), enabled: clients.length > 0 && !search });
   // сигналы «кому нужно внимание» — те же запросы и ключи, что на «Сегодня»
@@ -165,31 +177,30 @@ export function ClientsScreen() {
       <Header />
       <div className="screen" style={{ paddingBottom: 96 }}>
         {/* шапка как у клиента в «Я» («Рома»): подпись сверху, крупный заголовок, справа —
-            круглая кнопка главного действия */}
-        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
-          <div style={{ minWidth: 0 }}>
-            <p style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
-              {isLoading && !search ? '\u00a0' : `${activeCount} ${plural(activeCount, 'активный', 'активных', 'активных')}${day ? ` · ${day.activeClients} ${plural(day.activeClients, 'был', 'были', 'были')} на неделе` : ''}`}
-            </p>
-            <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0 }}>Клиенты</h1>
-          </div>
-          <button
-            onClick={() => show('invite')}
-            aria-label="Добавить клиента"
-            style={{
-              width: 46, height: 46, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', border: 0,
-              background: 'var(--text)', color: 'var(--bg)', boxShadow: 'var(--card-shadow)',
-            }}
-          >
-            <Icon name="plus" size={22} strokeWidth={2.2} />
-          </button>
+            «Добавить» подписанной таблеткой. Круглый «+» без подписи читался «а что он добавит?»
+            (DESIGN.md: «+» без подписи главным действием не бывает). Пока клиентов мало, главная —
+            красная «Добавить клиента» под списком, и вторая наверху не нужна. */}
+        {/* подпись — своей строкой: рядом с «Добавить» на 320px она рвалась на две */}
+        <p style={{ margin: '10px 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
+          {isLoading && !search ? '\u00a0' : `${activeCount} ${plural(activeCount, 'активный', 'активных', 'активных')}${day ? ` · ${day.activeClients} ${plural(day.activeClients, 'был', 'были', 'были')} на неделе` : ''}`}
+        </p>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+          <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0, minWidth: 0 }}>Клиенты</h1>
+          {allClients.length >= FEW_CLIENTS && (
+            <Button variant="surface" onClick={() => show('invite')} aria-label="Добавить клиента" style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>
+              <Icon name="plus" size={16} strokeWidth={2.4} />
+              Добавить
+            </Button>
+          )}
         </div>
 
         {/* записи на сегодня и дни рождения переехали во вкладку «Сегодня» */}
         {/* search (каталог, расписание и аналитика переехали в нижние вкладки) */}
-        <SearchField value={search} onChange={setSearch} placeholder="Поиск клиента" style={{ marginBottom: 14 }} />
+        {/* поиск и порядок — когда клиентов много: при трёх-пяти весь список и так на экране,
+            а пять лишних кнопок над ним только мешали («меньше кнопок», 04.10.2026) */}
+        {many && <SearchField value={search} onChange={setSearch} placeholder="Поиск клиента" style={{ marginBottom: 14 }} />}
 
-        {clients.length > 1 && (
+        {many && clients.length > 1 && (
           <ScrollRow gap={6} style={{ marginBottom: 12 }}>
             {SORT_OPTIONS.map((o) => (
               <Chip key={o.key} label={o.label} active={sortBy === o.key} onClick={() => setSortBy(o.key)} />
@@ -228,7 +239,7 @@ export function ClientsScreen() {
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
                     {[c.anketa?.trainFormat ? TRAIN_FORMAT_INFO[c.anketa.trainFormat].label.toLowerCase() : null, c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                   </div>
-                  <SignalPills list={c.pause
+                  <SignalLines list={c.pause
                     // на паузе (болеет, отпуск) — не «пропал»: вместо тревог — причина и срок
                     ? [{ text: `пауза: ${PAUSE_INFO[c.pause.reason].short} ${pauseUntil(c.pause.until)}`, tone: 'var(--c-blue)', priority: 1 },
                       ...(signals.get(c.id) ?? []).filter((x) => !/без тренировок|еду не пишет|сегодня в/.test(x.text))]
@@ -280,7 +291,7 @@ export function ClientsScreen() {
         {/* Пока клиентов мало, «Добавить» — главное действие экрана. Когда база
             набрана, каждый день жмут не его, а «Сегодня → Начать», и большая
             светящаяся кнопка только отвлекала бы — она встаёт в ряд с остальными. */}
-        {clients.length < FEW_CLIENTS && (
+        {allClients.length < FEW_CLIENTS && !search && (
           <Button full style={{ marginTop: 'var(--s-4)', minHeight: 52, fontSize: 'var(--t-md)' }} onClick={() => show('invite')}>
             <Icon name="plus" size={18} /> Добавить клиента
           </Button>
@@ -292,7 +303,7 @@ export function ClientsScreen() {
           <div
             style={{
               display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: 'var(--s-2)',
-              marginTop: clients.length < FEW_CLIENTS ? 'var(--s-2)' : 'var(--s-4)',
+              marginTop: allClients.length < FEW_CLIENTS ? 'var(--s-2)' : 'var(--s-4)',
             }}
           >
             {/* «Совместная» отсюда ушла: это способ начать тренировку, и он живёт
@@ -329,8 +340,10 @@ const secondaryAction: React.CSSProperties = {
 /** Последний открытый из списка клиент — его строке нужны имена перелёта на обратном пути. */
 let flownClientId: string | null = null;
 
-/** С какого числа клиентов «Добавить» перестаёт быть главной кнопкой экрана. */
+/** С какого числа клиентов «Добавить» перестаёт быть главной кнопкой экрана и уезжает в шапку. */
 const FEW_CLIENTS = 3;
+/** С какого числа клиентов над списком появляются поиск и порядок. */
+const SEARCH_FROM = 6;
 
 function plural(n: number, one: string, few: string, many: string): string {
   const m10 = n % 10;

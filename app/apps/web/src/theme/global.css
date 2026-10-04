@@ -462,6 +462,26 @@ h1.display,
 .dock-tab-label {
   white-space: nowrap;
 }
+/* 320 px: вкладкам не хватало ширины, и подпись активной («Клиенты») вылезала за почти
+   круглую подложку. Поля дока, зазоры и поля вкладок чуть меньше, подложка активной —
+   скруглённый прямоугольник: подпись помещается целиком, шрифт 11 px и кнопка
+   тренировки 64 px не уменьшаются. */
+@media (max-width: 359px) {
+  .dock {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .dock-in {
+    gap: 8px;
+  }
+  .dock-tabs {
+    padding: 5px;
+  }
+  .dock-tab {
+    padding: 0 2px;
+    border-radius: 14px;
+  }
+}
 .dock-action {
   position: relative;
   flex: none;
