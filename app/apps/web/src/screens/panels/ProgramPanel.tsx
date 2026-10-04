@@ -604,7 +604,7 @@ const numInput: React.CSSProperties = {
 };
 
 function levelRu(l: string | null): string {
-  return l === 'beginner' ? 'новичок' : l === 'advanced' ? 'продвинутый' : l === 'intermediate' ? 'средний уровень' : 'уровень не задан';
+  return l === 'beginner' ? 'новичок' : l === 'advanced' ? 'опытный' : l === 'intermediate' ? 'средний уровень' : 'уровень не задан';
 }
 function envRu(e: string): string {
   return e === 'home' ? 'дом' : e === 'studio' ? 'студия' : e === 'any' ? 'зал/дом' : 'зал';

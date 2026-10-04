@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { perHandLabel, perHandWeight } from '../lib/perHand.js';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
@@ -269,10 +270,14 @@ function SheetExercise({
               className="mono"
               style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
             >
+              {/* гантели — вес одной: так считает генератор и так пишем подходы */}
+              {perHandWeight(ex.name) && !isTimedExercise(ex.name) ? 'на одну гантель: ' : ''}
               {past.map((p) => { const kg = String(p.weight).replace('.', ','); return isTimedExercise(ex.name) ? (p.weight ? `${kg} кг · ${fmtSeconds(p.reps)}` : fmtSeconds(p.reps)) : `${kg}×${p.reps}`; }).join('  ·  ')}
             </div>
           ) : (
-            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>первый раз</div>
+            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
+              первый раз{perHandLabel(ex.name) && !isTimedExercise(ex.name) ? ` · ${perHandLabel(ex.name)}` : ''}
+            </div>
           )}
         </button>
         {/* Калькулятор блинов переехал сюда из строки подхода: гриф запоминается

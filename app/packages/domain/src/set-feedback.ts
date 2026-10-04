@@ -5,8 +5,17 @@
  * Сравнение — по максимуму на раз (repmax.ts): «60 × 8» и «62,5 × 6» на одной шкале.
  * С прошлым разом сравниваем без поправки на запас (там его нет); с рекордом — так же,
  * как считает сервер (запас из RPE), чтобы «рекорд» совпадал с графиком прогресса.
+ *
+ * Скачок больше чем на 30 % за одну тренировку — не рекорд, а несопоставимые данные:
+ * вес пары гантелей против одной, другой снаряд, опечатка. Раньше такой подход «Итог»
+ * праздновал как «+25 кг к максимуму» (разбор Impeccable 04.10); теперь — «проверь вес».
  */
 import { estimate1rm } from './repmax.js';
+
+/** Во сколько раз максимум на раз может вырасти за одну тренировку и остаться сопоставимым. */
+export const PLAUSIBLE_JUMP = 1.3;
+/** Сопоставимы ли два максимума: рост в пределах правдоподобного (падение сравнивать можно всегда). */
+export const comparable = (now: number, before: number, jump = PLAUSIBLE_JUMP): boolean => before > 0 && now <= before * jump;
 
 export type SetFeedbackKind = 'record' | 'better' | 'less' | 'short' | 'easy' | 'failure' | 'cue';
 
@@ -39,6 +48,8 @@ export interface SetFeedbackInput {
   compound: boolean;
   /** номер подхода с 1 — подсказки по технике чередуются */
   setIndex: number;
+  /** вес — на одну гантель (гирю, руку): подсказка «проверь вес» говорит, как его писать */
+  perHand?: boolean;
 }
 
 const fmt = (kg: number) => String(Math.round(kg * 10) / 10).replace('.', ',');
@@ -94,6 +105,16 @@ export function setFeedback(i: SetFeedbackInput): SetFeedback {
   // на два повтора и больше сверх плана, и не на пределе — вес лёгкий: зеркало «тяжеловат»
   const easy = !!i.plannedReps && i.reps >= i.plannedReps + 2 && (i.rpe == null || i.rpe <= 8.5);
   const curRec = estimate1rm(i.weight, i.reps, rirOf(i.rpe));
+  const cur = estimate1rm(i.weight, i.reps);
+  const prev = i.prev && i.prev.weight > 0 ? estimate1rm(i.prev.weight, i.prev.reps) : null;
+  // не сопоставимо с рекордом или прошлым разом — не празднуем, а просим проверить вес
+  if ((i.best != null && i.best > 0 && !comparable(curRec, i.best)) || (prev && !comparable(cur, prev))) {
+    return {
+      kind: 'cue',
+      title: 'Намного больше, чем в прошлый раз',
+      hint: i.perHand ? 'Проверь вес: пишем вес одной гантели, а не пары.' : 'Проверь, верно ли записан вес.',
+    };
+  }
   if (i.best != null && i.best > 0 && curRec > i.best * 1.005) {
     return { kind: 'record', title: `Новый рекорд! ≈ ${fmt(curRec)} кг на раз`, hint: `было ${fmt(i.best)} кг — ${fmt(i.weight)} × ${i.reps}`, ...(easy ? { adjust: 'up' as const } : {}) };
   }
@@ -106,8 +127,6 @@ export function setFeedback(i: SetFeedbackInput): SetFeedback {
   if (easy) {
     return { kind: 'easy', title: `${i.reps} из ${i.plannedReps} — вес лёгкий`, hint: 'Следующие подходы можно тяжелее: так вес растёт вместе с тобой.', adjust: 'up' };
   }
-  const cur = estimate1rm(i.weight, i.reps);
-  const prev = i.prev && i.prev.weight > 0 ? estimate1rm(i.prev.weight, i.prev.reps) : null;
   if (prev && cur > prev * 1.005) {
     return { kind: 'better', title: `Лучше прошлого раза: +${fmt(cur - prev)} кг к максимуму`, hint: `${fmt(i.prev!.weight)} × ${i.prev!.reps} → ${fmt(i.weight)} × ${i.reps}` };
   }

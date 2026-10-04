@@ -59,4 +59,12 @@ describe('подсказка после подхода', () => {
     expect(c.some((x) => x.includes('Оставь 2 повтора в запасе'))).toBe(true);
     expect(techniqueCues({ tempo: '2-0-X-0', targetRpe: 10, compound: false }).some((x) => x.includes('до отказа'))).toBe(true);
   });
+
+  it('скачок больше 30 % — не рекорд и не «лучше», а «проверь вес» (гантели: вес одной)', () => {
+    // прошлый раз 21,5 × 10 на гантель, сегодня записали 42,5 × 8 — вес пары
+    const f = setFeedback({ ...base, weight: 42.5, reps: 8, prev: { weight: 21.5, reps: 10 }, best: 30, perHand: true });
+    expect([f.kind, f.title, f.hint]).toEqual(['cue', 'Намного больше, чем в прошлый раз', 'Проверь вес: пишем вес одной гантели, а не пары.']);
+    // обычный рост остаётся ростом
+    expect(setFeedback({ ...base, weight: 22.5, reps: 10, plannedReps: 10, prev: { weight: 21.5, reps: 10 }, best: null }).kind).toBe('better');
+  });
 });

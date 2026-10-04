@@ -54,12 +54,17 @@ const SCHEMES: Record<ProgramScheme, { sets: number; reps: number; rest: number 
 
 const LEVEL_MULT: Record<string, number> = { beginner: 0.55, intermediate: 0.8, advanced: 1.0 };
 
-/** Неделя → (множитель веса, поправка повторов, подпись). Классика: 3 недели роста + разгрузка. */
-const WEEKS: { wMult: number; repDelta: number; label: string }[] = [
-  { wMult: 1.0, repDelta: 0, label: 'Неделя 1 — вход' },
-  { wMult: 1.025, repDelta: 0, label: 'Неделя 2 — прогрессия' },
-  { wMult: 1.05, repDelta: 1, label: 'Неделя 3 — пик' },
-  { wMult: 0.9, repDelta: -1, label: 'Неделя 4 — разгрузка' },
+/**
+ * Неделя → (множитель веса, поправка повторов, доля подходов, подпись). Классика: 3 недели
+ * роста + разгрузка. Разгрузка — как у генератора (strength.ts): подходов на 40 % меньше
+ * (не меньше двух) и веса легче. Раньше подходов в разгрузку было столько же, а «Плана»
+ * писал «объём −40 %» рядом с 54/54/54/54 подходами в неделю.
+ */
+const WEEKS: { wMult: number; repDelta: number; setsMult: number; label: string }[] = [
+  { wMult: 1.0, repDelta: 0, setsMult: 1, label: 'Неделя 1 — вход' },
+  { wMult: 1.025, repDelta: 0, setsMult: 1, label: 'Неделя 2 — прогрессия' },
+  { wMult: 1.05, repDelta: 1, setsMult: 1, label: 'Неделя 3 — пик' },
+  { wMult: 0.9, repDelta: -1, setsMult: 0.6, label: 'Неделя 4 — разгрузка' },
 ];
 
 const round25 = (x: number) => Math.max(0, Math.round(x / 2.5) * 2.5);
@@ -87,7 +92,7 @@ export function buildProgram(
         return {
           exerciseId: ex.id,
           scheme: ex.scheme,
-          sets: scheme.sets,
+          sets: wk.setsMult < 1 ? Math.max(2, Math.round(scheme.sets * wk.setsMult)) : scheme.sets,
           reps: Math.max(3, scheme.reps + repDelta),
           weightKg: weight,
           restSeconds: scheme.rest,

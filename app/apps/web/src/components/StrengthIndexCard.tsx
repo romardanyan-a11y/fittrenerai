@@ -51,7 +51,7 @@ export function StrengthIndexCard({ clientId }: { clientId: string }) {
         )}
       </div>
 
-      {/* шкала уровней: четверти — начальный, новичок, средний, продвинутый; 100 — элита */}
+      {/* шкала уровней силы: четверти — начальный, базовый, средний, высокий; 100 — элита */}
       <div aria-hidden style={{ position: 'relative', height: 8, borderRadius: 999, marginTop: 12, overflow: 'visible', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 3 }}>
         {[0, 1, 2, 3].map((q) => (
           <span key={q} style={{ borderRadius: 999, background: idx >= (q + 1) * 25 ? 'var(--text)' : idx > q * 25 ? 'color-mix(in srgb, var(--text) 40%, var(--surface-2))' : 'var(--surface-2)' }} />

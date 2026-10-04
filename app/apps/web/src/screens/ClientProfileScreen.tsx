@@ -850,5 +850,6 @@ function fmtSession(iso: string): string {
 }
 
 function levelRu(l: string | null): string {
-  return l === 'beginner' ? 'Новичок' : l === 'advanced' ? 'Продвинутый' : l === 'intermediate' ? 'Средний' : '—';
+  // те же слова, что в анкете: «Опытный», а не «Продвинутый»
+  return l === 'beginner' ? 'Новичок' : l === 'advanced' ? 'Опытный' : l === 'intermediate' ? 'Средний' : '—';
 }
