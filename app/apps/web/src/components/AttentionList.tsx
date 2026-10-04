@@ -32,7 +32,7 @@ export function AttentionList({ rows, nudged, onOpen, onAct }: {
         {shown.map((r, i) => {
           const sent = r.act === 'nudge' && nudged.has(r.clientId);
           return (
-            <ListRow key={r.clientId} first={i === 0} onClick={() => onOpen(r.clientId)} style={{ alignItems: 'flex-start' }}>
+            <ListRow key={r.clientId} first={i === 0} onClick={() => onOpen(r.clientId)} openLabel={`Карточка: ${r.clientName}`} style={{ alignItems: 'flex-start' }}>
               {/* на 320px аватар уступает место имени и кнопке */}
               <div className="hide-narrow" style={{ flexShrink: 0 }}>
                 <Avatar name={r.clientName} size={38} />
