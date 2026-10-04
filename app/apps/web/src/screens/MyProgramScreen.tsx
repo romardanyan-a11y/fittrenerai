@@ -72,7 +72,7 @@ export function MyProgramScreen() {
           right={(
             <button
               onClick={() => show('db')}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 13.5, fontWeight: 600, boxShadow: 'var(--card-shadow)', flexShrink: 0 }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 13.5, fontWeight: 600, boxShadow: 'var(--card-shadow)', flexShrink: 0 }}
             >
               <Icon name="dumbbell" size={16} />
               Упражнения

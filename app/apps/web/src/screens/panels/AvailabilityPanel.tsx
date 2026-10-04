@@ -74,7 +74,7 @@ export function AvailabilityPanel() {
                 Свободные окна на 2 недели — у клиента на главной. Вам — сообщение с кнопкой «Отменить».
               </div>
             </div>
-            <Switch label="Самозапись" on={av.enabled} onChange={(on) => setAv({ ...av, enabled: on })} />
+            <Switch stretch label="Самозапись" on={av.enabled} onChange={(on) => setAv({ ...av, enabled: on })} />
           </Card>
 
           <SectionTitle icon="calendar">Рабочие часы · {workDays} дн.</SectionTitle>

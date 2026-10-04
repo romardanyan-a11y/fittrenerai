@@ -1777,3 +1777,15 @@ h1.display,
     padding: 0 32px;
   }
 }
+
+/* Переключатель на всю строку (Switch stretch): тап по названию настройки тоже переключает.
+   Цель — псевдоэлемент кнопки, растянутый до ближайшей строки или карточки. */
+.switch-stretch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.list-row:has(.switch-stretch:focus-visible) {
+  outline: 2px solid var(--volt);
+  outline-offset: -2px;
+}

@@ -215,7 +215,7 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
           <button
             onClick={() => { setEditing((v) => !v); setDraft({}); }}
             aria-label={editing ? 'Отменить правку силовых' : 'Изменить силовые'}
-            style={{ minHeight: 32, padding: '0 4px', background: 'transparent', border: 0, color: 'var(--text)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+            style={{ minHeight: 44, margin: '-6px 0', padding: '0 4px', background: 'transparent', border: 0, color: 'var(--text)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
           >
             {editing ? 'Отмена' : 'Изменить'}
           </button>

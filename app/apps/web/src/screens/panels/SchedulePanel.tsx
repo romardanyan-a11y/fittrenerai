@@ -301,7 +301,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
       <button
         onClick={() => show('calendar')}
         style={{
-          display: 'flex', alignItems: 'center', gap: 10, width: '100%', marginTop: 16, padding: '12px 14px', borderRadius: 'var(--r-md)',
+          display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 48, marginTop: 16, padding: '12px 14px', borderRadius: 'var(--r-md)',
           border: '1px dashed var(--line)', background: 'transparent', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', textAlign: 'left',
         }}
       >

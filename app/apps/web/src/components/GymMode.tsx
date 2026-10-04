@@ -9,6 +9,7 @@ import { useWorkout } from '../store/workout.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { useRisingEdge } from '../lib/motion.js';
 import { useBottomStack } from '../lib/bottomStack.js';
+import { rirLabel } from '../lib/program.js';
 import { Icon } from './Icon.js';
 import { Ring, pressHandlers } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
@@ -145,7 +146,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
     >
       {/* шапка: выход, время, общий прогресс */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <button onClick={onExit} aria-label="Выйти из режима зала" style={roundBtn(40)}>
+        <button onClick={onExit} aria-label="Выйти из режима зала" style={roundBtn(44)}>
           <Icon name="close" size={18} strokeWidth={2.2} />
         </button>
         <div style={{ flex: 1, textAlign: 'center' }}>
@@ -274,11 +275,13 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                   {watch?.setId === set.id ? 'Сбросить' : 'Засечь время'}
                 </button>
               )}
+              {/* словами, а не шкалой RPE: «запас 2» — сколько повторов ещё мог (как «Как подход?» в фокусе) */}
               <button
                 onClick={() => cycleSetRpe(ex.id, set.id!)}
-                style={{ alignSelf: 'center', minHeight: 36, padding: '0 14px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+                aria-label={`Насколько тяжело: ${set.rpe != null ? rirLabel(set.rpe) : 'не отмечено'} — нажмите, чтобы изменить`}
+                style={{ alignSelf: 'center', minHeight: 44, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
               >
-                тяжесть (RPE): <span className="mono" style={{ color: rpeColor(set.rpe) }}>{set.rpe ?? '—'}</span>
+                тяжесть: <span style={{ color: rpeColor(set.rpe) }}>{set.rpe != null ? rirLabel(set.rpe) : '—'}</span>
               </button>
             </div>
           ) : (

@@ -79,11 +79,12 @@ export function WhatsNewCard({ role, eligible }: {
   return (
     <Card style={{ marginBottom: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <Icon name="sparkles" size={17} style={{ color: 'var(--c-yellow)', flexShrink: 0 }} />
+        <Icon name="sparkles" size={17} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />
         <span style={{ flex: 1, fontWeight: 800, fontSize: 'var(--t-md)' }}>Новое в Setly</span>
         <button
           onClick={() => { haptics.selection(); storageSet(KEY, '1'); setHidden(true); }}
-          style={{ border: 0, background: 'none', padding: '4px 0 4px 8px', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 700 }}
+          // цель 44 px (было 24): строка шапки карточки стала выше, кнопка не вылезает за край
+          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 0 0 12px', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 700 }}
         >
           Скрыть
         </button>

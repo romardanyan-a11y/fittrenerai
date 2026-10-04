@@ -286,7 +286,7 @@ function HabitsConfigEditor({ clientId, state, weightKg }: { clientId: string; s
           <ListRow key={h.id} first={i === 0}>
             <span style={{ width: 28, display: 'grid', placeItems: 'center', flexShrink: 0, color: 'var(--text)' }}><HabitMark id={h.id} emoji={h.emoji} size={20} /></span>
             <span style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14.5 }}>{habitTitle(h, weightKg)}</span>
-            <Switch label={habitTitle(h, weightKg)} on={isOn(h)} onChange={(v) => setStd(h, v)} />
+            <Switch stretch label={habitTitle(h, weightKg)} on={isOn(h)} onChange={(v) => setStd(h, v)} />
           </ListRow>
         ))}
         {cfg.custom.map((c) => (
@@ -338,5 +338,6 @@ function HabitsConfigEditor({ clientId, state, weightKg }: { clientId: string; s
   );
 }
 
-const linkBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 2, border: 0, background: 'transparent', color: 'var(--text)', fontWeight: 700, fontSize: 14, padding: '6px 0', textDecoration: 'underline', textUnderlineOffset: 3 };
+// цель 44 px (было 30): ссылки под привычками и «Удалить» у своей привычки нажимают на ходу
+const linkBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 2, border: 0, background: 'transparent', color: 'var(--text)', fontWeight: 700, fontSize: 14, minHeight: 44, padding: '0', margin: '-7px 0', textDecoration: 'underline', textUnderlineOffset: 3 };
 const para: React.CSSProperties = { fontSize: 14.5, margin: '10px 0 0', lineHeight: 1.5 };
