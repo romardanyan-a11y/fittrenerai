@@ -505,12 +505,16 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd }: {
         <span style={{ color: 'var(--text-mute)', display: 'grid', placeItems: 'center', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .18s ease' }}>
           <Icon name="chevron" size={14} strokeWidth={2.2} />
         </span>
+        {/* видимая плашка 36 px внутри цели 44 px (DESIGN.md, Icon button): раньше цель была 36 —
+            промахом по «пуску» открывалась правка дня. Отрицательные поля держат ряд прежним */}
         <button
           onClick={startEdit}
           aria-label="Редактировать день"
-          style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
+          style={{ width: 44, height: 44, margin: -4, padding: 0, border: 0, background: 'none', display: 'grid', placeItems: 'center', flexShrink: 0 }}
         >
-          <Icon name="edit" size={15} />
+          <span style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', display: 'grid', placeItems: 'center' }}>
+            <Icon name="edit" size={15} />
+          </span>
         </button>
         {/* Кнопка дня была залитой акцентной — на экране их выходило три подряд
             плюс зелёная «Отправить клиенту». Четыре одинаково громких пятна, и
@@ -519,12 +523,11 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd }: {
         <button
           onClick={(e) => { e.stopPropagation(); onStart(); }}
           aria-label={`Начать день «${day.title}»`}
-          style={{
-            width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center',
-            border: 0, background: 'var(--surface-2)', color: 'var(--text)',
-          }}
+          style={{ width: 44, height: 44, margin: -4, padding: 0, border: 0, background: 'none', display: 'grid', placeItems: 'center', flexShrink: 0 }}
         >
-          <Icon name="play" size={15} strokeWidth={2.4} />
+          <span style={{ width: 36, height: 36, borderRadius: 10, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text)' }}>
+            <Icon name="play" size={15} strokeWidth={2.4} />
+          </span>
         </button>
       </div>
       {open && (

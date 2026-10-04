@@ -280,14 +280,15 @@ function SheetExercise({
             </div>
           )}
         </button>
-        {/* Калькулятор блинов переехал сюда из строки подхода: гриф запоминается
+        {/* Значки шапки упражнения — цель 44 px на том же месте (поля −4): было 36 px.
+            Калькулятор блинов переехал сюда из строки подхода: гриф запоминается
             на упражнение, а не на подход, и в строке эта кнопка съедала ширину,
             из-за которой ряд переносился на вторую строку на 375px. */}
         {active && !isTimedExercise(ex.name) && (
           <button
             onClick={() => onPlates(ex.id, active.id ?? '', active.weight)}
             aria-label="Калькулятор блинов"
-            style={{ width: 36, height: 36, borderRadius: 10, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+            style={{ width: 44, height: 44, margin: -4, borderRadius: 12, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
           >
             <Icon name="dumbbell" size={15} />
           </button>
@@ -297,7 +298,7 @@ function SheetExercise({
             onClick={() => setOpen((v) => !v)}
             aria-label={collapsed ? `Показать подходы: ${ex.name}` : `Свернуть: ${ex.name}`}
             aria-expanded={!collapsed}
-            style={{ width: 36, height: 36, borderRadius: 10, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+            style={{ width: 44, height: 44, margin: -4, borderRadius: 12, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
           >
             <Icon name={collapsed ? 'down' : 'up'} size={15} />
           </button>
@@ -305,7 +306,7 @@ function SheetExercise({
         <button
           onClick={onMenu}
           aria-label={`Действия с упражнением «${ex.name}»`}
-          style={{ width: 36, height: 36, borderRadius: 10, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+          style={{ width: 44, height: 44, margin: -4, borderRadius: 12, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
         >
           <Icon name="more" size={16} />
         </button>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { frameUrls, thumbUrl, isSimilarMedia, mediaKind, videoTechniqueUrl } from '../lib/media.js';
 import { Icon, type IconName } from './Icon.js';
-import { xdbGifUrl, xdbEnabled, XRAY_FILTER } from '../lib/exerciseArt.js';
+import { xdbGifUrl, xdbEnabled, XRAY_FILTER, XRAY_GROUND, XRAY_BLEND } from '../lib/exerciseArt.js';
 
 /**
  * Превью техники упражнения. У рисунков 2 кадра (старт/финиш) —
@@ -75,7 +75,7 @@ export function TechniqueThumb({
         // белый фон только под загруженным кадром: пока гифка едет, белый квадрат
         // читается как «упражнение не отображается» — держим иконку на фоне приложения
         background: (showImg || showVideo) && loaded
-          ? gif ? '#000' : drawing ? 'var(--raised)' : '#fff'
+          ? gif ? XRAY_GROUND : drawing ? 'var(--raised)' : '#fff'
           // без кадра карточка выглядела пустой (а таких три четверти каталога):
           // рисуем плитку с мягким градиентом — сетка читается как оформленная,
           // а не как «картинки не загрузились»
@@ -120,6 +120,7 @@ export function TechniqueThumb({
                 objectFit: drawing || gif ? 'contain' : 'cover',
                 opacity: frame === i ? 1 : 0,
                 filter: gif ? XRAY_FILTER : undefined,
+                mixBlendMode: gif ? XRAY_BLEND : undefined,
               }}
             />
           ))}

@@ -9,7 +9,8 @@ import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { errorText } from '../lib/errors.js';
 import { Card, Sheet, ListCard, ListRow, Switch, textFieldStyle, Button, Bump } from './ui.js';
-import { Icon, type IconName } from './Icon.js';
+import { Icon } from './Icon.js';
+import { habitIcon } from '../lib/habitIcons.js';
 
 /**
  * «Режим дня» — привычки пузырьками, как в «Роме»: тап — отметить за сегодня,
@@ -20,15 +21,9 @@ import { Icon, type IconName } from './Icon.js';
 
 type Item = { id: string; title: string; short: string; emoji: string; color: string; def?: HabitDef };
 
-/** Стандартные привычки — штриховыми иконками вместо эмодзи (облик «Мел и гриф»); у своих
- * привычек человек сам выбирает эмодзи — их оставляем. */
-const HABIT_ICON: Record<string, IconName> = {
-  sleep: 'sleep', protein: 'protein', water: 'drop', steps: 'steps', noalc: 'nope', creatine: 'pill', caffeine: 'cup',
-};
-
-/** Знак привычки: у стандартных — значок набора, эмодзи остаётся только у своих привычек. */
+/** Знак привычки: у стандартных и готовых — значок набора (lib/habitIcons.ts), эмодзи — только выбранный человеком. */
 function HabitMark({ id, emoji, size }: { id: string; emoji: string; size: number }) {
-  const icon = HABIT_ICON[id];
+  const icon = habitIcon(id, emoji);
   return icon
     ? <Icon name={icon} size={size} strokeWidth={1.9} />
     : <span aria-hidden style={{ fontSize: size * 0.85, lineHeight: 1 }}>{emoji}</span>;
@@ -161,7 +156,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
                     animation: popped === it.id ? 'badge-pop .6s var(--ease-quick)' : undefined,
                   }}
                 >
-                  {HABIT_ICON[it.id] ? <Icon name={HABIT_ICON[it.id]!} size={24} strokeWidth={1.9} /> : it.emoji}
+                  <HabitMark id={it.id} emoji={it.emoji} size={24} />
                   <span
                     aria-hidden
                     style={{
@@ -296,7 +291,7 @@ function HabitsConfigEditor({ clientId, state, weightKg }: { clientId: string; s
         ))}
         {cfg.custom.map((c) => (
           <ListRow key={c.id}>
-            <span style={{ fontSize: 20, width: 28, textAlign: 'center', flexShrink: 0 }}>{c.emoji}</span>
+            <span style={{ width: 28, display: 'grid', placeItems: 'center', flexShrink: 0, color: 'var(--text)' }}><HabitMark id={c.id} emoji={c.emoji} size={20} /></span>
             <span style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14.5 }}>{c.title}</span>
             <button onClick={() => void save({ ...cfg, custom: cfg.custom.filter((x) => x.id !== c.id) })} style={{ ...linkBtn, color: 'var(--fatigued)' }}>Удалить</button>
           </ListRow>
@@ -318,8 +313,9 @@ function HabitsConfigEditor({ clientId, state, weightKg }: { clientId: string; s
                 aria-label={`Добавить привычку «${t.title}»`}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 38, padding: '0 12px', borderRadius: 999, border: '1px dashed var(--line)', background: 'transparent', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}
               >
+                {/* «+» и название: значок привычки появится, когда её добавят — два значка подряд рябили */}
                 <Icon name="plus" size={13} strokeWidth={2.4} />
-                <span aria-hidden>{t.emoji}</span>{t.title}
+                {t.title}
               </button>
             ))}
           </div>

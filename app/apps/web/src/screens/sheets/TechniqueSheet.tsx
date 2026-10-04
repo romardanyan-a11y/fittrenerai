@@ -6,7 +6,7 @@ import { api } from '../../api/index.js';
 import type { Exercise, WorkoutExercise } from '@fit/shared';
 import { resolveMuscleSplit, MUSCLE_GROUPS } from '@fit/shared/data';
 import { frameUrls, videoUrl, mediaKind, videoTechniqueUrl, mediaCredit } from '../../lib/media.js';
-import { xdbGifUrl, xdbEnabled, XRAY_FILTER } from '../../lib/exerciseArt.js';
+import { xdbGifUrl, xdbEnabled, XRAY_FILTER, XRAY_GROUND, XRAY_BLEND } from '../../lib/exerciseArt.js';
 import { Sheet, Card, Button, Pill } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
@@ -255,7 +255,7 @@ function TechniqueHero({ urls, alt, drawing, xdb = false, credit, onFail }: {
         style={{
           position: 'relative', width: '100%', height: 280, borderRadius: 16, border: '1px solid var(--line)', overflow: 'hidden',
           // рисунок — линиями прямо на фоне темы; фото — на белом, как снято
-          background: xray ? '#000' : drawing ? 'radial-gradient(120% 90% at 50% 20%, var(--raised), var(--surface-2))' : '#fff',
+          background: xray ? XRAY_GROUND : drawing ? 'radial-gradient(120% 90% at 50% 20%, var(--raised), var(--surface-2))' : '#fff',
         }}
       >
         {urls.map((u, i) => (
@@ -270,6 +270,7 @@ function TechniqueHero({ urls, alt, drawing, xdb = false, credit, onFail }: {
               padding: drawing ? '6%' : 0, objectFit: 'contain',
               opacity: isGif || frame === i ? 1 : 0,
               filter: xray ? XRAY_FILTER : undefined,
+              mixBlendMode: xray ? XRAY_BLEND : undefined,
             }}
           />
         ))}

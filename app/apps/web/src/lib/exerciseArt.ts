@@ -44,3 +44,12 @@ export function xdbGifUrl(mediaId: string | null | undefined, exerciseId?: strin
  * в одном стиле; у упражнения без анимации вместо фото или рисунка — значок.
  */
 export const XRAY_FILTER = 'invert(1) hue-rotate(28deg) saturate(1.35) contrast(1.06)';
+
+/**
+ * «Негатив» кладём на грифель мира «Мел и гриф» (--slate), а не в чёрную коробку: чёрный
+ * фон кадра растворяется в грифеле (screen), и фигура выглядит как нарисованная мелом на
+ * доске. Стиль кадра — тот же, что выбрал владелец (29.09); меняется только подложка.
+ * Разбор Impeccable 04.10: «гифка в чёрной коробке» — категорийный дефолт, а не наш зал.
+ */
+export const XRAY_GROUND = 'var(--slate)';
+export const XRAY_BLEND = 'screen' as const;
