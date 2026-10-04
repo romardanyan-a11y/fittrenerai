@@ -219,7 +219,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
             <RestView
               left={rest.left}
               total={rest.total}
-              nextLabel={set ? `${ex.name} · подход ${setIdx + 1} · ${timed ? fmtSeconds(set.reps) : `${set.weight}×${set.reps}`}` : ex.name}
+              nextLabel={set ? `${ex.name} · подход ${setIdx + 1} · ${timed ? fmtSeconds(set.reps) : `${String(set.weight).replace('.', ',')}×${set.reps}`}` : ex.name}
               onUndo={lastDone ? undoLast : undefined}
             />
           ) : set ? (
@@ -228,8 +228,8 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                 Подход {setIdx + 1} из {ex.sets.length}{(set as { setType?: string }).setType === 'warmup' ? ' · разминка' : ''}
                 {ex.prev && (
                   <div style={{ fontWeight: 500, marginTop: 4 }}>
-                    в прошлый раз {timed ? fmtSeconds(ex.prev.reps) : `${ex.prev.weight}×${ex.prev.reps}`}
-                    {!timed && roundToPlate(ex.prev.weight * 1.025) > ex.prev.weight ? ` · попробуй ${roundToPlate(ex.prev.weight * 1.025)} кг` : ''}
+                    в прошлый раз {timed ? fmtSeconds(ex.prev.reps) : `${String(ex.prev.weight).replace('.', ',')}×${ex.prev.reps}`}
+                    {!timed && roundToPlate(ex.prev.weight * 1.025) > ex.prev.weight ? ` · попробуй ${String(roundToPlate(ex.prev.weight * 1.025)).replace('.', ',')} кг` : ''}
                   </div>
                 )}
               </div>

@@ -22,14 +22,14 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
   render() {
     if (this.state.err) {
       return (
-        <div style={{ minHeight: '100vh', background: '#0c0d10', color: '#c8f135', display: 'grid', placeItems: 'center', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
+        <div style={{ minHeight: '100vh', background: 'var(--bg, #f7f7f6)', color: 'var(--text, #171819)', display: 'grid', placeItems: 'center', padding: 24, fontFamily: 'var(--font-ui, system-ui), sans-serif' }}>
           <div style={{ textAlign: 'center', maxWidth: 340 }}>
             <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 10 }}>{APP_NAME}</div>
-            <div style={{ color: '#e6e6e6', fontSize: 14, marginBottom: 8 }}>Ошибка запуска приложения</div>
-            <div style={{ color: '#8a8a8a', fontSize: 12, marginBottom: 18, fontFamily: 'monospace', wordBreak: 'break-word' }}>
+            <div style={{ fontSize: 14, marginBottom: 8 }}>Ошибка запуска приложения</div>
+            <div style={{ color: 'var(--text-mute, #626466)', fontSize: 12, marginBottom: 18, wordBreak: 'break-word' }}>
               {String(this.state.err?.message ?? this.state.err)}
             </div>
-            <button onClick={() => window.location.reload()} style={{ background: '#c8f135', color: '#0c0d10', border: 'none', borderRadius: 12, padding: '11px 22px', fontWeight: 700, fontSize: 14 }}>
+            <button onClick={() => window.location.reload()} style={{ background: 'var(--volt, #d92827)', color: '#fff', border: 'none', borderRadius: 999, minHeight: 44, padding: '11px 22px', fontWeight: 800, fontSize: 14 }}>
               Обновить
             </button>
           </div>

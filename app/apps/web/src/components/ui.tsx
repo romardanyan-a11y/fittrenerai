@@ -760,10 +760,12 @@ export function SectionTitle({
 }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, margin: '22px 2px 10px' }}>
-      <span
+      <h2
         // обычные слова жирным, как «Неделя» и «Как ты сегодня?» на макете: мелкие
-        // ЗАГЛАВНЫЕ подписи разбор Impeccable назвал приметой «ИИшного» вида
+        // ЗАГЛАВНЫЕ подписи разбор Impeccable назвал приметой «ИИшного» вида.
+        // Настоящий h2: диктор слышит структуру экрана (h1 экрана → h2 блока → h3 карточки)
         style={{
+          margin: 0,
           display: 'inline-flex',
           alignItems: 'center',
           gap: 7,
@@ -777,7 +779,7 @@ export function SectionTitle({
       >
         {icon && <Icon name={icon} size={17} strokeWidth={2.1} />}
         {children}
-      </span>
+      </h2>
       {action}
     </div>
   );

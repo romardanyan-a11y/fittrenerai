@@ -756,7 +756,7 @@ function WeekStrip({ week, target, selected, today, onPick, onPrev, onNext }: {
             >
               <span style={{ fontSize: 11, fontWeight: 600, opacity: on ? 0.8 : 1 }}>{d.date === today ? 'Сег' : WD_RU[dt.getDay()]}</span>
               <span aria-hidden style={{ position: 'relative', width: 10, height: 34, borderRadius: 999, background: on ? 'color-mix(in srgb, var(--bg) 22%, transparent)' : 'var(--surface-2)', overflow: 'hidden' }}>
-                <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${Math.round(share * 100)}%`, borderRadius: 999, background: on ? 'var(--bg)' : color, transition: 'height .4s var(--ease-out)' }} />
+                <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '100%', background: on ? 'var(--bg)' : color, transformOrigin: 'bottom', transform: `scaleY(${Math.min(1, Math.max(0, share))})`, transition: 'transform .4s var(--ease-out)' }} />
               </span>
               <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>{dt.getDate()}</span>
             </button>

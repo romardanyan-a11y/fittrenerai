@@ -111,8 +111,8 @@ export function LoadHeatmap({
                   >
                     <span
                       style={{
-                        display: 'block', height: '100%', width: `${t.share}%`,
-                        background: 'var(--text)', transition: 'width .4s ease',
+                        display: 'block', height: '100%', background: 'var(--text)',
+                        transformOrigin: 'left', transform: `scaleX(${t.share / 100})`, transition: 'transform .4s ease',
                       }}
                     />
                   </span>
@@ -168,7 +168,7 @@ export function VolumeLandmarks({ sets }: { sets: Record<string, number> }) {
                   }}
                 />
               )}
-              <span style={{ display: 'block', height: '100%', width: `${pct(count)}%`, background: barColor, transition: 'width .4s ease' }} />
+              <span style={{ display: 'block', height: '100%', background: barColor, transformOrigin: 'left', transform: `scaleX(${pct(count) / 100})`, transition: 'transform .4s ease' }} />
             </div>
           </div>
         );

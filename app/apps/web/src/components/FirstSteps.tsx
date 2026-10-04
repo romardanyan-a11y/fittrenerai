@@ -58,7 +58,7 @@ export function FirstStepsCard({ clientId, isSelf, hasProgram, workouts }: {
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '8px 0 10px' }}>
         <div style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
-          <i style={{ display: 'block', height: '100%', width: `${(doneCount / steps.length) * 100}%`, borderRadius: 3, background: 'var(--text)', transition: 'width .6s var(--ease-out)' }} />
+          <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${doneCount / steps.length})`, transition: 'transform .6s var(--ease-out)' }} />
         </div>
         <span className="num" style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text-dim)' }}>{doneCount} из {steps.length}</span>
       </div>

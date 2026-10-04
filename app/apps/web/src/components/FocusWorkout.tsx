@@ -21,7 +21,7 @@ import { rirLabel } from '../lib/program.js';
  *   сверху — таймер, «Завершить» и лента кружков-упражнений;
  *   большая картинка техники, название, что работает и что было в прошлый раз;
  *   кнопки «Техника · Заменить · Заметка · Отдых»;
- *   таблица подходов ПОДХОД / КГ / ПОВТ с галочками, «+ Добавить подход»;
+ *   таблица подходов «Подход / кг / повт.» с галочками, «+ Добавить подход»;
  *   ✨ — вес на сегодня по прошлому разу (двойная прогрессия, recommendLoad);
  *   блины на грифе и разминка — под таблицей, «Как прошло?» — после подходов.
  * Внизу — одна большая кнопка «Подход N из M готов», во время отдыха над ней таймер.
@@ -50,9 +50,12 @@ const REST_PRESETS = [60, 90, 120, 150, 180, 240];
 const REST_DEFAULT = 120;
 
 /** Цвета блинов, как на реальных: 25 — красный, 20 — синий, 15 — жёлтый, 10 — зелёный. */
+// настоящие цвета соревновательных дисков (IWF): 25 — красный, 20 — синий, 15 — жёлтый,
+// 10 — зелёный (те же, что в калькуляторе блинов). Это содержание (каким блином нагрузить), а не акцент интерфейса:
+// служебные --c-* после «Мела и грифа» стали серыми и статусными, и блины потеряли цвет
 const PLATE: Record<string, { bg: string; h: number; w?: number }> = {
-  '25': { bg: 'var(--c-red)', h: 36 }, '20': { bg: 'var(--c-blue)', h: 36 }, '15': { bg: 'var(--c-yellow)', h: 31 },
-  '10': { bg: 'var(--c-green)', h: 26 }, '5': { bg: '#e9eae6', h: 20 }, '2.5': { bg: '#8e969d', h: 16, w: 6 }, '1.25': { bg: '#8e969d', h: 12, w: 5 },
+  '25': { bg: '#d92827', h: 36 }, '20': { bg: '#3d7bef', h: 36 }, '15': { bg: '#f0b429', h: 31 },
+  '10': { bg: '#3fa96a', h: 26 }, '5': { bg: '#d8dbe2', h: 20 }, '2.5': { bg: '#8e969d', h: 16, w: 6 }, '1.25': { bg: '#8e969d', h: 12, w: 5 },
 };
 
 function isBarbell(ex: WorkoutExercise): boolean {
@@ -374,10 +377,10 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           </div>
 
           {/* таблица подходов */}
-          <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, margin: '18px 0 6px', padding: '0 2px', fontSize: 12, fontWeight: 700, letterSpacing: 0.6, color: 'var(--text-mute)' }}>
-            <span>ПОДХОД</span>
-            <span style={{ textAlign: 'center' }}>КГ</span>
-            <span style={{ textAlign: 'center' }}>{timed ? 'СЕК' : 'ПОВТ'}</span>
+          <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, margin: '18px 0 6px', padding: '0 2px', fontSize: 12, fontWeight: 700, color: 'var(--text-mute)' }}>
+            <span>Подход</span>
+            <span style={{ textAlign: 'center' }}>кг</span>
+            <span style={{ textAlign: 'center' }}>{timed ? 'сек' : 'повт.'}</span>
             <button
               onClick={() => setSuggest(true)}
               aria-label="Вес на сегодня"
@@ -589,8 +592,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
         {rec && (
           <>
             <div style={{ display: 'flex', justifyContent: 'center', gap: 10, margin: '4px 0 12px' }}>
-              <Box label="КГ" value={recWeight != null ? fmt(recWeight) : '—'} />
-              <Box label="ПОВТ" value={String(plannedReps)} />
+              <Box label="кг" value={recWeight != null ? fmt(recWeight) : '—'} />
+              <Box label="повторов" value={String(plannedReps)} />
             </div>
             <p style={{ margin: 0, fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5, textAlign: 'center' }}>
               {recWhy}
@@ -724,8 +727,8 @@ function Pill({ icon, label, onClick, active }: { icon: IconName; label: string;
 function Box({ label, value }: { label: string; value: string }) {
   return (
     <div style={{ textAlign: 'center' }}>
-      <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--c-blue)', letterSpacing: 0.5, marginBottom: 4 }}>{label}</div>
-      <div className="display" style={{ minWidth: 72, padding: '10px 14px', borderRadius: 14, boxShadow: 'inset 0 0 0 1.5px var(--c-blue)', color: 'var(--text)', fontSize: 24, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4 }}>{label}</div>
+      <div className="display" style={{ minWidth: 72, padding: '10px 14px', borderRadius: 14, boxShadow: 'inset 0 0 0 1.5px var(--text)', color: 'var(--text)', fontSize: 24, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
     </div>
   );
 }
