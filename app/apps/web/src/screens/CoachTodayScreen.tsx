@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { attentionRows, birthdayInfo, pluralRu, type AttentionAct, type AttentionRow } from '@fit/domain';
+import { attentionRows, birthdayInfo, type AttentionAct, type AttentionRow } from '@fit/domain';
 import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
-import { Avatar, Button, Card, EmptyState, ListCard, ListRow, SectionTitle } from '../components/ui.js';
-import { BirthdayStrip, TodaySessions, CoachWeekStrip, StaleWorkoutBanner, localToday } from '../components/CoachDay.js';
+import { Avatar, Button, Card, EmptyState } from '../components/ui.js';
+import { TodaySessions, CoachWeekStrip, StaleWorkoutBanner, localToday } from '../components/CoachDay.js';
 import { RingsWeek } from '../components/Momentum.js';
 import { photoUrl } from '../lib/media.js';
 import { haptics } from '../platform/telegram.js';
@@ -16,8 +16,8 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { errorText } from '../lib/errors.js';
 import { CoachFeed } from '../components/CoachFeed.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
-import { WeeklyReportsCard } from '../components/WeeklyReport.js';
 import { AttentionList } from '../components/AttentionList.js';
+import { reportSummary } from '../components/WeeklyReport.js';
 import { WhatsNewDot, whatsNewDot } from '../components/WhatsNew.js';
 
 /** «Доброе утро» по часам телефона — приветствие, как у клиента, а не сухое «Сегодня». */
@@ -38,6 +38,11 @@ function greeting(): string {
  *
  * Кому нужно внимание — одним списком «Нужно внимание» (выбор владельца, октябрь 2026):
  * раньше это были четыре раздела, и один клиент мог стоять в трёх.
+ *
+ * «Меньше кнопок» (владелец 04.10.2026: «слишком много кнопок — человек теряется», образец —
+ * ONLYFITS): было восемь разделов подряд, стало пять — ближайшая тренировка, «Ещё сегодня»,
+ * «Нужно внимание», «Сделали тренировку» и неделя. Отчёты за неделю, питание клиентов и
+ * ближайшие дни рождения стали поводами в «Нужно внимание» — один список дел на день.
  */
 export function CoachTodayScreen() {
   const go = useTransitionNav();
@@ -50,9 +55,13 @@ export function CoachTodayScreen() {
   const newsDot = whatsNewDot(clients.length > 0);
   const { data: a } = useQuery({ queryKey: ['coach-analytics'], queryFn: () => api.getCoachAnalytics(), enabled: clients.length > 0 });
   const { data: feel = [] } = useQuery({ queryKey: ['checkins-today'], queryFn: () => api.getTodayCheckIns(), enabled: clients.length > 0 });
-  // питание клиентов за неделю — только тех, кто ведёт дневник
+  // питание клиентов за неделю — только тех, кто ведёт дневник; в «Нужно внимание» — только поводы
   const { data: food = [] } = useQuery({ queryKey: ['nutrition-analytics'], queryFn: () => api.getNutritionAnalytics(), enabled: clients.length > 0 });
-  const [nudged, setNudged] = useState<Set<string>>(new Set());
+  // отчёты за неделю без ответа — тоже поводом в «Нужно внимание» (была отдельная карточка)
+  const { data: reports = [] } = useQuery({ queryKey: ['coach-weekly-reports'], queryFn: () => api.getCoachWeeklyReports(), staleTime: 60_000, enabled: clients.length > 0 });
+  // сделанное в «Нужно внимание» за этот заход: на месте кнопки строки встаёт следующее дело
+  const [done, setDone] = useState<Set<string>>(new Set());
+  const markDone = (clientId: string, what: AttentionAct) => setDone((s) => new Set(s).add(`${clientId}:${what}`));
 
   const date = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
   // самочувствие с жалобами, пропавшие, пакеты и программы на исходе — строка на клиента
@@ -62,17 +71,25 @@ export function CoachTodayScreen() {
     const b = birthdayInfo(c.birthDate, today);
     return b && b.daysUntil === 0 ? [{ clientId: c.id, clientName: c.fullName, turns: b.turns }] : [];
   });
-  const attention = attentionRows({ feel, atRisk: a?.atRiskClients, expiring: a?.expiringPackages, ending: a?.endingPrograms, birthdays });
+  // ближайшие — тихим поводом там же (были значками под лентой)
+  const birthdaysSoon = clients.flatMap((c) => {
+    const b = birthdayInfo(c.birthDate, today);
+    return b && b.daysUntil > 0 ? [{ clientId: c.id, clientName: c.fullName, daysUntil: b.daysUntil }] : [];
+  });
+  const attention = attentionRows({
+    feel, atRisk: a?.atRiskClients, expiring: a?.expiringPackages, ending: a?.endingPrograms, birthdays, birthdaysSoon, food,
+    reports: reports.map((r) => ({ clientId: r.clientId, clientName: r.clientName ?? 'Клиент', reportId: r.id, summary: reportSummary(r.answers) })),
+  });
   const congratulate = (c: { id: string; fullName: string }) => show('broadcast', {
     clientIds: [c.id],
     text: `${c.fullName.split(' ')[0]}, с днём рождения! 🎉 Здоровья, сил и новых рекордов — рад, что тренируемся вместе 💪`,
   });
-  const birthdaysSoon = clients.some((c) => (birthdayInfo(c.birthDate, today)?.daysUntil ?? 99) <= 7);
 
-  /** кнопка строки «Нужно внимание»: напомнить, продлить пакет или готовить следующую программу */
+  /** кнопка строки «Нужно внимание»: напомнить, поздравить, прочитать отчёт, продлить пакет или готовить следующую программу */
   function act(r: AttentionRow, what: AttentionAct) {
     if (what === 'nudge') { void nudge(r.clientId, r.clientName); return; }
-    if (what === 'congratulate') { congratulate({ id: r.clientId, fullName: r.clientName }); return; }
+    if (what === 'congratulate') { markDone(r.clientId, what); congratulate({ id: r.clientId, fullName: r.clientName }); return; }
+    if (what === 'report') { haptics.selection(); show('weekly-review', { clientId: r.clientId, reportId: r.reportId }); return; }
     go(`/clients/${r.clientId}`);
     setTimeout(() => show(what, { clientId: r.clientId }), 60);
   }
@@ -80,7 +97,7 @@ export function CoachTodayScreen() {
   async function nudge(clientId: string, clientName: string) {
     try {
       const r = await api.nudgeClient(clientId);
-      setNudged((s) => new Set(s).add(clientId));
+      markDone(clientId, 'nudge');
       toast(r.sent ? `Напоминание отправлено: ${clientName.split(' ')[0]} ✓` : 'Клиент не подключил Telegram');
     } catch (e) {
       toast(e instanceof Error && e.message === 'NO_TELEGRAM' ? 'Клиент не подключил Telegram' : errorText(e));
@@ -128,7 +145,7 @@ export function CoachTodayScreen() {
     );
   }
 
-  const calm = !attention.length && !birthdaysSoon && !food.some((f) => f.flag !== 'ok');
+  const calm = !attention.length;
 
   return (
     <>
@@ -151,39 +168,13 @@ export function CoachTodayScreen() {
         {/* кому нужно внимание — выше ленты: здесь то, что надо сделать сегодня */}
         <AttentionList
           rows={attention}
-          nudged={nudged}
+          done={done}
           onOpen={(clientId) => go(`/clients/${clientId}`)}
           onAct={act}
         />
 
-        {/* отчёты клиентов за неделю — прочитать и ответить (черновик пишет ИИ) */}
-        <WeeklyReportsCard />
-
-        {/* что клиенты сделали за последние дни — и «👏» одним касанием */}
-        <CoachFeed onOpen={(clientId) => go(`/clients/${clientId}`)} />
-
-        {/* ближайшие дни рождения — тихой строкой; сегодняшние уже в «Нужно внимание» */}
-        <BirthdayStrip soonOnly clients={clients} onCongratulate={congratulate} />
-
-        {food.length > 0 && (
-          <>
-            <SectionTitle icon="apple">Питание клиентов</SectionTitle>
-            <ListCard>
-              {food.slice(0, 8).map((f, i) => (
-                <ListRow key={f.clientId} first={i === 0} onClick={() => { go(`/clients/${f.clientId}`); setTimeout(() => show('nutrition', { clientId: f.clientId }), 60); }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{f.clientName}</div>
-                    <div style={{ fontSize: 'var(--t-xs)', color: f.flag === 'ok' ? 'var(--text-mute)' : f.flag === 'silent' ? 'var(--c-red)' : 'var(--partial)', marginTop: 2 }}>
-                      {FOOD_TEXT[f.flag](f)}
-                    </div>
-                  </div>
-                  <span className="mono" title="дней с записями за неделю" style={{ fontSize: 12, color: 'var(--text-mute)', flexShrink: 0 }}>{f.loggedDays}/7</span>
-                  <Icon name="chevron" size={16} color="var(--text-mute)" />
-                </ListRow>
-              ))}
-            </ListCard>
-          </>
-        )}
+        {/* что клиенты сделали за последние дни — «👏» одним касанием, тап — разбор и пара слов */}
+        <CoachFeed />
 
         {/* кольца и неделя — как у клиента, одной карточкой: день и неделя тренера одним
             взглядом. Тап по кольцам — «Мой бизнес», по дню недели — расписание на этот день */}
@@ -218,12 +209,3 @@ export function CoachTodayScreen() {
     </>
   );
 }
-
-type FoodRow = { flag: 'silent' | 'lowProtein' | 'over' | 'under' | 'ok'; kcalPct: number; proteinPct: number; daysSinceLast: number };
-const FOOD_TEXT: Record<FoodRow['flag'], (f: FoodRow) => string> = {
-  silent: (f) => `${pluralRu(f.daysSinceLast, 'день', 'дня', 'дней')} не записывает еду`,
-  lowProtein: (f) => `белок — ${f.proteinPct}% нормы`,
-  over: (f) => `калории — ${f.kcalPct}% нормы`,
-  under: (f) => `ест мало: ${f.kcalPct}% нормы калорий`,
-  ok: () => 'в норме',
-};

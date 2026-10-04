@@ -108,6 +108,14 @@ const storedAccent: Accent = rawAccent && ACCENTS.includes(rawAccent) ? rawAccen
 applyThemeAttr(resolveTheme(storedPref));
 applyAccentAttr(storedAccent);
 
+/* Окна «подтвердить» и «ввести» возвращают фокус туда, откуда их открыли: иначе после
+   «Отправить» клавиатура и диктор начинали с начала страницы, мимо шторки под окном. */
+let confirmOpener: HTMLElement | null = null;
+let promptOpener: HTMLElement | null = null;
+const focused = (): HTMLElement | null =>
+  typeof document !== 'undefined' && document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+const refocus = (el: HTMLElement | null) => { if (el?.isConnected) el.focus({ preventScroll: true }); };
+
 export const useApp = create<AppState>((set, get) => ({
   theme: resolveTheme(storedPref),
   themePref: storedPref,
@@ -152,21 +160,27 @@ export const useApp = create<AppState>((set, get) => ({
   confirmState: null,
   confirm: (opts) =>
     new Promise<boolean>((resolve) => {
+      confirmOpener = focused();
       set({ confirmState: { ...opts, resolve } });
     }),
   resolveConfirm: (ok) => {
     get().confirmState?.resolve(ok);
     set({ confirmState: null });
+    refocus(confirmOpener);
+    confirmOpener = null;
   },
 
   promptState: null,
   prompt: (opts) =>
     new Promise<string | null>((resolve) => {
+      promptOpener = focused();
       set({ promptState: { ...opts, resolve } });
     }),
   resolvePrompt: (value) => {
     get().promptState?.resolve(value);
     set({ promptState: null });
+    refocus(promptOpener);
+    promptOpener = null;
   },
 }));
 

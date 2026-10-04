@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useApp } from '../store/app.js';
-import { Button, textFieldStyle } from './ui.js';
+import { Button, textFieldStyle, useEscLayer } from './ui.js';
 
 /** Глобальный prompt-диалог (замена window.prompt), стилизован под тему. Монтируется один раз в App. */
 export function PromptDialog() {
   const state = useApp((s) => s.promptState);
   const resolvePrompt = useApp((s) => s.resolvePrompt);
+  // Esc — «Отмена»; шторка под окном остаётся открытой
+  useEscLayer(!!state, () => resolvePrompt(null));
 
   if (!state) return null;
   return (
@@ -32,13 +34,16 @@ function PromptBody({
   const [text, setText] = useState(state.defaultValue ?? '');
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="prompt-title"
       onClick={(e) => e.stopPropagation()}
       style={{
         width: '100%', maxWidth: 320, background: 'var(--raised)', border: '1px solid var(--line)',
         borderRadius: 18, padding: 20, boxShadow: 'var(--shadow)', animation: 'pop-in .18s ease',
       }}
     >
-      <div className="display" style={{ fontSize: 16, fontWeight: 700, marginBottom: state.message ? 6 : 12 }}>{state.title}</div>
+      <div id="prompt-title" className="display" style={{ fontSize: 16, fontWeight: 700, marginBottom: state.message ? 6 : 12 }}>{state.title}</div>
       {state.message && <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5, marginBottom: 10 }}>{state.message}</div>}
       {state.multiline ? (
         <textarea

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { WorkoutSummary } from '@fit/shared';
 import { api } from '../api/index.js';
 import type { CoachFeedItem } from '../api/types.js';
 import { useApp } from '../store/app.js';
+import { useOverlay } from '../store/ui.js';
 import { errorText } from '../lib/errors.js';
 import { photoUrl } from '../lib/media.js';
 import { haptics } from '../platform/telegram.js';
@@ -34,6 +36,18 @@ function summary(w: CoachFeedItem): string {
   ].filter(Boolean).join(' · ');
 }
 
+/** Строка ленты → разбор тренировки (шторка «past»): подходы и веса этой сессии. */
+function asSummary(w: CoachFeedItem): WorkoutSummary {
+  const day = (iso: string) => { const d = new Date(iso); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  return {
+    id: w.id,
+    title: w.title,
+    setsCount: w.doneSets,
+    tonnage: Math.round(w.tonnageKg / 100) / 10,
+    daysAgo: Math.max(0, Math.round((day(new Date().toISOString()) - day(w.completedAt)) / DAY)),
+  };
+}
+
 /** Частые слова тренера о тренировке — одним касанием (как шаблоны ответов в Everfit). */
 const COMMENT_SUGGESTIONS = [
   'Отличная работа! 💪',
@@ -44,37 +58,14 @@ const COMMENT_SUGGESTIONS = [
 ];
 
 /**
- * «Сделали тренировку» — лента на «Сегодня»: что клиенты сделали за последние дни,
- * и одно касание «👏» — клиенту уходит похвала в бота. Раньше тренер узнавал о
- * тренировке онлайн-клиента, только открыв его карточку, а похвалить можно было,
- * лишь написав руками в Telegram. «💬 Написать» — пара своих слов о тренировке
- * (как комментарии тренера в PT Distinction и TrueCoach), тоже в бота.
+ * Пара своих слов о тренировке (как комментарии тренера в PT Distinction и TrueCoach) —
+ * клиенту в приложение и в бота. Живёт в разборе тренировки: пишут, глядя на подходы.
  */
-export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
+export function useWorkoutComment() {
   const toast = useApp((s) => s.toast);
   const prompt = useApp((s) => s.prompt);
   const qc = useQueryClient();
-  const { data: feed = [] } = useQuery({ queryKey: ['coach-feed'], queryFn: () => api.getCoachFeed() });
-  const [all, setAll] = useState(false);
-  const recent = feed.filter((w) => Date.now() - new Date(w.completedAt).getTime() < 3 * DAY);
-  if (!recent.length) return null;
-  const shown = all ? recent : recent.slice(0, 4);
-
-  async function react(w: CoachFeedItem) {
-    if (w.reaction) return;
-    haptics.impact('medium');
-    // сразу на экране, не дожидаясь сервера
-    qc.setQueryData<CoachFeedItem[]>(['coach-feed'], (list) => list?.map((x) => (x.id === w.id ? { ...x, reaction: '👏' } : x)));
-    try {
-      const r = await api.reactToWorkout(w.id, '👏');
-      toast(r.sent ? `${w.clientName.split(' ')[0]} получит 👏 в Telegram` : 'Отмечено 👏');
-    } catch (e) {
-      qc.setQueryData<CoachFeedItem[]>(['coach-feed'], (list) => list?.map((x) => (x.id === w.id ? { ...x, reaction: null } : x)));
-      toast(errorText(e, 'Не удалось отправить'));
-    }
-  }
-
-  async function comment(w: CoachFeedItem) {
+  return async function comment(w: CoachFeedItem) {
     const first = w.clientName.split(' ')[0];
     const text = await prompt({
       title: `${first} — о тренировке`,
@@ -97,6 +88,41 @@ export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
       qc.setQueryData<CoachFeedItem[]>(['coach-feed'], (list) => list?.map((x) => (x.id === w.id ? { ...x, comment: before } : x)));
       toast(errorText(e, 'Не удалось отправить'));
     }
+  };
+}
+
+/**
+ * «Сделали тренировку» — лента на «Сегодня»: что клиенты сделали за последние дни,
+ * и одно касание «👏» — клиенту уходит похвала в бота. Раньше тренер узнавал о
+ * тренировке онлайн-клиента, только открыв его карточку, а похвалить можно было,
+ * лишь написав руками в Telegram.
+ *
+ * «Меньше кнопок» (04.10.2026): в строке одна кнопка — «👏». Тап по строке открывает
+ * разбор тренировки — подходы и веса, там же «Написать о тренировке» и карточка клиента.
+ * Раньше в строке было три цели: строка, «Написать» и «👏».
+ */
+export function CoachFeed() {
+  const toast = useApp((s) => s.toast);
+  const show = useOverlay((s) => s.show);
+  const qc = useQueryClient();
+  const { data: feed = [] } = useQuery({ queryKey: ['coach-feed'], queryFn: () => api.getCoachFeed() });
+  const [all, setAll] = useState(false);
+  const recent = feed.filter((w) => Date.now() - new Date(w.completedAt).getTime() < 3 * DAY);
+  if (!recent.length) return null;
+  const shown = all ? recent : recent.slice(0, 3);
+
+  async function react(w: CoachFeedItem) {
+    if (w.reaction) return;
+    haptics.impact('medium');
+    // сразу на экране, не дожидаясь сервера
+    qc.setQueryData<CoachFeedItem[]>(['coach-feed'], (list) => list?.map((x) => (x.id === w.id ? { ...x, reaction: '👏' } : x)));
+    try {
+      const r = await api.reactToWorkout(w.id, '👏');
+      toast(r.sent ? `${w.clientName.split(' ')[0]} получит 👏 в Telegram` : 'Отмечено 👏');
+    } catch (e) {
+      qc.setQueryData<CoachFeedItem[]>(['coach-feed'], (list) => list?.map((x) => (x.id === w.id ? { ...x, reaction: null } : x)));
+      toast(errorText(e, 'Не удалось отправить'));
+    }
   }
 
   return (
@@ -104,7 +130,12 @@ export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
       <SectionTitle icon="check">Сделали тренировку</SectionTitle>
       <ListCard>
         {shown.map((w, i) => (
-          <ListRow key={w.id} first={i === 0} onClick={() => onOpen(w.clientId)} openLabel={`Карточка: ${w.clientName}`}>
+          <ListRow
+            key={w.id}
+            first={i === 0}
+            onClick={() => show('past', { workout: asSummary(w), clientId: w.clientId, feedId: w.id })}
+            openLabel={`Разбор тренировки: ${w.clientName}`}
+          >
             <Avatar name={w.clientName} size={40} src={w.avatarFileId ? photoUrl(w.avatarFileId) : null} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 6px', minWidth: 0 }}>
@@ -118,24 +149,16 @@ export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
                 {summary(w)}
                 <span style={{ whiteSpace: 'nowrap' }}> · {when(w.completedAt)}</span>
               </div>
-              {/* ссылкой под строкой, а не третьей кнопкой справа: на 320px она сжала бы имя */}
-              <button
-                onClick={(e) => { e.stopPropagation(); void comment(w); }}
-                aria-label={w.comment ? `Вы написали: ${w.comment}. Написать ещё` : `Написать ${w.clientName} о тренировке`}
-                style={{
-                  display: 'flex', alignItems: 'flex-start', gap: 5, maxWidth: '100%', marginTop: 2, padding: '5px 0', border: 0, background: 'none',
-                  color: w.comment ? 'var(--text-dim)' : 'var(--c-blue)', fontSize: 12.5, fontWeight: 700, textAlign: 'left', lineHeight: 1.35,
-                }}
-              >
-                <Icon name="note" size={14} style={{ flexShrink: 0 }} />
-                {/* до двух строк переносом (как «От тренера» у клиента): обрезка вбок прятала текст */}
-                <span style={{
-                  minWidth: 0, overflow: 'hidden', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
-                  fontWeight: w.comment ? 600 : 700,
-                }}>
-                  {w.comment ? `«${w.comment}»` : 'Написать'}
-                </span>
-              </button>
+              {/* что тренер уже написал — строкой, а не кнопкой: написать ещё — в разборе */}
+              {w.comment && (
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginTop: 4, color: 'var(--text-dim)', fontSize: 12.5, fontWeight: 600, lineHeight: 1.35 }}>
+                  <Icon name="note" size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                  {/* до двух строк переносом (как «От тренера» у клиента): обрезка вбок прятала текст */}
+                  <span style={{ minWidth: 0, overflow: 'hidden', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                    «{w.comment}»
+                  </span>
+                </div>
+              )}
             </div>
             <button
               onClick={(e) => { e.stopPropagation(); void react(w); }}
@@ -156,7 +179,7 @@ export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
           </ListRow>
         ))}
       </ListCard>
-      {recent.length > 4 && !all && (
+      {recent.length > 3 && !all && (
         <button onClick={() => setAll(true)} style={{ display: 'block', margin: '8px auto 0', padding: '6px 12px', border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 13, fontWeight: 700 }}>
           Показать все · {recent.length}
         </button>

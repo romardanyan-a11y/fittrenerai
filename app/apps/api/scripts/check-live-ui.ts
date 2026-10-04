@@ -370,11 +370,18 @@ try {
   await tp.waitForTimeout(800);
   const reacted = await prisma.workout.findFirst({ where: { clientId, status: 'completed' }, select: { coachReaction: true } });
   if (reacted?.coachReaction === '👏') good('«👏» сохранено на сервере'); else bad(`реакция на сервере: ${JSON.stringify(reacted)}`);
-  // «💬 Написать» — готовая фраза одним касанием → в бота и строкой в ленте
-  await click(tp, 'Написать Вера Проверкина о тренировке');
+  // «Написать» — в разборе тренировки (тап по строке ленты): подходы этой сессии и пара слов
+  // клиенту; готовая фраза одним касанием → в бота, в разборе и строкой в ленте
+  await click(tp, 'Разбор тренировки: Вера Проверкина');
+  await expectText(tp, /Написать о тренировке/, 'разбор тренировки из ленты');
+  await noErrorsOnScreen(tp, 'разбор тренировки из ленты');
+  await click(tp, 'Написать о тренировке');
   await click(tp, 'Отличная работа! 💪');
   await click(tp, 'Отправить');
   await tp.waitForTimeout(800);
+  await expectText(tp, /Вы написали[\s\S]*«Отличная работа! 💪»/, 'комментарий тренера — в разборе тренировки');
+  await tp.keyboard.press('Escape');
+  await tp.waitForTimeout(500);
   await expectText(tp, /«Отличная работа! 💪»/, 'комментарий тренера — строкой в ленте');
   const commented = await prisma.workout.findFirst({ where: { clientId, status: 'completed' }, select: { coachComment: true } });
   if (commented?.coachComment === 'Отличная работа! 💪') good('«💬» сохранён на сервере'); else bad(`комментарий на сервере: ${JSON.stringify(commented)}`);

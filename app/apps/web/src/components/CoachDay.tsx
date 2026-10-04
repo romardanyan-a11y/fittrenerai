@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { Client } from '@fit/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { birthdayInfo, yearsRu, pluralRu } from '@fit/domain';
+import { pluralRu } from '@fit/domain';
 import { api } from '../api/index.js';
 import type { CoachDay, ScheduledSession } from '../api/types.js';
 import { Icon } from './Icon.js';
@@ -275,53 +274,4 @@ function hoursRu(h: number): string {
 export function localToday(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-/**
- * Дни рождения клиентов. Поздравление в день рождения — самое дешёвое
- * удержание, какое бывает, но про него забывают: приложение напоминает само.
- */
-export function BirthdayStrip({ clients, onCongratulate, soonOnly }: {
-  clients: Client[];
-  onCongratulate: (c: Client) => void;
-  /** только ближайшие (без сегодняшних): сегодняшние — строкой в «Нужно внимание» с «Поздравить» */
-  soonOnly?: boolean;
-}) {
-  const today = localToday();
-  const list = clients
-    .map((c) => ({ c, b: birthdayInfo(c.birthDate, today) }))
-    .filter((x): x is { c: Client; b: NonNullable<ReturnType<typeof birthdayInfo>> } => !!x.b && x.b.daysUntil <= 7)
-    .sort((a, b) => a.b.daysUntil - b.b.daysUntil);
-  if (list.length === 0 || (soonOnly && !list.some((x) => x.b.daysUntil > 0))) return null;
-  const todays = soonOnly ? [] : list.filter((x) => x.b.daysUntil === 0);
-  const soon = list.filter((x) => x.b.daysUntil > 0);
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 'var(--s-4)' }}>
-      {/* одной строкой, а не крупной карточкой: раньше она сдвигала список клиентов
-          за край первого экрана — а открывают экран ради списка */}
-      {todays.map(({ c, b }) => (
-        <Card key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px' }}>
-          <span className="cp-icon" aria-hidden><Icon name="gift" size={18} /></span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            {/* переносится, а не обрезается: на 320px с кнопкой рядом имя не влезало в строку */}
-            <div style={{ fontWeight: 800, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{c.fullName}</div>
-            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>день рождения сегодня · {yearsRu(b.turns)}</div>
-          </div>
-          <Button variant="surface" onClick={() => onCongratulate(c)} aria-label={`Поздравить ${c.fullName} в Telegram`} style={{ minHeight: 36, padding: '0 12px', flexShrink: 0 }}>
-            <Icon name="send" size={14} />
-            Поздравить
-          </Button>
-        </Card>
-      ))}
-      {soon.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {soon.map(({ c, b }) => (
-            <span key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 'var(--t-xs)', color: 'var(--text-dim)' }}>
-              <Icon name="gift" size={13} /> <b style={{ color: 'var(--text)' }}>{c.fullName.split(' ')[0]}</b> {b.daysUntil === 1 ? 'завтра' : `через ${b.daysUntil} дн.`}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }

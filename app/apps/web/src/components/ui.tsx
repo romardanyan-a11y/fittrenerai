@@ -532,9 +532,35 @@ export function Avatar({ name, size = 44, dot, src }: { name: string; size?: num
 }
 
 /* ------------------------------- BottomSheet ------------------------------- */
-/** Открытые шторки по порядку: Esc закрывает только верхнюю. */
-const sheetStack: number[] = [];
-let sheetSeq = 0;
+/** Открытые слои (шторки, окна «подтвердить» и «ввести») по порядку: Esc закрывает только верхний. */
+const escStack: number[] = [];
+let escSeq = 0;
+
+/**
+ * Слой закрывается по Esc, но только когда он верхний: окно «ввести» поверх шторки
+ * закрывается первым, шторка под ним остаётся. Ловим на погружении — раньше панелей
+ * под слоем, которые тоже закрываются по Esc (им достаётся preventDefault).
+ */
+export function useEscLayer(active: boolean, onEsc: () => void) {
+  const onEscRef = React.useRef(onEsc);
+  onEscRef.current = onEsc;
+  useEffect(() => {
+    if (!active) return;
+    const id = ++escSeq;
+    escStack.push(id);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || escStack[escStack.length - 1] !== id) return;
+      e.preventDefault();
+      onEscRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      const i = escStack.indexOf(id);
+      if (i >= 0) escStack.splice(i, 1);
+    };
+  }, [active]);
+}
 
 export function Sheet({
   open,
@@ -587,8 +613,8 @@ export function Sheet({
   }, [open]);
 
   // фокус — в шторку, когда она на экране; после закрытия — туда, откуда её открыли
-  const onCloseRef = React.useRef(onClose);
-  onCloseRef.current = onClose;
+  // Esc закрывает верхнюю шторку, даже если фокус не в ней
+  useEscLayer(open && visible, onClose);
   useEffect(() => {
     if (!open || !visible) return;
     const opener = document.activeElement as HTMLElement | null;
@@ -596,21 +622,8 @@ export function Sheet({
       const panel = panelRef.current;
       if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
     });
-    // Esc закрывает верхнюю шторку, даже если фокус не в ней; ловим на погружении —
-    // раньше панели под шторкой, которая тоже закрывается по Esc
-    const id = ++sheetSeq;
-    sheetStack.push(id);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || sheetStack[sheetStack.length - 1] !== id) return;
-      e.preventDefault();
-      onCloseRef.current();
-    };
-    window.addEventListener('keydown', onKey, true);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('keydown', onKey, true);
-      const i = sheetStack.indexOf(id);
-      if (i >= 0) sheetStack.splice(i, 1);
       if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
     };
   }, [open, visible]);
