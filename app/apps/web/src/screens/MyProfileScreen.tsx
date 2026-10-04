@@ -41,7 +41,8 @@ export function MyProfileScreen() {
   const qc = useQueryClient();
   const { me, clientId } = useMyClient();
   const [pauseOpen, setPauseOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
+  // «Рассказать о себе подробнее» из «Первых шагов» ведёт сюда с ?anketa=1 — сразу анкета
+  const [editing, setEditing] = useState(() => new URLSearchParams(window.location.search).has('anketa'));
 
   const { data: coach } = useQuery({ queryKey: ['me-coach'], queryFn: () => api.getMyCoach(), enabled: !isSelf });
   const { data: game } = useQuery({ queryKey: ['gamification', clientId], queryFn: () => api.getGamification(clientId) });

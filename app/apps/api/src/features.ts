@@ -1092,7 +1092,7 @@ export function registerFeatures(app: FastifyInstance) {
       }
     }
     const records = [...bestByExercise.values()].sort((a, b) => b.e1rm - a.e1rm).slice(0, 5)
-      .map((x) => ({ label: x.name, value: `${x.e1rm} кг e1RM`, date: x.date }));
+      .map((x) => ({ label: x.name, value: `≈ ${x.e1rm} кг на раз`, date: x.date }));
 
     // Недельный объём (тоннаж) — реальная работа клиента, а не демо-числа.
     const weekMs = 7 * 86_400_000;
@@ -1130,9 +1130,9 @@ export function registerFeatures(app: FastifyInstance) {
       }
       const days = [...bestByDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-8);
       e1rmSeries.push({
-        metric: `1ПМ · ${ex.name}`,
+        metric: `Максимум · ${ex.name}`,
         points: days.map(([day, value]) => ({ label: day.slice(5).replace('-', '.'), value })),
-        records: days.length ? [{ label: `Лучший e1RM · ${ex.name}`, value: `${Math.max(...days.map(([, v]) => v))} кг`, date: days[days.length - 1]![0] }] : [],
+        records: days.length ? [{ label: `Лучший максимум на раз · ${ex.name}`, value: `${Math.max(...days.map(([, v]) => v))} кг`, date: days[days.length - 1]![0] }] : [],
       });
     }
 
@@ -1813,7 +1813,7 @@ export function registerFeatures(app: FastifyInstance) {
         }
       }
     }
-    if (topPr) insights.push({ emoji: '🏆', icon: 'trophy', text: `Рекорд недели: ${topPr.name} — ${topPr.ex}, e1RM ${topPr.e1} кг`, clientId: topPr.clientId });
+    if (topPr) insights.push({ emoji: '🏆', icon: 'trophy', text: `Рекорд недели: ${topPr.name} — ${topPr.ex}, ≈ ${topPr.e1} кг на раз`, clientId: topPr.clientId });
     if (prCount > 1) insights.push({ emoji: '📈', icon: 'chart', text: `Всего личных рекордов за неделю: ${prCount}` });
 
     // застой: клиент с ≥3 тренировками за 3 недели и без единого PR за неделю
@@ -2345,7 +2345,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     const lines = [
       `💪 Тренировка «${w.title ?? 'Без названия'}» завершена!`,
       `Подходы: ${doneSets.length}/${totalSets} · Тоннаж: ${Math.round(tonnage)} кг${durationMin ? ` · ${durationMin} мин` : ''}${calories ? ` · ~${calories} ккал` : ''}`,
-      ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — e1RM ${p.e1rm} кг${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
+      ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — ≈ ${p.e1rm} кг на раз${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
       ...levelUps.map((u) => `🎉 Новый уровень силы: «${LIFT_RU[u.lift]}» теперь ${u.to.label}!`),
       streak > 1 ? `🔥 Серия: ${streak} нед. подряд` : '',
       ...facts.map((f) => `✨ ${f}`),
@@ -2373,7 +2373,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       // занимается сам: тренер — он же, отчёт выше он уже получил
       if (coachTg && coachTg !== tgId) {
         const highlights = [
-          ...prs.map((p) => `🏆 ${p.exercise} — e1RM ${p.e1rm} кг`),
+          ...prs.map((p) => `🏆 ${p.exercise} — ≈ ${p.e1rm} кг на раз`),
           ...levelUps.map((u) => `🎉 ${LIFT_RU[u.lift]}: ${u.from.label} → ${u.to.label}`),
         ];
         await tgCall('sendMessage', {

@@ -85,14 +85,14 @@ export function PlateSheet() {
       <Segmented<'plates' | 'orm'>
         value={tab}
         onChange={setTab}
-        options={[{ value: 'plates', label: 'Блины и разминка' }, { value: 'orm', label: 'Калькулятор 1ПМ' }]}
+        options={[{ value: 'plates', label: 'Блины и разминка' }, { value: 'orm', label: 'Максимум на раз' }]}
       />
     </div>
   );
 
   if (tab === 'orm') {
     return (
-      <Sheet open onClose={close} title="Калькулятор 1ПМ">
+      <Sheet open onClose={close} title="Калькулятор максимума">
         {tabs}
         <OneRmCalc
           initialWeight={target > 0 ? target : 60}

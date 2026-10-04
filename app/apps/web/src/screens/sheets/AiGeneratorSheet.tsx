@@ -769,8 +769,8 @@ function NumToggle({ value, active, onClick }: { value: number; active: boolean;
 
 function Thinking({ kind, weeks }: { kind: Kind; weeks: number }) {
   const steps = kind === 'program'
-    ? ['Считаю рабочие веса от 1ПМ', 'Подбираю упражнения под цель и оборудование', `Раскладываю ${weeks} ${weeksWord(weeks)}: вход → набор → интенсив → разгрузка`, 'Проверяю ограничения и травмы']
-    : ['Смотрю восстановление мышц', 'Подбираю упражнения', 'Считаю веса от 1ПМ'];
+    ? ['Считаю рабочие веса от максимума на раз', 'Подбираю упражнения под цель и оборудование', `Раскладываю ${weeks} ${weeksWord(weeks)}: вход → набор → интенсив → разгрузка`, 'Проверяю ограничения и травмы']
+    : ['Смотрю восстановление мышц', 'Подбираю упражнения', 'Считаю веса от максимума на раз'];
   const [done, setDone] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setDone((d) => Math.min(steps.length - 1, d + 1)), 900);
@@ -989,7 +989,7 @@ function WorkoutPreview({ clientId, workout: generated, busy, onRegenerate, onBa
                   <div style={{ fontWeight: 700, fontSize: 'var(--t-sm)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
                   <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', marginTop: 2 }}>
                     × {reps}{s0?.recommendedWeightKg != null ? <b style={{ color: 'var(--text)' }}> · {fmtKg(s0.recommendedWeightKg)} кг</b> : ''}
-                    {s0?.targetRpe != null ? ` · RPE ${s0.targetRpe}` : ''}
+                    {s0?.targetRpe != null ? ` · ${rirLabel(s0.targetRpe)}` : ''}
                   </div>
                 </div>
                 <button

@@ -7,6 +7,7 @@ import { storageGet, storageSet } from '../lib/storage.js';
 import { haptics } from '../platform/telegram.js';
 import { Card } from './ui.js';
 import { Icon } from './Icon.js';
+import { useTransitionNav } from '../lib/transitions.js';
 
 type Step = { key: string; done: boolean; title: string; hint: string; action?: () => void };
 
@@ -16,12 +17,15 @@ type Step = { key: string; done: boolean; title: string; hint: string; action?: 
  * Видна, пока тренировок меньше трёх и что-то не сделано; «Скрыть» — навсегда.
  * Фото и замеры запрашиваем, только пока карточка на экране.
  */
-export function FirstStepsCard({ clientId, isSelf, hasProgram, workouts }: {
+export function FirstStepsCard({ clientId, isSelf, hasProgram, workouts, anketaShort = false }: {
   clientId: string;
   isSelf: boolean;
   hasProgram: boolean;
   workouts: number;
+  /** прошёл короткую анкету (без «Рассказать подробнее») — пункт «рассказать о себе подробнее» */
+  anketaShort?: boolean;
 }) {
+  const go = useTransitionNav();
   const key = `fit.firstSteps.${clientId}`;
   const [hidden, setHidden] = useState(() => storageGet(key) === '1');
   const show = useOverlay((s) => s.show);
@@ -31,7 +35,10 @@ export function FirstStepsCard({ clientId, isSelf, hasProgram, workouts }: {
   if (!enabled || photos === undefined || measures === undefined) return null;
 
   const steps: Step[] = [
-    { key: 'anketa', done: true, title: 'Анкета', hint: 'нормы и стартовые веса — под тебя' },
+    // короткая анкета — основное есть; акцент, питание и привычки — когда будет минута
+    anketaShort
+      ? { key: 'anketa', done: false, title: 'Рассказать о себе подробнее', hint: 'акцент, питание, время тренировок — минута', action: () => go('/me/profile?anketa=1') }
+      : { key: 'anketa', done: true, title: 'Анкета', hint: 'нормы и стартовые веса — под тебя' },
     {
       key: 'program', done: hasProgram,
       title: isSelf ? 'Своя программа' : 'Программа от тренера',
@@ -47,11 +54,12 @@ export function FirstStepsCard({ clientId, isSelf, hasProgram, workouts }: {
 
   return (
     <Card style={{ marginTop: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: -10, marginBottom: -6 }}>
         <span style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Первые шаги</span>
+        {/* цель 44 px (было ~17) */}
         <button
           onClick={() => { storageSet(key, '1'); setHidden(true); }}
-          style={{ border: 0, background: 'none', padding: 0, color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 700 }}
+          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 0 0 12px', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 700 }}
         >
           Скрыть
         </button>
