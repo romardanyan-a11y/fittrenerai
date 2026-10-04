@@ -769,7 +769,9 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         <button
           disabled={saving || !ready}
           onClick={() => (isLast ? finish() : setStep((s) => s + 1))}
-          style={{ marginTop: 20, width: '100%', height: 56, borderRadius: 18, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 17, fontWeight: 700, opacity: saving || !ready ? 0.4 : 1, transition: 'opacity .2s' }}
+          // главная кнопка — того же вида, что везде: красная таблетка (One Plate). Была плашкой
+          // тушью — человек видел главное действие трёх видов (разбор Impeccable 04.10)
+          style={{ marginTop: 20, width: '100%', height: 56, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 800, opacity: saving || !ready ? 0.4 : 1, transition: 'opacity .2s' }}
         >
           {cur.cta ?? 'Дальше'}
         </button>
