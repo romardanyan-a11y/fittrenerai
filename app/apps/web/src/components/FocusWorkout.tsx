@@ -5,6 +5,7 @@ import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { formatClock, platesFor, recommendLoad, warmupLadder } from '@fit/domain';
 import { EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout } from '../store/workout.js';
+import { useApp } from '../store/app.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { playSound } from '../lib/sound.js';
 import { useBottomStack } from '../lib/bottomStack.js';
@@ -14,20 +15,22 @@ import { TechniqueThumb } from './TechniqueThumb.js';
 import { xdbGifUrl } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
 import { rirLabel } from '../lib/program.js';
+import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
 
 /**
- * Тренировка клиента по одному упражнению. Раскладка — по мотивам Symmetry (выбор
- * владельца, сентябрь 2026), содержимое — наше и из «Ромы»:
- *   сверху — таймер, «Завершить» и лента кружков-упражнений;
- *   большая картинка техники, название, что работает и что было в прошлый раз;
- *   кнопки «Техника · Заменить · Заметка · Отдых»;
+ * Тренировка клиента по одному упражнению. Человеку в зале нужно одно: что делать прямо
+ * сейчас (тренер ведёт тренировку листом — ему нужна вся картина сразу).
+ *   сверху — время, «⋯» тренировки и лента кружков-упражнений;
+ *   картинка техники (тап — техника целиком), название, что было в прошлый раз, «⋯» упражнения
+ *   (техника, замена, заметка, отдых — за одной кнопкой, а не четырьмя таблетками);
+ *   вес на сегодня по прошлому разу — одной строкой до первого подхода, если он другой;
  *   таблица подходов «Подход / кг / повт.» с галочками, «+ Добавить подход»;
- *   ✨ — вес на сегодня по прошлому разу (двойная прогрессия, recommendLoad);
- *   блины на грифе и разминка — под таблицей, «Как прошло?» — после подходов.
- * Внизу — одна большая кнопка «Подход N из M готов», во время отдыха над ней таймер.
- *
- * Тренер ведёт тренировку листом (ему нужна вся картина сразу), а человеку в
- * зале нужно одно: что делать прямо сейчас.
+ *   блины на грифе и разминка — под таблицей.
+ * Внизу — один слой: над красной кнопкой «Подход N из M готов» — то, что важно сейчас:
+ * вопрос о первом подходе, подсказка после подхода или таймер отдыха (тап — настроить).
+ * Раньше после подхода внизу стояли тост с пятью кнопками, таймер с тремя и кнопка —
+ * 21 цель разом, и строка следующего подхода пряталась (разбор Impeccable 04.10;
+ * владелец: «слишком много кнопок — человек теряется»).
  */
 
 type Props = {
@@ -64,26 +67,18 @@ function isBarbell(ex: WorkoutExercise): boolean {
   return /штанг/i.test(ex.name);
 }
 
-const RATES: Array<{ key: string; label: string; rpe: number }> = [
-  { key: 'easy', label: 'Легко', rpe: 6.5 },
-  { key: 'ok', label: 'Как надо', rpe: 8 },
-  { key: 'hard', label: 'Тяжело', rpe: 9.5 },
-];
-
 export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing, onTech, onReplace, onNote }: Props) {
   const workout = useWorkout((s) => s.workout);
   const rest = useWorkout((s) => s.rest);
-  // главная кнопка и таймер отдыха внизу — опора для подсказки после подхода (lib/bottomStack),
-  // и на их высоту отступает содержимое: таймер больше не ложится на ± следующего подхода
+  // нижняя полоса (главная кнопка и строка над ней) — на её высоту отступает содержимое
+  // (lib/bottomStack): строка текущего подхода не прячется под ней
   const ctaRef = useRef<HTMLDivElement>(null);
-  const restRef = useRef<HTMLDivElement>(null);
   useBottomStack(ctaRef);
   const elapsed = useWorkout((s) => s.elapsedSec);
   const toggleSetDone = useWorkout((s) => s.toggleSetDone);
   const setSetWeight = useWorkout((s) => s.setSetWeight);
   const stepSetWeight = useWorkout((s) => s.stepSetWeight);
   const addSet = useWorkout((s) => s.addSet);
-  const rateExercise = useWorkout((s) => s.rateExercise);
   const setExerciseRest = useWorkout((s) => s.setExerciseRest);
   const addRest = useWorkout((s) => s.addRest);
   const skipRest = useWorkout((s) => s.skipRest);
@@ -97,8 +92,12 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const firstOpen = exs.findIndex((e) => e.sets.some((s) => !s.done));
   const [focus, setFocus] = useState(() => Math.max(0, firstOpen));
   const [menu, setMenu] = useState(false);
+  const [exMenu, setExMenu] = useState(false);
   const [restSheet, setRestSheet] = useState(false);
-  const [suggest, setSuggest] = useState(false);
+  // о тяжести спрашиваем один раз на упражнение — после первого подхода
+  const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set());
+  // подсказка после подхода — в нижней полосе, не отдельным тостом
+  const { shown: fb, dismiss: dismissFb } = useSetFeedback({ quiet: true });
   const idx = Math.min(focus, Math.max(0, exs.length - 1));
   const ex = exs[idx];
 
@@ -138,6 +137,15 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const curIdx = ex ? ex.sets.findIndex((s) => !s.done) : -1;
   const cur = ex && curIdx >= 0 ? ex.sets[curIdx] : undefined;
   const nextOpen = exs.findIndex((e, i) => i !== idx && e.sets.some((s) => !s.done));
+
+  // после отметки следующий подход сам встаёт над нижней полосой — не надо листать мокрым пальцем
+  const curRowRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (curIdx <= 0) return;
+    // после того, как нижняя полоса выросла (вопрос о подходе) и --bottom-stack пересчитан
+    const t = window.setTimeout(() => curRowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 120);
+    return () => window.clearTimeout(t);
+  }, [ex?.id, curIdx]);
 
   function markDone() {
     if (!ex || !cur?.id) return;
@@ -191,13 +199,10 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const plates = bar && weight > 20 ? platesFor(weight, 20) : null;
   // до 60 кг лесенка выходит бессмысленной (22,5×3 к рабочим 40) — там хватает пустого грифа
   const warm = bar && doneOfEx === 0 && weight >= 60 ? warmupLadder(weight, 20) : [];
-  const lastRpe = ex?.sets.filter((s) => s.done).at(-1)?.rpe ?? null;
-  const rated = RATES.find((r) => lastRpe != null && Math.abs(r.rpe - lastRpe) < 0.01)?.key ?? null;
   const restSec = ex?.restSeconds ?? REST_DEFAULT;
   // перерендер раз в секунду даёт секундомер тренировки (elapsed) — отсюда и «+0:23»
   const overtimeSec = !rest.active && restDoneAtMs ? Math.floor((Date.now() - restDoneAtMs) / 1000) : null;
   const overtime = overtimeSec != null && overtimeSec < 180 && elapsed >= 0 ? overtimeSec : null;
-  useBottomStack(restRef, rest.active || overtime != null);
   // следующий подход для таймера отдыха: в этом упражнении, иначе — первое несделанное дальше
   const nextUp = (() => {
     const after = ex && cur ? ex : exs.find((e, i) => i > idx && e.sets.some((s) => !s.done)) ?? exs.find((e) => e.sets.some((s) => !s.done));
@@ -229,7 +234,28 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
     if (!ex || recWeight == null) return;
     haptics.success();
     for (const s of ex.sets) if (!s.done && s.id) setSetWeight(ex.id, s.id, recWeight);
-    setSuggest(false);
+  }
+  // вес на сегодня — строкой до первого подхода, только если он другой и не дальше 25 % от
+  // поставленного: иначе это, скорее всего, другой снаряд (гантель против пары), а не прогрессия
+  const showRec = !!ex && !!cur && doneOfEx === 0 && recWeight != null && cur.weight > 0
+    && recWeight !== cur.weight && Math.abs(recWeight - cur.weight) / cur.weight <= 0.25;
+
+  // совет после подхода («вес лёгкий» / «тяжеловат») — кнопкой, если впереди есть подход с весом
+  const fbEx = fb ? exs.find((e) => e.id === fb.exId) : undefined;
+  const fbNext = fbEx?.sets.find((s) => !s.done && s.weight > 0);
+  const fbAdjust = fb?.fb.adjust && fbNext ? { up: fb.fb.adjust === 'up', step: fbNext.weight < 10 ? '1' : '2,5' } : null;
+
+  // «Как первый подход?» — один раз на упражнение, когда впереди есть подход с весом
+  const firstDone = ex?.sets.find((s) => s.done);
+  const askFirst = !!ex && !timed && doneOfEx === 1 && !!firstDone?.id && firstDone.weight > 0
+    && !asked.has(ex.id) && ex.sets.some((s) => !s.done && s.weight > 0);
+  const targetRir = ex?.targetRpe != null ? Math.max(0, Math.round(10 - ex.targetRpe)) : 2;
+  function answerFirst(rir: number) {
+    if (!ex || !firstDone?.id) return;
+    haptics.selection();
+    setAsked((prev) => new Set(prev).add(ex.id));
+    dismissFb();
+    applyRirAnswer(ex.id, firstDone.id, rir);
   }
 
   return (
@@ -255,14 +281,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               {title} · {done} из {allSets.length}
             </span>
           </div>
-          <button
-            onClick={onFinish}
-            disabled={finishing}
-            style={{ flexShrink: 0, height: 38, padding: '0 14px', borderRadius: 12, border: '1.5px solid var(--line)', background: allDone ? 'var(--text)' : 'transparent', color: allDone ? 'var(--bg)' : 'var(--text)', fontSize: 14, fontWeight: 700 }}
-          >
-            {finishing ? 'Сохраняем…' : 'Завершить'}
-          </button>
-          <button onClick={() => setMenu(true)} aria-label="Действия" style={iconBtn}>
+          {/* «Завершить» — в «⋯» и в главной кнопке, когда всё сделано: в шапке была лишней целью */}
+          <button onClick={() => setMenu(true)} aria-label="Действия с тренировкой" title="Добавить упражнение, лёгкий день, завершить, выйти" style={iconBtn}>
             <Icon name="more" size={22} />
           </button>
         </div>
@@ -297,9 +317,6 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               </button>
             );
           })}
-          <button onClick={onAdd} aria-label="Добавить упражнение" style={{ flex: '0 0 auto', width: 64, height: 64, borderRadius: 999, border: '1.5px dashed var(--line)', background: 'transparent', color: 'var(--text-mute)', display: 'grid', placeItems: 'center' }}>
-            <Icon name="plus" size={22} />
-          </button>
         </div>
       </div>
 
@@ -334,17 +351,22 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             // фон — тот же, что у картинки техники: сливается с карточкой, без «коробки в коробке»
             // (у анимации ExerciseDB — чёрный в «рентгене», белый как есть)
             style={{
-              position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: 240, padding: 0, border: 0, borderRadius: 28, overflow: 'hidden',
+              position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: 200, padding: 0, border: 0, borderRadius: 28, overflow: 'hidden',
               background: xdbGifUrl(ex.mediaId, ex.exerciseId) ? '#000' : 'var(--raised)',
             }}
           >
-            <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={240} radius={0} bordered={false} animate icon="dumbbell" label="техника" />
+            <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={200} radius={0} bordered={false} animate icon="dumbbell" label="техника" />
             <span style={{ position: 'absolute', left: 12, top: 12, padding: '4px 10px', borderRadius: 999, background: 'var(--bg)', color: 'var(--text-mute)', fontSize: 12, fontWeight: 600 }}>
               {ex.supersetGroup ? 'Суперсет · ' : ''}{idx + 1} из {exs.length}
             </span>
           </button>
 
-          <h2 className="display" style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2, margin: '14px 0 4px', overflowWrap: 'anywhere' }}>{ex.name}</h2>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4, margin: '12px 0 4px' }}>
+            <h2 className="display" style={{ flex: 1, minWidth: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.2, margin: '8px 0 0', overflowWrap: 'anywhere' }}>{ex.name}</h2>
+            <button onClick={() => setExMenu(true)} aria-label={`${ex.name}: техника, замена, заметка, отдых`} style={{ ...iconBtn, marginRight: -10 }}>
+              <Icon name="more" size={22} />
+            </button>
+          </div>
           <p style={{ margin: 0, fontSize: 14.5, color: 'var(--text-mute)', lineHeight: 1.4 }}>
             <b style={{ color: 'var(--text)' }}>{ex.sets.length} × {timed ? fmtSeconds(plannedReps) : plannedReps}</b>
             {ex.muscles.length ? ` · ${ex.muscles.map(muscleName).join(', ')}` : ''}
@@ -358,9 +380,9 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           )}
           {note && <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', overflowWrap: 'anywhere', display: 'flex', gap: 6 }}><Icon name="edit" size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span>{note}</span></p>}
 
-          {/* действия упражнения — таблетками, как у Symmetry */}
-          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none', margin: '14px -16px 0', padding: '0 16px' }}>
-            {timed && cur && (
+          {/* упражнение на время: «Засечь время» — его главное действие; остальное — в «⋯» */}
+          {timed && cur && (
+          <div style={{ display: 'flex', gap: 8, margin: '14px 0 0' }}>
               <Pill
                 icon="timer"
                 label={watch?.setId === cur.id
@@ -369,31 +391,33 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                 onClick={toggleWatch}
                 active={watch?.setId === cur.id}
               />
-            )}
-            <Pill icon="play" label="Техника" onClick={() => onTech(ex)} />
-            <Pill icon="refresh" label="Заменить" onClick={() => onReplace(ex)} />
-            <Pill icon="edit" label="Заметка" onClick={() => noteTarget?.id && onNote(ex.id, noteTarget.id, noteTarget.note ?? '')} />
-            <Pill icon="timer" label={restTxt(restSec)} onClick={() => setRestSheet(true)} />
           </div>
+          )}
+
+          {/* вес на сегодня по прошлому разу — одной строкой, пока подходы не начаты */}
+          {showRec && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, padding: '10px 10px 10px 14px', borderRadius: 16, background: 'var(--surface-2)' }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.4, color: 'var(--text-dim)' }}>
+                <b style={{ color: 'var(--text)' }}>Сегодня — {fmt(recWeight!)} кг.</b> {recWhy}
+              </span>
+              <button onClick={applySuggestion} style={{ flexShrink: 0, minHeight: 44, padding: '0 16px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}>
+                Поставить
+              </button>
+            </div>
+          )}
 
           {/* таблица подходов */}
           <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, margin: '18px 0 6px', padding: '0 2px', fontSize: 12, fontWeight: 700, color: 'var(--text-mute)' }}>
             <span>Подход</span>
             <span style={{ textAlign: 'center' }}>кг</span>
             <span style={{ textAlign: 'center' }}>{timed ? 'сек' : 'повт.'}</span>
-            <button
-              onClick={() => setSuggest(true)}
-              aria-label="Вес на сегодня"
-              disabled={!rec}
-              style={{ justifySelf: 'center', width: 40, height: 40, borderRadius: 999, border: 0, background: rec ? 'color-mix(in srgb, var(--c-blue) 22%, transparent)' : 'transparent', color: rec ? 'var(--c-blue)' : 'var(--text-mute)', display: 'grid', placeItems: 'center', opacity: rec ? 1 : 0.35 }}
-            >
-              <Icon name="sparkles" size={18} />
-            </button>
+            <span />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {ex.sets.map((s, i) => (
               <SetRow
                 key={s.id ?? i}
+                rowRef={i === curIdx ? curRowRef : undefined}
                 index={i}
                 set={s}
                 current={i === curIdx}
@@ -450,75 +474,92 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             </div>
           ) : null}
 
-          {doneOfEx > 0 && (
-            <div role="group" aria-label="Как прошло упражнение" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14, alignItems: 'center' }}>
-              <span style={{ flex: '0 0 100%', fontSize: 13.5, color: 'var(--text-mute)', margin: '0 0 2px 2px' }}>Как прошло?</span>
-              {RATES.map((r) => (
-                <button
-                  key={r.key}
-                  aria-pressed={rated === r.key}
-                  onClick={() => rateExercise(ex.id, r.rpe)}
-                  style={{
-                    flex: 1, border: 0, height: 44, borderRadius: 12, fontSize: 14, fontWeight: rated === r.key ? 700 : 600,
-                    background: rated === r.key ? 'var(--volt-soft)' : 'var(--surface)', color: 'var(--text)',
-                    boxShadow: rated === r.key ? 'inset 0 0 0 1.5px var(--text)' : undefined,
-                  }}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-          )}
         </article>
       )}
 
-      {/* таймер отдыха — таблетка над главной кнопкой; после нуля считает дальше «+0:23»
-          зелёным (как в Alpha Progression): видно, сколько реально отдыхал */}
-      {(rest.active || overtime != null) && (
-        <div
-          ref={restRef}
-          role="timer"
-          style={{
-            position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))', zIndex: 9,
-            display: 'flex', alignItems: 'center', gap: 8, padding: 6, borderRadius: 999, maxWidth: 'calc(100% - 24px)',
-            // отдых кончился — говорят «пора» и бегущее «+0:12», а не зелёная заливка
-            background: 'var(--text)', color: 'var(--bg)', boxShadow: '0 8px 30px rgba(0,0,0,.25)',
-            animation: 'gym-in .3s var(--ease-quick)',
-          }}
-        >
-          <svg width={40} height={40} viewBox="0 0 40 40" aria-hidden style={{ transform: 'rotate(-90deg)', flexShrink: 0 }}>
-            <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth={4} />
-            <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round"
-              strokeDasharray={100.53} strokeDashoffset={100.53 * (1 - Math.max(0, rest.left) / Math.max(1, rest.total))}
-              style={{ transition: 'stroke-dashoffset .3s linear' }} />
-            {/* дыхание в такт шару: 4 с вдох, 4 с выдох (kinetics.colorion.co · «Breathing Orb») */}
-            {rest.left > 0 && (
-              <circle cx={20} cy={20} r={9} fill="currentColor"
-                style={{ transformBox: 'fill-box', transformOrigin: 'center', animation: 'breathe 8s ease-in-out infinite' }} />
+      {/* нижняя полоса — один слой: над главной кнопкой то, что важно сейчас */}
+      <div ref={ctaRef} style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 'var(--frame-w)', zIndex: 8, padding: '12px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 78%, transparent)' }}>
+        {askFirst ? (
+          // о тяжести — один раз на упражнение и тремя словами (было: после каждого подхода 0…4+)
+          <div role="group" aria-label="Как прошёл первый подход" style={infoBox}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              {fb && <div style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.3, marginBottom: 2 }}>{fb.fb.title}</div>}
+              <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.3 }}>Как первый подход?</div>
+              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                {[
+                  { label: 'Легко', rir: 3, hint: 'Мог бы ещё 3 и больше' },
+                  { label: 'Как надо', rir: targetRir, hint: 'Запас как по плану' },
+                  { label: 'Тяжело', rir: 0, hint: 'Больше ни одного' },
+                ].map((o) => (
+                  <button
+                    key={o.label}
+                    onClick={() => answerFirst(o.rir)}
+                    aria-label={`${o.label}: ${o.hint.toLowerCase()}`}
+                    style={{ flex: 1, minWidth: 0, minHeight: 44, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 700 }}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : fb ? (
+          <div role="status" aria-live="polite" onClick={dismissFb} style={infoBox}>
+            <span style={{ width: 34, height: 34, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: FEEDBACK_LOOK[fb.fb.kind].color }}>
+              <Icon name={FEEDBACK_LOOK[fb.fb.kind].icon} size={18} strokeWidth={2.2} />
+            </span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>{fb.fb.title}</span>
+              {fb.fb.hint && <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, marginTop: 1 }}>{fb.fb.hint}</span>}
+            </span>
+            {/* совет одним касанием — только когда он есть: «+2,5 кг» к лёгкому, «−5 %» к тяжёлому */}
+            {fbAdjust && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const st = useWorkout.getState();
+                  const kg = fbAdjust.up ? st.heavierExercise(fb.exId) : st.lightenExercise(fb.exId, 0.95);
+                  dismissFb();
+                  if (kg != null) useApp.getState().toast(`Следующие подходы — ${fmt(kg)} кг`);
+                }}
+                aria-label={fbAdjust.up ? 'Следующие подходы тяжелее' : 'Следующие подходы на 5 % легче'}
+                style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}
+              >
+                {fbAdjust.up ? `+${fbAdjust.step} кг` : '−5 %'}
+              </button>
             )}
-          </svg>
-          <span className="display" style={{ fontSize: 19, fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 58 }}>
-            {overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))}
-          </span>
-          {/* что дальше — чтобы успеть поставить вес, не глядя в список */}
-          <span className="rest-label" style={{ fontSize: 12.5, opacity: 0.8, maxWidth: 124, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.15 }}>
-            {overtime != null
-              ? (nextUp ? (<>пора<br /><b>{nextUp}</b></>) : 'пора')
-              : breathHint ? (<>дыши в такт<br /><b>шару слева</b></>) : nextUp ? (<>дальше<br /><b style={{ opacity: 1 }}>{nextUp}</b></>) : 'отдых'}
-          </span>
-          {overtime == null && (
-            <>
-              {/* ±: как в Hevy — отдых подгоняется на ходу, а не только продлевается */}
-              <button onClick={() => { haptics.selection(); addRest(-15); }} aria-label="Отдых на 15 секунд меньше" style={pillBtn}>−15</button>
-              <button onClick={() => { haptics.selection(); addRest(30); }} aria-label="Отдых на 30 секунд больше" style={pillBtn}>+30</button>
-            </>
-          )}
-          <button onClick={overtime != null ? dismissRestDone : skipRest} aria-label={overtime != null ? 'Убрать таймер' : 'Закончить отдых'} style={pillBtn}><Icon name="close" size={16} strokeWidth={2.4} /></button>
-        </div>
-      )}
-
-      {/* одна главная кнопка */}
-      <div ref={ctaRef} style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 'var(--frame-w)', zIndex: 8, padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)' }}>
+          </div>
+        ) : (rest.active || overtime != null) ? (
+          // таймер отдыха — строкой над кнопкой; тап — прибавить, убавить или закончить отдых
+          <button
+            role="timer"
+            onClick={() => { haptics.selection(); setRestSheet(true); }}
+            aria-label={overtime != null ? `Отдых закончился ${formatClock(overtime)} назад${nextUp ? `, дальше ${nextUp}` : ''}. Настроить отдых` : `Отдых ${formatClock(Math.max(0, rest.left))}${nextUp ? `, дальше ${nextUp}` : ''}. Настроить отдых`}
+            style={{ ...infoBox, width: '100%', border: 0, textAlign: 'left', color: 'var(--text)' }}
+          >
+            <svg width={36} height={36} viewBox="0 0 40 40" aria-hidden style={{ transform: 'rotate(-90deg)', flexShrink: 0 }}>
+              <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={4} />
+              <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round"
+                strokeDasharray={100.53} strokeDashoffset={100.53 * (1 - Math.max(0, rest.left) / Math.max(1, rest.total))}
+                style={{ transition: 'stroke-dashoffset .3s linear' }} />
+              {/* дыхание в такт шару: 4 с вдох, 4 с выдох (kinetics.colorion.co · «Breathing Orb») */}
+              {rest.left > 0 && (
+                <circle cx={20} cy={20} r={9} fill="currentColor"
+                  style={{ transformBox: 'fill-box', transformOrigin: 'center', animation: 'breathe 8s ease-in-out infinite' }} />
+              )}
+            </svg>
+            <span className="display" style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums', minWidth: 58 }}>
+              {overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))}
+            </span>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {overtime != null
+                ? <>пора{nextUp ? <> · <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : null}</>
+                : breathHint ? 'дыши в такт шару слева'
+                  : nextUp ? <>отдых · дальше <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : 'отдых'}
+            </span>
+            <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0, transform: 'rotate(-90deg)' }} />
+          </button>
+        ) : null}
         {allDone ? (
           <button onClick={onFinish} disabled={finishing} style={cta}>
             <Icon name="check" size={20} strokeWidth={2.6} />
@@ -566,16 +607,58 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
         </ListCard>
       </Sheet>
 
-      {/* отдых между подходами этого упражнения */}
+      {/* действия упражнения — одной шторкой вместо четырёх таблеток */}
+      <Sheet local open={exMenu && !!ex} onClose={() => setExMenu(false)} title={ex?.name ?? 'Упражнение'}>
+        {ex && (
+          <ListCard style={{ background: 'var(--surface-2)' }}>
+            <ListRow first onClick={() => { setExMenu(false); onTech(ex); }}>
+              <Icon name="play" size={18} /> <span style={{ fontWeight: 600 }}>Техника</span>
+            </ListRow>
+            <ListRow onClick={() => { setExMenu(false); onReplace(ex); }}>
+              <Icon name="refresh" size={18} /> <span style={{ fontWeight: 600 }}>Заменить упражнение</span>
+            </ListRow>
+            <ListRow onClick={() => { setExMenu(false); if (noteTarget?.id) onNote(ex.id, noteTarget.id, noteTarget.note ?? ''); }}>
+              <Icon name="edit" size={18} /> <span style={{ fontWeight: 600 }}>{note ? 'Изменить заметку' : 'Заметка к подходу'}</span>
+            </ListRow>
+            <ListRow onClick={() => { setExMenu(false); setRestSheet(true); }}>
+              <Icon name="timer" size={18} />
+              <span style={{ display: 'flex', flexDirection: 'column' }}>
+                <span style={{ fontWeight: 600 }}>Отдых между подходами</span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>{restTxt(restSec)}</span>
+              </span>
+            </ListRow>
+          </ListCard>
+        )}
+      </Sheet>
+
+      {/* отдых: идущий — прибавить, убавить, закончить; и между подходами этого упражнения */}
       <Sheet local open={restSheet} onClose={() => setRestSheet(false)} title="Отдых между подходами">
+        {overtime != null && !rest.active && (
+          <button onClick={() => { haptics.selection(); dismissRestDone(); setRestSheet(false); }} style={{ ...restBtn, width: '100%', marginBottom: 14 }}>
+            Убрать таймер
+          </button>
+        )}
+        {rest.active && (
+          <>
+            <div style={sheetLabel}>Сейчас · <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatClock(Math.max(0, rest.left))}</span></div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 16 }}>
+              <button onClick={() => { haptics.selection(); addRest(-15); }} style={restBtn}>−15 с</button>
+              <button onClick={() => { haptics.selection(); addRest(30); }} style={restBtn}>+30 с</button>
+              <button onClick={() => { haptics.selection(); skipRest(); setRestSheet(false); }} style={{ ...restBtn, fontWeight: 800 }}>Закончить</button>
+            </div>
+            <div style={sheetLabel}>Для этого упражнения</div>
+          </>
+        )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
           {REST_PRESETS.map((sec) => (
             <button
               key={sec}
               onClick={() => { if (ex) setExerciseRest(ex.id, sec); setRestSheet(false); }}
+              aria-pressed={restSec === sec}
               style={{
-                height: 52, borderRadius: 14, border: 0, fontSize: 16, fontWeight: 700,
-                background: restSec === sec ? 'var(--text)' : 'var(--surface-2)', color: restSec === sec ? 'var(--bg)' : 'var(--text)',
+                // выбранное значение — чип, красным блина (DESIGN.md: Chips)
+                height: 52, borderRadius: 999, border: 0, fontSize: 16, fontWeight: 700,
+                background: restSec === sec ? 'var(--volt)' : 'var(--surface-2)', color: restSec === sec ? 'var(--volt-ink)' : 'var(--text)',
               }}
             >
               {restTxt(sec)}
@@ -587,24 +670,6 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
         </p>
       </Sheet>
 
-      {/* вес на сегодня по прошлому разу */}
-      <Sheet local open={suggest && !!rec} onClose={() => setSuggest(false)} title="Вес на сегодня">
-        {rec && (
-          <>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 10, margin: '4px 0 12px' }}>
-              <Box label="кг" value={recWeight != null ? fmt(recWeight) : '—'} />
-              <Box label="повторов" value={String(plannedReps)} />
-            </div>
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5, textAlign: 'center' }}>
-              {recWhy}
-            </p>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 16 }}>
-              <button onClick={() => setSuggest(false)} style={{ ...cta, height: 52, fontSize: 15, background: 'var(--surface-2)', color: 'var(--text)' }}>Оставить</button>
-              <button onClick={applySuggestion} disabled={recWeight == null} style={{ ...cta, height: 52, fontSize: 15 }}>Поставить</button>
-            </div>
-          </>
-        )}
-      </Sheet>
     </div>
   );
 }
@@ -616,7 +681,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
  * клавиатуру, стереть и набрать число заново — в зале, между подходами. Вес тянет за собой
  * следующие подходы с тем же весом (как в тренировке списком); повторы — только этот подход.
  */
-function SetRow({ index, set, current, timed, onWeight, onReps, onStepWeight, onStepReps, onToggle }: {
+function SetRow({ rowRef, index, set, current, timed, onWeight, onReps, onStepWeight, onStepReps, onToggle }: {
+  rowRef?: React.MutableRefObject<HTMLDivElement | null>;
   index: number; set: WorkoutSet; current: boolean; timed?: boolean;
   onWeight: (v: number) => void; onReps: (v: number) => void;
   onStepWeight: (dir: 1 | -1) => void; onStepReps: (dir: 1 | -1) => void; onToggle: () => void;
@@ -627,8 +693,10 @@ function SetRow({ index, set, current, timed, onWeight, onReps, onStepWeight, on
   };
   const steppers = current && !set.done;
   return (
-    <div style={{
+    <div ref={rowRef ? (el) => { rowRef.current = el; } : undefined} style={{
       borderRadius: 16,
+      // прокрутка к подходу учитывает липкую шапку и нижнюю полосу
+      scrollMarginTop: 170, scrollMarginBottom: 'calc(var(--bottom-stack, 120px) + 12px)',
       background: current ? 'var(--surface)' : 'transparent',
       boxShadow: current ? 'inset 0 0 0 1.5px var(--line)' : undefined,
     }}>
@@ -724,15 +792,6 @@ function Pill({ icon, label, onClick, active }: { icon: IconName; label: string;
   );
 }
 
-function Box({ label, value }: { label: string; value: string }) {
-  return (
-    <div style={{ textAlign: 'center' }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4 }}>{label}</div>
-      <div className="display" style={{ minWidth: 72, padding: '10px 14px', borderRadius: 14, boxShadow: 'inset 0 0 0 1.5px var(--text)', color: 'var(--text)', fontSize: 24, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-    </div>
-  );
-}
-
 const TABLE_COLS = '56px minmax(0, 1fr) minmax(0, 1fr) 52px';
 const cell = (done: boolean): React.CSSProperties => ({
   width: '100%', minWidth: 0, height: 44, borderRadius: 12, border: 0, textAlign: 'center',
@@ -742,8 +801,11 @@ const cell = (done: boolean): React.CSSProperties => ({
 const iconBtn: React.CSSProperties = { width: 44, height: 44, flexShrink: 0, border: 0, background: 'transparent', borderRadius: 12, display: 'grid', placeItems: 'center', color: 'var(--text)' };
 const card: React.CSSProperties = { background: 'var(--surface)', borderRadius: 22, padding: 16, boxShadow: 'var(--card-shadow)' };
 const linkBtn: React.CSSProperties = { border: 0, background: 'transparent', color: 'var(--c-blue)', fontWeight: 600, padding: 0 };
-const cta: React.CSSProperties = { width: '100%', height: 58, borderRadius: 18, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 17, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
-const pillBtn: React.CSSProperties = { border: 0, background: 'rgba(127,127,127,.25)', color: 'inherit', borderRadius: 999, height: 38, minWidth: 38, padding: '0 11px', fontSize: 14, fontWeight: 600 };
+const cta: React.CSSProperties = { width: '100%', height: 58, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
+// то, что важно сейчас, — строкой над главной кнопкой: белая карточка, без отдельного слоя
+const infoBox: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 8, borderRadius: 18, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', animation: 'gym-in .25s var(--ease-out)' };
+const sheetLabel: React.CSSProperties = { fontSize: 13, fontWeight: 700, color: 'var(--text-mute)', margin: '0 2px 8px' };
+const restBtn: React.CSSProperties = { height: 52, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 16, fontWeight: 700 };
 
 /** «3-1-1-0» → « (вниз 3 с, пауза 1 с)» — расшифровка темпа словами. */
 function tempoHint(tempo: string): string {

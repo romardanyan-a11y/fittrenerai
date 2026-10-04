@@ -10,7 +10,7 @@ import { playSound } from '../lib/sound.js';
 import { burstAtPointer, rain } from '../lib/confetti.js';
 import { Icon, type IconName } from './Icon.js';
 
-const LOOK: Record<SetFeedback['kind'], { icon: IconName; color: string }> = {
+export const FEEDBACK_LOOK: Record<SetFeedback['kind'], { icon: IconName; color: string }> = {
   record: { icon: 'trophy', color: 'var(--c-yellow)' },
   better: { icon: 'up', color: 'var(--c-green)' },
   less: { icon: 'bolt', color: 'var(--text-dim)' },
@@ -27,17 +27,19 @@ const rirOf = (rpe: number | null) => (rpe != null ? Math.min(4, Math.max(0, 10 
 const RIRS = [0, 1, 2, 3, 4] as const;
 const kgText = (n: number) => String(n).replace('.', ',');
 
+export type ShownFeedback = { fb: SetFeedback; key: number; exId: string; setId: string; rir: boolean };
+
 /**
- * Подсказка после каждого отмеченного подхода — снизу, над кнопками открытого вида (см.
- * lib/bottomStack.ts; сверху до неё было не дотянуться пальцем), на пару секунд: «лучше прошлого
- * раза», «новый рекорд» (с конфетти и фанфарой), «меньше — бывает», совет по технике из
- * темпа и запаса программы. Щелчок и «вылетающие» частицы — на каждый подход.
+ * Подсказка после каждого отмеченного подхода: «лучше прошлого раза», «новый рекорд»
+ * (с конфетти и фанфарой), «меньше — бывает», совет по технике из темпа и запаса программы.
+ * Щелчок и «вылетающие» частицы — на каждый подход.
  *
- * Если впереди ещё подход с весом — вопрос «Сколько ещё мог бы?» (0…4+): по ответу вес
- * следующего подхода пересчитывается под план (как в Alpha Progression), а не на
- * фиксированные «+2,5 кг» / «−5 %». Не ответил — вес остаётся, тяжесть считается плановой.
+ * Расчёт общий: тост ниже (лист и режим зала) и нижняя полоса режима фокуса. `quiet` —
+ * без вопроса «сколько ещё мог бы» после каждого подхода: режим фокуса спрашивает о тяжести
+ * сам, один раз на упражнение, в той же нижней полосе (владелец 04.10: «слишком много кнопок»);
+ * совет «+2,5 кг» / «−5 %» остаётся — одной кнопкой и только когда он есть.
  */
-export function SetFeedbackToast() {
+export function useSetFeedback({ quiet = false }: { quiet?: boolean } = {}) {
   const workout = useWorkout((s) => s.workout);
   const lastDone = useWorkout((s) => s.lastDone);
   const clientId = workout?.clientId ?? '';
@@ -64,7 +66,7 @@ export function SetFeedbackToast() {
   const sessionRepBest = useRef(new Map<string, number>());
   // то, что отметили до открытия экрана, не озвучиваем
   const seen = useRef(lastDone?.at ?? 0);
-  const [shown, setShown] = useState<{ fb: SetFeedback; key: number; exId: string; setId: string; rir: boolean } | null>(null);
+  const [shown, setShown] = useState<ShownFeedback | null>(null);
 
   useEffect(() => {
     if (!lastDone || !workout || lastDone.at <= seen.current) return;
@@ -106,8 +108,8 @@ export function SetFeedbackToast() {
     else { playSound('set'); burstAtPointer(8); }
     // «сколько ещё мог бы» — когда есть что пересчитать: впереди подход с весом
     const hasNext = weighted && ex.sets.some((x) => !x.done && x.weight > 0);
-    setShown({ fb: feedback, key: lastDone.at, exId: ex.id, setId: st.id ?? '', rir: hasNext && !!st.id });
-  }, [lastDone, workout, bests, repBests]);
+    setShown({ fb: feedback, key: lastDone.at, exId: ex.id, setId: st.id ?? '', rir: !quiet && hasNext && !!st.id });
+  }, [lastDone, workout, bests, repBests, quiet]);
 
   useEffect(() => {
     if (!shown) return;
@@ -116,8 +118,42 @@ export function SetFeedbackToast() {
     return () => window.clearTimeout(t);
   }, [shown]);
 
+  return { shown, dismiss: () => setShown(null) };
+}
+
+/**
+ * Ответ «сколько ещё мог бы»: тяжесть подходу и вес следующим — под плановый запас
+ * (как пересчёт следующего подхода в Alpha Progression), а не фиксированные «+2,5 кг» / «−5 %».
+ */
+export function applyRirAnswer(exId: string, setId: string, rir: number) {
+  const ws = useWorkout.getState();
+  const ex = ws.workout?.exercises.find((e) => e.id === exId);
+  const st = ex?.sets.find((x) => x.id === setId);
+  const next = ex?.sets.find((x) => !x.done && x.weight > 0);
+  if (!ex || !st) return;
+  ws.setSetRpe(ex.id, setId, 10 - rir);
+  const targetRir = ex.targetRpe != null ? Math.max(0, Math.round(10 - ex.targetRpe)) : 2;
+  const r = next ? nextSetWeight({ weight: st.weight, reps: st.reps, rir, nextReps: next.plannedReps ?? next.reps, targetRir, current: next.weight }) : null;
+  if (!next || !r) return;
+  if (r.delta === 0) {
+    useApp.getState().toast(`Вес в самый раз — ${kgText(next.weight)} кг, так и держим`);
+    return;
+  }
+  ws.retargetExercise(ex.id, next.weight, r.weightKg);
+  useApp.getState().toast(`Следующий подход — ${kgText(r.weightKg)} кг: запас ${rir >= 4 ? '4+' : rir}, по плану ${targetRir}`);
+}
+
+/**
+ * Тост подсказки — снизу, над кнопками открытого вида (см. lib/bottomStack.ts; сверху до неё
+ * было не дотянуться пальцем), на пару секунд. Если впереди ещё подход с весом — вопрос
+ * «Сколько ещё мог бы?» (0…4+). Не ответил — вес остаётся, тяжесть считается плановой.
+ */
+export function SetFeedbackToast() {
+  const { shown, dismiss } = useSetFeedback();
+  const workout = useWorkout((s) => s.workout);
+  const lastDone = useWorkout((s) => s.lastDone);
   if (!shown) return null;
-  const look = LOOK[shown.fb.kind];
+  const look = FEEDBACK_LOOK[shown.fb.kind];
   // «вес тяжеловат» / «отказ» / «вес лёгкий» — совет сразу действием на оставшиеся подходы
   // (как пересчёт следующего подхода в Alpha Progression)
   const exId = lastDone?.exId ?? null;
@@ -127,24 +163,10 @@ export function SetFeedbackToast() {
   const canAdjust = !!adjust && !!exId && !!nextSet && !shown.rir;
   const upStep = nextSet && nextSet.weight < 10 ? '1' : '2,5';
 
-  /** Ответ «сколько ещё мог бы»: тяжесть подходу и вес следующим — под плановый запас. */
   function answerRir(rir: number) {
-    const ws = useWorkout.getState();
-    const ex = ws.workout?.exercises.find((e) => e.id === shown!.exId);
-    const st = ex?.sets.find((x) => x.id === shown!.setId);
-    const next = ex?.sets.find((x) => !x.done && x.weight > 0);
-    setShown(null);
-    if (!ex || !st) return;
-    ws.setSetRpe(ex.id, shown!.setId, 10 - rir);
-    const targetRir = ex.targetRpe != null ? Math.max(0, Math.round(10 - ex.targetRpe)) : 2;
-    const r = next ? nextSetWeight({ weight: st.weight, reps: st.reps, rir, nextReps: next.plannedReps ?? next.reps, targetRir, current: next.weight }) : null;
-    if (!next || !r) return;
-    if (r.delta === 0) {
-      useApp.getState().toast(`Вес в самый раз — ${kgText(next.weight)} кг, так и держим`);
-      return;
-    }
-    ws.retargetExercise(ex.id, next.weight, r.weightKg);
-    useApp.getState().toast(`Следующий подход — ${kgText(r.weightKg)} кг: запас ${rir >= 4 ? '4+' : rir}, по плану ${targetRir}`);
+    const { exId: ex, setId } = shown!;
+    dismiss();
+    applyRirAnswer(ex, setId, rir);
   }
 
   return (
@@ -152,7 +174,7 @@ export function SetFeedbackToast() {
       key={shown.key}
       role="status"
       aria-live="polite"
-      onClick={() => setShown(null)}
+      onClick={dismiss}
       style={{
         // над режимом зала (850) и «по одному упражнению» (790), под шторками (900)
         position: 'fixed', left: 12, right: 12, bottom: 'calc(var(--bottom-stack, 96px) + 8px)', zIndex: 870,
@@ -175,7 +197,7 @@ export function SetFeedbackToast() {
             e.stopPropagation();
             const st = useWorkout.getState();
             const kg = adjust === 'up' ? st.heavierExercise(exId!) : st.lightenExercise(exId!, 0.95);
-            setShown(null);
+            dismiss();
             if (kg != null) useApp.getState().toast(`Следующие подходы — ${String(kg).replace('.', ',')} кг`);
           }}
           aria-label={adjust === 'up' ? 'Следующие подходы тяжелее' : 'Следующие подходы на 5 % легче'}
