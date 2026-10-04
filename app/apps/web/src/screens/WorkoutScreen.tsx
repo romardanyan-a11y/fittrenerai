@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { perHandLabel } from '../lib/perHand.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
@@ -1282,6 +1283,7 @@ function ExerciseCard({
                   <Icon name="refresh" size={11} style={{ opacity: 0.6 }} />
                   было {setLabel(ex.name, ex.prev.weight, ex.prev.reps)}
                   {suggestedWeight != null && suggestedWeight > ex.prev.weight && ` · попробуй ${String(suggestedWeight).replace('.', ',')} кг`}
+                  {perHandLabel(ex.name) && ` · ${perHandLabel(ex.name)}`}
                 </div>
               )}
             <SwipeToDelete onDelete={() => onRemoveSet(setId)}>

@@ -8,7 +8,7 @@ import {
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
   strengthLevel, LIFTS, LIFT_RU, type Lift, type StrengthLevel,
-  computeMomentum, type MomentumWorkout, liftTrends, estimate1rm, exerciseTrend,
+  computeMomentum, type MomentumWorkout, liftTrends, estimate1rm, exerciseTrend, comparable,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP, CURATED_PD_MEDIA } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
@@ -1710,16 +1710,18 @@ export function registerFeatures(app: FastifyInstance) {
       const kg = Number(st.actualWeightKg ?? 0) * (st.actualReps ?? 0);
       if (kg > 0) tonByClient.set(cid, (tonByClient.get(cid) ?? 0) + kg);
     }
+    // клиенту — без чужих имён и id: место и тоннаж видны, но не кто ещё ходит к этому тренеру
+    // (согласия показывать себя другим клиентам никто не давал); тренер видит имена, как раньше
+    const forClient = c.role === 'client';
     const league = clients
       .map((cl) => ({
         clientId: cl.id,
-        // в лиге показываем имя и первую букву фамилии — без раскрытия карточек друг друга
-        name: shortName(cl.fullName),
+        name: forClient && cl.id !== id ? null : shortName(cl.fullName),
         tonnage: Math.round(tonByClient.get(cl.id) ?? 0),
         isMe: cl.id === id,
       }))
       .sort((a, b) => b.tonnage - a.tonnage)
-      .map((row, i) => ({ ...row, place: i + 1 }));
+      .map((row, i) => ({ ...row, clientId: forClient && !row.isMe ? `place-${i + 1}` : row.clientId, place: i + 1 }));
 
     return ok({
       xp: level.xp,
@@ -2249,8 +2251,9 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       if (bestNow <= 0) continue;
       const prev = await prevBest(tenantId, w.clientId, ex.exerciseId, w.completedAt ?? new Date());
       // рекорд — только когда есть с чем сравнить: в первый раз «выше, чем когда-либо раньше»
-      // было неправдой, а тренеру на каждую первую тренировку клиента летело «рекорд»
-      if (prev && bestNow > prev.e1rm) {
+      // было неправдой, а тренеру на каждую первую тренировку клиента летело «рекорд».
+      // Скачок больше 30 % — несопоставимые цифры (пара гантелей против одной, опечатка), не рекорд
+      if (prev && bestNow > prev.e1rm && comparable(bestNow, prev.e1rm)) {
         prs.push({ exercise: ex.exercise.nameRu, e1rm: Math.round(bestNow), prevE1rm: prev ? Math.round(prev.e1rm) : null });
       }
     }

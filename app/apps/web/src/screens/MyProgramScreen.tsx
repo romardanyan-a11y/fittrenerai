@@ -6,7 +6,7 @@ import { useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { useMyClient } from '../lib/me.js';
-import { programProgress, todaysProgramSession, nextProgramDay, legacyPhase, repsLabel } from '../lib/program.js';
+import { programProgress, todaysProgramSession, nextProgramDay, legacyPhase, repsLabel, phaseAbout, type ProgramPhase } from '../lib/program.js';
 import { Header } from '../components/Header.js';
 import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
@@ -309,12 +309,6 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
 const PHASE_COLOR: Record<string, string> = {
   intro: 'var(--text-mute)', build: 'var(--text-dim)', peak: 'var(--text)', deload: 'var(--ready)',
 };
-const PHASE_ABOUT: Record<string, string> = {
-  intro: 'Веса умеренные, запас 3 повтора — втягиваемся и отлаживаем технику.',
-  build: 'Основная работа: запас повторов уменьшается от недели к неделе.',
-  peak: 'Самая тяжёлая неделя блока: запас 1 повтор.',
-  deload: 'Объём −40 %, лёгкие веса — тело восстанавливается и растёт.',
-};
 const WEEKDAY_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 
 function scheduleHint(program: ClientProgram): string {
@@ -347,6 +341,8 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick }: {
   }
   const m = program.createdAt.match(/^(\d{4})-(\d{2})-(\d{2})/);
   const start = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  // что значит фаза — из самой программы: цифры совпадают с таблицей «Неделя за неделей»
+  const about = phaseAbout(program);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {groups.map((g, gi) => (
@@ -357,7 +353,7 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick }: {
               <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, flexShrink: 0, background: PHASE_COLOR[g.phase] ?? 'var(--text-dim)' }} />
               {PHASE_RU[g.phase as keyof typeof PHASE_RU] ?? g.phase}
             </h3>
-            <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.4 }}>{PHASE_ABOUT[g.phase] ?? ''}</p>
+            <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.4 }}>{about[g.phase as ProgramPhase] ?? ''}</p>
           </div>
           {g.weeks.map((w) => {
             const now = w.week === nowWeek;

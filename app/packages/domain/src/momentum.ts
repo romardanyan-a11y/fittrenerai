@@ -96,6 +96,9 @@ export function monthRecap(workouts: MomentumWorkout[], today: string): MonthRec
   for (const [id, cur] of now) {
     const prev = was.get(id);
     if (!prev) continue;
+    // в полтора раза за месяц — не рост, а несопоставимые цифры (пара гантелей против одной,
+    // опечатка): такой «рекорд» итоги не празднуют
+    if (cur.e1rm > prev.e1rm * 1.5) continue;
     const gainKg = Math.round((cur.e1rm - prev.e1rm) * 2) / 2;
     if (gainKg >= 2.5) gains.push({ exerciseId: id, name: cur.name, gainKg });
   }

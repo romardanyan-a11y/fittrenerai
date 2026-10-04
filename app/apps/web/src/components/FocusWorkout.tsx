@@ -1,4 +1,5 @@
 import type React from 'react';
+import { perHandLabel } from '../lib/perHand.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
@@ -372,6 +373,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             <b style={{ color: 'var(--text)' }}>{ex.sets.length} × {timed ? fmtSeconds(plannedReps) : plannedReps}</b>
             {ex.muscles.length ? ` · ${ex.muscles.map(muscleName).join(', ')}` : ''}
             {ex.prev ? ` · в прошлый раз ${timed ? fmtSeconds(ex.prev.reps) : `${fmt(ex.prev.weight)}×${ex.prev.reps}`}` : ''}
+            {/* гантели — вес одной: так считает генератор, так пишем и мы (без этого пара против одной давала ложный рекорд) */}
+            {!timed && perHandLabel(ex.name) ? ` · ${perHandLabel(ex.name)}` : ''}
           </p>
           {/* план из программы: запас и темп — как выполнять, а не только сколько */}
           {(ex.targetRpe != null || ex.tempo) && !timed && (

@@ -113,7 +113,7 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
               </span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: 'block', fontWeight: 800, fontSize: 14.5 }}>Калькулятор максимума</span>
-                <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>160 × 2 ≈ 170 на раз — и вес на любые повторы</span>
+                <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>60 × 8 ≈ 76 на раз — и вес на любые повторы</span>
               </span>
               <Icon name="chevron" size={16} color="var(--text-mute)" />
             </button>
@@ -251,7 +251,7 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 4, fontSize: 'var(--t-xs)' }}>
                       <span style={{ color: 'var(--text)', fontWeight: 700 }}>{level.label} · ×{fmt(level.ratio)} веса</span>
                       <span style={{ color: 'var(--text-mute)' }}>
-                        {level.toNextKg != null ? `до «${STRENGTH_LEVELS[level.index + 1]}» ${fmt(level.toNextKg)} кг` : 'вершина таблицы'}
+                        {level.toNextKg != null ? `до уровня «${STRENGTH_LEVELS[level.index + 1]}» ${fmt(level.toNextKg)} кг` : 'вершина таблицы'}
                       </span>
                     </div>
                   </>

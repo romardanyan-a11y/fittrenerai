@@ -168,3 +168,44 @@ export function programWeeksSummary(program: Pick<ClientProgram, 'weeks'>): { we
   }
   return { weeks, lifts, blocks };
 }
+
+/**
+ * Что значит каждая фаза — из самой программы, а не общими словами: «подходов на 40 %
+ * меньше» в тексте и подходы в таблице «Неделя за неделей» — одни и те же цифры.
+ * Раньше «Объём −40 %, лёгкие веса» стоял рядом с 54/54/54/54 подходами в неделю, а
+ * «запас 1 повтор» обещался и программам из шаблонов, где запаса нет вовсе.
+ */
+export function phaseAbout(program: Pick<ClientProgram, 'weeks'>): Partial<Record<ProgramPhase, string>> {
+  const { weeks } = programWeeksSummary(program);
+  const comma = (n: number) => String(n).replace('.', ',');
+  const reps = (n: number) => `${comma(n)} ${n === 1 ? 'повтор' : n > 1 && n < 5 ? 'повтора' : 'повторов'}`;
+  const rirOf = (ph: ProgramPhase) => weeks.find((w) => w.phase === ph && w.rir != null)?.rir ?? null;
+  const out: Partial<Record<ProgramPhase, string>> = {};
+  const introRir = rirOf('intro');
+  out.intro = introRir != null ? `Веса умеренные, запас ${reps(introRir)} — втягиваемся и отлаживаем технику.` : 'Веса умеренные — втягиваемся и отлаживаем технику.';
+  out.build = rirOf('build') != null ? 'Основная работа: запас повторов уменьшается от недели к неделе.' : 'Основная работа: веса растут от недели к неделе.';
+  const peakRir = rirOf('peak');
+  out.peak = peakRir != null ? `Самая тяжёлая неделя блока: запас ${reps(peakRir)}.` : 'Самая тяжёлая неделя блока.';
+  // разгрузка — против рабочей недели прямо перед ней
+  const di = weeks.findIndex((w) => w.phase === 'deload');
+  if (di >= 0) {
+    let pi = di - 1;
+    while (pi >= 0 && weeks[pi]!.phase === 'deload') pi -= 1;
+    const prev = pi >= 0 ? weeks[pi]! : null;
+    const cut = prev && prev.sets > 0 ? Math.round((1 - weeks[di]!.sets / prev.sets) * 100) : 0;
+    // веса — по упражнениям, что есть в обеих неделях (у программ из шаблона нет ролей,
+    // и «главных движений» таблицы может не быть): легче хотя бы половина из них
+    const heaviest = (w: ClientProgram['weeks'][number]) => {
+      const m = new Map<string, number>();
+      for (const d of w.days) for (const e of d.exercises) if (e.weightKg != null && e.weightKg > 0) m.set(e.exerciseId, Math.max(m.get(e.exerciseId) ?? 0, e.weightKg));
+      return m;
+    };
+    const before = prev ? heaviest(program.weeks[pi]!) : new Map<string, number>();
+    const during = heaviest(program.weeks[di]!);
+    const shared = [...during.keys()].filter((id) => before.has(id));
+    const lighter = shared.length > 0 && shared.filter((id) => during.get(id)! < before.get(id)!).length * 2 >= shared.length;
+    const what = [cut >= 5 ? `подходов на ${cut} % меньше` : null, lighter ? 'веса легче' : null].filter(Boolean).join(', ');
+    out.deload = what ? `${what[0]!.toUpperCase()}${what.slice(1)} — тело восстанавливается и растёт.` : 'Неделя полегче — тело восстанавливается и растёт.';
+  }
+  return out;
+}

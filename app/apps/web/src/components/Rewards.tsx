@@ -107,7 +107,8 @@ export function RewardsSection({ clientId }: { clientId: string }) {
                   {row.place}
                 </span>
                 <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: row.isMe ? 800 : 600 }}>
-                  {row.isMe ? 'Ты' : row.name}
+                  {/* клиенту сервер чужих имён не отдаёт: кто ещё ходит к тренеру — не его дело */}
+                  {row.isMe ? 'Ты' : row.name ?? 'Участник'}
                 </span>
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>
                   {row.tonnage >= 1000 ? `${(row.tonnage / 1000).toFixed(1).replace('.', ',')} т` : `${row.tonnage} кг`}

@@ -67,11 +67,13 @@ export function MonthRecapCard({ clientId, recap }: { clientId: string; recap: M
       </button>
       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-mute)' }}>Месяц позади</div>
       <div className="display" style={{ fontSize: 22, fontWeight: 700, margin: '4px 40px 12px 0' }}>Итоги {GEN[mi]}</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+      {/* пустые плитки не показываем: «— тонн поднято» и «0 упражнений выросло» читались как
+          «ничего не сделал», хотя тренировки были (разбор Impeccable 04.10) */}
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${1 + Number(tons > 0) + Number(recap.gains.length > 0)}, minmax(0, 1fr))`, gap: 8 }}>
         <Tile value={<CountUp value={recap.workouts} />} label={word(recap.workouts, 'тренировка', 'тренировки', 'тренировок')}
           delta={<Delta now={recap.workouts} before={recap.prevWorkouts} />} />
-        <Tile value={tons > 0 ? fmt(tons) : '—'} label={`${Number.isInteger(tons) ? word(tons, 'тонна', 'тонны', 'тонн') : 'тонны'} поднято`} delta={tons > 0 ? <Delta now={tons} before={prevTons} unit=" т" /> : null} />
-        <Tile value={<CountUp value={recap.gains.length} />} label={word(recap.gains.length, 'упражнение выросло', 'упражнения выросли', 'упражнений выросло')} delta={null} />
+        {tons > 0 && <Tile value={fmt(tons)} label={`${Number.isInteger(tons) ? word(tons, 'тонна', 'тонны', 'тонн') : 'тонны'} поднято`} delta={<Delta now={tons} before={prevTons} unit=" т" />} />}
+        {recap.gains.length > 0 && <Tile value={<CountUp value={recap.gains.length} />} label={word(recap.gains.length, 'упражнение выросло', 'упражнения выросли', 'упражнений выросло')} delta={null} />}
       </div>
       {top && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 13.5, lineHeight: 1.4 }}>

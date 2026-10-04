@@ -1,4 +1,5 @@
 import type React from 'react';
+import { perHandLabel } from '../lib/perHand.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutExercise } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
@@ -230,6 +231,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                   <div style={{ fontWeight: 500, marginTop: 4 }}>
                     в прошлый раз {timed ? fmtSeconds(ex.prev.reps) : `${String(ex.prev.weight).replace('.', ',')}×${ex.prev.reps}`}
                     {!timed && roundToPlate(ex.prev.weight * 1.025) > ex.prev.weight ? ` · попробуй ${String(roundToPlate(ex.prev.weight * 1.025)).replace('.', ',')} кг` : ''}
+                    {!timed && perHandLabel(ex.name) ? ` · ${perHandLabel(ex.name)}` : ''}
                   </div>
                 )}
               </div>

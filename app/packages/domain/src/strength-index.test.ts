@@ -12,7 +12,7 @@ describe('индекс силы', () => {
   });
   it('индекс, группы мышц и перекос «тяга отстаёт от жима»', () => {
     const r = strengthIndex({ bench: h(45), squat: h(70), deadlift: h(80), ohp: h(25), row: h(30) }, 62, 'female');
-    expect([r.index, r.level, r.basedOn]).toEqual([47, 'новичок', 5]);
+    expect([r.index, r.level, r.basedOn]).toEqual([47, 'базовый', 5]);
     expect(r.groups.map((g) => [g.label, g.score])).toEqual([['Грудь', 55], ['Спина', 42], ['Ноги', 51], ['Плечи', 42]]);
     expect(r.insights).toHaveLength(1);
     expect(r.insights[0]).toMatch(/^Тяга отстаёт от жима/);

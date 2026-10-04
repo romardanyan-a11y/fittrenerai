@@ -776,7 +776,8 @@ export const GamificationSchema = z.object({
   prs: z.number(),
   league: z.array(z.object({
     clientId: z.string(),
-    name: z.string(),
+    /** клиенту чужие имена не отдаём (null): в лиге видно место и тоннаж, но не кто ещё ходит к тренеру */
+    name: z.string().nullable(),
     tonnage: z.number(),
     place: z.number(),
     isMe: z.boolean(),

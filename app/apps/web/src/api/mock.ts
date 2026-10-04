@@ -19,7 +19,7 @@ import {
   parseImport, looksLikeTable, indexCatalog, matchCatalog, slangList, buildImportedProgram, describeDays,
   type ImportParsed, type ImportProgramDay,
   checkinAdjust, roundToPlate,
-  reportRulesDraft, weekStartOf, strengthIndex, strengthIndexTrend,
+  reportRulesDraft, weekStartOf, strengthIndex, strengthIndexTrend, comparable, type Lift,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
@@ -499,9 +499,30 @@ const savedStrength: Record<string, PartialBaselines> = {};
 const lastProgramRequest: Record<string, Record<string, unknown>> = {};
 const HOME_OK = new Set(['bodyweight', 'dumbbells', 'pull_up_bar', 'resistance_band', 'kettlebell', 'bench']);
 
+/**
+ * Силовые демо-клиентов — одни на всё: индекс силы, «Силовые · 1ПМ», историю упражнений
+ * и веса программы. Раньше у Анны (62 кг) индекс силы считался от жима 45 кг, «Силовые»
+ * брали оценку по анкете (≈35,5), а история показывала жим 77,5 × 8 — три разных «максимума»
+ * на одной вкладке (разбор Impeccable 04.10: «числа спорят»). Программа «Мел и гриф» ставит
+ * Анне жим 42,5 × 8 — это ≈54 на раз, отсюда и цифры.
+ */
+const DEMO_STRENGTH: Record<string, { sex: string; bw: number; now: Partial<Record<Lift, number>>; before: Partial<Record<Lift, number>> }> = {
+  cl_anna: { sex: 'female', bw: 62, now: { bench: 55, squat: 72.5, deadlift: 85, ohp: 32.5, row: 45 }, before: { bench: 52.5, squat: 70, deadlift: 80 } },
+  cl_mikhail: { sex: 'male', bw: 84, now: { bench: 100, squat: 130, deadlift: 160, ohp: 60, row: 85 }, before: { bench: 95, squat: 125, deadlift: 155, ohp: 57.5 } },
+};
+/** История упражнений демо (вкладка «Сила» → «Все упражнения»): от и до за восемь тренировок. */
+const DEMO_LIFT_HISTORY: Record<string, Record<'bench' | 'squat' | 'lat' | 'curl' | 'pull' | 'plank', [number, number]>> = {
+  cl_anna: { bench: [37.5, 42.5], squat: [50, 55], lat: [35, 40], curl: [6, 8], pull: [1, 3], plank: [40, 65] },
+  cl_mikhail: { bench: [72.5, 80], squat: [100, 110], lat: [55, 65], curl: [14, 18], pull: [8, 12], plank: [45, 90] },
+  default: { bench: [50, 57.5], squat: [65, 75], lat: [45, 52.5], curl: [10, 13], pull: [4, 7], plank: [30, 60] },
+};
+const demoHistoryStrength = (clientId: string): PartialBaselines => Object.fromEntries(
+  Object.entries(DEMO_STRENGTH[clientId]?.now ?? {}).map(([l, kg]) => [l, { kg, source: 'history' as const }]),
+) as PartialBaselines;
+
 /** Лучший 1ПМ по базовым движениям из тренировок демо-режима. */
 function historyStrength(clientId: string): PartialBaselines {
-  const best: PartialBaselines = {};
+  const best: PartialBaselines = { ...demoHistoryStrength(clientId) };
   for (const w of Object.values(workouts)) {
     if (w.clientId !== clientId || w.status !== 'completed') continue;
     for (const we of w.exercises) {
@@ -806,7 +827,8 @@ if (CHALK_DEMO) {
     week: n,
     label: `Неделя ${n}`,
     phase,
-    days: [
+    // разгрузка — как у генератора: подходов на 40 % меньше (не меньше двух) и веса легче
+    days: (phase === 'deload' ? (d: ProgramWeek['days']) => d.map((day) => ({ ...day, exercises: day.exercises.map((e) => ({ ...e, sets: Math.max(2, Math.round(e.sets * 0.6)) })) })) : (d: ProgramWeek['days']) => d)([
       { title: 'Ноги', focus: ['ноги', 'ягодицы'], exercises: [
         ex('ex_squat', 'Приседания со штангой', 4, 8, Math.round(55 * k * 2) / 2, 'strength', 150),
         ex('ex_hip_thrust', 'Ягодичный мост', 4, 10, Math.round(70 * k * 2) / 2),
@@ -819,17 +841,19 @@ if (CHALK_DEMO) {
         ex('ex_cable_row', 'Тяга блока к поясу', 4, 10, Math.round(35 * k * 2) / 2),
         ex('ex_db_row', 'Тяга гантели в наклоне', 3, 12, Math.round(16 * k * 2) / 2),
         ex('ex_face_pull', 'Тяга к лицу', 3, 15, Math.round(15 * k * 2) / 2),
-        ex('ex_db_curl', 'Сгибания с гантелями', 3, 12, Math.round(8 * k * 2) / 2),
+        ex('ex_db_curl', 'Сгибания с гантелями', 3, 12, Math.round(8 * k)),
       ] },
       { title: 'Верх тела', focus: ['грудь', 'спина', 'плечи'], exercises: [
-        ex('ex_db_bench', 'Жим гантелей', 4, 8, Math.round(42.5 * k * 2) / 2, 'strength', 120),
+        // жим лёжа штангой — 42,5 кг на второй неделе, как на утверждённом макете; гантели
+        // ниже — вес одной гантели (раньше «Жим гантелей 42,5» был весом пары и давал ложный рекорд)
+        ex('ex_bench_press', 'Жим лёжа', 4, 8, Math.round(42.5 * k / 1.25) * 1.25, 'strength', 120),
         ex('ex_lat_pulldown', 'Тяга верхнего блока', 4, 10, Math.round(40 * k * 2) / 2),
-        ex('ex_db_ohp', 'Жим гантелей сидя', 3, 10, Math.round(20 * k * 2) / 2),
+        ex('ex_db_ohp', 'Жим гантелей сидя', 3, 10, Math.round(10 * k)),
         ex('ex_cable_row', 'Тяга блока к поясу', 3, 12, Math.round(35 * k * 2) / 2),
-        ex('ex_lateral_raise', 'Разведения гантелей', 3, 12, Math.round(8 * k * 2) / 2),
+        ex('ex_lateral_raise', 'Разведения гантелей', 3, 12, Math.max(3, Math.round(5 * k))),
         ex('ex_plank', 'Планка', 3, 45, null, 'core', 60),
       ] },
-    ],
+    ]),
   });
   const created = new Date(Date.now() - 12 * 86_400_000);
   // вторая неделя — точные веса макета (42,5 кг); остальные — по ходу блока
@@ -1126,13 +1150,21 @@ export const mockApi: Api = {
     return { ...rules, source: 'rules' as const };
   },
 
-  async getExerciseHistory(exerciseId, _clientId) {
+  async getExerciseHistory(exerciseId, clientId) {
     await delay(120);
-    const base = BASE_WEIGHTS[exerciseId] ?? 20;
+    // прошлые разы в демо — от программы клиента (первая неделя — то, что было до текущей),
+    // иначе от общих весов каталога, уменьшенных под клиента: раньше у Анны в тяге гантели
+    // стояло «28×8» при плане 16 — числа на одном экране спорили (разбор 04.10)
+    const planned = (programs[clientId]?.weeks[0]?.days ?? []).flatMap((d) => d.exercises).find((e) => e.exerciseId === exerciseId && (e.weightKg ?? 0) > 0);
+    const k = clientId === 'cl_anna' ? 0.55 : 1;
+    const raw = planned?.weightKg ?? (BASE_WEIGHTS[exerciseId] ?? 20) * k;
+    const step = raw < 20 ? 1 : 2.5;
+    const base = Math.max(0, Math.round(raw / step) * step);
+    const reps = planned?.reps ?? 8;
     const last = [
-      { date: '20.06', weight: base, reps: 8 },
-      { date: '13.06', weight: Math.max(0, base - 2.5), reps: 8 },
-      { date: '06.06', weight: Math.max(0, base - 5), reps: 9 },
+      { date: '20.06', weight: base, reps },
+      { date: '13.06', weight: Math.max(0, base - step), reps },
+      { date: '06.06', weight: Math.max(0, base - 2 * step), reps: reps + 1 },
     ];
     return {
       timesPerformed: 4,
@@ -1187,6 +1219,12 @@ export const mockApi: Api = {
             // запас и темп из программы — для подсказок по ходу (как на сервере)
             we.targetRpe = te.targetRpe ?? null;
             we.tempo = te.tempo ?? null;
+            // «в прошлый раз» в демо — из прошлой недели той же программы, а не из общих весов
+            // каталога: «в прошлый раз 21,5 × 10» стоял рядом с планом 42,5 (разбор 04.10)
+            if (programDayOfNext && te.weightKg != null && te.weightKg > 0) {
+              const was = programs[clientId]?.weeks[programDayOfNext.week - 2]?.days.flatMap((d) => d.exercises).find((e) => e.exerciseId === te.exerciseId);
+              we.prev = was?.weightKg ? { weight: was.weightKg, reps: was.reps } : { weight: roundToPlate(te.weightKg * 0.95, te.weightKg < 20 ? 1 : 2.5), reps: te.reps };
+            }
             we.sets = Array.from({ length: te.sets }, (_, si) => ({
               id: uid('set'), setIndex: si + 1, weight: te.weightKg ?? 0,
               // планка — на время: секунды, как на сервере
@@ -1381,7 +1419,7 @@ export const mockApi: Api = {
       if (bestNow <= 0) return [];
       // как на сервере: рекорд — только когда есть с чем сравнить
       const prevE1rm = ex.prev ? e1rm(ex.prev.weight, ex.prev.reps) : null;
-      return prevE1rm != null && bestNow > prevE1rm
+      return prevE1rm != null && bestNow > prevE1rm && comparable(bestNow, prevE1rm)
         ? [{ exercise: ex.name, e1rm: Math.round(bestNow), prevE1rm: Math.round(prevE1rm) }]
         : [];
     });
@@ -1540,20 +1578,24 @@ export const mockApi: Api = {
     const day = 86_400_000;
     const now = Date.now();
     const seed = clientId.length;
-    const plan: Array<{ id: string; kind: 'weight' | 'reps' | 'time'; w: number; r: number; stepW: number; stepR: number }> = [
-      { id: 'ex_bench_press', kind: 'weight', w: 60, r: 8, stepW: 2.5, stepR: 0 },
-      { id: 'ex_squat', kind: 'weight', w: 80, r: 6, stepW: 2.5, stepR: 0 },
-      { id: 'ex_lat_pulldown', kind: 'weight', w: 45, r: 10, stepW: 2.5, stepR: 0 },
-      { id: 'ex_db_curl', kind: 'weight', w: 12, r: 10, stepW: 1, stepR: 1 },
-      { id: 'ex_pullup', kind: 'reps', w: 0, r: 5, stepW: 0, stepR: 1 },
-      { id: 'ex_plank', kind: 'time', w: 0, r: 30, stepW: 0, stepR: 5 },
+    // от и до за восемь тренировок — по силовым клиента (DEMO_STRENGTH): последний жим Анны
+    // 42,5 × 8, как в её программе (≈54 на раз при 1ПМ 55), а не 77,5 × 8, как было у всех
+    const h = DEMO_LIFT_HISTORY[clientId] ?? DEMO_LIFT_HISTORY.default!;
+    const plan: Array<{ id: string; kind: 'weight' | 'reps' | 'time'; from: number; to: number; reps: number; step: number }> = [
+      { id: 'ex_bench_press', kind: 'weight', from: h.bench[0], to: h.bench[1], reps: 8, step: 2.5 },
+      { id: 'ex_squat', kind: 'weight', from: h.squat[0], to: h.squat[1], reps: 8, step: 2.5 },
+      { id: 'ex_lat_pulldown', kind: 'weight', from: h.lat[0], to: h.lat[1], reps: 10, step: 2.5 },
+      { id: 'ex_db_curl', kind: 'weight', from: h.curl[0], to: h.curl[1], reps: 12, step: 1 },
+      { id: 'ex_pullup', kind: 'reps', from: h.pull[0], to: h.pull[1], reps: 0, step: 1 },
+      { id: 'ex_plank', kind: 'time', from: h.plank[0], to: h.plank[1], reps: 0, step: 5 },
     ];
     const exercises = plan.map((p, pi) => {
       const ex = exerciseById(p.id);
       const sessions = Array.from({ length: 8 }, (_, i) => {
         const dip = (i + pi + seed) % 5 === 3 ? 1 : 0; // иногда хуже прошлого раза
-        const weightKg = p.kind === 'weight' ? p.w + p.stepW * Math.max(0, i - dip) : 0;
-        const reps = p.r + p.stepR * Math.max(0, Math.floor((i - dip) / (p.kind === 'weight' ? 3 : 1)));
+        const step = (n: number) => Math.round((p.from + ((p.to - p.from) * Math.max(0, n)) / 7) / p.step) * p.step;
+        const weightKg = p.kind === 'weight' ? step(i - dip) : 0;
+        const reps = p.kind === 'weight' ? p.reps : step(i - dip);
         const at = now - (7 * (7 - i) + pi) * day;
         const value = p.kind === 'weight' ? Math.round(estimate1rm(weightKg, reps) * 10) / 10 : reps;
         return { at, date: new Date(at).toISOString().slice(0, 10), value, weightKg, reps };
@@ -2436,11 +2478,7 @@ export const mockApi: Api = {
   async getStrengthIndex(clientId) {
     await delay(150);
     // демо: по тренировкам Анны и Михаила — сейчас и месяц назад; у остальных данных мало
-    const demo: Record<string, { sex: string; bw: number; now: Record<string, number>; before: Record<string, number> }> = {
-      cl_anna: { sex: 'female', bw: 62, now: { bench: 45, squat: 70, deadlift: 80, ohp: 25, row: 30 }, before: { bench: 42.5, squat: 65, deadlift: 75 } },
-      cl_mikhail: { sex: 'male', bw: 84, now: { bench: 100, squat: 130, deadlift: 160, ohp: 60, row: 85 }, before: { bench: 95, squat: 125, deadlift: 155, ohp: 57.5 } },
-    };
-    const d = demo[clientId];
+    const d = DEMO_STRENGTH[clientId];
     const asBaselines = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([l, kg]) => [l, { kg, source: 'history' as const }]));
     if (!d) return { ...strengthIndex({}, null, null), trend: null, bodyWeightKg: null };
     const now = strengthIndex(asBaselines(d.now), d.bw, d.sex);
@@ -2574,7 +2612,10 @@ export const mockApi: Api = {
     };
     const xp = xpTotal(facts);
     const lvl = levelFromXp(xp);
-    const league = clients.map((c, i) => ({
+    // «занимаюсь сам» — свой тенант, в лиге только он сам (как на сервере), и блока лиги нет;
+    // у тренера — клиенты с именами (клиенту сервер чужих имён не отдаёт)
+    const selfMode = storageGet('fit-mock-as') === 'self';
+    const league = clients.filter((c) => !selfMode || c.id === clientId).map((c, i) => ({
       clientId: c.id,
       name: c.fullName.split(' ')[0] + (c.fullName.split(' ')[1] ? ` ${c.fullName.split(' ')[1]![0]}.` : ''),
       tonnage: [8600, 6400, 3100][i] ?? 900,
