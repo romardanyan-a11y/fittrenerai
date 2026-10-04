@@ -1,11 +1,11 @@
-import { wrapText } from './reportCard.js';
+import { CARD, UI_FONT, BAND_H, loadPlate, loadCardFonts, drawBarBand, drawBandTitle } from './reportCard.js';
 import { APP_NAME } from '@fit/shared';
 
 /**
  * Картинка «Отчёт о прогрессе» для Telegram (Н3). Раньше экран просил тренера
  * «сделать скриншот карточки» — лишний шаг, обрезанные края и статус-бар телефона
  * на картинке. Теперь её рисует канвас, как открытку после тренировки
- * (lib/reportCard.ts), в тех же цветах и формате.
+ * (lib/reportCard.ts), в том же облике: имя на грифе, цифры мелом на чёрном железе.
  *
  * Высота подстраивается под содержимое (не меньше квадрата): у кого-то только вес,
  * у кого-то фото «до/после», пять рекордов и обхваты — в фиксированный кадр
@@ -28,25 +28,28 @@ const W = 1080;
 const MIN_H = 1080;
 const MAX_H = 2600;
 const PAD = 64;
-const FONT = 'system-ui, -apple-system, sans-serif';
-const VOLT = '#c8f135';
-const TEXT = '#ffffff';
-const DIM = '#c3c9d4';
-const MUTE = '#9aa39a';
-const GOOD = '#34d98b';
-const BAD = '#ff7a5c';
-const TILE = '#23271f';
+const FONT = UI_FONT;
+const TEXT = CARD.chalk;
+const DIM = CARD.dim;
+const MUTE = CARD.mute;
+const GOOD = CARD.ready;
+const BAD = CARD.tired;
+const TILE = CARD.well;
 
 export async function renderProgressCard(d: ProgressCardData): Promise<Blob> {
-  const [before, after] = d.photos
-    ? await Promise.all([loadImage(d.photos.before), d.photos.after ? loadImage(d.photos.after) : Promise.resolve(null)])
-    : [null, null];
+  const [[before, after], plate] = await Promise.all([
+    d.photos
+      ? Promise.all([loadImage(d.photos.before), d.photos.after ? loadImage(d.photos.after) : Promise.resolve(null)])
+      : Promise.resolve([null, null] as const),
+    loadPlate(),
+    loadCardFonts(),
+  ]);
   try {
-    return await draw(d, before, after);
+    return await draw(d, before, after, plate);
   } catch (e) {
     // фото с чужого адреса «пачкает» канвас, и toBlob бросает SecurityError —
     // лучше отправить карточку без фото, чем не отправить ничего
-    if (before || after) return draw(d, null, null);
+    if (before || after) return draw(d, null, null, plate);
     throw e;
   }
 }
@@ -63,7 +66,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLImageElement | null): Promise<Blob> {
+function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLImageElement | null, plate: HTMLImageElement | null): Promise<Blob> {
   // Содержимое рисуем на высоком прозрачном холсте, считая y, а потом переносим на
   // холст точной высоты с фоном: заранее высоту не узнать — строки переносятся.
   const content = document.createElement('canvas');
@@ -73,24 +76,21 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
   if (!ctx) return Promise.reject(new Error('canvas 2d context unavailable'));
   const inner = W - PAD * 2;
 
-  ctx.fillStyle = VOLT;
-  ctx.font = `700 40px ${FONT}`;
-  ctx.fillText(APP_NAME, PAD, 110);
-  ctx.fillStyle = MUTE;
-  ctx.font = `500 28px ${FONT}`;
-  ctx.textAlign = 'right';
-  ctx.fillText('отчёт о прогрессе', W - PAD, 108);
-  ctx.textAlign = 'left';
-
+  // шапка — полоса грифа (её рисуем на итоговом холсте, под этим): знак, подпись,
+  // имя сжатым начертанием прописными и цель · период под ним
   ctx.fillStyle = TEXT;
-  ctx.font = `800 64px ${FONT}`;
-  let y = wrapText(ctx, d.name, PAD, 216, inner, 72);
+  ctx.font = `700 38px ${FONT}`;
+  ctx.fillText(APP_NAME, PAD, 104);
+  ctx.fillStyle = DIM;
+  ctx.font = `500 28px ${FONT}`;
+  ctx.fillText('Отчёт о прогрессе', PAD, 146);
+  drawBandTitle(ctx, d.name, PAD, d.subtitle ? BAND_H - 118 : BAND_H - 76, W * 0.72);
   if (d.subtitle) {
-    ctx.fillStyle = MUTE;
-    ctx.font = `400 30px ${FONT}`;
-    y = wrapText(ctx, d.subtitle, PAD, y + 2, inner, 40);
+    ctx.fillStyle = DIM;
+    ctx.font = `500 30px ${FONT}`;
+    ctx.fillText(fit(ctx, d.subtitle, inner), PAD, BAND_H - 62);
   }
-  y += 44;
+  let y = BAND_H + 100;
 
   // вес: разница крупно, «было → стало» рядом
   if (d.weight && 'from' in d.weight) {
@@ -105,7 +105,7 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
     const dw = ctx.measureText(delta).width;
     ctx.fillStyle = DIM;
     ctx.font = `500 36px ${FONT}`;
-    ctx.fillText(`${d.weight.from} → ${d.weight.to} кг`, PAD + dw + 28, y);
+    ctx.fillText(`${num(d.weight.from)} → ${num(d.weight.to)} кг`, PAD + dw + 28, y);
     y += 70;
   } else if (d.weight) {
     ctx.fillStyle = MUTE;
@@ -114,7 +114,7 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
     y += 70;
     ctx.fillStyle = TEXT;
     ctx.font = `800 60px ${FONT}`;
-    ctx.fillText(`${d.weight.current} кг`, PAD, y);
+    ctx.fillText(`${num(d.weight.current)} кг`, PAD, y);
     y += 96;
   }
 
@@ -134,7 +134,7 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
       ctx.fillText(text, x + 24, y + 43);
       x += w + 14;
     }
-    y += h + 50;
+    y += h + 72;
   }
 
   // фото «до/после»
@@ -148,7 +148,7 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
   }
 
   if (d.records.length > 0) {
-    ctx.fillStyle = VOLT;
+    ctx.fillStyle = TEXT;
     ctx.font = `700 32px ${FONT}`;
     ctx.fillText('Личные рекорды', PAD, y);
     y += 56;
@@ -180,14 +180,12 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
   out.height = H;
   const o = out.getContext('2d');
   if (!o) return Promise.reject(new Error('canvas 2d context unavailable'));
-  const grad = o.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, '#12140f');
-  grad.addColorStop(1, '#1c2018');
-  o.fillStyle = grad;
+  o.fillStyle = CARD.iron;
   o.fillRect(0, 0, W, H);
+  drawBarBand(o, plate, W, BAND_H);
   o.drawImage(content, 0, 0);
 
-  o.fillStyle = '#6b746b';
+  o.fillStyle = MUTE;
   o.font = `400 24px ${FONT}`;
   o.fillText(new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }), PAD, H - 60);
 
@@ -244,6 +242,12 @@ function fit(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): str
   return `${t.trimEnd()}…`;
 }
 
+/** Дробное — с запятой (DESIGN.md, The Comma Rule). */
+function num(n: number): string {
+  return String(n).replace('.', ',');
+}
+
+/** Со знаком: «+1,5», «−2,5» (настоящий минус, а не дефис). */
 function signed(n: number): string {
-  return n > 0 ? `+${n}` : `${n}`;
+  return n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : '0';
 }

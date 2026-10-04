@@ -716,7 +716,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           <Icon name="back" size={18} strokeWidth={2.2} />
         </button>
         <div style={{ flex: 1, height: 8, borderRadius: 999, background: 'var(--surface)', overflow: 'hidden' }}>
-          <i style={{ display: 'block', height: '100%', width: `${((idx + 1) / steps.length) * 100}%`, borderRadius: 999, background: 'var(--text)', transition: 'width .35s var(--ease-out)' }} />
+          <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${(idx + 1) / steps.length})`, transition: 'transform .35s var(--ease-out)' }} />
         </div>
       </div>
 

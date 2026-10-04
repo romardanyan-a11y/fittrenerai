@@ -73,7 +73,7 @@ export function AnalyticsPanel() {
                     )}
                   </span>
                   <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                    Тоннаж: <b>{(digest.tonnageKg / 1000).toFixed(1)} т</b>
+                    Тоннаж: <b>{(digest.tonnageKg / 1000).toFixed(1).replace('.', ',')} т</b>
                   </span>
                   {digest.prCount > 0 && (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--text)', fontWeight: 700 }}>

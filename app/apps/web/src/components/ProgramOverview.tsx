@@ -53,7 +53,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
             <tr>
               <th scope="col" style={{ ...stick, paddingTop: 0 }}>Неделя</th>
               {weeks.map((w) => (
-                <th key={w.week} scope="col" style={{ ...cell, ...col(w.week), padding: '0 2px', borderRadius: '8px 8px 0 0' }}>
+                <th key={w.week} scope="col" style={{ ...cell, ...col(w.week), padding: '0 2px', borderRadius: '12px 12px 0 0' }}>
                   <button
                     onClick={() => { if (w.week !== selected) haptics.selection(); onSelect(w.week); }}
                     aria-pressed={w.week === selected}
@@ -75,7 +75,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
             <tr>
               <th scope="row" style={stick}>Фаза</th>
               {weeks.map((w) => (
-                <td key={w.week} style={{ ...cell, ...col(w.week), fontSize: 10.5, fontWeight: 700, color: PHASE_COLOR[w.phase] }}>{PHASE_SHORT[w.phase]}</td>
+                <td key={w.week} style={{ ...cell, ...col(w.week), fontSize: 'var(--t-xs)', fontWeight: 700, color: PHASE_COLOR[w.phase] }}>{PHASE_SHORT[w.phase]}</td>
               ))}
             </tr>
             <tr>
@@ -137,7 +137,7 @@ export function ProgramVolumeCard({ meta }: { meta: NonNullable<ClientProgram['m
             <div key={r.muscle}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 12.5 }}>
                 <span style={{ fontWeight: 700, color: r.focus ? 'var(--text)' : 'var(--text-dim)' }}>{r.label[0]!.toUpperCase() + r.label.slice(1)}</span>
-                {r.focus && <span style={{ padding: '1px 6px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 10, fontWeight: 800 }}>акцент</span>}
+                {r.focus && <span style={{ padding: '1px 6px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 'var(--t-xs)', fontWeight: 800 }}>акцент</span>}
                 <span style={{ flex: 1 }} />
                 <span className="mono" style={{ fontWeight: 800, color: over || under ? 'var(--partial)' : 'var(--text)' }}>{fmt(r.sets)}</span>
                 <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-mute)' }}>{r.min > 0 ? `норма ${r.min}–${r.max}` : `до ${r.max}`}</span>
@@ -162,12 +162,12 @@ export function ProgramWhyCard({ meta }: { meta: NonNullable<ClientProgram['meta
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <span style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>Как составлена</span>
         {meta.source && (
-          <span style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 10.5, fontWeight: 800, color: 'var(--text-dim)' }}>
+          <span style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--text-dim)' }}>
             {meta.source === 'ai' ? 'ИИ + правила' : meta.source === 'import' ? 'своя программа' : 'по правилам'}
           </span>
         )}
         {meta.focus?.map((f) => (
-          <span key={f} style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 10.5, fontWeight: 800 }}>{f}</span>
+          <span key={f} style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 'var(--t-xs)', fontWeight: 800 }}>{f}</span>
         ))}
       </div>
       {meta.explanation && <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 8 }}>{meta.explanation}</div>}

@@ -17,7 +17,7 @@ import { pluralRu, tonnageComparison } from '@fit/domain';
 /** Разовый салют при личных рекордах — чистый CSS, без зависимостей. */
 function Confetti() {
   const pieces = Array.from({ length: 36 }, (_, i) => i);
-  const colors = ['#c8f135', '#ffd23f', '#ff7a5c', '#7ac7ff', '#c99cff'];
+  const colors = ['#d92827', '#171819', '#8d9399', '#cfd1d3'];
   return (
     <div style={{ position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, pointerEvents: 'none', zIndex: 900, overflow: 'hidden' }} aria-hidden>
       <style>{`@keyframes cf-fall { 0% { transform: translateY(-6vh) rotate(0deg); opacity: 1; } 100% { transform: translateY(105vh) rotate(720deg); opacity: 0.4; } }`}</style>
@@ -273,9 +273,8 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
           <div
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 8, margin: '10px 0 0', padding: '8px 14px', borderRadius: 999,
-              fontWeight: 800, fontSize: 14.5, color: '#1a1206',
-              background: 'linear-gradient(110deg, #ffb547 0%, #ffd56b 40%, #fff1b8 50%, #ffd56b 60%, #ffb547 100%)',
-              backgroundSize: '250% 100%', animation: 'badge-pop .6s var(--ease-quick) .5s both, sheen 2.4s ease-in-out 1.1s 2',
+              fontWeight: 800, fontSize: 14.5, color: 'var(--chalk)', background: 'var(--slate)',
+              animation: 'badge-pop .6s var(--ease-quick) .5s both',
             }}
           >
             <Icon name="flame" size={17} />

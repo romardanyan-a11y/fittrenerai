@@ -153,7 +153,7 @@ export function App() {
     return (
       <div className="boot-wrap boot-still">
         <div className="boot-inner">
-          <div className="boot-mark"><span className="boot-glow" /><img className="boot-logo" src="/icon-192.png" alt="" width={104} height={104} /></div>
+          <div className="boot-mark"><img className="boot-logo" src="/icon-192.png" alt="" width={104} height={104} /></div>
           <div className="boot-name">{APP_NAME}</div>
           <div className="boot-bar"><i /></div>
           <div className="boot-tip">

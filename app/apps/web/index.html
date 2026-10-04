@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#121518" />
+    <meta name="theme-color" content="#171819" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -24,33 +24,33 @@
     -->
     <!--
       Заставка — живая (просьба владельца: «просто написано Setly, надо интереснее»):
-      логотип появляется с отскоком и мягким свечением, под ним полоса загрузки и
-      подсказки. Всё здесь, без внешних файлов: видно в первую же долю секунды.
-      Классы boot-* использует и экран входа в React (BootSplash) — без скачка вида.
+      знак встаёт на место и чуть покачивается, под ним полоса загрузки и подсказки.
+      Облик «Мел и гриф»: чёрное железо, мел, красный блина у полосы загрузки — без
+      салатового свечения и отскока старого облика. Всё здесь, без внешних файлов:
+      видно в первую же долю секунды. Классы boot-* использует и экран входа в React
+      (BootSplash) — без скачка вида.
     -->
     <style>
-      .boot-wrap { min-height: 100vh; display: grid; place-items: center; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #121518; overflow: hidden; }
+      .boot-wrap { min-height: 100vh; display: grid; place-items: center; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #171819; overflow: hidden; }
       .boot-inner { text-align: center; padding: 24px; display: flex; flex-direction: column; align-items: center; }
       .boot-mark { position: relative; width: 104px; height: 104px; margin-bottom: 22px; }
-      .boot-glow { position: absolute; inset: -38px; border-radius: 50%; background: radial-gradient(circle, rgba(200, 241, 53, 0.32) 0%, rgba(200, 241, 53, 0) 66%); animation: boot-pulse 1.9s ease-in-out infinite; }
-      .boot-logo { position: relative; display: block; width: 104px; height: 104px; border-radius: 28px; animation: boot-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.35) both, boot-float 2.6s ease-in-out 0.7s infinite; }
-      .boot-name { color: #f4f6f2; font-size: 32px; font-weight: 800; letter-spacing: 0.01em; animation: boot-rise 0.5s ease-out 0.25s both; }
-      .boot-name b { color: #c8f135; }
+      .boot-logo { position: relative; display: block; width: 104px; height: 104px; border-radius: 28px; animation: boot-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both, boot-float 2.6s ease-in-out 0.6s infinite; }
+      .boot-name { color: #f2f2f0; font-size: 32px; font-weight: 800; letter-spacing: 0.01em; animation: boot-rise 0.5s ease-out 0.25s both; }
+      .boot-name b { color: #ff6f6b; }
       .boot-bar { width: 132px; height: 4px; margin-top: 22px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); overflow: hidden; animation: boot-rise 0.5s ease-out 0.4s both; }
-      .boot-bar i { display: block; width: 42%; height: 100%; border-radius: 4px; background: #c8f135; animation: boot-bar 1.15s ease-in-out infinite; }
-      .boot-tip { min-height: 20px; margin-top: 14px; max-width: 280px; font-size: 13px; line-height: 1.5; color: #8d949b; animation: boot-rise 0.5s ease-out 0.5s both; transition: opacity 0.3s ease; }
-      @keyframes boot-in { from { transform: scale(0.55) rotate(-8deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+      .boot-bar i { display: block; width: 42%; height: 100%; border-radius: 4px; background: #d92827; animation: boot-bar 1.15s ease-in-out infinite; }
+      .boot-tip { min-height: 20px; margin-top: 14px; max-width: 280px; font-size: 13px; line-height: 1.5; color: #9da1a5; animation: boot-rise 0.5s ease-out 0.5s both; transition: opacity 0.3s ease; }
+      @keyframes boot-in { from { transform: scale(0.86); opacity: 0; } to { transform: scale(1); opacity: 1; } }
       @keyframes boot-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-      @keyframes boot-pulse { 0%, 100% { transform: scale(0.9); opacity: 0.55; } 50% { transform: scale(1.08); opacity: 1; } }
       @keyframes boot-rise { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
       @keyframes boot-bar { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
       /* продолжение той же заставки из React (вход ещё идёт) — без повторного «влёта» */
       .boot-still .boot-logo { animation: boot-float 2.6s ease-in-out infinite; }
       .boot-still .boot-name, .boot-still .boot-bar, .boot-still .boot-tip { animation: none; }
-      @media (prefers-reduced-motion: reduce) { .boot-logo, .boot-glow, .boot-bar i, .boot-name, .boot-bar, .boot-tip { animation: none !important; } }
+      @media (prefers-reduced-motion: reduce) { .boot-logo, .boot-bar i, .boot-name, .boot-bar, .boot-tip { animation: none !important; } }
     </style>
   </head>
-  <body style="margin: 0; background: #121518">
+  <body style="margin: 0">
     <!--
       Заставка нарисована прямо в HTML, инлайновыми стилями: она видна ещё до
       загрузки бандла и CSS. React затирает её при монтировании. Пустого чёрного
@@ -59,7 +59,7 @@
     <div id="root">
       <div id="boot" class="boot-wrap">
         <div class="boot-inner">
-          <div class="boot-mark"><span class="boot-glow"></span><img class="boot-logo" src="/icon-192.png" alt="" width="104" height="104" /></div>
+          <div class="boot-mark"><img class="boot-logo" src="/icon-192.png" alt="" width="104" height="104" /></div>
           <div class="boot-name">%APP_NAME%</div>
           <div class="boot-bar"><i></i></div>
           <div id="boot-note" class="boot-tip">Разминаемся…</div>

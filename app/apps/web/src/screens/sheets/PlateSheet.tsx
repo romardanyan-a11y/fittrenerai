@@ -26,7 +26,8 @@ function saveBar(exerciseId: string, bar: number) {
 }
 
 const PLATE_COLOR: Record<number, string> = {
-  25: '#e2453c', 20: '#3d7bef', 15: '#f0b429', 10: '#3fa96a', 5: '#d8dbe2', 2.5: '#9aa1ae', 1.25: '#6b7180',
+  // 25 кг — тот самый красный блина, от которого взят акцент мира
+  25: '#d92827', 20: '#3d7bef', 15: '#f0b429', 10: '#3fa96a', 5: '#d8dbe2', 2.5: '#9aa1ae', 1.25: '#6b7180',
 };
 
 /**

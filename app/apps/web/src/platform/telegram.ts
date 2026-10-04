@@ -225,8 +225,9 @@ export const mainButton = {
         text,
         is_visible: true,
         is_active: !opts?.disabled,
-        color: '#c8f135',
-        text_color: '#11140a',
+        // красный блина — главное действие, как основная кнопка приложения
+        color: '#d92827',
+        text_color: '#ffffff',
       });
       WebApp.MainButton.onClick(onClick);
       if (opts?.loading) WebApp.MainButton.showProgress(true);
