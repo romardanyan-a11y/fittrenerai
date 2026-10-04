@@ -1,5 +1,6 @@
 import type { ClientProgram } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
+import { pluralRu } from '@fit/domain';
 
 type ProgramLike = Pick<ClientProgram, 'createdAt' | 'weeks' | 'schedule' | 'upcoming' | 'lastDone'>;
 
@@ -208,4 +209,21 @@ export function phaseAbout(program: Pick<ClientProgram, 'weeks'>): Partial<Recor
     out.deload = what ? `${what[0]!.toUpperCase()}${what.slice(1)} — тело восстанавливается и растёт.` : 'Неделя полегче — тело восстанавливается и растёт.';
   }
   return out;
+}
+
+/**
+ * Программа простыми словами — тому, кто занимается сам: сколько тренировок, сколько длятся
+ * и как растёт нагрузка. Методика («база волной», «изоляция 10–15», «запас повторов») —
+ * для тренера и во вкладке «План»; на экране «Программа готова» новичок видел именно её.
+ */
+export function plainProgramSummary(program: Pick<ClientProgram, 'weeks' | 'meta'>): string {
+  const days = program.meta?.daysPerWeek ?? program.weeks[0]?.days.length ?? 0;
+  const minutes = program.meta?.minutesPerSession ?? null;
+  const total = program.weeks.length;
+  const deload = program.weeks.findIndex((w) => (w.phase ?? legacyPhase(w.week, total)) === 'deload');
+  return [
+    days > 0 ? `${pluralRu(days, 'тренировка', 'тренировки', 'тренировок')} в неделю${minutes ? `, около ${minutes} минут` : ''}.` : '',
+    'Веса растут понемногу от недели к неделе — приложение подскажет, сколько ставить.',
+    deload >= 0 ? `Каждая ${deload + 1}-я неделя — лёгкая, чтобы тело восстановилось.` : '',
+  ].filter(Boolean).join(' ');
 }
