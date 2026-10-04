@@ -83,7 +83,7 @@ function PlanCard({
   return (
     <Card
       style={{
-        border: current ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+        border: current ? '1.5px solid var(--text)' : '1px solid var(--line)',
         background: current ? 'var(--volt-soft)' : 'var(--surface)',
       }}
     >
@@ -93,7 +93,7 @@ function PlanCard({
           <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>до {plan.maxClients} клиентов</div>
         </div>
         <div style={{ textAlign: 'right' }}>
-          {current && <Pill bg="var(--volt)" color="var(--volt-ink)">Текущий</Pill>}
+          {current && <Pill bg="var(--surface-2)" color="var(--text)">Текущий</Pill>}
           <div className="display" style={{ fontSize: 22, fontWeight: 800, marginTop: current ? 6 : 0 }}>
             {free ? 'Бесплатно' : `${plan.priceMonthlyRub.toLocaleString('ru-RU')} ₽`}
           </div>
@@ -104,7 +104,7 @@ function PlanCard({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: current ? 0 : 12 }}>
         {plan.features.map((f) => (
           <div key={f} style={{ fontSize: 13, color: 'var(--text-dim)', display: 'flex', gap: 8 }}>
-            <Icon name="check" size={14} strokeWidth={2.4} style={{ color: 'var(--volt-text)', marginTop: 2 }} />
+            <Icon name="check" size={14} strokeWidth={2.4} style={{ color: 'var(--text)', marginTop: 2 }} />
             <span>{f}</span>
           </div>
         ))}

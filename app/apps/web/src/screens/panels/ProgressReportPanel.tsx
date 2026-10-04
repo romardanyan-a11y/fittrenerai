@@ -102,7 +102,7 @@ export function ProgressReportPanel() {
               {client?.primaryGoal ?? 'Прогресс'}{periodLabel ? ` · ${periodLabel}` : ''}
             </div>
           </div>
-          <span className="display" style={{ background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 800, fontSize: 11, padding: '4px 8px', borderRadius: 7 }}>
+          <span className="display" style={{ background: 'var(--text)', color: 'var(--bg)', fontWeight: 800, fontSize: 11, padding: '4px 8px', borderRadius: 999 }}>
             {APP_NAME}
           </span>
         </div>

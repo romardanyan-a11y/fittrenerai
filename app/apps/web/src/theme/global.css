@@ -43,8 +43,10 @@ select {
   color: inherit;
 }
 
+/* цифры ровным столбиком — шрифтом интерфейса: моноширинный JetBrains Mono был
+   костюмом старого облика (craft floor: моноширинный — для кода, а не «для цифр») */
 .mono {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 .display {
@@ -185,26 +187,23 @@ a:focus-visible,
 /* Нажатие на центральную кнопку «+» в нижней навигации: раньше тап по ней просто
    мгновенно перекидывал на вкладку «Клиенты» без всякой обратной связи — жалоба
    «хочу анимацию на плюсике, а то просто перекидывает». */
+/* «Мел и гриф»: отклик без перелёта и без поворота — на кнопке теперь «пуск», а не «+»
+   (поворот на 90° делал из плюса крестик; треугольник просто кувыркался) */
 @keyframes plus-press {
   0% {
-    transform: scale(1) rotate(0deg);
+    transform: scale(1);
   }
-  40% {
-    transform: scale(0.86) rotate(60deg);
-  }
-  70% {
-    transform: scale(1.12) rotate(100deg);
+  45% {
+    transform: scale(0.92);
   }
   100% {
-    transform: scale(1) rotate(90deg);
+    transform: scale(1);
   }
 }
+/* галочка встаёт на место без перелёта: из 0,82 в 1 по кривой --ease-quick */
 @keyframes check-pop {
   0% {
-    transform: scale(0.7);
-  }
-  55% {
-    transform: scale(1.18);
+    transform: scale(0.82);
   }
   100% {
     transform: scale(1);
@@ -228,7 +227,7 @@ a:focus-visible,
 }
 @keyframes count-pop {
   0% {
-    transform: scale(1.3);
+    transform: scale(1.12);
   }
   100% {
     transform: scale(1);
@@ -275,10 +274,11 @@ a:focus-visible,
 .stagger-in > *:nth-child(n + 4) { animation-delay: 0.06s; }
 
 /* ── Образцы kinetics.colorion.co (MIT). Взяты приёмы, цифры подогнаны под наши экраны. ──
-   «Number Counter»: число подпрыгивает при прибавке — scale 1.25 и вверх на 6px, пружина .4s. */
+   «Number Counter»: число чуть приподнимается при прибавке — 1,08 и на 2 px вверх, без пружины
+   (DESIGN.md: отклик без перелёта). */
 @keyframes num-bump {
   0% { transform: scale(1) translateY(0); }
-  40% { transform: scale(1.25) translateY(-6px); }
+  40% { transform: scale(1.08) translateY(-2px); }
   100% { transform: scale(1) translateY(0); }
 }
 .num-bump {
@@ -523,7 +523,7 @@ h1.display,
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Golos Text чуть шире прежнего шрифта: на 360px «Передняя дельта · штанга» уже не влезала */
+/* на 360px «Передняя дельта · штанга» не влезала в строку — перенос вместо обрезки */
 @media (max-width: 389px) {
   .cat-meta {
     white-space: normal;
@@ -649,30 +649,16 @@ h1.display,
     transform: none;
   }
 }
-@keyframes icon-bounce {
-  0% {
-    transform: translateY(0) scale(1);
-  }
-  35% {
-    transform: translateY(-4px) scale(1.12);
-  }
-  70% {
-    transform: translateY(1px) scale(0.97);
-  }
-  100% {
-    transform: translateY(0) scale(1);
-  }
-}
 
 /* ── Отметка подхода: главный жест приложения, 20–30 раз за тренировку ──
-   Кнопка «вспыхивает» кольцом, по строке проходит световая волна от галочки
-   к началу строки — глаз сам ведёт к следующему подходу. */
+   Кнопка расходится кольцом, по строке проходит волна тона от галочки к началу
+   строки — глаз сам ведёт к следующему подходу. Сделанное — тушью, не красным. */
 @keyframes done-ring {
   0% {
-    box-shadow: 0 0 0 0 rgba(var(--volt-rgb), 0.65);
+    box-shadow: 0 0 0 0 rgba(var(--ink-rgb), 0.35);
   }
   100% {
-    box-shadow: 0 0 0 9px rgba(var(--volt-rgb), 0);
+    box-shadow: 0 0 0 9px rgba(var(--ink-rgb), 0);
   }
 }
 @keyframes row-sweep {
@@ -690,21 +676,18 @@ h1.display,
   bottom: 0;
   left: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, var(--volt-soft) 35%, rgba(var(--volt-rgb), 0.28) 50%, var(--volt-soft) 65%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, var(--volt-soft) 35%, rgba(var(--ink-rgb), 0.12) 50%, var(--volt-soft) 65%, transparent 100%);
   animation: row-sweep 0.6s var(--ease-out) 1 both;
   /* под цифрами, над фоном строки (у строки isolation: isolate) */
   z-index: -1;
 }
-/* Значок «упражнение готово» — выскакивает с перелётом */
+/* Значок «упражнение готово» — встаёт на место, без перелёта и поворота */
 @keyframes badge-pop {
   0% {
-    transform: scale(0.5) rotate(-20deg);
-  }
-  60% {
-    transform: scale(1.18) rotate(6deg);
+    transform: scale(0.6);
   }
   100% {
-    transform: scale(1) rotate(0);
+    transform: scale(1);
   }
 }
 

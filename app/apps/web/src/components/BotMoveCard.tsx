@@ -35,7 +35,7 @@ export function BotMoveCard() {
   return (
     <Card style={{ marginBottom: 14 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-        <span aria-hidden style={{ width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--volt-text)' }}>
+        <span aria-hidden style={{ width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text)' }}>
           <Icon name="bell" size={18} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>

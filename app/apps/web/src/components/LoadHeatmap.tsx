@@ -11,7 +11,7 @@ import { Card } from './ui.js';
  *
  * У конкурентов такая карта показывает недельное распределение и обновляется
  * после сохранения. Здесь она живая: отмечаете подход — соответствующие мышцы
- * тут же краснеют, видно перекос ещё до конца тренировки. Переключатель рядом
+ * тут же бледнеют (тушью, как готовность на главной), видно перекос ещё до конца тренировки. Переключатель рядом
  * показывает ту же картину за неделю, чтобы planировать следующий день.
  */
 export function LoadHeatmap({
@@ -49,7 +49,7 @@ export function LoadHeatmap({
   const max = Math.max(0, ...Object.values(source));
   const readiness: MuscleReadiness[] = MUSCLE_GROUPS.map((g) => {
     const load = source[g.slug] ?? 0;
-    // 100 = не тронуто (зелёное), 0 = самая нагруженная мышца (красное)
+    // 100 = не тронуто (густая тушь), 0 = самая нагруженная мышца (бледная) — как готовность на главной
     const score = load <= 0 || max <= 0 ? null : Math.round(100 - (load / max) * 100);
     return { muscle: g.slug as MuscleSlug, score, status: null };
   });
@@ -67,7 +67,7 @@ export function LoadHeatmap({
   return (
     <Card style={{ padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.8 }}>
+        <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--text-dim)' }}>
           Нагрузка
         </span>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
@@ -77,10 +77,9 @@ export function LoadHeatmap({
               onClick={() => setMode(m)}
               style={{
                 minHeight: 30, padding: '0 10px', borderRadius: 9, fontSize: 11.5, fontWeight: 700,
-                border: `1px solid ${mode === m ? 'var(--volt)' : 'var(--line)'}`,
+                border: `1px solid ${mode === m ? 'var(--text)' : 'var(--line)'}`,
                 background: mode === m ? 'var(--volt-soft)' : 'transparent',
-                // --volt как ТЕКСТ в светлой теме даёт 1.77:1 — для текста есть --volt-text
-                color: mode === m ? 'var(--volt-text)' : 'var(--text-mute)',
+                color: mode === m ? 'var(--text)' : 'var(--text-mute)',
               }}
             >
               {m === 'session' ? 'Сейчас' : 'Неделя'}
@@ -113,7 +112,7 @@ export function LoadHeatmap({
                     <span
                       style={{
                         display: 'block', height: '100%', width: `${t.share}%`,
-                        background: 'var(--volt-grad)', transition: 'width .4s ease',
+                        background: 'var(--text)', transition: 'width .4s ease',
                       }}
                     />
                   </span>

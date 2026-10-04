@@ -8,7 +8,7 @@ import { Card } from './ui.js';
 import { Icon } from './Icon.js';
 
 const PHASE_SHORT: Record<ProgramPhase, string> = { intro: 'вход', build: 'набор', peak: 'интенс', deload: 'разгр' };
-const PHASE_COLOR: Record<ProgramPhase, string> = { intro: 'var(--text-mute)', build: 'var(--text-dim)', peak: 'var(--volt-text)', deload: 'var(--ready)' };
+const PHASE_COLOR: Record<ProgramPhase, string> = { intro: 'var(--text-mute)', build: 'var(--text-dim)', peak: 'var(--text)', deload: 'var(--ready)' };
 const fmt = (n: number) => String(n).replace('.', ',');
 
 /**
@@ -137,14 +137,14 @@ export function ProgramVolumeCard({ meta }: { meta: NonNullable<ClientProgram['m
             <div key={r.muscle}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 12.5 }}>
                 <span style={{ fontWeight: 700, color: r.focus ? 'var(--text)' : 'var(--text-dim)' }}>{r.label[0]!.toUpperCase() + r.label.slice(1)}</span>
-                {r.focus && <span style={{ padding: '1px 6px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--volt-text)', fontSize: 10, fontWeight: 800 }}>акцент</span>}
+                {r.focus && <span style={{ padding: '1px 6px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 10, fontWeight: 800 }}>акцент</span>}
                 <span style={{ flex: 1 }} />
                 <span className="mono" style={{ fontWeight: 800, color: over || under ? 'var(--partial)' : 'var(--text)' }}>{fmt(r.sets)}</span>
                 <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-mute)' }}>{r.min > 0 ? `норма ${r.min}–${r.max}` : `до ${r.max}`}</span>
               </div>
               <div aria-hidden style={{ position: 'relative', height: 6, borderRadius: 3, background: 'var(--surface-2)', marginTop: 4, overflow: 'hidden' }}>
                 <span style={{ position: 'absolute', top: 0, bottom: 0, left: `${(r.min / scale) * 100}%`, width: `${((r.max - r.min) / scale) * 100}%`, background: 'var(--line)' }} />
-                <span style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${Math.min(100, (r.sets / scale) * 100)}%`, borderRadius: 3, background: r.focus ? 'var(--volt)' : 'var(--text-mute)', opacity: r.focus ? 1 : 0.75 }} />
+                <span style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${Math.min(100, (r.sets / scale) * 100)}%`, borderRadius: 3, background: r.focus ? 'var(--text)' : 'var(--text-mute)', opacity: r.focus ? 1 : 0.6 }} />
               </div>
             </div>
           );
@@ -167,7 +167,7 @@ export function ProgramWhyCard({ meta }: { meta: NonNullable<ClientProgram['meta
           </span>
         )}
         {meta.focus?.map((f) => (
-          <span key={f} style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--volt-text)', fontSize: 10.5, fontWeight: 800 }}>{f}</span>
+          <span key={f} style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 10.5, fontWeight: 800 }}>{f}</span>
         ))}
       </div>
       {meta.explanation && <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 8 }}>{meta.explanation}</div>}

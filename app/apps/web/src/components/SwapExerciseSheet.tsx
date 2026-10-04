@@ -102,7 +102,7 @@ export function SwapExerciseSheet({ clientId, target, onClose }: { clientId: str
             disabled={busy != null}
             style={{
               display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: 10,
-              borderRadius: 14, border: '1px solid', borderColor: a.sameLift ? 'var(--volt)' : 'var(--line)',
+              borderRadius: 14, border: '1px solid', borderColor: a.sameLift ? 'var(--text)' : 'var(--line)',
               background: a.sameLift ? 'var(--volt-soft)' : 'var(--surface-2)', color: 'var(--text)',
               opacity: busy && busy !== a.exerciseId ? 0.5 : 1, transition: 'opacity .2s ease',
             }}

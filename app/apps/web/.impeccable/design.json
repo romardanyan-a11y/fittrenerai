@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-04T09:18:02.000Z",
+  "generatedAt": "2026-10-04T10:51:16.000Z",
   "title": "Design System: Setly",
   "extensions": {
     "colorMeta": {
@@ -143,6 +143,21 @@
         "role": "neutral",
         "displayName": "Волосяная линия",
         "canonical": "oklch(20.8% 0.0025 247.9 / 0.1)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0025 247.9)",
+          "oklch(26.4% 0.0025 247.9)",
+          "oklch(37.9% 0.0025 247.9)",
+          "oklch(49.3% 0.0025 247.9)",
+          "oklch(60.7% 0.0025 247.9)",
+          "oklch(72.1% 0.0025 247.9)",
+          "oklch(83.6% 0.0025 247.9)",
+          "oklch(95.0% 0.0025 247.9)"
+        ]
+      },
+      "soft-tint": {
+        "role": "neutral",
+        "displayName": "Мягкая подложка",
+        "canonical": "oklch(20.8% 0.0025 247.9 / 0.06)",
         "tonalRamp": [
           "oklch(15.0% 0.0025 247.9)",
           "oklch(26.4% 0.0025 247.9)",
@@ -319,6 +334,21 @@
           "oklch(95.0% 0.0000 0)"
         ]
       },
+      "soft-tint-dark": {
+        "role": "neutral",
+        "displayName": "Мягкая подложка на графите",
+        "canonical": "oklch(100.0% 0.0000 0 / 0.07)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0000 0)",
+          "oklch(26.4% 0.0000 0)",
+          "oklch(37.9% 0.0000 0)",
+          "oklch(49.3% 0.0000 0)",
+          "oklch(60.7% 0.0000 0)",
+          "oklch(72.1% 0.0000 0)",
+          "oklch(83.6% 0.0000 0)",
+          "oklch(95.0% 0.0000 0)"
+        ]
+      },
       "idle-mark-dark": {
         "role": "neutral",
         "displayName": "Пустая метка на графите",
@@ -422,6 +452,21 @@
           "oklch(72.1% 0.1734 28.5)",
           "oklch(83.6% 0.0910 28.5)",
           "oklch(95.0% 0.0250 28.5)"
+        ]
+      },
+      "ready-text": {
+        "role": "status",
+        "displayName": "Готов для текста",
+        "canonical": "oklch(47.6% 0.1213 147.6)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0453 147.6)",
+          "oklch(26.4% 0.0777 147.6)",
+          "oklch(37.9% 0.1111 147.6)",
+          "oklch(49.3% 0.1213 147.6)",
+          "oklch(60.7% 0.1213 147.6)",
+          "oklch(72.1% 0.1213 147.6)",
+          "oklch(83.6% 0.1213 147.6)",
+          "oklch(95.0% 0.0857 147.6)"
         ]
       },
       "ready-dark": {
@@ -573,8 +618,8 @@
       },
       {
         "name": "button-primary-light",
-        "value": "0 8px 20px rgba(217, 40, 39, 0.24)",
-        "purpose": "Основная красная таблетка вне грифа, светлая тема."
+        "value": "none",
+        "purpose": "Основная красная таблетка вне грифа, светлая тема: плоская, без красного свечения под кнопкой (No-Gloss)."
       },
       {
         "name": "button-primary-graphite",
@@ -644,6 +689,16 @@
         "purpose": "Полосы растут масштабом, а не шириной."
       },
       {
+        "name": "set-done",
+        "value": "check-pop 0.4s: scale 0.82 → 1; done-ring 0.6s ease-out: кольцо rgba(var(--ink-rgb), 0.35) расходится до 9 px; волна тона по строке 0.6s ease-out",
+        "purpose": "Отметка подхода — тушью, не красным: галочка вырастает без перелёта, кольцо у неё и волна по строке ведут взгляд к следующему подходу."
+      },
+      {
+        "name": "pops",
+        "value": "badge-pop scale 0.6 → 1; count-pop 1.12 → 1; num-bump 0.4s: scale 1.08 и вверх на 2 px и обратно",
+        "purpose": "Появление значков и прибавка чисел — без перелёта и без поворота; подпрыгивающих иконок нет."
+      },
+      {
         "name": "reduced-motion",
         "value": "animation/transition ≈ 0",
         "purpose": "При «меньше движения» всё стоит сразу; черты недели — готовые."
@@ -675,7 +730,7 @@
       "refersTo": "button-primary",
       "description": "Главное действие экрана вне грифа: таблетка красного блина. Второстепенные действия рядом — лункой.",
       "html": "<button class=\"ds-btn-primary\">Составить программу</button> <button class=\"ds-btn-primary\" disabled>Сохраняю…</button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--volt, #d92827); color: var(--volt-ink, #ffffff); font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); font-size: 14px; font-weight: 800; letter-spacing: 0.1px; box-shadow: var(--volt-glow, 0 8px 20px rgba(217, 40, 39, 0.24)); cursor: pointer; transition: transform .42s var(--ease-quick, cubic-bezier(0.22, 1, 0.36, 1)), opacity .15s ease; } .ds-btn-primary:active { transform: scale(0.96); transition: transform .08s ease; } .ds-btn-primary:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; } .ds-btn-primary:disabled { background: var(--surface-2, #f0f0ee); color: var(--text-mute, #626466); border: 1px solid var(--line, rgba(23, 24, 25, 0.1)); box-shadow: none; cursor: default; }"
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--volt, #d92827); color: var(--volt-ink, #ffffff); font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); font-size: 14px; font-weight: 800; letter-spacing: 0.1px; box-shadow: var(--volt-glow, none); cursor: pointer; transition: transform .42s var(--ease-quick, cubic-bezier(0.22, 1, 0.36, 1)), opacity .15s ease; } .ds-btn-primary:active { transform: scale(0.96); transition: transform .08s ease; } .ds-btn-primary:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; } .ds-btn-primary:disabled { background: var(--surface-2, #f0f0ee); color: var(--text-mute, #626466); border: 1px solid var(--line, rgba(23, 24, 25, 0.1)); box-shadow: none; cursor: default; }"
     },
     {
       "name": "Start Pill on the Bar",
@@ -697,7 +752,7 @@
       "name": "Choice Chips",
       "kind": "chip",
       "refersTo": "chip-selected",
-      "description": "Выбор одного варианта из ряда (время записи на тренировку): таблетки 44 px; выбранный — заливка красного блина, невыбранный — на тон от подложки (на белой шторке — лунка).",
+      "description": "Выбор значения из ряда таблеток — одного или нескольких (время записи, дни недели, снаряжение): таблетки 44 px; выбранный — заливка красного блина, невыбранный — на тон от подложки (на белой шторке — лунка). Карточки‑варианты, строки и переключатели внутри карточки выбираются тушью, не красным.",
       "html": "<div class=\"ds-chips\" role=\"group\" aria-label=\"Время\"><button class=\"ds-chip\" aria-pressed=\"false\">17:00</button><button class=\"ds-chip\" aria-pressed=\"true\">18:00</button><button class=\"ds-chip\" aria-pressed=\"false\">19:00</button><button class=\"ds-chip\" aria-pressed=\"false\">20:00</button></div>",
       "css": ".ds-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; padding: 14px; border-radius: 16px; background: var(--surface, #ffffff); font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); } .ds-chip { min-height: 44px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line, rgba(23, 24, 25, 0.1)); background: var(--surface-2, #f0f0ee); color: var(--text-dim, #414446); font-family: inherit; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: transform .42s var(--ease-quick, cubic-bezier(0.22, 1, 0.36, 1)), background .22s ease, color .22s ease, border-color .22s ease; } .ds-chip[aria-pressed=\"true\"] { border-color: transparent; background: var(--volt, #d92827); color: var(--volt-ink, #ffffff); } .ds-chip:active { transform: scale(0.94); transition: transform .08s ease; } .ds-chip:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; }"
     },
@@ -795,7 +850,12 @@
       },
       {
         "name": "The Quiet Status Rule",
-        "body": "Статус — тоном значка, точки или короткой подписи, никогда заливкой: подложка значка остаётся лункой, строка и карточка — белыми. Красным блина статус не бывает — даже срочный повод получает тон «устал».",
+        "body": "Статус — тоном значка, точки или короткой подписи, никогда заливкой: подложка значка остаётся лункой, строка и карточка — белыми. Красным блина статус не бывает — даже срочный повод получает тон «устал». Единственная заливка тоном — разрушительное действие: подтверждение удаления и свайп «удалить» — «устал» с белым текстом.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Mark Rule",
+        "body": "Отметки — тушью (на грифельной плашке — мелом), а не цветом. Сделано или отмечено (подход, день, шаг, флажок) — заливка цветом текста с галочкой цветом фона; выбраны карточка‑вариант, строка или переключатель внутри карточки — обводка тушью 1–2 px, мягкая подложка (на лунке — белая плашка) и подпись тушью; пройденная часть полос, шагов и колец‑мер — тушью. Красным заливается только выбранный чип — таблетка в ряду значений (день, время, формат, снаряжение, части тела): это активное состояние. Зелёного «сделано» и красной рамки выбранного нет.",
         "section": "colors"
       },
       {
@@ -839,6 +899,7 @@
       "Do рисовать готовность мышц тушью (серый одного тона), а не светофором.",
       "Do рисовать графики тушью: линия цветом текста, ровный тон 6 % под ней, изменение — смысловым тоном.",
       "Do ставить статусный тон только на значок, точку или короткую подпись: подложка значка — лунка, строка — белая.",
+      "Do ставить отметки тушью (на грифеле — мелом): сделано — заливка цветом текста с галочкой цветом фона, выбрано — обводка тушью с мягкой подложкой.",
       "Do давать главному действию экрана подписанную таблетку в зоне большого пальца (во всю ширину, 52 px), а «+» оставлять вторичным действием у дня или строки, с целью 44 px.",
       "Do давать отклик без перелёта (кривая 0.22, 1, 0.36, 1) и гасить движение при «меньше движения»."
     ],

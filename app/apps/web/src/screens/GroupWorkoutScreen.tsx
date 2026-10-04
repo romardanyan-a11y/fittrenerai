@@ -7,7 +7,7 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useGroup } from '../store/group.js';
 import { Header } from '../components/Header.js';
-import { readinessColor, readinessTextColor, readinessStatus } from '@fit/domain';
+import { readinessStatus } from '@fit/domain';
 import { Card, Button, Chip, Pill, SectionTitle, Stepper, Avatar, EmptyState } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { photoUrl } from '../lib/media.js';
@@ -30,7 +30,6 @@ const STATUS_DOT: Record<string, string> = {
 export function GroupWorkoutScreen() {
   const nav = useNavigate();
   const toast = useApp((s) => s.toast);
-  const theme = useApp((s) => s.theme);
   const show = useOverlay((s) => s.show);
   const { members, exercises } = useGroup();
   const start = useGroup((s) => s.start);
@@ -71,7 +70,7 @@ export function GroupWorkoutScreen() {
                     onClick={() => setPicked((p) => (on ? p.filter((x) => x !== c.id) : [...p, c.id]))}
                     style={{
                       display: 'flex', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12,
-                      border: `1.5px solid ${on ? 'var(--volt)' : 'var(--line)'}`,
+                      border: `1.5px solid ${on ? 'var(--text)' : 'var(--line)'}`,
                       background: on ? 'var(--volt-soft)' : 'var(--surface)', textAlign: 'left', width: '100%',
                     }}
                   >
@@ -84,14 +83,14 @@ export function GroupWorkoutScreen() {
                     </span>
                     <span
                       className="num"
-                      style={{ fontSize: 15, fontWeight: 800, flexShrink: 0, color: readinessTextColor(c.avgReadiness, theme) }}
+                      style={{ fontSize: 15, fontWeight: 800, flexShrink: 0, color: 'var(--text)' }}
                     >
                       {c.avgReadiness ?? '—'}
                     </span>
                     <span
                       style={{
                         width: 22, height: 22, borderRadius: 7, flexShrink: 0, display: 'grid', placeItems: 'center',
-                        background: on ? 'var(--volt)' : 'transparent', color: 'var(--volt-ink)',
+                        background: on ? 'var(--text)' : 'transparent', color: 'var(--bg)',
                         border: on ? 'none' : '1.5px solid var(--line)',
                       }}
                     >
@@ -197,7 +196,7 @@ export function GroupWorkoutScreen() {
       <Header back title="Совместная" />
       <div className="screen" style={{ paddingBottom: 110 }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-          {members.map((m) => <Pill key={m.id} bg="var(--volt-soft)" color="var(--volt-text)">{m.name}</Pill>)}
+          {members.map((m) => <Pill key={m.id} bg="var(--volt-soft)" color="var(--text-dim)">{m.name}</Pill>)}
           <Pill>{totalDone}/{totalPlanned} отметок</Pill>
         </div>
 
@@ -232,8 +231,8 @@ export function GroupWorkoutScreen() {
                           style={{
                             marginLeft: 'auto', width: 28, height: 28, borderRadius: 9, fontSize: 12,
                             border: `1px solid ${allDone ? 'transparent' : 'var(--line)'}`,
-                            background: allDone ? 'var(--ready)' : 'var(--surface-2)',
-                            color: allDone ? '#0b0f06' : 'var(--text-dim)',
+                            background: allDone ? 'var(--text)' : 'var(--surface-2)',
+                            color: allDone ? 'var(--bg)' : 'var(--text-dim)',
                             display: 'grid', placeItems: 'center',
                           }}
                         >
@@ -282,8 +281,8 @@ export function GroupWorkoutScreen() {
                               style={{
                                 width: 28, height: 28, marginLeft: 'auto', borderRadius: 9, flexShrink: 0,
                                 border: `1px solid ${on ? 'transparent' : 'var(--line)'}`,
-                                background: on ? 'var(--volt)' : 'var(--surface-2)',
-                                color: on ? 'var(--volt-ink)' : 'var(--text-mute)',
+                                background: on ? 'var(--text)' : 'var(--surface-2)',
+                                color: on ? 'var(--bg)' : 'var(--text-mute)',
                                 display: 'grid', placeItems: 'center',
                               }}
                             >

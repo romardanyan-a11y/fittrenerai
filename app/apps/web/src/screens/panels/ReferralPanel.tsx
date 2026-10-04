@@ -32,8 +32,8 @@ export function ReferralPanel() {
   return (
     <Panel open onClose={close} title="Приведи тренера" subtitle="месяц Pro за каждого коллегу">
       {/* награда-баннер */}
-      <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)', display: 'flex', gap: 12, alignItems: 'center' }}>
-        <span style={{ color: 'var(--volt-text)', display: 'grid', placeItems: 'center' }}><Icon name="gift" size={28} /></span>
+      <Card style={{ background: 'var(--surface-2)', boxShadow: 'none', display: 'flex', gap: 12, alignItems: 'center' }}>
+        <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center' }}><Icon name="gift" size={28} /></span>
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 800, fontSize: 15 }}>+1 месяц Pro за каждого тренера</div>
           <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
@@ -45,13 +45,13 @@ export function ReferralPanel() {
       {/* статистика */}
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <StatCard value={referred} label={pluralCoach(referred)} />
-        <StatCard value={months} label={pluralMonth(months)} accent />
+        <StatCard value={months} label={pluralMonth(months)} />
         <div style={{ flex: 1, display: 'grid', placeItems: 'center', border: '1px solid var(--line)', borderRadius: 14, background: 'var(--surface)', padding: '10px 8px' }}>
           {data?.badge ? (
             <>
-              <span style={{ color: 'var(--volt-text)', display: 'grid', placeItems: 'center' }}><Icon name="star" size={20} style={{ fill: 'currentColor' }} /></span>
+              <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center' }}><Icon name="star" size={20} style={{ fill: 'currentColor' }} /></span>
               <div style={{ marginTop: 6 }}>
-                <Pill bg="var(--volt)" color="var(--volt-ink)">{data.badge}</Pill>
+                <Pill bg="var(--surface-2)" color="var(--text)">{data.badge}</Pill>
               </div>
             </>
           ) : (
@@ -114,10 +114,10 @@ export function ReferralPanel() {
   );
 }
 
-function StatCard({ value, label, accent }: { value: number; label: string; accent?: boolean }) {
+function StatCard({ value, label }: { value: number; label: string }) {
   return (
     <div style={{ flex: 1, display: 'grid', placeItems: 'center', border: '1px solid var(--line)', borderRadius: 14, background: 'var(--surface)', padding: '10px 8px' }}>
-      <div className="display" style={{ fontSize: 24, fontWeight: 800, color: accent ? 'var(--volt-text)' : 'var(--text)' }}>{value}</div>
+      <div className="display" style={{ fontSize: 24, fontWeight: 800, color: 'var(--text)' }}>{value}</div>
       <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 2, textAlign: 'center' }}>{label}</div>
     </div>
   );

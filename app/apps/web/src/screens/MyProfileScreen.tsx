@@ -281,7 +281,7 @@ export function MyProfileScreen() {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Пауза в тренировках</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
-                  {me.pause ? `${PAUSE_INFO[me.pause.reason].emoji} ${PAUSE_INFO[me.pause.reason].label.toLowerCase()} ${pauseUntil(me.pause.until)}` : 'болею, травма или отпуск — серия не сгорит'}
+                  {me.pause ? `${PAUSE_INFO[me.pause.reason].label} ${pauseUntil(me.pause.until)}` : 'болею, травма или отпуск — серия не сгорит'}
                 </div>
               </div>
               <Icon name="chevron" size={16} color="var(--text-mute)" />

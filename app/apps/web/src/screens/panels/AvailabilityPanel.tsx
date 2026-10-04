@@ -65,7 +65,7 @@ export function AvailabilityPanel() {
       ) : (
         <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column' }}>
           <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ width: 40, height: 40, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: av.enabled ? 'var(--volt)' : 'var(--surface-2)', color: av.enabled ? 'var(--volt-ink)' : 'var(--text-mute)', transition: 'background .25s ease, color .25s ease' }}>
+            <span style={{ width: 40, height: 40, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: av.enabled ? 'var(--text)' : 'var(--text-mute)', transition: 'background .25s ease, color .25s ease' }}>
               <Icon name="calendar" size={19} strokeWidth={2.2} />
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>

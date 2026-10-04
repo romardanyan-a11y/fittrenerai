@@ -375,7 +375,7 @@ export function AiGeneratorSheet() {
               key={f.lift}
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 9px', borderRadius: 8,
-                background: 'var(--volt-soft)', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700,
+                background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 'var(--t-xs)', fontWeight: 700,
                 animation: 'pop-in .28s var(--ease-quick) both',
               }}
             >
@@ -521,7 +521,7 @@ export function AiGeneratorSheet() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                   {METHOD_POINTS.map((m) => (
                     <div key={m.text} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 'var(--t-xs)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
-                      <Icon name={m.icon} size={14} style={{ color: 'var(--volt-text)', flexShrink: 0, marginTop: 1 }} />
+                      <Icon name={m.icon} size={14} style={{ color: 'var(--text)', flexShrink: 0, marginTop: 1 }} />
                       <span>{m.text}</span>
                     </div>
                   ))}
@@ -652,7 +652,7 @@ function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (v: num
             style={{
               minWidth: 0, minHeight: 44, borderRadius: 12, fontSize: 13.5, fontWeight: 800,
               border: on ? '1.5px solid transparent' : '1px solid var(--line)',
-              background: on ? 'var(--text)' : 'var(--surface)', color: on ? 'var(--bg)' : 'var(--text-dim)',
+              background: on ? 'var(--volt)' : 'var(--surface)', color: on ? 'var(--volt-ink)' : 'var(--text-dim)',
               opacity: full ? 0.45 : 1, transition: 'background .2s ease, color .2s ease',
             }}
           >
@@ -726,7 +726,7 @@ function KindCard({ active, icon, title, hint, onClick }: { active: boolean; ico
       aria-label={`${title} ${hint}`}
       style={{
         position: 'relative', overflow: 'hidden', textAlign: 'left', minHeight: 84, padding: 12, borderRadius: 16,
-        border: active ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+        border: active ? '1.5px solid var(--text)' : '1px solid var(--line)',
         background: active ? 'var(--volt-soft)' : 'var(--surface)',
         color: 'var(--text)', transition: 'background .22s ease, border-color .22s ease, transform .1s ease',
       }}
@@ -734,14 +734,14 @@ function KindCard({ active, icon, title, hint, onClick }: { active: boolean; ico
       <span
         style={{
           display: 'grid', placeItems: 'center', width: 34, height: 34, borderRadius: 10, marginBottom: 8,
-          background: active ? 'var(--volt)' : 'var(--surface-2)', color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
+          background: active ? 'var(--text)' : 'var(--surface-2)', color: active ? 'var(--bg)' : 'var(--text-dim)',
           transition: 'background .22s ease, color .22s ease',
         }}
       >
         <Icon name={icon} size={18} strokeWidth={2.2} />
       </span>
       <div style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>{title}</div>
-      <div style={{ fontSize: 'var(--t-xs)', color: active ? 'var(--volt-text)' : 'var(--text-mute)', fontWeight: 700, marginTop: 1 }}>{hint}</div>
+      <div style={{ fontSize: 'var(--t-xs)', color: active ? 'var(--text-dim)' : 'var(--text-mute)', fontWeight: 700, marginTop: 1 }}>{hint}</div>
     </button>
   );
 }
@@ -790,8 +790,8 @@ function Thinking({ kind, weeks }: { kind: Kind; weeks: number }) {
               <span
                 style={{
                   width: 22, height: 22, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: state === 'done' ? 'var(--volt)' : 'var(--surface-2)', color: 'var(--volt-ink)',
-                  border: state === 'now' ? '2px solid var(--volt)' : '1px solid var(--line)',
+                  background: state === 'done' ? 'var(--text)' : 'var(--surface-2)', color: 'var(--bg)',
+                  border: state === 'now' ? '2px solid var(--text)' : '1px solid var(--line)',
                   animation: state === 'done' ? 'check-pop .3s var(--ease-quick) both' : undefined,
                 }}
               >
@@ -826,7 +826,7 @@ export function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: T
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div className="display" style={{ fontSize: 20, fontWeight: 800, minWidth: 0 }}>{draft.title}</div>
-          <Pill bg={meta.source === 'ai' ? 'var(--volt-soft)' : 'var(--surface-2)'} color={meta.source === 'ai' ? 'var(--volt-text)' : 'var(--text-mute)'}>
+          <Pill bg={meta.source === 'ai' ? 'var(--volt-soft)' : 'var(--surface-2)'} color={meta.source === 'ai' ? 'var(--text-dim)' : 'var(--text-mute)'}>
             {meta.source === 'ai' ? 'ИИ' : meta.source === 'import' ? 'своя' : 'по правилам'}
           </Pill>
         </div>
@@ -846,7 +846,7 @@ export function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: T
                 fontSize: 'var(--t-xs)', color: 'var(--text-mute)',
               }}
             >
-              {LIFT_RU[l]} <b className="mono" style={{ color: baselines[l]!.source === 'derived' || baselines[l]!.source === 'estimate' ? 'var(--text-dim)' : 'var(--volt-text)' }}>{fmtKg(baselines[l]!.kg)}</b>
+              {LIFT_RU[l]} <b className="mono" style={{ color: baselines[l]!.source === 'derived' || baselines[l]!.source === 'estimate' ? 'var(--text-dim)' : 'var(--text)' }}>{fmtKg(baselines[l]!.kg)}</b>
             </span>
           ))}
         </div>
@@ -920,7 +920,7 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
   return (
     <Card style={{ padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-        <span className="mono" style={{ fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--volt-text)' }}>Д{index + 1}</span>
+        <span className="mono" style={{ fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--text-dim)' }}>Д{index + 1}</span>
         <span style={{ fontWeight: 800, fontSize: 'var(--t-md)', minWidth: 0, flex: 1 }}>{day.title}</span>
         <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', flexShrink: 0 }}>{day.exercises.length} упр.</span>
       </div>
@@ -930,7 +930,7 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
             <TechniqueThumb mediaId={ex.mediaId} size={40} radius={10} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                {ex.role === 'main' && <span aria-label="основное" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--volt)', flexShrink: 0 }} />}
+                {ex.role === 'main' && <span aria-label="основное" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--text)', flexShrink: 0 }} />}
                 <span style={{ fontSize: 'var(--t-sm)', fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</span>
               </div>
               {ex.note && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.note}</div>}
@@ -938,7 +938,7 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
               <div className="mono" style={{ fontSize: 'var(--t-sm)', fontWeight: 800 }}>
                 {ex.sets}×{repsLabel(ex)}
-                {ex.weightKg != null && <span style={{ color: 'var(--volt-text)' }}> · {fmtKg(ex.weightKg)}</span>}
+                {ex.weightKg != null && <span> · {fmtKg(ex.weightKg)}</span>}
               </div>
               {ex.targetRpe != null && <div style={{ fontSize: 10.5, color: 'var(--text-mute)' }}>{rirLabel(ex.targetRpe)}</div>}
               {ex.tempo && <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-mute)' }}>{tempoLabel(ex.tempo)}</div>}
@@ -988,7 +988,7 @@ function WorkoutPreview({ clientId, workout: generated, busy, onRegenerate, onBa
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 'var(--t-sm)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
                   <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', marginTop: 2 }}>
-                    × {reps}{s0?.recommendedWeightKg != null ? <b style={{ color: 'var(--volt-text)' }}> · {fmtKg(s0.recommendedWeightKg)} кг</b> : ''}
+                    × {reps}{s0?.recommendedWeightKg != null ? <b style={{ color: 'var(--text)' }}> · {fmtKg(s0.recommendedWeightKg)} кг</b> : ''}
                     {s0?.targetRpe != null ? ` · RPE ${s0.targetRpe}` : ''}
                   </div>
                 </div>
@@ -1123,7 +1123,7 @@ function WorkoutSwapSheet({ clientId, target, exclude, onClose, onPick }: {
             onClick={() => onPick(a)}
             style={{
               display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: 10,
-              borderRadius: 14, border: '1px solid', borderColor: a.sameLift ? 'var(--volt)' : 'var(--line)',
+              borderRadius: 14, border: '1px solid', borderColor: a.sameLift ? 'var(--text)' : 'var(--line)',
               background: a.sameLift ? 'var(--volt-soft)' : 'var(--surface-2)', color: 'var(--text)',
             }}
           >

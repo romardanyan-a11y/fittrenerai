@@ -349,7 +349,7 @@ export function ImportSheet() {
               )}
               {historySaved ? (
                 <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
-                  <Icon name="check" size={16} strokeWidth={2.4} style={{ color: 'var(--volt)', flexShrink: 0, marginTop: 1 }} />
+                  <Icon name="check" size={16} strokeWidth={2.4} style={{ color: 'var(--text)', flexShrink: 0, marginTop: 1 }} />
                   <span>В истории — прогресс и рекорды уже учитывают эти тренировки.</span>
                 </div>
               ) : (
@@ -532,7 +532,7 @@ function FixSheet({ raw, suggestions, current, onPick, onClose }: {
             onClick={() => { haptics.selection(); onPick(s); }}
             style={{
               display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: 8, borderRadius: 12, textAlign: 'left',
-              border: `1px solid ${current?.exerciseId === s.exerciseId ? 'var(--volt)' : 'var(--line)'}`, background: 'var(--surface-2)', color: 'var(--text)',
+              border: `1px solid ${current?.exerciseId === s.exerciseId ? 'var(--text)' : 'var(--line)'}`, background: 'var(--surface-2)', color: 'var(--text)',
             }}
           >
             <TechniqueThumb mediaId={s.mediaId} exerciseId={s.exerciseId} size={40} radius={10} animate={false} />

@@ -121,7 +121,7 @@ export function ReportSheet() {
 
       {/* PRs */}
       {!forClient && report.prs.length > 0 && (
-        <Card style={{ border: '1px solid var(--volt)', background: 'var(--volt-soft)', marginBottom: 12 }}>
+        <Card style={{ background: 'var(--surface-2)', boxShadow: 'none', marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
             <Icon name="trophy" size={15} />
             Личные рекорды
@@ -150,14 +150,14 @@ export function ReportSheet() {
       )}
 
       {/* прогноз восстановления нагруженных мышц */}
-      {/* карта тела: сначала «как было», затем плавно краснеют мышцы, которые забили */}
+      {/* карта тела тушью, как готовность на главной: свежее — густое, забитое — бледнеет */}
       {report.muscles && report.muscles.length > 0 && (
         <>
           <SectionTitle>Что забили</SectionTitle>
           <Card style={{ padding: '10px 8px' }}>
             <MuscleMap readiness={shown} sex={null} theme={theme} />
             <div style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10 }}>
-              красное — нагружено сильнее всего, зелёное — свежее
+              бледное — нагружено сильнее всего, тёмное — свежее
             </div>
           </Card>
         </>
@@ -176,11 +176,12 @@ export function ReportSheet() {
       <Card style={{ padding: 12 }}>
         {/* клиенту текст сообщения не дублируем: те же цифры уже крупно наверху */}
         {!forClient && <div style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'pre-line', lineHeight: 1.5 }}>{report.text}</div>}
-        <div style={{ marginTop: forClient ? 0 : 10, fontSize: 12, fontWeight: 700, color: report.sentToTelegram ? 'var(--ready)' : 'var(--text-mute)' }}>
+        <div style={{ marginTop: forClient ? 0 : 10, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: report.sentToTelegram ? 'var(--ready)' : 'var(--text-mute)' }}>
+          {report.sentToTelegram && <Icon name="check" size={14} strokeWidth={2.4} />}
           {forClient
             // не ушло — значит, бот сейчас не смог написать; сама тренировка при этом сохранена
-            ? report.sentToTelegram ? '✓ Итог отправлен тебе в Telegram' : 'Тренировка сохранена в истории'
-            : report.sentToTelegram ? '✓ Отчёт отправлен клиенту в Telegram' : 'ℹ Клиент получит отчёт, когда подключит Telegram'}
+            ? report.sentToTelegram ? 'Итог отправлен тебе в Telegram' : 'Тренировка сохранена в истории'
+            : report.sentToTelegram ? 'Отчёт отправлен клиенту в Telegram' : 'Клиент получит отчёт, когда подключит Telegram'}
         </div>
       </Card>
 
@@ -254,14 +255,14 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
         {/* kinetics.colorion.co · «Success Check»: кольцо дорисовывается (.5s), затем галочка (.3s) —
             «сделано» рисуется на глазах, а не просто появляется */}
         <svg width={84} height={84} viewBox="0 0 84 84" aria-hidden style={{ display: 'block', margin: '0 auto 12px', animation: 'badge-pop .7s var(--ease-quick)' }}>
-          <circle cx={42} cy={42} r={35} fill="var(--c-green)" />
+          <circle cx={42} cy={42} r={35} fill="var(--text)" />
           <circle
-            cx={42} cy={42} r={40} fill="none" stroke="var(--c-green)" strokeOpacity={0.5} strokeWidth={3} strokeLinecap="round"
+            cx={42} cy={42} r={40} fill="none" stroke="var(--text)" strokeOpacity={0.35} strokeWidth={3} strokeLinecap="round"
             strokeDasharray={251.3} strokeDashoffset={251.3} transform="rotate(-90 42 42)"
             style={{ animation: 'draw-stroke .5s cubic-bezier(.65,0,.35,1) .1s forwards' }}
           />
           <path
-            d="M28 43 l9.5 9.5 l19 -20" fill="none" stroke="#fff" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round"
+            d="M28 43 l9.5 9.5 l19 -20" fill="none" stroke="var(--bg)" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round"
             strokeDasharray={44} strokeDashoffset={44}
             style={{ animation: 'draw-stroke .3s ease-out .45s forwards' }}
           />

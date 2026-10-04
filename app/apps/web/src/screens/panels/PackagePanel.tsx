@@ -224,7 +224,7 @@ export function PackagePanel() {
               onClick={() => { setSessions(p.sessions); setPrice(p.price); }}
               style={{
                 flex: 1, padding: '10px 6px', borderRadius: 12,
-                border: sessions === p.sessions ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+                border: sessions === p.sessions ? '1.5px solid var(--text)' : '1px solid var(--line)',
                 background: sessions === p.sessions ? 'var(--volt-soft)' : 'var(--surface-2)',
               }}
             >
@@ -296,7 +296,7 @@ export function PackagePanel() {
             onClick={() => void askPaymentDetails(qc, settings.paymentDetails)}
             style={{ display: 'block', marginTop: 8, padding: 0, background: 'none', border: 'none', textAlign: 'left', fontSize: 11, color: 'var(--text-mute)', lineHeight: 1.45 }}
           >
-            Реквизиты: {settings.paymentDetails} · <span style={{ color: 'var(--volt-text)', fontWeight: 700 }}>изменить</span>
+            Реквизиты: {settings.paymentDetails} · <span style={{ color: 'var(--text)', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3 }}>изменить</span>
           </button>
         )}
         {active && (
@@ -349,7 +349,7 @@ function InvoiceRow({ inv, first, onConfirm, onCancel }: { inv: PackageInvoice; 
           <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>
             {inv.totalSessions} занятий · {inv.priceRub.toLocaleString('ru-RU')} ₽
           </div>
-          <div style={{ fontSize: 'var(--t-xs)', marginTop: 2, color: claimed ? 'var(--volt-text)' : 'var(--text-mute)', fontWeight: claimed ? 700 : 500 }}>
+          <div style={{ fontSize: 'var(--t-xs)', marginTop: 2, color: claimed ? 'var(--text)' : 'var(--text-mute)', fontWeight: claimed ? 700 : 500 }}>
             {statusText}
           </div>
         </div>
@@ -379,7 +379,7 @@ function ProgressBar({ used, total }: { used: number; total: number }) {
       <div style={{ height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
         <div style={{
           width: `${pct}%`, height: '100%', borderRadius: 3,
-          background: left <= 2 ? 'var(--fatigued)' : 'var(--volt)',
+          background: left <= 2 ? 'var(--fatigued)' : 'var(--text)',
         }} />
       </div>
       {left <= 2 && (

@@ -134,14 +134,13 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
       return (
         <button
           onClick={() => setEditing(true)}
-          className="glow-volt"
           style={{
             width: '100%', textAlign: 'left', padding: 14, marginBottom: 10,
-            borderRadius: 'var(--r-lg)', border: '1.5px solid var(--volt)', background: 'var(--surface)', color: 'var(--text)',
+            borderRadius: 'var(--r-lg)', border: 0, boxShadow: 'var(--card-shadow)', background: 'var(--surface)', color: 'var(--text)',
             display: 'flex', alignItems: 'center', gap: 12,
           }}
         >
-          <span style={{ width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt)', color: 'var(--volt-ink)' }}>
+          <span style={{ width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text)' }}>
             <Icon name="calendar" size={20} strokeWidth={2.2} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -150,14 +149,14 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
               Все {total} {workoutsWord(total)} встанут в календарь за один раз
             </div>
           </div>
-          <Icon name="chevron" size={16} style={{ color: 'var(--volt-text)', flexShrink: 0 }} />
+          <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
         </button>
       );
     }
     return (
       <Card style={{ padding: 12, marginBottom: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt-soft)', color: 'var(--volt-text)' }}>
+          <span style={{ width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt-soft)', color: 'var(--text-dim)' }}>
             <Icon name="calendar" size={17} strokeWidth={2.2} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -186,11 +185,11 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
   }
 
   /* ---------- настройка ---------- */
-  const label: CSSProperties = { fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--text-mute)', textTransform: 'uppercase', letterSpacing: 1, margin: '12px 2px 6px' };
+  const label: CSSProperties = { fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--text-mute)', margin: '12px 2px 6px' };
   return (
     <Card style={{ padding: 12, marginBottom: 10, animation: 'rise-in .32s var(--ease-quick) both' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <Icon name="calendar" size={16} style={{ color: 'var(--volt-text)' }} />
+        <Icon name="calendar" size={16} style={{ color: 'var(--text)' }} />
         <div style={{ flex: 1, fontWeight: 800, fontSize: 'var(--t-md)' }}>{current ? 'Переставить расписание' : 'В расписание'}</div>
         <button
           onClick={() => setEditing(false)}
@@ -203,7 +202,7 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
 
       <div style={{ ...label, display: 'flex', justifyContent: 'space-between' }}>
         <span>Дни недели</span>
-        <span style={{ color: days.length === perWeek ? 'var(--volt-text)' : 'var(--partial)' }}>{days.length} из {perWeek}</span>
+        <span style={{ color: days.length === perWeek ? 'var(--text)' : 'var(--partial)' }}>{days.length} из {perWeek}</span>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 4 }}>
         {WEEKDAYS.map((d) => {
@@ -258,7 +257,7 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
 
       {current && (
         <div style={{ marginTop: 10 }}>
-          <Chip label={restart ? '✓ С 1-й недели заново' : 'Продолжить с того же места'} active={restart} onClick={() => setRestart((v) => !v)} />
+          <Chip label={restart ? 'С 1-й недели заново' : 'Продолжить с того же места'} active={restart} onClick={() => setRestart((v) => !v)} />
         </div>
       )}
 

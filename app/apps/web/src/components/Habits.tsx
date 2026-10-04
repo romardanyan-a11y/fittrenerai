@@ -26,6 +26,14 @@ const HABIT_ICON: Record<string, IconName> = {
   sleep: 'sleep', protein: 'protein', water: 'drop', steps: 'steps', noalc: 'nope', creatine: 'pill', caffeine: 'cup',
 };
 
+/** Знак привычки: у стандартных — значок набора, эмодзи остаётся только у своих привычек. */
+function HabitMark({ id, emoji, size }: { id: string; emoji: string; size: number }) {
+  const icon = HABIT_ICON[id];
+  return icon
+    ? <Icon name={icon} size={size} strokeWidth={1.9} />
+    : <span aria-hidden style={{ fontSize: size * 0.85, lineHeight: 1 }}>{emoji}</span>;
+}
+
 export function habitItems(state: HabitsState | undefined, weightKg: number | null | undefined): Item[] {
   return activeHabits(state?.config).map((a) => (a.def
     ? { id: a.id, title: habitTitle(a.def, weightKg), short: a.def.short, emoji: a.def.emoji, color: a.def.color, def: a.def }
@@ -70,7 +78,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
     return (
       <>
         <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span aria-hidden style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', fontSize: 22 }}>🌱</span>
+          <span aria-hidden style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}><Icon name="target" size={20} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 800, fontSize: 15 }}>Режим дня</div>
             <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Выбери привычки, которые берёшь в работу: сон, белок, вода или свои</div>
@@ -207,15 +215,15 @@ function HabitGuide({ item, state, all, onPick }: { item: Item; state: HabitsSta
             key={i.id}
             onClick={() => onPick(i)}
             aria-pressed={i.id === item.id}
-            style={{ flex: '0 0 auto', height: 36, padding: '0 12px', borderRadius: 999, border: 0, fontSize: 13.5, fontWeight: 600, background: i.id === item.id ? 'var(--text)' : 'var(--surface-2)', color: i.id === item.id ? 'var(--bg)' : 'var(--text)' }}
+            style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 6, height: 44, padding: '0 14px', borderRadius: 999, border: 0, fontSize: 13.5, fontWeight: i.id === item.id ? 700 : 600, background: i.id === item.id ? 'var(--surface)' : 'var(--surface-2)', color: i.id === item.id ? 'var(--text)' : 'var(--text-dim)', boxShadow: i.id === item.id ? 'inset 0 0 0 1.5px var(--text)' : undefined }}
           >
-            {i.emoji} {i.short}
+            <HabitMark id={i.id} emoji={i.emoji} size={15} /> {i.short}
           </button>
         ))}
       </div>
       <div style={{ background: 'var(--surface)', borderRadius: 20, padding: '14px 16px' }}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <span style={{ width: 46, height: 46, borderRadius: 14, background: item.color, display: 'grid', placeItems: 'center', fontSize: 24, flexShrink: 0 }}>{item.emoji}</span>
+          <span style={{ width: 46, height: 46, borderRadius: 14, background: 'var(--surface-2)', color: 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}><HabitMark id={item.id} emoji={item.emoji} size={24} /></span>
           <div>
             <b style={{ display: 'block', fontSize: 16, marginBottom: 3 }}>{item.title}</b>
             <span style={{ fontSize: 13, color: streak > 0 ? 'var(--ready)' : 'var(--text-mute)', fontWeight: 600 }}>
@@ -225,7 +233,7 @@ function HabitGuide({ item, state, all, onPick }: { item: Item; state: HabitsSta
         </div>
         <div style={{ display: 'flex', gap: 4, marginTop: 12 }} aria-label="Последние 7 дней">
           {week.map((d) => (
-            <i key={d} style={{ flex: 1, height: 9, borderRadius: 3, background: (state.days[d] ?? []).includes(item.id) ? item.color : 'var(--surface-2)', boxShadow: d === state.today ? '0 0 0 1.5px var(--text)' : undefined }} />
+            <i key={d} style={{ flex: 1, height: 9, borderRadius: 3, background: (state.days[d] ?? []).includes(item.id) ? 'var(--text)' : 'var(--surface-2)', boxShadow: d === state.today ? '0 0 0 1.5px var(--text)' : undefined }} />
           ))}
         </div>
         {item.def ? (
@@ -281,7 +289,7 @@ function HabitsConfigEditor({ clientId, state, weightKg }: { clientId: string; s
       <ListCard style={{ background: 'var(--surface-2)' }}>
         {HABITS.map((h, i) => (
           <ListRow key={h.id} first={i === 0}>
-            <span style={{ fontSize: 20, width: 28, textAlign: 'center', flexShrink: 0 }}>{h.emoji}</span>
+            <span style={{ width: 28, display: 'grid', placeItems: 'center', flexShrink: 0, color: 'var(--text)' }}><HabitMark id={h.id} emoji={h.emoji} size={20} /></span>
             <span style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14.5 }}>{habitTitle(h, weightKg)}</span>
             <Switch label={habitTitle(h, weightKg)} on={isOn(h)} onChange={(v) => setStd(h, v)} />
           </ListRow>

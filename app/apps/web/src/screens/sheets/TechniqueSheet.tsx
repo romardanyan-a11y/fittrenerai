@@ -131,7 +131,7 @@ export function TechniqueSheet() {
           )}
           {exercise.techniqueJson.tips && exercise.techniqueJson.tips.length > 0 && (
             <div style={{ marginTop: 10, display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-              <Icon name="sparkles" size={14} strokeWidth={1.9} style={{ color: 'var(--volt-text)', marginTop: 1, flexShrink: 0 }} />
+              <Icon name="sparkles" size={14} strokeWidth={1.9} style={{ color: 'var(--text-dim)', marginTop: 1, flexShrink: 0 }} />
               <span style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{exercise.techniqueJson.tips.join(' ')}</span>
             </div>
           )}
@@ -149,7 +149,7 @@ export function TechniqueSheet() {
       {/* история по упражнению: тренеру — клиента, клиенту и себе-тренеру — своя */}
       {clientId && (
         <>
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.5, margin: '18px 2px 8px' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', margin: '18px 2px 8px' }}>
             {forClient ? 'Моя история' : 'История клиента'}
           </div>
           {history == null ? (
@@ -160,8 +160,8 @@ export function TechniqueSheet() {
             <Card>
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 }}>
                 <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>Лучший подход (e1RM)</span>
-                <span className="mono display" style={{ fontSize: 22, fontWeight: 800, color: 'var(--volt-text)' }}>
-                  {history.bestE1rm != null ? `${history.bestE1rm} кг` : '—'}
+                <span className="mono display" style={{ fontSize: 22, fontWeight: 800, color: 'var(--text)' }}>
+                  {history.bestE1rm != null ? `${String(history.bestE1rm).replace('.', ',')} кг` : '—'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -218,7 +218,7 @@ function MuscleLoadCard({ exercise }: { exercise: Exercise }) {
               {MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug}
             </span>
             <span style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
-              <span style={{ display: 'block', height: '100%', width: `${Math.round(share * 100)}%`, background: 'var(--volt-grad)' }} />
+              <span style={{ display: 'block', height: '100%', width: `${Math.round(share * 100)}%`, background: 'var(--text)' }} />
             </span>
             <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-mute)', minWidth: 32, textAlign: 'right' }}>
               {Math.round(share * 100)}%
@@ -277,7 +277,8 @@ function TechniqueHero({ urls, alt, drawing, xdb = false, credit, onFail }: {
           <span
             style={{
               position: 'absolute', right: 10, bottom: 8, fontSize: 10, fontWeight: 700, letterSpacing: 0.3,
-              color: drawing ? 'var(--text-mute)' : '#8a8a8a',
+              // поверх светлой картинки упражнения в любой теме — серым туши светлой темы
+              color: drawing ? 'var(--text-mute)' : '#626466',
             }}
           >
             {drawing ? (frame === 0 ? 'исходное' : 'усилие') : (frame === 0 ? 'старт' : 'финиш')}

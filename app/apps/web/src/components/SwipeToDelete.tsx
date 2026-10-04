@@ -51,7 +51,7 @@ export function SwipeToDelete({ onDelete, children }: { onDelete: () => void; ch
         onClick={() => { haptics.impact('medium'); onDelete(); }}
         style={{
           position: 'absolute', right: 0, top: 0, bottom: 0, width: REVEAL_PX,
-          background: 'var(--fatigued)', color: '#fff',
+          background: 'var(--danger)', color: '#fff',
           border: 'none', display: revealed || dragX < 0 ? 'grid' : 'none', placeItems: 'center',
         }}
         aria-label="Удалить"

@@ -156,12 +156,12 @@ export function MeasurePanel({ clientId: ownId, embedded }: { clientId?: string;
       <input ref={photoInputRef} type="file" accept="image/*" capture="environment" hidden onChange={onPickPhoto} />
       <Card>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)' }}>
             Новый замер
           </span>
           <button
             onClick={() => setEditingZones((v) => !v)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color: 'var(--volt-text)', background: 'none' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color: 'var(--text)', background: 'none' }}
           >
             {editingZones ? 'Готово' : (
               <>
@@ -285,9 +285,9 @@ function MeasureTrends({ history, zones }: { history: BodyMeasurement[]; zones: 
             onClick={() => setMetric(m.key)}
             style={{
               padding: '5px 11px', borderRadius: 9, fontSize: 12, fontWeight: 700,
-              border: `1px solid ${metric === m.key ? 'var(--volt)' : 'var(--line)'}`,
+              border: `1px solid ${metric === m.key ? 'var(--text)' : 'var(--line)'}`,
               background: metric === m.key ? 'var(--volt-soft)' : 'var(--surface)',
-              color: metric === m.key ? 'var(--volt-text)' : 'var(--text-dim)',
+              color: metric === m.key ? 'var(--text)' : 'var(--text-dim)',
             }}
           >
             {m.label}

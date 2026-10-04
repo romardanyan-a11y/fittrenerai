@@ -7,7 +7,7 @@ const PHASE_RU: Record<WeekPhase, string> = { intro: 'вход', build: 'наб�
 const HEIGHT: Record<WeekPhase, number> = { intro: 0.55, build: 0.76, peak: 1, deload: 0.34 };
 // color-mix не годится: старые Android-webview Telegram его не знают, и столбик
 // пропал бы совсем. Оттенок фазы — прозрачностью цветного слоя.
-const COLOR: Record<WeekPhase, string> = { intro: 'var(--volt)', build: 'var(--volt)', peak: 'var(--volt)', deload: 'var(--ready)' };
+const COLOR: Record<WeekPhase, string> = { intro: 'var(--text)', build: 'var(--text)', peak: 'var(--text)', deload: 'var(--ready)' };
 const ALPHA: Record<WeekPhase, number> = { intro: 0.5, build: 0.75, peak: 1, deload: 0.8 };
 
 /**

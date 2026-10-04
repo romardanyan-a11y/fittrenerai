@@ -94,18 +94,16 @@ export function WorkoutSheet({
           padding: '8px var(--s-3)',
           fontSize: 'var(--t-xs)',
           fontWeight: 700,
-          letterSpacing: '0.06em',
-          textTransform: 'uppercase',
           color: 'var(--text-mute)',
           background: 'var(--surface-2)',
           borderBottom: '1px solid var(--line)',
         }}
       >
         <span style={{ width: W_INDEX, flexShrink: 0 }}>№</span>
-        <span style={{ flex: 1, textAlign: 'right' }}>вес</span>
+        <span style={{ flex: 1, textAlign: 'right' }}>Вес</span>
         <span style={{ width: 14, textAlign: 'center' }} />
-        <span style={{ width: 42, textAlign: 'left' }}>повт</span>
-        <span style={{ width: W_RPE, textAlign: 'center' }}>rpe</span>
+        <span style={{ width: 42, textAlign: 'left' }}>Повт.</span>
+        <span style={{ width: W_RPE, textAlign: 'center' }}>RPE</span>
         <span style={{ width: W_DONE, flexShrink: 0 }} />
       </div>
 
@@ -243,7 +241,7 @@ function SheetExercise({
                 aria-label={`Суперсет ${supersetTag}`}
                 style={{
                   flexShrink: 0, minWidth: 22, height: 18, padding: '0 4px', borderRadius: 6, display: 'grid', placeItems: 'center',
-                  background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 11, fontWeight: 800,
+                  background: 'var(--text)', color: 'var(--bg)', fontSize: 11, fontWeight: 800,
                 }}
               >
                 {supersetTag}
@@ -256,7 +254,7 @@ function SheetExercise({
                 aria-label="Упражнение выполнено"
                 style={{
                   width: 18, height: 18, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--volt)', color: 'var(--volt-ink)',
+                  background: 'var(--text)', color: 'var(--bg)',
                   animation: finished ? 'badge-pop .5s var(--ease-quick)' : undefined,
                 }}
               >
@@ -496,11 +494,11 @@ function SheetSetRow({
           gap: 6,
           padding: '0 var(--s-3)',
           minHeight: 46,
-          background: s.done ? 'var(--volt-soft)' : 'transparent',
-          // текущий подход подсвечен слева — глазу есть за что зацепиться
-          // в столбце одинаковых строк, но он не кричит цветом на всю строку
-          boxShadow: active && !s.done ? 'inset 3px 0 0 var(--volt)' : undefined,
-          transition: 'background .25s ease, box-shadow .25s ease',
+          // текущий подход — мягкой подложкой тушью: глазу есть за что зацепиться
+          // в столбце одинаковых строк, без цветной полосы сбоку. Сделанный видно
+          // по галочке тушью справа.
+          background: active && !s.done ? 'var(--volt-soft)' : 'transparent',
+          transition: 'background .25s ease',
           position: 'relative',
           isolation: 'isolate',
         }}
@@ -552,9 +550,9 @@ function SheetSetRow({
             position: 'relative',
             width: W_DONE, height: 40, flexShrink: 0, borderRadius: 11, marginLeft: 2,
             display: 'grid', placeItems: 'center',
-            border: `1px solid ${s.done ? 'var(--volt)' : 'var(--line-2)'}`,
-            background: s.done ? 'var(--volt)' : 'var(--surface-2)',
-            color: s.done ? 'var(--volt-ink)' : 'var(--text-mute)',
+            border: `1px solid ${s.done ? 'var(--text)' : 'var(--line-2)'}`,
+            background: s.done ? 'var(--text)' : 'var(--surface-2)',
+            color: s.done ? 'var(--bg)' : 'var(--text-mute)',
             transition: 'background .2s ease, border-color .2s ease, color .2s ease',
             animation: s.done && celebrate > 0 ? 'check-pop .4s var(--ease-quick), done-ring .6s ease-out' : undefined,
           }}

@@ -194,7 +194,7 @@ export function CoachWeekStrip({ day, onPick }: { day: CoachDay; onPick: (date: 
               {`На неделе ${total} ${plural(total, 'тренировка', 'тренировки', 'тренировок')} · проведено ${done}`}
               {/* точки под датами — записи: зелёные проведены, серые впереди (раньше — число и объяснение словами) */}
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 8, whiteSpace: 'nowrap' }}>
-                <span aria-hidden style={{ width: 5, height: 5, borderRadius: 999, background: 'var(--c-green)' }} />было
+                <span aria-hidden style={{ width: 5, height: 5, borderRadius: 999, background: 'var(--text)' }} />было
                 <span aria-hidden style={{ width: 5, height: 5, borderRadius: 999, background: 'var(--text-mute)', marginLeft: 4 }} />записано
               </span>
             </>)
@@ -301,7 +301,7 @@ export function BirthdayStrip({ clients, onCongratulate, soonOnly }: {
           за край первого экрана — а открывают экран ради списка */}
       {todays.map(({ c, b }) => (
         <Card key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px' }}>
-          <span aria-hidden style={{ fontSize: 22, flexShrink: 0 }}>🎂</span>
+          <span className="cp-icon" aria-hidden><Icon name="gift" size={18} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
             {/* переносится, а не обрезается: на 320px с кнопкой рядом имя не влезало в строку */}
             <div style={{ fontWeight: 800, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{c.fullName}</div>
@@ -317,7 +317,7 @@ export function BirthdayStrip({ clients, onCongratulate, soonOnly }: {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {soon.map(({ c, b }) => (
             <span key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 'var(--t-xs)', color: 'var(--text-dim)' }}>
-              🎂 <b style={{ color: 'var(--text)' }}>{c.fullName.split(' ')[0]}</b> {b.daysUntil === 1 ? 'завтра' : `через ${b.daysUntil} дн.`}
+              <Icon name="gift" size={13} /> <b style={{ color: 'var(--text)' }}>{c.fullName.split(' ')[0]}</b> {b.daysUntil === 1 ? 'завтра' : `через ${b.daysUntil} дн.`}
             </span>
           ))}
         </div>

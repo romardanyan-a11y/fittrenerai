@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { storageGet, storageSet } from '../lib/storage.js';
 import { haptics } from '../platform/telegram.js';
 import { Card } from './ui.js';
-import { Icon } from './Icon.js';
+import { Icon, type IconName } from './Icon.js';
 
 /**
  * «Новое в Setly» — короткая карточка после большого обновления: без неё новое находят
@@ -20,21 +20,21 @@ const UNTIL = '2026-10-23';
 const KEY = `fit.whatsNew.${RELEASE}`;
 const SEEN = `${KEY}.seen`;
 
-type Item = { emoji: string; text: string };
+type Item = { icon: IconName; text: string };
 
 const CLIENT: Item[] = [
-  { emoji: '🏆', text: 'Уровень, лига и достижения — в «Прогрессе», вкладка «Награды»' },
-  { emoji: '➕', text: '«−» и «+» под текущим подходом — вес и повторы без клавиатуры' },
-  { emoji: '🙂', text: '«Как ты сегодня?» перед стартом — веса подстроятся под самочувствие' },
-  { emoji: '🏖', text: 'Пауза «болею» или «отпуск» здесь, в профиле, — серия недель не сгорит' },
+  { icon: 'trophy', text: 'Уровень, лига и достижения — в «Прогрессе», вкладка «Награды»' },
+  { icon: 'plus', text: '«−» и «+» под текущим подходом — вес и повторы без клавиатуры' },
+  { icon: 'sleep', text: '«Как ты сегодня?» перед стартом — веса подстроятся под самочувствие' },
+  { icon: 'sun', text: 'Пауза «болею» или «отпуск» здесь, в профиле, — серия недель не сгорит' },
 ];
 
 const COACH: Item[] = [
-  { emoji: '🏋️', text: 'Тренировка открывается в режиме зала: крупные цифры, отдых и «Отметить подход» — внизу, под пальцем' },
-  { emoji: '➕', text: 'В готовую программу можно добавить упражнение — сразу во все недели' },
-  { emoji: '🔔', text: '«Нужно внимание» на «Сегодня»: самочувствие, пропуски, пакеты, программы и дни рождения — одним списком' },
-  { emoji: '🛡', text: 'Случайное «Завершить» без подходов больше не списывает занятие из пакета' },
-  { emoji: '🏖', text: 'Пауза клиента: отпуск или болезнь вместо тревоги «пропал»' },
+  { icon: 'dumbbell', text: 'Тренировка открывается в режиме зала: крупные цифры, отдых и «Отметить подход» — внизу, под пальцем' },
+  { icon: 'plus', text: 'В готовую программу можно добавить упражнение — сразу во все недели' },
+  { icon: 'bell', text: '«Нужно внимание» на «Сегодня»: самочувствие, пропуски, пакеты, программы и дни рождения — одним списком' },
+  { icon: 'check', text: 'Случайное «Завершить» без подходов больше не списывает занятие из пакета' },
+  { icon: 'sun', text: 'Пауза клиента: отпуск или болезнь вместо тревоги «пропал»' },
 ];
 
 function today(): string {
@@ -58,7 +58,8 @@ export function WhatsNewDot() {
       aria-hidden
       style={{
         position: 'absolute', top: 0, right: 0, width: 12, height: 12, borderRadius: 999,
-        background: 'var(--volt)', border: '2px solid var(--bg)',
+        // повод заглянуть — тоном «устал», красным блина статус не бывает (Quiet Status)
+        background: 'var(--fatigued)', border: '2px solid var(--bg)',
       }}
     />
   );
@@ -90,7 +91,7 @@ export function WhatsNewCard({ role, eligible }: {
       <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {items.map((it) => (
           <li key={it.text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13.5, lineHeight: 1.4 }}>
-            <span aria-hidden style={{ width: 22, flexShrink: 0, textAlign: 'center', fontSize: 16, lineHeight: 1.25 }}>{it.emoji}</span>
+            <span aria-hidden style={{ width: 22, flexShrink: 0, display: 'grid', placeItems: 'center', color: 'var(--text-dim)' }}><Icon name={it.icon} size={16} /></span>
             <span style={{ flex: 1, minWidth: 0, color: 'var(--text-dim)' }}>{it.text}</span>
           </li>
         ))}

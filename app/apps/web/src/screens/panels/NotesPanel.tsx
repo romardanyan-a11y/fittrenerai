@@ -155,7 +155,7 @@ export function NotesPanel({ clientId: ownId, embedded }: { clientId?: string; e
             >
               <div style={{ flex: 1, minWidth: 0 }}>
                 {coach && n.toClient && (
-                  <Pill color="var(--volt-text)" bg="var(--volt-soft)" style={{ marginBottom: 6 }}>
+                  <Pill color="var(--text-dim)" bg="var(--volt-soft)" style={{ marginBottom: 6 }}>
                     <Icon name="send" size={11} />
                     клиенту
                   </Pill>

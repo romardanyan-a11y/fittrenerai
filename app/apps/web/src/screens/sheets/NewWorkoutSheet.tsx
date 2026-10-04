@@ -51,8 +51,8 @@ export function NewWorkoutSheet() {
             <span
               style={{
                 width: 38, height: 38, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
-                background: i === 0 ? 'var(--volt-soft)' : 'var(--surface)', border: '1px solid var(--line)',
-                color: i === 0 ? 'var(--volt-text)' : 'var(--text-dim)',
+                background: 'var(--surface-2)',
+                color: i === 0 ? 'var(--text)' : 'var(--text-dim)',
               }}
             >
               <Icon name={r.icon} size={18} />

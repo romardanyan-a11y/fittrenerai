@@ -85,13 +85,13 @@ export function TodayAdvice({
         <span
           style={{
             width: 34, height: 34, borderRadius: 11, display: 'grid', placeItems: 'center',
-            background: 'var(--volt-soft)', color: 'var(--volt)', flexShrink: 0,
+            background: 'var(--volt-soft)', color: 'var(--text-dim)', flexShrink: 0,
           }}
         >
           <Icon name="target" size={18} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 11.5, color: 'var(--text-mute)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.8 }}>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>
             Сегодня лучше всего
           </div>
           <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' }}>{advice.split.label}</div>

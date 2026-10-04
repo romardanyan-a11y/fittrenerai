@@ -95,13 +95,12 @@ export function MyProgramScreen() {
             <>
               <button
                 onClick={newProgram}
-                className="glow-volt"
                 style={{
                   width: '100%', textAlign: 'left', padding: 18, borderRadius: 'var(--r-lg)',
-                  border: '1.5px solid var(--volt)', background: 'var(--surface)', color: 'var(--text)',
+                  border: 0, boxShadow: 'var(--card-shadow)', background: 'var(--surface)', color: 'var(--text)',
                 }}
               >
-                <span style={{ width: 48, height: 48, borderRadius: 15, display: 'grid', placeItems: 'center', background: 'var(--volt)', color: 'var(--volt-ink)' }}>
+                <span style={{ width: 48, height: 48, borderRadius: 15, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text)' }}>
                   <Icon name="sparkles" size={24} strokeWidth={2.2} />
                 </span>
                 <div style={{ fontWeight: 800, fontSize: 18, marginTop: 14 }}>Составить программу с ИИ</div>
@@ -109,7 +108,8 @@ export function MyProgramScreen() {
                   Два вопроса — и программа на 8 недель под твою цель и место занятий. Веса будут
                   расти от тренировки к тренировке.
                 </div>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 14, fontWeight: 800, fontSize: 14, color: 'var(--volt-text)' }}>
+                {/* единственное красное на экране — само действие, таблеткой основной кнопки */}
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 14, minHeight: 44, padding: '0 18px', borderRadius: 999, background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 800, fontSize: 14 }}>
                   Начать <Icon name="chevron" size={15} strokeWidth={2.4} />
                 </div>
               </button>
@@ -248,16 +248,17 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart, onTech
             className="display"
             style={{
               width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 17,
-              background: done ? 'var(--c-green)' : today ? 'transparent' : 'var(--surface-2)',
-              color: done ? '#fff' : today ? 'var(--c-green-text)' : 'var(--text)',
-              boxShadow: today && !done ? 'inset 0 0 0 2.5px var(--c-green)' : undefined,
+              background: done ? 'var(--text)' : today ? 'transparent' : 'var(--surface-2)',
+              color: done ? 'var(--bg)' : 'var(--text)',
+              // сегодня — обводкой тушью, сделанный день — заливкой тушью (как неделя на главной)
+              boxShadow: today && !done ? 'inset 0 0 0 2.5px var(--text)' : undefined,
             }}
           >
             {dayLetter(index + 1)}
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {day.title}{today ? <span style={{ color: 'var(--c-green-text)', fontWeight: 800 }}> · {todayLabel}</span> : null}
+              {day.title}{today ? <span style={{ color: 'var(--text)', fontWeight: 800 }}> · {todayLabel}</span> : null}
             </span>
             <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>
               {done ? 'сделана · ' : ''}{day.exercises.length} упр.{minutes ? ` · около ${minutes} мин` : ''}
@@ -295,7 +296,7 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart, onTech
               </button>
               <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
               <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', flexShrink: 0 }}>
-                {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${ex.weightKg} кг` : ''}
+                {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${String(ex.weightKg).replace('.', ',')} кг` : ''}
               </span>
               {/* нет стойки, болит плечо, не нравится — те же мышцы, вес пересчитан */}
               {onSwap && (
@@ -317,8 +318,9 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart, onTech
 
 /* ------------------------------- вся программа по фазам ------------------------------- */
 
+// тяжелее неделя — гуще тушь, разгрузка — тоном «готов»; как в таблице «Неделя за неделей»
 const PHASE_COLOR: Record<string, string> = {
-  intro: 'var(--c-blue)', build: 'var(--c-blue)', peak: 'var(--c-red)', deload: 'var(--c-green)',
+  intro: 'var(--text-mute)', build: 'var(--text-dim)', peak: 'var(--text)', deload: 'var(--ready)',
 };
 const PHASE_ABOUT: Record<string, string> = {
   intro: 'Веса умеренные, запас 3 повтора — втягиваемся и отлаживаем технику.',
@@ -363,8 +365,11 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick }: {
       {groups.map((g, gi) => (
         <section key={gi} style={{ background: 'var(--surface)', borderRadius: 22, overflow: 'hidden', boxShadow: 'var(--card-shadow)' }}>
           <div style={{ position: 'relative', padding: '15px 16px 10px' }}>
-            <span aria-hidden style={{ position: 'absolute', left: 0, top: 16, bottom: 10, width: 5, borderRadius: '0 4px 4px 0', background: PHASE_COLOR[g.phase] ?? 'var(--c-blue)' }} />
-            <h3 style={{ margin: 0, fontSize: 16.5, textTransform: 'capitalize' }}>{PHASE_RU[g.phase as keyof typeof PHASE_RU] ?? g.phase}</h3>
+            {/* фаза — точкой смыслового тона у заголовка, а не цветной полосой сбоку (DESIGN.md) */}
+            <h3 style={{ margin: 0, fontSize: 16.5, textTransform: 'capitalize', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, flexShrink: 0, background: PHASE_COLOR[g.phase] ?? 'var(--text-dim)' }} />
+              {PHASE_RU[g.phase as keyof typeof PHASE_RU] ?? g.phase}
+            </h3>
             <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.4 }}>{PHASE_ABOUT[g.phase] ?? ''}</p>
           </div>
           {g.weeks.map((w) => {
@@ -388,7 +393,7 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick }: {
                         aria-label={`Неделя ${w.week}, день ${dayLetter(di + 1)}${isDone ? ', сделан' : ''}`}
                         style={{
                           width: 34, height: 34, borderRadius: 10, border: 0, fontSize: 13, fontWeight: 700,
-                          background: isDone ? 'var(--c-green)' : 'var(--surface-2)', color: isDone ? '#fff' : 'var(--text-mute)',
+                          background: isDone ? 'var(--text)' : 'var(--surface-2)', color: isDone ? 'var(--bg)' : 'var(--text-mute)',
                         }}
                       >
                         {dayLetter(di + 1)}

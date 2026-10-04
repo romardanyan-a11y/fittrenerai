@@ -634,9 +634,9 @@ export function WorkoutScreen() {
             return (
               <div key={ex.id} style={{ marginTop: ss.groupedWithPrev ? -8 : 0 }}>
                 {ss.groupedWithPrev && (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 10, fontWeight: 700, color: 'var(--volt-text)', letterSpacing: 0.5, padding: '2px 0 4px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--text-dim)', padding: '2px 0 4px' }}>
                     <Icon name="chain" size={12} strokeWidth={2.2} />
-                    СУПЕРСЕТ · без отдыха между
+                    Суперсет · без отдыха между
                   </div>
                 )}
                 <ExerciseCard
@@ -897,7 +897,7 @@ export function WorkoutScreen() {
               <div
                 style={{
                   height: '100%', borderRadius: 999, transformOrigin: 'left',
-                  background: rest.left <= 5 ? 'var(--fatigued)' : 'var(--volt)',
+                  background: rest.left <= 5 ? 'var(--fatigued)' : 'var(--text)',
                   transform: `scaleX(${Math.max(0, Math.min(1, rest.left / Math.max(1, rest.total)))})`,
                   transition: 'transform 1s linear',
                 }}
@@ -924,9 +924,9 @@ export function WorkoutScreen() {
                       onClick={() => setRestPreset(sec)}
                       style={{
                         flex: 1, minHeight: 40, borderRadius: 10, fontSize: 'var(--t-sm)', fontWeight: 700,
-                        border: rest.total === sec ? '1px solid var(--volt)' : '1px solid var(--line)',
+                        border: rest.total === sec ? '1px solid var(--text)' : '1px solid var(--line)',
                         background: rest.total === sec ? 'var(--volt-soft)' : 'var(--surface)',
-                        color: rest.total === sec ? 'var(--volt-text)' : 'var(--text-mute)',
+                        color: rest.total === sec ? 'var(--text)' : 'var(--text-mute)',
                       }}
                     >
                       {sec}с
@@ -939,7 +939,7 @@ export function WorkoutScreen() {
                   onClick={toggleRestNotify}
                   style={{
                     display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: 0, background: 'none', border: 'none', alignSelf: 'flex-start',
-                    color: restNotifyEnabled ? 'var(--volt-text)' : 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700,
+                    color: restNotifyEnabled ? 'var(--text)' : 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700,
                   }}
                 >
                   <Icon name="bell" size={13} />
@@ -1192,13 +1192,14 @@ function ExerciseCard({
           : 'var(--text-dim)';
 
   return (
-    <Card style={{ padding: 'var(--s-3)', borderLeft: grouped ? '3px solid var(--volt)' : undefined }}>
+    // суперсет видно по метке на картинке и связке между карточками — без красной полосы сбоку
+    <Card style={{ padding: 'var(--s-3)' }}>
       {/* header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
         <button onClick={onThumb} style={{ padding: 0, background: 'none', border: 'none', position: 'relative' }}>
           <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={48} />
           {supersetTag && (
-            <span style={{ position: 'absolute', top: -6, left: -6, minWidth: 20, height: 20, padding: '0 4px', borderRadius: 7, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 11, fontWeight: 800, display: 'grid', placeItems: 'center' }}>
+            <span style={{ position: 'absolute', top: -6, left: -6, minWidth: 20, height: 20, padding: '0 4px', borderRadius: 7, background: 'var(--text)', color: 'var(--bg)', fontSize: 11, fontWeight: 800, display: 'grid', placeItems: 'center' }}>
               {supersetTag}
             </span>
           )}
@@ -1425,9 +1426,9 @@ function ExerciseCard({
           onClick={onLinkPrev}
           style={{
             width: '100%', marginTop: 8, minHeight: 34, borderRadius: 10,
-            border: `1px ${linkedWithPrev ? 'solid' : 'dashed'} ${linkedWithPrev ? 'var(--volt)' : 'var(--line)'}`,
+            border: `1px ${linkedWithPrev ? 'solid' : 'dashed'} ${linkedWithPrev ? 'var(--text)' : 'var(--line)'}`,
             background: linkedWithPrev ? 'var(--volt-soft)' : 'transparent',
-            color: linkedWithPrev ? 'var(--volt-text)' : 'var(--text-mute)', fontWeight: 700, fontSize: 12,
+            color: linkedWithPrev ? 'var(--text)' : 'var(--text-mute)', fontWeight: 700, fontSize: 12,
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -1463,9 +1464,8 @@ function DoneCheck({ done, onToggle }: { done: boolean; onToggle: () => void }) 
           display: 'grid',
           placeItems: 'center',
           border: done ? 'none' : '1.5px solid var(--line)',
-          background: done ? 'var(--volt-grad)' : 'transparent',
-          color: done ? 'var(--volt-ink)' : 'var(--text-mute)',
-          boxShadow: done ? 'var(--volt-glow)' : 'none',
+          background: done ? 'var(--text)' : 'transparent',
+          color: done ? 'var(--bg)' : 'var(--text-mute)',
           flexShrink: 0,
           animation: done && celebrate > 0 ? 'check-pop .4s var(--ease-quick), done-ring .6s ease-out' : undefined,
         }}
@@ -1709,7 +1709,7 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
       </div>
 
       {parsed && (
-        <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)', padding: 12 }}>
+        <Card style={{ background: 'var(--surface-2)', boxShadow: 'none', padding: 12 }}>
           {parsed.exercises.map((pe, i) => {
             const lookup = pe.matchedExerciseId ? EXERCISES.find((e) => e.id === pe.matchedExerciseId) : null;
             return (

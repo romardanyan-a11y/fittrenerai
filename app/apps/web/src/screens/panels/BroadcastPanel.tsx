@@ -141,7 +141,7 @@ export function BroadcastPanel() {
         ))}
         <button
           onClick={saveTemplate}
-          style={{ padding: '6px 10px', borderRadius: 999, background: 'none', border: '1px dashed var(--line)', color: 'var(--volt-text)', fontSize: 12, fontWeight: 700 }}
+          style={{ padding: '6px 10px', borderRadius: 999, background: 'none', border: '1px dashed var(--line)', color: 'var(--text)', fontSize: 12, fontWeight: 700 }}
         >
           + Сохранить шаблон
         </button>
@@ -158,7 +158,7 @@ export function BroadcastPanel() {
 
       <SectionTitle
         action={filtered.length > 0 ? (
-          <button onClick={toggleAll} style={{ fontSize: 13, fontWeight: 700, color: 'var(--volt-text)', background: 'none', border: 'none' }}>
+          <button onClick={toggleAll} style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', background: 'none', border: 'none' }}>
             {allSelected ? 'Снять всех' : 'Выбрать всех'}
           </button>
         ) : undefined}
@@ -189,7 +189,7 @@ export function BroadcastPanel() {
               >
                 <span style={{
                   width: 22, height: 22, borderRadius: 6, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: on ? 'var(--volt)' : 'var(--surface-2)', color: 'var(--volt-ink)',
+                  background: on ? 'var(--text)' : 'var(--surface-2)', color: 'var(--bg)',
                   border: on ? 'none' : '1px solid var(--line)',
                 }}>
                   {on && <Icon name="check" size={14} strokeWidth={2.6} />}

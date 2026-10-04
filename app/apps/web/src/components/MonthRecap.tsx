@@ -65,7 +65,7 @@ export function MonthRecapCard({ clientId, recap }: { clientId: string; recap: M
       >
         <Icon name="close" size={14} />
       </button>
-      <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, textTransform: 'uppercase', color: 'var(--text-mute)' }}>Месяц позади</div>
+      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-mute)' }}>Месяц позади</div>
       <div className="display" style={{ fontSize: 22, fontWeight: 700, margin: '4px 40px 12px 0' }}>Итоги {GEN[mi]}</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
         <Tile value={<CountUp value={recap.workouts} />} label={word(recap.workouts, 'тренировка', 'тренировки', 'тренировок')}

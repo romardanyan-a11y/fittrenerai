@@ -208,7 +208,7 @@ export function CoachTodayScreen() {
 
         {calm && !isLoading && (
           <Card style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12, padding: 14 }}>
-            <span aria-hidden style={{ fontSize: 24 }}>🌿</span>
+            <span className="cp-icon" aria-hidden><Icon name="check" size={18} /></span>
             <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
               Спокойный день: все ходят, пакеты в порядке, жалоб на самочувствие нет.
             </div>

@@ -92,7 +92,7 @@ function AnalysisBody({ a, onCopy }: { a: WorkoutAnalysis; onCopy: () => void })
 
       {a.nextSession.length > 0 && (
         <Block title="На следующую тренировку">
-          <Lines items={a.nextSession} icon="target" color="var(--volt-text)" />
+          <Lines items={a.nextSession} icon="target" color="var(--text)" />
         </Block>
       )}
 
@@ -129,8 +129,7 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
     <div>
       <div
         style={{
-          fontSize: 'var(--t-xs)', fontWeight: 700, letterSpacing: '0.06em',
-          textTransform: 'uppercase', color: 'var(--text-mute)', marginBottom: 4,
+          fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--text-mute)', marginBottom: 4,
         }}
       >
         {title}

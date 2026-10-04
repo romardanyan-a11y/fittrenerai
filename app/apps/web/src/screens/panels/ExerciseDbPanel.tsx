@@ -236,7 +236,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                 // и своя рамка — рамка в рамке, и сетка выглядела рябой.
                 padding: 0,
                 overflow: 'hidden',
-                border: isAdded ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+                border: isAdded ? '1.5px solid var(--text)' : '1px solid var(--line)',
                 // карточки в ряду разной длины по названию — тянем на всю высоту ряда,
                 // тогда плашка «Добавить» у соседей стоит на одной линии
                 height: '100%',
@@ -327,8 +327,8 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                     style={{
                       display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
                       padding: '5px 0', borderRadius: 8, fontSize: 12, fontWeight: 800,
-                      background: isAdded ? 'var(--volt)' : 'var(--surface-2)',
-                      color: isAdded ? 'var(--volt-ink)' : 'var(--text-dim)',
+                      background: isAdded ? 'var(--text)' : 'var(--surface-2)',
+                      color: isAdded ? 'var(--bg)' : 'var(--text-dim)',
                       border: isAdded ? 'none' : '1px solid var(--line)',
                     }}
                   >

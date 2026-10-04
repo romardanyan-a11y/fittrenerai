@@ -67,7 +67,7 @@ export function RoleChoiceScreen() {
       {mode === 'choice' ? (
         <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 360, width: '100%', margin: '0 auto' }}>
           <button onClick={becomeCoach} disabled={busy} style={cardBtn} {...pressCard}>
-            <span style={{ color: 'var(--volt-text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+            <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <Icon name="dumbbell" size={28} strokeWidth={2} />
             </span>
             <div style={{ textAlign: 'left', flex: 1 }}>
@@ -80,7 +80,7 @@ export function RoleChoiceScreen() {
           </button>
 
           <button onClick={becomeSelf} disabled={busy} style={cardBtn} {...pressCard}>
-            <span style={{ color: 'var(--volt-text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+            <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <Icon name="muscle" size={28} strokeWidth={2} />
             </span>
             <div style={{ textAlign: 'left', flex: 1 }}>
@@ -93,7 +93,7 @@ export function RoleChoiceScreen() {
           </button>
 
           <button onClick={() => setMode('invite')} disabled={busy} style={cardBtn} {...pressCard}>
-            <span style={{ color: 'var(--volt-text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+            <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <Icon name="user" size={28} strokeWidth={2} />
             </span>
             <div style={{ textAlign: 'left', flex: 1 }}>
@@ -141,10 +141,10 @@ const pressCard = {
   onPointerLeave: (e: React.PointerEvent<HTMLButtonElement>) => (e.currentTarget.style.transform = 'scale(1)'),
 };
 const primaryBtn: React.CSSProperties = {
-  padding: '13px 16px', borderRadius: 12, border: 'none', background: 'var(--volt)',
+  padding: '13px 16px', borderRadius: 999, border: 'none', background: 'var(--volt)',
   color: 'var(--volt-ink)', fontWeight: 700, fontSize: 15, cursor: 'pointer',
 };
 const ghostBtn: React.CSSProperties = {
-  padding: '11px 16px', borderRadius: 12, border: '1px solid var(--line)', background: 'transparent',
+  padding: '11px 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'transparent',
   color: 'var(--text-dim)', fontWeight: 600, fontSize: 14, cursor: 'pointer',
 };

@@ -154,14 +154,13 @@ export function ProgramPanel() {
             Шаблоны остаются ниже для тех, кому нужен быстрый стандарт. */}
         <button
           onClick={openGenerator}
-          className="glow-volt"
           style={{
             position: 'relative', overflow: 'hidden', width: '100%', textAlign: 'left', padding: 16, marginBottom: 14,
-            borderRadius: 'var(--r-lg)', border: '1.5px solid var(--volt)', background: 'var(--surface)', color: 'var(--text)',
+            borderRadius: 'var(--r-lg)', border: 0, boxShadow: 'var(--card-shadow)', background: 'var(--surface)', color: 'var(--text)',
           }}
         >
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt)', color: 'var(--volt-ink)' }}>
+            <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text)' }}>
               <Icon name="sparkles" size={22} strokeWidth={2.2} />
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -170,7 +169,7 @@ export function ProgramPanel() {
                 {isSelf ? 'два вопроса — и программа на 8 недель с разгрузками' : '1–16 недель, веса от силовых клиента, разгрузки по плану'}
               </div>
             </div>
-            <Icon name="chevron" size={16} style={{ color: 'var(--volt-text)', flexShrink: 0 }} />
+            <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
           </div>
         </button>
         {/* своя программа — из заметок, дневника, Excel, другого приложения или по фото */}
@@ -192,8 +191,8 @@ export function ProgramPanel() {
           </div>
           <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
         </button>
-        <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--text-mute)', textTransform: 'uppercase', letterSpacing: 1.1, margin: '4px 2px 8px' }}>
-          или готовый шаблон · 4 недели
+        <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, color: 'var(--text-mute)', margin: '4px 2px 8px' }}>
+          Или готовый шаблон · 4 недели
         </div>
         {/* Подсказка про подстройку была карточкой в акцентной рамке и спорила
             за внимание с самим выбором. Здесь выбирают программу, а не читают
@@ -238,7 +237,7 @@ export function ProgramPanel() {
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
                   <span style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{t.title}</span>
                   {fits(t) && (
-                    <span style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--volt-text)' }}>подходит</span>
+                    <span style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--ready)' }}>подходит</span>
                   )}
                 </div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
@@ -429,7 +428,7 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd }: {
 
   if (editing) {
     return (
-      <Card style={{ padding: 12, border: '1px solid var(--volt)' }}>
+      <Card style={{ padding: 12, border: '1px solid var(--text)' }}>
         <input
           value={draft.title}
           onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
@@ -522,7 +521,7 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd }: {
           aria-label={`Начать день «${day.title}»`}
           style={{
             width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center',
-            border: '1px solid var(--volt)', background: 'var(--volt-soft)', color: 'var(--volt-text)',
+            border: 0, background: 'var(--surface-2)', color: 'var(--text)',
           }}
         >
           <Icon name="play" size={15} strokeWidth={2.4} />
@@ -568,7 +567,7 @@ function AddExerciseButton({ onClick }: { onClick: () => void }) {
       onClick={(e) => { e.stopPropagation(); onClick(); }}
       style={{
         display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 40, borderRadius: 10,
-        border: '1.5px dashed var(--line)', background: 'none', color: 'var(--volt-text)', fontSize: 13, fontWeight: 700,
+        border: '1.5px dashed var(--line)', background: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 700,
       }}
     >
       <Icon name="plus" size={15} strokeWidth={2.4} />

@@ -7,6 +7,7 @@ import { errorText } from '../lib/errors.js';
 import { photoUrl } from '../lib/media.js';
 import { haptics } from '../platform/telegram.js';
 import { Avatar, ListCard, ListRow, SectionTitle } from './ui.js';
+import { Icon } from './Icon.js';
 
 const DAY = 86_400_000;
 
@@ -126,7 +127,7 @@ export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
                   color: w.comment ? 'var(--text-dim)' : 'var(--c-blue)', fontSize: 12.5, fontWeight: 700, textAlign: 'left', lineHeight: 1.35,
                 }}
               >
-                <span aria-hidden style={{ flexShrink: 0 }}>💬</span>
+                <Icon name="note" size={14} style={{ flexShrink: 0 }} />
                 {/* до двух строк переносом (как «От тренера» у клиента): обрезка вбок прятала текст */}
                 <span style={{
                   minWidth: 0, overflow: 'hidden', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
@@ -144,7 +145,8 @@ export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
               style={{
                 flexShrink: 0, width: 44, height: 44, borderRadius: 999, border: 0, fontSize: w.reaction ? 21 : 19, lineHeight: 1,
                 display: 'grid', placeItems: 'center',
-                background: w.reaction ? 'color-mix(in srgb, var(--c-yellow) 22%, transparent)' : 'var(--surface-2)',
+                // отмечено — обводкой тушью, как выбранное в списке, без жёлтой заливки
+                background: 'var(--surface-2)', boxShadow: w.reaction ? 'inset 0 0 0 1.5px var(--text)' : undefined,
                 filter: w.reaction ? undefined : 'grayscale(0.35)',
                 animation: w.reaction ? 'check-pop .35s var(--ease-quick)' : undefined,
               }}

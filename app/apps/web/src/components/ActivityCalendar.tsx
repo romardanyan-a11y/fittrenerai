@@ -103,8 +103,9 @@ function Row({ d, cols, byDate, today }: { d: number; cols: string[][]; byDate: 
 function Cell({ count, today }: { count: number; today?: boolean }) {
   const bg = count < 0 ? 'transparent'
     : count === 0 ? 'var(--surface-2)'
-    : count === 1 ? 'color-mix(in srgb, var(--c-green) 62%, var(--surface-2))'
-    : 'var(--c-green)';
+    // тушью, как неделя на главной: была тренировка — густо, две и больше — ещё гуще
+    : count === 1 ? 'color-mix(in srgb, var(--text) 55%, var(--surface-2))'
+    : 'var(--text)';
   return (
     <span
       aria-hidden

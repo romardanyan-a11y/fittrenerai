@@ -216,7 +216,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           {/* большая форма — для тех, кто хочет сам выбрать срок, акценты и силовые */}
           <button
             onClick={openFullForm}
-            style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 16, minHeight: 44, padding: 0, background: 'none', border: 0, color: 'var(--volt-text)', fontSize: 13, fontWeight: 700 }}
+            style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 16, minHeight: 44, padding: 0, background: 'none', border: 0, color: 'var(--text)', fontSize: 13, fontWeight: 700 }}
           >
             Больше настроек
             <Icon name="chevron" size={13} strokeWidth={2.4} />
@@ -251,7 +251,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
             Поставлю тренировки в расписание, а утром в день тренировки бот напомнит, что сегодня по плану.
           </div>
 
-          <Label right={<span style={{ color: weekdays.length === days ? 'var(--volt-text)' : 'var(--partial)' }}>{weekdays.length} из {days}</span>}>Дни</Label>
+          <Label right={<span style={{ color: weekdays.length === days ? 'var(--text)' : 'var(--partial)' }}>{weekdays.length} из {days}</span>}>Дни</Label>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 4 }}>
             {WEEKDAYS.map((d) => {
               const on = weekdays.includes(d.value);
@@ -336,7 +336,7 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
   return (
     <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
       <div style={{ display: 'grid', placeItems: 'center', marginTop: 8 }}>
-        <span style={{ width: 64, height: 64, borderRadius: 20, display: 'grid', placeItems: 'center', background: 'var(--volt-grad)', color: 'var(--volt-ink)', boxShadow: 'var(--volt-glow)', animation: 'check-pop .5s var(--ease-quick) both' }}>
+        <span style={{ width: 64, height: 64, borderRadius: 20, display: 'grid', placeItems: 'center', background: 'var(--text)', color: 'var(--bg)', animation: 'check-pop .5s var(--ease-quick) both' }}>
           <Icon name="check" size={32} strokeWidth={2.6} />
         </span>
       </div>
@@ -350,10 +350,10 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
 
       {firstDay && (
         <Card style={{ marginTop: 18 }}>
-          <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--volt-text)', textTransform: 'uppercase', letterSpacing: 0.8 }}>
+          <div style={{ fontWeight: 800, fontSize: 16 }}>{firstDay.title}</div>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
             {today ? 'Первая тренировка — хоть сейчас' : `Первая тренировка — ${when}`}
           </div>
-          <div style={{ fontWeight: 800, fontSize: 16, marginTop: 4 }}>{firstDay.title}</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
             {firstDay.exercises.slice(0, 6).map((ex, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -418,7 +418,7 @@ function Thinking({ days }: { days: number }) {
       <div className="display" aria-live="polite" style={{ fontWeight: 700, fontSize: 52, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{Math.round(pct)}%</div>
       <div className="display" style={{ fontWeight: 800, fontSize: 18, marginTop: 14 }}>Составляю программу…</div>
       <div style={{ alignSelf: 'stretch', height: 6, borderRadius: 999, background: 'var(--surface-2)', overflow: 'hidden', marginTop: 16 }}>
-        <i style={{ display: 'block', height: '100%', width: `${pct}%`, borderRadius: 999, background: 'var(--c-blue)', transition: 'width .12s linear' }} />
+        <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${pct / 100})`, transition: 'transform .12s linear' }} />
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 20, alignSelf: 'stretch' }}>
         {steps.map((s, i) => {
@@ -428,8 +428,8 @@ function Thinking({ days }: { days: number }) {
               <span
                 style={{
                   width: 22, height: 22, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: state === 'done' ? 'var(--volt)' : 'var(--surface-2)', color: 'var(--volt-ink)',
-                  border: state === 'now' ? '2px solid var(--volt)' : '1px solid var(--line)',
+                  background: state === 'done' ? 'var(--text)' : 'var(--surface-2)', color: 'var(--bg)',
+                  border: state === 'now' ? '2px solid var(--text)' : '1px solid var(--line)',
                 }}
               >
                 {state === 'done' && <Icon name="check" size={12} strokeWidth={3} />}
@@ -448,7 +448,7 @@ function Progress({ at }: { at: number }) {
   return (
     <div style={{ display: 'flex', gap: 6, marginBottom: 24 }}>
       {[0, 1].map((i) => (
-        <div key={i} style={{ flex: 1, height: 4, borderRadius: 2, background: i <= at ? 'var(--volt)' : 'var(--line)', transition: 'background .2s' }} />
+        <div key={i} style={{ flex: 1, height: 4, borderRadius: 2, background: i <= at ? 'var(--text)' : 'var(--line)', transition: 'background .2s' }} />
       ))}
     </div>
   );
@@ -492,14 +492,14 @@ function BigChoice({ active, onClick, title, hint }: { active: boolean; onClick:
       aria-pressed={active}
       style={{
         minHeight: 64, padding: '8px 0', borderRadius: 14, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
-        border: active ? '1.5px solid var(--volt)' : '1px solid var(--line)',
+        border: active ? '1.5px solid var(--text)' : '1px solid var(--line)',
         background: active ? 'var(--volt-soft)' : 'var(--surface)',
-        color: active ? 'var(--volt-text)' : 'var(--text)',
+        color: 'var(--text)',
         transition: 'background .15s ease, border-color .15s ease',
       }}
     >
       <span className="display" style={{ fontSize: 22, fontWeight: 800, lineHeight: 1 }}>{title}</span>
-      <span style={{ fontSize: 10.5, fontWeight: 700, color: active ? 'var(--volt-text)' : 'var(--text-mute)', minHeight: 13 }}>{hint ?? ''}</span>
+      <span style={{ fontSize: 10.5, fontWeight: 700, color: active ? 'var(--text-dim)' : 'var(--text-mute)', minHeight: 13 }}>{hint ?? ''}</span>
     </button>
   );
 }

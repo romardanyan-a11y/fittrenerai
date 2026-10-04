@@ -54,7 +54,7 @@ export function StrengthIndexCard({ clientId }: { clientId: string }) {
       {/* шкала уровней: четверти — начальный, новичок, средний, продвинутый; 100 — элита */}
       <div aria-hidden style={{ position: 'relative', height: 8, borderRadius: 999, marginTop: 12, overflow: 'visible', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 3 }}>
         {[0, 1, 2, 3].map((q) => (
-          <span key={q} style={{ borderRadius: 999, background: idx >= (q + 1) * 25 ? 'var(--volt)' : idx > q * 25 ? 'color-mix(in srgb, var(--volt) 45%, var(--surface-2))' : 'var(--surface-2)' }} />
+          <span key={q} style={{ borderRadius: 999, background: idx >= (q + 1) * 25 ? 'var(--text)' : idx > q * 25 ? 'color-mix(in srgb, var(--text) 40%, var(--surface-2))' : 'var(--surface-2)' }} />
         ))}
         <span style={{ position: 'absolute', top: -3, left: `calc(${Math.min(100, idx)}% - 7px)`, width: 14, height: 14, borderRadius: 999, background: 'var(--text)', border: '3px solid var(--surface)' }} />
       </div>
@@ -67,7 +67,7 @@ export function StrengthIndexCard({ clientId }: { clientId: string }) {
           <div key={g.key} style={{ display: 'grid', gridTemplateColumns: '64px 1fr 28px', alignItems: 'center', gap: 10 }}>
             <span style={{ fontSize: 13, fontWeight: 700 }}>{g.label}</span>
             <span aria-hidden style={{ height: 6, borderRadius: 999, background: 'var(--surface-2)', overflow: 'hidden' }}>
-              {g.score != null && <span style={{ display: 'block', height: '100%', width: `${Math.max(4, g.score)}%`, borderRadius: 999, background: 'var(--volt)' }} />}
+              {g.score != null && <span style={{ display: 'block', height: '100%', width: `${Math.max(4, g.score)}%`, borderRadius: 999, background: 'var(--text)' }} />}
             </span>
             <span className="mono" style={{ fontSize: 12.5, fontWeight: 800, textAlign: 'right', color: g.score == null ? 'var(--text-mute)' : 'var(--text)' }}>
               {g.score ?? '—'}

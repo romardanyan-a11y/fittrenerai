@@ -176,9 +176,9 @@ export function PlateSheet() {
             onClick={() => { setBar(b); if (exerciseId) saveBar(exerciseId, b); }}
             style={{
               flex: 1, minHeight: 40, borderRadius: 10, fontSize: 13, fontWeight: 700,
-              border: `1px solid ${bar === b ? 'var(--volt)' : 'var(--line)'}`,
+              border: `1px solid ${bar === b ? 'var(--text)' : 'var(--line)'}`,
               background: bar === b ? 'var(--volt-soft)' : 'var(--surface)',
-              color: bar === b ? 'var(--volt)' : 'var(--text-dim)',
+              color: bar === b ? 'var(--text)' : 'var(--text-dim)',
             }}
           >
             {b === 0 ? 'без' : `${b} кг`}
@@ -249,8 +249,8 @@ function OneRmCalc({ initialWeight, initialReps, onPick }: { initialWeight: numb
           </div>
         </div>
         <div style={{ textAlign: 'center', marginTop: 14 }}>
-          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>максимум на раз</div>
-          <div key={orm} className="display mono" style={{ fontSize: 40, fontWeight: 800, color: 'var(--volt-text)', animation: 'count-pop .35s var(--ease-quick)' }}>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>Максимум на раз</div>
+          <div key={orm} className="display mono" style={{ fontSize: 40, fontWeight: 800, color: 'var(--text)', animation: 'count-pop .35s var(--ease-quick)' }}>
             {String(orm).replace('.', ',')} <span style={{ fontSize: 18 }}>кг</span>
           </div>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>по формуле Эпли · точнее всего до 10 повторов</div>

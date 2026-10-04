@@ -1,20 +1,19 @@
-import { readinessColor } from '@fit/domain';
 import type { MuscleReadiness, Sex, MuscleSlug } from '@fit/shared';
 import { BODY, type BodyPartPaths } from './body/atlas.js';
 
 /**
  * Анатомическая карта мышц v3 — реальные контуры тела и мышечных групп из
- * react-native-body-highlighter (MIT). Готовность — чернилами (readinessInk), нагрузка —
- * светофором readinessColor. Мужская/женская фигура из client.sex.
+ * react-native-body-highlighter (MIT). Готовность и нагрузка — чернилами (readinessInk):
+ * светофор ушёл со старым обликом. Мужская/женская фигура из client.sex.
  */
 
 type Theme = 'dark' | 'light';
 
 /**
  * Готовность чернилами (облик «Мел и гриф», выбор владельца 02.10.2026 — «чёрное и серое»):
- * отдохнувшая мышца густая, наполовину — серая, уставшая — бледная. Светофор остался у карт
- * нагрузки (отчёт, тренировка): там цвет значит «сколько забили», и чернила читались бы
- * наоборот — их переводим вместе с экраном тренировки.
+ * отдохнувшая мышца густая, наполовину — серая, уставшая — бледная. Карты нагрузки (отчёт,
+ * тренировка) — той же шкалой: нагруженная мышца бледная, свежая густая; подпись под картой
+ * говорит это словами.
  */
 export function readinessInk(score: number | null | undefined, theme: Theme): string {
   if (score == null) return 'var(--idle)';
@@ -89,14 +88,12 @@ function MuscleFigure({
   sex,
   scores,
   theme,
-  ink,
   onSelect,
 }: {
   view: 'front' | 'back';
   sex: Sex;
   scores: Map<MuscleSlug, number | null>;
   theme: Theme;
-  ink: boolean;
   onSelect?: (m: MuscleSlug) => void;
 }) {
   const side = BODY[sex][view];
@@ -110,7 +107,7 @@ function MuscleFigure({
       <g stroke={theme === 'dark' ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.6)'} strokeWidth={1}>
         {side.parts.map((p) => {
           const { score, muscle, silhouette } = scoreFor(p.slug, view, scores);
-          const fill = silhouette ? 'var(--surface-2)' : ink ? readinessInk(score, theme) : readinessColor(score, theme);
+          const fill = silhouette ? 'var(--surface-2)' : readinessInk(score, theme);
           const opacity = silhouette ? 1 : score == null ? 0.45 : 0.95;
           return partPaths(p).map((d, i) => (
             <path
@@ -137,14 +134,11 @@ export function MuscleMap({
   readiness,
   sex,
   theme,
-  ink = false,
   onSelect,
 }: {
   readiness: MuscleReadiness[];
   sex: Sex | null;
   theme: Theme;
-  /** готовность чернилами (главная клиента, карточка клиента); без него — светофор нагрузки */
-  ink?: boolean;
   onSelect?: (m: MuscleSlug) => void;
 }) {
   const scores = new Map<MuscleSlug, number | null>(readiness.map((r) => [r.muscle, r.score]));
@@ -152,11 +146,11 @@ export function MuscleMap({
   return (
     <div style={{ display: 'flex', gap: 6, justifyContent: 'center', alignItems: 'flex-start', paddingBottom: 6 }}>
       <div style={{ flex: 1, maxWidth: 150 }}>
-        <MuscleFigure view="front" sex={sexResolved} scores={scores} theme={theme} ink={ink} onSelect={onSelect} />
+        <MuscleFigure view="front" sex={sexResolved} scores={scores} theme={theme} onSelect={onSelect} />
         <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Спереди</div>
       </div>
       <div style={{ flex: 1, maxWidth: 150 }}>
-        <MuscleFigure view="back" sex={sexResolved} scores={scores} theme={theme} ink={ink} onSelect={onSelect} />
+        <MuscleFigure view="back" sex={sexResolved} scores={scores} theme={theme} onSelect={onSelect} />
         <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Сзади</div>
       </div>
     </div>

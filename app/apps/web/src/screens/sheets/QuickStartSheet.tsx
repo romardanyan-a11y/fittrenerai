@@ -56,7 +56,7 @@ export function QuickStartSheet() {
                   className="mono"
                   style={{
                     minWidth: 52, padding: '6px 0', borderRadius: 10, textAlign: 'center', fontWeight: 800, fontSize: 13,
-                    background: 'var(--volt-soft)', color: 'var(--volt-text)',
+                    background: 'var(--volt-soft)', color: 'var(--text-dim)',
                   }}
                 >
                   {fmtTime(s.scheduledAt)}
@@ -67,7 +67,7 @@ export function QuickStartSheet() {
                     {s.title}
                   </div>
                 </div>
-                <Icon name="play" size={16} color="var(--volt-text)" />
+                <Icon name="play" size={16} color="var(--text-dim)" />
               </ListRow>
             ))}
           </ListCard>
