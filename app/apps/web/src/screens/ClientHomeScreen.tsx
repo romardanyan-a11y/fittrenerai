@@ -156,6 +156,9 @@ function ClientHomeInner() {
   const todayDay = booked ? bookedWeek?.days[booked.day - 1] ?? null : scheduled ? null : progDays[todayIdx] ?? null;
   const nextSession = scheduled && !booked ? program?.upcoming?.[0] ?? null : null;
   const nextSessionDay = nextSession ? program?.weeks.find((w) => w.week === nextSession.week)?.days[nextSession.day - 1] : undefined;
+  // сегодня отдых, но впереди тренировка по расписанию — на грифе ближайшая, «Сделать сегодня» контуром
+  const restHero = !todayDay && nextSession && nextSessionDay ? { day: nextSessionDay, session: nextSession } : null;
+  const restWeek = restHero ? program?.weeks.find((w) => w.week === restHero.session.week) : undefined;
 
   function startToday() {
     checkInGate(() => void startTodayNow());
@@ -264,6 +267,15 @@ function ClientHomeInner() {
             // тап по полосе — «Тренировка дня»: упражнения, минуты, замена, «Начать»
             onOpen={() => setDayPreview(true)}
           />
+        ) : restHero ? (
+          <BarHero
+            day={restHero.day}
+            meta={`сегодня отдых · следующая ${new Date(restHero.session.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })} в ${new Date(restHero.session.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`}
+            rest
+            startLabel="Сделать сегодня"
+            onStart={() => void startPlanned(restHero.session.id)}
+            onOpen={() => setDayPreview(true)}
+          />
         ) : (
           <div className="hc-flow">
             <SectionTitle
@@ -290,6 +302,19 @@ function ClientHomeInner() {
             onClose={() => setDayPreview(false)}
           />
         )}
+        {!todayDay && restHero && dayPreview && (
+          <DayPreview
+            day={restHero.day}
+            dayNumber={restHero.session.day}
+            week={restHero.session.week}
+            phase={restWeek?.phase ?? null}
+            minutes={program?.meta?.minutesPerSession ?? null}
+            clientId={clientId}
+            canSwap={isSelf}
+            onStart={() => { setDayPreview(false); void startPlanned(restHero.session.id); }}
+            onClose={() => setDayPreview(false)}
+          />
+        )}
         <div className="hc-flow">
         {carry.map((a) => (
           <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
@@ -306,7 +331,7 @@ function ClientHomeInner() {
           </Card>
         ))}
 
-        {todayDay ? null : scheduled ? (
+        {todayDay || restHero ? null : scheduled ? (
           // программа в расписании, но сегодня тренировки нет — это отдых, а не «программы нет»
           <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--ready)' }}>

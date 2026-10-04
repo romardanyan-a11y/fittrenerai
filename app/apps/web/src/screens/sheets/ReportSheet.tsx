@@ -12,7 +12,11 @@ import { api } from '../../api/index.js';
 import { renderReportCard } from '../../lib/reportCard.js';
 import { useCountUp } from '../../lib/motion.js';
 import { APP_NAME } from '@fit/shared';
-import { pluralRu, tonnageComparison } from '@fit/domain';
+import { pluralRu, tonnageComparison, averageReadiness, type Momentum } from '@fit/domain';
+import { useQuery } from '@tanstack/react-query';
+import { ChalkWeek } from '../../components/ChalkHome.js';
+import { habitsPercent } from '../../components/Habits.js';
+import { useMyClient } from '../../lib/me.js';
 
 /** Разовый салют при личных рекордах — чистый CSS, без зависимостей. */
 function Confetti() {
@@ -240,7 +244,18 @@ function CountUpKpi({ target, label, prefix = '' }: { target: number; label: str
   return <Kpi value={`${prefix}${value}`} label={label} />;
 }
 
-/** Итог клиенту: галочка, три плитки (минуты, подходы, тонны), рекорды — как в «Роме». */
+/** Неделя с отмеченным сегодняшним днём: не считал — считаем сами, посчитал — не трогаем. */
+function withTodayDone(m: Momentum): Momentum {
+  const start = new Date(`${m.week.start}T12:00:00`);
+  const now = new Date();
+  const i = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime() - start.getTime()) / 86_400_000);
+  if (i < 0 || i > 6 || (m.week.days[i] ?? 0) > 0) return m;
+  const days = [...m.week.days];
+  days[i] = 1;
+  return { ...m, week: { ...m.week, days, done: m.week.done + 1 } };
+}
+
+/** Итог клиенту: неделя мелом, три плитки (минуты, подходы, тонны), рекорды. */
 /** Вехи серии недель: первые недели празднуем каждую, дальше — круглые (Strava: 2–5, 10, 15, 25…). */
 const STREAK_MILESTONES = new Set([2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 52, 78, 104, 156]);
 
@@ -249,24 +264,19 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
   const milestone = report.firstOfWeek === true && STREAK_MILESTONES.has(report.streakWeeks);
   const fun = tonnageComparison(report.tonnageKg);
   const tons = Math.round(report.tonnageKg / 100) / 10;
+  // неделя мелом, как на главной: сегодняшняя черта пишется на глазах — это и есть «сделано»
+  // (разбор Impeccable 04.10: «Итог» был чужим — галочка, золото, машинки; пик тренировки — в мире)
+  const { clientId } = useMyClient();
+  const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId), enabled: !!clientId });
+  const { data: habitsState } = useQuery({ queryKey: ['habits', clientId], queryFn: () => api.getHabits(clientId), enabled: !!clientId });
+  const { data: readiness = [] } = useQuery({ queryKey: ['readiness', clientId], queryFn: () => api.getReadiness(clientId), enabled: !!clientId });
+  const avg = averageReadiness(readiness.map((r) => r.score));
+  // сегодняшняя тренировка уже сделана — черта на сегодняшней плашке, даже если сервер
+  // ещё не успел её посчитать (итог открывается сразу после сохранения)
+  const week = momentum ? withTodayDone(momentum) : null;
   return (
     <>
-      <div style={{ textAlign: 'center', padding: '12px 0 8px' }}>
-        {/* kinetics.colorion.co · «Success Check»: кольцо дорисовывается (.5s), затем галочка (.3s) —
-            «сделано» рисуется на глазах, а не просто появляется */}
-        <svg width={84} height={84} viewBox="0 0 84 84" aria-hidden style={{ display: 'block', margin: '0 auto 12px', animation: 'badge-pop .7s var(--ease-quick)' }}>
-          <circle cx={42} cy={42} r={35} fill="var(--text)" />
-          <circle
-            cx={42} cy={42} r={40} fill="none" stroke="var(--text)" strokeOpacity={0.35} strokeWidth={3} strokeLinecap="round"
-            strokeDasharray={251.3} strokeDashoffset={251.3} transform="rotate(-90 42 42)"
-            style={{ animation: 'draw-stroke .5s cubic-bezier(.65,0,.35,1) .1s forwards' }}
-          />
-          <path
-            d="M28 43 l9.5 9.5 l19 -20" fill="none" stroke="var(--bg)" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round"
-            strokeDasharray={44} strokeDashoffset={44}
-            style={{ animation: 'draw-stroke .3s ease-out .45s forwards' }}
-          />
-        </svg>
+      <div style={{ textAlign: 'center', padding: '6px 0 4px' }}>
         <h2 className="display" style={{ fontSize: 24, fontWeight: 700, margin: 0 }}>{all ? 'Тренировка закончена' : 'Почти всё'}</h2>
         {milestone ? (
           // веха серии — на первой тренировке недели (как у Hevy и Strava: 2–5 недель, потом 10, 15, 25…)
@@ -282,10 +292,15 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
           </div>
         ) : report.streakWeeks > 1 && (
           <p style={{ color: 'var(--text-mute)', margin: '6px 0 0', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <Icon name="flame" size={14} style={{ color: 'var(--partial)' }} /> {report.streakWeeks} нед. подряд — серия не прерывается
+            <Icon name="flame" size={14} /> {report.streakWeeks} нед. подряд — серия не прерывается
           </p>
         )}
       </div>
+      {week && (
+        <div className="report-week">
+          <ChalkWeek m={week} habits={habitsPercent(habitsState)} readiness5={avg != null ? Math.max(1, Math.min(5, Math.round(avg / 20))) : null} />
+        </div>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, margin: '12px 0' }}>
         {/* цифры добегают с нуля — момент «вот что я сделал» чувствуется, а не просто читается */}
         <Tile value={report.durationMinutes != null ? <Count value={report.durationMinutes} /> : '—'} label={report.durationMinutes != null ? word(report.durationMinutes, 'минута', 'минуты', 'минут') : 'минут'} />
@@ -293,10 +308,11 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
         {/* «0,2 тонны», «1 тонна», «5 тонн» — раньше было «1 минут», «1 подходов», «0,2 тонн» */}
         <Tile value={<Count value={tons} />} label={`${Number.isInteger(tons) ? word(tons, 'тонна', 'тонны', 'тонн') : 'тонны'} за тренировку`} />
       </div>
-      {/* тоннаж понятным сравнением (как шуточные сравнения в итогах Hevy) — «6,2 т» не впечатляют, «4 машины» — да */}
+      {/* тоннаж понятным сравнением (как шуточные сравнения в итогах Hevy) — «6,2 т» не впечатляют,
+          «2 легковушки» — да; словами, без эмодзи-картинки (эмодзи у мира иконками не служат) */}
       {fun && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '10px 14px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 14.5, fontWeight: 600, lineHeight: 1.35, animation: 'rise-in .5s var(--ease-out) .6s both' }}>
-          <span aria-hidden style={{ fontSize: 26, lineHeight: 1 }}>{fun.emoji}</span>
+          <Icon name="dumbbell" size={18} style={{ flexShrink: 0, color: 'var(--text-dim)' }} />
           <span>За тренировку поднято больше, чем {fun.text}</span>
         </div>
       )}
@@ -305,7 +321,7 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 12px' }}>
           {(report.facts ?? []).map((f, i) => (
             <span key={f} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 999, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 13.5, fontWeight: 700, animation: `rise-in .5s var(--ease-out) ${0.7 + i * 0.12}s both` }}>
-              <Icon name="sparkles" size={14} style={{ color: 'var(--c-yellow)' }} />
+              <Icon name="check" size={14} style={{ color: 'var(--text-dim)' }} />
               {f}
             </span>
           ))}
@@ -316,9 +332,9 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
           <h3 style={{ margin: '0 0 8px', fontSize: 17 }}>Новые рекорды</h3>
           {report.prs.map((p, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0' }}>
-              <span style={{ flex: 1, fontSize: 14.5, fontWeight: 600, color: 'var(--ready)' }}>{p.exercise}</span>
+              <span style={{ flex: 1, fontSize: 14.5, fontWeight: 600 }}>{p.exercise}</span>
               <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
-                {p.prevE1rm != null ? `+${Math.round((p.e1rm - p.prevE1rm) * 2) / 2} кг` : `${p.e1rm} кг`}
+                {p.prevE1rm != null ? `+${String(Math.round((p.e1rm - p.prevE1rm) * 2) / 2).replace('.', ',')} кг` : `${String(p.e1rm).replace('.', ',')} кг`}
               </span>
             </div>
           ))}

@@ -67,11 +67,15 @@ export function heroMeta(day: ProgramDay, minutes: number | null | undefined, we
  * Тренировка дня на грифе: название крупно, вес первого подхода стальным клеймом, белая кнопка.
  * Тап по полосе (мимо кнопки) — «Тренировка дня» целиком: упражнения, замена, «Начать».
  */
-export function BarHero({ day, meta, onStart, onOpen }: {
+export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать тренировку', rest = false }: {
   day: ProgramDay;
   meta: string;
   onStart: () => void;
   onOpen: () => void;
+  startLabel?: string;
+  /** сегодня отдых: на грифе — ближайшая тренировка, кнопка «Сделать сегодня» — контуром,
+   *  не главным действием (разбор Impeccable 04.10: в день отдыха грифа на главной не было) */
+  rest?: boolean;
 }) {
   const title = day.title.split(':')[0]!.trim();
   const first = day.exercises[0];
@@ -82,7 +86,7 @@ export function BarHero({ day, meta, onStart, onOpen }: {
   return (
     <section
       className="hc-hero"
-      aria-label="Тренировка на сегодня"
+      aria-label={rest ? 'Сегодня отдых — ближайшая тренировка' : 'Тренировка на сегодня'}
       onClick={onOpen}
       // название крупным шрифтом может касаться края полосы — так задумано
       data-clip-ok
@@ -134,10 +138,10 @@ export function BarHero({ day, meta, onStart, onOpen }: {
           </>
         )}
         <button
-          className="hc-start"
+          className={rest ? 'hc-start ghost' : 'hc-start'}
           onClick={(e) => { e.stopPropagation(); onStart(); }}
         >
-          Начать тренировку
+          {startLabel}
         </button>
       </div>
     </section>
