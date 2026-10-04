@@ -28,6 +28,7 @@ import { upcomingProgramDay } from '../lib/program.js';
 import { sessionRoute } from '../lib/startSession.js';
 import { TRAIN_FORMAT_INFO, TRAIN_FORMAT_ORDER } from '../lib/trainFormat.js';
 import { PauseSheet, PAUSE_INFO, pauseUntil } from '../components/Pause.js';
+import { reportSummary } from '../components/WeeklyReport.js';
 
 // Разделы карточки — вкладками прямо в ней, а не отдельными панелями поверх:
 // переключение мгновенное, открытый раздел не «пропадает», и кнопок меньше.
@@ -135,6 +136,9 @@ export function ClientProfileScreen() {
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
   // тот же ключ, что и внутри CheckInStrip — react-query дедуплицирует запрос
   const { data: todayCheckin } = useQuery({ queryKey: ['checkin-today', id], queryFn: () => api.getTodayCheckIn(id) });
+  // отчёт за неделю без ответа — строкой в «Сегодня»: с «Нужно внимание» сюда ведёт тап по строке клиента
+  const { data: weeklyReports = [] } = useQuery({ queryKey: ['weekly-reports', id], queryFn: () => api.getWeeklyReports(id) });
+  const pendingReport = weeklyReports.find((r) => !r.coachReply && Date.now() - new Date(r.createdAt).getTime() < 8 * 86_400_000) ?? null;
   // Нижняя «Начать тренировку» нужна, когда кнопки большой карточки не видно: на маленьком
   // экране (320×640) она ниже сгиба уже при входе — тренер оставался без кнопки старта.
   // Смотрим на саму кнопку, а не на карточку; пока программа грузится — полосу не показываем
@@ -237,6 +241,11 @@ export function ClientProfileScreen() {
       icon: 'muscle' as IconName,
       text: `${muscleName(fatigued.muscle)} ещё восстанавливается — готовность ${fatigued.score}`,
       onClick: () => selectTab('progress'),
+    }] : []),
+    ...(pendingReport ? [{
+      icon: 'note' as IconName,
+      text: `Отчёт за неделю ждёт ответа: ${reportSummary(pendingReport.answers)}`,
+      onClick: () => show('weekly-review', { clientId: id, reportId: pendingReport.id }),
     }] : []),
     ...(activePkg && pkgLeft != null && pkgLeft <= 2 ? [{
       icon: 'ticket' as IconName,

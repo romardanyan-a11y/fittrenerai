@@ -560,6 +560,45 @@ function applyMockStrength(result: GeneratedWorkout | GeneratedPlan, baselines: 
   }
 }
 
+/** Демо-лента «Сделали тренировку» у тренера: тренировки за последние дни. */
+const DEMO_FEED = [
+  { id: 'feed_m1', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Ноги', mode: 'inperson', hoursAgo: 3, minutes: 55, doneSets: 16, totalSets: 16, tonnageKg: 9200 },
+  { id: 'feed_a1', clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Верх тела', mode: 'online', hoursAgo: 20, minutes: 48, doneSets: 14, totalSets: 14, tonnageKg: 6100 },
+  { id: 'feed_d1', clientId: 'cl_dmitry', clientName: 'Дмитрий Кузнецов', title: 'Кардио и пресс', mode: 'online', hoursAgo: 70, minutes: 32, doneSets: 10, totalSets: 12, tonnageKg: 900 },
+];
+
+/* Демо-история без настоящих подходов в памяти (DEMO_RECENT в карточке клиента, лента
+   «Сделали тренировку»): разбор собирается по названию — шторка «Разбор тренировки»
+   показывает подходы, а не висит на «Загрузке». */
+const DEMO_PAST_EXERCISES: Array<[RegExp, string[]]> = [
+  [/ног/i, ['ex_squat', 'ex_leg_press', 'ex_rdl', 'ex_lunge']],
+  [/кардио|пресс/i, ['ex_plank', 'ex_crunch', 'ex_hanging_leg_raise']],
+  [/спин|бицепс/i, ['ex_lat_pulldown', 'ex_barbell_row', 'ex_seated_row', 'ex_db_curl']],
+  [/жим|груд|трицепс|верх/i, ['ex_bench_press', 'ex_ohp', 'ex_lat_pulldown', 'ex_tricep_pushdown']],
+];
+function demoPastWorkout(id: string): Workout | null {
+  const feed = DEMO_FEED.find((x) => x.id === id);
+  const recent = Object.entries(DEMO_RECENT).flatMap(([clientId, list]) => list.filter((x) => x.id === id).map((x) => ({ clientId, ...x })))[0];
+  const meta = feed
+    ? { clientId: feed.clientId, title: feed.title, at: Date.now() - feed.hoursAgo * 3_600_000 }
+    : recent ? { clientId: recent.clientId, title: recent.title, at: Date.now() - recent.daysAgo * 86_400_000 } : null;
+  if (!meta) return null;
+  const ids = DEMO_PAST_EXERCISES.find(([re]) => re.test(meta.title))?.[1] ?? ['ex_squat', 'ex_bench_press', 'ex_barbell_row'];
+  const w: Workout = {
+    id, clientId: meta.clientId, title: meta.title, status: 'completed',
+    startedAt: new Date(meta.at - 3_600_000).toISOString(), completedAt: new Date(meta.at).toISOString(),
+    exercises: ids.flatMap((exId, i) => {
+      const ex = exerciseById(exId);
+      if (!ex) return [];
+      const we = makeWorkoutExercise(ex, i + 1);
+      we.sets = we.sets.map((st) => ({ ...st, done: true }));
+      return [we];
+    }),
+  };
+  workouts[id] = w;
+  return w;
+}
+
 /** Build a WorkoutExercise with planned sets + a plausible "prev" for delta badges. */
 function makeWorkoutExercise(ex: Exercise, order: number, scheme = DEFAULT_SET_SCHEME): WorkoutExercise {
   const base = BASE_WEIGHTS[ex.id] ?? 20;
@@ -1266,7 +1305,7 @@ export const mockApi: Api = {
 
   async getWorkout(id) {
     await delay(80);
-    const w = workouts[id];
+    const w = workouts[id] ?? demoPastWorkout(id);
     if (!w) throw new Error('WORKOUT_NOT_FOUND');
     return w;
   },
@@ -2634,11 +2673,9 @@ export const mockApi: Api = {
         comment: mockComments.get(w.id) ?? null,
       };
     });
-    const demo = [
-      { id: 'feed_m1', clientId: 'cl_mikhail', clientName: 'Михаил Орлов', title: 'Ноги', mode: 'inperson', completedAt: ago(3), minutes: 55, doneSets: 16, totalSets: 16, tonnageKg: 9200 },
-      { id: 'feed_a1', clientId: 'cl_anna', clientName: 'Анна Соколова', title: 'Верх тела', mode: 'online', completedAt: ago(20), minutes: 48, doneSets: 14, totalSets: 14, tonnageKg: 6100 },
-      { id: 'feed_d1', clientId: 'cl_dmitry', clientName: 'Дмитрий Кузнецов', title: 'Кардио и пресс', mode: 'online', completedAt: ago(70), minutes: 32, doneSets: 10, totalSets: 12, tonnageKg: 900 },
-    ].map((x) => ({ ...x, avatarFileId: null, reaction: mockReactions.get(x.id) ?? null, comment: mockComments.get(x.id) ?? null }));
+    const demo = DEMO_FEED.map(({ hoursAgo, ...x }) => ({
+      ...x, completedAt: ago(hoursAgo), avatarFileId: null, reaction: mockReactions.get(x.id) ?? null, comment: mockComments.get(x.id) ?? null,
+    }));
     return [...done, ...demo];
   },
   async setPause(clientId, reason, days) {
