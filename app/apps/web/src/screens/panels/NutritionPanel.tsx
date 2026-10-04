@@ -91,6 +91,8 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
   }
 
   const [adding, setAdding] = useState(false);
+  // «Другой способ» записать еду — одной шторкой: написать, галерея, этикетка, вручную, «как вчера»
+  const [logSheet, setLogSheet] = useState(false);
   const [mealName, setMealName] = useState('');
   const [mealKcal, setMealKcal] = useState('');
   const [mealProtein, setMealProtein] = useState('');
@@ -353,54 +355,22 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
             <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
               Сфотографируй еду — посчитаю калории и БЖУ. Граммы потом можно поправить.
             </div>
-            {/* на узком телефоне «Написать» уходит второй строкой, а не обрезает «Сфотографировать» */}
+            {/* одна главная кнопка и одна «другой способ» — остальные пути в шторке (раньше
+                здесь было пять кнопок и ниже ещё «в один тап» и «вручную»: владелец 04.10 —
+                «слишком много кнопок, человек теряется») */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
               <Button full onClick={() => { haptics.impact('light'); cameraRef.current?.click(); }} style={{ flex: '1.4 1 196px' }}>
                 <Icon name="camera" size={17} />
                 Сфотографировать
               </Button>
-              <Button full variant="surface" onClick={() => { haptics.selection(); setSource({ kind: 'text' }); }} style={{ flex: '1 1 110px' }}>
-                <Icon name="edit" size={16} />
-                Написать
+              <Button full variant="surface" onClick={() => { haptics.selection(); setLogSheet(true); }} style={{ flex: '1 1 140px' }}>
+                Другой способ
               </Button>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
-              <button onClick={() => galleryRef.current?.click()} style={linkBtn}>Фото из галереи</button>
-              {/* еда в упаковке: КБЖУ с этикетки точнее любой оценки на глаз */}
-              <button onClick={() => labelRef.current?.click()} style={linkBtn}>
-                <Icon name="doc" size={14} /> Этикетка упаковки
-              </button>
             </div>
             <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onPick} />
             <input ref={galleryRef} type="file" accept="image/*" hidden onChange={onPick} />
             <input ref={labelRef} type="file" accept="image/*" capture="environment" hidden onChange={onPickLabel} />
           </Card>
-        )}
-
-        {/* записать в один тап: частая еда и «как вчера» — без фото и без лимита ИИ */}
-        {forClient && isToday && quick && (quick.yesterday.length > 0 || quick.frequent.length > 0) && (
-          <div style={{ marginTop: 14 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', margin: '0 2px 8px' }}>В один тап</div>
-            <ScrollRow gap={8}>
-              {quick.yesterday.map((y) => (
-                <button key={`y-${y.meal}`} onClick={() => void repeatYesterday(y)} disabled={!!quickBusy} style={quickChip}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
-                    <Icon name="refresh" size={14} /> {MEAL_RU[y.meal]} как вчера
-                  </span>
-                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>{y.kcal} ккал</span>
-                </button>
-              ))}
-              {quick.frequent.map((f) => (
-                <button key={`f-${f.name}`} onClick={() => void addFrequent(f)} disabled={!!quickBusy} aria-label={`Записать: ${f.name}`} style={quickChip}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, maxWidth: 170 }}>
-                    <Icon name="plus" size={14} strokeWidth={2.4} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
-                  </span>
-                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>{f.grams ? `${f.grams} г · ` : ''}{f.kcal} ккал</span>
-                </button>
-              ))}
-            </ScrollRow>
-          </div>
         )}
 
         {/* дневник — по приёмам пищи, как в тарелке дня: завтрак, обед, перекус, ужин */}
@@ -513,12 +483,12 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               <Button full disabled={saving} onClick={addMeal}>{saving ? 'Сохраняю…' : 'Добавить'}</Button>
             </div>
           </Card>
-        ) : (
+        ) : !forClient ? (
           <Button full variant="surface" style={{ marginTop: 14 }} onClick={() => { setMealSlot(isToday ? mealSlotAt(new Date().getHours()) : 'lunch'); setAdding(true); }}>
             <Icon name="plus" size={16} strokeWidth={2.2} />
-            {forClient ? 'Записать вручную' : 'Добавить приём пищи'}
+            Добавить приём пищи
           </Button>
-        )}
+        ) : null}
 
         {/* вечернее «в дневнике пусто» — выключается и кнопкой под сообщением бота; включить — здесь */}
         {forClient && day.reminders !== undefined && (
@@ -544,7 +514,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
                 ? 'Соберу примерный рацион на день под твою цель и вес — с калориями и БЖУ. План сохранится здесь, его можно пересобрать.'
                 : 'Соберу примерный рацион на день под цель и вес клиента — с калориями и БЖУ. Вы скорректируете под предпочтения. План сохранится, и клиент увидит его у себя.'}
             </div>
-            <Button full disabled={genLoading} onClick={generatePlan}>
+            <Button full variant={forClient ? 'surface' : 'volt'} disabled={genLoading} onClick={generatePlan}>
               {genLoading ? 'Составляю…' : (
               <>
                 <Icon name="sparkles" size={16} />
@@ -645,6 +615,59 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
       </Sheet>
 
       {forClient && <FoodReviewSheet clientId={clientId} date={date} source={source} onClose={() => setSource(null)} />}
+      {forClient && (
+        <Sheet local open={logSheet} onClose={() => setLogSheet(false)} title="Записать еду">
+          <ListCard style={{ background: 'var(--surface-2)' }}>
+            <ListRow first onClick={() => { setLogSheet(false); setSource({ kind: 'text' }); }}>
+              <Icon name="edit" size={18} />
+              <span style={{ display: 'flex', flexDirection: 'column' }}>
+                <span style={{ fontWeight: 600 }}>Написать словами</span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>«гречка с курицей, 300 г» — посчитаю сам</span>
+              </span>
+            </ListRow>
+            <ListRow onClick={() => { setLogSheet(false); galleryRef.current?.click(); }}>
+              <Icon name="camera" size={18} /> <span style={{ fontWeight: 600 }}>Фото из галереи</span>
+            </ListRow>
+            {/* еда в упаковке: КБЖУ с этикетки точнее любой оценки на глаз */}
+            <ListRow onClick={() => { setLogSheet(false); labelRef.current?.click(); }}>
+              <Icon name="doc" size={18} /> <span style={{ fontWeight: 600 }}>Этикетка упаковки</span>
+            </ListRow>
+            <ListRow onClick={() => { setLogSheet(false); setMealSlot(isToday ? mealSlotAt(new Date().getHours()) : 'lunch'); setAdding(true); }}>
+              <Icon name="plus" size={18} />
+              <span style={{ display: 'flex', flexDirection: 'column' }}>
+                <span style={{ fontWeight: 600 }}>Вручную</span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>название и калории, БЖУ — по желанию</span>
+              </span>
+            </ListRow>
+          </ListCard>
+          {/* в один тап: частая еда и «как вчера» — без фото и без лимита ИИ */}
+          {forClient && isToday && quick && (quick.yesterday.length > 0 || quick.frequent.length > 0) && (
+            <div style={{ marginTop: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', margin: '0 2px 8px' }}>В один тап</div>
+              <ScrollRow gap={8}>
+                {quick.yesterday.map((y) => (
+                  <button key={`y-${y.meal}`} onClick={() => void repeatYesterday(y)} disabled={!!quickBusy} style={quickChip}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                      <Icon name="refresh" size={14} /> {MEAL_RU[y.meal]} как вчера
+                    </span>
+                    <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>{y.kcal} ккал</span>
+                  </button>
+                ))}
+                {quick.frequent.map((f) => (
+                  <button key={`f-${f.name}`} onClick={() => void addFrequent(f)} disabled={!!quickBusy} aria-label={`Записать: ${f.name}`} style={quickChip}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, maxWidth: 170 }}>
+                      <Icon name="plus" size={14} strokeWidth={2.4} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                    </span>
+                    <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>{f.grams ? `${f.grams} г · ` : ''}{f.kcal} ккал</span>
+                  </button>
+                ))}
+              </ScrollRow>
+            </div>
+          )}
+
+        </Sheet>
+      )}
       {viewPhoto && <PhotoView src={viewPhoto} onClose={() => setViewPhoto(null)} />}
     </PanelOrInline>
   );
@@ -678,10 +701,6 @@ function PhotoView({ src, onClose }: { src: string; onClose: () => void }) {
   );
 }
 
-const linkBtn: React.CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '4px 10px', background: 'none', border: 0,
-  fontSize: 13, fontWeight: 600, color: 'var(--text-dim)',
-};
 const quickChip: React.CSSProperties = {
   display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3, flexShrink: 0, padding: '10px 14px',
   borderRadius: 16, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 14, textAlign: 'left',

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
-import type { ClientProgram, Exercise, ProgramDay } from '@fit/shared';
+import type { ClientProgram, ProgramDay } from '@fit/shared';
 import { useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
@@ -16,7 +16,6 @@ import { dayLetter } from '../components/Momentum.js';
 import { weeksWord } from './sheets/AiGeneratorSheet.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
-import { SwapExerciseSheet, type SwapTarget } from '../components/SwapExerciseSheet.js';
 import { DayPreview } from '../components/DayPreview.js';
 import { useCheckInGate } from '../components/CheckIn.js';
 
@@ -33,9 +32,6 @@ export function MyProgramScreen() {
   const { clientId } = useMyClient();
   const { data: program, isLoading } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId) });
   const [picked, setPicked] = useState<number | null>(null);
-  // замена упражнения — у того, кто занимается сам: программа его. Программу клиента
-  // с тренером меняет тренер; клиент может заменить упражнение прямо в тренировке.
-  const [swap, setSwap] = useState<SwapTarget | null>(null);
   // ▶ у дня — сначала «Тренировка дня» (упражнения, минуты, замена), из неё — старт
   const [preview, setPreview] = useState<{ week: number; day: number } | null>(null);
 
@@ -135,10 +131,10 @@ export function MyProgramScreen() {
           )
         ) : (
           <>
-            {/* как «План» в «Роме»: сперва — дни выбранной недели (открыть, начать),
-                ниже — вся программа по фазам с буквами дней; сделанные — зелёные */}
+            {/* сперва — дни выбранной недели, ниже — вся программа по фазам. Начать — у ближайшей
+                тренировки; любой день открывается касанием (владелец 04.10: «слишком много кнопок») */}
             <p style={{ margin: '-4px 2px 14px', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
-              {scheduleHint(program)} Нажми на букву дня, чтобы открыть его.
+              {scheduleHint(program)}
             </p>
 
             <SectionTitle
@@ -159,8 +155,6 @@ export function MyProgramScreen() {
                   today={booked ? booked.week === shownWeek && booked.day === i + 1 : floating && nextSeq.week === shownWeek && nextSeq.day === i + 1}
                   todayLabel={floating ? 'следующая' : 'сегодня'}
                   onStart={() => setPreview({ week: shownWeek, day: i + 1 })}
-                  onTech={(exercise) => show('tech', { exercise })}
-                  onSwap={isSelf ? (ex) => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: shownWeek, day: i + 1 }) : undefined}
                 />
               ))}
             </div>
@@ -208,14 +202,13 @@ export function MyProgramScreen() {
                   Перенести из заметок, Excel или дневника
                 </Button>
                 <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
-                  Заменить упражнение — кнопка ↻ рядом с ним. В «Настроить» — подходы и веса дня, шаблоны, удаление программы.
+                  Заменить упражнение — в открытом дне или прямо в тренировке. В «Настроить» — подходы и веса дня, шаблоны, удаление программы.
                 </div>
               </>
             )}
           </>
         )}
       </div>
-      {isSelf && clientId && <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => setSwap(null)} />}
       {preview && program && (() => {
         const pw = program.weeks[preview.week - 1];
         const pd = pw?.days[preview.day - 1];
@@ -237,10 +230,9 @@ export function MyProgramScreen() {
   );
 }
 
-function DayCard({ day, index, done, minutes, today, todayLabel, onStart, onTech, onSwap }: {
+function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
   day: ProgramDay; index: number; done: boolean; minutes: number | null; today: boolean; todayLabel: string;
-  onStart: () => void; onTech: (e: Exercise) => void;
-  onSwap?: (ex: ProgramDay['exercises'][number]) => void;
+  onStart: () => void;
 }) {
   const [open, setOpen] = useState(today);
   return (
@@ -248,16 +240,16 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart, onTech
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <button
           onClick={() => setOpen(!open)}
-          style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 12, padding: 0, background: 'none', border: 0, color: 'inherit', textAlign: 'left' }}
+          aria-expanded={open}
+          style={{ flex: 1, minWidth: 0, minHeight: 44, display: 'flex', alignItems: 'center', gap: 12, padding: 0, background: 'none', border: 0, color: 'inherit', textAlign: 'left' }}
         >
-          {/* буква дня, как в «Роме»: сделан — зелёная, следующий/сегодня — в зелёной обводке */}
+          {/* буква дня: сделан — заливкой тушью, ближайший — обводкой тушью (как неделя на главной) */}
           <span
             className="display"
             style={{
               width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 17,
               background: done ? 'var(--text)' : today ? 'transparent' : 'var(--surface-2)',
               color: done ? 'var(--bg)' : 'var(--text)',
-              // сегодня — обводкой тушью, сделанный день — заливкой тушью (как неделя на главной)
               boxShadow: today && !done ? 'inset 0 0 0 2.5px var(--text)' : undefined,
             }}
           >
@@ -275,48 +267,36 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart, onTech
             <Icon name="chevron" size={14} strokeWidth={2.2} />
           </span>
         </button>
-        <button
-          onClick={onStart}
-          aria-label={`Начать «${day.title}»`}
-          style={{
-            width: 40, height: 40, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center',
-            border: today ? 'none' : '1px solid var(--line)',
-            background: today ? 'var(--text)' : 'var(--surface-2)', color: today ? 'var(--bg)' : 'var(--text)',
-          }}
-        >
-          <Icon name="play" size={16} strokeWidth={2.4} />
-        </button>
+        {/* «▶» — только у ближайшей тренировки: раньше он стоял у каждого дня */}
+        {today && (
+          <button
+            onClick={onStart}
+            aria-label={`Начать «${day.title}»`}
+            style={{ width: 44, height: 44, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', border: 0, background: 'var(--text)', color: 'var(--bg)' }}
+          >
+            <Icon name="play" size={16} strokeWidth={2.4} />
+          </button>
+        )}
       </div>
       {open && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+          {/* список — для чтения; техника, замена и старт — в открытом дне, одной кнопкой ниже */}
           {day.exercises.map((ex, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 8px', borderRadius: 11, background: 'var(--surface-2)' }}>
-              <button
-                onClick={() => onTech({
-                  id: ex.exerciseId, slug: ex.exerciseId, nameRu: ex.name, nameEn: ex.name, movementType: null,
-                  equipment: [], primaryMuscles: [], secondaryMuscles: [], category: '', mediaId: ex.mediaId ?? null,
-                })}
-                aria-label={`Техника: ${ex.name}`}
-                style={{ padding: 0, background: 'none', border: 0, lineHeight: 0 }}
-              >
-                <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.exerciseId} size={38} radius={9} animate={false} />
-              </button>
+              <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.exerciseId} size={38} radius={9} animate={false} />
               <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
               <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', flexShrink: 0 }}>
                 {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${String(ex.weightKg).replace('.', ',')} кг` : ''}
               </span>
-              {/* нет стойки, болит плечо, не нравится — те же мышцы, вес пересчитан */}
-              {onSwap && (
-                <button
-                  onClick={() => onSwap(ex)}
-                  aria-label={`Заменить «${ex.name}»`}
-                  style={{ width: 32, height: 32, flexShrink: 0, borderRadius: 9, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
-                >
-                  <Icon name="refresh" size={14} />
-                </button>
-              )}
             </div>
           ))}
+          <button
+            onClick={onStart}
+            style={{ minHeight: 44, marginTop: 2, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+          >
+            Открыть день — техника, замена, начать
+            <Icon name="chevron" size={14} strokeWidth={2.4} />
+          </button>
         </div>
       )}
     </Card>
@@ -351,8 +331,8 @@ function fmtRange(start: Date, days: number): string {
 }
 
 /**
- * Фазы карточками с цветной полосой, внутри — недели и буквы дней, как в «Роме».
- * Буква: сделан — залита зелёным; тап — показать эту неделю наверху.
+ * Фазы карточками с точкой тона у названия, внутри — недели с буквами дней (сделанный — тушью).
+ * Тап по строке недели — показать её дни наверху; буквы — отметки, а не отдельные кнопки.
  */
 function PhaseCards({ program, nowWeek, shownWeek, done, onPick }: {
   program: ClientProgram; nowWeek: number; shownWeek: number; done: Set<string>; onPick: (week: number) => void;
@@ -383,32 +363,37 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick }: {
             const now = w.week === nowWeek;
             const shown = w.week === shownWeek;
             return (
-              <div key={w.week} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', borderTop: '1px solid var(--line)', background: shown && !now ? 'var(--surface-2)' : undefined }}>
+              <button
+                key={w.week}
+                onClick={() => onPick(w.week)}
+                aria-label={`Неделя ${w.week}${now ? ', сейчас' : ''}: показать дни`}
+                style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 56, padding: '10px 16px', border: 0, borderTop: '1px solid var(--line)', textAlign: 'left', color: 'var(--text)', background: shown && !now ? 'var(--surface-2)' : 'transparent' }}
+              >
                 <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, lineHeight: 1.25, fontWeight: now ? 700 : 500 }}>
                   Неделя {w.week}
                   <small style={{ display: 'block', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 500 }}>
                     {start ? fmtRange(new Date(start.getTime() + (w.week - 1) * 7 * 86_400_000), 6) : ''}{now ? (start ? ', сейчас' : 'сейчас') : ''}
                   </small>
                 </span>
-                <span style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                {/* буквы дней — отметки, а не кнопки: сделанный — тушью */}
+                <span aria-hidden style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
                   {w.days.map((_, di) => {
                     const isDone = done.has(`${w.week}:${di + 1}`);
                     return (
-                      <button
+                      <span
                         key={di}
-                        onClick={() => onPick(w.week)}
-                        aria-label={`Неделя ${w.week}, день ${dayLetter(di + 1)}${isDone ? ', сделан' : ''}`}
                         style={{
-                          width: 34, height: 34, borderRadius: 10, border: 0, fontSize: 13, fontWeight: 700,
+                          width: 30, height: 30, borderRadius: 9, display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700,
                           background: isDone ? 'var(--text)' : 'var(--surface-2)', color: isDone ? 'var(--bg)' : 'var(--text-mute)',
                         }}
                       >
                         {dayLetter(di + 1)}
-                      </button>
+                      </span>
                     );
                   })}
                 </span>
-              </div>
+                <Icon name="chevron" size={14} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
+              </button>
             );
           })}
         </section>
