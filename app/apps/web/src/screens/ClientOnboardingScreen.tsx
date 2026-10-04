@@ -171,6 +171,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   const firstName = client.fullName.split(' ')[0] ?? client.fullName;
 
   const [step, setStep] = useState(0);
+  const [more, setMore] = useState(false);
   const [goal, setGoal] = useState<string>(client.primaryGoal ?? '');
   const [level, setLevel] = useState<Level | null>(client.experienceLevel ?? null);
   const [relapse, setRelapse] = useState<boolean | null>(null);
@@ -239,11 +240,15 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           motivation,
         },
       });
-      // «Режим дня» — ровно те привычки, что выбрал (ни одной — пустой, добавит потом)
-      await api.setHabitsConfig(client.id, habitsConfigFromPick(habitsPick)).catch(() => undefined);
-      void qc.invalidateQueries({ queryKey: ['habits', client.id] });
-      // занимающемуся сам — его же настройки напоминаний: включаем то, что выбрал
-      if (isSelf) {
+      // «Режим дня» — ровно те привычки, что выбрал (ни одной — пустой, добавит потом).
+      // Не дошёл до вопроса (короткая анкета) — остаются привычки по умолчанию
+      if (more) {
+        await api.setHabitsConfig(client.id, habitsConfigFromPick(habitsPick)).catch(() => undefined);
+        void qc.invalidateQueries({ queryKey: ['habits', client.id] });
+      }
+      // занимающемуся сам — его же настройки напоминаний: включаем то, что выбрал;
+      // без вопроса о мотивации напоминания остаются включёнными, как по умолчанию
+      if (isSelf && more) {
         await api.updateCoachSettings({
           comebackNudges: motivation.includes('reminders'),
           weeklyRecaps: motivation.includes('recap') || motivation.includes('progress'),
@@ -277,7 +282,14 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     autoTimer.current = window.setTimeout(() => setStep((s) => s + 1), 260);
   }
 
-  type Step = { key: string; title?: string; body: React.ReactNode; ready?: boolean; cta?: string; hideCta?: boolean };
+  /**
+   * extra — вопрос «подробнее»: по умолчанию анкета короткая (цель, опыт, место, тело, что
+   * беспокоит — 10 экранов вместо 23), а акцент, питание, привычки, мотивация и рабочие веса —
+   * по кнопке «Рассказать подробнее» на итоге (владелец 04.10: «чтобы не приходилось много
+   * думать»; образец ONLYFITS — «подберём программу за пять вопросов»). Не отвеченное получает
+   * то же, что и раньше по умолчанию, и правится потом в «Моей анкете».
+   */
+  type Step = { key: string; title?: string; body: React.ReactNode; ready?: boolean; cta?: string; hideCta?: boolean; extra?: boolean };
   const steps: Step[] = [
     {
       key: 'intro',
@@ -316,6 +328,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
     ...(meta ? [{
       key: 'fact',
+      extra: true,
       cta: 'Дальше',
       body: (
         <div style={{ paddingTop: 30, textAlign: 'center' }}>
@@ -338,6 +351,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
     {
       key: 'relapse',
+      extra: true,
       title: 'Узнаёшь себя?',
       hideCta: true,
       body: (
@@ -358,6 +372,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
     ...(relapse ? [{
       key: 'relapse-ok',
+      extra: true,
       cta: 'Понятно, дальше',
       body: (
         <div style={{ paddingTop: 30, textAlign: 'center' }}>
@@ -451,6 +466,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
     {
       key: 'activity',
+      extra: true,
       title: 'Сколько двигаешься вне зала?',
       hideCta: true,
       body: (
@@ -498,6 +514,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
     {
       key: 'focus',
+      extra: true,
       title: 'Что хочется подтянуть в первую очередь?',
       ready: focusAll || focus.length > 0,
       cta: 'Дальше',
@@ -515,6 +532,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
     {
       key: 'avoid',
+      extra: true,
       title: 'Что точно не хочешь делать?',
       ready: avoidNone || avoid.length > 0,
       cta: 'Дальше',
@@ -533,6 +551,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
     {
       key: 'time',
+      extra: true,
       title: 'Когда удобнее тренироваться?',
       hideCta: true,
       body: (
@@ -544,6 +563,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
     {
       key: 'food',
+      extra: true,
       title: 'Будем считать питание?',
       hideCta: true,
       body: (
@@ -555,6 +575,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
     ...(goalKind !== 'maintain' && foodMode !== 'off' ? [{
       key: 'pace',
+      extra: true,
       title: goalKind === 'loss' ? 'Как быстро хочешь худеть?' : 'Как быстро хочешь набирать?',
       hideCta: true,
       body: (
@@ -568,6 +589,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     } satisfies Step] : []),
     ...(foodMode && foodMode !== 'off' ? [{
       key: 'diet',
+      extra: true,
       title: 'Есть особенности питания?',
       ready: diet.length > 0,
       cta: 'Дальше',
@@ -588,6 +610,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     } satisfies Step] : []),
     {
       key: 'motivation',
+      extra: true,
       title: 'Что поможет не бросить?',
       ready: motivation.length > 0,
       cta: 'Дальше',
@@ -605,6 +628,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
     {
       key: 'habits',
+      extra: true,
       title: 'Какие привычки берёшь в работу?',
       cta: habitsPick.length ? 'Дальше' : 'Пока без привычек',
       body: (
@@ -642,6 +666,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
     ...(isSelf ? [{
       key: 'lifts',
+      extra: true,
       title: 'Знаешь свои рабочие веса?',
       cta: Object.keys(baselines()).length ? 'Дальше' : 'Не знаю — посчитай сам',
       body: (
@@ -700,10 +725,23 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     },
   ];
 
-  const idx = Math.min(step, steps.length - 1);
-  const cur = steps[idx]!;
-  const isLast = idx === steps.length - 1;
+  // основные вопросы → (подробнее) → итог; «подробнее» — только если человек сам попросил
+  const ordered = [
+    ...steps.filter((s) => !s.extra && s.key !== 'summary'),
+    ...steps.filter((s) => s.extra),
+    ...steps.filter((s) => s.key === 'summary'),
+  ];
+  const shown = ordered.filter((s) => more || !s.extra);
+  const idx = Math.min(step, shown.length - 1);
+  const cur = shown[idx]!;
+  const isLast = idx === shown.length - 1;
   const ready = cur.ready ?? true;
+  /** «Рассказать подробнее» с итога: к первому вопросу «подробнее», итог — после них */
+  function tellMore() {
+    haptics.selection();
+    setMore(true);
+    setStep(ordered.filter((s) => !s.extra && s.key !== 'summary').length);
+  }
 
   return (
     <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px))' }}>
@@ -718,7 +756,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           <Icon name="back" size={18} strokeWidth={2.2} />
         </button>
         <div style={{ flex: 1, height: 8, borderRadius: 999, background: 'var(--surface)', overflow: 'hidden' }}>
-          <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${(idx + 1) / steps.length})`, transition: 'transform .35s var(--ease-out)' }} />
+          <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${(idx + 1) / shown.length})`, transition: 'transform .35s var(--ease-out)' }} />
         </div>
       </div>
 
@@ -734,6 +772,16 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           style={{ marginTop: 20, width: '100%', height: 56, borderRadius: 18, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 17, fontWeight: 700, opacity: saving || !ready ? 0.4 : 1, transition: 'opacity .2s' }}
         >
           {cur.cta ?? 'Дальше'}
+        </button>
+      )}
+      {/* на итоге — необязательное «подробнее»: акцент, питание, привычки, рабочие веса */}
+      {isLast && !more && (
+        <button
+          onClick={tellMore}
+          disabled={saving}
+          style={{ marginTop: 8, width: '100%', minHeight: 48, border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 15, fontWeight: 700 }}
+        >
+          Рассказать подробнее — ещё пара вопросов
         </button>
       )}
     </div>
