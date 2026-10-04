@@ -222,7 +222,8 @@ try {
   const format = (await api(`/clients/${clientId}`, coachToken)).data?.anketa?.trainFormat;
   if (format === 'hybrid') good('формат «Гибрид» сохранён'); else bad(`формат на сервере: ${JSON.stringify(format)}`);
   await tp.keyboard.press('Escape');
-  await click(tp, 'Анкета клиента');
+  // анкета — строкой «Ведения клиента» (была чипом в шапке)
+  await click(tp, 'Анкета');
   await expectText(tp, /Здоровье|Ягодиц/, 'анкета показывает ответы клиента');
   await tp.keyboard.press('Escape');
 
@@ -382,14 +383,8 @@ try {
   step('тренер: программа → в расписание');
   await tp.goto(`${WEB}/clients/${clientId}`, { waitUntil: 'networkidle' });
   await tp.waitForTimeout(1000);
-  // строка программы подписана её названием — ищем по подписи под ним
-  const opened = await tp.evaluate(() => {
-    const el = [...document.querySelectorAll('div')].find((d) => /клиент видит её у себя/.test(d.textContent ?? '') && d.children.length === 0);
-    const row = (el?.closest('button, [role="button"]') ?? el?.parentElement?.parentElement) as HTMLElement | null | undefined;
-    row?.click();
-    return Boolean(row);
-  });
-  if (!opened) bad('нет строки программы в карточке');
+  // программа — строкой «Ведения клиента» (заголовок «Программа», под ним название)
+  if (!(await click(tp, 'Программа', { optional: true }))) bad('нет строки программы в карточке');
   await tp.waitForTimeout(900);
   await click(tp, 'Поставить в расписание');
   await click(tp, 'С тренером', { optional: true });

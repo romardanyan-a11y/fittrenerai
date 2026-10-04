@@ -118,6 +118,10 @@ a:focus-visible,
   outline: 2px solid var(--volt);
   outline-offset: 2px;
 }
+/* строка списка лежит в поверхности с overflow: hidden — рамка фокуса внутрь, иначе её срезает */
+.list-row:focus-visible {
+  outline-offset: -2px;
+}
 
 /* fade/slide helpers */
 @keyframes sheet-in {
@@ -463,7 +467,7 @@ h1.display,
   pointer-events: none;
 }
 .dock-action-clock {
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 700;
   letter-spacing: 0;
 }
@@ -562,7 +566,7 @@ h1.display,
 .select {
   width: 100%;
   padding: 11px 36px 11px 12px;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid var(--line);
   background-color: var(--surface);
   color: var(--text);
@@ -1005,7 +1009,7 @@ h1.display,
   border-radius: 999px;
   background: var(--text);
   border: 3px solid var(--surface);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+  box-shadow: var(--card-shadow);
 }
 .food-range::-moz-range-thumb {
   width: 18px;
@@ -1017,7 +1021,7 @@ h1.display,
 .food-range:focus-visible {
   outline: 2px solid var(--volt);
   outline-offset: 2px;
-  border-radius: 8px;
+  border-radius: 999px;
 }
 
 /* ── Главная клиента: облик «Мел и гриф» (утверждённый макет .impeccable/mocks/home-1.png) ──
@@ -1074,6 +1078,229 @@ h1.display,
   width: 100% !important;
   height: 100% !important;
 }
+/* ── Карточка клиента у тренера: шапка — кто и как дела, без кнопок-чипов; готовность —
+   числом тушью; строки «Сегодня» и «Ведение клиента» с иконкой в лунке ── */
+.cp-caption {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-mute);
+}
+.cp-name {
+  margin: 0;
+  width: fit-content;
+  max-width: 100%;
+  font-family: var(--font-display);
+  font-size: clamp(23px, 6.8vw, 30px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+/* карандаш: видимый круг 32 px, а цель под палец — 44 px */
+.cp-edit {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  /* только по вертикали: горизонтальный минус выносил кнопку за край заголовка (check-layout) */
+  margin: -6px 0 -6px 2px;
+  vertical-align: middle;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+}
+.cp-edit > span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cp-facts {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.cp-ready {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  padding-top: 4px;
+}
+.cp-ready b {
+  font-family: var(--font-display);
+  font-size: clamp(23px, 6.8vw, 30px);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.cp-ready span {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-mute);
+}
+.cp-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text-dim);
+}
+/* предупреждение — смысловой тон только у значка (DESIGN.md: статусные тона — текст и мелкие иконки) */
+.cp-icon[data-warn] {
+  color: var(--fatigued);
+}
+
+/* ── Расписание тренера: заголовок экрана, неделя сеткой по порядку, строки под палец ── */
+.sch-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(23px, 6.8vw, 30px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.sch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.sch-day {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  container: sch-day / inline-size;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+.sch-day-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 0 0 12px;
+}
+.sch-day-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.sch-day[data-today] .sch-day-label {
+  color: var(--volt-text);
+}
+.sch-day[data-past] .sch-day-label,
+.sch-day[data-past] .sch-name {
+  color: var(--text-mute);
+}
+/* «+» у дня: видимый круг 30 px, цель под палец — 44 px */
+.sch-add {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+}
+.sch-add > span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.sch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 0;
+  border-top: 1px solid var(--line-2);
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.sch-time {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-mute);
+}
+.sch-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.sch-row[data-done] .sch-name {
+  color: var(--text-dim);
+}
+/* узкая колонка (телефон 320 px): время — над именем, а не в строку, иначе имя рвалось
+   посреди слова («Дмитри / й К.») */
+@container sch-day (max-width: 165px) {
+  .sch-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'time mark' 'name name';
+    row-gap: 1px;
+    padding: 6px 12px;
+  }
+  .sch-time {
+    grid-area: time;
+    font-size: 11px;
+  }
+  .sch-name {
+    grid-area: name;
+    overflow-wrap: break-word;
+  }
+  .sch-row > :last-child {
+    grid-area: mark;
+  }
+}
+.sch-empty {
+  padding: 0 12px 12px;
+  font-size: 12.5px;
+  color: var(--text-mute);
+}
+/* «Список»: прошедшие дни недели одной строкой — сверху сразу сегодня */
+.sch-past {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-size: 14px;
+  text-align: left;
+}
+
 /* ── SteelNumber: число из картинок стальных знаков. Высота цифры — --steel-h у
    родителя; знаки стоят на общей базовой линии, хвосты уходят ниже. ── */
 .steel {
@@ -1110,7 +1337,7 @@ h1.display,
   font-weight: 800;
   line-height: 0.74;
   letter-spacing: -0.03em;
-  color: #cfd1d3;
+  color: var(--steel-light);
 }
 .steel-text-unit {
   font-size: 0.5em;
@@ -1352,7 +1579,7 @@ h1.display,
 .checkin-label {
   width: 30%;
   flex: none;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
 }
 .checkin-track {

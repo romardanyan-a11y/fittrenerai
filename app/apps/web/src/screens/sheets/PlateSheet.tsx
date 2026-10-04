@@ -141,7 +141,7 @@ export function PlateSheet() {
         </div>
 
         {setup.approximate && (
-          <Card accent="var(--partial)" style={{ marginTop: 12, padding: 12 }}>
+          <Card style={{ marginTop: 12, padding: 12 }}>
             <div style={{ fontSize: 13, fontWeight: 700 }}>{target} кг блинами не набирается</div>
             <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
               Ближайшие достижимые: {near.down} кг или {near.up} кг.

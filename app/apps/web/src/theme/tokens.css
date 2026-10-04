@@ -126,6 +126,10 @@
   --font-num: 'Alumni Sans', 'Moderustic', system-ui, sans-serif;
   /* заголовок тренировки на грифе — чёрное сжатое начертание, как на макете */
   --font-title: 'Fira Sans Condensed', 'Moderustic', system-ui, sans-serif;
+  /* светлая сталь — запасной вид клейма веса текстом (SteelNumber без картинок) */
+  --steel-light: #cfd1d3;
+  /* затемнение под шторками и окнами */
+  --scrim: rgba(0, 0, 0, 0.5);
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 

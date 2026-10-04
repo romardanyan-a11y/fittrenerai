@@ -252,7 +252,6 @@ function ClientHomeInner() {
             в самом верху. Появляется сама, без действий клиента. */}
         {activeWorkout && (
           <Card
-            accent="var(--volt)"
             onClick={() => go(`/clients/${activeWorkout.clientId}/workout`)}
             style={{ marginBottom: 12 }}
           >
@@ -417,7 +416,7 @@ function ClientHomeInner() {
             <SectionTitle>Тренировка от тренера</SectionTitle>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {assigned.map((a) => (
-                <Card key={a.id} accent="var(--volt)">
+                <Card key={a.id}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 700, fontSize: 14 }}>{a.title}</div>
@@ -467,7 +466,7 @@ function ClientHomeInner() {
         {!isSelf && lastNote && (
           <>
             <SectionTitle>От тренера</SectionTitle>
-            <Card accent="var(--volt)" onClick={() => show('notes', { clientId })}>
+            <Card onClick={() => show('notes', { clientId })}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <Avatar name={coach?.name ?? 'Тренер'} size={36} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
                 <div style={{ flex: 1, minWidth: 0 }}>

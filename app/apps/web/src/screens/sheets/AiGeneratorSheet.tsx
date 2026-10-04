@@ -900,7 +900,7 @@ export function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: T
       </div>
 
       {meta.warnings && meta.warnings.length > 0 && (
-        <Card accent="var(--partial)">
+        <Card>
           {meta.warnings.map((w, i) => <div key={i} style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45 }}>• {w}</div>)}
         </Card>
       )}
@@ -1029,7 +1029,7 @@ function WorkoutPreview({ clientId, workout: generated, busy, onRegenerate, onBa
       </div>
 
       {workout.warnings.length > 0 && (
-        <Card accent="var(--fatigued)" style={{ marginTop: 12 }}>
+        <Card style={{ marginTop: 12 }}>
           {workout.warnings.map((w, i) => <div key={i} style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)' }}>• {w}</div>)}
         </Card>
       )}

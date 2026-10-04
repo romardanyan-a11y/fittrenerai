@@ -151,14 +151,15 @@ function DayDots({ done, planned }: { done: number; planned: number }) {
   return (
     <span aria-hidden style={{ display: 'inline-flex', gap: 2.5, alignItems: 'center', height: 14 }}>
       {Array.from({ length: n }, (_, i) => (
-        <span key={i} style={{ width: 5, height: 5, borderRadius: 999, background: i < done ? 'var(--c-green)' : 'var(--text-mute)' }} />
+        // проведённые — тушью, запланированные — пустым кружком (облик «Мел и гриф»: без светофора)
+        <span key={i} style={{ width: 5, height: 5, borderRadius: 999, background: i < done ? 'var(--text)' : 'transparent', boxShadow: i < done ? undefined : 'inset 0 0 0 1.2px var(--text-mute)' }} />
       ))}
     </span>
   );
 }
 
 /**
- * Семь дней с понедельника: числа, закрытые дни — зелёные, сегодня — в обводке,
+ * Семь дней с понедельника: числа, закрытые дни — галочкой тушью, сегодня — в обводке,
  * выбранный (если полосой выбирают день) — залит цветом текста, как активная вкладка.
  */
 export function WeekDays({ start, days, today, selected, onPick, diameter = 38, collapseEmpty = false }: {
@@ -187,8 +188,9 @@ export function WeekDays({ start, days, today, selected, onPick, diameter = 38, 
             style={{
               width: diameter, height: diameter, maxWidth: '100%', borderRadius: 999, display: 'grid', placeItems: 'center',
               fontWeight: 700, fontSize: diameter < 38 ? 14 : 15, fontVariantNumeric: 'tabular-nums',
-              background: picked ? 'var(--text)' : day.done ? 'var(--c-green)' : 'transparent',
-              color: picked ? 'var(--bg)' : day.done ? '#fff' : day.dim ? 'var(--text-mute)' : 'var(--text)',
+              // закрытый день — галочкой тушью на лунке, а не зелёным кругом
+              background: picked ? 'var(--text)' : day.done ? 'var(--surface-2)' : 'transparent',
+              color: picked ? 'var(--bg)' : day.done ? 'var(--text)' : day.dim ? 'var(--text-mute)' : 'var(--text)',
               boxShadow: isToday && !day.done && !picked ? 'inset 0 0 0 2px var(--text)' : undefined,
               transition: 'background .2s ease, color .2s ease',
             }}
@@ -357,9 +359,11 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
         {more > 0 && <div style={{ fontSize: 14.5, opacity: 0.8, padding: '3px 0' }}>и ещё {more}</div>}
       </div>
       <button
+        // по этой метке карточка клиента понимает, видна ли кнопка, и прячет нижнюю
+        data-hero-start
         onClick={(e) => { e.stopPropagation(); onStart(); }}
         style={{
-          position: 'relative', marginTop: 16, width: '100%', height: 52, borderRadius: 16, border: 0,
+          position: 'relative', marginTop: 16, width: '100%', height: 52, borderRadius: 999, border: 0,
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
           background: 'rgba(255,255,255,.96)', color: '#121416', fontWeight: 700, fontSize: 16,
         }}

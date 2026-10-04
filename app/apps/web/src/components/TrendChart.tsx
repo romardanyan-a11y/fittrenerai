@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './Icon.js';
 
 /**
@@ -28,7 +28,8 @@ const PAD_BOTTOM = 12;
 export function TrendChart({
   points,
   unit = '',
-  color = 'var(--volt)',
+  // линия — тушью: красный в «Меле и грифе» только у главного действия (DESIGN.md, One Plate)
+  color = 'var(--text)',
   height = 96,
   lowerIsBetter = false,
   headline = false,
@@ -42,7 +43,6 @@ export function TrendChart({
   /** крупное текущее значение в шапке — для отдельной панели прогресса */
   headline?: boolean;
 }) {
-  const gradId = useId().replace(/:/g, '');
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(320);
   const [active, setActive] = useState<number | null>(null);
@@ -122,15 +122,14 @@ export function TrendChart({
     <div>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: headline ? 10 : 4 }}>
         <span
-          className={headline ? 'display' : 'mono'}
-          style={{ fontSize: headline ? 26 : 15, fontWeight: 800 }}
+          className={headline ? 'display' : undefined}
+          style={{ fontSize: headline ? 26 : 15, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}
         >
           {shown ? shown.value : last}
           {unit}
         </span>
         <span
-          className="mono"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: headline ? 14 : 12, fontWeight: 700, color: shown ? 'var(--text-mute)' : deltaColor, flexShrink: 0 }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: headline ? 14 : 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: shown ? 'var(--text-mute)' : deltaColor, flexShrink: 0 }}
         >
           {shown ? (
             shown.label
@@ -156,13 +155,6 @@ export function TrendChart({
         onPointerLeave={() => setActive(null)}
       >
         <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} style={{ display: 'block', overflow: 'visible' }}>
-          <defs>
-            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-              <stop offset="100%" stopColor={color} stopOpacity="0" />
-            </linearGradient>
-          </defs>
-
           {/* сетка и шкала: минимум, середина, максимум — тише линии данных */}
           {[max, (max + min) / 2, min].map((v, i) => (
             <g key={i}>
@@ -181,7 +173,7 @@ export function TrendChart({
                   y={y(v)}
                   textAnchor="end"
                   dominantBaseline="middle"
-                  fontSize={9.5}
+                  fontSize={11}
                   fill="var(--text-mute)"
                 >
                   {/* без единицы: она есть в крупной цифре над графиком, а «61,5 кг» не влезало в поле слева */}
@@ -191,7 +183,8 @@ export function TrendChart({
             </g>
           ))}
 
-          <polygon points={area} fill={`url(#${gradId})`} />
+          {/* под линией — ровный лёгкий тон, без градиента (DESIGN.md, No-Gloss) */}
+          <polygon points={area} fill={color} fillOpacity={0.06} />
           <polyline points={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
 
           {/* выбранная точка — вертикаль + крупный маркер с кольцом под фон карточки */}
@@ -207,7 +200,7 @@ export function TrendChart({
         </svg>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--text-mute)', marginTop: 4, paddingLeft: PAD_LEFT, paddingRight: PAD_RIGHT }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-mute)', marginTop: 4, paddingLeft: PAD_LEFT, paddingRight: PAD_RIGHT }}>
         <span>{points[0]!.label}</span>
         <span>{points[points.length - 1]!.label}</span>
       </div>

@@ -245,7 +245,7 @@ export function StaleWorkoutBanner() {
   }
 
   return (
-    <Card accent="var(--partial)" style={{ marginBottom: 12 }}>
+    <Card style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
         <span style={{ width: 40, height: 40, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--partial)' }}>
           <Icon name="timer" size={19} />

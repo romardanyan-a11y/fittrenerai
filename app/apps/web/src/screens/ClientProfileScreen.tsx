@@ -4,10 +4,10 @@ import type { Client, TrainFormat } from '@fit/shared';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
 import {
-  readinessColor, readinessTextColor, readinessStatus, readinessLabel, averageReadiness, daysUntilReadiness, projectReadiness,
+  readinessStatus, readinessLabel, averageReadiness, daysUntilReadiness, projectReadiness,
 } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
-import type { MuscleReadiness, MuscleSlug } from '@fit/shared';
+import type { MuscleReadiness } from '@fit/shared';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useBuilder } from '../store/builder.js';
@@ -19,9 +19,8 @@ import { Header } from '../components/Header.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { TodayAdvice } from '../components/TodayAdvice.js';
 import { haptics } from '../platform/telegram.js';
-import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow, Ring, ListCard, ListRow, Sheet, Skeleton } from '../components/ui.js';
+import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow, ListCard, ListRow, Sheet, Skeleton } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
-import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
 import { DayHero } from '../components/Momentum.js';
 import { AnketaRows, bodyLine, hasAnketaAnswers } from '../components/AnketaCard.js';
@@ -128,7 +127,7 @@ export function ClientProfileScreen() {
   const { data: constraints = [] } = useQuery({ queryKey: ['constraints', id], queryFn: () => api.getConstraints(id) });
   const { data: recent = [] } = useQuery({ queryKey: ['recent', id], queryFn: () => api.getRecentWorkouts(id) });
   const { data: assigned = [] } = useQuery({ queryKey: ['assigned', id], queryFn: () => api.getAssignedWorkouts(id) });
-  const { data: program } = useQuery({ queryKey: ['program', id], queryFn: () => api.getProgram(id) });
+  const { data: program, isSuccess: programLoaded } = useQuery({ queryKey: ['program', id], queryFn: () => api.getProgram(id) });
   // выполнение плана за 4 недели — главное, что тренер хочет знать о клиенте на расстоянии
   const { data: momentum } = useQuery({ queryKey: ['momentum', id], queryFn: () => api.getMomentum(id) });
   const adherence = adherenceOf(momentum);
@@ -136,16 +135,24 @@ export function ClientProfileScreen() {
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
   // тот же ключ, что и внутри CheckInStrip — react-query дедуплицирует запрос
   const { data: todayCheckin } = useQuery({ queryKey: ['checkin-today', id], queryFn: () => api.getTodayCheckIn(id) });
-  // нижняя «Начать тренировку» дублировала бы кнопку большой карточки программы —
-  // показываем её, только когда карточка уехала за экран
+  // Нижняя «Начать тренировку» нужна, когда кнопки большой карточки не видно: на маленьком
+  // экране (320×640) она ниже сгиба уже при входе — тренер оставался без кнопки старта.
+  // Смотрим на саму кнопку, а не на карточку; пока программа грузится — полосу не показываем
+  // (иначе она мелькала), а спрятанная полоса недоступна с клавиатуры (inert).
+  const hasHero = programLoaded ? upcomingProgramDay(program) != null : null;
   const [heroEl, setHeroEl] = useState<HTMLDivElement | null>(null);
-  const [heroVisible, setHeroVisible] = useState(false);
+  const [startVisible, setStartVisible] = useState(true);
   useEffect(() => {
-    if (!heroEl || typeof IntersectionObserver === 'undefined') { setHeroVisible(false); return; }
-    const io = new IntersectionObserver(([e]) => setHeroVisible(!!e?.isIntersecting), { threshold: 0.15 });
-    io.observe(heroEl);
+    if (hasHero === null) return;
+    if (!hasHero) { setStartVisible(false); return; }
+    const btn = heroEl?.querySelector('[data-hero-start]');
+    if (!btn || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setStartVisible(!!e?.isIntersecting), { threshold: 0.6 });
+    io.observe(btn);
     return () => io.disconnect();
-  }, [heroEl]);
+  }, [heroEl, hasHero]);
+  const [barEl, setBarEl] = useState<HTMLDivElement | null>(null);
+  useEffect(() => { if (barEl) barEl.inert = startVisible; }, [barEl, startVisible]);
   const activePkg = packages.find((p) => p.status === 'active');
   const pkgLeft = activePkg ? activePkg.totalSessions - activePkg.usedSessions : null;
 
@@ -206,16 +213,60 @@ export function ClientProfileScreen() {
     ? 'По нагрузке всё восстановлено, но по самочувствию сегодня клиенту не очень — стоит спросить и не форсировать объём.'
     : 'Большинство групп восстановлено — можно планировать полноценную тренировку.';
   const body = bodyLine(client);
+  // одна строка фактов в шапке — без кнопок: что видно о клиенте с расстояния
+  const facts = [
+    adherence ? `${adherence.done} из ${adherence.plan} ${adherence.plan % 10 === 1 && adherence.plan % 100 !== 11 ? 'тренировки' : 'тренировок'} за 4 нед.` : null,
+    body || null,
+    client.pause ? `на паузе: ${PAUSE_INFO[client.pause.reason].short} ${pauseUntil(client.pause.until)}` : null,
+  ].filter((f): f is string => !!f);
   const nameWords = client.fullName.trim().split(/\s+/);
   const nameTail = nameWords.pop() ?? '';
   const nameHead = nameWords.join(' ');
 
+  // «Сегодня» — что важно знать перед тренировкой: только факты. Действия — ниже, строками
+  // «Ведение клиента». Разбор Impeccable (01.10): в шапке статусы были вперемешку с кнопками.
+  const lowFeel = todayCheckin != null && Math.min(todayCheckin.sleepQuality, todayCheckin.soreness, todayCheckin.energy) <= 2;
+  const status: Array<{ icon: IconName; text: string; warn?: boolean; onClick?: () => void }> = [
+    ...(todayCheckin ? [{
+      icon: 'sleep' as IconName,
+      text: `Самочувствие: сон ${todayCheckin.sleepQuality}, мышцы ${todayCheckin.soreness}, энергия ${todayCheckin.energy} из 5${lowFeel ? ' — веса на старте будут легче' : ''}`,
+      warn: lowFeel,
+    }] : []),
+    ...constraints.map((c) => ({ icon: 'warning' as IconName, text: c.description, warn: true })),
+    ...(fatigued?.score != null && fatigued.score < 50 ? [{
+      icon: 'muscle' as IconName,
+      text: `${muscleName(fatigued.muscle)} ещё восстанавливается — готовность ${fatigued.score}`,
+      onClick: () => selectTab('progress'),
+    }] : []),
+    ...(activePkg && pkgLeft != null && pkgLeft <= 2 ? [{
+      icon: 'ticket' as IconName,
+      text: pkgLeft <= 0 ? 'Пакет закончился — предложите продление' : `В пакете осталось ${pkgLeft} из ${activePkg.totalSessions} — предложите продление`,
+      warn: true,
+      onClick: () => show('package', { clientId: id }),
+    }] : []),
+  ];
+
   const overview = (
     <>
+      {status.length > 0 && (
+        <>
+          <SectionTitle>Сегодня</SectionTitle>
+          <ListCard>
+            {status.map((r, i) => (
+              <ListRow key={i} first={i === 0} onClick={r.onClick}>
+                <span className="cp-icon" data-warn={r.warn ? '' : undefined}><Icon name={r.icon} size={17} /></span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.4 }}>{r.text}</span>
+                {r.onClick && <Icon name="chevron" size={16} color="var(--text-mute)" />}
+              </ListRow>
+            ))}
+          </ListCard>
+        </>
+      )}
+
       {/* Главное действие — как «Тренировка дня» у клиента: следующая тренировка по его
           программе с весами, одна кнопка. Нет программы — совет, что тренировать сегодня. */}
       {next ? (
-        <div ref={setHeroEl} style={{ marginBottom: 12 }}>
+        <div ref={setHeroEl} style={{ marginTop: 16 }}>
           <DayHero
             day={next.day}
             dayNumber={next.dayNumber}
@@ -229,14 +280,14 @@ export function ClientProfileScreen() {
               ? 'Онлайн: клиент сделает её сам у себя в приложении — результат придёт вам.'
               : next.session
               ? `По расписанию — ${fmtSession(next.session.scheduledAt)}.`
-              : 'Следующая по порядку — график плавающий.'}
+              : 'Это следующая тренировка программы: дни у клиента не закреплены.'}
           />
         </div>
       ) : null}
 
       {/* что тренировать сегодня: по восстановлению и недобору объёма за неделю.
           Это и есть вход в ИИ-генератор; карточка ниже — запасной вариант, когда совета нет. */}
-      {!next && <div style={{ marginBottom: 12 }}>
+      {!next && <div style={{ marginTop: 16 }}>
         <TodayAdvice
           clientId={id}
           onPick={(splitKey) => show('ai', { clientId: id, focusSplit: splitKey })}
@@ -252,60 +303,123 @@ export function ClientProfileScreen() {
         />
       </div>}
 
-      {/* самочувствие сегодня — субъективный сигнал от клиента, отдельно от готовности по нагрузке */}
-      <CheckInStrip clientId={id} />
-
-      {/* ограничения — до всего остального: их нужно помнить, планируя тренировку */}
-      {constraints.length > 0 && (
-        <Card accent="var(--fatigued)" style={{ marginTop: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
-            <Icon name="warning" size={14} />
-            Ограничения / травмы
-          </div>
-          {constraints.map((c) => (
-            <div key={c.id} style={{ fontSize: 13, color: 'var(--text-dim)' }}>• {c.description}</div>
-          ))}
-        </Card>
-      )}
-
-      {/* программа и пакет — одной поверхностью, две строки */}
-      <ListCard style={{ marginTop: 12 }}>
-        <ListRow first onClick={() => show('program', { clientId: id })}>
-          <RowIcon icon="calendar" tone={program ? 'accent' : 'plain'} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>
-              {program ? program.title : 'Программа не выбрана'}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
-              {program
-                ? `${program.weeks.length} нед. · клиент видит её у себя`
-                : 'выберите программу — она появится у клиента'}
-            </div>
-          </div>
-          <Icon name="chevron" size={16} color="var(--text-mute)" />
-        </ListRow>
-        <ListRow onClick={() => show('package', { clientId: id })}>
-          <RowIcon icon="ticket" tone={pkgLeft != null && pkgLeft <= 2 ? 'warn' : 'plain'} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>
-              {activePkg ? `Пакет: осталось ${pkgLeft} из ${activePkg.totalSessions}` : 'Пакет не продан'}
-            </div>
-            <div style={{ fontSize: 12, color: pkgLeft != null && pkgLeft <= 2 ? 'var(--fatigued)' : 'var(--text-mute)' }}>
-              {activePkg
-                ? pkgLeft != null && pkgLeft <= 2 ? 'заканчивается — предложите продление' : `куплен ${activePkg.purchasedAt}`
-                : 'продайте первый пакет занятий'}
-            </div>
-          </div>
-          <Icon name="chevron" size={16} color="var(--text-mute)" />
-        </ListRow>
+      {/* ведение клиента: каждая строка — что сейчас и куда нажать, чтобы поменять */}
+      <SectionTitle>Ведение клиента</SectionTitle>
+      <ListCard>
+        <ManageRow
+          first
+          icon="blocks"
+          title="Программа"
+          value={program ? `${program.title} · ${program.weeks.length} нед.` : 'не выбрана — выберите, и она появится у клиента'}
+          onClick={() => show('program', { clientId: id })}
+        />
+        <ManageRow
+          icon="ticket"
+          title="Пакет занятий"
+          value={activePkg ? `осталось ${pkgLeft} из ${activePkg.totalSessions}` : 'не продан'}
+          warn={pkgLeft != null && pkgLeft <= 2}
+          onClick={() => show('package', { clientId: id })}
+        />
+        <ManageRow
+          icon="calendar"
+          title="Расписание"
+          value={next?.session ? `следующая запись — ${fmtSession(next.session.scheduledAt)}` : 'записать на тренировку'}
+          onClick={() => show('schedule', { clientId: id })}
+        />
+        <ManageRow
+          icon={format ? TRAIN_FORMAT_INFO[format].icon : 'pin'}
+          title="Формат занятий"
+          value={format ? TRAIN_FORMAT_INFO[format].label : 'не указан'}
+          onClick={() => setFormatOpen(true)}
+        />
+        <ManageRow
+          icon="sleep"
+          title="Пауза"
+          value={client.pause ? `${PAUSE_INFO[client.pause.reason].short} ${pauseUntil(client.pause.until)}` : 'не на паузе'}
+          onClick={() => setPauseOpen(true)}
+        />
+        <ManageRow
+          icon="doc"
+          title="Анкета"
+          value={hasAnketaAnswers(client) ? 'заполнена' : 'не заполнена'}
+          onClick={() => setAnketaOpen(true)}
+        />
       </ListCard>
 
-      {/* recovery card. Своего крупного числа готовности у неё нет: то же среднее уже
-          стоит кольцом в шапке, а два одинаковых числа заставляли сверять, какое «настоящее». */}
-      <Card style={{ marginTop: 12 }}>
+      {/* назначено клиенту: он выполняет сам, тренеру таймер не нужен */}
+      {assigned.length > 0 && (
+        <>
+          <SectionTitle>Назначено клиенту</SectionTitle>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {assigned.map((a) => (
+              <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
+                <span className="cp-icon"><Icon name="play" size={16} /></span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{a.title}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+                    {a.exercisesCount} упр. · {a.setsCount} подходов · {a.carryOver ? 'недоделанное с прошлой' : 'ждёт клиента'}
+                  </div>
+                </div>
+                {a.carryOver ? (
+                  // «Добить» — продолжить с тренером: те же подходы, что не успели
+                  <Button
+                    variant="surface"
+                    onClick={async () => {
+                      try {
+                        const w = await api.startAssignedWorkout(a.id);
+                        useWorkout.getState().setWorkout(w);
+                        void qc.invalidateQueries({ queryKey: ['assigned', id] });
+                        go(`/clients/${id}/workout`);
+                      } catch (e) {
+                        toast(errorText(e, 'Не удалось начать'));
+                      }
+                    }}
+                    style={{ minHeight: 44, padding: '0 14px', fontSize: 13, flexShrink: 0 }}
+                  >
+                    Добить
+                  </Button>
+                ) : (
+                  <Pill color="var(--text-dim)" bg="var(--surface-2)">онлайн</Pill>
+                )}
+              </Card>
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* recent workouts */}
+      <SectionTitle>Последние тренировки</SectionTitle>
+      <ListCard>
+        {recent.map((w, i) => (
+          <ListRow key={w.id} first={i === 0} onClick={() => show('past', { workout: w, clientId: id })}>
+            <span className="cp-icon"><Icon name="dumbbell" size={18} /></span>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{w.title}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+                {w.setsCount} подходов · {String(w.tonnage).replace('.', ',')} т
+              </div>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{w.daysAgo} дн</div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </ListRow>
+        ))}
+        {recent.length === 0 && (
+          <ListRow first>
+            <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>Пока нет тренировок.</span>
+          </ListRow>
+        )}
+      </ListCard>
+    </>
+  );
+
+  // Восстановление и его динамика — во вкладке «Прогресс»: на «Обзоре» они занимали больше
+  // экрана, чем всё решение о тренировке, и второе число готовности спорило с шапкой.
+  const recovery = (
+    <>
+      <Card>
         <div style={{ marginBottom: 12 }}>
-          <div style={{ fontWeight: 700, fontSize: 15 }}>Восстановление</div>
-          <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+          <div style={{ fontWeight: 800, fontSize: 16 }}>Восстановление</div>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
             {previewDays === 0
               ? recoveryMult > 1.05 ? 'модель усталости · темп ниже среднего'
                 : recoveryMult < 0.95 ? 'модель усталости · темп выше среднего'
@@ -320,11 +434,13 @@ export function ClientProfileScreen() {
             <button
               key={d}
               onClick={() => setPreviewDays(d)}
+              aria-pressed={previewDays === d}
               style={{
-                flexShrink: 0, minHeight: 30, padding: '6px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700,
-                border: previewDays === d ? '1.5px solid var(--volt)' : '1px solid var(--line)',
-                background: previewDays === d ? 'var(--volt-soft)' : 'var(--surface-2)',
-                color: previewDays === d ? 'var(--volt-text)' : 'var(--text-mute)',
+                flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 700,
+                // выбранный — сплошной красной таблеткой, как выбранный чип (DESIGN.md, Chips)
+                border: previewDays === d ? '1px solid transparent' : '1px solid var(--line)',
+                background: previewDays === d ? 'var(--volt)' : 'var(--surface-2)',
+                color: previewDays === d ? 'var(--volt-ink)' : 'var(--text-dim)',
               }}
             >
               {d === 0 ? 'Сегодня' : `+${d} дн`}
@@ -354,12 +470,12 @@ export function ClientProfileScreen() {
       {/* динамика готовности во времени — снимок после каждой тренировки */}
       {readinessHistory.length >= 2 && (
         <Card style={{ marginTop: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 14, marginBottom: 2 }}>
-            <Icon name="chart" size={15} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 16, marginBottom: 2 }}>
+            <Icon name="chart" size={16} />
             Динамика восстановления
           </div>
-          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginBottom: 10 }}>
-            общая готовность тела сразу после тренировок — интенсивная сессия проседает её сильнее
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 10, lineHeight: 1.4 }}>
+            общая готовность сразу после тренировок — тяжёлая тренировка роняет её сильнее
           </div>
           <TrendChart
             points={readinessHistory.map((h) => ({ label: fmtDateShort(h.date), value: h.avg }))}
@@ -367,169 +483,57 @@ export function ClientProfileScreen() {
           />
         </Card>
       )}
-
-      {/* назначено клиенту: он выполняет сам, тренеру таймер не нужен */}
-      {assigned.length > 0 && (
-        <>
-          <SectionTitle>Назначено клиенту</SectionTitle>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {assigned.map((a) => (
-              <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-                <span
-                  style={{
-                    width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center',
-                    background: 'var(--volt-soft)', color: 'var(--volt-text)', flexShrink: 0,
-                  }}
-                >
-                  <Icon name="play" size={16} />
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{a.title}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-                    {a.exercisesCount} упр. · {a.setsCount} подходов · {a.carryOver ? 'недоделанное с прошлой' : 'ждёт клиента'}
-                  </div>
-                </div>
-                {a.carryOver ? (
-                  // «Добить» — продолжить с тренером: те же подходы, что не успели
-                  <Button
-                    variant="surface"
-                    onClick={async () => {
-                      try {
-                        const w = await api.startAssignedWorkout(a.id);
-                        useWorkout.getState().setWorkout(w);
-                        void qc.invalidateQueries({ queryKey: ['assigned', id] });
-                        go(`/clients/${id}/workout`);
-                      } catch (e) {
-                        toast(errorText(e, 'Не удалось начать'));
-                      }
-                    }}
-                    style={{ minHeight: 36, padding: '0 12px', fontSize: 12.5, flexShrink: 0 }}
-                  >
-                    Добить
-                  </Button>
-                ) : (
-                  <Pill color="var(--volt-text)" bg="var(--volt-soft)">онлайн</Pill>
-                )}
-              </Card>
-            ))}
-          </div>
-        </>
-      )}
-
-      {/* recent workouts */}
-      <SectionTitle>Последние тренировки</SectionTitle>
-      <ListCard>
-        {recent.map((w, i) => (
-          <ListRow key={w.id} first={i === 0} onClick={() => show('past', { workout: w, clientId: id })}>
-            <TechniqueThumb mediaId={null} size={42} />
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>{w.title}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
-                {w.setsCount} подходов · {w.tonnage} т
-              </div>
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{w.daysAgo} дн</div>
-            <Icon name="chevron" size={16} color="var(--text-mute)" />
-          </ListRow>
-        ))}
-        {recent.length === 0 && (
-          <ListRow first>
-            <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>Пока нет тренировок.</span>
-          </ListRow>
-        )}
-      </ListCard>
     </>
   );
-
   return (
     <>
       <Header back />
       <div className="screen screen-sticky stagger-in">
-        {/* Шапка как у клиента в «Я» («Рома»): подпись сверху, крупное имя, справа —
-            готовность кольцом. Кольцо и имя перелетают сюда из списка клиентов.
-            Анкета — здесь же, у имени: карандаш правит данные, чипы показывают главное. */}
+        {/* Шапка — кто и как дела: цель и уровень, имя (карандаш правит данные), одна строка
+            фактов и готовность числом тушью. Кнопок-чипов здесь больше нет: «Формат», «Пауза»
+            и «Анкета» — строками в «Ведении клиента», где видно и что сейчас, и куда нажать. */}
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 'var(--s-3)', margin: '6px 0 0' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <p style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
-              {[client.primaryGoal ?? 'цель не задана', levelRu(client.experienceLevel)].join(' · ')}
-            </p>
-            {/* карандаш — сразу за именем, в той же строке: «анкета рядом с именем» */}
-            <h1
-              className="display"
-              /* overflowWrap — страховка: имя может оказаться длиннее любого расчёта
-                 («Константинопольская»), а сломанное слово читается, обрезанное нет. */
-              style={{ fontSize: 28, fontWeight: 700, margin: 0, lineHeight: 1.15, overflowWrap: 'anywhere', viewTransitionName: vtName('name', id), width: 'fit-content', maxWidth: '100%' }}
-            >
+            {/* overflowWrap — страховка: имя может оказаться длиннее любого расчёта
+                («Константинопольская»), а сломанное слово читается, обрезанное нет. */}
+            <h1 className="cp-name" style={{ viewTransitionName: vtName('name', id) }}>
               {nameHead && `${nameHead} `}
               {/* последнее слово и карандаш не разрываем — иначе карандаш уезжал на
                   отдельную строку; очень длинному слову разрешаем перенос (узкий экран) */}
               <span style={{ whiteSpace: nameTail.length <= 12 ? 'nowrap' : undefined }}>
                 {nameTail}
                 <button
+                  className="cp-edit"
                   onClick={() => { haptics.selection(); show('edit', { clientId: id }); }}
                   aria-label="Изменить данные клиента"
-                  style={{
-                    display: 'inline-grid', placeItems: 'center', verticalAlign: 'middle', position: 'relative', top: -3,
-                    width: 34, height: 34, marginLeft: 8, borderRadius: 999,
-                    background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-dim)',
-                  }}
                 >
-                  <Icon name="edit" size={15} />
+                  <span><Icon name="edit" size={15} /></span>
                 </button>
               </span>
             </h1>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
-              <HeaderChip
-                icon={format ? TRAIN_FORMAT_INFO[format].icon : 'plus'}
-                label={format ? TRAIN_FORMAT_INFO[format].label : 'Формат занятий'}
-                ariaLabel="Формат занятий"
-                dashed={!format}
-                onClick={() => setFormatOpen(true)}
-              />
-              <HeaderChip icon="doc" label={hasAnketaAnswers(client) ? 'Анкета' : 'Анкета пуста'} ariaLabel="Анкета клиента" onClick={() => setAnketaOpen(true)} />
-              {/* пауза: на паузе — «🤒 до 5 окт» (снять — тап), нет — пунктиром «Пауза» (поставить) */}
-              <HeaderChip
-                icon="sleep"
-                label={client.pause ? `${PAUSE_INFO[client.pause.reason].emoji} ${PAUSE_INFO[client.pause.reason].short} ${pauseUntil(client.pause.until)}` : 'Пауза'}
-                ariaLabel="Пауза в тренировках"
-                dashed={!client.pause}
-                onClick={() => setPauseOpen(true)}
-              />
-              {adherence && (
-                <HeaderChip
-                  icon="check"
-                  dot={adherence.pct >= 80 ? 'var(--c-green)' : adherence.pct >= 50 ? 'var(--c-yellow)' : 'var(--c-red)'}
-                  label={`${adherence.done} из ${adherence.plan} за 4 нед.`}
-                  ariaLabel={`Выполнение плана: ${adherence.done} из ${adherence.plan} ${adherence.plan % 10 === 1 && adherence.plan % 100 !== 11 ? 'тренировки' : 'тренировок'} за 4 недели`}
-                  onClick={() => selectTab('progress')}
-                />
-              )}
-              {body && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', minHeight: 32, padding: '0 4px', fontSize: 12.5, fontWeight: 600, color: 'var(--text-mute)' }}>
-                  {body}
-                </span>
-              )}
-            </div>
+            {/* цель и уровень — под именем, а не подписью над ним (craft floor: над заголовком
+                ничего мелкого) */}
+            <p className="cp-caption">
+              {[client.primaryGoal ?? 'цель не задана', levelRu(client.experienceLevel).toLowerCase()].join(' · ')}
+            </p>
+            {/* переносится только между фактами: «62 кг» не остаётся одно на строке */}
+            {facts.length > 0 && (
+              <p className="cp-facts">
+                {facts.map((f, i) => (
+                  <span key={i}>{i > 0 && ' · '}<span style={{ whiteSpace: 'nowrap' }}>{f}</span></span>
+                ))}
+              </p>
+            )}
           </div>
-          <Ring
-            value={avg ?? 0}
-            size={64}
-            stroke={6}
-            color={readinessColor(avg, theme)}
-            track="var(--surface-2)"
-            style={{ viewTransitionName: vtName('ring', id), flexShrink: 0 }}
+          <div
+            className="cp-ready"
+            role="img"
+            aria-label={avg != null ? `Готовность ${avg} из 100` : 'Готовность: пока нет данных'}
+            style={{ viewTransitionName: vtName('ring', id) }}
           >
-            <div style={{ textAlign: 'center' }}>
-              <div
-                key={avg ?? 'none'}
-                className="num"
-                style={{ fontSize: 'var(--t-xl)', fontWeight: 800, color: readinessTextColor(avg, theme), animation: 'count-pop .3s ease' }}
-              >
-                {avg ?? '—'}
-              </div>
-              <div style={{ fontSize: 9, color: 'var(--text-mute)', marginTop: -2 }}>готов.</div>
-            </div>
-          </Ring>
+            <b key={avg ?? 'none'}>{avg ?? '—'}</b>
+            <span>готовность</span>
+          </div>
         </div>
 
         {/* Разделы — вкладками. Было шесть плиток, открывавших панели поверх экрана
@@ -541,6 +545,7 @@ export function ClientProfileScreen() {
         <div hidden={tab !== 'overview'}>{overview}</div>
         {visited.includes('progress') && (
           <div hidden={tab !== 'progress'}>
+            {recovery}
             <Suspense fallback={<TabSkeleton />}>
               <ProgressPanel embedded clientId={id} />
             </Suspense>
@@ -630,30 +635,25 @@ export function ClientProfileScreen() {
         </Sheet>
       </div>
 
-      {/* Начать тренировку — на «Обзоре»; в разделах она только мешала бы читать */}
+      {/* Начать тренировку — на «Обзоре»; в разделах она только мешала бы читать. Видна,
+          когда кнопки большой карточки не видно (см. startVisible) */}
       {tab === 'overview' && (
         <div
+          ref={setBarEl}
+          aria-hidden={startVisible || undefined}
           style={{
-            position: 'sticky', bottom: 0, padding: 14, background: 'linear-gradient(to top, var(--bg) 70%, transparent)', display: 'flex', gap: 8,
-            transform: heroVisible ? 'translateY(110%)' : 'none', opacity: heroVisible ? 0 : 1,
-            pointerEvents: heroVisible ? 'none' : undefined, transition: 'transform .25s var(--ease-out), opacity .2s ease',
+            position: 'sticky', bottom: 0, padding: '10px 14px 14px', background: 'var(--bg)', boxShadow: '0 -1px 0 var(--line)', display: 'flex', gap: 8,
+            transform: startVisible ? 'translateY(110%)' : 'none', opacity: startVisible ? 0 : 1,
+            pointerEvents: startVisible ? 'none' : undefined, transition: 'transform .25s var(--ease-out), opacity .2s ease',
           }}
         >
           <Button
             variant="surface"
             aria-label="Другая тренировка"
             onClick={() => setOtherOpen(true)}
-            style={{ minHeight: 52, width: 50, padding: 0, flexShrink: 0 }}
+            style={{ minHeight: 52, width: 52, padding: 0, flexShrink: 0 }}
           >
             <Icon name="more" size={20} />
-          </Button>
-          <Button
-            variant="surface"
-            aria-label="Расписание клиента"
-            onClick={() => show('schedule', { clientId: id })}
-            style={{ minHeight: 52, width: 50, padding: 0, flexShrink: 0 }}
-          >
-            <Icon name="calendar" size={20} />
           </Button>
           <Button
             full
@@ -685,7 +685,7 @@ function SectionTabs({ value, onChange, top, stuck }: { value: Tab; onChange: (t
         aria-label="Разделы карточки клиента"
         style={{
           display: 'grid', gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))`, gap: 2, padding: 4,
-          borderRadius: 18, background: 'var(--surface)', border: '1px solid var(--line)', boxShadow: 'var(--card-shadow)',
+          borderRadius: 18, background: 'var(--surface)', boxShadow: 'var(--card-shadow)',
         }}
       >
         {TABS.map((t) => {
@@ -703,12 +703,14 @@ function SectionTabs({ value, onChange, top, stuck }: { value: Tab; onChange: (t
                 style={{
                   minHeight: 54, padding: '6px 2px', borderRadius: 14, display: 'flex', flexDirection: 'column',
                   alignItems: 'center', justifyContent: 'center', gap: 4,
-                  background: on ? 'var(--text)' : 'transparent', color: on ? 'var(--bg)' : 'var(--text-mute)',
+                  // активная — как вкладка дока: лунка и красная подпись (активное состояние, One Plate);
+                  // чёрная таблетка спорила с тёмной полосой тренировки прямо под ней
+                  background: on ? 'var(--surface-2)' : 'transparent', color: on ? 'var(--volt-text)' : 'var(--text-mute)',
                   animation: on ? 'tab-pill-in .42s var(--ease-quick)' : undefined,
                 }}
               >
                 <Icon name={t.icon} size={19} strokeWidth={on ? 2.1 : 1.8} />
-                <span style={{ fontSize: 11.5, fontWeight: on ? 800 : 650, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: 12, fontWeight: on ? 700 : 600, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {t.label}
                 </span>
               </span>
@@ -723,7 +725,6 @@ function SectionTabs({ value, onChange, top, stuck }: { value: Tab; onChange: (t
   );
 }
 
-/** Чип в шапке карточки: формат занятий, анкета. Пустое значение — пунктиром, как приглашение отметить. */
 /**
  * Сколько тренировок из плана за последние 4 недели: план — дней в неделю по программе
  * (без программы — цель 3), факт — из календаря постоянства. Новичок без единой
@@ -738,34 +739,24 @@ function adherenceOf(m: { week: { goal: number }; history?: Array<{ date: string
   return { done, plan, pct: Math.round(Math.min(1, done / plan) * 100) };
 }
 
-function HeaderChip({ icon, label, ariaLabel, dashed, dot, onClick }: { icon: IconName; label: string; ariaLabel: string; dashed?: boolean; dot?: string; onClick: () => void }) {
+/** Строка «Ведения клиента»: что сейчас (под заголовком) и куда нажать, чтобы поменять. */
+function ManageRow({ icon, title, value, onClick, first, warn }: {
+  icon: IconName;
+  title: string;
+  value: string;
+  onClick: () => void;
+  first?: boolean;
+  warn?: boolean;
+}) {
   return (
-    <button
-      onClick={() => { haptics.selection(); onClick(); }}
-      aria-label={ariaLabel}
-      style={{
-        display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 12px 0 10px', borderRadius: 999,
-        border: dashed ? '1px dashed var(--line)' : '1px solid var(--line)', background: dashed ? 'transparent' : 'var(--surface)',
-        color: dashed ? 'var(--text-mute)' : 'var(--text-dim)', fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap',
-      }}
-    >
-      {dot ? <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: dot, marginRight: 1 }} /> : <Icon name={icon} size={14} />}
-      {label}
-    </button>
-  );
-}
-
-/** Значок строки в списке «программа / пакет». */
-function RowIcon({ icon, tone }: { icon: IconName; tone: 'accent' | 'warn' | 'plain' }) {
-  return (
-    <span
-      style={{
-        width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center', flexShrink: 0,
-        background: 'var(--surface-2)', color: tone === 'accent' ? 'var(--volt-text)' : tone === 'warn' ? 'var(--fatigued)' : 'var(--text-dim)',
-      }}
-    >
-      <Icon name={icon} size={18} />
-    </span>
+    <ListRow first={first} onClick={onClick}>
+      <span className="cp-icon" data-warn={warn ? '' : undefined}><Icon name={icon} size={18} /></span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 14 }}>{title}</div>
+        <div style={{ fontSize: 12.5, color: warn ? 'var(--fatigued)' : 'var(--text-mute)', overflowWrap: 'anywhere' }}>{value}</div>
+      </div>
+      <Icon name="chevron" size={16} color="var(--text-mute)" />
+    </ListRow>
   );
 }
 
@@ -800,17 +791,15 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
               padding: '8px 10px',
               borderRadius: 10,
               background: 'var(--surface-2)',
-              border: '1px solid var(--line)',
             }}
           >
-            <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: readinessColor(score, theme) }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.nameRu}</div>
-              <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
                 {score == null ? '—' : eta != null && eta > 0 ? `${readinessLabel(score)} · ${fmtRecoveryEta(eta)}` : readinessLabel(score)}
               </div>
             </div>
-            <span className="mono" style={{ fontWeight: 700, fontSize: 14, color: readinessTextColor(score, theme) }}>
+            <span style={{ fontWeight: 800, fontSize: 15, fontVariantNumeric: 'tabular-nums', color: score != null && score < 50 ? 'var(--text-mute)' : 'var(--text)' }}>
               {score ?? '—'}
             </span>
           </div>
@@ -826,7 +815,7 @@ function MoreRow({ icon, title, hint, onClick, first }: { icon: IconName; title:
       <span
         style={{
           width: 34, height: 34, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center',
-          background: 'var(--surface)', color: 'var(--volt-text)',
+          background: 'var(--surface)', color: 'var(--text-dim)',
         }}
       >
         <Icon name={icon} size={18} />
@@ -853,35 +842,4 @@ function fmtSession(iso: string): string {
 
 function levelRu(l: string | null): string {
   return l === 'beginner' ? 'Новичок' : l === 'advanced' ? 'Продвинутый' : l === 'intermediate' ? 'Средний' : '—';
-}
-
-/** Компактная лента: то, что клиент сегодня отметил о своём самочувствии (сон/боль/энергия). */
-function CheckInStrip({ clientId }: { clientId: string }) {
-  const { data } = useQuery({ queryKey: ['checkin-today', clientId], queryFn: () => api.getTodayCheckIn(clientId) });
-  if (!data) return null;
-  const rows: { label: string; value: number }[] = [
-    { label: 'сон', value: data.sleepQuality },
-    { label: 'мышцы', value: data.soreness },
-    { label: 'энергия', value: data.energy },
-  ];
-  const low = rows.filter((r) => r.value <= 2);
-  return (
-    // на узком экране пометка уходит на вторую строку, а не за край
-    <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 10px' }}>
-      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-mute)', flexShrink: 0 }}>Сегодня:</span>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', flex: '1 1 auto', minWidth: 0 }}>
-        {rows.map((r) => (
-          <span
-            key={r.label}
-            style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4, fontSize: 12, color: r.value <= 2 ? 'var(--fatigued)' : 'var(--text-dim)' }}
-          >
-            {r.label}
-            <b className="mono" style={{ fontWeight: 800 }}>{r.value}</b>
-          </span>
-        ))}
-      </div>
-      {/* плохой день сам снижает веса на старте тренировки (day-adjust) — тренер видит это заранее */}
-      {low.length > 0 && <Pill color="var(--fatigued)" bg="var(--surface-2)">веса будут легче</Pill>}
-    </Card>
-  );
 }

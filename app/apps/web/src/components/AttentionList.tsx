@@ -6,11 +6,13 @@ import { Icon } from './Icon.js';
 /*
  * «Нужно внимание» на «Сегодня» тренера (distill по Impeccable, выбор владельца 01.10.2026):
  * вместо четырёх разделов — один список, строка на клиента. Кто важнее и какая кнопка —
- * в domain (attentionRows), цвета — как у сигналов в «Клиентах».
+ * в domain (attentionRows). Точки поводов — смысловыми тонами «Мела и грифа» (срочно,
+ * скоро, просто знать), а не красным блина: красный — только главное действие.
  */
 
-const TONE = { red: 'var(--c-red)', yellow: 'var(--c-yellow)', blue: 'var(--c-blue)' } as const;
-const ACT_LABEL: Record<AttentionAct, string> = { nudge: 'Напомнить', package: 'Продлить', program: 'Следующая', congratulate: 'Поздравить' };
+const TONE = { red: 'var(--fatigued)', yellow: 'var(--partial)', blue: 'var(--text-mute)' } as const;
+/** глагол и предмет — что сделает кнопка (разбор Impeccable: «Следующая» была без объекта) */
+const ACT_LABEL: Record<AttentionAct, string> = { nudge: 'Напомнить', package: 'Продлить пакет', program: 'Новая программа', congratulate: 'Поздравить' };
 const SHOWN = 5;
 
 export function AttentionList({ rows, nudged, onOpen, onAct }: {
@@ -54,7 +56,8 @@ export function AttentionList({ rows, nudged, onOpen, onAct }: {
                   variant="surface"
                   disabled={sent}
                   onClick={(e) => { e?.stopPropagation(); onAct(r, r.act!); }}
-                  style={{ minHeight: 36, padding: '0 12px', fontSize: 13, flexShrink: 0, alignSelf: 'center' }}
+                  // на уровне имени и повода, а не посередине строки — видно, к чему кнопка
+                  style={{ minHeight: 44, padding: '0 14px', fontSize: 13, flexShrink: 0, alignSelf: 'flex-start' }}
                 >
                   {sent ? 'Отправлено' : ACT_LABEL[r.act]}
                 </Button>
@@ -66,7 +69,7 @@ export function AttentionList({ rows, nudged, onOpen, onAct }: {
         })}
       </ListCard>
       {rows.length > SHOWN && !all && (
-        <button onClick={() => setAll(true)} style={{ display: 'block', margin: '8px auto 0', padding: '6px 12px', border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 13, fontWeight: 700 }}>
+        <button onClick={() => setAll(true)} style={{ display: 'block', minHeight: 44, margin: '4px auto 0', padding: '0 14px', border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 13, fontWeight: 700 }}>
           Показать все · {rows.length}
         </button>
       )}
