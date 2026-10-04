@@ -328,9 +328,9 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
           {/* Б/Ж/У — тремя колонками под кольцом: рядом с ним на узком телефоне цифры налезали на подписи */}
           {hasMacros && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginTop: 14 }}>
-              <Macro label="Белки" cur={day.protein.current} target={day.protein.target} color="var(--volt-text)" />
-              <Macro label="Жиры" cur={day.fat.current} target={day.fat.target} color="var(--partial)" />
-              <Macro label="Углеводы" cur={day.carbs.current} target={day.carbs.target} color="var(--ready)" />
+              <Macro label="Белки" cur={day.protein.current} target={day.protein.target} color="var(--text)" />
+              <Macro label="Жиры" cur={day.fat.current} target={day.fat.target} color="var(--text)" />
+              <Macro label="Углеводы" cur={day.carbs.current} target={day.carbs.target} color="var(--text)" />
             </div>
           )}
         </Card>
@@ -414,7 +414,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
                   <button
                     onClick={() => void editComment(slot, comment?.text)}
                     aria-label={`Комментарий к ${MEAL_RU_OF[slot]}`}
-                    style={{ width: 36, height: 36, borderRadius: 10, border: 0, background: 'none', color: comment ? 'var(--volt-text)' : 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
+                    style={{ width: 36, height: 36, borderRadius: 10, border: 0, background: 'none', color: comment ? 'var(--text)' : 'var(--text-mute)', display: 'grid', placeItems: 'center' }}
                   >
                     <Icon name="note" size={17} />
                   </button>
@@ -459,7 +459,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               </ListCard>
             )}
             {comment && (
-              <div style={{ display: 'flex', gap: 10, marginTop: 8, padding: '10px 12px', borderRadius: 14, background: 'var(--volt-soft)', border: '1px solid var(--line)' }}>
+              <div style={{ display: 'flex', gap: 10, marginTop: 8, padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)' }}>
                 <Icon name="note" size={16} />
                 <div style={{ minWidth: 0, fontSize: 13.5, lineHeight: 1.45 }}>
                   <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 2 }}>{forClient ? 'Тренер' : 'Ваш комментарий'}</div>
@@ -538,7 +538,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
         {planLoading && <Skeleton height={120} radius={16} />}
 
         {!planLoading && !plan && canGenerate && (
-          <Card style={{ background: 'var(--volt-soft)', border: '1px solid var(--volt)' }}>
+          <Card style={{ background: 'var(--surface-2)', boxShadow: 'none' }}>
             <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>
               {forClient
                 ? 'Соберу примерный рацион на день под твою цель и вес — с калориями и БЖУ. План сохранится здесь, его можно пересобрать.'
@@ -581,9 +581,9 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-mute)', marginBottom: 8 }}>составлен {fmtDateLong(saved.savedAt)}</div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <MacroPill label="Б" value={plan.protein} color="var(--volt-text)" />
-                <MacroPill label="Ж" value={plan.fat} color="var(--partial)" />
-                <MacroPill label="У" value={plan.carbs} color="var(--ready)" />
+                <MacroPill label="Б" value={plan.protein} color="var(--text)" />
+                <MacroPill label="Ж" value={plan.fat} color="var(--text)" />
+                <MacroPill label="У" value={plan.carbs} color="var(--text)" />
               </div>
             </Card>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
@@ -738,8 +738,8 @@ function WeekStrip({ week, target, selected, today, onPick, onPrev, onNext }: {
           const on = d.date === selected;
           const dt = new Date(`${d.date}T12:00:00`);
           const share = target > 0 ? Math.min(1, d.kcal / target) : 0;
-          // перебор больше 10% — оранжевым: видно без цифр
-          const color = d.kcal > target * 1.1 ? 'var(--partial)' : 'var(--volt-text)';
+          // столбики тушью, перебор больше 10% — тоном «частично»: видно без цифр
+          const color = d.kcal > target * 1.1 ? 'var(--partial)' : 'var(--text)';
           return (
             <button
               key={d.date}

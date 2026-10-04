@@ -32,7 +32,7 @@ export function PastWorkoutSheet() {
     <Sheet open onClose={close} title={workout.title}>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: -4, marginBottom: 14 }}>
         <Pill>{workout.setsCount} подходов</Pill>
-        <Pill bg="var(--volt-soft)" color="var(--volt-text)">{workout.tonnage} т</Pill>
+        <Pill bg="var(--volt-soft)" color="var(--text-dim)">{workout.tonnage} т</Pill>
         <Pill>{workout.daysAgo} дн назад</Pill>
       </div>
 

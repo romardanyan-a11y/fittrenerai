@@ -63,19 +63,7 @@ importers:
       '@fontsource-variable/alumni-sans':
         specifier: 5.3.0
         version: 5.3.0
-      '@fontsource-variable/golos-text':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource-variable/jetbrains-mono':
-        specifier: 5.3.0
-        version: 5.3.0
-      '@fontsource-variable/manrope':
-        specifier: 5.3.0
-        version: 5.3.0
       '@fontsource-variable/moderustic':
-        specifier: 5.3.0
-        version: 5.3.0
-      '@fontsource-variable/unbounded':
         specifier: 5.3.0
         version: 5.3.0
       '@fontsource/fira-sans-condensed':
@@ -588,20 +576,8 @@ packages:
   '@fontsource-variable/alumni-sans@5.3.0':
     resolution: {integrity: sha512-M+n1UltNA62XbNgYwEHyw54DlqXjw1NAZeLby6kP7alYIURmDQuvjiHHILdJsuYtVph+JezS6U2ANWM1meox6g==}
 
-  '@fontsource-variable/golos-text@5.3.0':
-    resolution: {integrity: sha512-D+Evz5yqXYh6tsalc537FS+cPDWn2FTdO8j/K1ZZuFAvA7ib6WnusTiihciq7mMnm6GBo6XTlh0JXPrhBsam2g==}
-
-  '@fontsource-variable/jetbrains-mono@5.3.0':
-    resolution: {integrity: sha512-F32xpS2NsGYoQi2ADSkKTgpJj7ozajsGgDJ8woTnqjmIB+dxDIqImjl4pXZVEExu8UFZ2ndhmX18EBS/hdz3Lw==}
-
-  '@fontsource-variable/manrope@5.3.0':
-    resolution: {integrity: sha512-6D5dgokHsWDDMtmXHznKa0hK229NN+1a4BLPmUCLqcO1Pw5EEhWY5RFt0AcXnVRAljFFPfRtLkJePQj6LSsV6g==}
-
   '@fontsource-variable/moderustic@5.3.0':
     resolution: {integrity: sha512-h65TL1DZbcXKGA5s187kJ+21aL/Ot/8iztWaCjD2Ekj9MMBv0o5DqD23ZHHVlcT8eK6FfkuUM7wMKEKIkZHTLg==}
-
-  '@fontsource-variable/unbounded@5.3.0':
-    resolution: {integrity: sha512-ea565Ncn4r7gPdBEHcmaF31V11hDfkL7b/JCklLobQbMfbu2ZZQrVWNgdeEFWFLqNh36yhieZWOgxdAnMTzrLg==}
 
   '@fontsource/fira-sans-condensed@5.3.0':
     resolution: {integrity: sha512-aYiPJnAwfvhHW1Yra+YPGdFvhvJhQax1wHb6aa6979ixPe51CspvxgZTJ8JNfIs3Gu7UcclUl6d2MuDnw1wsdg==}
@@ -1692,15 +1668,7 @@ snapshots:
 
   '@fontsource-variable/alumni-sans@5.3.0': {}
 
-  '@fontsource-variable/golos-text@5.3.0': {}
-
-  '@fontsource-variable/jetbrains-mono@5.3.0': {}
-
-  '@fontsource-variable/manrope@5.3.0': {}
-
   '@fontsource-variable/moderustic@5.3.0': {}
-
-  '@fontsource-variable/unbounded@5.3.0': {}
 
   '@fontsource/fira-sans-condensed@5.3.0': {}
 

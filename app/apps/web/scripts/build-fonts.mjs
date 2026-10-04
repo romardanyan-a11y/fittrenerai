@@ -21,11 +21,10 @@ const WEB = path.resolve(fileURLToPath(import.meta.url), '../..');
 const FAMILIES = [
   // облик «Мел и гриф» (октябрь 2026): лица подобраны по утверждённому макету
   // (Impeccable font-match по пикселям): Moderustic — интерфейс и заголовки,
-  // Alumni Sans — крупные цифры веса, как клеймо на блине. Unbounded, Manrope и
-  // Golos Text ушли вместе со старым обликом.
+  // Alumni Sans — живые счётчики. Unbounded, Manrope, Golos Text и моноширинный
+  // JetBrains Mono ушли вместе со старым обликом.
   { pkg: 'moderustic', from: 'Moderustic Variable', to: 'Moderustic' },
   { pkg: 'alumni-sans', from: 'Alumni Sans Variable', to: 'Alumni Sans' },
-  { pkg: 'jetbrains-mono', from: 'JetBrains Mono Variable', to: 'JetBrains Mono' },
   // заголовок тренировки на грифе («ВЕРХ ТЕЛА»): чёрное сжатое начертание, как на
   // макете — штрих 29 % высоты буквы (финальный разбор Impeccable, 02.10.2026).
   // Переменной версии нет — берём одно статическое начертание 900.

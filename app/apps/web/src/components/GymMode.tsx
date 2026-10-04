@@ -161,7 +161,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
         <div
           style={{
             // масштаб, а не ширина: без пересчёта раскладки на каждый подход (края режет контейнер)
-            height: '100%', background: 'var(--volt-grad)', transformOrigin: 'left',
+            height: '100%', background: 'var(--text)', transformOrigin: 'left',
             transform: `scaleX(${allSets.length ? doneCount / allSets.length : 0})`, transition: 'transform .5s var(--ease-out)',
           }}
         />
@@ -173,7 +173,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
         </div>
       ) : allDone ? (
         <div key={`done-${finishedEdge}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 14, animation: 'gym-in .4s var(--ease-out)' }}>
-          <div style={{ width: 96, height: 96, borderRadius: 999, display: 'grid', placeItems: 'center', background: 'var(--volt-grad)', color: 'var(--volt-ink)', boxShadow: 'var(--volt-glow)', animation: 'badge-pop .6s var(--ease-quick)' }}>
+          <div style={{ width: 96, height: 96, borderRadius: 999, display: 'grid', placeItems: 'center', background: 'var(--text)', color: 'var(--bg)', animation: 'badge-pop .6s var(--ease-quick)' }}>
             <Icon name="trophy" size={44} strokeWidth={2} />
           </div>
           <div className="display" style={{ fontSize: 26, fontWeight: 800 }}>Все подходы сделаны</div>
@@ -207,8 +207,8 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                 key={s.id ?? i}
                 style={{
                   width: i === setIdx ? 22 : 10, height: 10, borderRadius: 999,
-                  background: s.done ? 'var(--volt)' : i === setIdx ? 'transparent' : 'var(--surface-2)',
-                  border: i === setIdx ? '2px solid var(--volt)' : '1px solid var(--line)',
+                  background: s.done ? 'var(--text)' : i === setIdx ? 'transparent' : 'var(--surface-2)',
+                  border: i === setIdx ? '2px solid var(--text)' : '1px solid var(--line)',
                   transition: 'width .3s var(--ease-quick), background .2s ease',
                 }}
               />
@@ -281,7 +281,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
             </div>
           ) : (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, color: 'var(--text-mute)' }}>
-              <Icon name="check" size={28} color="var(--volt-text)" strokeWidth={2.4} />
+              <Icon name="check" size={28} color="var(--text)" strokeWidth={2.4} />
               Упражнение выполнено
             </div>
           )}
@@ -336,8 +336,8 @@ function RestView({ left, total, nextLabel, onUndo }: {
   const hurry = left <= 5;
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, animation: 'gym-in .3s var(--ease-out)' }}>
-      <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase' }}>Отдых</div>
-      <Ring value={left} max={Math.max(total, left)} size={184} stroke={12} color={hurry ? 'var(--fatigued)' : 'var(--volt)'}>
+      <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 700 }}>Отдых</div>
+      <Ring value={left} max={Math.max(total, left)} size={184} stroke={12} color={hurry ? 'var(--fatigued)' : 'var(--text)'}>
         <div className="num" style={{ fontSize: 46, fontWeight: 800, animation: hurry && left > 0 ? 'ring-pulse 1s ease infinite' : undefined }}>
           {formatClock(left)}
         </div>
@@ -361,7 +361,7 @@ function StopwatchView({ sec, target }: { sec: number; target: number }) {
   const done = sec >= target;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-      <Ring value={Math.min(sec, target)} max={Math.max(1, target)} size={170} stroke={11} color={done ? 'var(--c-green)' : 'var(--volt)'}>
+      <Ring value={Math.min(sec, target)} max={Math.max(1, target)} size={170} stroke={11} color="var(--text)">
         <div style={{ textAlign: 'center' }}>
           <div className="num" style={{ fontSize: 44, fontWeight: 800 }}>{formatClock(sec)}</div>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>{done ? 'план выполнен' : `план ${fmtSeconds(target)}`}</div>

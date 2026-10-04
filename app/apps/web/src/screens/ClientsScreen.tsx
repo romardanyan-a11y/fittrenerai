@@ -2,8 +2,7 @@ import type React from 'react';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
-import { readinessColor, readinessTextColor, readinessStatus } from '@fit/domain';
-import { useApp } from '../store/app.js';
+import { readinessStatus } from '@fit/domain';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
@@ -82,7 +81,7 @@ function WeekDots({ days }: { days: number[] }) {
           key={i}
           style={{
             width: 6, height: 6, borderRadius: 999,
-            background: d > 0 ? 'var(--c-green)' : i > today ? 'transparent' : 'var(--surface-2)',
+            background: d > 0 ? 'var(--text)' : i > today ? 'transparent' : 'var(--surface-2)',
             boxShadow: i === today && !d ? 'inset 0 0 0 1px var(--text-mute)' : i > today && !d ? 'inset 0 0 0 1px var(--surface-2)' : undefined,
           }}
         />
@@ -114,7 +113,6 @@ const STATUS_DOT: Record<string, string> = {
 
 export function ClientsScreen() {
   const go = useTransitionNav();
-  const theme = useApp((s) => s.theme);
   const show = useOverlay((s) => s.show);
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<SortBy>('recent');
@@ -232,7 +230,7 @@ export function ClientsScreen() {
                   </div>
                   <SignalPills list={c.pause
                     // на паузе (болеет, отпуск) — не «пропал»: вместо тревог — причина и срок
-                    ? [{ text: `${PAUSE_INFO[c.pause.reason].emoji} ${PAUSE_INFO[c.pause.reason].short} ${pauseUntil(c.pause.until)}`, tone: 'var(--c-blue)', priority: 1 },
+                    ? [{ text: `пауза: ${PAUSE_INFO[c.pause.reason].short} ${pauseUntil(c.pause.until)}`, tone: 'var(--c-blue)', priority: 1 },
                       ...(signals.get(c.id) ?? []).filter((x) => !/без тренировок|еду не пишет|сегодня в/.test(x.text))]
                     : signals.get(c.id) ?? []} />
                 </div>
@@ -244,12 +242,13 @@ export function ClientsScreen() {
                     value={c.avgReadiness ?? 0}
                     size={46}
                     stroke={4}
-                    color={readinessColor(c.avgReadiness, theme)}
+                    // тушью, как в карточке клиента: величина, а не светофор
+                    color="var(--text)"
                     track="var(--surface-2)"
                   >
                     <span
                       className="num"
-                      style={{ fontSize: 15, fontWeight: 800, color: readinessTextColor(c.avgReadiness, theme) }}
+                      style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}
                     >
                       {c.avgReadiness != null ? <CountUp value={c.avgReadiness} /> : '—'}
                     </span>

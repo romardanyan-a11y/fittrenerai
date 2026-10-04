@@ -459,7 +459,7 @@ export function ClientProfileScreen() {
 
         <div style={{ marginTop: 14 }}>
           {recoveryView === 'anatomy' ? (
-            <MuscleMap readiness={previewReadiness} sex={client.sex} theme={theme} ink />
+            <MuscleMap readiness={previewReadiness} sex={client.sex} theme={theme} />
           ) : (
             <ReadinessGrid readiness={previewReadiness} theme={theme} />
           )}

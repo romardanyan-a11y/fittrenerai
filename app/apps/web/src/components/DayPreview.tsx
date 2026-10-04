@@ -7,7 +7,7 @@ import { backButton, haptics } from '../platform/telegram.js';
 import { repsLabel } from '../lib/program.js';
 import { Icon } from './Icon.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
-import { PHASE_COLOR, PHASE_RU } from './Momentum.js';
+import { PHASE_RU } from './Momentum.js';
 import { SwapExerciseSheet, type SwapTarget } from './SwapExerciseSheet.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
@@ -38,7 +38,6 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
     return () => backButton.hide();
   }, [onClose]);
 
-  const color = PHASE_COLOR[phase ?? ''] ?? 'var(--c-blue)';
   const title = day.title.split(':')[0]!.trim();
   const sets = day.exercises.reduce((a, e) => a + e.sets, 0);
   // без длительности из анкеты — по подходам: ~2,5 минуты на подход с отдыхом
@@ -53,9 +52,9 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
       aria-label={`Тренировка дня: ${title}`}
       style={{ position: 'fixed', inset: 0, zIndex: 860, maxWidth: 'var(--frame-w)', margin: '0 auto', overflowY: 'auto', background: 'var(--bg)', paddingBottom: 'calc(110px + env(safe-area-inset-bottom, 0px))', animation: 'panel-in .3s var(--ease-out)' }}
     >
-      {/* шапка цвета фазы — вместо фото у Symmetry: цвет говорит, что за неделя */}
-      <div style={{ position: 'relative', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 26px', color: '#fff', background: `linear-gradient(160deg, ${color} 0%, color-mix(in srgb, ${color} 55%, #000) 100%)`, overflow: 'hidden' }}>
-        <span aria-hidden style={{ position: 'absolute', right: -70, top: -60, width: 230, height: 230, borderRadius: 999, border: '28px solid rgba(255,255,255,.12)' }} />
+      {/* шапка — тот же гриф, что у тренировки дня на главной (Bar Band): тренировка дня
+          выбита на грифе, а не на цветной заливке фазы; фаза — словом в строке над названием */}
+      <div className="day-hero" style={{ position: 'relative', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 26px', color: '#fff', overflow: 'hidden' }}>
         <button onClick={onClose} aria-label="Закрыть" style={{ position: 'relative', width: 40, height: 40, marginLeft: -8, border: 0, borderRadius: 12, background: 'rgba(0,0,0,.18)', color: '#fff', display: 'grid', placeItems: 'center' }}>
           <Icon name="back" size={20} strokeWidth={2.2} />
         </button>
@@ -123,7 +122,8 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
       <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 'var(--frame-w)', padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)', zIndex: 2 }}>
         <button
           onClick={() => { haptics.impact('medium'); onStart(); }}
-          style={{ width: '100%', height: 58, borderRadius: 18, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 17, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9 }}
+          // главное действие экрана — красной таблеткой, как кнопка тренировки в доке (One Plate)
+          style={{ width: '100%', height: 58, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9 }}
         >
           <Icon name="play" size={17} strokeWidth={2.4} />
           Начать тренировку

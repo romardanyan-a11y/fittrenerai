@@ -10,12 +10,12 @@ import { Icon, type IconName } from '../../components/Icon.js';
 
 /** Свой цвет на тему: одинаковые плашки превращали список в однотонную ленту. */
 const CATEGORY_COLOR: Record<string, string> = {
-  'Тренировки': 'var(--volt-text)',
+  'Тренировки': 'var(--text)',
   'Питание': 'var(--ready)',
   'Восстановление': 'var(--partial)',
   'Мотивация': 'var(--fatigued)',
 };
-const categoryTint = (c: string) => CATEGORY_COLOR[c] ?? 'var(--volt)';
+const categoryTint = (c: string) => CATEGORY_COLOR[c] ?? 'var(--text-dim)';
 const CATEGORY_ICON: Record<string, IconName> = {
   'Тренировки': 'dumbbell',
   'Питание': 'apple',
@@ -110,7 +110,7 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
               <span aria-hidden className="float-soft" style={{ position: 'absolute', right: 16, top: 14, opacity: 0.9 }}>
                 <Icon name={categoryIcon(a.category)} size={64} strokeWidth={1.4} />
               </span>
-              <span style={{ position: 'absolute', left: 14, bottom: 12, fontSize: 'var(--t-xs)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1 }}>
+              <span style={{ position: 'absolute', left: 14, bottom: 12, fontSize: 'var(--t-xs)', fontWeight: 800 }}>
                 {a.category} · {a.minutes} мин
               </span>
             </div>
@@ -178,7 +178,7 @@ function SendArticleSheet({ open, article, onClose }: { open: boolean; article: 
           ? <Icon name="check" size={16} color="var(--ready)" strokeWidth={2.4} />
           : busy === id
             ? <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>…</span>
-            : <Icon name="send" size={16} color="var(--volt-text)" />)}
+            : <Icon name="send" size={16} color="var(--text-dim)" />)}
         empty={<EmptyState icon="users" title="Пока нет клиентов" description="Пригласите клиента — и материалы можно будет отправлять ему прямо в Telegram." />}
       />
       <Button variant="surface" full style={{ marginTop: 12 }} onClick={onClose}>Готово</Button>
@@ -227,7 +227,7 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
             <ul key={i} style={{ margin: '4px 0 12px', paddingLeft: 0, listStyle: 'none' }}>
               {(b.items ?? []).map((it, j) => (
                 <li key={j} style={{ display: 'flex', gap: 9, marginBottom: 8, fontSize: 14, lineHeight: 1.55 }}>
-                  <span style={{ color: 'var(--volt-text)', flexShrink: 0, marginTop: 6 }}>
+                  <span style={{ color: 'var(--text-mute)', flexShrink: 0, marginTop: 6 }}>
                     <span style={{ display: 'block', width: 5, height: 5, borderRadius: 3, background: 'currentColor' }} />
                   </span>
                   <span style={{ color: 'var(--text-dim)' }}>{it}</span>

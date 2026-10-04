@@ -277,9 +277,6 @@ function WeekStrip({ m, planned }: { m: Momentum; planned: Record<number, string
 
 /* ------------------------------- карточка дня ------------------------------- */
 
-export const PHASE_COLOR: Record<string, string> = {
-  intro: 'var(--c-blue)', build: 'var(--c-blue)', peak: 'var(--c-red)', deload: 'var(--c-green)',
-};
 export const PHASE_RU: Record<string, string> = { intro: 'вход', build: 'набор', peak: 'интенсив', deload: 'разгрузка' };
 
 /**
@@ -399,7 +396,7 @@ export function ProgressMomentumCard({ m }: { m: Momentum }) {
               </div>
               <span
                 className="mono"
-                style={{ flexShrink: 0, padding: '5px 9px', borderRadius: 9, fontWeight: 800, fontSize: 'var(--t-sm)', background: 'color-mix(in srgb, var(--c-green) 16%, transparent)', color: 'var(--ready)' }}
+                style={{ flexShrink: 0, padding: '5px 9px', borderRadius: 999, fontWeight: 800, fontSize: 'var(--t-sm)', background: 'var(--surface-2)', color: 'var(--c-green-text)' }}
               >
                 +{fmtKg(p.gainKg)} кг
               </span>

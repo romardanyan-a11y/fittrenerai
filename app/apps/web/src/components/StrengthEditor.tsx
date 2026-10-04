@@ -8,8 +8,8 @@ export interface StrengthRow {
 
 /** Цвет метки источника: подтверждённое — ярко, оценка — тихо. */
 const SOURCE_TONE: Record<BaselineSource, { fg: string; bg: string }> = {
-  coach: { fg: 'var(--volt-text)', bg: 'var(--volt-soft)' },
-  note: { fg: 'var(--volt-text)', bg: 'var(--volt-soft)' },
+  coach: { fg: 'var(--text-dim)', bg: 'var(--volt-soft)' },
+  note: { fg: 'var(--text-dim)', bg: 'var(--volt-soft)' },
   history: { fg: 'var(--ready)', bg: 'transparent' },
   derived: { fg: 'var(--text-mute)', bg: 'transparent' },
   estimate: { fg: 'var(--text-mute)', bg: 'transparent' },
@@ -97,7 +97,7 @@ function LiftRow({ lift, row, history, first, onEdit }: {
             <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>по тренировкам {history}</span>
           )}
           {converted != null && (
-            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--volt-text)', fontWeight: 700 }}>= 1ПМ {converted}</span>
+            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', fontWeight: 700 }}>= 1ПМ {converted}</span>
           )}
         </div>
       </div>

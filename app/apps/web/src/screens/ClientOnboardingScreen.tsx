@@ -283,7 +283,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       cta: 'Начать',
       body: (
         <div style={{ paddingTop: 24 }}>
-          <div className="display" style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.1 }}>Привет, {firstName}! 👋</div>
+          <div className="display" style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.1 }}>Привет, {firstName}!</div>
           <p style={{ fontSize: 16, color: 'var(--text-dim)', lineHeight: 1.5, margin: '12px 0 22px' }}>
             Пара минут — и приложение подстроит под тебя {isSelf ? 'программу, рабочие веса и питание' : 'нормы и расчёты, а тренер — программу'}.
             Каждый ответ что-то меняет — покажем, что именно.
@@ -345,9 +345,9 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
             «Раньше я начинал(а) тренироваться, но через пару недель бросал(а)»
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            {([[false, 'Нет', 'close', 'var(--c-red)'], [true, 'Да, бывало', 'check', 'var(--c-green)']] as const).map(([v, label, icon, color]) => (
+            {([[false, 'Нет', 'close'], [true, 'Да, бывало', 'check']] as const).map(([v, label, icon]) => (
               <button key={label} aria-label={label} aria-pressed={relapse === v} onClick={() => pick(setRelapse, v)} style={{ ...optionBase, flexDirection: 'column', alignItems: 'center', gap: 12, padding: '20px 10px', boxShadow: relapse === v ? 'inset 0 0 0 2px var(--text)' : undefined }}>
-                <span style={{ width: 44, height: 44, borderRadius: 999, background: 'var(--surface-2)', color, display: 'grid', placeItems: 'center' }}><Icon name={icon} size={20} strokeWidth={2.6} /></span>
+                <span style={{ width: 44, height: 44, borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text)', display: 'grid', placeItems: 'center' }}><Icon name={icon} size={20} strokeWidth={2.6} /></span>
                 <b style={{ fontSize: 17 }}>{label}</b>
               </button>
             ))}
@@ -360,7 +360,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       cta: 'Понятно, дальше',
       body: (
         <div style={{ paddingTop: 30, textAlign: 'center' }}>
-          <span style={{ display: 'inline-grid', placeItems: 'center', width: 76, height: 76, borderRadius: 24, background: 'var(--surface)', fontSize: 36 }}>🤝</span>
+          <span aria-hidden style={{ display: 'inline-grid', placeItems: 'center', width: 76, height: 76, borderRadius: 24, background: 'var(--surface)', color: 'var(--text-dim)' }}><Icon name="users" size={34} /></span>
           <div className="display" style={{ fontSize: 24, fontWeight: 700, margin: '18px 0 10px' }}>Так бывает у многих</div>
           <p style={{ fontSize: 16.5, lineHeight: 1.55, color: 'var(--text-dim)', margin: 0 }}>
             Бросают чаще всего, когда берут слишком много сразу. Поэтому начнём с посильного графика, в день тренировки бот напомнит,
@@ -388,7 +388,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
                   const on = equipment.includes(e);
                   return (
                     <button key={e} onClick={() => { haptics.selection(); setEquipment((xs) => (on ? xs.filter((x) => x !== e) : [...xs, e])); }}
-                      style={{ padding: '10px 14px', borderRadius: 999, border: 0, fontSize: 14.5, fontWeight: 600, background: on ? 'var(--text)' : 'var(--surface)', color: on ? 'var(--bg)' : 'var(--text)' }}>
+                      style={{ padding: '10px 14px', borderRadius: 999, border: 0, fontSize: 14.5, fontWeight: 600, background: on ? 'var(--volt)' : 'var(--surface)', color: on ? 'var(--volt-ink)' : 'var(--text)' }}>
                       {e}
                     </button>
                   );
@@ -406,9 +406,8 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       hideCta: true,
       body: (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 8 }}>
-          {([['male', 'Мужчина', '🙋‍♂️'], ['female', 'Женщина', '🙋‍♀️']] as const).map(([v, label, emoji]) => (
+          {([['male', 'Мужчина'], ['female', 'Женщина']] as const).map(([v, label]) => (
             <button key={v} aria-label={label} aria-pressed={sex === v} onClick={() => pick(setSex, v)} style={{ ...optionBase, flexDirection: 'column', alignItems: 'center', gap: 10, padding: '26px 10px', boxShadow: sex === v ? 'inset 0 0 0 2px var(--text)' : undefined }}>
-              <span aria-hidden style={{ fontSize: 40 }}>{emoji}</span>
               <b style={{ fontSize: 17 }}>{label}</b>
             </button>
           ))}
@@ -469,14 +468,14 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         <div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <button onClick={() => { haptics.selection(); setHealthy(true); setParts([]); }}
-              style={{ padding: '11px 16px', borderRadius: 999, border: 0, fontSize: 15, fontWeight: 700, background: healthy ? 'var(--c-green)' : 'var(--surface)', color: healthy ? '#fff' : 'var(--text)' }}>
+              style={{ padding: '11px 16px', borderRadius: 999, border: 0, fontSize: 15, fontWeight: 700, background: healthy ? 'var(--volt)' : 'var(--surface)', color: healthy ? 'var(--volt-ink)' : 'var(--text)' }}>
               Ничего, всё в порядке
             </button>
             {BODY_PARTS.map((b) => {
               const on = parts.includes(b);
               return (
                 <button key={b} onClick={() => { haptics.selection(); setHealthy(false); setParts((xs) => (on ? xs.filter((x) => x !== b) : [...xs, b])); }}
-                  style={{ padding: '11px 16px', borderRadius: 999, border: 0, fontSize: 15, fontWeight: 600, background: on ? 'var(--text)' : 'var(--surface)', color: on ? 'var(--bg)' : 'var(--text)' }}>
+                  style={{ padding: '11px 16px', borderRadius: 999, border: 0, fontSize: 15, fontWeight: 600, background: on ? 'var(--volt)' : 'var(--surface)', color: on ? 'var(--volt-ink)' : 'var(--text)' }}>
                   {b}
                 </button>
               );
@@ -750,8 +749,8 @@ function ChipBtn({ on, strong, onClick, children }: { on: boolean; strong?: bool
       onClick={() => { haptics.selection(); onClick(); }}
       style={{
         padding: '11px 16px', borderRadius: 999, border: 0, fontSize: 15, fontWeight: strong ? 700 : 600,
-        background: on ? (strong ? 'var(--c-green)' : 'var(--text)') : 'var(--surface)',
-        color: on ? (strong ? '#fff' : 'var(--bg)') : 'var(--text)',
+        background: on ? 'var(--volt)' : 'var(--surface)',
+        color: on ? 'var(--volt-ink)' : 'var(--text)',
       }}
     >
       {children}

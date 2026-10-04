@@ -47,7 +47,7 @@ export function WeeklyReportCard({ clientId }: { clientId: string }) {
     return (
       <Card onClick={() => { haptics.selection(); show('weekly-report', { clientId, weekStart: win.weekStart }); }} style={{ marginTop: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span aria-hidden style={{ width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--c-green)' }}>
+          <span aria-hidden style={{ width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
             <Icon name="check" size={16} strokeWidth={2.4} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -56,7 +56,7 @@ export function WeeklyReportCard({ clientId }: { clientId: string }) {
               {sent.coachReply ? 'Тренер ответил — ответ в «От тренера» ниже' : 'Тренер ответит здесь и в Telegram'}
             </div>
           </div>
-          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt-text)', flexShrink: 0 }}>изменить</span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', textDecoration: 'underline', textUnderlineOffset: 3, flexShrink: 0 }}>изменить</span>
         </div>
       </Card>
     );
@@ -104,7 +104,7 @@ export function WeeklyReportsCard() {
               borderTop: i ? '1px solid var(--line)' : 0,
             }}
           >
-            <span aria-hidden style={{ width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--volt-text)' }}>
+            <span aria-hidden style={{ width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
               <Icon name="note" size={16} />
             </span>
             <span style={{ flex: 1, minWidth: 0 }}>

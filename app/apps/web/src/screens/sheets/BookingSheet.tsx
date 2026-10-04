@@ -83,11 +83,11 @@ export function BookingSheet() {
 
       {data && data.mine.length > 0 && (
         <div style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--text-mute)', textTransform: 'uppercase', letterSpacing: 1, margin: '0 2px 6px' }}>Мои записи</div>
+          <div style={{ fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--text-mute)', margin: '0 2px 6px' }}>Мои записи</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {data.mine.map((m) => (
               <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-                <Icon name="calendar" size={16} style={{ color: 'var(--volt-text)' }} />
+                <Icon name="calendar" size={16} style={{ color: 'var(--text-dim)' }} />
                 <div style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 'var(--t-sm)' }}>{when(m.scheduledAt)}</div>
                 {m.selfBooked && (
                   <button onClick={() => void cancel(m.id, m.scheduledAt)} style={{ minHeight: 32, padding: '0 8px', border: 0, background: 'transparent', color: 'var(--fatigued)', fontWeight: 700, fontSize: 'var(--t-sm)' }}>

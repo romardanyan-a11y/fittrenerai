@@ -58,7 +58,7 @@ export function FirstStepsCard({ clientId, isSelf, hasProgram, workouts }: {
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '8px 0 10px' }}>
         <div style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
-          <i style={{ display: 'block', height: '100%', width: `${(doneCount / steps.length) * 100}%`, borderRadius: 3, background: 'var(--c-green)', transition: 'width .6s var(--ease-out)' }} />
+          <i style={{ display: 'block', height: '100%', width: `${(doneCount / steps.length) * 100}%`, borderRadius: 3, background: 'var(--text)', transition: 'width .6s var(--ease-out)' }} />
         </div>
         <span className="num" style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text-dim)' }}>{doneCount} из {steps.length}</span>
       </div>
@@ -70,7 +70,7 @@ export function FirstStepsCard({ clientId, isSelf, hasProgram, workouts }: {
                 aria-hidden
                 style={{
                   width: 24, height: 24, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: s.done ? 'var(--c-green)' : 'transparent', color: '#fff',
+                  background: s.done ? 'var(--text)' : 'transparent', color: 'var(--bg)',
                   boxShadow: s.done ? 'none' : 'inset 0 0 0 1.5px var(--line)',
                 }}
               >

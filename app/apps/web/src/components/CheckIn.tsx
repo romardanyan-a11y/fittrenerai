@@ -9,7 +9,6 @@ import { haptics } from '../platform/telegram.js';
 import { Button, Sheet } from './ui.js';
 import { Icon, type IconName } from './Icon.js';
 
-export const MOOD = ['😣', '😕', '😐', '🙂', '🤩'];
 /** Цвет отметки: от «плохо» к «отлично» — та же шкала, что у готовности. */
 export const MOOD_TONE = ['var(--fatigued)', 'var(--partial)', 'var(--text-mute)', 'var(--ready)', 'var(--ready)'];
 

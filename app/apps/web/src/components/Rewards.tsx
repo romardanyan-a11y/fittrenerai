@@ -60,7 +60,7 @@ export function RewardsSection({ clientId }: { clientId: string }) {
               <div
                 style={{
                   width: 46, height: 46, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 900, fontSize: 18,
+                  background: 'var(--text)', color: 'var(--bg)', fontWeight: 900, fontSize: 18,
                 }}
               >
                 {game.level}
@@ -102,7 +102,7 @@ export function RewardsSection({ clientId }: { clientId: string }) {
               >
                 <span
                   className="mono"
-                  style={{ width: 20, textAlign: 'center', fontWeight: 800, fontSize: 13, color: row.place <= 3 ? 'var(--volt-text)' : 'var(--text-mute)' }}
+                  style={{ width: 20, textAlign: 'center', fontWeight: 800, fontSize: 13, color: row.place <= 3 ? 'var(--text)' : 'var(--text-mute)' }}
                 >
                   {row.place}
                 </span>
@@ -134,13 +134,13 @@ export function RewardsSection({ clientId }: { clientId: string }) {
                   title={a.description}
                   style={{
                     flexShrink: 0, width: 92, padding: '10px 8px', borderRadius: 13, textAlign: 'center',
-                    border: '1px solid var(--volt)', background: 'var(--volt-soft)',
+                    border: 0, background: 'var(--surface-2)',
                   }}
                 >
                   <span
                     style={{
                       width: 34, height: 34, margin: '0 auto', borderRadius: 999, display: 'grid', placeItems: 'center',
-                      background: 'var(--volt-soft)', color: 'var(--volt-text)',
+                      background: 'var(--volt-soft)', color: 'var(--text-dim)',
                     }}
                   >
                     <Icon name={ACHIEVEMENT_ICON[a.key] ?? 'trophy'} size={17} />

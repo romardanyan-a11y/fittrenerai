@@ -140,7 +140,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
   const compareBtn = photos.length >= 2 ? (
         <button
           onClick={() => { setCompare((v) => !v); setPicked([]); }}
-          style={{ fontSize: 13, fontWeight: 700, color: compare ? 'var(--volt)' : 'var(--text-dim)', background: 'none', border: 'none' }}
+          style={{ fontSize: 13, fontWeight: 700, color: compare ? 'var(--text)' : 'var(--text-dim)', background: 'none', border: 'none' }}
         >
           {compare ? 'Готово' : '⇄ Сравнить'}
         </button>
@@ -152,7 +152,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
 
       {/* staged upload form */}
       {staged && stagedUrl && (
-        <Card style={{ marginBottom: 12, border: '1px solid var(--volt)' }}>
+        <Card style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', gap: 12 }}>
             <img
               src={stagedUrl}
@@ -235,7 +235,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
           с одним и тем же действием на пустом экране — это не забота, а шум. */}
       <SectionTitle
         action={!compare && photos.length > 0 ? (
-          <button onClick={() => fileRef.current?.click()} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 700, color: 'var(--volt-text)', background: 'none', border: 'none' }}>
+          <button onClick={() => fileRef.current?.click()} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 700, color: 'var(--text)', background: 'none', border: 'none' }}>
             <Icon name="plus" size={14} strokeWidth={2.4} />
             Добавить
           </button>
@@ -262,12 +262,12 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
               onClick={() => (compare ? togglePick(p.id) : setViewer(p))}
               style={{
                 position: 'relative', borderRadius: 12, overflow: 'hidden', cursor: 'pointer',
-                border: idx >= 0 ? '2px solid var(--volt)' : '1px solid var(--line)', aspectRatio: '3/4',
+                border: idx >= 0 ? '2px solid var(--text)' : '1px solid var(--line)', aspectRatio: '3/4',
               }}
             >
               <img src={photoUrl(p.fileId)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               {compare && idx >= 0 && (
-                <span style={{ position: 'absolute', top: 4, left: 4, width: 20, height: 20, borderRadius: 6, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 11, fontWeight: 800, display: 'grid', placeItems: 'center' }}>
+                <span style={{ position: 'absolute', top: 4, left: 4, width: 20, height: 20, borderRadius: 6, background: 'var(--text)', color: 'var(--bg)', fontSize: 11, fontWeight: 800, display: 'grid', placeItems: 'center' }}>
                   {idx === 0 ? 'A' : 'B'}
                 </span>
               )}

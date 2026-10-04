@@ -113,7 +113,7 @@ export function Button({
     },
     ghost: { background: 'transparent', color: 'var(--text)', border: '1px solid var(--line)' },
     surface: { background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' },
-    danger: { background: 'var(--fatigued)', color: '#fff', fontWeight: 700 },
+    danger: { background: 'var(--danger)', color: '#fff', fontWeight: 700 },
   };
   // блика по кнопке больше нет («Мел и гриф»): главное действие видно цветом и местом
   const cls = className || undefined;
@@ -410,7 +410,8 @@ export function Ring({
   max = 100,
   size = 120,
   stroke = 10,
-  color = 'var(--volt)',
+  // по умолчанию тушью: кольцо — мера, а не главное действие (DESIGN.md, One Plate)
+  color = 'var(--text)',
   track = 'var(--surface-2)',
   children,
   style,
@@ -782,7 +783,7 @@ export function SectionTitle({
   );
 }
 
-export function ProgressBar({ value, max, color = 'var(--volt)' }: { value: number; max: number; color?: string }) {
+export function ProgressBar({ value, max, color = 'var(--text)' }: { value: number; max: number; color?: string }) {
   const mounted = useMountedFlag();
   const pct = mounted ? Math.max(0, Math.min(1, value / max)) * 100 : 0;
   return (

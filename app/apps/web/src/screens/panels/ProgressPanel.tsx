@@ -209,7 +209,7 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
           <button
             onClick={() => { setEditing((v) => !v); setDraft({}); }}
             aria-label={editing ? 'Отменить правку силовых' : 'Изменить силовые'}
-            style={{ minHeight: 32, padding: '0 4px', background: 'transparent', border: 0, color: 'var(--volt-text)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+            style={{ minHeight: 32, padding: '0 4px', background: 'transparent', border: 0, color: 'var(--text)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
           >
             {editing ? 'Отмена' : 'Изменить'}
           </button>
@@ -243,7 +243,7 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
                   <>
                     <LevelBar index={level.index} progress={level.progress} />
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 4, fontSize: 'var(--t-xs)' }}>
-                      <span style={{ color: 'var(--volt-text)', fontWeight: 700 }}>{level.label} · ×{fmt(level.ratio)} веса</span>
+                      <span style={{ color: 'var(--text)', fontWeight: 700 }}>{level.label} · ×{fmt(level.ratio)} веса</span>
                       <span style={{ color: 'var(--text-mute)' }}>
                         {level.toNextKg != null ? `до «${STRENGTH_LEVELS[level.index + 1]}» ${fmt(level.toNextKg)} кг` : 'вершина таблицы'}
                       </span>
@@ -278,7 +278,7 @@ function LevelBar({ index, progress }: { index: number; progress: number }) {
         <span key={i} style={{ position: 'relative', height: 5, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
           <span
             style={{
-              position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'var(--volt)', transformOrigin: '0 50%',
+              position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'var(--text)', transformOrigin: '0 50%',
               transform: `scaleX(${i < index ? 1 : i === index ? Math.max(0.06, progress) : 0})`,
               transition: 'transform .6s var(--ease-quick)',
             }}

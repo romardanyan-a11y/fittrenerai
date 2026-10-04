@@ -36,7 +36,8 @@ function TrendBadge({ item }: { item: ExerciseProgressItem }) {
   return (
     <span className="mono" style={{
       display: 'inline-flex', alignItems: 'center', gap: 3, padding: '3px 8px', borderRadius: 999, fontSize: 12, fontWeight: 800,
-      color, background: up ? 'color-mix(in srgb, var(--c-green) 14%, transparent)' : down ? 'color-mix(in srgb, var(--c-red) 12%, transparent)' : 'var(--surface-2)',
+      // статус — тоном подписи на лунке, без цветной заливки (Quiet Status)
+      color, background: 'var(--surface-2)',
     }}>
       {up ? '▲' : down ? '▼' : '='} {pct > 0 ? '+' : ''}{String(pct).replace('.', ',')}%
     </span>
@@ -262,7 +263,7 @@ export function RepMaxCalculator({ weight: w0 = 60, reps: r0 = 8 }: { weight?: n
         {table.map((row) => (
           <div key={row.reps} style={{
             padding: '8px 10px', borderRadius: 12, textAlign: 'center',
-            background: row.reps === reps ? 'color-mix(in srgb, var(--c-green) 16%, transparent)' : 'var(--surface-2)',
+            background: 'var(--surface-2)', boxShadow: row.reps === reps ? 'inset 0 0 0 1.5px var(--text)' : undefined,
           }}>
             <div className="mono" style={{ fontSize: 15, fontWeight: 800 }}>{kg(row.weightKg).replace(' кг', '')}</div>
             <div style={{ fontSize: 11.5, color: 'var(--text-mute)' }}>× {row.reps}</div>

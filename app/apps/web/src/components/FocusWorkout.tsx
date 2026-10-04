@@ -255,7 +255,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <button
             onClick={onFinish}
             disabled={finishing}
-            style={{ flexShrink: 0, height: 38, padding: '0 14px', borderRadius: 12, border: '1.5px solid var(--line)', background: allDone ? 'var(--c-green)' : 'transparent', color: allDone ? '#fff' : 'var(--text)', fontSize: 14, fontWeight: 700 }}
+            style={{ flexShrink: 0, height: 38, padding: '0 14px', borderRadius: 12, border: '1.5px solid var(--line)', background: allDone ? 'var(--text)' : 'transparent', color: allDone ? 'var(--bg)' : 'var(--text)', fontSize: 14, fontWeight: 700 }}
           >
             {finishing ? 'Сохраняем…' : 'Завершить'}
           </button>
@@ -264,7 +264,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           </button>
         </div>
         <div style={{ height: 3, background: 'var(--line)', margin: '0 16px', borderRadius: 2, overflow: 'hidden' }}>
-          <i style={{ display: 'block', height: '100%', background: 'var(--c-green)', transformOrigin: 'left', transform: `scaleX(${allSets.length ? done / allSets.length : 0})`, transition: 'transform .6s var(--ease-out)' }} />
+          <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${allSets.length ? done / allSets.length : 0})`, transition: 'transform .6s var(--ease-out)' }} />
         </div>
         {/* лента упражнений кружками: текущее — в обводке, сделанные — с галочкой */}
         <div role="tablist" aria-label="Упражнения" style={{ display: 'flex', gap: 10, overflowX: 'auto', scrollbarWidth: 'none', padding: '12px 16px 10px' }}>
@@ -287,7 +287,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               >
                 <TechniqueThumb mediaId={e.mediaId} exerciseId={e.exerciseId} size={64} radius={999} bordered={false} icon="dumbbell" />
                 {eDone && (
-                  <span aria-hidden style={{ position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 999, background: 'var(--c-green)', color: '#fff', display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--bg)' }}>
+                  <span aria-hidden style={{ position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 999, background: 'var(--text)', color: 'var(--bg)', display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--bg)' }}>
                     <Icon name="check" size={12} strokeWidth={3} />
                   </span>
                 )}
@@ -353,7 +353,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               {[rirLabel(ex.targetRpe ?? null), ex.tempo ? `темп ${ex.tempo}${tempoHint(ex.tempo)}` : null].filter(Boolean).join(' · ')}
             </p>
           )}
-          {note && <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', overflowWrap: 'anywhere' }}>✎ {note}</p>}
+          {note && <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', overflowWrap: 'anywhere', display: 'flex', gap: 6 }}><Icon name="edit" size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span>{note}</span></p>}
 
           {/* действия упражнения — таблетками, как у Symmetry */}
           <div style={{ display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none', margin: '14px -16px 0', padding: '0 16px' }}>
@@ -361,7 +361,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               <Pill
                 icon="timer"
                 label={watch?.setId === cur.id
-                  ? `Стоп · ${fmtSeconds(watchSec)}${watchGoal && watchSec < watchGoal ? ` из ${fmtSeconds(watchGoal)}` : watchGoal ? ' ✓' : ''}`
+                  ? `Стоп · ${fmtSeconds(watchSec)}${watchGoal && watchSec < watchGoal ? ` из ${fmtSeconds(watchGoal)}` : watchGoal ? ' · готово' : ''}`
                   : 'Засечь время'}
                 onClick={toggleWatch}
                 active={watch?.setId === cur.id}
@@ -456,8 +456,9 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                   aria-pressed={rated === r.key}
                   onClick={() => rateExercise(ex.id, r.rpe)}
                   style={{
-                    flex: 1, border: 0, height: 42, borderRadius: 13, fontSize: 14, fontWeight: 600,
-                    background: rated === r.key ? 'var(--text)' : 'var(--surface)', color: rated === r.key ? 'var(--bg)' : 'var(--text)',
+                    flex: 1, border: 0, height: 44, borderRadius: 12, fontSize: 14, fontWeight: rated === r.key ? 700 : 600,
+                    background: rated === r.key ? 'var(--volt-soft)' : 'var(--surface)', color: 'var(--text)',
+                    boxShadow: rated === r.key ? 'inset 0 0 0 1.5px var(--text)' : undefined,
                   }}
                 >
                   {r.label}
@@ -477,13 +478,14 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           style={{
             position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))', zIndex: 9,
             display: 'flex', alignItems: 'center', gap: 8, padding: 6, borderRadius: 999, maxWidth: 'calc(100% - 24px)',
-            background: rest.left <= 0 ? 'var(--c-green)' : 'var(--text)', color: 'var(--bg)', boxShadow: '0 8px 30px rgba(0,0,0,.25)',
+            // отдых кончился — говорят «пора» и бегущее «+0:12», а не зелёная заливка
+            background: 'var(--text)', color: 'var(--bg)', boxShadow: '0 8px 30px rgba(0,0,0,.25)',
             animation: 'gym-in .3s var(--ease-quick)',
           }}
         >
           <svg width={40} height={40} viewBox="0 0 40 40" aria-hidden style={{ transform: 'rotate(-90deg)', flexShrink: 0 }}>
             <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth={4} />
-            <circle cx={20} cy={20} r={16} fill="none" stroke="var(--c-yellow)" strokeWidth={4} strokeLinecap="round"
+            <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round"
               strokeDasharray={100.53} strokeDashoffset={100.53 * (1 - Math.max(0, rest.left) / Math.max(1, rest.total))}
               style={{ transition: 'stroke-dashoffset .3s linear' }} />
             {/* дыхание в такт шару: 4 с вдох, 4 с выдох (kinetics.colorion.co · «Breathing Orb») */}
@@ -508,14 +510,14 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               <button onClick={() => { haptics.selection(); addRest(30); }} aria-label="Отдых на 30 секунд больше" style={pillBtn}>+30</button>
             </>
           )}
-          <button onClick={overtime != null ? dismissRestDone : skipRest} aria-label={overtime != null ? 'Убрать таймер' : 'Закончить отдых'} style={pillBtn}>✕</button>
+          <button onClick={overtime != null ? dismissRestDone : skipRest} aria-label={overtime != null ? 'Убрать таймер' : 'Закончить отдых'} style={pillBtn}><Icon name="close" size={16} strokeWidth={2.4} /></button>
         </div>
       )}
 
       {/* одна главная кнопка */}
       <div ref={ctaRef} style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 'var(--frame-w)', zIndex: 8, padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)' }}>
         {allDone ? (
-          <button onClick={onFinish} disabled={finishing} style={{ ...cta, background: 'var(--c-green)', color: '#fff' }}>
+          <button onClick={onFinish} disabled={finishing} style={cta}>
             <Icon name="check" size={20} strokeWidth={2.6} />
             {finishing ? 'Сохраняем…' : 'Завершить тренировку'}
           </button>
@@ -630,7 +632,7 @@ function SetRow({ index, set, current, timed, onWeight, onReps, onStepWeight, on
     <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, padding: '6px 2px' }}>
       <span style={{
         width: 32, height: 32, marginLeft: 4, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 700,
-        background: set.done ? 'color-mix(in srgb, var(--c-green) 20%, transparent)' : 'var(--surface-2)', color: set.done ? 'var(--c-green-text)' : 'var(--text-mute)',
+        background: 'var(--surface-2)', color: set.done ? 'var(--text)' : 'var(--text-mute)',
       }}>
         {index + 1}
       </span>
@@ -659,7 +661,7 @@ function SetRow({ index, set, current, timed, onWeight, onReps, onStepWeight, on
         aria-label={set.done ? `Подход ${index + 1} сделан — снять отметку` : `Отметить подход ${index + 1}`}
         style={{
           justifySelf: 'center', width: 40, height: 40, borderRadius: 999, border: 0, display: 'grid', placeItems: 'center',
-          background: set.done ? 'var(--c-green)' : 'var(--surface-2)', color: set.done ? '#fff' : 'var(--text-mute)',
+          background: set.done ? 'var(--text)' : 'var(--surface-2)', color: set.done ? 'var(--bg)' : 'var(--text-mute)',
           transition: 'background .2s, transform .25s var(--ease-quick)', transform: set.done ? 'scale(1.04)' : undefined,
         }}
       >

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
-import { averageReadiness, readinessColor, readinessTextColor, pluralRu } from '@fit/domain';
+import { averageReadiness, pluralRu } from '@fit/domain';
 import type { NutritionDay } from '@fit/shared';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp, useIsSelf } from '../store/app.js';
@@ -12,7 +12,6 @@ import { fmtRelativeDay } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
-import { StateRings } from '../components/StateRings.js';
 import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, CountUp } from '../components/ui.js';
 import { ProgressMomentumCard, PHASE_RU } from '../components/Momentum.js';
 import { HabitsCard, habitsPercent } from '../components/Habits.js';
@@ -306,7 +305,7 @@ function ClientHomeInner() {
           <div className="hc-flow">
             <SectionTitle
               action={program ? (
-                <button onClick={() => go('/me/program', 'tab')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--volt-text)', background: 'none' }}>
+                <button onClick={() => go('/me/program', 'tab')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)', background: 'none' }}>
                   Программа
                 </button>
               ) : undefined}
@@ -367,9 +366,10 @@ function ClientHomeInner() {
           </Card>
         ) : isSelf ? (
           // занимается сам: программу составить некому, кроме ИИ — это и есть главное действие
-          <Card className="glow-volt" style={{ border: '1.5px solid var(--volt)' }}>
+          // красная здесь одна кнопка ниже — карточка без красной рамки и красной плашки значка (One Plate)
+          <Card>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt)', color: 'var(--volt-ink)' }}>
+              <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text)' }}>
                 <Icon name="sparkles" size={22} strokeWidth={2.2} />
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -505,7 +505,7 @@ function ClientHomeInner() {
         {/* записаться к тренеру самому — без переписки «а в четверг можно?» */}
         {!isSelf && booking && (booking.enabled || nextBooking) && (
           <Card onClick={() => show('booking')} style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt-soft)', color: 'var(--volt-text)' }}>
+            <span style={{ width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt-soft)', color: 'var(--text-dim)' }}>
               <Icon name="calendar" size={19} strokeWidth={2.2} />
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -546,7 +546,7 @@ function ClientHomeInner() {
                 </div>
               </div>
               <div style={{ marginTop: 14 }}>
-                <MuscleMap readiness={readiness} sex={me?.sex ?? null} theme={theme} ink />
+                <MuscleMap readiness={readiness} sex={me?.sex ?? null} theme={theme} />
                 <ReadinessLegend theme={theme} />
               </div>
             </Card>

@@ -169,7 +169,7 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
               aria-label={isIn ? `${ex.nameRu} — уже в дне` : `Добавить «${ex.nameRu}»`}
               style={{
                 display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: 10,
-                borderRadius: 14, border: '1px solid', borderColor: justAdded ? 'var(--volt)' : 'var(--line)',
+                borderRadius: 14, border: '1px solid', borderColor: justAdded ? 'var(--text)' : 'var(--line)',
                 background: justAdded ? 'var(--volt-soft)' : 'var(--surface-2)', color: 'var(--text)',
                 opacity: (busy && busy !== ex.id) || (isIn && !justAdded) ? 0.55 : 1, transition: 'opacity .2s ease',
               }}
@@ -181,7 +181,7 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
                   {[ex.primaryMuscles[0] ? muscleRu(ex.primaryMuscles[0]) : null, equipmentRu(ex.equipment)].filter(Boolean).join(' · ')}
                 </div>
               </div>
-              <span style={{ flexShrink: 0, fontSize: 'var(--t-xs)', fontWeight: 700, color: justAdded ? 'var(--volt-text)' : 'var(--text-mute)' }}>
+              <span style={{ flexShrink: 0, fontSize: 'var(--t-xs)', fontWeight: 700, color: justAdded ? 'var(--text)' : 'var(--text-mute)' }}>
                 {busy === ex.id ? '…' : justAdded ? 'добавлено' : isIn ? 'уже в дне' : <Icon name="plus" size={18} strokeWidth={2.2} style={{ color: 'var(--text-dim)' }} />}
               </span>
             </button>

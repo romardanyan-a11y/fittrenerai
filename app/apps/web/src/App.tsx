@@ -137,7 +137,7 @@ export function App() {
           <div style={{ color: 'var(--text-mute)', fontSize: 13, lineHeight: 1.5, marginBottom: 18 }}>{authHint(authErr, botPublic?.username ?? 'FitTrenerAI_Bot')}</div>
           <button
             onClick={() => window.location.reload()}
-            style={{ background: 'var(--volt)', color: 'var(--volt-ink)', border: 'none', borderRadius: 12, padding: '11px 22px', fontWeight: 700, fontSize: 14 }}
+            style={{ background: 'var(--volt)', color: 'var(--volt-ink)', border: 'none', borderRadius: 999, padding: '11px 22px', fontWeight: 700, fontSize: 14 }}
           >
             Обновить
           </button>
@@ -157,7 +157,7 @@ export function App() {
           <div className="boot-name">{APP_NAME}</div>
           <div className="boot-bar"><i /></div>
           <div className="boot-tip">
-            {slow ? 'Сервер просыпается — на бесплатном хостинге это до минуты. Не закрывай 🙌' : 'Разминаемся…'}
+            {slow ? 'Сервер просыпается — на бесплатном хостинге это до минуты. Не закрывай' : 'Разминаемся…'}
           </div>
         </div>
       </div>

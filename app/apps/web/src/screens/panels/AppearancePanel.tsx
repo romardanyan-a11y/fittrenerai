@@ -48,7 +48,7 @@ export function AppearancePanel() {
               aria-pressed={on}
               style={{
                 padding: 8, borderRadius: 'var(--r-lg)', textAlign: 'center', color: 'var(--text)',
-                background: 'var(--surface)', border: `1.5px solid ${on ? 'var(--volt)' : 'var(--line)'}`,
+                background: 'var(--surface)', border: `1.5px solid ${on ? 'var(--text)' : 'var(--line)'}`,
               }}
             >
               <span style={{ display: 'block', height: 54, borderRadius: 10, background: m.bg, border: '1px solid var(--line)', position: 'relative', overflow: 'hidden' }}>
@@ -78,7 +78,7 @@ export function AppearancePanel() {
               aria-pressed={on}
               style={{
                 display: 'flex', alignItems: 'center', gap: 10, padding: 10, borderRadius: 'var(--r-lg)', textAlign: 'left',
-                color: 'var(--text)', background: 'var(--surface)', border: `1.5px solid ${on ? 'var(--volt)' : 'var(--line)'}`,
+                color: 'var(--text)', background: 'var(--surface)', border: `1.5px solid ${on ? 'var(--text)' : 'var(--line)'}`,
               }}
             >
               <span style={{ width: 34, height: 34, borderRadius: 11, flexShrink: 0, background: swatch, border: '1px solid var(--line)', display: 'grid', placeItems: 'center' }}>

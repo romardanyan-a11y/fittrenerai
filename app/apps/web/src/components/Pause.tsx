@@ -6,14 +6,14 @@ import { useApp } from '../store/app.js';
 import { errorText } from '../lib/errors.js';
 import { haptics } from '../platform/telegram.js';
 import { Button, Card, Sheet } from './ui.js';
-import { Icon } from './Icon.js';
+import { Icon, type IconName } from './Icon.js';
 
 export type PauseReason = 'sick' | 'injury' | 'vacation';
 
-export const PAUSE_INFO: Record<PauseReason, { emoji: string; label: string; short: string }> = {
-  sick: { emoji: '🤒', label: 'Болею', short: 'болеет' },
-  injury: { emoji: '🩹', label: 'Травма', short: 'травма' },
-  vacation: { emoji: '🏖', label: 'Отпуск', short: 'отпуск' },
+export const PAUSE_INFO: Record<PauseReason, { icon: IconName; label: string; short: string }> = {
+  sick: { icon: 'pill', label: 'Болею', short: 'болеет' },
+  injury: { icon: 'warning', label: 'Травма', short: 'травма' },
+  vacation: { icon: 'sun', label: 'Отпуск', short: 'отпуск' },
 };
 
 const DURATIONS: Array<{ days: number; label: string }> = [
@@ -92,7 +92,7 @@ export function PauseSheet({ open, onClose, clientId, pause, forClient }: {
       {pause ? (
         <>
           <p style={{ margin: '-4px 0 16px', fontSize: 14, lineHeight: 1.5, color: 'var(--text-dim)' }}>
-            {PAUSE_INFO[pause.reason].emoji} {PAUSE_INFO[pause.reason].label} · {pauseUntil(pause.until)}. Серия недель на это время не сгорает.
+            {PAUSE_INFO[pause.reason].label} · {pauseUntil(pause.until)}. Серия недель на это время не сгорает.
           </p>
           <Button full disabled={busy} onClick={() => void end()}>
             <Icon name="play" size={15} />
@@ -119,12 +119,12 @@ export function PauseSheet({ open, onClose, clientId, pause, forClient }: {
                   boxShadow: reason === r ? 'inset 0 0 0 2px var(--text)' : 'none',
                 }}
               >
-                <span style={{ fontSize: 24, lineHeight: 1 }}>{PAUSE_INFO[r].emoji}</span>
+                <Icon name={PAUSE_INFO[r].icon} size={24} />
                 {PAUSE_INFO[r].label}
               </button>
             ))}
           </div>
-          <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, textTransform: 'uppercase', color: 'var(--text-mute)', margin: '16px 2px 8px' }}>Сколько</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-mute)', margin: '16px 2px 8px' }}>Сколько</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {DURATIONS.map((d) => (
               <button
@@ -156,7 +156,7 @@ export function PauseBanner({ clientId, pause }: { clientId: string; pause: NonN
   return (
     <>
       <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }} onClick={() => setOpen(true)} ariaLabel={`Пауза · ${info.label.toLowerCase()} ${pauseUntil(pause.until)}`}>
-        <span style={{ fontSize: 26, lineHeight: 1, flexShrink: 0 }}>{info.emoji}</span>
+        <span className="cp-icon" aria-hidden><Icon name={info.icon} size={18} /></span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 800, fontSize: 15 }}>Пауза · {info.label.toLowerCase()} {pauseUntil(pause.until)}</div>
           <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>Серия недель сохранится. Вернёшься раньше — нажми сюда.</div>
