@@ -304,7 +304,7 @@ export function MyProfileScreen() {
                 <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Итоги недели в Telegram</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>в воскресенье: тренировки, рекорды, серия</div>
               </div>
-              <Switch label="Итоги недели в Telegram" on={settings?.weeklyRecaps ?? true} onChange={(on) => void setRecaps(on)} />
+              <Switch stretch label="Итоги недели в Telegram" on={settings?.weeklyRecaps ?? true} onChange={(on) => void setRecaps(on)} />
             </ListRow>
           )}
           {isSelf && (
@@ -314,7 +314,7 @@ export function MyProfileScreen() {
                 <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Напомнить вернуться</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>если 4 дня без тренировки — одно сообщение в Telegram</div>
               </div>
-              <Switch label="Напомнить вернуться" on={settings?.comebackNudges ?? true} onChange={(on) => void setComeback(on)} />
+              <Switch stretch label="Напомнить вернуться" on={settings?.comebackNudges ?? true} onChange={(on) => void setComeback(on)} />
             </ListRow>
           )}
         </ListCard>

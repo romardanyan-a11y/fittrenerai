@@ -380,13 +380,15 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{MEAL_RU[slot]}</h3>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>{meals.reduce((t, m) => t + m.kcal, 0)} ккал</span>
+                {/* словами, а не значком заметки: тренер видел немой значок у каждого приёма пищи */}
                 {!forClient && (
                   <button
                     onClick={() => void editComment(slot, comment?.text)}
-                    aria-label={`Комментарий к ${MEAL_RU_OF[slot]}`}
-                    style={{ width: 36, height: 36, borderRadius: 10, border: 0, background: 'none', color: comment ? 'var(--text)' : 'var(--text-mute)', display: 'grid', placeItems: 'center' }}
+                    aria-label={comment ? `Изменить комментарий к ${MEAL_RU_OF[slot]}` : `Комментарий к ${MEAL_RU_OF[slot]}`}
+                    style={{ minHeight: 44, padding: '0 2px 0 6px', borderRadius: 10, border: 0, background: 'none', color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 'var(--t-sm)', fontWeight: 700 }}
                   >
-                    <Icon name="note" size={17} />
+                    <Icon name="note" size={15} />
+                    {comment ? 'Изменить' : 'Комментарий'}
                   </button>
                 )}
               </span>
@@ -420,7 +422,8 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
                     <button
                       onClick={() => void removeMeal(meal.id, meal.name)}
                       aria-label={`Удалить: ${meal.name}`}
-                      style={{ width: 36, height: 36, marginRight: -8, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+                      // «×» — цель 44 px при прежнем месте в строке
+                      style={{ width: 44, height: 44, margin: '-4px -12px -4px 0', color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
                     >
                       <Icon name="close" size={15} strokeWidth={2.2} />
                     </button>
@@ -499,7 +502,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
                 В 20:00, если за день ничего не записано. Фото еды можно слать прямо в чат бота.
               </div>
             </div>
-            <Switch label="Напоминать вечером" on={day.reminders} onChange={(v) => void setReminders(v)} />
+            <Switch stretch label="Напоминать вечером" on={day.reminders} onChange={(v) => void setReminders(v)} />
           </Card>
         )}
 
@@ -740,7 +743,8 @@ function WeekStrip({ week, target, selected, today, onPick, onPrev, onNext }: {
   const range = first.getMonth() === last.getMonth()
     ? `${first.getDate()}–${last.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}`
     : `${first.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} – ${last.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}`;
-  const navBtn: React.CSSProperties = { width: 36, height: 36, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'none', border: 0, color: 'var(--text-dim)' };
+  // стрелки недели — цель 44 px (было 36)
+  const navBtn: React.CSSProperties = { width: 44, height: 44, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'none', border: 0, color: 'var(--text-dim)' };
   return (
     <Card style={{ padding: '10px 10px 12px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>

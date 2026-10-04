@@ -120,14 +120,14 @@ export function NutritionPlanEditor({ initial, auto, coachTargets, saving, onCan
           <button onClick={carbsRest} style={link}>Углеводы — остатком</button>
           {auto && <button onClick={useAuto} style={link}>Как по анкете: {auto.kcal} ккал</button>}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)' }}>
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 700, fontSize: 13.5 }}>Эти нормы — в дневник клиента</div>
             <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>
               {apply ? 'клиент будет считать калории от них' : 'в дневнике — расчёт по анкете (вес, цель, активность)'}
             </div>
           </div>
-          <Switch on={apply} onChange={setApply} label="Нормы плана — в дневник клиента" />
+          <Switch stretch on={apply} onChange={setApply} label="Нормы плана — в дневник клиента" />
         </div>
       </div>
 

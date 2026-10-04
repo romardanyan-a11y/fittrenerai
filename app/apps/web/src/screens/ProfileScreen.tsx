@@ -195,7 +195,14 @@ export function ProfileScreen() {
             <SectionTitle>Мои тренировки</SectionTitle>
             <ListCard>
               {templates.map((t, ti) => (
-                <ListRow key={t.id} first={ti === 0}>
+                // тап по строке — открыть тренировку и править (раньше — отдельный карандаш 34 px
+                // рядом с корзиной); «удалить» остаётся рядом, цель 44 px
+                <ListRow
+                  key={t.id}
+                  first={ti === 0}
+                  onClick={() => { useBuilder.getState().loadTemplate(t); show('builder'); }}
+                  openLabel={`Править «${t.title}»`}
+                >
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {t.title}
@@ -205,14 +212,8 @@ export function ProfileScreen() {
                     </div>
                   </div>
                   <button
-                    onClick={() => { useBuilder.getState().loadTemplate(t); show('builder'); }}
-                    style={iconBtn}
-                    aria-label="Править"
-                  >
-                    <Icon name="edit" size={15} />
-                  </button>
-                  <button
-                    onClick={async () => {
+                    onClick={async (e) => {
+                      e.stopPropagation();
                       const ok = await confirm({ title: `Удалить «${t.title}»?`, confirmLabel: 'Удалить', cancelLabel: 'Оставить' });
                       if (!ok) return;
                       try {
@@ -220,11 +221,12 @@ export function ProfileScreen() {
                         await qc.invalidateQueries({ queryKey: ['templates'] });
                       } catch { toast('Не удалось удалить'); }
                     }}
-                    style={{ ...iconBtn, color: 'var(--fatigued)' }}
-                    aria-label="Удалить"
+                    style={{ width: 44, height: 44, margin: '-5px -8px -5px 0', borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', border: 0, background: 'none', color: 'var(--text-mute)' }}
+                    aria-label={`Удалить «${t.title}»`}
                   >
-                    <Icon name="trash" size={15} />
+                    <Icon name="trash" size={16} />
                   </button>
+                  <Icon name="chevron" size={16} color="var(--text-mute)" style={{ flexShrink: 0 }} />
                 </ListRow>
               ))}
             </ListCard>
@@ -281,7 +283,7 @@ export function ProfileScreen() {
                 тренировки дня, дни рождения, пакеты, кто пропал
               </div>
             </div>
-            <Switch label="Утренняя сводка в Telegram" on={coachSettings?.morningPlan ?? true} onChange={(on) => void setToggle('morningPlan', on)} />
+            <Switch stretch label="Утренняя сводка в Telegram" on={coachSettings?.morningPlan ?? true} onChange={(on) => void setToggle('morningPlan', on)} />
           </ListRow>
 
           {/* Продление, о котором не вспомнили вовремя, — пропущенная неделя, а то и
@@ -294,7 +296,7 @@ export function ProfileScreen() {
                 бот предложит клиенту, когда останется 1–2 занятия
               </div>
             </div>
-            <Switch label="Продление пакета" on={coachSettings?.renewalOffers ?? true} onChange={(on) => void setToggle('renewalOffers', on)} />
+            <Switch stretch label="Продление пакета" on={coachSettings?.renewalOffers ?? true} onChange={(on) => void setToggle('renewalOffers', on)} />
           </ListRow>
 
           <ListRow>
@@ -305,7 +307,7 @@ export function ProfileScreen() {
                 в воскресенье: тренировки, рекорды, цель
               </div>
             </div>
-            <Switch label="Итоги недели клиентам" on={coachSettings?.weeklyRecaps ?? true} onChange={(on) => void setToggle('weeklyRecaps', on)} />
+            <Switch stretch label="Итоги недели клиентам" on={coachSettings?.weeklyRecaps ?? true} onChange={(on) => void setToggle('weeklyRecaps', on)} />
           </ListRow>
 
           <ListRow onClick={() => void askPaymentDetails(qc, coachSettings?.paymentDetails ?? null)}>
@@ -367,8 +369,3 @@ function SettingIcon({ name }: { name: IconName }) {
   );
 }
 
-const iconBtn: React.CSSProperties = {
-  width: 34, height: 34, borderRadius: 10, flexShrink: 0,
-  display: 'grid', placeItems: 'center',
-  border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)',
-};

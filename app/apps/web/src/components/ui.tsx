@@ -275,7 +275,8 @@ export function Segmented<T extends string>({
               position: 'relative',
               flex: 1,
               minWidth: 0,
-              minHeight: 38,
+              // цель 44 px (было 38): «Сила / Тело / Фото / Награды» нажимают на ходу
+              minHeight: 44,
               padding: '8px 6px',
               borderRadius: 8,
               fontSize: 13,
@@ -294,30 +295,41 @@ export function Segmented<T extends string>({
 }
 
 /* ------------------------------- Switch ------------------------------- */
-/** Переключатель «вкл/выкл» с ездящим кружком — для настроек. */
-export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+/**
+ * Переключатель «вкл/выкл» с ездящим кружком — для настроек.
+ * Цель — 44 px по высоте при том же виде 46×28 (поля ±8). stretch — нажимается вся строка
+ * с подписью (растянутое ::after до ближайшей строки или карточки с position: relative):
+ * раньше попадать приходилось в сам тумблер 46×28, а тап по названию настройки молчал.
+ * Кнопка при этом одна — строка не становится «кнопкой с кнопкой».
+ */
+export function Switch({ on, onChange, label, stretch }: { on: boolean; onChange: (v: boolean) => void; label: string; stretch?: boolean }) {
   return (
     <button
       role="switch"
       aria-checked={on}
       aria-label={label}
+      className={stretch ? 'switch-stretch' : undefined}
       onClick={(e) => { e.stopPropagation(); haptics.selection(); onChange(!on); }}
-      style={{
-        position: 'relative', width: 46, height: 28, flexShrink: 0, borderRadius: 999, padding: 0,
-        background: on ? 'var(--volt)' : 'var(--surface-2)',
-        border: `1px solid ${on ? 'transparent' : 'var(--line)'}`,
-        transition: 'background .22s ease, border-color .22s ease',
-      }}
+      style={{ flexShrink: 0, padding: '8px 0', margin: '-8px 0', border: 0, background: 'none', lineHeight: 0 }}
     >
       <span
         aria-hidden
         style={{
-          position: 'absolute', top: 2, left: 2, width: 22, height: 22, borderRadius: 999,
-          background: on ? 'var(--volt-ink)' : 'var(--text-mute)',
-          transform: `translateX(${on ? 18 : 0}px)`,
-          transition: 'transform .3s var(--ease-quick), background .22s ease',
+          position: 'relative', display: 'block', width: 46, height: 28, borderRadius: 999, boxSizing: 'border-box',
+          background: on ? 'var(--volt)' : 'var(--surface-2)',
+          border: `1px solid ${on ? 'transparent' : 'var(--line)'}`,
+          transition: 'background .22s ease, border-color .22s ease',
         }}
-      />
+      >
+        <span
+          style={{
+            position: 'absolute', top: 2, left: 2, width: 22, height: 22, borderRadius: 999,
+            background: on ? 'var(--volt-ink)' : 'var(--text-mute)',
+            transform: `translateX(${on ? 18 : 0}px)`,
+            transition: 'transform .3s var(--ease-quick), background .22s ease',
+          }}
+        />
+      </span>
     </button>
   );
 }
@@ -1100,6 +1112,8 @@ export function ListRow({
       onClick={onClick ? () => { haptics.selection(); onClick(); } : undefined}
       {...a11y}
       style={{
+        // опора для растянутых целей внутри строки (Switch stretch)
+        position: 'relative',
         display: 'flex',
         alignItems: 'center',
         gap: 'var(--s-3)',

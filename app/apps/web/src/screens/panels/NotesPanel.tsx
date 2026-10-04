@@ -151,6 +151,8 @@ export function NotesPanel({ clientId: ownId, embedded }: { clientId?: string; e
               key={n.id}
               first={i === 0}
               onClick={readOnly ? undefined : () => edit(n.id, n.text)}
+              // строка с «×» — не кнопка с кнопкой внутри: «изменить» — отдельная скрытая кнопка
+              openLabel={readOnly ? undefined : 'Изменить заметку'}
               style={{ alignItems: 'flex-start' }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -167,9 +169,10 @@ export function NotesPanel({ clientId: ownId, embedded }: { clientId?: string; e
               </div>
               {!readOnly && <button
                 onClick={(e) => { e.stopPropagation(); void remove(n.id, n.toClient === true); }}
-                title="Удалить"
-                aria-label="Удалить"
-                style={{ width: 28, height: 28, color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
+                title="Удалить заметку"
+                aria-label="Удалить заметку"
+                // цель 44 px (было 28) на прежнем месте
+                style={{ width: 44, height: 44, margin: '-10px -12px -8px 0', color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'none', border: 'none' }}
               >
                 <Icon name="close" size={15} strokeWidth={2.2} />
               </button>}

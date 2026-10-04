@@ -53,14 +53,15 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
             <tr>
               <th scope="col" style={{ ...stick, paddingTop: 0 }}>Неделя</th>
               {weeks.map((w) => (
-                <th key={w.week} scope="col" style={{ ...cell, ...col(w.week), padding: '0 2px', borderRadius: '12px 12px 0 0' }}>
+                <th key={w.week} scope="col" style={{ ...cell, ...col(w.week), padding: 0, borderRadius: '12px 12px 0 0' }}>
                   <button
                     onClick={() => { if (w.week !== selected) haptics.selection(); onSelect(w.week); }}
                     aria-pressed={w.week === selected}
                     aria-label={`Неделя ${w.week}${w.week === now ? ', идёт сейчас' : ''} — открыть дни`}
                     className="mono"
                     style={{
-                      width: '100%', minHeight: 32, border: 0, background: 'none', padding: '6px 0 2px',
+                      // цель 44 px (было 32): неделю выбирают пальцем, а таблица и так узкая
+                      width: '100%', minHeight: 44, border: 0, background: 'none', padding: '6px 0 2px',
                       fontSize: 12.5, fontWeight: 800, color: w.week === selected ? 'var(--text)' : 'var(--text-dim)',
                     }}
                   >

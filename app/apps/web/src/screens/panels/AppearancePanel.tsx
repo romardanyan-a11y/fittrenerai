@@ -134,7 +134,7 @@ function SoundRow() {
           подход засчитан, лучше прошлого раза, новый рекорд, тренировка завершена
         </div>
       </div>
-      <Switch on={on} onChange={setSoundEnabled} label="Звуки в тренировке" />
+      <Switch stretch on={on} onChange={setSoundEnabled} label="Звуки в тренировке" />
     </Card>
   );
 }
