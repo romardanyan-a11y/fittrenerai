@@ -656,13 +656,14 @@ export function ClientProfileScreen() {
             pointerEvents: startVisible ? 'none' : undefined, transition: 'transform .25s var(--ease-out), opacity .2s ease',
           }}
         >
+          {/* словом, а не «⋯»: немое многоточие рядом с главной кнопкой не говорило, что за ним */}
           <Button
             variant="surface"
             aria-label="Другая тренировка"
             onClick={() => setOtherOpen(true)}
-            style={{ minHeight: 52, width: 52, padding: 0, flexShrink: 0 }}
+            style={{ minHeight: 52, padding: '0 16px', flexShrink: 0, fontSize: 14 }}
           >
-            <Icon name="more" size={20} />
+            Другая
           </Button>
           <Button
             full

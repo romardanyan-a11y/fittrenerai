@@ -735,7 +735,8 @@ function SetRow({ rowRef, index, set, current, timed, onWeight, onReps, onStepWe
         aria-pressed={set.done}
         aria-label={set.done ? `Подход ${index + 1} сделан — снять отметку` : `Отметить подход ${index + 1}`}
         style={{
-          justifySelf: 'center', width: 40, height: 40, borderRadius: 999, border: 0, display: 'grid', placeItems: 'center',
+          // отметка подхода — главный жест тренировки: 44 px (было 40), колонка 52 px вмещает
+          justifySelf: 'center', width: 44, height: 44, borderRadius: 999, border: 0, display: 'grid', placeItems: 'center',
           background: set.done ? 'var(--text)' : 'var(--surface-2)', color: set.done ? 'var(--bg)' : 'var(--text-mute)',
           transition: 'background .2s, transform .25s var(--ease-quick)', transform: set.done ? 'scale(1.04)' : undefined,
         }}
@@ -769,7 +770,8 @@ function StepPair({ what, step, onStep }: { what: string; step: string; onStep: 
           aria-label={`${what} ${dir < 0 ? '−' : '+'}${step}`}
           {...pressHandlers<HTMLButtonElement>()}
           style={{
-            flex: 1, minWidth: 0, height: 36, borderRadius: 10, border: 0, padding: 0,
+            // 44 px (было 36): ± веса и повторов — самые частые нажатия в зале, мокрым пальцем
+            flex: 1, minWidth: 0, height: 44, borderRadius: 12, border: 0, padding: 0,
             background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center',
           }}
         >
@@ -785,7 +787,7 @@ function Pill({ icon, label, onClick, active }: { icon: IconName; label: string;
     <button
       onClick={onClick}
       style={{
-        flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 7, height: 42, padding: '0 16px', borderRadius: 999, border: 0,
+        flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 7, height: 44, padding: '0 16px', borderRadius: 999, border: 0,
         background: active ? 'var(--text)' : 'var(--surface)', color: active ? 'var(--bg)' : 'var(--text)', fontSize: 14.5, fontWeight: 600,
         fontVariantNumeric: 'tabular-nums',
       }}
