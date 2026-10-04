@@ -309,6 +309,16 @@ export function WorkoutScreen() {
   // отдыха; когда лист закрыт режимом зала или «по одному упражнению», опора — у них
   const overlayOpen = Boolean(workout) && !editWorkoutId && ((clientView && focusPref) || (gym && (workout?.exercises.length ?? 0) > 0));
   const listShown = Boolean(workout) && !overlayOpen;
+  // лист под режимом фокуса или зала — недоступен для клавиатуры и диктора (inert):
+  // раньше Tab уходил в 64 невидимых элемента под оверлеем (разбор Impeccable 04.10)
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // лист, его нижняя панель и док отдыха, шапка экрана — всё, что под оверлеем
+    const header = listRef.current?.parentElement?.querySelector<HTMLElement>(':scope > header.app-header') ?? null;
+    const els = [listRef.current, barRef.current, dockRef.current, header] as Array<(HTMLElement & { inert?: boolean }) | null>;
+    for (const el of els) if (el) el.inert = overlayOpen;
+    return () => { for (const el of els) if (el) el.inert = false; };
+  }, [overlayOpen]);
   useBottomStack(barRef, listShown);
   useBottomStack(dockRef, listShown && rest.active);
 
@@ -581,7 +591,7 @@ export function WorkoutScreen() {
   return (
     <>
       <Header back />
-      <div className="screen" style={{ paddingBottom: 'calc(var(--bottom-stack, 96px) + 16px)' }}>
+      <div ref={listRef} className="screen" style={{ paddingBottom: 'calc(var(--bottom-stack, 96px) + 16px)' }}>
         {/* Session bar */}
         <Card style={{ padding: '14px 14px 12px', marginBottom: 14 }}>
           <div style={{ display: 'flex' }}>

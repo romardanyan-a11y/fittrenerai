@@ -532,6 +532,10 @@ export function Avatar({ name, size = 44, dot, src }: { name: string; size?: num
 }
 
 /* ------------------------------- BottomSheet ------------------------------- */
+/** Открытые шторки по порядку: Esc закрывает только верхнюю. */
+const sheetStack: number[] = [];
+let sheetSeq = 0;
+
 export function Sheet({
   open,
   onClose,
@@ -550,6 +554,10 @@ export function Sheet({
   const [dragY, setDragY] = React.useState(0);
   const dragging = React.useRef(false);
   const startY = React.useRef(0);
+  // шторка — окно для диктора и клавиатуры: role=dialog, заголовок, Esc, фокус внутрь и обратно
+  // (разбор Impeccable 04.10: шторки не объявлялись окном и не закрывались по Esc)
+  const titleId = React.useId();
+  const panelRef = React.useRef<HTMLDivElement>(null);
   // шторки OverlayHost закрываются через стор — там закрытие отложено на время ухода
   const overlayClosing = useOverlay((s) => s.closing);
   const [rendered, setRendered] = useState(open);
@@ -577,6 +585,49 @@ export function Sheet({
       document.body.style.overflow = prev;
     };
   }, [open]);
+
+  // фокус — в шторку, когда она на экране; после закрытия — туда, откуда её открыли
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!open || !visible) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const raf = requestAnimationFrame(() => {
+      const panel = panelRef.current;
+      if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+    });
+    // Esc закрывает верхнюю шторку, даже если фокус не в ней; ловим на погружении —
+    // раньше панели под шторкой, которая тоже закрывается по Esc
+    const id = ++sheetSeq;
+    sheetStack.push(id);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || sheetStack[sheetStack.length - 1] !== id) return;
+      e.preventDefault();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', onKey, true);
+      const i = sheetStack.indexOf(id);
+      if (i >= 0) sheetStack.splice(i, 1);
+      if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
+    };
+  }, [open, visible]);
+
+  /** Tab — по кругу внутри шторки, а не в экран под ней (Esc — выше, на окне). */
+  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Tab') return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const items = [...panel.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null);
+    if (!items.length) { e.preventDefault(); return; }
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
 
   function onDragStart(e: React.PointerEvent) {
     dragging.current = true;
@@ -613,8 +664,15 @@ export function Sheet({
       }}
     >
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
         onClick={(e) => e.stopPropagation()}
         style={{
+          outline: 'none',
           width: '100%',
           maxWidth: 'var(--frame-w)',
           maxHeight: '88vh',
@@ -640,7 +698,7 @@ export function Sheet({
           <div style={{ width: 38, height: 4, borderRadius: 2, background: 'var(--line)', margin: '0 auto' }} />
         </div>
         {title && (
-          <h3 className="display" style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 700 }}>
+          <h3 id={titleId} className="display" style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 700 }}>
             {title}
           </h3>
         )}
@@ -683,7 +741,10 @@ export function Panel({
   useEffect(() => {
     if (!open || isTab) return;
     backButton.show(onClose);
-    return () => backButton.hide();
+    // Esc с клавиатуры — как «назад»; открытая поверх шторка закрывается первой (preventDefault)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => { backButton.hide(); window.removeEventListener('keydown', onKey); };
   }, [open, onClose, isTab]);
 
   if (!open) return null;
@@ -993,16 +1054,23 @@ export function ListRow({
   onClick,
   first,
   style,
+  openLabel,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
   /** первая строка — без верхней линии */
   first?: boolean;
   style?: React.CSSProperties;
+  /**
+   * У строки внутри свои кнопки («Напомнить», «👏»)? Тогда сама строка — не кнопка
+   * (кнопка в кнопке ломает диктор и клавиатуру), а «открыть» — отдельная скрытая кнопка
+   * с этой подписью; пальцем строка нажимается целиком, как раньше.
+   */
+  openLabel?: string;
 }) {
   const ownBackground = (style?.background as string | undefined) ?? 'transparent';
   // строка с действием — кнопка и для клавиатуры/диктора: роль, фокус, Enter/пробел (как у Card)
-  const a11y = onClick
+  const a11y = onClick && !openLabel
     ? {
         role: 'button' as const,
         tabIndex: 0,
@@ -1036,6 +1104,14 @@ export function ListRow({
       onPointerUp={onClick ? (e) => (e.currentTarget.style.background = ownBackground) : undefined}
       onPointerLeave={onClick ? (e) => (e.currentTarget.style.background = ownBackground) : undefined}
     >
+      {onClick && openLabel && (
+        <button
+          type="button"
+          className="row-open"
+          aria-label={openLabel}
+          onClick={(e) => { e.stopPropagation(); haptics.selection(); onClick(); }}
+        />
+      )}
       {children}
     </div>
   );

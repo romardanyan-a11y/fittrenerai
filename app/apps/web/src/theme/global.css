@@ -121,6 +121,22 @@ a:focus-visible,
   outline-offset: 2px;
 }
 /* строка списка лежит в поверхности с overflow: hidden — рамка фокуса внутрь, иначе её срезает */
+/* «открыть» у строки со своими кнопками (ListRow openLabel): скрыта, но в фокусе
+   с клавиатуры обводится вся строка */
+.row-open {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.list-row:has(.row-open:focus-visible) {
+  outline: 2px solid var(--volt);
+  outline-offset: -2px;
+}
 .list-row:focus-visible {
   outline-offset: -2px;
 }

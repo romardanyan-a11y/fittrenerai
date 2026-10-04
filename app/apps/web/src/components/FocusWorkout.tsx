@@ -261,6 +261,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   return (
     <div
       role="dialog"
+      aria-modal="true"
       aria-label="Тренировка"
       data-focus-scroll
       style={{

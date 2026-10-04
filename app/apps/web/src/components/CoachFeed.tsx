@@ -104,7 +104,7 @@ export function CoachFeed({ onOpen }: { onOpen: (clientId: string) => void }) {
       <SectionTitle icon="check">Сделали тренировку</SectionTitle>
       <ListCard>
         {shown.map((w, i) => (
-          <ListRow key={w.id} first={i === 0} onClick={() => onOpen(w.clientId)}>
+          <ListRow key={w.id} first={i === 0} onClick={() => onOpen(w.clientId)} openLabel={`Карточка: ${w.clientName}`}>
             <Avatar name={w.clientName} size={40} src={w.avatarFileId ? photoUrl(w.avatarFileId) : null} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 6px', minWidth: 0 }}>
