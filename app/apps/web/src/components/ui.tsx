@@ -34,15 +34,12 @@ export function Card({
   style,
   className,
   onClick,
-  accent,
   ariaLabel,
 }: {
   children: React.ReactNode;
   style?: React.CSSProperties;
   className?: string;
   onClick?: () => void;
-  /** left accent stripe colour (e.g. constraints card) */
-  accent?: string;
   /** подпись кликабельной карточки для скринридера (без неё читается весь текст внутри) */
   ariaLabel?: string;
 }) {
@@ -79,9 +76,8 @@ export function Card({
         ...style,
       }}
     >
-      {accent && (
-        <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, background: accent }} />
-      )}
+      {/* цветной полосы сбоку нет: «Мел и гриф» отделяет важное иконкой и заголовком, а не
+          краской по краю (DESIGN.md, Don't: «красные рамки и полосы сбоку карточки») */}
       {children}
     </div>
   );
@@ -208,7 +204,8 @@ export function Chip({
       style={{
         padding: '7px 12px',
         minHeight: 44,
-        borderRadius: 9,
+        // таблетка, как все кнопки облика (DESIGN.md, Shapes)
+        borderRadius: 999,
         fontSize: 13,
         fontWeight: 600,
         whiteSpace: 'nowrap',
@@ -605,7 +602,7 @@ export function Sheet({
       style={{
         position: 'fixed',
         top: 0, right: 0, bottom: 0, left: 0,
-        background: 'rgba(0,0,0,.5)',
+        background: 'var(--scrim)',
         zIndex: 900,
         display: 'flex',
         alignItems: 'flex-end',
@@ -974,10 +971,10 @@ export function ListCard({ children, style, className }: { children: React.React
     <div
       className={className}
       style={{
+        // одна белая поверхность, как карточка: 16 px, без контура — отделена тенью и тоном
         background: 'var(--surface)',
-        border: '1px solid var(--line-2)',
         boxShadow: 'var(--card-shadow)',
-        borderRadius: 'var(--r-lg)',
+        borderRadius: 16,
         overflow: 'hidden',
         ...style,
       }}
@@ -1001,9 +998,23 @@ export function ListRow({
   style?: React.CSSProperties;
 }) {
   const ownBackground = (style?.background as string | undefined) ?? 'transparent';
+  // строка с действием — кнопка и для клавиатуры/диктора: роль, фокус, Enter/пробел (как у Card)
+  const a11y = onClick
+    ? {
+        role: 'button' as const,
+        tabIndex: 0,
+        onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+          if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          onClick();
+        },
+      }
+    : {};
   return (
     <div
+      className="list-row"
       onClick={onClick ? () => { haptics.selection(); onClick(); } : undefined}
+      {...a11y}
       style={{
         display: 'flex',
         alignItems: 'center',

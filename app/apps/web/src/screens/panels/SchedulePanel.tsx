@@ -76,6 +76,8 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
   // «День» — один день. Выбор запоминается. Пришли с конкретным днём — сразу он.
   const [mode, setModeRaw] = useState<ScheduleView>(() => (fromUrl ? 'day' : savedView()));
   const setMode = (m: ScheduleView) => { setModeRaw(m); storageSet(VIEW_KEY, m); };
+  // «Список»: прошедшие дни недели свёрнуты в одну строку — сверху сразу сегодня
+  const [showPast, setShowPast] = useState(false);
   // запись, открытая из сетки: подробности, перенос, отмена
   const [opened, setOpened] = useState<ScheduledSession | null>(null);
   // шторка записи: с клиентом из карточки клиента или по ?book=1 — сразу открыта
@@ -102,6 +104,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
   const dayList = byDay.get(selected) ?? [];
   const weekCount = week.reduce((a, k) => a + (byDay.get(k)?.length ?? 0), 0);
   const past = selected < today;
+  const pastDone = week.filter((k) => k < today).reduce((a, k) => a + (byDay.get(k)?.length ?? 0), 0);
 
   function shiftWeek(dir: 1 | -1) {
     haptics.selection();
@@ -140,25 +143,15 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
   const content = (
     <>
       {asTab && (
-        // шапка как у клиента в «Я»: подпись, крупный заголовок, справа — главное действие
-        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
-          <div style={{ minWidth: 0 }}>
-            <p style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
-              {isLoading ? ' ' : weekCount ? `${weekCount} ${plural(weekCount, 'запись', 'записи', 'записей')} на неделе` : 'На неделе записей нет'}
-            </p>
-            <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0 }}>Расписание</h1>
-          </div>
-          <button
-            onClick={() => { haptics.selection(); setBooking({ date: past ? today : selected, clientId: '' }); }}
-            aria-label="Записать клиента"
-            data-tour="schedule-add"
-            style={{
-              width: 46, height: 46, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', border: 0,
-              background: 'var(--text)', color: 'var(--bg)', boxShadow: 'var(--card-shadow)',
-            }}
-          >
-            <Icon name="plus" size={22} strokeWidth={2.2} />
-          </button>
+        // шапка: подпись и заголовок. «+» сверху справа убран (разбор Impeccable: до него не
+        // дотянуться большим пальцем, и он без подписи) — записать клиента можно кнопкой под
+        // неделей и «+» у каждого дня
+        <div style={{ margin: '10px 0 14px' }}>
+          <h1 className="sch-title">Расписание</h1>
+          {/* сколько записей — под заголовком, а не подписью над ним (craft floor) */}
+          <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-mute)', fontWeight: 500 }}>
+            {isLoading ? ' ' : weekCount ? `${weekCount} ${plural(weekCount, 'запись', 'записи', 'записей')} на неделе` : 'На неделе записей нет'}
+          </p>
         </div>
       )}
 
@@ -167,30 +160,36 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
           <button onClick={() => shiftWeek(-1)} disabled={week[0]! <= today} aria-label="Предыдущая неделя" style={weekArrow(week[0]! <= today)}>
             <Icon name="back" size={16} strokeWidth={2.2} />
           </button>
-          <span style={{ fontSize: 13.5, fontWeight: 700 }}>{range}</span>
+          <span style={{ fontSize: 14, fontWeight: 700 }}>{range}</span>
           <button onClick={() => shiftWeek(1)} aria-label="Следующая неделя" style={weekArrow(false)}>
             <Icon name="chevron" size={16} strokeWidth={2.2} />
           </button>
         </div>
-        {mode !== 'grid' && (
-          <WeekDays
-            start={new Date(`${week[0]}T12:00:00`)}
-            today={week.indexOf(today)}
-            selected={mode === 'day' ? week.indexOf(selected) : undefined}
-            onPick={(i) => { haptics.selection(); setSelected(week[i]!); setMode('day'); }}
-            days={week.map((k) => {
-              const n = byDay.get(k)?.length ?? 0;
-              return { below: n ? String(n) : '', dim: k < today };
-            })}
-          />
-        )}
-        <div style={{ margin: mode === 'grid' ? '0 2px' : '12px 2px 0' }}>
+        {/* переключатель всегда на одном месте: полоса дней — под ним, а не над ним */}
+        <div style={{ margin: '0 2px' }}>
           <Segmented
             value={mode}
             onChange={(m) => { haptics.selection(); setMode(m); }}
             options={[{ value: 'grid', label: 'Сетка' }, { value: 'list', label: 'Список' }, { value: 'day', label: 'День' }]}
           />
         </div>
+        {mode !== 'grid' && (
+          <div style={{ marginTop: 12 }}>
+            <WeekDays
+              start={new Date(`${week[0]}T12:00:00`)}
+              today={week.indexOf(today)}
+              selected={mode === 'day' ? week.indexOf(selected) : undefined}
+              onPick={(i) => { haptics.selection(); setSelected(week[i]!); setMode('day'); }}
+              // точки под днём — сколько записей (проведённые — тушью), а не цифры: цифры
+              // под датами читались вторым рядом чисел
+              days={week.map((k) => {
+                const list = byDay.get(k) ?? [];
+                const done = list.filter((x) => x.status === 'done').length;
+                return { dots: { done, planned: list.length - done }, dim: k < today };
+              })}
+            />
+          </div>
+        )}
       </Card>
 
       {mode === 'grid' ? (
@@ -210,7 +209,14 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
         // неделя целиком: каждый день заголовком, под ним записи; пустые будущие дни —
         // строкой с «записать», прошедшие без записей — не показываем
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
-          {week.filter((k) => k >= today || (byDay.get(k)?.length ?? 0) > 0).map((k) => {
+          {!showPast && pastDone > 0 && (
+            <button className="sch-past" onClick={() => { haptics.selection(); setShowPast(true); }}>
+              <Icon name="check" size={15} strokeWidth={2.4} />
+              <span style={{ flex: 1 }}>{`Раньше на неделе: ${pastDone} ${plural(pastDone, 'тренировка', 'тренировки', 'тренировок')}`}</span>
+              <span style={{ fontWeight: 700, color: 'var(--text)' }}>Показать</span>
+            </button>
+          )}
+          {week.filter((k) => k >= today || (showPast && (byDay.get(k)?.length ?? 0) > 0)).map((k) => {
             const list = byDay.get(k) ?? [];
             return (
               <div key={k}>
@@ -218,7 +224,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
                   action={k >= today ? (
                     <button
                       onClick={() => setBooking({ date: k, clientId: '' })}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 32, padding: 0, background: 'none', border: 'none', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700 }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 44, padding: '0 4px', background: 'none', border: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 700 }}
                     >
                       <Icon name="plus" size={13} strokeWidth={2.4} /> записать
                     </button>
@@ -245,7 +251,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
           action={!past ? (
             <button
               onClick={() => setBooking({ date: selected, clientId: '' })}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 32, padding: 0, background: 'none', border: 'none', color: 'var(--volt-text)', fontSize: 'var(--t-xs)', fontWeight: 700 }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 44, padding: '0 4px', background: 'none', border: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 700 }}
             >
               <Icon name="plus" size={13} strokeWidth={2.4} /> записать
             </button>
@@ -280,6 +286,16 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
         )}
         </>
       )}
+
+      {/* главное действие экрана — подписанной кнопкой под неделей, а не «+» в углу */}
+      <Button
+        full
+        style={{ marginTop: 16, minHeight: 52, fontSize: 15 }}
+        onClick={() => { haptics.selection(); setBooking({ date: past ? today : selected, clientId: '' }); }}
+      >
+        <Icon name="plus" size={16} strokeWidth={2.2} />
+        Записать клиента
+      </Button>
 
       {/* выгрузка в календарь телефона — внизу: настраивают один раз */}
       <button
@@ -355,9 +371,11 @@ function shortName(full: string): string {
 }
 
 /**
- * Неделя одним экраном (по примеру владельца «Было / Стало»): две колонки карточек дней,
- * в каждой — время и имя. Дни идут сверху вниз; где делить колонки — выбираем по числу
- * записей, чтобы колонки вышли примерно равной высоты (без дыр, как у таблицы).
+ * Неделя одним экраном (по примеру владельца «Было / Стало»): карточки дней в две колонки,
+ * в каждой — время и имя. Дни идут по порядку, как текст: Пн Вт / Ср Чт / Пт Сб / Вс, и у
+ * каждого дня постоянное место. Раньше колонки делились по числу записей: день прыгал из
+ * колонки в колонку от недели к неделе, а сетка читалась вразнобой (разбор Impeccable).
+ * Карточки одного ряда — одной высоты.
  */
 function WeekGrid({ week, byDay, today, loading, onBook, onOpen }: {
   week: string[];
@@ -367,19 +385,10 @@ function WeekGrid({ week, byDay, today, loading, onBook, onOpen }: {
   onBook: (day: string) => void;
   onOpen: (s: ScheduledSession) => void;
 }) {
-  const h = (k: string) => 1.5 + Math.max(1, byDay.get(k)?.length ?? 0);
-  const sum = (ks: string[]) => ks.reduce((a, k) => a + h(k), 0);
-  const splits = [3, 4].map((n) => [week.slice(0, n), week.slice(n)] as const);
-  const [left, right] = splits.reduce((best, cur) =>
-    Math.abs(sum([...cur[0]]) - sum([...cur[1]])) < Math.abs(sum([...best[0]]) - sum([...best[1]])) ? cur : best);
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: 12, alignItems: 'start' }}>
-      {[left, right].map((col, ci) => (
-        <div key={ci} style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
-          {col.map((k) => (
-            <DayCard key={k} day={k} sessions={byDay.get(k) ?? []} isToday={k === today} past={k < today} loading={loading} onBook={() => onBook(k)} onOpen={onOpen} />
-          ))}
-        </div>
+    <div className="sch-grid">
+      {week.map((k) => (
+        <DayCard key={k} day={k} sessions={byDay.get(k) ?? []} isToday={k === today} past={k < today} loading={loading} onBook={() => onBook(k)} onOpen={onOpen} />
       ))}
     </div>
   );
@@ -395,58 +404,39 @@ function DayCard({ day, sessions, isToday, past, loading, onBook, onOpen }: {
   onOpen: (s: ScheduledSession) => void;
 }) {
   const d = new Date(`${day}T12:00:00`);
-  // у сегодняшнего дня вместо дня недели — «СЕГОДНЯ»: «СР 30 · сегодня» не влезало в
-  // колонку на 320px, а день недели и так понятен по соседним карточкам
-  const label = `${isToday ? 'СЕГОДНЯ' : WEEKDAY_SHORT_RU[d.getDay()]!.toUpperCase()} ${d.getDate()}`;
+  const wd = WEEKDAY_SHORT_RU[d.getDay()]!;
+  // обычными словами, без ЗАГЛАВНЫХ; сегодня — красной подписью (активное состояние)
+  const label = isToday ? `Сегодня, ${d.getDate()}` : `${wd[0]!.toUpperCase()}${wd.slice(1)} ${d.getDate()}`;
   return (
-    <div
-      style={{
-        borderRadius: 16, overflow: 'hidden', background: 'var(--surface)', minWidth: 0,
-        border: isToday ? '1.5px solid var(--text)' : '1px solid var(--line)',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '0 4px 0 10px',
-          background: isToday ? 'var(--text)' : 'var(--surface-2)', color: isToday ? 'var(--bg)' : past ? 'var(--text-mute)' : 'var(--text)',
-        }}
-      >
-        <span style={{ fontWeight: 800, fontSize: 12.5, letterSpacing: 0.3, whiteSpace: 'nowrap' }}>{label}</span>
-        <span style={{ flex: 1 }} />
+    <div className="sch-day" data-past={past ? '' : undefined} data-today={isToday ? '' : undefined}>
+      <div className="sch-day-head">
+        <span className="sch-day-label">{label}</span>
         {!past && (
-          <button
-            onClick={onBook}
-            aria-label={`Записать на ${label}`}
-            style={{ width: 30, height: 30, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'transparent', color: 'inherit' }}
-          >
-            <Icon name="plus" size={15} strokeWidth={2.4} />
+          <button className="sch-add" onClick={onBook} aria-label={`Записать на ${label}`}>
+            <span><Icon name="plus" size={15} strokeWidth={2.4} /></span>
           </button>
         )}
       </div>
       {sessions.length > 0 ? (
-        sessions.map((s, i) => {
+        sessions.map((s) => {
           const done = s.status === 'done';
           return (
             <button
               key={s.id}
+              className="sch-row"
+              data-done={done ? '' : undefined}
               onClick={() => onOpen(s)}
               aria-label={`${done ? 'Проведена' : 'Запись'}: ${s.clientName}, ${fmtTime(s.scheduledAt)}`}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 6, width: '100%', minHeight: 34, padding: '5px 8px 5px 10px', textAlign: 'left',
-                background: 'transparent', borderTop: i ? '1px solid var(--line-2)' : 'none', color: done ? 'var(--text-mute)' : 'var(--text)',
-              }}
             >
-              <span className="mono" style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-mute)', flexShrink: 0 }}>{fmtTime(s.scheduledAt)}</span>
+              <span className="sch-time">{fmtTime(s.scheduledAt)}</span>
               {/* длинное имя на 320px переносится, а не обрезается: «Александра» + «М.» */}
-              <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 650, lineHeight: 1.2, overflowWrap: 'anywhere' }}>
-                {shortName(s.clientName)}
-              </span>
+              <span className="sch-name">{shortName(s.clientName)}</span>
               <SessionMark session={s} />
             </button>
           );
         })
       ) : (
-        <div style={{ padding: '8px 10px 9px', fontSize: 12, color: 'var(--text-mute)' }}>{loading ? '…' : past ? '—' : 'свободно'}</div>
+        <div className="sch-empty">{loading ? '…' : past ? '—' : 'свободно'}</div>
       )}
     </div>
   );
@@ -454,13 +444,13 @@ function DayCard({ day, sessions, isToday, past, loading, onBook, onOpen }: {
 
 /** Отметка в строке сетки: проведена ✓, клиент подтвердил ●, просит перенести ↻, ждём ответа ○. */
 function SessionMark({ session }: { session: ScheduledSession }) {
-  if (session.status === 'done') return <Icon name="check" size={13} strokeWidth={2.6} color="var(--ready)" />;
+  if (session.status === 'done') return <Icon name="check" size={14} strokeWidth={2.6} color="var(--text)" />;
   if (session.clientResponse === 'reschedule') return <Icon name="refresh" size={12} strokeWidth={2.6} color="var(--partial)" />;
   const ok = session.clientResponse === 'confirmed';
   return (
     <span
       aria-hidden
-      style={{ width: 8, height: 8, borderRadius: 999, flexShrink: 0, background: ok ? 'var(--ready)' : 'transparent', border: ok ? 'none' : '1.5px solid var(--text-mute)' }}
+      style={{ width: 8, height: 8, borderRadius: 999, flexShrink: 0, background: ok ? 'var(--text)' : 'transparent', border: ok ? 'none' : '1.5px solid var(--text-mute)' }}
     />
   );
 }
@@ -528,12 +518,12 @@ function BookingSheet({ open, initial, onClose, onBooked }: {
           <button
             key={t}
             onClick={() => setTime(t)}
-            className="mono"
+            aria-pressed={time === t}
             style={{
-              minHeight: 40, borderRadius: 12, fontSize: 13, fontWeight: 700,
+              minHeight: 44, borderRadius: 999, fontSize: 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums',
               border: '1px solid', borderColor: time === t ? 'transparent' : 'var(--line)',
-              background: time === t ? 'var(--text)' : 'var(--surface-2)',
-              color: time === t ? 'var(--bg)' : 'var(--text-dim)',
+              background: time === t ? 'var(--volt)' : 'var(--surface-2)',
+              color: time === t ? 'var(--volt-ink)' : 'var(--text-dim)',
             }}
           >
             {t}
@@ -600,7 +590,7 @@ function SessionCard({
           <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{session.clientName}</div>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', overflowWrap: 'anywhere' }}>{session.title}</div>
         </div>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: 'var(--ready)', flexShrink: 0 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', flexShrink: 0 }}>
           <Icon name="check" size={13} strokeWidth={2.6} /> проведена
         </span>
       </Card>
@@ -649,7 +639,7 @@ function SessionCard({
       <button
         onClick={() => setEditing(true)}
         aria-label="Перенести или отменить"
-        style={{ width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
+        style={{ width: 44, height: 44, borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center', flexShrink: 0 }}
       >
         <Icon name="edit" size={15} />
       </button>
@@ -688,7 +678,7 @@ function plural(n: number, one: string, few: string, many: string): string {
 }
 function weekArrow(disabled: boolean): React.CSSProperties {
   return {
-    width: 34, height: 34, borderRadius: 999, display: 'grid', placeItems: 'center', border: '1px solid var(--line)',
+    width: 44, height: 44, borderRadius: 999, display: 'grid', placeItems: 'center', border: '1px solid var(--line)',
     background: 'var(--surface-2)', color: 'var(--text-dim)', opacity: disabled ? 0.35 : 1, flexShrink: 0,
   };
 }

@@ -40,11 +40,14 @@ export function startOptions(): { value: string; label: string }[] {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
   const monday = new Date(today); monday.setDate(today.getDate() + (((8 - today.getDay()) % 7) || 7));
-  return [
+  const out = [
     { value: ymd(today), label: 'Сегодня' },
     { value: ymd(tomorrow), label: 'Завтра' },
-    { value: ymd(monday), label: `С пн ${ddmm(monday.toISOString())}` },
   ];
+  // в воскресенье «завтра» и есть понедельник: второй такой же чип путал (и давал
+  // одинаковый ключ в списке — check:live-ui поймал 04.10.2026, в воскресенье)
+  if (ymd(monday) !== ymd(tomorrow)) out.push({ value: ymd(monday), label: `С пн ${ddmm(monday.toISOString())}` });
+  return out;
 }
 
 /** «пн · ср · пт в 19:00» */

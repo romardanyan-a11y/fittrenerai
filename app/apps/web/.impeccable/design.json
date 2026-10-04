@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-02T14:34:11.947Z",
+  "generatedAt": "2026-10-04T09:18:02.000Z",
   "title": "Design System: Setly",
   "extensions": {
     "colorMeta": {
@@ -214,6 +214,21 @@
           "oklch(95.0% 0.0079 248.0)"
         ]
       },
+      "steel-light": {
+        "role": "neutral",
+        "displayName": "Светлая сталь",
+        "canonical": "oklch(86.0% 0.0035 247.9)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0035 247.9)",
+          "oklch(26.4% 0.0035 247.9)",
+          "oklch(37.9% 0.0035 247.9)",
+          "oklch(49.3% 0.0035 247.9)",
+          "oklch(60.7% 0.0035 247.9)",
+          "oklch(72.1% 0.0035 247.9)",
+          "oklch(83.6% 0.0035 247.9)",
+          "oklch(95.0% 0.0035 247.9)"
+        ]
+      },
       "graphite-bg": {
         "role": "neutral",
         "displayName": "Графит",
@@ -347,6 +362,21 @@
           "oklch(72.1% 0.0027 248.0)",
           "oklch(83.6% 0.0027 248.0)",
           "oklch(95.0% 0.0027 248.0)"
+        ]
+      },
+      "scrim": {
+        "role": "neutral",
+        "displayName": "Затемнение",
+        "canonical": "oklch(0.0% 0.0000 0 / 0.5)",
+        "tonalRamp": [
+          "oklch(15.0% 0.0000 0)",
+          "oklch(26.4% 0.0000 0)",
+          "oklch(37.9% 0.0000 0)",
+          "oklch(49.3% 0.0000 0)",
+          "oklch(60.7% 0.0000 0)",
+          "oklch(72.1% 0.0000 0)",
+          "oklch(83.6% 0.0000 0)",
+          "oklch(95.0% 0.0000 0)"
         ]
       },
       "ready": {
@@ -488,6 +518,26 @@
       "numeric": {
         "displayName": "Живой счётчик",
         "purpose": "Alumni Sans для живых цифр: время тренировки в доке, подходы, сумма блинов."
+      },
+      "t-xs": {
+        "displayName": "Метка",
+        "purpose": "Шкала обычных экранов, 11 px: метки, единицы измерения, подписи шкалы графика; начертание — по роли."
+      },
+      "t-sm": {
+        "displayName": "Подпись",
+        "purpose": "Шкала обычных экранов, 12,5 px: текущее значение в строке списка, факты в шапке, время в сетке расписания (700)."
+      },
+      "t-lg": {
+        "displayName": "Имя",
+        "purpose": "Шкала обычных экранов, 16 px: имена (700) и заголовки карточек (800)."
+      },
+      "t-xl": {
+        "displayName": "Крупное значение",
+        "purpose": "Шкала обычных экранов, 20 px, 800: крупные значения в карточках."
+      },
+      "t-hero": {
+        "displayName": "Главное число",
+        "purpose": "Шкала обычных экранов, 40 px, 800, межстрочный 1, табличные цифры: время, тоннаж, готовность."
       }
     },
     "shadows": [
@@ -644,6 +694,14 @@
       "css": ".ds-btn-surface { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--line, rgba(23, 24, 25, 0.1)); border-radius: 999px; background: var(--surface-2, #f0f0ee); color: var(--text, #171819); font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); font-size: 14px; cursor: pointer; transition: transform .42s var(--ease-quick, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-surface:active { transform: scale(0.96); transition: transform .08s ease; } .ds-btn-surface:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; }"
     },
     {
+      "name": "Choice Chips",
+      "kind": "chip",
+      "refersTo": "chip-selected",
+      "description": "Выбор одного варианта из ряда (время записи на тренировку): таблетки 44 px; выбранный — заливка красного блина, невыбранный — на тон от подложки (на белой шторке — лунка).",
+      "html": "<div class=\"ds-chips\" role=\"group\" aria-label=\"Время\"><button class=\"ds-chip\" aria-pressed=\"false\">17:00</button><button class=\"ds-chip\" aria-pressed=\"true\">18:00</button><button class=\"ds-chip\" aria-pressed=\"false\">19:00</button><button class=\"ds-chip\" aria-pressed=\"false\">20:00</button></div>",
+      "css": ".ds-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; padding: 14px; border-radius: 16px; background: var(--surface, #ffffff); font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); } .ds-chip { min-height: 44px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line, rgba(23, 24, 25, 0.1)); background: var(--surface-2, #f0f0ee); color: var(--text-dim, #414446); font-family: inherit; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: transform .42s var(--ease-quick, cubic-bezier(0.22, 1, 0.36, 1)), background .22s ease, color .22s ease, border-color .22s ease; } .ds-chip[aria-pressed=\"true\"] { border-color: transparent; background: var(--volt, #d92827); color: var(--volt-ink, #ffffff); } .ds-chip:active { transform: scale(0.94); transition: transform .08s ease; } .ds-chip:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; }"
+    },
+    {
       "name": "Text Field",
       "kind": "input",
       "refersTo": "text-field",
@@ -663,9 +721,17 @@
       "name": "Card",
       "kind": "card",
       "refersTo": "card",
-      "description": "Белая карточка без рамки: скругление 16 px, поля 14 px, мягкая двойная тень; нажимаемая — сжимается до 0,985.",
+      "description": "Белая карточка без рамки и без цветной полосы по краю: скругление 16 px, поля 14 px, мягкая двойная тень; нажимаемая — сжимается до 0,985.",
       "html": "<div class=\"ds-card\" role=\"button\" tabindex=\"0\"><div class=\"ds-card-title\">Сегодня отдых</div><div class=\"ds-card-sub\">Мышцы растут, пока ты отдыхаешь.</div></div>",
       "css": ".ds-card { position: relative; overflow: hidden; padding: 14px; border-radius: 16px; background: var(--surface, #ffffff); color: var(--text, #171819); box-shadow: var(--card-shadow, 0 1px 2px rgba(23, 24, 25, 0.04), 0 6px 18px rgba(23, 24, 25, 0.05)); font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); cursor: pointer; transition: transform .42s var(--ease-quick, cubic-bezier(0.22, 1, 0.36, 1)), box-shadow .2s ease; } .ds-card:active { transform: scale(0.985); transition: transform .08s ease; } .ds-card:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: 2px; } .ds-card-title { font-size: 15px; font-weight: 800; } .ds-card-sub { margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--text-mute, #626466); }"
+    },
+    {
+      "name": "List Rows",
+      "kind": "custom",
+      "refersTo": "list-row",
+      "description": "Строки на одной белой поверхности через волосяную линию: подложка значка 36 px, заголовок и текущее значение, шеврон. «Сегодня» — только факты, без шеврона; предупреждение — тоном на значке (и на значении в строке ведения), без заливки.",
+      "html": "<div class=\"ds-lists\"><div class=\"ds-list-title\">Сегодня</div><div class=\"ds-list\"><div class=\"ds-row\"><span class=\"ds-well\" data-warn><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 4.2l8.5 15H3.5z\"/><path d=\"M12 10v4M12 16.8v.2\"/></svg></span><span class=\"ds-row-text\">Болит колено — без глубоких приседов</span></div></div><div class=\"ds-list-title\">Ведение клиента</div><div class=\"ds-list\"><div class=\"ds-row\" role=\"button\" tabindex=\"0\"><span class=\"ds-well\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"2\"/><rect x=\"13.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"2\"/><rect x=\"3.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"2\"/><path d=\"M17 13.5v7M13.5 17h7\"/></svg></span><span class=\"ds-row-main\"><span class=\"ds-row-title\">Программа</span><span class=\"ds-row-value\">Сила, 3 дня · 8 нед.</span></span><svg class=\"ds-chev\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9.5 5.5l6.5 6.5-6.5 6.5\"/></svg></div><div class=\"ds-row\" role=\"button\" tabindex=\"0\"><span class=\"ds-well\" data-warn><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3.5 8.2a1.7 1.7 0 0 1 1.7-1.7h13.6a1.7 1.7 0 0 1 1.7 1.7v2a2.2 2.2 0 0 0 0 3.6v2a1.7 1.7 0 0 1-1.7 1.7H5.2a1.7 1.7 0 0 1-1.7-1.7v-2a2.2 2.2 0 0 0 0-3.6z\"/><path d=\"M14 7.5v2M14 14.5v2\"/></svg></span><span class=\"ds-row-main\"><span class=\"ds-row-title\">Пакет занятий</span><span class=\"ds-row-value\" data-warn>осталось 1 из 10</span></span><svg class=\"ds-chev\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9.5 5.5l6.5 6.5-6.5 6.5\"/></svg></div></div></div>",
+      "css": ".ds-lists { font-family: var(--font-ui, 'Moderustic', system-ui, sans-serif); color: var(--text, #171819); } .ds-list-title { margin: 0 2px 10px; font-family: var(--font-display, 'Moderustic', system-ui, sans-serif); font-size: 18px; font-weight: 800; line-height: 1.2; } .ds-list + .ds-list-title { margin-top: 22px; } .ds-list { overflow: hidden; border-radius: 16px; background: var(--surface, #ffffff); box-shadow: var(--card-shadow, 0 1px 2px rgba(23, 24, 25, 0.04), 0 6px 18px rgba(23, 24, 25, 0.05)); } .ds-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line-2, rgba(23, 24, 25, 0.05)); transition: background .15s ease; } .ds-row:first-child { border-top: 0; } .ds-row[role=\"button\"] { cursor: pointer; } .ds-row[role=\"button\"]:active { background: var(--surface-2, #f0f0ee); } .ds-row:focus-visible { outline: 2px solid var(--volt, #d92827); outline-offset: -2px; } .ds-well { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 12px; background: var(--surface-2, #f0f0ee); color: var(--text-dim, #414446); } .ds-well[data-warn] { color: var(--fatigued, #b32a22); } .ds-row-text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; } .ds-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ds-row-title { font-size: 14px; font-weight: 700; } .ds-row-value { font-size: 12.5px; color: var(--text-mute, #626466); overflow-wrap: anywhere; } .ds-row-value[data-warn] { color: var(--fatigued, #b32a22); } .ds-chev { flex-shrink: 0; color: var(--text-mute, #626466); }"
     },
     {
       "name": "Bar Hero",
@@ -728,6 +794,11 @@
         "section": "colors"
       },
       {
+        "name": "The Quiet Status Rule",
+        "body": "Статус — тоном значка, точки или короткой подписи, никогда заливкой: подложка значка остаётся лункой, строка и карточка — белыми. Красным блина статус не бывает — даже срочный повод получает тон «устал».",
+        "section": "colors"
+      },
+      {
         "name": "The Stamped Weight Rule",
         "body": "Вес на грифе — не шрифт, а стальное клеймо: число собирается из растровых знаков (0–9, запятая, «к г р а з с») на общей базовой линии, высота цифры 14,2 cw (73 px на 512), запятая 0,68, единица строчными на 0,72 высоты; хвосты запятой и «р» уходят ниже строки. Диктор читает словами («42,5 килограмма»). Нет знака или картинка не загрузилась — то же число ровным текстом Moderustic 800 цвета светлой стали (#cfd1d3).",
         "section": "typography"
@@ -766,6 +837,9 @@
       "Do строить главную в --cw с нижними пределами: текст не мельче 12 px, цели не меньше 44 px.",
       "Do класть новый растровый материал вместе с файлом провенанса и окрашивать метки тушью через тему, а не через сам растр.",
       "Do рисовать готовность мышц тушью (серый одного тона), а не светофором.",
+      "Do рисовать графики тушью: линия цветом текста, ровный тон 6 % под ней, изменение — смысловым тоном.",
+      "Do ставить статусный тон только на значок, точку или короткую подпись: подложка значка — лунка, строка — белая.",
+      "Do давать главному действию экрана подписанную таблетку в зоне большого пальца (во всю ширину, 52 px), а «+» оставлять вторичным действием у дня или строки, с целью 44 px.",
       "Do давать отклик без перелёта (кривая 0.22, 1, 0.36, 1) и гасить движение при «меньше движения»."
     ],
     "donts": [
@@ -773,6 +847,7 @@
       "Don't класть меловую пыль или фактуру поверх текста и не делать «грязный мел» шумом по всей букве.",
       "Don't подделывать сталь, грифель или мел CSS‑градиентом, шумовой заливкой шрифта или тенью текста.",
       "Don't использовать красный как украшение: красные подложки иконок, красные рамки и полосы сбоку карточки, красные второстепенные ссылки.",
+      "Don't выделять карточку или строку цветной полосой по краю — ни красной, ни статусной.",
       "Don't вводить второй акцентный цвет: у «Мела и грифа» один акцент.",
       "Don't возвращать глянец: блик на кнопках, свечение под карточками, вращающиеся и пульсирующие кольца, градиентные аватары.",
       "Don't ставить мелкие прописные подписи над заголовками и эмодзи вместо иконок интерфейса.",

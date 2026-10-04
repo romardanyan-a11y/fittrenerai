@@ -238,7 +238,7 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
         }
         if (b.type === 'quote') {
           return (
-            <Card key={i} accent="var(--volt)" style={{ margin: '14px 0', padding: '13px 14px' }}>
+            <Card key={i} style={{ margin: '14px 0', padding: '13px 14px' }}>
               <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.45 }}>{b.text}</div>
             </Card>
           );
