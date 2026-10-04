@@ -87,7 +87,8 @@ export function AvailabilityPanel() {
                     onClick={() => setDay(d.key, w ? null : { from: '09:00', to: '21:00' })}
                     aria-pressed={Boolean(w)}
                     style={{
-                      width: 42, minHeight: 36, flexShrink: 0, borderRadius: 10, fontWeight: 800, fontSize: 13,
+                      // 44 px и таблетка, как остальные ряды выбора (было 36 px)
+                      width: 46, minHeight: 44, flexShrink: 0, borderRadius: 999, fontWeight: 800, fontSize: 13,
                       border: '1px solid', borderColor: w ? 'transparent' : 'var(--line)',
                       background: w ? 'var(--volt)' : 'var(--surface)', color: w ? 'var(--volt-ink)' : 'var(--text-mute)',
                     }}
@@ -96,11 +97,11 @@ export function AvailabilityPanel() {
                   </button>
                   {w ? (
                     <div style={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)', alignItems: 'center', gap: 6 }}>
-                      <select className="select" aria-label={`${d.label}: с`} value={w.from} onChange={(e) => setDay(d.key, { ...w, from: e.target.value })} style={{ minHeight: 36, padding: '6px 8px' }}>
+                      <select className="select" aria-label={`${d.label}: с`} value={w.from} onChange={(e) => setDay(d.key, { ...w, from: e.target.value })} style={{ minHeight: 44, padding: '6px 8px' }}>
                         {TIMES.map((t) => <option key={t} value={t}>{t}</option>)}
                       </select>
                       <span style={{ color: 'var(--text-mute)', fontSize: 12 }}>—</span>
-                      <select className="select" aria-label={`${d.label}: до`} value={w.to} onChange={(e) => setDay(d.key, { ...w, to: e.target.value })} style={{ minHeight: 36, padding: '6px 8px' }}>
+                      <select className="select" aria-label={`${d.label}: до`} value={w.to} onChange={(e) => setDay(d.key, { ...w, to: e.target.value })} style={{ minHeight: 44, padding: '6px 8px' }}>
                         {TIMES.map((t) => <option key={t} value={t}>{t}</option>)}
                       </select>
                     </div>

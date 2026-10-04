@@ -213,7 +213,8 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
               onClick={() => toggleDay(d.value)}
               aria-pressed={on}
               style={{
-                minHeight: 40, padding: 0, borderRadius: 10, fontSize: 13, fontWeight: 700,
+                // 44 px и таблетка, как остальные ряды выбора (DESIGN.md, Chips)
+                minHeight: 44, padding: 0, borderRadius: 999, fontSize: 13, fontWeight: 700,
                 border: '1px solid', borderColor: on ? 'transparent' : 'var(--line)',
                 background: on ? 'var(--volt)' : 'var(--surface)', color: on ? 'var(--volt-ink)' : 'var(--text-dim)',
                 transition: 'background .2s ease, color .2s ease',
