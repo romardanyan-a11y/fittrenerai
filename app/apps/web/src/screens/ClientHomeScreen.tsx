@@ -2,26 +2,23 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
-import { averageReadiness, pluralRu } from '@fit/domain';
-import type { NutritionDay } from '@fit/shared';
+import { useStartToday } from '../store/startToday.js';
+import { averageReadiness } from '@fit/domain';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp, useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { fmtRelativeDay } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
-import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
-import { Card, Ring, Avatar, ProgressBar, SectionTitle, Button, EmptyState, CountUp } from '../components/ui.js';
-import { ProgressMomentumCard, PHASE_RU } from '../components/Momentum.js';
+import { Card, Avatar, ProgressBar, SectionTitle, Button, EmptyState } from '../components/ui.js';
+import { PHASE_RU } from '../components/Momentum.js';
 import { HabitsCard, habitsPercent } from '../components/Habits.js';
 import { CoachAskCard } from '../components/CoachAskCard.js';
-import { WaterCard } from '../components/WaterCard.js';
 import { DayPreview } from '../components/DayPreview.js';
 import { StaleWorkoutBanner } from '../components/CoachDay.js';
 import { photoUrl } from '../lib/media.js';
-import { Icon, type IconName } from '../components/Icon.js';
-import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
+import { Icon } from '../components/Icon.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
 import { FirstProgramScreen } from './FirstProgramScreen.js';
 import { programProgress, todaysProgramSession, nextProgramDay } from '../lib/program.js';
@@ -32,7 +29,7 @@ import { FirstStepsCard } from '../components/FirstSteps.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
 import { WeeklyReportCard } from '../components/WeeklyReport.js';
 import { whatsNewDot } from '../components/WhatsNew.js';
-import { HomeHead, BarHero, ChalkWeek, Dashes, heroMeta } from '../components/ChalkHome.js';
+import { HomeHead, BarHero, ChalkWeek, heroMeta } from '../components/ChalkHome.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -41,43 +38,6 @@ const FALLBACK_NAME = 'Анна Соколова';
 /** «четверг, 24 сентября» — подпись под приветствием, когда тренера нет. */
 function todayLabel(): string {
   return new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
-}
-
-/**
- * Plain-language readiness explanation for the client. Готовность считается только
- * по нагрузке (объективно) — но если сегодняшнее самочувствие (сон/боль/энергия)
- * ему прямо противоречит, это честно показывается рядом, а не подмешивается в цифру.
- */
-function readinessBlurb(avg: number, checkin?: DailyCheckIn | null): string {
-  const base = avg >= 75
-    ? 'Мышцы восстановились — можно тренироваться в полную силу.'
-    : avg >= 50
-    ? 'Восстановление неплохое — тренироваться можно, но без рекордов.'
-    : 'Тело ещё устало — сегодня лучше лёгкая тренировка и побольше отдыха.';
-  if (!checkin) return base;
-  const feelsBad = checkin.soreness <= 2 || checkin.sleepQuality <= 2 || checkin.energy <= 2;
-  const feelsGreat = checkin.soreness >= 4 && checkin.sleepQuality >= 4 && checkin.energy >= 4;
-  if (avg >= 50 && feelsBad) return `${base} Но по самочувствию сегодня не очень — доверяй себе, а не только цифре.`;
-  if (avg < 50 && feelsGreat) return `${base} Хотя чувствуешь себя бодро — можно попробовать размяться полегче.`;
-  return base;
-}
-
-/**
- * Ведёт ли человек питание. Сервер отдаёт только сегодняшний день, поэтому «вёл
- * недавно» помним на устройстве: блок не должен пропадать каждое утро до первой
- * записи. Не ведёт — блока нет вовсе (питание — своей вкладкой): пустое
- * кольцо «осталось 2000 ккал» новичку ничего не говорило.
- */
-const FOOD_SEEN_DAYS = 7;
-function useLogsFood(clientId: string, nutrition: NutritionDay | undefined): boolean {
-  const today = (nutrition?.meals.length ?? 0) > 0;
-  const key = `fit-food-logged:${clientId}`;
-  useEffect(() => {
-    if (today) storageSet(key, new Date().toISOString());
-  }, [today, key]);
-  if (today) return true;
-  const last = Date.parse(storageGet(key) ?? '');
-  return Number.isFinite(last) && Date.now() - last < FOOD_SEEN_DAYS * 86_400_000;
 }
 
 /**
@@ -105,7 +65,6 @@ export function ClientHomeScreen() {
 }
 
 function ClientHomeInner() {
-  const theme = useApp((s) => s.theme);
   const session = useApp((s) => s.session);
   const show = useOverlay((s) => s.show);
   const go = useTransitionNav();
@@ -125,10 +84,6 @@ function ClientHomeInner() {
   const { data: readiness = [] } = useQuery({
     queryKey: ['readiness', clientId],
     queryFn: () => api.getReadiness(clientId),
-  });
-  const { data: nutrition } = useQuery({
-    queryKey: ['nutrition', clientId],
-    queryFn: () => api.getNutrition(clientId),
   });
   const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
   // «Новое в Setly» — в профиле; здесь только точка на аватарке (для тех, кто уже тренируется)
@@ -155,7 +110,7 @@ function ClientHomeInner() {
       toast('Не удалось начать тренировку');
     }
   }
-  const { data: program } = useQuery({
+  const { data: program, isFetched: programReady } = useQuery({
     queryKey: ['program', clientId],
     queryFn: () => api.getProgram(clientId),
   });
@@ -184,10 +139,6 @@ function ClientHomeInner() {
     refetchOnWindowFocus: true,
   });
 
-  const { data: todayCheckin } = useQuery({
-    queryKey: ['checkin-today', clientId],
-    queryFn: () => api.getTodayCheckIn(clientId),
-  });
   // сервер отдаёт клиенту только «Сообщения клиенту»; фильтр здесь — для просмотра «Глазами клиента»
   const lastNote = notes.find((n) => n.toClient) ?? null;
   // «сегодняшний» день программы: по расписанию — тренировка, назначенная на сегодня
@@ -221,13 +172,25 @@ function ClientHomeInner() {
     }
   }
 
+  // красная кнопка дока — тренировка дня тем же путём, что «Начать» на грифе
+  const startAt = useStartToday((s) => s.at);
+  useEffect(() => {
+    if (!startAt || !programReady || !me) return;
+    // с другой вкладки сюда ведёт переход — второй переход посреди первого терялся
+    const t = window.setTimeout(() => {
+      useStartToday.getState().clear();
+      if (todayDay) startToday();
+      else show('newWorkout', { clientId });
+    }, 380);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startAt, programReady, me]);
+
   // null — данных о нагрузке ещё нет (новичок): карточки готовности тогда нет вовсе
   const avg = averageReadiness(readiness.map((r) => r.score));
   // кольцо «Режим дня» — доля привычек, отмеченных сегодня (тот же запрос, что в карточке ниже)
   const habitsPct = habitsPercent(habitsState);
 
-  const logsFood = useLogsFood(clientId, nutrition);
-  const kcalLeft = nutrition ? Math.max(0, nutrition.targetKcal - nutrition.consumedKcal) : null;
 
   return (
     <>
@@ -329,7 +292,7 @@ function ClientHomeInner() {
         )}
         <div className="hc-flow">
         {carry.map((a) => (
-          <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, border: '1.5px solid var(--c-blue)' }}>
+          <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
             <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--c-blue)' }}>
               <Icon name="refresh" size={20} />
             </span>
@@ -490,14 +453,14 @@ function ClientHomeInner() {
             workouts={(momentum.history ?? []).reduce((n, h) => n + h.count, 0)}
           />
         )}
+        {/* Главная — только про сегодняшний день: тренировка, неделя, самочувствие, привычки и
+            то, что нужно сейчас (сообщение тренера, отчёт, запись). Вода и питание — во вкладке
+            «Питание», восстановление мышц и прирост за месяц — во вкладке «Прогресс»: раньше здесь
+            было до десяти карточек подряд (владелец 04.10: «слишком много кнопок — человек теряется»). */}
         {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
         <div data-tour="habits">
           <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} />
         </div>
-        {/* вода стаканами — рядом с привычками: на норме привычка «Вода» отмечается сама */}
-        {nutrition?.water && (
-          <WaterCard clientId={clientId} glasses={nutrition.water.glasses} goal={nutrition.water.goal} editable style={{ marginTop: 12 }} />
-        )}
 
         {/* ИИ-тренер — только тем, кто занимается сам: у клиента тренера есть живой тренер */}
         {isSelf && <div data-tour="coach-ask"><CoachAskCard clientId={clientId} /></div>}
@@ -522,70 +485,6 @@ function ClientHomeInner() {
         )}
 
 
-        {/* Готовность — одна карточка: кольцо, короткий вывод и карта тела.
-            Раньше одно и то же показывали четыре раза (точка на аватаре, кольцо,
-            карта, столбики «готовы / ещё устали»), и без данных столбики
-            противоречили друг другу. Пока данных нет (новичок) — карточки нет:
-            путь к данным — отметка самочувствия выше и первая тренировка. */}
-        {avg != null && (
-          <>
-            {/* одна шкала готовности на экране: «4/5», как в неделе, — а не «73» рядом с «4/5»
-                (разбор Impeccable, 02.10.2026); здесь подробно — по мышцам */}
-            <SectionTitle icon="muscle">Восстановление мышц</SectionTitle>
-            <Card>
-              {/* «Мел и гриф»: вместо кольца — крупная цифра и пять черт, как «Готовность 4/5» в неделе */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div className="display" style={{ fontSize: 40, fontWeight: 800, lineHeight: 1 }}>
-                    {Math.max(1, Math.min(5, Math.round(avg / 20)))}/5
-                  </div>
-                  <Dashes value={Math.max(1, Math.min(5, Math.round(avg / 20)))} />
-                </div>
-                <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--text-dim)' }}>
-                  {readinessBlurb(avg, todayCheckin)}
-                </div>
-              </div>
-              <div style={{ marginTop: 14 }}>
-                <MuscleMap readiness={readiness} sex={me?.sex ?? null} theme={theme} />
-                <ReadinessLegend theme={theme} />
-              </div>
-            </Card>
-          </>
-        )}
-
-        {/* прирост в весах за месяц — то, чего не видно в зеркале */}
-        {momentum && <ProgressMomentumCard m={momentum} />}
-
-        {/* питание — только тем, кто его ведёт (см. useLogsFood). Пока данные грузятся,
-            блока нет совсем: раньше на это время рисовалось «0 ккал». */}
-        {nutrition && logsFood && (
-          <>
-            <SectionTitle>Питание сегодня</SectionTitle>
-            <Card onClick={() => go('/me/nutrition', 'tab')}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                {/* вместо кольца — крупная цифра «осталось» и ровная полоса съеденного */}
-                <div style={{ flexShrink: 0, width: 104 }}>
-                  <div className="display" style={{ fontSize: 34, fontWeight: 800, lineHeight: 1 }}>{kcalLeft}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-mute)', margin: '4px 0 8px' }}>ккал осталось</div>
-                  <ProgressBar value={nutrition.consumedKcal} max={nutrition.targetKcal || 1} color="var(--text)" />
-                </div>
-                {/* Б/Ж/У вписывать необязательно — пустые полоски «0/130 г» выглядели как
-                    недобор, хотя человек просто считает только калории */}
-                {nutrition.protein.current + nutrition.fat.current + nutrition.carbs.current > 0 ? (
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <MacroBar label="Белки" current={nutrition.protein.current} target={nutrition.protein.target} color="var(--text)" />
-                    <MacroBar label="Жиры" current={nutrition.fat.current} target={nutrition.fat.target} color="var(--text)" />
-                    <MacroBar label="Углеводы" current={nutrition.carbs.current} target={nutrition.carbs.target} color="var(--text)" />
-                  </div>
-                ) : (
-                  <div style={{ flex: 1, fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
-                    {nutrition.consumedKcal} из {nutrition.targetKcal} ккал за сегодня
-                  </div>
-                )}
-              </div>
-            </Card>
-          </>
-        )}
         </div>
 
       </div>
@@ -593,19 +492,6 @@ function ClientHomeInner() {
   );
 }
 
-function MacroBar({ label, current, target, color }: { label: string; current: number; target: number; color: string }) {
-  return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 4 }}>
-        <span style={{ color: 'var(--text-dim)' }}>{label}</span>
-        <span className="mono" style={{ color: 'var(--text-mute)' }}>
-          {current}/{target} г
-        </span>
-      </div>
-      <ProgressBar value={current} max={target || 1} color={color} />
-    </div>
-  );
-}
 
 /**
  * Самочувствие дня (сон / мышцы / энергия).

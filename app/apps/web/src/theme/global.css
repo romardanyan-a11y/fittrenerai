@@ -1541,10 +1541,11 @@ h1.display,
 .hc-dashes {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--cw) * 0.5);
+  /* вне главной (вкладка «Прогресс») --cw нет — берём долю кадра макета на 390 px */
+  gap: calc(var(--cw, 3.9px) * 0.5);
 }
 .hc-dash {
-  width: calc(var(--cw) * 3.6);
+  width: calc(var(--cw, 3.9px) * 3.6);
 }
 .hc-checkin .hc-card-title {
   margin-bottom: calc(var(--cw) * 0.4);

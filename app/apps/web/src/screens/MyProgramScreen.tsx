@@ -183,6 +183,13 @@ export function MyProgramScreen() {
               </Card>
             )}
 
+            {/* своя тренировка вне программы — раньше её открывала красная кнопка дока; теперь та
+                всегда запускает тренировку дня, а «другая» — здесь, одной подписанной кнопкой */}
+            <Button variant="surface" full onClick={() => show('newWorkout', { clientId })} style={{ marginTop: 16 }}>
+              <Icon name="plus" size={15} />
+              Другая тренировка сегодня
+            </Button>
+
             {isSelf && (
               <>
                 <SectionTitle>Изменить</SectionTitle>
@@ -200,7 +207,7 @@ export function MyProgramScreen() {
                   <Icon name="note" size={15} />
                   Перенести из заметок, Excel или дневника
                 </Button>
-                <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
+                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
                   Заменить упражнение — кнопка ↻ рядом с ним. В «Настроить» — подходы и веса дня, шаблоны, удаление программы.
                 </div>
               </>

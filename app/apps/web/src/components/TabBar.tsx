@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '../api/index.js';
 import { haptics } from '../platform/telegram.js';
 import { useWorkout } from '../store/workout.js';
+import { useStartToday } from '../store/startToday.js';
 import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { Icon, type IconName } from './Icon.js';
@@ -71,7 +70,6 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   const elapsed = useWorkout((s) => s.elapsedSec);
   // перезапускает анимацию нажатия через key: без идущей тренировки тап должен ощущаться
   const [pressBump, setPressBump] = useState(0);
-  const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: forClient });
   if (!isTabRoute(pathname)) return null;
 
   const active = !!workout;
@@ -105,16 +103,18 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
           key={active ? 'active' : pressBump}
           data-tour="tab-plus"
           className={active ? 'dock-action live' : 'dock-action'}
-          aria-label={active ? `Вернуться к тренировке, идёт ${clock(elapsed)}` : 'Тренировка'}
+          aria-label={active ? `Вернуться к тренировке, идёт ${clock(elapsed)}` : forClient ? 'Начать тренировку дня' : 'Тренировка'}
           onClick={() => {
             haptics.impact('medium');
             if (workout) go(`/clients/${workout.clientId}/workout`);
             else {
               setPressBump((b) => b + 1);
-              // тренеру — «Кого тренируем?» (записанные на сегодня сверху); клиенту —
-              // «Новая тренировка»: собрать самому, ИИ, повторить прошлую или пустую
-              if (forClient) show('newWorkout', { clientId: me?.id ?? PREVIEW_CLIENT_ID });
-              else show('quickStart');
+              // тренеру — «Кого тренируем?» (записанные на сегодня сверху); клиенту — тренировка
+              // дня, как «Начать» на грифе (store/startToday); её нет — «Новая тренировка»
+              if (forClient) {
+                useStartToday.getState().request();
+                if (pathname !== '/me') go('/me', 'tab');
+              } else show('quickStart');
             }
           }}
         >
