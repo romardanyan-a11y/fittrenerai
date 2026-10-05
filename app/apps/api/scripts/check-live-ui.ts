@@ -469,6 +469,10 @@ try {
   const volEdited = await volumeOf();
   if (JSON.stringify(volEdited) !== JSON.stringify(volBefore)) good(`объём пересчитан до сохранения: ${armPick}`);
   else bad(`объём не изменился после замены на ${armPick}: ${JSON.stringify(volEdited)}`);
+  // и +1 подход тому, что было первым (теперь второе): прибавка должна уйти и в следующие недели
+  const setsInput = tp.locator('input[type="number"]').nth(4);
+  await setsInput.fill(String(Number(await setsInput.inputValue()) + 1));
+  await tp.waitForTimeout(300);
   await click(tp, 'Сохранить');
   await tp.waitForTimeout(1500);
   await noErrorsOnScreen(tp, 'после сохранения дня');
@@ -484,6 +488,14 @@ try {
     && withBoth.length >= 2 && withBoth.every((ids) => ids.indexOf(X) < ids.indexOf(A!));
   if (okAll) good(`замена — во всех неделях, порядок — в ${withBoth.length} неделях с этими упражнениями`);
   else bad(`день 1 по неделям: было ${JSON.stringify(day0)}, стало ${JSON.stringify(firstIds)}`);
+  // +1 подход — в каждой неделе, где это упражнение есть (рост и разгрузка — свои)
+  const setsOfA = (plan: any[]) => plan.map((w) => w.days?.[0]?.exercises?.find((e: any) => e.exerciseId === A)?.sets as number | undefined);
+  const beforeSets = setsOfA((progBefore?.plan as any[]) ?? []);
+  const afterSets = setsOfA(weeksAfter);
+  const plusOne = afterSets.filter((v, i) => v != null && beforeSets[i] != null && v === beforeSets[i]! + 1).length;
+  if (plusOne >= 2) good(`+1 подход — в ${plusOne} неделях`);
+  else bad(`подходы по неделям: было ${JSON.stringify(beforeSets)}, стало ${JSON.stringify(afterSets)}`);
+
   await shot(tp, '21-program-edit');
 
   /* ============ 7. пауза: клиент в отпуске — серия не сгорает, тренер видит ============ */
