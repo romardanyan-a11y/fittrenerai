@@ -304,11 +304,19 @@ export function ImportSheet() {
                       { value: 'progressive', label: 'С прогрессией и разгрузками', hint: 'ваши упражнения, а нагрузка растёт неделя за неделей, разгрузки — по плану' },
                     ]}
                   />
-                  <Segmented
-                    value={String(weeks)}
-                    onChange={(v) => setWeeks(Number(v))}
-                    options={[4, 8, 12].map((n) => ({ value: String(n), label: `${n} нед` }))}
-                  />
+                  {/* в файле расписано несколько недель (блок на 13 недель) — их число тоже вариант: раньше
+                      были только 4, 8 и 12, и 13-я неделя (итоговый тест) терялась */}
+                  {(() => {
+                    const src = new Set(parsed.days.map((d) => d.week ?? 1)).size;
+                    const opts = [...new Set([4, 8, 12, ...(src > 1 && src <= 16 ? [src] : [])])].sort((a, b) => a - b);
+                    return (
+                      <Segmented
+                        value={String(weeks)}
+                        onChange={(v) => setWeeks(Number(v))}
+                        options={opts.map((n) => ({ value: String(n), label: n === src && ![4, 8, 12].includes(n) ? `${n} нед, как в файле` : `${n} нед` }))}
+                      />
+                    );
+                  })()}
                   {unresolved > 0 && (
                     <div style={{ fontSize: 12, color: 'var(--partial)', lineHeight: 1.4 }}>
                       {pluralRu(unresolved, 'упражнение', 'упражнения', 'упражнений')} без пары в базе не войдут — нажмите на них, чтобы выбрать.
