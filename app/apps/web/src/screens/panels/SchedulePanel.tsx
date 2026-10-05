@@ -10,7 +10,7 @@ import { useOverlay } from '../../store/ui.js';
 import { haptics } from '../../platform/telegram.js';
 import { Panel, Card, Button, Chip, SectionTitle, ScrollRow, Sheet, Segmented } from '../../components/ui.js';
 import { Header } from '../../components/Header.js';
-import { WeekDays } from '../../components/Momentum.js';
+import { WeekDays, DotsLegend } from '../../components/Momentum.js';
 import { Icon } from '../../components/Icon.js';
 import { ResponseBadge } from '../../components/ResponseBadge.js';
 import { storageGet, storageSet } from '../../lib/storage.js';
@@ -188,6 +188,10 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
                 return { dots: { done, planned: list.length - done }, dim: k < today };
               })}
             />
+            {/* подпись к точкам — иначе они немые (разбор Impeccable 05.10) */}
+            {week.some((k) => (byDay.get(k) ?? []).length > 0) && (
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: 6 }}><DotsLegend /></div>
+            )}
           </div>
         )}
       </Card>

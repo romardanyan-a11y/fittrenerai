@@ -5,7 +5,7 @@ import { api } from '../api/index.js';
 import type { CoachDay, ScheduledSession } from '../api/types.js';
 import { Icon } from './Icon.js';
 import { Card, ListCard, ListRow, Button, Avatar, SectionTitle, Skeleton } from './ui.js';
-import { WeekDays } from './Momentum.js';
+import { WeekDays, DotsLegend } from './Momentum.js';
 import { fmtTime } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { useTransitionNav } from '../lib/transitions.js';
@@ -191,11 +191,9 @@ export function CoachWeekStrip({ day, onPick }: { day: CoachDay; onPick: (date: 
         {total
           ? (<>
               {`На неделе ${total} ${plural(total, 'тренировка', 'тренировки', 'тренировок')} · проведено ${done}`}
-              {/* точки под датами — записи: зелёные проведены, серые впереди (раньше — число и объяснение словами) */}
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 8, whiteSpace: 'nowrap' }}>
-                <span aria-hidden style={{ width: 5, height: 5, borderRadius: 999, background: 'var(--text)' }} />было
-                <span aria-hidden style={{ width: 5, height: 5, borderRadius: 999, background: 'var(--text-mute)', marginLeft: 4 }} />записано
-              </span>
+              {/* точки под датами — записи: тушью проведены, пустым кружком впереди — теми же
+                  знаками, что под днями (раньше «записано» было серой точкой, а под днём — кружок) */}
+              <DotsLegend style={{ marginLeft: 8 }} />
             </>)
           : 'На этой неделе записей нет — нажмите на день, чтобы записать клиента'}
       </div>
