@@ -431,6 +431,56 @@ try {
   await expectText(tp, /Вера/, 'занятия программы в расписании тренера');
   await shot(tp, '20-schedule');
 
+  /* ============ 6б. тренер: правка дня — порядок, замена на любое, объём ============ */
+  step('тренер: правка дня — порядок, замена из раздела «Руки», объём пересчитан');
+  await tp.goto(`${WEB}/clients/${clientId}`, { waitUntil: 'networkidle' });
+  await tp.waitForTimeout(1000);
+  if (!(await click(tp, 'Программа', { optional: true }))) bad('нет строки программы в карточке');
+  await tp.waitForTimeout(900);
+  // «Объём по мышцам»: подпись → число (считается на экране из дней недели)
+  const volumeOf = () => tp.evaluate(() => {
+    const card = [...document.querySelectorAll('div')].find((d) => d.firstElementChild?.textContent === 'Объём по мышцам');
+    const rows = card ? [...(card.children[2]?.children ?? [])] : [];
+    return Object.fromEntries(rows.map((r) => {
+      const spans = [...(r.firstElementChild?.querySelectorAll('span') ?? [])];
+      return [spans[0]?.textContent ?? '', spans.find((x) => x.classList.contains('mono'))?.textContent ?? ''];
+    }));
+  });
+  const volBefore = await volumeOf();
+  if (Object.keys(volBefore).length >= 4) good(`объём по мышцам: ${Object.keys(volBefore).length} мышц`); else bad(`«Объём по мышцам» пуст: ${JSON.stringify(volBefore)}`);
+  const progBefore = await prisma.clientProgram.findFirst({ where: { clientId }, select: { plan: true } });
+  const day0 = ((progBefore?.plan as any[]) ?? [])[0]?.days?.[0]?.exercises?.map((e: any) => e.exerciseId) as string[] | undefined;
+  await tp.locator('button[aria-label="Редактировать день"]').first().click();
+  await tp.waitForTimeout(500);
+  // первое упражнение — вниз, затем то, что встало первым, меняем на упражнение для рук
+  await tp.locator('button[aria-label^="Ниже: «"]').first().click();
+  await tp.locator('button[aria-label^="Заменить «"]').first().click();
+  await tp.waitForTimeout(900);
+  await tp.getByRole('button', { name: 'Руки', exact: true }).click();
+  await tp.waitForTimeout(1200);
+  const armPick = await tp.locator('button[aria-label^="Заменить на «"]').first().getAttribute('aria-label');
+  await tp.locator('button[aria-label^="Заменить на «"]').first().click();
+  await tp.waitForTimeout(1500);
+  const volEdited = await volumeOf();
+  if (JSON.stringify(volEdited) !== JSON.stringify(volBefore)) good(`объём пересчитан до сохранения: ${armPick}`);
+  else bad(`объём не изменился после замены на ${armPick}: ${JSON.stringify(volEdited)}`);
+  await click(tp, 'Сохранить');
+  await tp.waitForTimeout(1500);
+  await noErrorsOnScreen(tp, 'после сохранения дня');
+  const progAfter = await prisma.clientProgram.findFirst({ where: { clientId }, select: { plan: true } });
+  const weeksAfter = (progAfter?.plan as any[]) ?? [];
+  const firstIds = weeksAfter.map((w) => w.days?.[0]?.exercises?.map((e: any) => e.exerciseId) as string[]);
+  // замена — во всех неделях (заменённого больше нет нигде); порядок — во всех неделях, где
+  // есть оба упражнения (у длинной программы второй блок со своими упражнениями — его не трогаем)
+  const X = firstIds[0]?.[0];
+  const A = day0?.[0];
+  const withBoth = firstIds.filter((ids) => X && A && ids.includes(X) && ids.includes(A));
+  const okAll = day0 && X && X !== A && X !== day0[1] && firstIds.every((ids) => !ids.includes(day0[1]!))
+    && withBoth.length >= 2 && withBoth.every((ids) => ids.indexOf(X) < ids.indexOf(A!));
+  if (okAll) good(`замена — во всех неделях, порядок — в ${withBoth.length} неделях с этими упражнениями`);
+  else bad(`день 1 по неделям: было ${JSON.stringify(day0)}, стало ${JSON.stringify(firstIds)}`);
+  await shot(tp, '21-program-edit');
+
   /* ============ 7. пауза: клиент в отпуске — серия не сгорает, тренер видит ============ */
   step('клиент: пауза «отпуск» → тренер видит → «вернуться»');
   await cp.goto(`${WEB}/me/profile`, { waitUntil: 'networkidle' });

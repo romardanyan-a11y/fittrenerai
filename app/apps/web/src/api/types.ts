@@ -38,6 +38,8 @@ export interface ExerciseAlternative {
   primaryMuscles: string[];
   /** то же базовое движение — замена без потери смысла дня */
   sameLift: boolean;
+  /** ходовое упражнение; редкие идут ниже, под «Реже используют» */
+  common?: boolean;
   weightKg: number | null;
 }
 

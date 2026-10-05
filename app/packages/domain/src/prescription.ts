@@ -144,6 +144,7 @@ export const TRACKED_MUSCLES: readonly string[] = [...MAJOR, ...MINOR];
 export const MUSCLE_RU: Record<string, string> = {
   chest: 'грудь', back: 'спина', quads: 'квадрицепс', hamstrings: 'бицепс бедра', glutes: 'ягодицы',
   side_delts: 'средняя дельта', biceps: 'бицепс', triceps: 'трицепс', calves: 'икры', rear_delts: 'задняя дельта',
+  front_delts: 'передняя дельта',
 };
 
 /**
@@ -157,6 +158,10 @@ export const VOLUME_TARGETS: Record<PrescriptionLevel, { major: [number, number]
 };
 
 /** Широчайшие — это спина, отводящие бедро — средняя ягодичная, то есть ягодицы. */
+/** Широчайшие считаем спиной, отводящие — ягодицами (так их и показываем). */
+export function normMuscle(slug: string): string {
+  return norm(slug);
+}
 function norm(slug: string): string {
   return slug === 'lats' ? 'back' : slug === 'abductors' ? 'glutes' : slug;
 }

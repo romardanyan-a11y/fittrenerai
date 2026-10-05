@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Exercise, ProgramExercise } from '@fit/shared';
+import { isCommonExercise } from '@fit/shared/data';
 import { pluralRu } from '@fit/domain';
 import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
@@ -106,6 +107,8 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
   const fav = new Set(favoriteIds);
   const list = raw.filter((e) => !NOT_FOR_PROGRAMS.has(e.movementType ?? '') && (!favoritesOnly || fav.has(e.id)));
   const inDay = new Set([...(shown?.existing ?? []), ...added]);
+  // ходовые идут первыми (так сортирует сервер) — над первым редким ставим подпись
+  const firstRare = list.slice(0, limit).findIndex((e) => !isCommonExercise(e.slug));
 
   async function add(ex: Exercise) {
     if (!target || busy || inDay.has(ex.id)) return;
@@ -158,12 +161,15 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
         </div>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {list.slice(0, limit).map((ex) => {
+        {list.slice(0, limit).map((ex, i) => {
           const isIn = inDay.has(ex.id);
           const justAdded = added.has(ex.id);
           return (
+            <div key={ex.id} style={{ display: 'contents' }}>
+            {i === firstRare && (
+              <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, color: 'var(--text-mute)', margin: i ? '8px 2px 0' : '0 2px' }}>Реже используют</div>
+            )}
             <button
-              key={ex.id}
               onClick={() => void add(ex)}
               disabled={busy != null || isIn}
               aria-label={isIn ? `${ex.nameRu} — уже в дне` : `Добавить «${ex.nameRu}»`}
@@ -185,6 +191,7 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
                 {busy === ex.id ? '…' : justAdded ? 'добавлено' : isIn ? 'уже в дне' : <Icon name="plus" size={18} strokeWidth={2.2} style={{ color: 'var(--text-dim)' }} />}
               </span>
             </button>
+            </div>
           );
         })}
       </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.js';
@@ -39,6 +39,10 @@ export function ProgramPanel() {
   const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState(false); // принудительно показать выбор шаблона
   const [swap, setSwap] = useState<SwapTarget | null>(null);
+  // замена из режима правки дня: куда подставить новое упражнение в черновике
+  const swapDone = useRef<((fromId: string, ex: ProgramExercise) => void) | null>(null);
+  // черновики дней, которые сейчас правятся: «Объём по мышцам» считает их сразу, до сохранения
+  const [drafts, setDrafts] = useState<Record<number, ProgramDay>>({});
   // добавление в день: цель шторки и (в режиме правки) куда дописать добавленное в черновик
   const [adding, setAdding] = useState<{ target: AddTarget; onAdded?: (ex: ProgramExercise) => void } | null>(null);
   // занимающемуся сам — тот же короткий поток, что при первом входе (большая форма
@@ -66,6 +70,8 @@ export function ProgramPanel() {
   // по умолчанию открыта неделя, которая идёт сейчас, а не первая
   const nowWeek = currentProgramWeek(program);
   const shownWeek = weekPicked ? openWeek : nowWeek;
+  // другая неделя — другие карточки дней, их черновики ушли
+  useEffect(() => { setDrafts({}); }, [shownWeek]);
 
   async function generate(templateKey: string) {
     setGenerating(templateKey);
@@ -109,18 +115,37 @@ export function ProgramPanel() {
   // Цифры — только этой недели (в остальных они свои, по росту программы), а убранное
   // упражнение по умолчанию уходит из этого дня и во всех следующих неделях: раньше оно
   // убиралось из одной недели и через неделю «возвращалось»
-  async function saveDay(weekNum: number, dayIdx: number, updated: ProgramDay, removedForward: string[] = []) {
+  // Новый порядок упражнений — тоже во всех следующих неделях: порядок дня от недели к неделе
+  // не меняется, и переставлять его в каждой неделе руками никто не станет
+  async function saveDay(weekNum: number, dayIdx: number, updated: ProgramDay, removedForward: string[] = [], reorderForward = false) {
     if (!program) return;
+    const pos = new Map(updated.exercises.map((e, i) => [e.exerciseId, i]));
+    // упражнения, которые есть и в этом дне, встают в его порядке; чужие остаются на своих местах
+    const reorder = (list: ProgramExercise[]) => {
+      const slots = list.flatMap((e, i) => (pos.has(e.exerciseId) ? [i] : []));
+      const known = slots.map((i) => list[i]!).sort((a, b) => pos.get(a.exerciseId)! - pos.get(b.exerciseId)!);
+      const out = [...list];
+      slots.forEach((slot, k) => { out[slot] = known[k]!; });
+      return out;
+    };
     const weeks = program.weeks.map((w) => {
       if (w.week === weekNum) return { ...w, days: w.days.map((d, i) => (i === dayIdx ? updated : d)) };
-      if (removedForward.length && w.week > weekNum) {
-        return { ...w, days: w.days.map((d, i) => (i === dayIdx ? { ...d, exercises: d.exercises.filter((e) => !removedForward.includes(e.exerciseId)) } : d)) };
+      if ((removedForward.length || reorderForward) && w.week > weekNum) {
+        return {
+          ...w,
+          days: w.days.map((d, i) => {
+            if (i !== dayIdx) return d;
+            const kept = d.exercises.filter((e) => !removedForward.includes(e.exerciseId));
+            return { ...d, exercises: reorderForward ? reorder(kept) : kept };
+          }),
+        };
       }
       return w;
     });
     await api.updateProgram(clientId, weeks);
     await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
-    toast(removedForward.length ? `День обновлён, убранное — и в следующих неделях ✓` : 'День обновлён ✓');
+    const forward = [removedForward.length ? 'убранное' : null, reorderForward ? 'порядок' : null].filter(Boolean).join(' и ');
+    toast(forward ? `День обновлён, ${forward} — и в следующих неделях ✓` : 'День обновлён ✓');
   }
   const laterWeeks = (week: number) => (program?.weeks ?? []).filter((w) => w.week > week).length;
 
@@ -321,8 +346,15 @@ export function ProgramPanel() {
                 week={shownWeek}
                 laterWeeks={laterWeeks(shownWeek)}
                 onStart={() => startDay(shownWeek, di + 1)}
-                onSave={(updated, removedForward) => saveDay(shownWeek, di, updated, removedForward)}
-                onSwap={(ex) => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: shownWeek, day: di + 1 })}
+                onSave={(updated, removedForward, reorderForward) => saveDay(shownWeek, di, updated, removedForward, reorderForward)}
+                onSwap={(ex, onSwapped) => {
+                  swapDone.current = onSwapped ?? null;
+                  setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: shownWeek, day: di + 1, existing: (drafts[di] ?? d).exercises.map((e) => e.exerciseId) });
+                }}
+                onDraft={(draft) => setDrafts((all) => {
+                  if (!draft) { if (!(di in all)) return all; const { [di]: _gone, ...rest } = all; return rest; }
+                  return { ...all, [di]: draft };
+                })}
                 onAdd={(existing, onAdded) => setAdding({
                   target: { week: shownWeek, day: di + 1, dayTitle: d.title, focus: d.focus, existing, laterWeeks: laterWeeks(shownWeek) },
                   onAdded,
@@ -330,10 +362,33 @@ export function ProgramPanel() {
               />
             ))}
           </div>
-          <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => setSwap(null)} />
+          <SwapExerciseSheet
+            clientId={clientId}
+            target={swap}
+            onClose={() => { setSwap(null); swapDone.current = null; }}
+            onSwapped={(fromId, ex) => swapDone.current?.(fromId, ex)}
+          />
           <AddProgramExerciseSheet clientId={clientId} target={adding?.target ?? null} onClose={() => setAdding(null)} onAdded={adding?.onAdded} />
 
-          {program.meta && <div style={{ marginTop: 10 }}><ProgramVolumeCard meta={program.meta} /></div>}
+          {/* объём — показанной недели, с правкой дня, если она идёт: видно, что меняет замена */}
+          {(() => {
+            const w = program.weeks.find((x) => x.week === shownWeek);
+            if (!w) return null;
+            const days = w.days.map((d, i) => drafts[i] ?? d);
+            return (
+              <div style={{ marginTop: 10 }}>
+                <ProgramVolumeCard
+                  meta={program.meta}
+                  days={days}
+                  shares={program.muscles}
+                  week={shownWeek}
+                  deload={w.phase === 'deload'}
+                  edited={Object.keys(drafts).length > 0}
+                  level={(client?.experienceLevel as 'beginner' | 'intermediate' | 'advanced' | null) ?? undefined}
+                />
+              </div>
+            );
+          })()}
 
           <SectionTitle>Управление</SectionTitle>
           {!isSelf && (
@@ -363,8 +418,8 @@ export function ProgramPanel() {
             Удалить программу
           </Button>
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
-            Разверни день: «Добавить упражнение» — из базы (1300+) во все недели или в одну, карандаш — поправить
-            название, подходы, повторы, вес или убрать упражнение.
+            Разверни день: «Добавить упражнение» — из базы (1300+) во все недели или в одну. Карандаш — поправить
+            название, подходы, повторы и вес, поменять порядок стрелками, заменить на любое упражнение или убрать.
           </div>
         </>
       )}
@@ -380,14 +435,17 @@ function insertBeforeCore(list: ProgramExercise[], ex: ProgramExercise): Program
   return [...list.slice(0, at), ex, ...list.slice(at)];
 }
 
-function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd }: {
+function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraft }: {
   day: ProgramDay;
   week: number;
   /** недель программы после этой — от этого зависит выбор «убрать везде / только здесь» */
   laterWeeks: number;
   onStart: () => void;
-  onSave: (day: ProgramDay, removedForward: string[]) => Promise<void>;
-  onSwap: (ex: ProgramExercise) => void;
+  onSave: (day: ProgramDay, removedForward: string[], reorderForward: boolean) => Promise<void>;
+  /** замена; в режиме правки — с колбэком, который подставит новое упражнение в черновик */
+  onSwap: (ex: ProgramExercise, onSwapped?: (fromId: string, ex: ProgramExercise) => void) => void;
+  /** черновик правки (null — правка закрыта): «Объём по мышцам» считает его сразу */
+  onDraft?: (draft: ProgramDay | null) => void;
   /** открыть «Добавить упражнение»: что уже есть в дне и куда дописать добавленное */
   onAdd: (existing: string[], onAdded?: (ex: ProgramExercise) => void) => void;
 }) {
@@ -399,6 +457,12 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd }: {
   const toast = useApp((s) => s.toast);
   // убрано в черновике относительно того, что сейчас в программе (с учётом добавленного)
   const removed = editing ? day.exercises.filter((e) => !draft.exercises.some((x) => x.exerciseId === e.exerciseId)).map((e) => e.exerciseId) : [];
+  // порядок общих упражнений поменялся — его переносим и в следующие недели
+  const common = (list: ProgramExercise[], other: ProgramExercise[]) => list.map((e) => e.exerciseId).filter((id) => other.some((x) => x.exerciseId === id));
+  const reordered = editing && common(day.exercises, draft.exercises).join() !== common(draft.exercises, day.exercises).join();
+  const draftRef = useRef(onDraft);
+  draftRef.current = onDraft;
+  useEffect(() => { draftRef.current?.(editing ? draft : null); }, [editing, draft]);
 
   function startEdit(e?: unknown) {
     (e as React.MouseEvent)?.stopPropagation?.();
@@ -413,10 +477,27 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd }: {
   function removeEx(i: number) {
     setDraft((d) => ({ ...d, exercises: d.exercises.filter((_, j) => j !== i) }));
   }
+  function moveEx(i: number, by: -1 | 1) {
+    setDraft((d) => {
+      const j = i + by;
+      if (j < 0 || j >= d.exercises.length) return d;
+      const list = [...d.exercises];
+      [list[i], list[j]] = [list[j]!, list[i]!];
+      return { ...d, exercises: list };
+    });
+  }
+  // заменено из правки: сервер уже поменял упражнение во всех неделях, в черновике —
+  // то же место, подходы и повторы черновика, вес — посчитанный под новое упражнение
+  function swapped(fromId: string, ex: ProgramExercise) {
+    setDraft((d) => ({
+      ...d,
+      exercises: d.exercises.map((x) => (x.exerciseId === fromId ? { ...x, exerciseId: ex.exerciseId, name: ex.name, mediaId: ex.mediaId, weightKg: ex.weightKg } : x)),
+    }));
+  }
   async function save() {
     setSaving(true);
     try {
-      await onSave({ ...draft, title: draft.title.trim() || day.title }, laterWeeks > 0 && removeScope === 'forward' ? removed : []);
+      await onSave({ ...draft, title: draft.title.trim() || day.title }, laterWeeks > 0 && removeScope === 'forward' ? removed : [], laterWeeks > 0 && reordered);
       setEditing(false);
     } catch (e) {
       // раньше ошибка сохранения проходила молча: правка не закрывалась, и не было понятно почему
@@ -437,22 +518,29 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd }: {
         />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {draft.exercises.map((ex, i) => (
-            <div key={i} style={{ padding: '6px 8px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</div>
-                <button onClick={() => removeEx(i)} aria-label="Убрать" style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--fatigued)', display: 'grid', placeItems: 'center' }}>
-                  <Icon name="close" size={14} strokeWidth={2.2} />
-                </button>
+            <div key={ex.exerciseId} style={{ display: 'flex', gap: 6, padding: '6px 8px 6px 6px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+              {/* порядок — стрелками: перетаскивание пальцем в шторке Telegram срывается в прокрутку */}
+              <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 4, flexShrink: 0 }}>
+                <EditIconButton icon="up" label={`Выше: «${ex.name}»`} disabled={i === 0} onClick={() => moveEx(i, -1)} />
+                <EditIconButton icon="down" label={`Ниже: «${ex.name}»`} disabled={i === draft.exercises.length - 1} onClick={() => moveEx(i, 1)} />
               </div>
-              {/* отдых тоже правится: его подхватит таймер отдыха на тренировке */}
-              <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                <NumBox label="сет" value={ex.sets} min={1} max={12} onChange={(v) => patchEx(i, { sets: v })} />
-                {/* у планки и прочего «на время» — секунды, шаг 5 */}
-                {isTimedExercise(ex.name)
-                  ? <NumBox label="сек" value={ex.reps} min={5} max={600} step={5} onChange={(v) => patchEx(i, { reps: v, repsMin: undefined, repsMax: undefined })} />
-                  : <NumBox label="повт" value={ex.reps} min={1} max={50} onChange={(v) => patchEx(i, { reps: v, repsMin: undefined, repsMax: undefined })} />}
-                <NumBox label="кг" value={ex.weightKg ?? 0} min={0} max={500} step={2.5} onChange={(v) => patchEx(i, { weightKg: v || null })} />
-                <NumBox label="отдых, с" value={ex.restSeconds} min={15} max={600} step={15} onChange={(v) => patchEx(i, { restSeconds: v })} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</div>
+                  {/* заменить на любое упражнение — прямо из правки (раньше только вне её) */}
+                  <EditIconButton icon="refresh" label={`Заменить «${ex.name}»`} onClick={() => onSwap(ex, swapped)} />
+                  <EditIconButton icon="close" label={`Убрать «${ex.name}»`} danger onClick={() => removeEx(i)} />
+                </div>
+                {/* отдых тоже правится: его подхватит таймер отдыха на тренировке */}
+                <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                  <NumBox label="сет" value={ex.sets} min={1} max={12} onChange={(v) => patchEx(i, { sets: v })} />
+                  {/* у планки и прочего «на время» — секунды, шаг 5 */}
+                  {isTimedExercise(ex.name)
+                    ? <NumBox label="сек" value={ex.reps} min={5} max={600} step={5} onChange={(v) => patchEx(i, { reps: v, repsMin: undefined, repsMax: undefined })} />
+                    : <NumBox label="повт" value={ex.reps} min={1} max={50} onChange={(v) => patchEx(i, { reps: v, repsMin: undefined, repsMax: undefined })} />}
+                  <NumBox label="кг" value={ex.weightKg ?? 0} min={0} max={500} step={2.5} onChange={(v) => patchEx(i, { weightKg: v || null })} />
+                  <NumBox label="отдых, с" value={ex.restSeconds} min={15} max={600} step={15} onChange={(v) => patchEx(i, { restSeconds: v })} />
+                </div>
               </div>
             </div>
           ))}
@@ -480,6 +568,7 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd }: {
         {laterWeeks > 0 && (
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
             Подходы, повторы и вес — для {week}-й недели: в остальных неделях они свои, по росту программы.
+            {reordered ? ' Новый порядок — во всех неделях с этой.' : ''}
           </div>
         )}
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
@@ -563,6 +652,23 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd }: {
   );
 }
 
+/** Кнопка-значок в строке правки: плашка 32 px на белом, «убрать» — тоном «устал». */
+function EditIconButton({ icon, label, onClick, disabled, danger }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+      disabled={disabled}
+      aria-label={label}
+      style={{
+        width: 32, height: 32, flexShrink: 0, padding: 0, borderRadius: 9, border: '1px solid var(--line)', background: 'var(--surface)',
+        color: danger ? 'var(--fatigued)' : 'var(--text-dim)', display: 'grid', placeItems: 'center', opacity: disabled ? 0.35 : 1,
+      }}
+    >
+      <Icon name={icon} size={14} strokeWidth={2.2} />
+    </button>
+  );
+}
+
 /** «+ Добавить упражнение» в конце дня — пунктиром, как пустое место в списке. */
 function AddExerciseButton({ onClick }: { onClick: () => void }) {
   return (
@@ -594,6 +700,7 @@ function NumBox({ label, value, min, max, step = 1, onChange }: { label: string;
           const v = Number(e.target.value);
           if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v)));
         }}
+        className="num-plain"
         style={{ ...numInput, width: 46, textAlign: 'center' }}
       />
       <span style={{ fontSize: 9, color: 'var(--text-mute)' }}>{label}</span>

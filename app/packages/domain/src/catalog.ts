@@ -29,8 +29,13 @@ export function catalogRank(e: CatalogItem, isCore: (slug: string) => boolean): 
 export function sortForCatalog<T extends CatalogItem>(
   list: readonly T[],
   isCore: (slug: string) => boolean,
+  /** место в списке популярных (меньше — выше); популярные идут первыми, в своём порядке */
+  popularity?: (slug: string) => number | undefined,
 ): T[] {
+  const pop = (e: T) => popularity?.(e.slug) ?? Infinity;
   return [...list].sort(
-    (a, b) => catalogRank(a, isCore) - catalogRank(b, isCore) || a.nameRu.localeCompare(b.nameRu, 'ru'),
+    (a, b) => (pop(a) === pop(b) ? 0 : pop(a) < pop(b) ? -1 : 1)
+      || catalogRank(a, isCore) - catalogRank(b, isCore)
+      || a.nameRu.localeCompare(b.nameRu, 'ru'),
   );
 }

@@ -96,3 +96,29 @@ export const CORE_EXERCISE_SLUGS: ReadonlySet<string> = new Set(EXERCISES.map((e
 
 /** Готовая проверка «это ядро?» — чтобы места вызова не собирали Set каждый раз. */
 export const isCoreExercise = (slug: string): boolean => CORE_EXERCISE_SLUGS.has(slug);
+
+/**
+ * Самые ходовые упражнения зала — в порядке популярности: в поиске, замене и добавлении
+ * они идут первыми, а редкие варианты из большой базы («жим лёжа с цепями», «сгибание
+ * руки через фитбол») — после них (просьба владельца 05.10.2026: «популярные в начале,
+ * редкие в конце»). Ядро каталога плюс популярные упражнения из ExerciseDB (xdb_ — по id
+ * ExerciseDB, стабильны между базами).
+ */
+export const POPULAR_EXERCISE_SLUGS: readonly string[] = [
+  'bench_press', 'back_squat', 'deadlift', 'lat_pulldown', 'pull_up', 'dumbbell_bench_press', 'leg_press',
+  'overhead_press', 'barbell_row', 'seated_cable_row', 'romanian_deadlift', 'lateral_raise', 'dumbbell_curl',
+  'tricep_pushdown', 'incline_bench_press', 'xdb_0314', 'seated_db_press', 'hip_thrust', 'lunge', 'leg_extension',
+  'leg_curl', 'xdb_0599', 'one_arm_db_row', 'push_up', 'dips', 'xdb_0743', 'barbell_curl', 'hammer_curl',
+  'xdb_0200', 'cable_crossover', 'xdb_0596', 'machine_chest_press', 'xdb_0577', 'bulgarian_split_squat',
+  'xdb_1760', 'xdb_1459', 'xdb_0336', 'calf_raise', 'face_pull', 'rear_delt_fly', 'xdb_0178', 'french_press',
+  'xdb_0060', 'xdb_0372', 'xdb_1326', 'xdb_0017', 'dumbbell_fly', 'xdb_0227', 't_bar_row', 'xdb_0238',
+  'xdb_0042', 'xdb_0117', 'upright_row', 'xdb_0406', 'xdb_0095', 'xdb_0431', 'xdb_0549',
+  'plank', 'crunch', 'hanging_leg_raise', 'side_plank', 'pallof_press',
+];
+const POPULAR_INDEX = new Map(POPULAR_EXERCISE_SLUGS.map((s, i) => [s, i]));
+
+/** Место в списке популярных (0 — самое ходовое) или undefined. */
+export const popularRank = (slug: string): number | undefined => POPULAR_INDEX.get(slug);
+
+/** Ходовое упражнение — из популярных или из ядра; остальное — «реже используют». */
+export const isCommonExercise = (slug: string): boolean => POPULAR_INDEX.has(slug) || CORE_EXERCISE_SLUGS.has(slug);

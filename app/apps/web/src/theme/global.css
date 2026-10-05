@@ -1902,3 +1902,9 @@ h1.display,
   outline: 2px solid var(--volt);
   outline-offset: -2px;
 }
+
+/* Числовое поле без стрелок-счётчиков: в узком поле правки программы (46 px) браузер
+   отдавал им место, и «55» обрезалось до «5…»; на телефоне стрелок и так нет */
+.num-plain { -moz-appearance: textfield; appearance: textfield; }
+.num-plain::-webkit-inner-spin-button,
+.num-plain::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
