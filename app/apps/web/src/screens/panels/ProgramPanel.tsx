@@ -726,20 +726,28 @@ function AddExerciseButton({ onClick }: { onClick: () => void }) {
 }
 
 /** Компактное числовое поле с подписью для правки сет/повт/вес в дне программы. */
-function NumBox({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void }) {
+function NumBox({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void }) {
+  // текстом, а не type="number": такое поле показывало «37.5» с точкой (а пишем «37,5») и не
+  // давало поставить запятую. Принимаем и запятую, и точку; пока печатают — как напечатали
+  const [text, setText] = useState(fmtKg(value));
+  useEffect(() => {
+    if (Number(text.replace(',', '.')) !== value) setText(fmtKg(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
   return (
     <label style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, flexShrink: 0 }}>
       <input
-        type="number"
-        value={value}
-        min={min}
-        max={max}
-        step={step}
+        type="text"
+        value={text}
         inputMode="decimal"
+        aria-label={label}
         onChange={(e) => {
-          const v = Number(e.target.value);
-          if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v)));
+          const raw = e.target.value.replace(/[^\d.,]/g, '');
+          setText(raw);
+          const v = Number(raw.replace(',', '.'));
+          if (raw !== '' && Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v)));
         }}
+        onBlur={() => setText(fmtKg(value))}
         className="num-plain"
         style={{ ...numInput, width: 46, textAlign: 'center' }}
       />
