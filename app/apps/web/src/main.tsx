@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import './theme/global.css';
 import { App } from './App.js';
 import { initPlatform, syncTelegramChrome } from './platform/telegram.js';
+import { captureInstallPrompt } from './lib/install.js';
 import { useApp } from './store/app.js';
 import { errorText } from './lib/errors.js';
 import { installErrorReporting, reportError } from './lib/errorReport.js';
@@ -42,6 +43,8 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
 
 installErrorReporting();
 initPlatform();
+// сайт: Android присылает «можно установить» рано — ловим до экранов
+captureInstallPrompt();
 // applyThemeAttr() в store/app.ts может выполниться раньше WebApp.ready() (порядок
 // импортов ES-модулей) — досинхронизируем хром Telegram явно после initPlatform().
 try {

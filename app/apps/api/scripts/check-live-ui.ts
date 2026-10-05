@@ -161,6 +161,8 @@ const code: string = (await api('/telegram/invite', coachToken)).data.code;
 const clientInit = signedInitData({ id: tgBase + 1, first_name: 'Вера', last_name: 'Проверкина', language_code: 'ru' }, code);
 let clientUserId: string | null = null;
 let clientId = '';
+// входы на сайт, заведённые прогоном, — убрать по точным id
+const webLoginIds: string[] = [];
 
 try {
   /* ============ 1. клиент: вход по приглашению, анкета с привычками ============ */
@@ -499,6 +501,48 @@ try {
   const paused = (await prisma.client.findUnique({ where: { id: clientId }, select: { pauses: true } }))?.pauses as Array<{ from: string; until: string }> | null;
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
   if (!(paused ?? []).some((p) => p.from <= today && today <= p.until)) good('пауза снята'); else bad(`пауза не снялась: ${JSON.stringify(paused)}`);
+
+  /* ============ 8. сайт: вход через бота, сессия живёт, «Выйти», «Это не я» ============ */
+  step('сайт: «Войти через Telegram» → бот → вход тренера → «Выйти»; «Это не я» не пускает');
+  const wp = await openPage('сайт');
+  // ссылку на бота браузер открывает новой вкладкой — в Telegram прогон не ходит
+  await wp.context().route('https://t.me/**', (r: any) => r.abort());
+  await wp.goto(`${WEB}/`, { waitUntil: 'networkidle' });
+  await expectText(wp, /Вход через Telegram/, 'экран входа на сайте');
+  // бот: человек открыл ссылку и нажал кнопку — так, как это пришлёт Telegram в вебхук
+  const botSays = async (answer: 'ok' | 'no') => {
+    const row = await prisma.webLogin.findFirst({ where: { status: 'pending' }, orderBy: { createdAt: 'desc' } });
+    if (!row) { bad('вход на сайт не заведён'); return; }
+    webLoginIds.push(row.id);
+    const from = { id: tgBase, first_name: 'Тренер' };
+    await fetch(`${API}/telegram/webhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ update_id: 1, message: { message_id: 1, chat: { id: tgBase }, from, text: `/start login_${row.id}` } }) });
+    await fetch(`${API}/telegram/webhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ update_id: 2, callback_query: { id: 'cb-web', from, data: `wl:${row.id}:${answer}`, message: { message_id: 2, chat: { id: tgBase }, text: 'Вход на сайт' } } }) });
+  };
+  await click(wp, 'Войти через Telegram');
+  await expectText(wp, /Подтвердите вход в Telegram/, 'ждём «Войти» с кодом');
+  await botSays('ok');
+  await wp.waitForTimeout(4500);
+  await expectText(wp, /Клиенты/, 'после «Войти» — кабинет тренера на сайте');
+  // перезагрузка: вход сохранён, второй раз через бота не нужно
+  await wp.reload({ waitUntil: 'networkidle' });
+  await wp.waitForTimeout(1500);
+  await expectText(wp, /Клиенты/, 'вход на сайте сохраняется после перезагрузки');
+  await wp.goto(`${WEB}/profile`, { waitUntil: 'networkidle' });
+  await wp.waitForTimeout(1200);
+  await click(wp, 'Выйти');
+  await wp.waitForTimeout(400);
+  await wp.evaluate(() => [...document.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button')].find((b) => (b.textContent ?? '').trim() === 'Выйти')?.click());
+  await wp.waitForTimeout(1500);
+  await expectText(wp, /Вход через Telegram/, 'после «Выйти» — снова экран входа');
+  // «Это не я»: никто не входит
+  await click(wp, 'Войти через Telegram');
+  await expectText(wp, /Подтвердите вход в Telegram/, 'второй вход: ждём');
+  await botSays('no');
+  await wp.waitForTimeout(3000);
+  await expectText(wp, /Вход отменён/, '«Это не я» — вход отменён');
+  const leaked = await prisma.webLogin.count({ where: { id: { in: webLoginIds }, status: 'approved' } });
+  if (!leaked) good('одобренных входов не осталось: сессия выдана один раз'); else bad(`одобренных входов: ${leaked}`);
+  await shot(wp, '30-web-login');
 } catch (e) {
   bad(`сбой прогона: ${(e as Error)?.stack ?? e}`);
 } finally {
@@ -512,6 +556,7 @@ try {
   await prisma.tenant.delete({ where: { id: tenantId } }).catch((e: Error) => bad(`уборка: ${e.message.slice(0, 160)}`));
   await prisma.coachInviteCode.deleteMany({ where: { tenantId } });
   await prisma.session.deleteMany({ where: { userId: { in: users } } });
+  if (webLoginIds.length) await prisma.webLogin.deleteMany({ where: { id: { in: webLoginIds } } });
   await prisma.user.deleteMany({ where: { id: { in: users } } });
   await prisma.$disconnect();
 }

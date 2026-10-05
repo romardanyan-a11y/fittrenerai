@@ -28,7 +28,7 @@ import { CheckInScale, NEUTRAL_CHECKIN, useCheckInGate } from '../components/Che
 import { PauseBanner } from '../components/Pause.js';
 import { FirstStepsCard } from '../components/FirstSteps.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
-import { HomeScreenHint } from '../components/HomeScreenRow.js';
+import { HomeScreenHint, InstallAppHint } from '../components/HomeScreenRow.js';
 import { WeeklyReportCard } from '../components/WeeklyReport.js';
 import { whatsNewDot } from '../components/WhatsNew.js';
 import { HomeHead, BarHero, DoneHero, ChalkWeek, heroMeta } from '../components/ChalkHome.js';
@@ -475,6 +475,8 @@ function ClientHomeInner() {
         {!activeWorkout && (momentum?.history ?? []).reduce((n, h) => n + h.count, 0) > 0 && (
           <HomeScreenHint style={{ marginTop: 12 }} />
         )}
+        {/* сайт в браузере — поставить значком (в Telegram карточка не появляется) */}
+        <InstallAppHint style={{ marginTop: 12 }} />
         {/* отчёт за неделю — клиенту тренера, с пятницы по понедельник */}
         {!isSelf && <WeeklyReportCard clientId={clientId} />}
         {checkInSheet}

@@ -41,6 +41,7 @@ const MyProgramScreen = lazy(() => import('./screens/MyProgramScreen.js').then((
 const MyProfileScreen = lazy(() => import('./screens/MyProfileScreen.js').then((m) => ({ default: m.MyProfileScreen })));
 const MyProgressScreen = lazy(() => import('./screens/MyProgressScreen.js').then((m) => ({ default: m.MyProgressScreen })));
 const MyNutritionScreen = lazy(() => import('./screens/MyNutritionScreen.js').then((m) => ({ default: m.MyNutritionScreen })));
+const WebLoginScreen = lazy(() => import('./screens/WebLoginScreen.js').then((m) => ({ default: m.WebLoginScreen })));
 const CoachTodayScreen = lazy(() => import('./screens/CoachTodayScreen.js').then((m) => ({ default: m.CoachTodayScreen })));
 
 // Подсказка на экране ошибки входа (никогда не молчим белым экраном).
@@ -127,6 +128,9 @@ export function App() {
     if (!session || api.mode !== 'live') return;
     return persistQueryCache(qc, cacheOwner(session.user.id, session.tenant.id, viewRole));
   }, [session, viewRole, qc]);
+
+  // сайт (не Telegram) без сохранённого входа — вход через бота
+  if (authErr === 'WEB_LOGIN') return <Suspense fallback={null}><WebLoginScreen /></Suspense>;
 
   if (authErr) {
     return (

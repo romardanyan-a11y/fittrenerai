@@ -140,6 +140,20 @@ export async function resolveToken(header: string | undefined) {
   return { userId: s.userId, tenantId: s.tenantId, role: s.role };
 }
 
+/**
+ * Продлить сессию сайта, если до конца меньше половины срока: приложение на экране телефона
+ * открывают каждый день, и раз в месяц заново входить через бота незачем.
+ */
+export async function extendToken(header: string | undefined) {
+  if (!header) return;
+  const token = header.replace(/^Bearer\s+/i, '');
+  const s = await prisma.session.findUnique({ where: { token } });
+  if (!s || s.expiresAt.getTime() - Date.now() > (SESSION_TTL_DAYS / 2) * 24 * 3600 * 1000) return;
+  const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 3600 * 1000);
+  await prisma.session.update({ where: { token }, data: { expiresAt } });
+  sessionCache.set(token, { userId: s.userId, tenantId: s.tenantId, role: s.role, expiresAt: expiresAt.getTime() });
+}
+
 /** Закрыть все входы человека в этот тенант — ушёл от тренера, доступ должен пропасть сразу. */
 export async function revokeUserTenantSessions(userId: string, tenantId: string) {
   for (const [token, s] of sessionCache) if (s.userId === userId && s.tenantId === tenantId) sessionCache.delete(token);
