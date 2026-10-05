@@ -293,6 +293,9 @@ function WeekStrip({ m, planned }: { m: Momentum; planned: Record<number, string
 /* ------------------------------- карточка дня ------------------------------- */
 
 export const PHASE_RU: Record<string, string> = { intro: 'вход', build: 'набор', peak: 'интенсив', deload: 'разгрузка' };
+/** Фаза для клиента — словами пользы, а не термином тренера: «набор» на грифе читался как
+ *  «набор массы» у того, кто худеет (разбор Impeccable 05.10). Тренер видит PHASE_RU. */
+export const PHASE_PLAIN: Record<string, string> = { intro: 'втягиваемся', build: 'веса растут', peak: 'тяжёлая', deload: 'лёгкая' };
 
 /**
  * Большая карточка тренировки, как «День А» в «Роме»: цвет — фаза программы,

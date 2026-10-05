@@ -3,7 +3,7 @@ import { perHandLabel } from '../lib/perHand.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
-import { formatClock, platesFor, recommendLoad, warmupLadder } from '@fit/domain';
+import { formatClock, platesFor, recommendLoad, warmupLadder, pluralRu } from '@fit/domain';
 import { EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout } from '../store/workout.js';
 import { useApp } from '../store/app.js';
@@ -15,7 +15,6 @@ import { Sheet, ListCard, ListRow, pressHandlers } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { xdbGifUrl, XRAY_GROUND } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
-import { rirLabel } from '../lib/program.js';
 import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
 
 /**
@@ -389,7 +388,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           {/* план из программы: запас и темп — как выполнять, а не только сколько */}
           {/* темп — словами («вниз за 3 с, пауза 1 с»), без кода «3-1-1-0»: в зале его не расшифровывают */}
           {(() => {
-            const how = timed ? '' : [rirLabel(ex.targetRpe ?? null), tempoWords(ex.tempo)].filter(Boolean).join(' · ');
+            const how = timed ? '' : [rirPlain(ex.targetRpe ?? null), tempoWords(ex.tempo)].filter(Boolean).join(' · ');
             return how ? <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>{how}</p> : null;
           })()}
           {note && <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', overflowWrap: 'anywhere', display: 'flex', gap: 6 }}><Icon name="edit" size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span>{note}</span></p>}
@@ -864,16 +863,24 @@ const infoBox: React.CSSProperties = { display: 'flex', alignItems: 'center', ga
 const sheetLabel: React.CSSProperties = { fontSize: 13, fontWeight: 700, color: 'var(--text-mute)', margin: '0 2px 8px' };
 const restBtn: React.CSSProperties = { height: 52, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 16, fontWeight: 700 };
 
-/** «3-1-1-0» → «вниз за 3 с, пауза 1 с»: темп словами (опускать, пауза внизу, поднимать, пауза наверху). */
+/** «3-1-1-0» → «опускай медленно, на счёт 3, внизу задержись на 1 с»: темп словами действия. */
 function tempoWords(tempo: string | null | undefined): string | null {
   if (!tempo) return null;
   const [ecc, pause, con, top] = tempo.split('-');
   const secs = (v: string | undefined) => (v && /^\d+$/.test(v) && v !== '0' ? Number(v) : 0);
   const parts = [
-    secs(ecc) > 1 ? `вниз за ${secs(ecc)} с` : null,
-    secs(pause) ? `пауза ${secs(pause)} с` : null,
-    con === 'X' || con === 'x' ? 'вверх взрывно' : secs(con) > 1 ? `вверх за ${secs(con)} с` : null,
-    secs(top) ? `наверху ${secs(top)} с` : null,
+    secs(ecc) > 1 ? `опускай медленно, на счёт ${secs(ecc)}` : null,
+    secs(pause) ? `внизу задержись на ${secs(pause)} с` : null,
+    con === 'X' || con === 'x' ? 'поднимай мощно' : secs(con) > 1 ? `поднимай на счёт ${secs(con)}` : null,
+    secs(top) ? `наверху задержись на ${secs(top)} с` : null,
   ].filter(Boolean);
   return parts.length ? parts.join(', ') : null;
+}
+
+/** Запас повторов словами действия: «закончи, когда сможешь ещё 2 раза» вместо «запас 2»
+ *  (разбор Impeccable 05.10: «запас 3» на первом подходе новичка не расшифровывался). */
+function rirPlain(rpe: number | null): string | null {
+  if (rpe == null) return null;
+  const rir = Math.max(0, Math.round(10 - rpe));
+  return rir === 0 ? 'последний повтор — на пределе, но чисто' : `закончи, когда сможешь ещё ${pluralRu(rir, 'раз', 'раза', 'раз')}`;
 }

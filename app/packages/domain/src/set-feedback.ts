@@ -120,7 +120,7 @@ export function setFeedback(i: SetFeedbackInput): SetFeedback {
     return { kind: 'record', title: `Новый рекорд! ≈ ${fmt(curRec)} кг на раз`, hint: `было ${fmt(i.best)} кг — ${fmt(i.weight)} × ${i.reps}`, ...(easy ? { adjust: 'up' as const } : {}) };
   }
   if (i.rpe != null && i.rpe >= 10 && i.targetRpe != null && i.targetRpe <= 8.5) {
-    return { kind: 'failure', title: 'Это был отказ', hint: `По плану — запас ${Math.round(rirOf(i.targetRpe))}. Следующий подход чуть легче или на повтор меньше.`, adjust: 'down' };
+    return { kind: 'failure', title: 'Это был отказ', hint: `По плану — заканчивать, когда можешь ещё ${Math.round(rirOf(i.targetRpe))}. Следующий подход чуть легче или на повтор меньше.`, adjust: 'down' };
   }
   if (i.plannedReps && i.reps <= i.plannedReps - 2) {
     return { kind: 'short', title: `${i.reps} из ${i.plannedReps} — вес тяжеловат`, hint: 'Следующий подход можно на 5 % легче: полный подход лучше рваного.', adjust: 'down' };
@@ -129,7 +129,8 @@ export function setFeedback(i: SetFeedbackInput): SetFeedback {
     return { kind: 'easy', title: `${i.reps} из ${i.plannedReps} — вес лёгкий`, hint: 'Следующие подходы можно тяжелее: так вес растёт вместе с тобой.', adjust: 'up' };
   }
   if (prev && cur > prev * 1.005) {
-    return { kind: 'better', title: `Лучше прошлого раза: +${fmt(cur - prev)} кг к максимуму`, hint: `${fmt(i.prev!.weight)} × ${i.prev!.reps} → ${fmt(i.weight)} × ${i.reps}` };
+    // без «+3,2 кг к максимуму»: расчётный максимум новичку ни о чём не говорит, а «было → стало» видно сразу
+    return { kind: 'better', title: 'Лучше прошлого раза!', hint: `было ${fmt(i.prev!.weight)} × ${i.prev!.reps}, сейчас ${fmt(i.weight)} × ${i.reps}` };
   }
   if (prev && cur < prev * 0.95) {
     return { kind: 'less', title: 'Меньше, чем в прошлый раз — бывает', hint: 'Не гонись за цифрой: чистая техника сегодня — рост завтра.' };

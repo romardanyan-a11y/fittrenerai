@@ -174,15 +174,16 @@ export function ReportSheet() {
         </Card>
       )}
 
-      {/* прогноз восстановления нагруженных мышц */}
-      {/* карта тела тушью, как готовность на главной: свежее — густое, забитое — бледнеет */}
+      {/* Что поработало — нагрузка тушью: чем сильнее поработала мышца, тем гуще; нетронутое —
+          бледным силуэтом. Раньше карта была картой готовности («бледное — нагружено»), и сильно
+          нагруженная мышца сливалась с незадействованными (разбор Impeccable 05.10) */}
       {report.muscles && report.muscles.length > 0 && (
         <>
-          <SectionTitle>Что забили</SectionTitle>
+          <SectionTitle>Что поработало</SectionTitle>
           <Card style={{ padding: '10px 8px' }}>
-            <MuscleMap readiness={shown} sex={null} theme={theme} />
-            <div style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10 }}>
-              бледное — нагружено сильнее всего, тёмное — свежее
+            <MuscleMap readiness={shown.map((m) => ({ ...m, score: m.score == null ? null : 100 - m.score }))} sex={null} theme={theme} />
+            <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10 }}>
+              чем темнее, тем сильнее поработала мышца
             </div>
           </Card>
         </>
