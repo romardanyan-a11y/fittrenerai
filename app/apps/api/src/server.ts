@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createGunzip } from 'node:zlib';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -61,6 +62,17 @@ const app = Fastify({
   // одному прокси. Без этого все клиенты для лимита запросов — один адрес прокси, и общий
   // потолок 300/мин делился бы на всех сразу
   trustProxy: Number(process.env.TRUST_PROXY ?? 0) > 0 ? Number(process.env.TRUST_PROXY) : false,
+});
+// Сжатое тело запроса (Content-Encoding: gzip). Из России соединение с Cloudflare рвётся на
+// больших загрузках (~20 КБ+): программа на 13 недель — 90 КБ JSON, сжатая — около 10 КБ.
+// Лимит маршрута (bodyLimit) Fastify считает по уже распакованным байтам — «бомба» не пройдёт.
+app.addHook('preParsing', async (req, _reply, payload) => {
+  if (String(req.headers['content-encoding'] ?? '').toLowerCase() !== 'gzip') return payload;
+  const out = payload.pipe(createGunzip()) as unknown as typeof payload & { receivedEncodedLength?: number };
+  // Content-Length сверяется с принятыми (сжатыми) байтами, а не с распакованными
+  let received = 0;
+  payload.on('data', (c: Buffer) => { received += c.length; out.receivedEncodedLength = received; });
+  return out;
 });
 // пустое JSON-тело (POST/DELETE без body) → {} вместо 400 FST_ERR_CTP_EMPTY_JSON_BODY
 app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
