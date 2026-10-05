@@ -148,7 +148,8 @@ export function WorkoutSheet({
           borderTop: '1px solid var(--line)',
           background: 'var(--surface-2)',
           color: 'var(--text-mute)',
-          fontSize: 'var(--t-xs)',
+          // целое предложение-инструкция, а не метка: 12,5 px, а не 11 (разбор Impeccable 05.10)
+          fontSize: 'var(--t-sm)',
         }}
       >
         долгий тап по подходу — заметка · свайп влево — удалить
@@ -523,7 +524,8 @@ function SheetSetRow({
           }}
         >
           {/* планка без веса — прочерк вместо «0»: вес ей не нужен */}
-          {timed && !s.weight ? '—' : s.weight}
+          {/* «42,5», а не «42.5» (The Comma Rule) */}
+          {timed && !s.weight ? '—' : String(s.weight).replace('.', ',')}
         </button>
         <span style={{ width: 14, textAlign: 'center', color: 'var(--text-mute)', fontSize: 12 }}>{timed && !s.weight ? '' : '×'}</span>
         <button

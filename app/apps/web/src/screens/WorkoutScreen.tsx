@@ -775,7 +775,7 @@ export function WorkoutScreen() {
                     <Icon name="timer" size={16} />
                     Продолжить позже
                   </Button>
-                  <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--c-red, #e5484d)' }}>
+                  <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--fatigued)' }}>
                     <Icon name="close" size={16} />
                     {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
                   </Button>
@@ -834,7 +834,7 @@ export function WorkoutScreen() {
           <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px' }}>
             тренировка останется открытой — кнопка в центре меню вернёт в неё
           </div>
-          <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--c-red, #e5484d)' }}>
+          <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--fatigued)' }}>
             <Icon name="close" size={16} />
             {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
           </Button>
@@ -876,11 +876,11 @@ export function WorkoutScreen() {
         >
           <Card
             style={{
+              // белая карточка без «стекла» и красноватой рамки (The One Plate / No-Gloss Rule):
+              // красный — только у главной кнопки под доком
               padding: '12px 12px 6px',
-              background: 'var(--glass)',
-              backdropFilter: 'blur(18px) saturate(160%)',
-              WebkitBackdropFilter: 'blur(18px) saturate(160%)',
-              border: `1px solid ${rest.left <= 5 ? 'var(--fatigued)' : 'rgba(var(--volt-rgb), .35)'}`,
+              background: 'var(--surface)',
+              border: `1px solid ${rest.left <= 5 ? 'var(--fatigued)' : 'var(--line)'}`,
               boxShadow: 'var(--shadow)',
             }}
           >
@@ -903,7 +903,8 @@ export function WorkoutScreen() {
               <Button variant="surface" onClick={() => addRest(15)} style={{ minHeight: 44, padding: '0 14px', flexShrink: 0 }}>
                 +15 с
               </Button>
-              <Button onClick={skipRest} style={{ minHeight: 44, padding: '0 14px', flexShrink: 0 }}>
+              {/* второстепенная: была красной в 60 px над красной главной — промах пальцем пропускал отдых */}
+              <Button variant="surface" onClick={skipRest} style={{ minHeight: 44, padding: '0 14px', flexShrink: 0 }}>
                 Пропустить
               </Button>
             </div>

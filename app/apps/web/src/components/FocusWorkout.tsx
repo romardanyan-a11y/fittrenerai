@@ -151,8 +151,15 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
     return () => window.clearTimeout(t);
   }, [ex?.id, curIdx]);
 
+  // двойной тап по «Подход N из M готов» отмечал два подхода: кнопка тут же становится «N+1»
+  // на том же месте, а лишний подход уходил в историю и сдвигал подбор весов. Как в режиме
+  // зала — второе касание в течение 0,8 с не считаем (разбор Impeccable 05.10)
+  const lastMarkAt = useRef(0);
   function markDone() {
     if (!ex || !cur?.id) return;
+    const now = Date.now();
+    if (now - lastMarkAt.current < 800) return;
+    lastMarkAt.current = now;
     haptics.impact('medium');
     toggleSetDone(ex.id, cur.id);
   }
@@ -487,88 +494,126 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
 
       {/* нижняя полоса — один слой: над главной кнопкой то, что важно сейчас */}
       <div ref={ctaRef} style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 'var(--frame-w)', zIndex: 8, padding: '12px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 78%, transparent)' }}>
-        {askFirst ? (
-          // о тяжести — один раз на упражнение и тремя словами (было: после каждого подхода 0…4+)
-          <div role="group" aria-label="Как прошёл первый подход" style={infoBox}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              {fb && <div style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.3, marginBottom: 2 }}>{fb.fb.title}</div>}
-              <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.3 }}>Как первый подход?</div>
-              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-                {[
-                  { label: 'Легко', rir: 3, hint: 'Мог бы ещё 3 и больше' },
-                  { label: 'Как надо', rir: targetRir, hint: 'Запас как по плану' },
-                  { label: 'Тяжело', rir: 0, hint: 'Больше ни одного' },
-                ].map((o) => (
-                  <button
-                    key={o.label}
-                    onClick={() => answerFirst(o.rir)}
-                    aria-label={`${o.label}: ${o.hint.toLowerCase()}`}
-                    style={{ flex: 1, minWidth: 0, minHeight: 44, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 700 }}
-                  >
-                    {o.label}
-                  </button>
-                ))}
+        {(() => {
+          const resting = rest.active || overtime != null;
+          const restLabel = overtime != null
+            ? `Отдых закончился ${formatClock(overtime)} назад${nextUp ? `, дальше ${nextUp}` : ''}. Настроить отдых`
+            : `Отдых ${formatClock(Math.max(0, rest.left))}${nextUp ? `, дальше ${nextUp}` : ''}. Настроить отдых`;
+          // кольцо и цифры отдыха — Alumni Sans 28 px: со скамьи на вытянутой руке 20 px не читались
+          const clock = (
+            <>
+              <svg width={36} height={36} viewBox="0 0 40 40" aria-hidden style={{ transform: 'rotate(-90deg)', flexShrink: 0 }}>
+                <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={4} />
+                <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round"
+                  strokeDasharray={100.53} strokeDashoffset={100.53 * (1 - Math.max(0, rest.left) / Math.max(1, rest.total))}
+                  style={{ transition: 'stroke-dashoffset .3s linear' }} />
+                {/* дыхание в такт шару: 4 с вдох, 4 с выдох (kinetics.colorion.co · «Breathing Orb») */}
+                {rest.left > 0 && (
+                  <circle cx={20} cy={20} r={9} fill="currentColor"
+                    style={{ transformBox: 'fill-box', transformOrigin: 'center', animation: 'breathe 8s ease-in-out infinite' }} />
+                )}
+              </svg>
+              <span className="num" style={{ fontSize: 28, fontWeight: 800, minWidth: 64, textAlign: 'left' }}>
+                {overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))}
+              </span>
+            </>
+          );
+          // таймер — отдельной кнопкой, когда рядом вопрос или подсказка (кнопка в кнопке нельзя)
+          const timerBtn = resting ? (
+            <button
+              onClick={() => { haptics.selection(); setRestSheet(true); }}
+              aria-label={restLabel}
+              style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, minHeight: 44, padding: 0, border: 0, background: 'none', color: 'var(--text)' }}
+            >
+              {clock}
+            </button>
+          ) : null;
+
+          // Таймер отдыха — всегда на виду: вопрос о первом подходе и подсказка после подхода
+          // встают В ТУ ЖЕ карточку, а не вместо неё (разбор Impeccable 05.10: через 125 с после
+          // первого подхода таймера на экране не было — только вопрос)
+          if (askFirst) {
+            // о тяжести — один раз на упражнение и тремя словами (было: после каждого подхода 0…4+)
+            return (
+              <div role="group" aria-label="Как прошёл первый подход" style={{ ...infoBox, flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {timerBtn}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    {fb && <div style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.3, marginBottom: 2 }}>{fb.fb.title}</div>}
+                    <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.3 }}>Как первый подход?</div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {[
+                    { label: 'Легко', rir: 3, hint: 'Мог бы ещё 3 и больше' },
+                    { label: 'Как надо', rir: targetRir, hint: 'Запас как по плану' },
+                    { label: 'Тяжело', rir: 0, hint: 'Больше ни одного' },
+                  ].map((o) => (
+                    <button
+                      key={o.label}
+                      onClick={() => answerFirst(o.rir)}
+                      aria-label={`${o.label}: ${o.hint.toLowerCase()}`}
+                      style={{ flex: 1, minWidth: 0, minHeight: 44, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 700 }}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          </div>
-        ) : fb ? (
-          <div role="status" aria-live="polite" onClick={dismissFb} style={infoBox}>
-            <span style={{ width: 34, height: 34, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: FEEDBACK_LOOK[fb.fb.kind].color }}>
-              <Icon name={FEEDBACK_LOOK[fb.fb.kind].icon} size={18} strokeWidth={2.2} />
-            </span>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>{fb.fb.title}</span>
-              {fb.fb.hint && <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, marginTop: 1 }}>{fb.fb.hint}</span>}
-            </span>
-            {/* совет одним касанием — только когда он есть: «+2,5 кг» к лёгкому, «−5 %» к тяжёлому */}
-            {fbAdjust && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const st = useWorkout.getState();
-                  const kg = fbAdjust.up ? st.heavierExercise(fb.exId) : st.lightenExercise(fb.exId, 0.95);
-                  dismissFb();
-                  if (kg != null) useApp.getState().toast(`Следующие подходы — ${fmt(kg)} кг`);
-                }}
-                aria-label={fbAdjust.up ? 'Следующие подходы тяжелее' : 'Следующие подходы на 5 % легче'}
-                style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}
-              >
-                {fbAdjust.up ? `+${fbAdjust.step} кг` : '−5 %'}
-              </button>
-            )}
-          </div>
-        ) : (rest.active || overtime != null) ? (
-          // таймер отдыха — строкой над кнопкой; тап — прибавить, убавить или закончить отдых
-          <button
-            onClick={() => { haptics.selection(); setRestSheet(true); }}
-            aria-label={overtime != null ? `Отдых закончился ${formatClock(overtime)} назад${nextUp ? `, дальше ${nextUp}` : ''}. Настроить отдых` : `Отдых ${formatClock(Math.max(0, rest.left))}${nextUp ? `, дальше ${nextUp}` : ''}. Настроить отдых`}
-            style={{ ...infoBox, width: '100%', border: 0, textAlign: 'left', color: 'var(--text)' }}
-          >
-            <svg width={36} height={36} viewBox="0 0 40 40" aria-hidden style={{ transform: 'rotate(-90deg)', flexShrink: 0 }}>
-              <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={4} />
-              <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round"
-                strokeDasharray={100.53} strokeDashoffset={100.53 * (1 - Math.max(0, rest.left) / Math.max(1, rest.total))}
-                style={{ transition: 'stroke-dashoffset .3s linear' }} />
-              {/* дыхание в такт шару: 4 с вдох, 4 с выдох (kinetics.colorion.co · «Breathing Orb») */}
-              {rest.left > 0 && (
-                <circle cx={20} cy={20} r={9} fill="currentColor"
-                  style={{ transformBox: 'fill-box', transformOrigin: 'center', animation: 'breathe 8s ease-in-out infinite' }} />
-              )}
-            </svg>
-            <span className="display" style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums', minWidth: 58 }}>
-              {overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))}
-            </span>
-            {/* «дальше 42,5×8» — без «отдых ·» (таймер и так про отдых) и в две строки:
-                на 320 px строка обрезалась на «дальше 4…» (разбор Impeccable 05.10) */}
-            <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-              {overtime != null
-                ? <>пора{nextUp ? <> · <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : null}</>
-                : breathHint ? 'дыши в такт шару слева'
-                  : nextUp ? <>дальше <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : 'отдых'}
-            </span>
-            <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0, transform: 'rotate(-90deg)' }} />
-          </button>
-        ) : null}
+            );
+          }
+          if (fb) {
+            return (
+              <div style={infoBox}>
+                {timerBtn ?? (
+                  <span style={{ width: 34, height: 34, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: FEEDBACK_LOOK[fb.fb.kind].color }}>
+                    <Icon name={FEEDBACK_LOOK[fb.fb.kind].icon} size={18} strokeWidth={2.2} />
+                  </span>
+                )}
+                <span role="status" aria-live="polite" onClick={dismissFb} style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>{fb.fb.title}</span>
+                  {fb.fb.hint && <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, marginTop: 1 }}>{fb.fb.hint}</span>}
+                </span>
+                {/* совет одним касанием — только когда он есть: «+2,5 кг» к лёгкому, «−5 %» к тяжёлому */}
+                {fbAdjust && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const st = useWorkout.getState();
+                      const kg = fbAdjust.up ? st.heavierExercise(fb.exId) : st.lightenExercise(fb.exId, 0.95);
+                      dismissFb();
+                      if (kg != null) useApp.getState().toast(`Следующие подходы — ${fmt(kg)} кг`);
+                    }}
+                    aria-label={fbAdjust.up ? 'Следующие подходы тяжелее' : 'Следующие подходы на 5 % легче'}
+                    style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}
+                  >
+                    {fbAdjust.up ? `+${fbAdjust.step} кг` : '−5 %'}
+                  </button>
+                )}
+              </div>
+            );
+          }
+          if (!resting) return null;
+          // только отдых — вся строка одна кнопка: тап — прибавить, убавить или закончить отдых
+          return (
+            <button
+              onClick={() => { haptics.selection(); setRestSheet(true); }}
+              aria-label={restLabel}
+              style={{ ...infoBox, width: '100%', border: 0, textAlign: 'left', color: 'var(--text)' }}
+            >
+              {clock}
+              {/* «дальше 42,5×8» — без «отдых ·» (таймер и так про отдых) и в две строки:
+                  на 320 px строка обрезалась на «дальше 4…» (разбор Impeccable 05.10) */}
+              <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                {overtime != null
+                  ? <>пора{nextUp ? <> · <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : null}</>
+                  : breathHint ? 'дыши в такт шару слева'
+                    : nextUp ? <>дальше <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : 'отдых'}
+              </span>
+              <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0, transform: 'rotate(-90deg)' }} />
+            </button>
+          );
+        })()}
         {allDone ? (
           <button onClick={onFinish} disabled={finishing} style={cta}>
             <Icon name="check" size={20} strokeWidth={2.6} />
@@ -581,8 +626,9 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           </button>
         ) : nextOpen >= 0 ? (
           <button onClick={() => goTo(nextOpen)} style={cta}>
-            Дальше: {exs[nextOpen]!.name.split(' ').slice(0, 2).join(' ')}
-            <Icon name="chevron" size={20} strokeWidth={2.4} />
+            {/* название целиком (было «Тяга верхнего» — два первых слова), длинное — с многоточием */}
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Дальше: {exs[nextOpen]!.name}</span>
+            <Icon name="chevron" size={20} strokeWidth={2.4} style={{ flexShrink: 0 }} />
           </button>
         ) : (
           <button onClick={onAdd} style={cta}>Добавить упражнение</button>
@@ -812,7 +858,7 @@ const cell = (done: boolean): React.CSSProperties => ({
 const iconBtn: React.CSSProperties = { width: 44, height: 44, flexShrink: 0, border: 0, background: 'transparent', borderRadius: 12, display: 'grid', placeItems: 'center', color: 'var(--text)' };
 const card: React.CSSProperties = { background: 'var(--surface)', borderRadius: 22, padding: 16, boxShadow: 'var(--card-shadow)' };
 const linkBtn: React.CSSProperties = { border: 0, background: 'transparent', color: 'var(--c-blue)', fontWeight: 600, padding: 0 };
-const cta: React.CSSProperties = { width: '100%', height: 58, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
+const cta: React.CSSProperties = { width: '100%', height: 58, padding: '0 18px', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
 // то, что важно сейчас, — строкой над главной кнопкой: белая карточка, без отдельного слоя
 const infoBox: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 8, borderRadius: 18, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', animation: 'gym-in .25s var(--ease-out)' };
 const sheetLabel: React.CSSProperties = { fontSize: 13, fontWeight: 700, color: 'var(--text-mute)', margin: '0 2px 8px' };

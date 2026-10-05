@@ -50,7 +50,7 @@ export function MeasurePanel({ clientId: ownId, embedded }: { clientId?: string;
   const photoInputRef = useRef<HTMLInputElement>(null);
   const seeded = useRef(false);
 
-  const { data: history = [] } = useQuery({
+  const { data: history = [], isFetched: historyReady } = useQuery({
     queryKey: ['measurements', clientId],
     queryFn: () => api.getMeasurements(clientId),
   });
@@ -72,14 +72,17 @@ export function MeasurePanel({ clientId: ownId, embedded }: { clientId?: string;
 
   // подставляем последний замер один раз при загрузке — иначе форма каждый раз
   // стартует с дефолтов, и тренер вручную крутит степперы к реальным цифрам
+  // Ждём ответа с историей: зоны есть сразу (набор по умолчанию), и раньше форма засевалась
+  // до прихода замеров — стартовала с 80 кг вместо последних 61,5 и больше не обновлялась,
+  // а «Сохранить замер» записал бы 80 (разбор Impeccable 05.10)
   useEffect(() => {
-    if (seeded.current || zones.length === 0) return;
+    if (seeded.current || zones.length === 0 || !historyReady) return;
     seeded.current = true;
     const last = history[0];
     setForm(Object.fromEntries(zones.map((z) => [
       z.key, (last ? zoneValue(last, z.key) : null) ?? zoneDefault(z.key),
     ])));
-  }, [history, zones]);
+  }, [history, zones, historyReady]);
 
   // новая зона появилась в наборе — сразу даём ей стартовое значение
   useEffect(() => {
