@@ -1,6 +1,6 @@
 import type { Api } from './types.js';
 import {
-  EXERCISES, BASE_WEIGHTS, EXERCISE_ALIASES, PLANS, MUSCLE_GROUPS, isCoreExercise,
+  EXERCISES, BASE_WEIGHTS, EXERCISE_ALIASES, PLANS, MUSCLE_GROUPS, isCoreExercise, isCommonExercise, popularRank,
   DEMO_CLIENTS, DEMO_CONSTRAINTS, DEMO_RECENT, DEMO_MEASUREMENTS, DEMO_NUTRITION,
   DEMO_PROGRESS, buildReadiness, DEMO_READINESS, waterGoalGlasses,
 } from '@fit/shared/data';
@@ -15,7 +15,7 @@ import {
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
   computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
   buildMicrocycle, expandProgram, splitForWeekdays, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
-  programBias, weeklyMuscleSets, muscleTarget, TRACKED_MUSCLES, MUSCLE_RU,
+  programBias, refineMuscles, muscleShares, programVolumeRows,
   parseImport, looksLikeTable, indexCatalog, matchCatalog, slangList, buildImportedProgram, describeDays,
   type ImportParsed, type ImportProgramDay,
   checkinAdjust, roundToPlate,
@@ -877,7 +877,8 @@ if (CHALK_DEMO) {
   // вторая неделя — точные веса макета (42,5 кг); остальные — по ходу блока
   programs.cl_anna = {
     id: 'prog_chalk_demo', clientId: 'cl_anna', templateKey: 'ai', title: 'Рельеф и тонус',
-    createdAt: created.toISOString(),
+    // как на сервере (localDate): только дата, без времени — иначе в шапке «с 23T12:24…»
+    createdAt: created.toISOString().slice(0, 10),
     weeks: [week(1, 'intro', 0.94), week(2, 'build', 1), week(3, 'peak', 1.06), week(4, 'deload', 0.85)],
     meta: { weeks: 4, daysPerWeek: 3, minutesPerSession: 50, source: 'ai', level: 'intermediate' },
     schedule: null,
@@ -1139,7 +1140,7 @@ export const mockApi: Api = {
       const okQ = !query || e.nameRu.toLowerCase().includes(query) || e.nameEn.toLowerCase().includes(query);
       // как на сервере: с анимациями в каталоге только упражнения с «негативом»
       return okCat && okQ && (!xdbEnabled() || !!xdbGifUrl(e.mediaId, e.id));
-    }).map(withTechnique), isCoreExercise);
+    }).map(withTechnique), isCoreExercise, popularRank);
   },
   async getFavoriteExerciseIds() {
     await delay(60);
@@ -2218,7 +2219,7 @@ export const mockApi: Api = {
         exercises: d.exercises.map((e) => (isTimedExercise(e.name) ? { ...e, reps: timedSeconds(e.reps, null), repsMin: undefined, repsMax: undefined } : e)),
       })),
     }));
-    return { ...p, weeks, upcoming: p.schedule ? upcoming : [] };
+    return { ...p, weeks, upcoming: p.schedule ? upcoming : [], muscles: mockShares(weeks) };
   },
   async createProgram(clientId, templateKey) {
     await delay(400); // «генерация»
@@ -2282,12 +2283,16 @@ export const mockApi: Api = {
         const m = loadModelFor(e);
         const compound = (x: LoadModel) => x.ratio * (x.perHand ? 2 : 1) >= 0.6;
         const sameLift = Boolean(origModel && m && m.lift === origModel.lift && compound(m) === compound(origModel));
-        return { e, m, sameLift, score: (sameLift ? 3 : 0) + (e.mediaId ? 0.6 : 0) + (isCoreExercise(e.slug) ? 0.5 : 0) };
+        const rank = popularRank(e.slug);
+        const pop = rank != null ? 1.6 - Math.min(rank, 60) / 100 : isCoreExercise(e.slug) ? 0.5 : 0;
+        return { e, m, sameLift, score: (sameLift ? 3 : 0) + (e.mediaId ? 0.6 : 0) + pop };
       })
       .sort((a, b) => b.score - a.score || a.e.nameRu.localeCompare(b.e.nameRu, 'ru'))
-      .slice(0, 14)
+      .slice(0, 16)
+      .sort((a, b) => Number(isCommonExercise(b.e.slug)) - Number(isCommonExercise(a.e.slug)))
       .map(({ e, m, sameLift }) => ({
         exerciseId: e.id, name: e.nameRu, mediaId: e.mediaId ?? null, equipment: e.equipment, primaryMuscles: e.primaryMuscles, sameLift,
+        common: isCommonExercise(e.slug),
         weightKg: mockSwapWeight(prog, e, orig, slot, m),
       }));
     const otherDays = [...new Set(prog.weeks.flatMap((w) => w.days.map((x, i) => (i + 1 !== day && x.exercises.some((q) => q.exerciseId === exerciseId) ? i + 1 : 0))))].filter(Boolean).sort();
@@ -2399,7 +2404,7 @@ export const mockApi: Api = {
     const draftMicro = buildMicrocycle({ daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level, split: req.split, bias, available });
     const musclesOf = (id: string) => {
       const e = exerciseById(id);
-      return e ? { primary: e.primaryMuscles, secondary: e.secondaryMuscles } : null;
+      return e ? refineMuscles({ primary: e.primaryMuscles, secondary: e.secondaryMuscles }, { name: `${e.nameEn} ${e.nameRu}`, movementType: e.movementType }) : null;
     };
     const { days: micro, notes } = balanceWeeklyVolume(draftMicro, { level, minutes: req.minutesPerSession, emphasis: focusMuscles, musclesOf });
     const models = new Map<string, LoadModel | null>(EXERCISES.map((e) => [e.id, loadModelFor(e)]));
@@ -2423,13 +2428,9 @@ export const mockApi: Api = {
     // объём по мышцам рабочей недели — как на сервере, для «Объём по мышцам»
     const volWeek = expanded.find((w) => w.phase === 'build') ?? expanded[0];
     const emphSet = new Set(focusMuscles);
-    const vol = volWeek ? weeklyMuscleSets(volWeek.days.map((d) => ({ exercises: d.exercises.map((e) => ({ exerciseId: e.exerciseId, role: e.role, sets: e.sets })) })), musclesOf) : null;
-    const volume = volWeek && vol ? {
+    const volume = volWeek ? {
       week: volWeek.week,
-      rows: TRACKED_MUSCLES.map((m) => {
-        const [min, max] = muscleTarget(m, level, emphSet);
-        return { muscle: m, label: MUSCLE_RU[m] ?? m, sets: Math.round((vol.get(m) ?? 0) * 2) / 2, min, max, focus: emphSet.has(m) };
-      }).filter((r) => r.sets > 0 || r.min > 0),
+      rows: programVolumeRows(volWeek.days, (id) => { const m = musclesOf(id); return m ? muscleShares(m) : null; }, { level, emphasis: emphSet }),
     } : undefined;
     const focusTitle = (req.focus ?? []).length ? (() => { const t = (req.focus ?? []).slice(0, 2).map((f) => f.toLowerCase()).reverse().join(' и '); return t[0]!.toUpperCase() + t.slice(1); })() : null;
     const draft: ProgramDraft = {
@@ -2817,3 +2818,14 @@ const mockComments = new Map<string, string>([['feed_a1', 'Хороший тем
 
 /** Expose readiness raw map for the client-side view that needs the source numbers. */
 export { DEMO_READINESS };
+
+/** Доли подхода по мышцам у упражнений программы — как programDto на сервере. */
+function mockShares(weeks: ProgramWeek[]): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {};
+  for (const w of weeks) for (const d of w.days) for (const e of d.exercises) {
+    if (e.exerciseId in out) continue;
+    const x = exerciseById(e.exerciseId);
+    if (x) out[e.exerciseId] = muscleShares(refineMuscles({ primary: x.primaryMuscles, secondary: x.secondaryMuscles }, { name: `${x.nameEn} ${x.nameRu}`, movementType: x.movementType }));
+  }
+  return out;
+}

@@ -5,7 +5,8 @@ import {
   buildMicrocycle, workingWeight, e1rmFromSet, usableForBaseline, periodize, E1RM_MIN, E1RM_MAX,
   balanceWeeklyVolume, emphasisMuscles, workoutPrescription, isCompoundMovement, splitFor, splitFrequency, deloadEvery, SPLIT_RU,
   splitForWeekdays, hasBackToBack, cyclePlan, tempoLoadFactor, MESO_EMPHASIS_RU,
-  programBias, describeDays, biasLayoutHint, weeklyMuscleSets, muscleTarget, TRACKED_MUSCLES, TEMPLATE_EXERCISE_IDS, MUSCLE_RU, strengthIndex, strengthIndexTrend,
+  programBias, describeDays, biasLayoutHint, TEMPLATE_EXERCISE_IDS, strengthIndex, strengthIndexTrend,
+  refineMuscles, muscleShares, programVolumeRows,
   type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
   type RestPref, type EffortPref, type TempoPref, type CycleModel,
 } from '@fit/domain';
@@ -15,7 +16,7 @@ import {
   type GeneratedWorkout, type GeneratedPlan, type ProgramDay, type ProgramExercise,
   isTimedExercise, timedSeconds,
 } from '@fit/shared';
-import { BASE_WEIGHTS, EXERCISES, isCoreExercise } from '@fit/shared/data';
+import { BASE_WEIGHTS, EXERCISES, isCoreExercise, isCommonExercise, popularRank } from '@fit/shared/data';
 import { z } from 'zod';
 import { ok, fail, ctx, canAccessClient, type Ctx } from './http.js';
 import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT, GIFS_ON } from './features.js';
@@ -232,6 +233,9 @@ export interface ProgramCandidate extends MicrocycleCandidate {
   nameEn: string;
   mediaId: string | null;
   core: boolean;
+  /** ходовое упражнение (популярное или из ядра) и его место среди популярных */
+  common: boolean;
+  popular: number | undefined;
   model: LoadModel | null;
 }
 
@@ -300,6 +304,7 @@ async function candidatePool(opts: PoolOpts): Promise<{ all: ProgramCandidate[];
     all.push({
       id: e.id, nameRu: e.nameRu, nameEn: e.nameEn, primaryMuscles: primary, secondaryMuscles: secondary, equipment: e.equipment,
       loadable: model != null, model, mediaId, core: isCoreExercise(e.slug),
+      common: isCommonExercise(e.slug), popular: popularRank(e.slug),
     });
   }
   return { all, constraintTexts };
@@ -396,7 +401,8 @@ export async function buildProgramDraft(
   };
   const musclesOf = (id: string) => {
     const x = byId.get(id);
-    return x ? { primary: x.primaryMuscles, secondary: x.secondaryMuscles } : null;
+    // «плечи» из большой базы — в нужную головку дельты, иначе махи не давали средней дельте ничего
+    return x ? refineMuscles({ primary: x.primaryMuscles, secondary: x.secondaryMuscles }, { name: `${x.nameEn} ${x.nameRu}` }) : null;
   };
 
   const layoutHint = biasLayoutHint(req.daysPerWeek, bias, (id) => byId.get(id)?.nameRu ?? null);
@@ -450,16 +456,10 @@ export async function buildProgramDraft(
   // акцент настоящий: ягодицам 16 подходов, груди — поддерживающие 6
   const volWeek = expanded.find((w) => w.phase === 'build') ?? expanded[0];
   const emphSet = new Set(focusMuscles);
-  const volume = volWeek ? (() => {
-    const v = weeklyMuscleSets(volWeek.days.map((d) => ({ exercises: d.exercises.map((e) => ({ exerciseId: e.exerciseId, role: e.role, sets: e.sets })) })), musclesOf);
-    return {
-      week: volWeek.week,
-      rows: TRACKED_MUSCLES.map((m) => {
-        const [min, max] = muscleTarget(m, level, emphSet);
-        return { muscle: m, label: MUSCLE_RU[m] ?? m, sets: Math.round((v.get(m) ?? 0) * 2) / 2, min, max, focus: emphSet.has(m) };
-      }).filter((r) => r.sets > 0 || r.min > 0),
-    };
-  })() : undefined;
+  const volume = volWeek ? {
+    week: volWeek.week,
+    rows: programVolumeRows(volWeek.days, (id) => { const m = musclesOf(id); return m ? muscleShares(m) : null; }, { level, emphasis: emphSet }),
+  } : undefined;
 
   // схема по факту (невозможная при таком числе дней превращается в «Авто»)
   const splitKeys = splitFor(req.daysPerWeek, level, req.split).join(',');
@@ -827,6 +827,8 @@ export interface ExerciseAlternative {
   primaryMuscles: string[];
   /** то же базовое движение (жим, присед, тяга…) — замена без потери смысла дня */
   sameLift: boolean;
+  /** ходовое упражнение; редкие шторка показывает ниже, под «Реже используют» */
+  common: boolean;
   weightKg: number | null;
 }
 
@@ -886,14 +888,18 @@ async function rankAlternatives(
       const realMedia = Boolean(c.mediaId && !c.mediaId.startsWith('~'));
       // главная мышца кандидата должна быть среди целевых — иначе это другое упражнение
       const fits = origPrimary.includes(c.primaryMuscles[0]!) || overlap >= 0.5;
-      const score = (sameLift ? 3 : 0) + overlap * 2 + (realMedia ? 0.6 : 0) + (c.core ? 0.5 : 0) + (c.loadable === Boolean(origModel) ? 0.3 : 0);
+      // ходовые — выше редких вариантов того же движения (владелец 05.10: «популярные в начале, редкие в конце»)
+      const pop = c.popular != null ? 1.6 - Math.min(c.popular, 60) / 100 : c.core ? 0.5 : 0;
+      const score = (sameLift ? 3 : 0) + overlap * 2 + (realMedia ? 0.6 : 0) + pop + (c.loadable === Boolean(origModel) ? 0.3 : 0);
       return { c, fits, sameLift, score };
     })
     .filter((x) => x.fits)
     .sort((a, b) => b.score - a.score || a.c.nameRu.localeCompare(b.c.nameRu, 'ru'))
-    .slice(0, 14);
+    .slice(0, 16)
+    // ходовые — первыми, редкие — следом (шторка ставит над ними «Реже используют»)
+    .sort((a, b) => Number(b.c.common) - Number(a.c.common));
   return scored.map(({ c, sameLift }) => ({
-    exerciseId: c.id, name: c.nameRu, mediaId: c.mediaId, equipment: c.equipment, primaryMuscles: c.primaryMuscles, sameLift,
+    exerciseId: c.id, name: c.nameRu, mediaId: c.mediaId, equipment: c.equipment, primaryMuscles: c.primaryMuscles, sameLift, common: c.common,
     weightKg: swapWeight({ id: c.id, nameEn: c.nameEn, equipment: c.equipment }, orig ?? null, slot, growth, baselines),
   }));
 }

@@ -9,6 +9,7 @@ import {
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
   strengthLevel, LIFTS, LIFT_RU, type Lift, type StrengthLevel,
   computeMomentum, type MomentumWorkout, liftTrends, estimate1rm, exerciseTrend, comparable,
+  refineMuscles, muscleShares,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP, CURATED_PD_MEDIA } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
@@ -2118,7 +2119,22 @@ export function programDto(p: { id: string; clientId: string; templateKey: strin
     createdAt: localDate(p.createdAt), weeks: withTimedSeconds(p.plan as ProgramWeek[], level),
     meta: (p.meta as ProgramMeta | null | undefined) ?? null,
     schedule: (p.schedule as ProgramSchedule | null | undefined) ?? null,
+    // доли подхода по мышцам у каждого упражнения программы: «Объём по мышцам» считается
+    // на экране из текущих дней (и из правки до сохранения), а не берётся из расчёта ИИ
+    // при составлении — раньше после замены упражнений он оставался прежним (владелец 05.10)
+    muscles: programShares(p.plan as ProgramWeek[]),
   };
+}
+
+function programShares(weeks: ProgramWeek[]): Record<string, Record<string, number>> | undefined {
+  const map = exerciseSharesCache;
+  if (!map || !Array.isArray(weeks)) return undefined;
+  const out: Record<string, Record<string, number>> = {};
+  for (const w of weeks) for (const d of w.days) for (const e of d.exercises) {
+    const sh = map.get(e.exerciseId);
+    if (sh && !(e.exerciseId in out)) out[e.exerciseId] = sh;
+  }
+  return out;
 }
 
 /**
@@ -2133,12 +2149,26 @@ export function programDto(p: { id: string; clientId: string; templateKey: strin
  * 10 минут; пока он грузится, в программе остаётся сохранённая анимация.
  */
 let exerciseMediaCache: { at: number; map: Map<string, MediaRow | null> } | null = null;
+/** доли подхода по мышцам (основная 1, помогающая 0,5) — тем же запросом, что и медиа */
+let exerciseSharesCache: Map<string, Record<string, number>> | null = null;
 let exerciseMediaLoading: Promise<void> | null = null;
 export function warmExerciseMedia(): Promise<void> {
   if (exerciseMediaCache && Date.now() - exerciseMediaCache.at < 10 * 60_000) return Promise.resolve();
   exerciseMediaLoading ??= prisma.exercise
-    .findMany({ select: { id: true, media: { take: 1, select: { externalUrl: true, storageProvider: true, storageKey: true } } } })
-    .then((rows) => { exerciseMediaCache = { at: Date.now(), map: new Map(rows.map((r) => [r.id, r.media[0] ?? null])) }; })
+    .findMany({
+      select: {
+        id: true, nameEn: true, nameRu: true, movementType: true,
+        media: { take: 1, select: { externalUrl: true, storageProvider: true, storageKey: true } },
+        muscles: { select: { involvement: true, muscleGroup: { select: { slug: true } } } },
+      },
+    })
+    .then((rows) => {
+      exerciseMediaCache = { at: Date.now(), map: new Map(rows.map((r) => [r.id, r.media[0] ?? null])) };
+      exerciseSharesCache = new Map(rows.map((r) => [r.id, muscleShares(refineMuscles({
+        primary: r.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
+        secondary: r.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
+      }, { name: `${r.nameEn} ${r.nameRu}`, movementType: r.movementType }))]));
+    })
     .catch(() => undefined)
     .finally(() => { exerciseMediaLoading = null; });
   return exerciseMediaLoading;

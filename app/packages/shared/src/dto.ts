@@ -635,6 +635,11 @@ export const ClientProgramSchema = z.object({
   lastDone: z.object({ week: z.number().int(), day: z.number().int(), at: z.string() }).nullable().optional(),
   /** пройденные дни программы «неделя:день» — для отметок во вкладке «Программа» */
   doneDays: z.array(z.string()).optional(),
+  /**
+   * Доли подхода по мышцам у упражнений программы (основная 1, помогающая 0,5) — из
+   * каталога при чтении: «Объём по мышцам» считается на экране из текущих дней.
+   */
+  muscles: z.record(z.string(), z.record(z.string(), z.number())).optional(),
 });
 /** Черновик программы от генератора: ещё не сохранён клиенту. */
 export const ProgramDraftSchema = z.object({

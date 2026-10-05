@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useMemo } from 'react';
-import type { ClientProgram } from '@fit/shared';
-import { MESO_EMPHASIS_RU } from '@fit/domain';
+import type { ClientProgram, ProgramDay } from '@fit/shared';
+import { MESO_EMPHASIS_RU, programVolumeRows, type PrescriptionLevel, type VolumeRow } from '@fit/domain';
 import { haptics } from '../platform/telegram.js';
 import { programWeeksSummary, type ProgramPhase } from '../lib/program.js';
 import { Card } from './ui.js';
@@ -122,21 +122,50 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
 }
 
 /** Подходы в неделю по мышцам против нормы: у акцента норма выше, у остальных — поддержка. */
-export function ProgramVolumeCard({ meta }: { meta: NonNullable<ClientProgram['meta']> }) {
-  const v = meta.volume;
-  if (!v || !v.rows.length) return null;
-  const rows = [...v.rows].sort((a, b) => Number(b.focus) - Number(a.focus) || b.sets - a.sets);
+/**
+ * «Объём по мышцам» — рабочие подходы в неделю. Считается из дней недели прямо на экране
+ * (доли мышц у каждого упражнения отдаёт сервер), поэтому замена, добавление и правка
+ * дня видны сразу, ещё до сохранения. Раньше брался расчёт ИИ при составлении и после
+ * замен оставался прежним (владелец 05.10.2026). Без долей — старый сохранённый расчёт.
+ */
+export function ProgramVolumeCard({ meta, days, shares, week, deload, edited, level }: {
+  meta?: ClientProgram['meta'] | null;
+  /** дни показанной недели — с правкой, если день сейчас редактируется */
+  days?: ProgramDay[];
+  shares?: ClientProgram['muscles'];
+  week?: number;
+  deload?: boolean;
+  edited?: boolean;
+  level?: PrescriptionLevel;
+}) {
+  const v = meta?.volume;
+  let rows: VolumeRow[];
+  let shownWeek: number;
+  if (days && shares && Object.keys(shares).length) {
+    // норма — как её посчитал генератор (у акцента выше), для остальных — по уровню
+    const targets = new Map((v?.rows ?? []).map((r) => [r.muscle, [r.min, r.max] as [number, number]]));
+    const emphasis = new Set((v?.rows ?? []).filter((r) => r.focus).map((r) => r.muscle));
+    rows = programVolumeRows(days, (id) => shares[id], { level: meta?.level ?? level ?? 'intermediate', emphasis, targets });
+    shownWeek = week ?? v?.week ?? 1;
+  } else {
+    if (!v || !v.rows.length) return null;
+    rows = v.rows;
+    shownWeek = v.week;
+  }
+  if (!rows.length) return null;
+  rows = [...rows].sort((a, b) => Number(b.focus) - Number(a.focus) || b.sets - a.sets);
   const scale = Math.max(...rows.map((r) => Math.max(r.sets, r.max))) * 1.08 || 1;
   return (
     <Card style={{ padding: 12, marginBottom: 10 }}>
       <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>Объём по мышцам</div>
       <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
-        Рабочих подходов в неделю ({v.week}-я неделя). Полоса — норма{meta.focus?.length ? ': у акцента выше, у остальных — поддержка' : ''}.
+        Рабочих подходов в неделю ({shownWeek}-я неделя{edited ? ', с правкой — ещё не сохранено' : ''}). Полоса — норма{meta?.focus?.length ? ': у акцента выше, у остальных — поддержка' : ''}.
+        {deload ? ' Неделя разгрузочная — объём ниже нормы специально.' : ''}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 10 }}>
         {rows.map((r) => {
           const over = r.sets > r.max + 1;
-          const under = r.min > 0 && r.sets < r.min - 1;
+          const under = !deload && r.min > 0 && r.sets < r.min - 1;
           return (
             <div key={r.muscle}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 12.5 }}>
@@ -153,6 +182,10 @@ export function ProgramVolumeCard({ meta }: { meta: NonNullable<ClientProgram['m
             </div>
           );
         })}
+      </div>
+      {/* как считаем — одной строкой: тренер спросил, почему в жиме лёжа считается только грудь */}
+      <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.45 }}>
+        Главная мышца упражнения получает целый подход, помогающая — половину: в жиме лёжа грудь — 1, трицепс и передняя дельта — по 0,5.
       </div>
     </Card>
   );

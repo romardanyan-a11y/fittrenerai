@@ -8,7 +8,7 @@ import {
   readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier, sortForCatalog,
   nutritionTargets, goalFromText, MAX_PROGRAM_WEEKS, type ActivityLevel,
 } from '@fit/domain';
-import { EXERCISE_ALIASES, isCoreExercise } from '@fit/shared/data';
+import { EXERCISE_ALIASES, isCoreExercise, popularRank } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, AnketaSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
 import { issueToken, registerEmail, loginEmail, findOrCreateTelegramUser } from './auth.js';
 import {
@@ -888,7 +888,7 @@ app.get('/exercises/search', async (req) => {
   // public-domain базы, и без пары в ней mediaId выходит null. Поэтому окончательный
   // порядок считаем уже по mediaId — по тому, что пользователь реально увидит.
   const filtered = category && category !== 'Все' ? mapped.filter((m) => m.category === category) : mapped;
-  return ok(sortForCatalog(filtered, isCoreExercise));
+  return ok(sortForCatalog(filtered, isCoreExercise, popularRank));
 });
 
 // избранные упражнения тренера (общий список на тенант — коллеги в студии видят одно и то же)
