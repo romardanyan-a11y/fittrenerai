@@ -100,6 +100,16 @@ select {
   overflow-x: clip;
   overflow-y: visible;
 }
+/* Полоса главного действия внизу панели (Panel footer): не прокручивается вместе с
+   содержимым, поэтому «Готово» всегда под пальцем; над домашней полосой телефона — свой отступ. */
+.panel-footer {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line-2);
+  background: var(--bg);
+}
 .screen::-webkit-scrollbar,
 *::-webkit-scrollbar {
   width: 0;

@@ -4,8 +4,8 @@ import type { WorkoutReport, MuscleReadiness } from '@fit/shared';
 import { useOverlay } from '../../store/ui.js';
 import { shareToTelegram, haptics, canShareToStory, shareToStory } from '../../platform/telegram.js';
 import { useBotUsername } from '../../components/BotMoveCard.js';
-import { Panel, Card, Pill, Button, SectionTitle } from '../../components/ui.js';
-import { Icon } from '../../components/Icon.js';
+import { Panel, Card, Pill, Button, SectionTitle, Sheet, ListCard, ListRow } from '../../components/ui.js';
+import { Icon, type IconName } from '../../components/Icon.js';
 import { MuscleMap } from '../../components/MuscleMap.js';
 import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
@@ -77,6 +77,7 @@ export function ReportSheet() {
   }
   // «В историю» Telegram — как карточки-итоги Hevy: открытка 9:16 → склад медиа → редактор историй
   const [storyBusy, setStoryBusy] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   async function toStory() {
     setStoryBusy(true);
     try {
@@ -111,7 +112,26 @@ export function ReportSheet() {
     /* Эмодзи в заголовке экрана — единственный такой на всё приложение;
        остальные заголовки набраны шрифтом. Радость тут и так есть: конфетти
        на рекорде. */
-    <Panel open onClose={close} title={forClient ? 'Итог' : 'Тренировка завершена'} subtitle={forClient ? undefined : 'отчёт клиенту'}>
+    <Panel
+      open
+      onClose={close}
+      title={forClient ? 'Итог' : 'Тренировка завершена'}
+      subtitle={forClient ? undefined : 'отчёт клиенту'}
+      // Конец тренировки — один шаг: «Готово» всегда под пальцем внизу экрана, а три способа
+      // поделиться (в чат, в историю, открытка себе) — за одной кнопкой. Раньше под итогом стояли
+      // четыре кнопки подряд, и до «На главную» надо было долистать (разбор Impeccable 05.10).
+      footer={(
+        <>
+          <Button variant="surface" style={{ flex: 1, minHeight: 52 }} onClick={() => { haptics.selection(); setShareOpen(true); }}>
+            <Icon name="send" size={16} />
+            Поделиться
+          </Button>
+          <Button style={{ flex: 1.4, minHeight: 52, fontSize: 15 }} onClick={close}>
+            Готово
+          </Button>
+        </>
+      )}
+    >
       {(report.prs.length > 0 || (report.facts ?? []).some((f) => f.startsWith('Первая тренировка'))) && <Confetti />}
       {/* клиенту — как в «Роме»: большая галочка, три плитки, рекорды зелёной карточкой */}
       {forClient && <ClientSummary report={rep} />}
@@ -190,44 +210,55 @@ export function ReportSheet() {
         </div>
       </Card>
 
-      {/* вирусная петля: результат уходит в чаты с подписью приложения */}
-      <Button
-        full
-        variant="surface"
-        style={{ marginTop: 10 }}
-        onClick={() => shareToTelegram(`https://t.me/${bot}`, `${report.text}\n\n— записано в ${APP_NAME}`)}
-      >
-        <Icon name="send" size={16} />
-        Поделиться результатом
-      </Button>
-      {forClient && canShareToStory() && (
-        <Button full variant="surface" style={{ marginTop: 8 }} disabled={storyBusy} onClick={() => void toStory()}>
-          <Icon name="camera" size={16} />
-          {storyBusy ? 'Готовлю картинку…' : 'В историю Telegram'}
-        </Button>
-      )}
-
-      {forClient && (
-        <button
-          onClick={close}
-          style={{ width: '100%', height: 58, marginTop: 14, borderRadius: 18, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 17, fontWeight: 700 }}
-        >
-          На главную
-        </button>
-      )}
-
-      {/* карточка-картинка: канвас на клиенте → sendPhoto себе в Telegram (Ф4.4.7) */}
-      <Button
-        full
-        variant="surface"
-        style={{ marginTop: 8 }}
-        disabled={sendingCard}
-        onClick={sendCard}
-      >
-        <Icon name="camera" size={16} />
-        {sendingCard ? 'Отправляем…' : 'Открытка с результатом в Telegram'}
-      </Button>
+      <Sheet local open={shareOpen} onClose={() => setShareOpen(false)} title="Поделиться">
+        <ListCard style={{ background: 'var(--surface-2)' }}>
+          {/* вирусная петля: результат уходит в чаты с подписью приложения */}
+          <ShareRow
+            first
+            icon="send"
+            title="В чат Telegram"
+            hint={forClient ? 'друзьям или в свой канал — текстом' : 'итог тренировки текстом'}
+            onClick={() => { setShareOpen(false); shareToTelegram(`https://t.me/${bot}`, `${report.text}\n\n— записано в ${APP_NAME}`); }}
+          />
+          {forClient && canShareToStory() && (
+            <ShareRow
+              icon="camera"
+              title={storyBusy ? 'Готовлю картинку…' : 'В историю Telegram'}
+              hint="картинка с итогом во весь экран"
+              onClick={() => { if (storyBusy) return; setShareOpen(false); void toStory(); }}
+            />
+          )}
+          {/* карточка-картинка: канвас на клиенте → sendPhoto себе в Telegram (Ф4.4.7) */}
+          <ShareRow
+            icon="trophy"
+            title={sendingCard ? 'Отправляем…' : 'Открытка с результатом'}
+            hint={forClient ? 'придёт тебе в Telegram — перешли кому хочешь' : 'придёт вам в Telegram — перешлите клиенту'}
+            onClick={() => { if (sendingCard) return; setShareOpen(false); void sendCard(); }}
+          />
+        </ListCard>
+      </Sheet>
     </Panel>
+  );
+}
+
+/** Способ поделиться — строкой списка, как пункты меню тренировки: значок, что и куда. */
+function ShareRow({ icon, title, hint, onClick, first }: { icon: IconName; title: string; hint: string; onClick: () => void; first?: boolean }) {
+  return (
+    <ListRow first={first} onClick={onClick}>
+      <span
+        style={{
+          width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center',
+          background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-dim)',
+        }}
+      >
+        <Icon name={icon} size={17} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
+        <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{hint}</div>
+      </div>
+      <Icon name="chevron" size={16} color="var(--text-mute)" />
+    </ListRow>
   );
 }
 
