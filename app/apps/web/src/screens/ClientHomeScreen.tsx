@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
@@ -562,6 +563,17 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<DailyCheckIn>(NEUTRAL_CHECKIN);
   const [saving, setSaving] = useState(false);
+  // «Самочувствие» из меню красной кнопки ведёт сюда с ?checkin=1 — карточка сразу в правке
+  // и под пальцем; параметр одноразовый
+  const [params, setParams] = useSearchParams();
+  const cardRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (isLoading || !params.get('checkin')) return;
+    setDraft(existing ?? NEUTRAL_CHECKIN);
+    setEditing(true);
+    setParams({}, { replace: true });
+    window.setTimeout(() => cardRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200);
+  }, [isLoading, existing, params, setParams]);
 
   async function submit() {
     setSaving(true);
@@ -582,6 +594,7 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
   if (existing && !editing) {
     return (
       <section
+        ref={cardRef}
         className="hc-card hc-checkin"
         role="button"
         tabIndex={0}
@@ -596,7 +609,7 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
   }
 
   return (
-    <section className="hc-card hc-checkin">
+    <section ref={cardRef} className="hc-card hc-checkin">
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
         <h2 className="hc-card-title">Как ты сегодня?</h2>
         <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>{isSelf ? 'поправит веса' : 'тренер увидит'}</span>

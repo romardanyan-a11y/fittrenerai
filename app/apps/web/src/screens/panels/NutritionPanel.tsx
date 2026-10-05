@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import type { FoodItem, MealSlot, NutritionPlan, SavedNutritionPlan } from '@fit/shared';
 import { mealSlotAt } from '@fit/domain';
 import { api } from '../../api/index.js';
@@ -93,6 +94,14 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
   const [adding, setAdding] = useState(false);
   // «Другой способ» записать еду — одной шторкой: написать, галерея, этикетка, вручную, «как вчера»
   const [logSheet, setLogSheet] = useState(false);
+  // «Записать еду» из меню красной кнопки ведёт сюда с ?log=1 — сразу шторка способов;
+  // параметр одноразовый: «назад» не должен снова её открывать
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (!asTab || !forClient || !params.get('log')) return;
+    setLogSheet(true);
+    setParams({}, { replace: true });
+  }, [asTab, forClient, params, setParams]);
   const [mealName, setMealName] = useState('');
   const [mealKcal, setMealKcal] = useState('');
   const [mealProtein, setMealProtein] = useState('');
