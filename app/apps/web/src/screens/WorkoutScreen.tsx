@@ -303,8 +303,10 @@ export function WorkoutScreen() {
   useEffect(() => {
     if (!allDoneEdge || editWorkoutId) return;
     haptics.success();
-    toast('Все подходы сделаны — можно завершать 🎉');
-  }, [allDoneEdge, editWorkoutId, toast]);
+    // в «по одному упражнению» главная кнопка уже говорит «Завершить тренировку» — тост
+    // только наезжал на подсказку; эмодзи иконкой не служит
+    if (!(clientView && focusPref)) toast('Все подходы сделаны — можно завершать');
+  }, [allDoneEdge, editWorkoutId, toast, clientView, focusPref]);
 
   // низ листа — опора для подсказки после подхода (lib/bottomStack): нижняя панель и док
   // отдыха; когда лист закрыт режимом зала или «по одному упражнению», опора — у них
@@ -1063,7 +1065,9 @@ export function WorkoutScreen() {
         <FocusWorkout
           title={workout.title ?? 'Тренировка'}
           onExit={() => setSheet('exit')}
-          onList={() => setFocus(false)}
+          // «Показать списком» — правда список: режим зала включён по умолчанию, и раньше
+          // эта кнопка открывала его, а не лист (разбор Impeccable 05.10)
+          onList={() => { setGym(false); setFocus(false); }}
           onAdd={() => show('db', { mode: 'add', workoutId: workout.id })}
           onFinish={() => requestFinish()}
           finishing={completing}
@@ -1320,7 +1324,8 @@ function ExerciseCard({
                         value={s.weight}
                         onStep={(dir) => onStepWeight(setId, dir)}
                         onTap={() => onEditWeight(setId, s.weight)}
-                        format={(v) => `${v}кг`}
+                        // с запятой, как везде (было «42.5кг» рядом с «37,5×8»)
+                        format={(v) => `${String(v).replace('.', ',')}кг`}
                         width={34}
                       />
                     )}
@@ -1353,9 +1358,9 @@ function ExerciseCard({
                         <button
                           onClick={() => onEditWeight(setId, s.weight)}
                           className="mono"
-                          style={{ minHeight: 40, padding: '0 6px', fontSize: 14, fontWeight: 700, color: 'var(--text)', background: 'none' }}
+                          style={{ minHeight: 44, padding: '0 6px', fontSize: 14, fontWeight: 700, color: 'var(--text)', background: 'none' }}
                         >
-                          {s.weight} кг
+                          {String(s.weight).replace('.', ',')} кг
                         </button>
                         <span style={{ color: 'var(--text-mute)', fontSize: 12 }}>×</span>
                       </>
@@ -1363,7 +1368,7 @@ function ExerciseCard({
                     <button
                       onClick={() => onEditReps(setId, s.reps)}
                       className="mono"
-                      style={{ minHeight: 40, padding: '0 4px', fontSize: 14, fontWeight: 700, color: 'var(--text)', background: 'none' }}
+                      style={{ minHeight: 44, padding: '0 4px', fontSize: 14, fontWeight: 700, color: 'var(--text)', background: 'none' }}
                     >
                       {timed ? fmtSeconds(s.reps) : s.reps}
                     </button>

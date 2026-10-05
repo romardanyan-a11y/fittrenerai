@@ -98,9 +98,12 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   // о тяжести спрашиваем один раз на упражнение — после первого подхода
   const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set());
   // подсказка после подхода — в нижней полосе, не отдельным тостом
-  const { shown: fb, dismiss: dismissFb } = useSetFeedback({ quiet: true });
+  const { shown: fbAny, dismiss: dismissFb } = useSetFeedback({ quiet: true });
   const idx = Math.min(focus, Math.max(0, exs.length - 1));
   const ex = exs[idx];
+  // подсказка после подхода — только на своём упражнении: раньше «Лучше прошлого раза» с тяги
+  // висела на экране планки (разбор Impeccable 05.10)
+  const fb = fbAny && fbAny.exId === ex?.id ? fbAny : null;
 
   // первый отдых — 8 секунд объясняем шар прямо в таймере (тост закрывал бы сам таймер);
   // дальше там снова «что дальше», а шар говорит сам за себя
@@ -536,7 +539,6 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
         ) : (rest.active || overtime != null) ? (
           // таймер отдыха — строкой над кнопкой; тап — прибавить, убавить или закончить отдых
           <button
-            role="timer"
             onClick={() => { haptics.selection(); setRestSheet(true); }}
             aria-label={overtime != null ? `Отдых закончился ${formatClock(overtime)} назад${nextUp ? `, дальше ${nextUp}` : ''}. Настроить отдых` : `Отдых ${formatClock(Math.max(0, rest.left))}${nextUp ? `, дальше ${nextUp}` : ''}. Настроить отдых`}
             style={{ ...infoBox, width: '100%', border: 0, textAlign: 'left', color: 'var(--text)' }}

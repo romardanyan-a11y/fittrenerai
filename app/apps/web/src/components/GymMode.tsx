@@ -102,8 +102,12 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
   const reachedEdge = useRisingEdge(!!watch && !!set && watchSec >= set.reps);
   useEffect(() => { if (reachedEdge) haptics.success(); }, [reachedEdge]);
 
+  // двойной тап по «Подход выполнен» не должен сразу пропускать отдых: «Пропустить»
+  // встаёт на то же место — первые 0,7 с после отметки он не срабатывает
+  const doneAt = useRef(0);
   function markDone() {
     if (!ex || !set?.id) return;
+    doneAt.current = Date.now();
     // шёл секундомер — записываем, сколько простояли
     if (watch && watch.setId === set.id) {
       recordSetReps(ex.id, set.id, Math.max(1, watchSec));
@@ -302,8 +306,12 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                 <button onClick={() => { haptics.selection(); addRest(15); }} style={{ ...bigBtn, flex: 1, background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' }}>
                   +15 с
                 </button>
-                <button onClick={() => { haptics.selection(); skipRest(); }} className="btn-volt" style={{ ...bigBtn, flex: 1.4 }}>
-                  Пропустить
+                {/* второстепенная: главное в отдых — отдыхать (раньше была красной, как «Подход выполнен») */}
+                <button
+                  onClick={() => { if (Date.now() - doneAt.current < 700) return; haptics.selection(); skipRest(); }}
+                  style={{ ...bigBtn, flex: 1.4, background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' }}
+                >
+                  Пропустить отдых
                 </button>
               </div>
             ) : set ? (

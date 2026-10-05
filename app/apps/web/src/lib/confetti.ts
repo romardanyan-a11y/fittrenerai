@@ -7,7 +7,9 @@
 
 interface P { x: number; y: number; vx: number; vy: number; r: number; rot: number; vr: number; color: string; life: number; shape: 0 | 1 }
 
-const COLORS = ['#5690f2', '#efc03e', '#ec5347', '#3fb673', '#f4f4f5', '#b48cf2'];
+// цвета мира «Мел и гриф» (красный блина, тушь, сталь, мел), как в «Итоге»: шесть
+// разноцветных частиц были категорийным дефолтом (разбор Impeccable 05.10)
+const COLORS = ['#d92827', '#171819', '#8d9399', '#cfd1d3', '#f2f2f0'];
 let canvas: HTMLCanvasElement | null = null;
 let parts: P[] = [];
 let raf = 0;
