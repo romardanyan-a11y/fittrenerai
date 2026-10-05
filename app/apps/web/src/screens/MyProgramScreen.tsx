@@ -12,7 +12,7 @@ import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton } f
 import { Icon } from '../components/Icon.js';
 import { PHASE_RU } from '../components/PhaseChart.js';
 import { ProgramWeeksTable } from '../components/ProgramOverview.js';
-import { dayLetter } from '../components/Momentum.js';
+import { dayLetter, PHASE_PLAIN } from '../components/Momentum.js';
 import { weeksWord } from './sheets/AiGeneratorSheet.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
@@ -142,7 +142,8 @@ export function MyProgramScreen() {
                 <button onClick={() => setPicked(null)} style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-blue)', background: 'none' }}>к текущей</button>
               ) : undefined}
             >
-              {`Неделя ${shownWeek}`}{week?.phase ? ` · ${PHASE_RU[week.phase]}` : ''}{shownWeek === nowWeek && program.weeks.length > 1 ? ' · сейчас' : ''}
+              {/* фаза словами пользы («веса растут»), а не «набор» — как на грифе главной */}
+              {`Неделя ${shownWeek}`}{week?.phase ? ` · ${PHASE_PLAIN[week.phase] ?? PHASE_RU[week.phase]}` : ''}{shownWeek === nowWeek && program.weeks.length > 1 ? ' · сейчас' : ''}
             </SectionTitle>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {week?.days.map((d, i) => (
@@ -306,6 +307,8 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
 /* ------------------------------- вся программа по фазам ------------------------------- */
 
 // тяжелее неделя — гуще тушь, разгрузка — тоном «готов»; как в таблице «Неделя за неделей»
+/** Заголовки фаз в «Плане» — словами пользы; что внутри, объясняет строка под заголовком. */
+const PHASE_TITLE: Record<string, string> = { intro: 'Втягиваемся', build: 'Веса растут', peak: 'Тяжёлые недели', deload: 'Лёгкая неделя' };
 const PHASE_COLOR: Record<string, string> = {
   intro: 'var(--text-mute)', build: 'var(--text-dim)', peak: 'var(--text)', deload: 'var(--ready)',
 };
@@ -349,9 +352,9 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick }: {
         <section key={gi} style={{ background: 'var(--surface)', borderRadius: 22, overflow: 'hidden', boxShadow: 'var(--card-shadow)' }}>
           <div style={{ position: 'relative', padding: '15px 16px 10px' }}>
             {/* фаза — точкой смыслового тона у заголовка, а не цветной полосой сбоку (DESIGN.md) */}
-            <h3 style={{ margin: 0, fontSize: 16.5, textTransform: 'capitalize', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ margin: 0, fontSize: 16.5, display: 'flex', alignItems: 'center', gap: 8 }}>
               <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, flexShrink: 0, background: PHASE_COLOR[g.phase] ?? 'var(--text-dim)' }} />
-              {PHASE_RU[g.phase as keyof typeof PHASE_RU] ?? g.phase}
+              {PHASE_TITLE[g.phase] ?? g.phase}
             </h3>
             <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.4 }}>{about[g.phase as ProgramPhase] ?? ''}</p>
           </div>

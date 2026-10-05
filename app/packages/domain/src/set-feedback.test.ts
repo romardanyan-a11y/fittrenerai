@@ -15,7 +15,9 @@ describe('подсказка после подхода', () => {
   it('лучше прошлого раза: 62,5 × 8 против 60 × 8', () => {
     const f = setFeedback({ ...base, weight: 62.5, best: 200 });
     expect(f).toMatchObject({ kind: 'better' });
-    expect(f.title).toContain('+3,2 кг'); // 62,5 × 8 ≈ 79,2 на раз, 60 × 8 = 76
+    // словами «было → стало», без расчётного максимума («+3,2 кг к максимуму» новичку ни о чём не говорил)
+    expect(f.title).toBe('Лучше прошлого раза!');
+    expect(f.hint).toBe('было 60 × 8, сейчас 62,5 × 8');
   });
   it('меньше прошлого — поддержка, а не упрёк', () => {
     expect(setFeedback({ ...base, weight: 50, plannedReps: null, best: 200 }).kind).toBe('less');

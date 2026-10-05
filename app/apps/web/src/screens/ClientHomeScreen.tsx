@@ -12,7 +12,7 @@ import { fmtRelativeDay } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
 import { Card, Avatar, ProgressBar, SectionTitle, Button, EmptyState } from '../components/ui.js';
-import { PHASE_RU } from '../components/Momentum.js';
+import { PHASE_PLAIN } from '../components/Momentum.js';
 import { HabitsCard, habitsPercent } from '../components/Habits.js';
 import { CoachAskCard } from '../components/CoachAskCard.js';
 import { DayPreview } from '../components/DayPreview.js';
@@ -259,7 +259,7 @@ function ClientHomeInner() {
               program?.meta?.minutesPerSession ?? null,
               booked ? booked.week : curWeek?.week ?? 1,
               program?.weeks.length ?? 1,
-              PHASE_RU[(booked ? bookedWeek : curWeek)?.phase ?? ''] ?? null,
+              PHASE_PLAIN[(booked ? bookedWeek : curWeek)?.phase ?? ''] ?? null,
               booked ? new Date(booked.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : null,
             )}
             onStart={() => void startToday()}
