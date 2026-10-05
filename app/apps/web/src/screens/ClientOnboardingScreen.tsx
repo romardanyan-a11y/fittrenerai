@@ -275,11 +275,14 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   }
 
   /** выбор одного из вариантов — сразу дальше, как в Symmetry: одно касание на вопрос */
+  const [advancing, setAdvancing] = useState(false);
   function pick<T>(set: (v: T) => void, v: T) {
     haptics.selection();
     set(v);
+    // пока идёт автопереход, «Дальше» не мелькает
+    setAdvancing(true);
     if (autoTimer.current) window.clearTimeout(autoTimer.current);
-    autoTimer.current = window.setTimeout(() => setStep((s) => s + 1), 260);
+    autoTimer.current = window.setTimeout(() => { setAdvancing(false); setStep((s) => s + 1); }, 260);
   }
 
   /**
@@ -289,7 +292,15 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
    * думать»; образец ONLYFITS — «подберём программу за пять вопросов»). Не отвеченное получает
    * то же, что и раньше по умолчанию, и правится потом в «Моей анкете».
    */
-  type Step = { key: string; title?: string; body: React.ReactNode; ready?: boolean; cta?: string; hideCta?: boolean; extra?: boolean };
+  type Step = {
+    key: string; title?: string; body: React.ReactNode; ready?: boolean; cta?: string; hideCta?: boolean; extra?: boolean;
+    /**
+     * у шага-выбора без кнопки (тап сразу переносит дальше) ответ уже есть — пол из профиля
+     * или вернулись «Назад»: тогда «Дальше» видна. Раньше выбранный вариант стоял без кнопки,
+     * и продолжить можно было, только нажав его ещё раз (разбор Impeccable 05.10)
+     */
+    answered?: boolean;
+  };
   const steps: Step[] = [
     {
       key: 'intro',
@@ -318,6 +329,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       key: 'goal',
       title: 'Какая у тебя цель?',
       hideCta: true,
+      answered: goal !== '',
       body: (
         <Options>
           {GOALS.map((g) => (
@@ -342,6 +354,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       key: 'level',
       title: 'Какой у тебя опыт?',
       hideCta: true,
+      answered: level != null,
       body: (
         <Options>
           {LEVELS.map((l) => <Option key={l.value} on={level === l.value} label={l.label} sub={l.sub} onClick={() => pick(setLevel, l.value)} />)}
@@ -354,6 +367,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       extra: true,
       title: 'Узнаёшь себя?',
       hideCta: true,
+      answered: relapse != null,
       body: (
         <div>
           <div style={{ margin: '18px 0 26px', padding: '28px 22px', borderRadius: 28, background: 'var(--surface)', fontSize: 18, fontStyle: 'italic', lineHeight: 1.45, textAlign: 'center' }}>
@@ -420,6 +434,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       key: 'sex',
       title: 'Твой пол',
       hideCta: true,
+      answered: sex != null,
       body: (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 8 }}>
           {([['male', 'Мужчина'], ['female', 'Женщина']] as const).map(([v, label]) => (
@@ -469,6 +484,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       extra: true,
       title: 'Сколько двигаешься вне зала?',
       hideCta: true,
+      answered: activity != null,
       body: (
         <Options>
           {ACTIVITY.map((a) => <Option key={a.value} on={activity === a.value} label={a.label} sub={a.sub} onClick={() => pick(setActivity, a.value)} />)}
@@ -554,6 +570,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       extra: true,
       title: 'Когда удобнее тренироваться?',
       hideCta: true,
+      answered: trainTime != null,
       body: (
         <Options>
           {TIMES.map((t) => <Option key={t.value} on={trainTime === t.value} icon={t.icon} label={t.label} sub={t.sub} onClick={() => pick(setTrainTime, t.value)} />)}
@@ -566,6 +583,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       extra: true,
       title: 'Будем считать питание?',
       hideCta: true,
+      answered: foodMode != null,
       body: (
         <Options>
           {FOOD_MODES.map((f) => <Option key={f.value} on={foodMode === f.value} icon={f.icon} label={f.label} sub={f.sub} onClick={() => pick(setFoodMode, f.value)} />)}
@@ -578,6 +596,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       extra: true,
       title: goalKind === 'loss' ? 'Как быстро хочешь худеть?' : 'Как быстро хочешь набирать?',
       hideCta: true,
+      answered: pace != null,
       body: (
         <Options>
           {PACES[goalKind].map((p) => (
@@ -697,7 +716,8 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       cta: saving ? 'Сохраняю…' : isSelf ? 'Составить программу' : 'Готово',
       body: (
         <div style={{ paddingTop: 12 }}>
-          <div className="display" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.15 }}>Готово, {firstName}!</div>
+          {/* занимающемуся сам впереди ещё два вопроса и программа — «готово» было бы неправдой */}
+          <div className="display" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.15 }}>{isSelf ? 'Почти готово' : 'Готово'}, {firstName}!</div>
           <p style={{ fontSize: 15.5, color: 'var(--text-dim)', lineHeight: 1.5, margin: '8px 0 18px' }}>Вот что уже посчитано по твоим ответам:</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
             <Stat value={targets.kcal.toLocaleString('ru-RU')} label="ккал в день" />
@@ -765,7 +785,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         {cur.body}
       </div>
 
-      {!cur.hideCta && (
+      {(!cur.hideCta || (cur.answered && !advancing)) && (
         <button
           disabled={saving || !ready}
           onClick={() => (isLast ? finish() : setStep((s) => s + 1))}
