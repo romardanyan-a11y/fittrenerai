@@ -5,6 +5,9 @@ import { useWorkout } from '../../store/workout.js';
 import { useApp } from '../../store/app.js';
 import { Sheet, Card, Button, Pill, Segmented, Stepper } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
+import { NumText } from '../../components/NumText.js';
+
+const fmt = (n: number) => String(n).replace('.', ',');
 
 /** Настройка грифа запоминается на упражнение: у жима свой гриф, у тяги свой. */
 const BAR_KEY = 'fit.bar.byExercise';
@@ -130,14 +133,15 @@ export function PlateSheet() {
                 placeItems: 'center',
               }}
             >
-              <span style={{ fontSize: 8, fontWeight: 800, color: '#0b0f06', transform: 'rotate(-90deg)' }}>{p}</span>
+              <span style={{ fontSize: 8, fontWeight: 800, color: '#0b0f06', transform: 'rotate(-90deg)' }}>{fmt(p)}</span>
             </div>
           ))}
         </div>
         <div style={{ textAlign: 'center', marginTop: 12 }}>
-          <div className="num" style={{ fontSize: 24, fontWeight: 800 }}>{setup.total} кг</div>
+          {/* с запятой, как все дроби (было «62.5 кг» и «20 + 2.5 на сторону») */}
+          <div className="num" style={{ fontSize: 24, fontWeight: 800 }}><NumText value={setup.total} /> кг</div>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>
-            гриф {bar} кг + {setup.perSide.length ? `${setup.perSide.join(' + ')} на сторону` : 'без блинов'}
+            гриф {fmt(bar)} кг + {setup.perSide.length ? `${setup.perSide.map(fmt).join(' + ')} на сторону` : 'без блинов'}
           </div>
         </div>
 
@@ -202,7 +206,7 @@ export function PlateSheet() {
                   padding: '7px 0', borderBottom: i < ladder.length - 1 ? '1px solid var(--line-2)' : 'none',
                 }}
               >
-                <span className="num" style={{ fontSize: 15, fontWeight: 800, minWidth: 58 }}>{wset.weightKg} кг</span>
+                <span className="num" style={{ fontSize: 15, fontWeight: 800, minWidth: 58 }}><NumText value={wset.weightKg} /> кг</span>
                 <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>× {wset.reps}</span>
                 <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-mute)' }}>
                   {wset.percent === 0 ? 'гриф' : `${Math.round(wset.percent * 100)}%`}

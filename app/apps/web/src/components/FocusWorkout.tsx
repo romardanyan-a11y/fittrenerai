@@ -558,11 +558,13 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             <span className="display" style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums', minWidth: 58 }}>
               {overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))}
             </span>
-            <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {/* «дальше 42,5×8» — без «отдых ·» (таймер и так про отдых) и в две строки:
+                на 320 px строка обрезалась на «дальше 4…» (разбор Impeccable 05.10) */}
+            <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
               {overtime != null
                 ? <>пора{nextUp ? <> · <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : null}</>
                 : breathHint ? 'дыши в такт шару слева'
-                  : nextUp ? <>отдых · дальше <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : 'отдых'}
+                  : nextUp ? <>дальше <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : 'отдых'}
             </span>
             <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0, transform: 'rotate(-90deg)' }} />
           </button>

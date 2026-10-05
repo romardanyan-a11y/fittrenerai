@@ -10,6 +10,7 @@ import { backButton, haptics } from '../platform/telegram.js';
 import { useRisingEdge } from '../lib/motion.js';
 import { useBottomStack } from '../lib/bottomStack.js';
 import { rirLabel } from '../lib/program.js';
+import { NumText } from './NumText.js';
 import { Icon } from './Icon.js';
 import { Ring, pressHandlers } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
@@ -407,7 +408,7 @@ function BigStepper({ label, value, shown, onMinus, onPlus, onTap }: {
             fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', animation: 'count-pop .25s ease',
           }}
         >
-          {text}
+          <NumText value={text} />
         </div>
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 6 }}>{label}</div>
       </button>

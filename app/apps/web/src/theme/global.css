@@ -363,6 +363,10 @@ h1.display,
   letter-spacing: 0;
   line-height: 1;
 }
+/* запятая в табличных цифрах шириной с цифру («42 , 5») — ей своя, узкая (NumText) */
+.num-sep {
+  font-variant-numeric: normal;
+}
 
 /* Липкая шапка экрана. Backdrop-filter в Telegram-webview поддержан не везде
    (на части Android его просто нет) — поэтому подложка непрозрачная, а размытие
