@@ -49,7 +49,9 @@ const byOrder = (a: WorkoutExercise, b: WorkoutExercise) => a.orderIndex - b.ord
 const fmt = (n: number) => String(n).replace('.', ',');
 const muscleName = (slug: string) => MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
 const restTxt = (s: number) => (s % 60 === 0 ? `${s / 60} мин` : s > 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} с`);
-const REST_PRESETS = [60, 90, 120, 150, 180, 240];
+// четыре частых значения, а не шесть (разбор Impeccable 05.10: 9 кнопок в шторке отдыха);
+// своё значение упражнения из программы (2:30, 4:00) добавляется к ним само
+const REST_PRESETS = [60, 90, 120, 180];
 const REST_DEFAULT = 120;
 
 /** Цвета блинов, как на реальных: 25 — красный, 20 — синий, 15 — жёлтый, 10 — зелёный. */
@@ -704,8 +706,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             <div style={sheetLabel}>Для этого упражнения</div>
           </>
         )}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
-          {REST_PRESETS.map((sec) => (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+          {(REST_PRESETS.includes(restSec) ? REST_PRESETS : [...REST_PRESETS, restSec].sort((a, b) => a - b)).map((sec) => (
             <button
               key={sec}
               onClick={() => { if (ex) setExerciseRest(ex.id, sec); setRestSheet(false); }}

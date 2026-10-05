@@ -602,7 +602,13 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
         onClick={() => { setDraft(existing); setEditing(true); }}
         onKeyDown={(e) => { if (e.key === 'Enter') { setDraft(existing); setEditing(true); } }}
       >
-        <h2 className="hc-card-title">Как ты сегодня?</h2>
+        {/* «изменить» — видно, что отмеченное можно поправить касанием (разбор Impeccable 05.10) */}
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+          <h2 className="hc-card-title">Как ты сегодня?</h2>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>
+            <Icon name="edit" size={12} /> изменить
+          </span>
+        </div>
         <CheckInScale value={existing} readOnly />
       </section>
     );

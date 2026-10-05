@@ -81,6 +81,9 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
   // дни, время и старт уже подобраны — показываем одной строкой, а 23 кнопки — по «Изменить»
   // (разбор Impeccable 05.10: «Когда удобно?» — 23 цели на одном экране)
   const [editSchedule, setEditSchedule] = useState(false);
+  // частота и длительность уже подобраны по анкете — одной строкой, а 12 вариантов — по
+  // «Изменить» (разбор Impeccable 05.10: два решения и 12 кнопок на первом шаге)
+  const [editPlan, setEditPlan] = useState(false);
   const starts = startOptions();
   const [start, setStart] = useState(starts[0]!.value);
   const [program, setProgram] = useState<ClientProgram | null>(null);
@@ -193,6 +196,21 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
             </div>
           )}
 
+          {!editPlan ? (
+            // подобранное — одной строкой, как дни и время на следующем шаге
+            <div style={{ marginTop: 18, padding: '14px 16px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)' }}>
+              <div style={{ fontWeight: 800, fontSize: 16 }}>
+                {days} {days < 5 ? 'раза' : 'раз'} в неделю · {minutes} минут
+              </div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
+                {days <= 3 ? 'каждая тренировка — на всё тело' : days === 4 ? 'верх и низ тела по очереди' : 'каждая мышца — дважды в неделю'} · подобрано по анкете
+              </div>
+              <Button variant="surface" full onClick={() => { haptics.selection(); setEditPlan(true); }} style={{ marginTop: 12, minHeight: 44 }}>
+                Изменить частоту и время
+              </Button>
+            </div>
+          ) : (
+          <>
           <Label>Сколько раз в неделю {bySex(client.sex, 'готов', 'готова')} тренироваться?</Label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {[2, 3, 4, 5, 6].map((n) => (
@@ -215,6 +233,9 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           </div>
           <Hint>{MIN_LABEL[minutes]}: {minutes <= 45 ? 'меньше упражнений, только главное.' : minutes <= 75 ? 'база и пара упражнений на отстающие мышцы.' : 'больше упражнений и подходов на каждую мышцу.'}</Hint>
           {minutes >= 120 && <Hint>Длинная тренировка — больше упражнений и подходов. Следи за восстановлением: если к следующей тренировке не отдыхаешь, лучше короче.</Hint>}
+
+          </>
+          )}
 
           {/* большая форма — для тех, кто хочет сам выбрать срок, акценты и силовые */}
           <button

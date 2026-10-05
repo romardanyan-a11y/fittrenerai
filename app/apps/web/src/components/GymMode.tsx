@@ -305,15 +305,18 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
             </button>
             {resting ? (
               <div style={{ flex: 1, display: 'flex', gap: 8 }}>
-                <button onClick={() => { haptics.selection(); addRest(15); }} style={{ ...bigBtn, flex: 1, background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' }}>
+                <button onClick={() => { haptics.selection(); addRest(15); }} style={{ ...bigBtn, flex: 1, padding: '0 10px', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' }}>
                   +15 с
                 </button>
-                {/* второстепенная: главное в отдых — отдыхать (раньше была красной, как «Подход выполнен») */}
+                {/* второстепенная: главное в отдых — отдыхать (раньше была красной, как «Подход выполнен»);
+                    на 320 px — короче, иначе ряд уезжал за край */}
                 <button
                   onClick={() => { if (Date.now() - doneAt.current < 700) return; haptics.selection(); skipRest(); }}
-                  style={{ ...bigBtn, flex: 1.4, background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' }}
+                  aria-label="Пропустить отдых"
+                  style={{ ...bigBtn, flex: 1.4, padding: '0 10px', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' }}
                 >
-                  Пропустить отдых
+                  <span className="hide-narrow">Пропустить отдых</span>
+                  <span className="show-narrow">Пропустить</span>
                 </button>
               </div>
             ) : set ? (
