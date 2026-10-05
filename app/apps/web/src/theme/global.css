@@ -585,15 +585,6 @@ h1.display,
   pointer-events: none;
 }
 
-@keyframes pulse-volt {
-  0%, 100% {
-    box-shadow: 0 6px 22px rgba(var(--volt-rgb), 0.22);
-  }
-  50% {
-    box-shadow: 0 6px 30px rgba(var(--volt-rgb), 0.45);
-  }
-}
-
 /* Выпадающий список.
    Без appearance:none браузер рисует СВОЙ элемент со своими цветами и стрелкой —
    в тёмной теме это серая системная плашка посреди приложения, чужая по виду.
@@ -995,7 +986,7 @@ h1.display,
 .day-hero:active {
   transform: scale(0.985);
 }
-.day-hero:focus-visible {
+.day-hero:has(.row-open:focus-visible) {
   outline: 3px solid var(--text);
   outline-offset: 2px;
 }
@@ -1667,11 +1658,6 @@ h1.display,
 .btn-volt::after,
 .day-hero-ring {
   display: none;
-}
-@keyframes pulse-volt {
-  0%, 100% {
-    box-shadow: none;
-  }
 }
 /* в тёмной теме плашки темнее карточки, но без канта сливались с ней */
 :root:not([data-theme='light']) .hc-tile {

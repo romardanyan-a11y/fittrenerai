@@ -52,11 +52,7 @@ async function requireServer(base) {
 await requireServer(BASE);
 
 const THEMES = process.argv.slice(2).filter((a) => a === 'light' || a === 'dark');
-// Цвет акцента выбирается в «Я → Оформление»; каждая палитра обязана держать контраст
-// в обеих темах. Аргумент --accent=sky проверит только её.
-const ALL_ACCENTS = ['volt', 'sky', 'iris', 'graphite'];
-const ACCENT_ARG = process.argv.slice(2).find((a) => a.startsWith('--accent='))?.slice('--accent='.length);
-const ACCENTS = ACCENT_ARG ? [ACCENT_ARG] : ALL_ACCENTS;
+// Цвета акцента больше нет (у «Мела и грифа» один акцент — красный блина), проверяем только темы.
 
 const ROUTES = [
   '/today',
@@ -168,22 +164,17 @@ function collect() {
 const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
 let total = 0;
 
-for (const accent of ACCENTS) for (const theme of THEMES.length ? THEMES : ['dark', 'light']) {
+for (const theme of THEMES.length ? THEMES : ['light', 'dark']) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   // Кнопки темы в шапке больше нет (тема — во вкладке «Я»), поэтому тему задаём
   // так же, как её помнит приложение, — ключом в localStorage до старта страницы.
-  await context.addInitScript(([t, a]) => {
-    try { localStorage.setItem('fit-theme', t); localStorage.setItem('fit-accent', a); } catch { /* хранилище недоступно */ }
-  }, [theme, accent]);
+  await context.addInitScript((t) => {
+    try { localStorage.setItem('fit-theme', t); } catch { /* хранилище недоступно */ }
+  }, theme);
   const page = await context.newPage();
   await page.goto(BASE + '/clients', { waitUntil: 'networkidle' });
   await page.waitForTimeout(1200);
   const current = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
-  const curAccent = await page.evaluate(() => document.documentElement.getAttribute('data-accent') ?? 'volt');
-  if (curAccent !== accent) {
-    console.log(`Не удалось включить акцент ${accent} (на странице ${curAccent}) — проверка недостоверна`);
-    process.exit(2);
-  }
   if (current !== theme) {
     console.log(`Не удалось включить тему ${theme} (на странице ${current}) — проверка недостоверна`);
     process.exit(2);
@@ -203,16 +194,16 @@ for (const accent of ACCENTS) for (const theme of THEMES.length ? THEMES : ['dar
     });
     if (uniq.length) {
       problems += uniq.length;
-      console.log(`\n${theme} · ${accent} · ${route}`);
+      console.log(`\n${theme} · ${route}`);
       for (const x of uniq.slice(0, 8)) console.log('   ', JSON.stringify(x));
     }
   }
-  console.log(`${theme} · ${accent}: слабый контраст у ${problems} мест`);
+  console.log(`${theme}: слабый контраст у ${problems} мест`);
   total += problems;
   await page.close();
   await context.close();
 }
 
 await browser.close();
-console.log(total === 0 ? '\nКонтраст в норме в обеих темах и во всех цветах акцента.' : `\nВсего: ${total}`);
+console.log(total === 0 ? '\nКонтраст в норме в обеих темах.' : `\nВсего: ${total}`);
 process.exit(total === 0 ? 0 : 1);

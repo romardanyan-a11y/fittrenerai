@@ -306,10 +306,7 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
     : title.toLowerCase().includes(focus.toLowerCase()) ? '' : focus;
   return (
     <div
-      role="button"
-      tabIndex={0}
       onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
       className="day-hero"
       // кольцо в углу обрезано намеренно — проверка вёрстки это знает (data-clip-ok)
       data-clip-ok
@@ -318,6 +315,9 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
         position: 'relative', overflow: 'hidden', borderRadius: 16, padding: '20px 20px 18px', color: '#fff', cursor: 'pointer',
       }}
     >
+      {/* программа открывается касанием по карточке, а для клавиатуры и диктора — отдельной
+          кнопкой: раньше вся карточка была кнопкой, и «Начать тренировку» была кнопкой в кнопке */}
+      <button type="button" className="row-open" aria-label="Открыть программу" onClick={(e) => { e.stopPropagation(); onOpen(); }} />
       <span aria-hidden className="day-hero-ring" />
       <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
         <div style={{ minWidth: 0 }}>

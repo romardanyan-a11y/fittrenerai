@@ -114,10 +114,7 @@ export function TodaySessions({ onStart, onOpen, onPlan }: {
 function SessionHero({ s, now, onStart, onOpen }: { s: ScheduledSession; now: number; onStart: () => void; onOpen: () => void }) {
   return (
     <div
-      role="button"
-      tabIndex={0}
       onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
       className="day-hero"
       data-tour="coach-next"
       data-clip-ok
@@ -126,6 +123,9 @@ function SessionHero({ s, now, onStart, onOpen }: { s: ScheduledSession; now: nu
         position: 'relative', overflow: 'hidden', borderRadius: 16, padding: '20px 20px 18px', color: '#fff', cursor: 'pointer',
       }}
     >
+      {/* карточка открывается касанием, а для клавиатуры и диктора — отдельной кнопкой:
+          раньше вся карточка была кнопкой, и «Начать тренировку» оказывалась кнопкой в кнопке */}
+      <button type="button" className="row-open" aria-label={`Открыть карточку клиента: ${s.clientName}`} onClick={(e) => { e.stopPropagation(); onOpen(); }} />
       <span aria-hidden className="day-hero-ring" />
       <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
         <div style={{ minWidth: 0 }}>

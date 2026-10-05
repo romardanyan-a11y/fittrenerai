@@ -58,7 +58,7 @@ export function ActivityCalendar({
             колонку «июн» не влезало), месяцу в одну неделю подпись не рисуем */}
         <span />
         {monthSpans(cols.map(monthOf)).map((m) => (
-          <span key={`m${m.start}`} style={{ gridColumn: `span ${m.span}`, fontSize: 9.5, color: 'var(--text-mute)', height: 12, lineHeight: '12px', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+          <span key={`m${m.start}`} style={{ gridColumn: `span ${m.span}`, fontSize: 'var(--t-xs)', color: 'var(--text-mute)', height: 14, lineHeight: '14px', whiteSpace: 'nowrap', overflow: 'hidden' }}>
             {m.span >= 2 ? MONTHS[m.month] : ''}
           </span>
         ))}
@@ -91,7 +91,7 @@ function monthSpans(months: number[]): Array<{ month: number; start: number; spa
 function Row({ d, cols, byDate, today }: { d: number; cols: string[][]; byDate: Map<string, number>; today: string }) {
   return (
     <>
-      <span style={{ fontSize: 9.5, color: 'var(--text-mute)', lineHeight: 1 }}>{d === 0 ? 'пн' : d === 2 ? 'ср' : d === 4 ? 'пт' : ''}</span>
+      <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1 }}>{d === 0 ? 'пн' : d === 2 ? 'ср' : d === 4 ? 'пт' : ''}</span>
       {cols.map((col) => {
         const date = col[d]!;
         return <Cell key={date} count={date > today ? -1 : byDate.get(date) ?? 0} today={date === today} />;

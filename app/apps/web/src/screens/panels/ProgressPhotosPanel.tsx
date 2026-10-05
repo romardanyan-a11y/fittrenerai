@@ -291,7 +291,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
             <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 320, marginTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <input value={mWeight} onChange={(e) => setMWeight(e.target.value)} placeholder="Вес" inputMode="decimal" style={{ ...inputStyle, width: 90 }} />
-                <span style={{ fontSize: 13, color: '#bbb' }}>кг</span>
+                <span style={{ fontSize: 13, color: '#c4c7c9' }}>кг</span>
                 <input type="date" value={mDate} onChange={(e) => setMDate(e.target.value)} style={{ ...inputStyle, flex: 1 }} />
               </div>
               <input value={mNote} onChange={(e) => setMNote(e.target.value)} placeholder="Заметка" style={inputStyle} />

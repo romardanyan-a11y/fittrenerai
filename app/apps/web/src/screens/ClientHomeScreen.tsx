@@ -225,7 +225,6 @@ function ClientHomeInner() {
                 style={{
                   width: 44, height: 44, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
                   background: 'var(--volt-grad)', color: 'var(--volt-ink)',
-                  animation: 'pulse-volt 2.4s ease-in-out infinite',
                 }}
               >
                 <Icon name="play" size={20} strokeWidth={2} />

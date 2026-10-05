@@ -6,9 +6,6 @@ import { storageGet, storageSet } from '../lib/storage.js';
 type Theme = 'dark' | 'light';
 /** Что выбрал человек: конкретная тема или «как в Telegram» (в браузере — как в системе). */
 export type ThemePref = Theme | 'auto';
-/** Цвет акцента — data-accent на <html>, палитры в theme/tokens.css. */
-export type Accent = 'volt' | 'sky' | 'iris' | 'graphite';
-export const ACCENTS: Accent[] = ['volt', 'sky', 'iris', 'graphite'];
 
 interface Toast {
   id: string;
@@ -52,8 +49,6 @@ interface AppState {
   theme: Theme;
   themePref: ThemePref;
   setTheme: (t: ThemePref) => void;
-  accent: Accent;
-  setAccent: (a: Accent) => void;
 
   session: Session | null;
   setSession: (s: Session) => void;
@@ -79,7 +74,8 @@ interface AppState {
 function applyThemeAttr(t: Theme) {
   document.documentElement.setAttribute('data-theme', t);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', t === 'dark' ? '#121518' : '#f0f1ee');
+  // цвет фона экрана из DESIGN.md: графит и меловой белый
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#171718' : '#f7f7f6');
   syncTelegramChrome(t);
 }
 
@@ -93,20 +89,12 @@ function systemTheme(): Theme {
 }
 const resolveTheme = (p: ThemePref): Theme => (p === 'auto' ? systemTheme() : p);
 
-function applyAccentAttr(a: Accent) {
-  // «Вольт» — палитра по умолчанию в :root, атрибут не нужен
-  if (a === 'volt') document.documentElement.removeAttribute('data-accent');
-  else document.documentElement.setAttribute('data-accent', a);
-}
-
 const rawPref = storageGet('fit-theme');
-const storedPref: ThemePref = rawPref === 'light' || rawPref === 'auto' ? rawPref : 'dark';
-const rawAccent = storageGet('fit-accent') as Accent | null;
-// по умолчанию — «Графит»: спокойные кнопки цвета текста, как в «Роме» (выбор владельца,
-// сентябрь 2026); салатовый «Вольт» — по выбору в «Оформлении»
-const storedAccent: Accent = rawAccent && ACCENTS.includes(rawAccent) ? rawAccent : 'graphite';
+// по умолчанию — светлая: облик «Мел и гриф» утверждён светлым (DESIGN.md, 02.10.2026);
+// тёмная и «как в Telegram» — по выбору в «Оформлении». Цвет акцента больше не выбирается:
+// у мира один акцент — красный блина (старый ключ fit-accent просто не читаем)
+const storedPref: ThemePref = rawPref === 'dark' || rawPref === 'auto' ? rawPref : 'light';
 applyThemeAttr(resolveTheme(storedPref));
-applyAccentAttr(storedAccent);
 
 /* Окна «подтвердить» и «ввести» возвращают фокус туда, откуда их открыли: иначе после
    «Отправить» клавиатура и диктор начинали с начала страницы, мимо шторки под окном. */
@@ -124,12 +112,6 @@ export const useApp = create<AppState>((set, get) => ({
     const t = resolveTheme(p);
     applyThemeAttr(t);
     set({ theme: t, themePref: p });
-  },
-  accent: storedAccent,
-  setAccent: (a) => {
-    storageSet('fit-accent', a);
-    applyAccentAttr(a);
-    set({ accent: a });
   },
 
   session: null,
