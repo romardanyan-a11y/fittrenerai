@@ -380,11 +380,11 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             {!timed && perHandLabel(ex.name) ? ` · ${perHandLabel(ex.name)}` : ''}
           </p>
           {/* план из программы: запас и темп — как выполнять, а не только сколько */}
-          {(ex.targetRpe != null || ex.tempo) && !timed && (
-            <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>
-              {[rirLabel(ex.targetRpe ?? null), ex.tempo ? `темп ${ex.tempo}${tempoHint(ex.tempo)}` : null].filter(Boolean).join(' · ')}
-            </p>
-          )}
+          {/* темп — словами («вниз за 3 с, пауза 1 с»), без кода «3-1-1-0»: в зале его не расшифровывают */}
+          {(() => {
+            const how = timed ? '' : [rirLabel(ex.targetRpe ?? null), tempoWords(ex.tempo)].filter(Boolean).join(' · ');
+            return how ? <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>{how}</p> : null;
+          })()}
           {note && <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', overflowWrap: 'anywhere', display: 'flex', gap: 6 }}><Icon name="edit" size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span>{note}</span></p>}
 
           {/* упражнение на время: «Засечь время» — его главное действие; остальное — в «⋯» */}
@@ -816,9 +816,16 @@ const infoBox: React.CSSProperties = { display: 'flex', alignItems: 'center', ga
 const sheetLabel: React.CSSProperties = { fontSize: 13, fontWeight: 700, color: 'var(--text-mute)', margin: '0 2px 8px' };
 const restBtn: React.CSSProperties = { height: 52, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 16, fontWeight: 700 };
 
-/** «3-1-1-0» → « (вниз 3 с, пауза 1 с)» — расшифровка темпа словами. */
-function tempoHint(tempo: string): string {
-  const [ecc, pause, con] = tempo.split('-');
-  const parts = [ecc && ecc !== '0' ? `вниз ${ecc} с` : null, pause && pause !== '0' ? `пауза ${pause} с` : null, con === 'X' ? 'вверх взрывно' : null].filter(Boolean);
-  return parts.length ? ` (${parts.join(', ')})` : '';
+/** «3-1-1-0» → «вниз за 3 с, пауза 1 с»: темп словами (опускать, пауза внизу, поднимать, пауза наверху). */
+function tempoWords(tempo: string | null | undefined): string | null {
+  if (!tempo) return null;
+  const [ecc, pause, con, top] = tempo.split('-');
+  const secs = (v: string | undefined) => (v && /^\d+$/.test(v) && v !== '0' ? Number(v) : 0);
+  const parts = [
+    secs(ecc) > 1 ? `вниз за ${secs(ecc)} с` : null,
+    secs(pause) ? `пауза ${secs(pause)} с` : null,
+    con === 'X' || con === 'x' ? 'вверх взрывно' : secs(con) > 1 ? `вверх за ${secs(con)} с` : null,
+    secs(top) ? `наверху ${secs(top)} с` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(', ') : null;
 }

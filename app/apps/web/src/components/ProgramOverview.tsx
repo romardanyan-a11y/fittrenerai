@@ -7,7 +7,9 @@ import { programWeeksSummary, type ProgramPhase } from '../lib/program.js';
 import { Card } from './ui.js';
 import { Icon } from './Icon.js';
 
-const PHASE_SHORT: Record<ProgramPhase, string> = { intro: 'вход', build: 'набор', peak: 'интенс', deload: 'разгр' };
+// целыми словами: «интенс» и «разгр» в таблице читались шифром (разбор Impeccable 05.10);
+// колонка недели листается вбок, место есть
+const PHASE_SHORT: Record<ProgramPhase, string> = { intro: 'вход', build: 'набор', peak: 'интенсив', deload: 'разгрузка' };
 const PHASE_COLOR: Record<ProgramPhase, string> = { intro: 'var(--text-mute)', build: 'var(--text-dim)', peak: 'var(--text)', deload: 'var(--ready)' };
 const fmt = (n: number) => String(n).replace('.', ',');
 
