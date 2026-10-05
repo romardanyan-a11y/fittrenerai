@@ -787,7 +787,9 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
   const bySlug = new Map(readiness.map((r) => [r.muscle, r]));
   const mult = readiness[0]?.recoveryMultiplier ?? 1;
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+    // две колонки, где помещается «Восстановлена · в пятницу», на узком экране — одна: на 320 px
+    // сетка 1fr 1fr вылезала за край
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
       {top.map((m) => {
         const r = bySlug.get(m.slug);
         const score = r?.score ?? null;
@@ -806,7 +808,7 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
           >
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.nameRu}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.3 }}>
                 {score == null ? '—' : eta != null && eta > 0 ? `${readinessLabel(score)} · ${fmtRecoveryEta(eta)}` : readinessLabel(score)}
               </div>
             </div>
