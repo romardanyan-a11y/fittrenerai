@@ -33,6 +33,8 @@ export interface AddTarget {
   existing: string[];
   /** сколько недель программы идёт после этой (0 — выбор «во всех/в этой» не нужен) */
   laterWeeks: number;
+  /** раздел базы сразу (добрать мышце объём: «Плечи», «Руки»…); без него — по фокусу дня */
+  category?: string;
 }
 
 const CATEGORIES: { key: string; label: string }[] = [
@@ -90,7 +92,7 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
   useEffect(() => {
     if (!target) return;
     setQ('');
-    setCategory(categoryFor(target.focus));
+    setCategory(target.category ?? categoryFor(target.focus));
     setScope('forward');
     setAdded(new Set());
   }, [target]);

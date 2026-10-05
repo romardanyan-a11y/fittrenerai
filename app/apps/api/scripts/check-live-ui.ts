@@ -450,6 +450,9 @@ try {
   });
   const volBefore = await volumeOf();
   if (Object.keys(volBefore).length >= 4) good(`объём по мышцам: ${Object.keys(volBefore).length} мышц`); else bad(`«Объём по мышцам» пуст: ${JSON.stringify(volBefore)}`);
+  // тап по мышце — откуда её подходы: «Жим лёжа · день · 4 × 1 = 4»
+  await tp.evaluate(() => [...document.querySelectorAll('button[aria-expanded]')].find((b) => /норма|до \d/.test(b.textContent ?? ''))?.click());
+  await expectText(tp, /\d+ × (1|½) = \d/, 'разбор объёма мышцы по упражнениям');
   const progBefore = await prisma.clientProgram.findFirst({ where: { clientId }, select: { plan: true } });
   const day0 = ((progBefore?.plan as any[]) ?? [])[0]?.days?.[0]?.exercises?.map((e: any) => e.exerciseId) as string[] | undefined;
   await tp.locator('button[aria-label="Редактировать день"]').first().click();

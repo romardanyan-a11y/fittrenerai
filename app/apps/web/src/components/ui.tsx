@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { haptics, backButton, isTelegram } from '../platform/telegram.js';
 import { useOverlay } from '../store/ui.js';
 import { useCountUp, useMountedFlag } from '../lib/motion.js';
@@ -198,8 +198,24 @@ export function Chip({
   active?: boolean;
   onClick?: () => void;
 }) {
+  // выбранный чип — в видимой части ряда: шторка «Добавить упражнение» открывается сразу на
+  // «Плечах», а чип уезжал за край, и было не понять, какой раздел показан. Только по
+  // горизонтали — страница вверх-вниз не прыгает
+  const ref = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!active || !el) return;
+    let row = el.parentElement;
+    while (row && row.scrollWidth <= row.clientWidth + 1) row = row.parentElement;
+    if (!row) return;
+    const a = el.getBoundingClientRect();
+    const b = row.getBoundingClientRect();
+    if (a.left < b.left || a.right > b.right) row.scrollLeft += a.left - b.left - (b.width - a.width) / 2;
+  }, [active]);
   return (
     <button
+      ref={ref}
+      aria-pressed={active ?? undefined}
       onClick={() => { haptics.selection(); onClick?.(); }}
       style={{
         padding: '7px 12px',

@@ -94,3 +94,63 @@ export function programVolumeRows(
     return { muscle: m, label: MUSCLE_RU[m] ?? m, sets: Math.round((v.get(m) ?? 0) * 2) / 2, min, max, focus: emphasis.has(m) };
   }).filter((r) => r.sets > 0 || r.min > 0);
 }
+
+export interface VolumePart {
+  /** номер дня в неделе, с 0 */
+  day: number;
+  exerciseId: string;
+  sets: number;
+  /** 1 — мышца основная, 0,5 — помогает */
+  share: number;
+  /** подходов в объём мышцы: sets × share */
+  value: number;
+}
+
+/**
+ * Откуда у мышцы её подходы: упражнения недели с долей мышцы — «Жим лёжа 4 × 1 = 4,
+ * брусья 3 × 0,5 = 1,5». Тренер спросил, почему объём такой; ответ — по строкам.
+ */
+export function volumeBreakdown(
+  days: ReadonlyArray<{ exercises: ReadonlyArray<{ exerciseId: string; role?: string | null; sets: number }> }>,
+  sharesOf: (id: string) => Record<string, number> | null | undefined,
+  muscle: string,
+): VolumePart[] {
+  const out: VolumePart[] = [];
+  days.forEach((d, day) => {
+    for (const e of d.exercises) {
+      if (e.role === 'core') continue;
+      const share = sharesOf(e.exerciseId)?.[muscle];
+      if (share) out.push({ day, exerciseId: e.exerciseId, sets: e.sets, share, value: e.sets * share });
+    }
+  });
+  return out.sort((a, b) => b.value - a.value || a.day - b.day);
+}
+
+const LOWER = new Set(['quads', 'hamstrings', 'glutes', 'calves']);
+
+/**
+ * Куда добрать мышце объём: в день, где она уже работает больше всего (там её разминка и
+ * логика дня). Нигде не работает — в самый короткий из дней той же половины тела (махи — в
+ * день верха, а не в день ног); таких нет — в самый короткий день недели.
+ */
+export function dayForMuscle(
+  days: ReadonlyArray<{ exercises: ReadonlyArray<{ exerciseId: string; role?: string | null; sets: number }> }>,
+  sharesOf: (id: string) => Record<string, number> | null | undefined,
+  muscle: string,
+): number {
+  const parts = volumeBreakdown(days, sharesOf, muscle);
+  if (parts.length) {
+    const byDay = new Map<number, number>();
+    for (const p of parts) byDay.set(p.day, (byDay.get(p.day) ?? 0) + p.value);
+    return [...byDay.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0];
+  }
+  const lower = LOWER.has(muscle);
+  const total = days.map((d, i) => {
+    const sets = d.exercises.reduce((n, e) => n + e.sets, 0);
+    // своя половина тела: хоть одно упражнение дня бьёт в мышцы того же низа или верха
+    const same = d.exercises.some((e) => e.role !== 'core' && Object.keys(sharesOf(e.exerciseId) ?? {}).some((m) => LOWER.has(m) === lower));
+    return { i, sets, same };
+  });
+  const pool = total.some((t) => t.same) ? total.filter((t) => t.same) : total;
+  return [...pool].sort((a, b) => a.sets - b.sets || a.i - b.i)[0]?.i ?? 0;
+}
