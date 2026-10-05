@@ -611,7 +611,7 @@ function demoPastWorkout(id: string): Workout | null {
     exercises: ids.flatMap((exId, i) => {
       const ex = exerciseById(exId);
       if (!ex) return [];
-      const we = makeWorkoutExercise(ex, i + 1);
+      const we = makeWorkoutExercise(ex, i + 1, DEFAULT_SET_SCHEME, meta.clientId);
       we.sets = we.sets.map((st) => ({ ...st, done: true }));
       return [we];
     }),
@@ -620,10 +620,25 @@ function demoPastWorkout(id: string): Workout | null {
   return w;
 }
 
-/** Build a WorkoutExercise with planned sets + a plausible "prev" for delta badges. */
-function makeWorkoutExercise(ex: Exercise, order: number, scheme = DEFAULT_SET_SCHEME): WorkoutExercise {
-  const base = BASE_WEIGHTS[ex.id] ?? 20;
-  const prevWeight = Math.max(0, base - 2.5);
+/** Упражнения из истории демо (вкладка «Сила») — им «в прошлый раз» и первый вес берём оттуда. */
+const HISTORY_LIFT: Record<string, { key: 'bench' | 'squat' | 'lat' | 'curl'; reps: number }> = {
+  ex_bench_press: { key: 'bench', reps: 8 }, ex_squat: { key: 'squat', reps: 8 },
+  ex_lat_pulldown: { key: 'lat', reps: 10 }, ex_db_curl: { key: 'curl', reps: 12 },
+};
+
+/**
+ * Build a WorkoutExercise with planned sets + a plausible "prev" for delta badges.
+ * С клиентом — вес и «в прошлый раз» из его истории демо: общие веса каталога (жим 60) рядом
+ * с историей Анны (42,5 × 8) давали на первом же подходе «Намного больше, чем в прошлый раз».
+ */
+function makeWorkoutExercise(ex: Exercise, order: number, scheme = DEFAULT_SET_SCHEME, clientId?: string): WorkoutExercise {
+  const lift = clientId ? HISTORY_LIFT[ex.id] : undefined;
+  const last = lift ? (DEMO_LIFT_HISTORY[clientId!] ?? DEMO_LIFT_HISTORY.default!)[lift.key][1] : null;
+  const base = last ?? BASE_WEIGHTS[ex.id] ?? 20;
+  const prevWeight = last ?? Math.max(0, base - 2.5);
+  // план — как в прошлый раз (тот же вес и повторы): рекорд надо заработать, а не получить
+  // на первом же подходе из-за того, что в плане на два повтора больше, чем в истории
+  const reps = lift && last != null ? lift.reps : scheme.reps;
   return {
     id: uid('we'),
     exerciseId: ex.id,
@@ -633,12 +648,12 @@ function makeWorkoutExercise(ex: Exercise, order: number, scheme = DEFAULT_SET_S
       .map(([slug, contribution]) => ({ slug: slug as MuscleSlug, contribution })),
     mediaId: ex.mediaId ?? null,
     orderIndex: order,
-    prev: base > 0 ? { weight: prevWeight, reps: scheme.reps } : null,
+    prev: base > 0 ? { weight: prevWeight, reps } : null,
     sets: Array.from({ length: scheme.sets }, (_, i) => ({
       id: uid('set'),
       setIndex: i + 1,
       weight: base,
-      reps: scheme.reps,
+      reps,
       rpe: null,
       done: false,
     })),
@@ -1233,8 +1248,8 @@ export const mockApi: Api = {
             return [we];
           })
         : [
-            makeWorkoutExercise(exerciseById('ex_bench_press')!, 1),
-            makeWorkoutExercise(exerciseById('ex_lat_pulldown')!, 2),
+            makeWorkoutExercise(exerciseById('ex_bench_press')!, 1, DEFAULT_SET_SCHEME, clientId),
+            makeWorkoutExercise(exerciseById('ex_lat_pulldown')!, 2, DEFAULT_SET_SCHEME, clientId),
           ],
     };
     // самочувствие сегодня → веса вниз (как на сервере, day-adjust.ts; без модели мышц)
@@ -1352,7 +1367,7 @@ export const mockApi: Api = {
     const w = workouts[workoutId];
     if (!w) throw new Error('WORKOUT_NOT_FOUND');
     const ex = exerciseById(exerciseId);
-    if (ex) w.exercises.push(makeWorkoutExercise(ex, w.exercises.length + 1));
+    if (ex) w.exercises.push(makeWorkoutExercise(ex, w.exercises.length + 1, DEFAULT_SET_SCHEME, w.clientId));
     return w;
   },
   async saveWorkout(workout) {
