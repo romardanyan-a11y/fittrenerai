@@ -5,7 +5,7 @@ import { fmtSeconds } from '@fit/shared';
 import { api } from '../api/index.js';
 import type { ExerciseProgressItem } from '../api/types.js';
 import { haptics } from '../platform/telegram.js';
-import { Card, Sheet, Skeleton, SearchField, Stepper, EmptyState } from './ui.js';
+import { Button, Card, Sheet, Skeleton, SearchField, Stepper, EmptyState } from './ui.js';
 import { TrendChart } from './TrendChart.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { Icon } from './Icon.js';
@@ -63,10 +63,14 @@ export function Sparkline({ values, width = 64, height = 26 }: { values: number[
 }
 
 /** Все упражнения из истории: поиск, мини-график, рост; тап — подробно и калькулятор. */
+const SHOWN = 5;
+
 export function ExerciseProgressList({ clientId }: { clientId: string }) {
   const { data, isLoading } = useQuery({ queryKey: ['exercise-progress', clientId], queryFn: () => api.getExerciseProgress(clientId) });
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<ExerciseProgressItem | null>(null);
+  // сначала пять — остальное по кнопке: длинный список карточек делал «Прогресс» трёхэкранным
+  const [expanded, setExpanded] = useState(false);
   const list = useMemo(() => {
     const all = data?.exercises ?? [];
     const needle = q.trim().toLowerCase();
@@ -99,7 +103,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
       </div>
       {all.length > 7 && <SearchField value={q} onChange={setQ} placeholder="Найти упражнение" style={{ marginBottom: 10 }} />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {list.map((item) => {
+        {(expanded || q.trim() ? list : list.slice(0, SHOWN)).map((item) => {
           const lastSess = item.sessions[item.sessions.length - 1];
           return (
             <button
@@ -125,6 +129,11 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
           );
         })}
         {!list.length && <div style={{ fontSize: 13.5, color: 'var(--text-mute)', padding: '6px 2px' }}>Ничего не нашлось</div>}
+        {!expanded && !q.trim() && list.length > SHOWN && (
+          <Button variant="surface" full onClick={() => { haptics.selection(); setExpanded(true); }}>
+            Показать все {list.length}
+          </Button>
+        )}
       </div>
       <ExerciseProgressSheet item={open} onClose={() => setOpen(null)} />
     </>

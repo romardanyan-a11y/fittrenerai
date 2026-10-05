@@ -148,10 +148,12 @@ export function VolumeLandmarks({ sets }: { sets: Record<string, number> }) {
         // шкала до 1.3×MRV — если объёма нет в таблице, просто без цветной зоны
         const scaleMax = lm ? lm.mrv * 1.3 : Math.max(count, 1);
         const pct = (v: number) => Math.min(100, (v / scaleMax) * 100);
+        // тушью, как всё в мире (DESIGN.md, The Ink Mark Rule): в норме — густо, мало — бледно;
+        // тоном «устал» — только перебор, это предупреждение. Раньше — светофор «готов / устал»
         const barColor = !lm ? 'var(--text-mute)'
-          : count < lm.mev ? 'var(--fatigued)'
+          : count < lm.mev ? 'var(--text-mute)'
           : count > lm.mrv ? 'var(--fatigued)'
-          : 'var(--ready)';
+          : 'var(--text)';
         return (
           <div key={slug}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 3 }}>

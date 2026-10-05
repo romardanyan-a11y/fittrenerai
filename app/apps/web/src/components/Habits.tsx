@@ -177,7 +177,8 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
           <button onClick={() => setGuide(items.find((i) => i.def) ?? null)} style={linkBtn}>
             Почему это важно <Icon name="chevron" size={14} strokeWidth={2.4} />
           </button>
-          <button onClick={() => setConfig(true)} style={{ ...linkBtn, color: 'var(--text-mute)' }}>Добавить или убрать</button>
+          {/* серой тушью, а не бледной: бледная подчёркнутая ссылка читалась выключенной */}
+          <button onClick={() => setConfig(true)} style={{ ...linkBtn, color: 'var(--text-dim)' }}>Добавить или убрать</button>
         </div>
       </Card>
 
