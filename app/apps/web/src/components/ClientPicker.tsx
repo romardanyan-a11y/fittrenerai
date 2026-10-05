@@ -53,7 +53,8 @@ export function ClientPickList({
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{c.fullName}</div>
                 <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {[c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
+                  {/* готовность словами, а не только цветом точки на аватаре (разбор Impeccable 05.10) */}
+                  {[c.avgReadiness != null ? `готовность ${c.avgReadiness}` : null, c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                 </div>
               </div>
               {trailing ? trailing(c.id) : <Icon name="chevron" size={16} color="var(--text-mute)" />}
