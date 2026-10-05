@@ -58,7 +58,7 @@ export function StrengthIndexCard({ clientId }: { clientId: string }) {
         ))}
         <span style={{ position: 'absolute', top: -3, left: `calc(${Math.min(100, idx)}% - 7px)`, width: 14, height: 14, borderRadius: 999, background: 'var(--text)', border: '3px solid var(--surface)' }} />
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', fontSize: 10.5, color: 'var(--text-mute)', marginTop: 5 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', fontSize: 12, color: 'var(--text-mute)', marginTop: 5 }}>
         {STRENGTH_LEVELS.slice(0, 4).map((l, i) => <span key={l} style={{ textAlign: i === 0 ? 'left' : i === 3 ? 'right' : 'center' }}>{l}</span>)}
       </div>
 

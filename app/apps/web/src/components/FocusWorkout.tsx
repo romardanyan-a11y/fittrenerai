@@ -59,7 +59,7 @@ const REST_DEFAULT = 120;
 // служебные --c-* после «Мела и грифа» стали серыми и статусными, и блины потеряли цвет
 const PLATE: Record<string, { bg: string; h: number; w?: number }> = {
   '25': { bg: '#d92827', h: 36 }, '20': { bg: '#3d7bef', h: 36 }, '15': { bg: '#f0b429', h: 31 },
-  '10': { bg: '#3fa96a', h: 26 }, '5': { bg: '#d8dbe2', h: 20 }, '2.5': { bg: '#8e969d', h: 16, w: 6 }, '1.25': { bg: '#8e969d', h: 12, w: 5 },
+  '10': { bg: '#3fa96a', h: 26 }, '5': { bg: '#d8dbe2', h: 20 }, '2.5': { bg: '#9aa1ae', h: 16, w: 6 }, '1.25': { bg: '#6b7180', h: 12, w: 5 },
 };
 
 function isBarbell(ex: WorkoutExercise): boolean {
@@ -457,7 +457,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               {plates && plates.perSide.length > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <div aria-hidden style={{ display: 'flex', flexDirection: 'row-reverse', alignItems: 'center', height: 38, position: 'relative', paddingRight: 8, flexShrink: 0 }}>
-                    <span style={{ position: 'absolute', left: -10, right: 0, top: '50%', height: 6, marginTop: -3, background: '#8e969d', borderRadius: 3 }} />
+                    {/* гриф — тем же тоном, что в калькуляторе блинов */}
+                    <span style={{ position: 'absolute', left: -10, right: 0, top: '50%', height: 6, marginTop: -3, background: 'var(--text-mute)', borderRadius: 3 }} />
                     {plates.perSide.map((p, i) => {
                       const st = PLATE[String(p)] ?? PLATE['1.25']!;
                       return <i key={i} style={{ position: 'relative', width: st.w ?? 8, height: st.h, borderRadius: 2, marginLeft: 2, background: st.bg, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,.14)' }} />;

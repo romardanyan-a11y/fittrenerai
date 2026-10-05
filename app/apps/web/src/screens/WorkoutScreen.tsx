@@ -1022,7 +1022,6 @@ export function WorkoutScreen() {
             className="cta-tight"
             style={{
               minHeight: 52, fontSize: 15, padding: '0 10px',
-              animation: everyDone && !completing && !editWorkoutId ? 'pulse-volt 2.4s ease-in-out infinite' : undefined,
             }}
             // повтор отправки — сразу; обычное «Завершить» — через защиту от пустой и недоделанной
             onClick={() => (sendFailed?.kind === 'lost' ? discardLost() : sendFailed ? void finishOrSave() : requestFinish())}
@@ -1231,7 +1230,7 @@ function ExerciseCard({
             {delta?.label ?? '='}
           </Pill>
           {ex.prev && (
-            <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 4 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4, whiteSpace: 'nowrap' }}>
               был {setLabel(ex.name, ex.prev.weight, ex.prev.reps)}
             </div>
           )}

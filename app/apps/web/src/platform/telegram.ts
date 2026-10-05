@@ -21,7 +21,8 @@ export function initPlatform(): void {
   }
 }
 
-const BG_HEX: Record<'dark' | 'light', `#${string}`> = { dark: '#121518', light: '#f0f1ee' };
+// фон экрана из DESIGN.md («Мел и гриф»): графит и меловой белый — шапка Telegram в тон приложению
+const BG_HEX: Record<'dark' | 'light', `#${string}`> = { dark: '#171718', light: '#f7f7f6' };
 
 /** Синхронизирует хром Telegram (шапка/фон) с активной темой приложения — иначе
  * в светлой теме шапка Telegram остаётся тёмной (был захардкожен #0c0d10). */

@@ -215,7 +215,8 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                   width: i === setIdx ? 22 : 10, height: 10, borderRadius: 999,
                   background: s.done ? 'var(--text)' : i === setIdx ? 'transparent' : 'var(--surface-2)',
                   border: i === setIdx ? '2px solid var(--text)' : '1px solid var(--line)',
-                  transition: 'width .3s var(--ease-quick), background .2s ease',
+                  // ширина меняется скачком: анимация width перестраивает раскладку на каждом кадре
+                  transition: 'background .2s ease, border-color .2s ease',
                 }}
               />
             ))}

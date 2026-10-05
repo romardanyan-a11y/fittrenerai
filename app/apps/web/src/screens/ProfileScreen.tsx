@@ -25,15 +25,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { HomeScreenRow } from '../components/HomeScreenRow.js';
 
 /** Вкладка «Я»: тариф, деньги, рост и настройки тренера в одном месте. */
-const THEME_RU = { dark: 'тёмная', light: 'светлая', auto: 'как в Telegram' } as const;
-const ACCENT_RU = { volt: 'вольт', sky: 'небо', iris: 'ирис', graphite: 'графит' } as const;
+const THEME_RU = { dark: 'Тёмная тема', light: 'Светлая тема', auto: 'Тема как в Telegram' } as const;
 
 export function ProfileScreen() {
   const go = useTransitionNav();
   const session = useApp((s) => s.session);
   const theme = useApp((s) => s.theme);
   const themePref = useApp((s) => s.themePref);
-  const accent = useApp((s) => s.accent);
   const show = useOverlay((s) => s.show);
   const { data: sub } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
@@ -247,7 +245,7 @@ export function ProfileScreen() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Оформление</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
-                {THEME_RU[themePref]} · {ACCENT_RU[accent]}
+                {THEME_RU[themePref]}
               </div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
