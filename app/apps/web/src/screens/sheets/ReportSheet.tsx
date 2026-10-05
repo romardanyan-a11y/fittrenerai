@@ -112,7 +112,26 @@ export function ReportSheet() {
     /* Эмодзи в заголовке экрана — единственный такой на всё приложение;
        остальные заголовки набраны шрифтом. Радость тут и так есть: конфетти
        на рекорде. */
-    <Panel open onClose={close} title={forClient ? 'Итог' : 'Тренировка завершена'} subtitle={forClient ? undefined : 'отчёт клиенту'}>
+    <Panel
+      open
+      onClose={close}
+      title={forClient ? 'Итог' : 'Тренировка завершена'}
+      subtitle={forClient ? undefined : 'отчёт клиенту'}
+      // Конец тренировки — один шаг: «Готово» всегда под пальцем внизу экрана, а три способа
+      // поделиться (в чат, в историю, открытка себе) — за одной кнопкой. Раньше под итогом стояли
+      // четыре кнопки подряд, и до «На главную» надо было долистать (разбор Impeccable 05.10).
+      footer={(
+        <>
+          <Button variant="surface" style={{ flex: 1, minHeight: 52 }} onClick={() => { haptics.selection(); setShareOpen(true); }}>
+            <Icon name="send" size={16} />
+            Поделиться
+          </Button>
+          <Button style={{ flex: 1.4, minHeight: 52, fontSize: 15 }} onClick={close}>
+            Готово
+          </Button>
+        </>
+      )}
+    >
       {(report.prs.length > 0 || (report.facts ?? []).some((f) => f.startsWith('Первая тренировка'))) && <Confetti />}
       {/* клиенту — как в «Роме»: большая галочка, три плитки, рекорды зелёной карточкой */}
       {forClient && <ClientSummary report={rep} />}
@@ -190,26 +209,6 @@ export function ReportSheet() {
             : report.sentToTelegram ? 'Отчёт отправлен клиенту в Telegram' : 'Клиент получит отчёт, когда подключит Telegram'}
         </div>
       </Card>
-
-      {/* Конец тренировки — один шаг: «Готово» всегда под пальцем внизу экрана, а три способа
-          поделиться (в чат, в историю, открытка себе) — за одной кнопкой. Раньше под итогом стояли
-          четыре кнопки подряд, и до «На главную» надо было долистать (разбор Impeccable 05.10).
-          Нижнее поле панели (40 px) полоса закрывает собой — в конце прокрутки она у самого края. */}
-      <div
-        style={{
-          position: 'sticky', bottom: 0, zIndex: 3, display: 'flex', gap: 8,
-          margin: '14px -14px -40px', padding: '12px 14px calc(12px + env(safe-area-inset-bottom, 0px))',
-          background: 'var(--bg)', borderTop: '1px solid var(--line-2)',
-        }}
-      >
-        <Button variant="surface" style={{ flex: 1, minHeight: 52 }} onClick={() => { haptics.selection(); setShareOpen(true); }}>
-          <Icon name="send" size={16} />
-          Поделиться
-        </Button>
-        <Button style={{ flex: 1.4, minHeight: 52, fontSize: 15 }} onClick={close}>
-          Готово
-        </Button>
-      </div>
 
       <Sheet local open={shareOpen} onClose={() => setShareOpen(false)} title="Поделиться">
         <ListCard style={{ background: 'var(--surface-2)' }}>

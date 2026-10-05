@@ -747,6 +747,7 @@ export function Panel({
   children,
   closeIcon = 'back',
   variant = 'overlay',
+  footer,
 }: {
   open: boolean;
   onClose: () => void;
@@ -757,6 +758,10 @@ export function Panel({
   closeIcon?: IconName;
   /** 'tab' — та же панель как корневой экран вкладки: без стрелки «назад» и оверлея. */
   variant?: 'overlay' | 'tab';
+  /** Полоса внизу панели, которая не прокручивается: главное действие всегда под пальцем
+   *  («Готово» в «Итоге»). Прилипание sticky внутри прокрутки отступало на нижнее поле
+   *  и показывало содержимое под полосой. */
+  footer?: React.ReactNode;
 }) {
   const isTab = variant === 'tab';
   // корневая вкладка не закрывается — флаг ухода относится к оверлею поверх неё
@@ -826,9 +831,10 @@ export function Panel({
         </div>
         {right}
       </header>
-      <div className="screen" style={{ paddingBottom: isTab ? 96 : 40 }}>
+      <div className="screen" style={{ paddingBottom: footer ? 16 : isTab ? 96 : 40 }}>
         {children}
       </div>
+      {footer && <div className="panel-footer">{footer}</div>}
     </div>
   );
 }
