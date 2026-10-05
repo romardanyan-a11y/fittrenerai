@@ -212,14 +212,15 @@ export function SetFeedbackToast() {
       {shown.rir && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 9, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--text-dim)', marginRight: 2 }}>Сколько ещё мог бы?</span>
-          <span style={{ display: 'flex', gap: 6, flex: 1, minWidth: 0 }}>
+          {/* на узком экране кнопки уходят под подпись целым рядом, а не за край (320 px, режим зала) */}
+          <span style={{ display: 'flex', gap: 6, flex: '1 1 216px', minWidth: 0 }}>
             {RIRS.map((r) => (
               <button
                 key={r}
                 onClick={(e) => { e.stopPropagation(); answerRir(r); }}
                 aria-label={r === 4 ? 'Ещё 4 повтора и больше' : r === 0 ? 'Ни одного — до отказа' : `Ещё ${pluralRu(r, 'повтор', 'повтора', 'повторов')}`}
                 // 44 px (было 34): отвечают между подходами, мокрым пальцем
-                style={{ flex: 1, minWidth: 40, minHeight: 44, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}
+                style={{ flex: 1, minWidth: 36, minHeight: 44, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}
               >
                 {r === 4 ? '4+' : r}
               </button>
