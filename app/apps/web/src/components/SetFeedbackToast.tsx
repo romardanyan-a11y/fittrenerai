@@ -203,7 +203,7 @@ export function SetFeedbackToast() {
             if (kg != null) useApp.getState().toast(`Следующие подходы — ${String(kg).replace('.', ',')} кг`);
           }}
           aria-label={adjust === 'up' ? 'Следующие подходы тяжелее' : 'Следующие подходы на 5 % легче'}
-          style={{ flexShrink: 0, minHeight: 36, padding: '0 12px', borderRadius: 999, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 13, fontWeight: 800 }}
+          style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 13, fontWeight: 800 }}
         >
           {adjust === 'up' ? `+${upStep} кг` : '−5 %'}
         </button>
@@ -218,7 +218,8 @@ export function SetFeedbackToast() {
                 key={r}
                 onClick={(e) => { e.stopPropagation(); answerRir(r); }}
                 aria-label={r === 4 ? 'Ещё 4 повтора и больше' : r === 0 ? 'Ни одного — до отказа' : `Ещё ${pluralRu(r, 'повтор', 'повтора', 'повторов')}`}
-                style={{ flex: 1, minWidth: 34, minHeight: 34, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 13.5, fontWeight: 800 }}
+                // 44 px (было 34): отвечают между подходами, мокрым пальцем
+                style={{ flex: 1, minWidth: 40, minHeight: 44, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}
               >
                 {r === 4 ? '4+' : r}
               </button>

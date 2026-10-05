@@ -1597,7 +1597,9 @@ export const mockApi: Api = {
         const weightKg = p.kind === 'weight' ? step(i - dip) : 0;
         const reps = p.kind === 'weight' ? p.reps : step(i - dip);
         const at = now - (7 * (7 - i) + pi) * day;
-        const value = p.kind === 'weight' ? Math.round(estimate1rm(weightKg, reps) * 10) / 10 : reps;
+        // как считает сервер: с запасом из тяжести подхода (в демо — обычные RPE 8, запас 2);
+        // без него первый же подход любой тренировки в демо объявлялся «новым рекордом»
+        const value = p.kind === 'weight' ? Math.round(estimate1rm(weightKg, reps, 2) * 10) / 10 : reps;
         return { at, date: new Date(at).toISOString().slice(0, 10), value, weightKg, reps };
       });
       const tr = exerciseTrend(sessions.map((x) => ({ at: x.at, value: x.value })), now)!;
