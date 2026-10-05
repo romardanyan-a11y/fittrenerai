@@ -14,7 +14,7 @@ import { MUSCLE_RU, TRACKED_MUSCLES, VOLUME_TARGETS, muscleTarget, normMuscle, t
  */
 export const VOLUME_MUSCLES: readonly string[] = [...TRACKED_MUSCLES, 'front_delts'];
 
-// В большой базе (ExerciseDB) у тысячи упражнений вместо головки дельты стоит просто
+// В большой базе (ExerciseDB) почти у 600 упражнений вместо головки дельты стоит просто
 // «плечи». Без уточнения эти подходы терялись: махи в стороны из базы не давали средней
 // дельте ничего. Головку определяем по названию и типу движения.
 const REAR = /rear|reverse fly|face pull|задн|развед[её]ни[яе][^,]*наклон|наклон[^,]*развед|обратн[^,]*развед|к лицу/i;
