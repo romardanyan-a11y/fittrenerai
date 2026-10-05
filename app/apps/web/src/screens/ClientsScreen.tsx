@@ -14,8 +14,8 @@ import { PAUSE_INFO, pauseUntil } from '../components/Pause.js';
 
 type SortBy = 'attention' | 'recent' | 'name' | 'readiness';
 const SORT_OPTIONS: { key: SortBy; label: string }[] = [
-  { key: 'recent', label: 'Недавние' },
   { key: 'attention', label: 'Внимание' },
+  { key: 'recent', label: 'Недавние' },
   { key: 'name', label: 'А–Я' },
   { key: 'readiness', label: 'Готовность' },
 ];
@@ -124,7 +124,9 @@ export function ClientsScreen() {
   const go = useTransitionNav();
   const show = useOverlay((s) => s.show);
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<SortBy>('recent');
+  // по умолчанию — «нужно внимание»: у тренера с 20 клиентами наверху те, кому он нужен
+  // (разбор Impeccable 05.10); при равных — как отдаёт сервер, недавние сверху
+  const [sortBy, setSortBy] = useState<SortBy>('attention');
 
   const { data: clients = [], isLoading } = useQuery({
     queryKey: ['clients', search],
