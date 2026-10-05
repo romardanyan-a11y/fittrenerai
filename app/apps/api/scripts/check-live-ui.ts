@@ -470,7 +470,7 @@ try {
   if (JSON.stringify(volEdited) !== JSON.stringify(volBefore)) good(`объём пересчитан до сохранения: ${armPick}`);
   else bad(`объём не изменился после замены на ${armPick}: ${JSON.stringify(volEdited)}`);
   // и +1 подход тому, что было первым (теперь второе): прибавка должна уйти и в следующие недели
-  const setsInput = tp.locator('input[type="number"]').nth(4);
+  const setsInput = tp.locator('input.num-plain').nth(4);
   await setsInput.fill(String(Number(await setsInput.inputValue()) + 1));
   await tp.waitForTimeout(300);
   await click(tp, 'Сохранить');
