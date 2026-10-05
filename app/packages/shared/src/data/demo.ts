@@ -111,9 +111,9 @@ export const DEMO_PROGRESS: Record<string, ProgressSeries[]> = {
     {
       metric: 'Объём, т',
       points: [
-        { label: 'Н1', value: 14 }, { label: 'Н2', value: 16 }, { label: 'Н3', value: 15 },
-        { label: 'Н4', value: 18 }, { label: 'Н5', value: 19 }, { label: 'Н6', value: 21 },
-        { label: 'Н7', value: 20 }, { label: 'Н8', value: 23 },
+        { label: '7 нед. назад', value: 14 }, { label: '6 нед. назад', value: 16 }, { label: '5 нед. назад', value: 15 },
+        { label: '4 нед. назад', value: 18 }, { label: '3 нед. назад', value: 19 }, { label: '2 нед. назад', value: 21 },
+        { label: '1 нед. назад', value: 20 }, { label: 'сейчас', value: 23 },
       ],
       records: [
         { label: 'Жим лёжа', value: '47.5 кг × 6', date: '20.06' },
@@ -123,18 +123,18 @@ export const DEMO_PROGRESS: Record<string, ProgressSeries[]> = {
     {
       metric: 'Максимум · Жим лёжа',
       points: [
-        { label: 'Н1', value: 50 }, { label: 'Н2', value: 51 }, { label: 'Н3', value: 52 },
-        { label: 'Н4', value: 52 }, { label: 'Н5', value: 54 }, { label: 'Н6', value: 55 },
-        { label: 'Н7', value: 56 }, { label: 'Н8', value: 58 },
+        { label: '7 нед. назад', value: 50 }, { label: '6 нед. назад', value: 51 }, { label: '5 нед. назад', value: 52 },
+        { label: '4 нед. назад', value: 52 }, { label: '3 нед. назад', value: 54 }, { label: '2 нед. назад', value: 55 },
+        { label: '1 нед. назад', value: 56 }, { label: 'сейчас', value: 58 },
       ],
       records: [{ label: 'Максимум на раз · жим', value: '58 кг', date: '20.06' }],
     },
     {
       metric: 'Вес тела',
       points: [
-        { label: 'Н1', value: 64 }, { label: 'Н2', value: 64 }, { label: 'Н3', value: 63.4 },
-        { label: 'Н4', value: 63.2 }, { label: 'Н5', value: 63 }, { label: 'Н6', value: 62.6 },
-        { label: 'Н7', value: 62.3 }, { label: 'Н8', value: 62 },
+        { label: '7 нед. назад', value: 64 }, { label: '6 нед. назад', value: 64 }, { label: '5 нед. назад', value: 63.4 },
+        { label: '4 нед. назад', value: 63.2 }, { label: '3 нед. назад', value: 63 }, { label: '2 нед. назад', value: 62.6 },
+        { label: '1 нед. назад', value: 62.3 }, { label: 'сейчас', value: 62 },
       ],
       records: [{ label: 'Минимум', value: '62 кг', date: '20.06' }],
     },

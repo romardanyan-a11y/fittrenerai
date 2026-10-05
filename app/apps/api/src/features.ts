@@ -1074,8 +1074,10 @@ export function registerFeatures(app: FastifyInstance) {
         orderBy: { createdAt: 'desc' }, take: 300,
       }),
     ]);
+    // подписи графиков по-русски: «03.10» (день.месяц), а не «10-03» из ISO — его читали как 10 марта
+    const dm = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
     const weightPoints = ms.filter((m) => m.weightKg != null).map((m) => ({
-      label: m.measuredAt.toISOString().slice(5, 10), value: Number(m.weightKg),
+      label: dm(m.measuredAt.toISOString()), value: Number(m.weightKg),
     }));
     const bestByExercise = new Map<string, { name: string; e1rm: number; date: string }>();
     for (const s of sets) {
@@ -1113,7 +1115,8 @@ export function registerFeatures(app: FastifyInstance) {
       setsByExercise.set(key, entry);
     }
     const volumePoints = [...Array(8).keys()].reverse()
-      .map((weeksAgo) => ({ label: weeksAgo === 0 ? 'сейчас' : `−${weeksAgo}н`, value: Math.round((tonnageByWeek.get(weeksAgo) ?? 0) * 10) / 10 }))
+      // «7 нед. назад … сейчас» вместо «−7н»: шифр на оси графика не читался
+      .map((weeksAgo) => ({ label: weeksAgo === 0 ? 'сейчас' : `${weeksAgo} нед. назад`, value: Math.round((tonnageByWeek.get(weeksAgo) ?? 0) * 10) / 10 }))
       .filter((_, i, arr) => arr.some((p) => p.value > 0));
 
     // «1ПМ» строим по САМОМУ ЧАСТОМУ упражнению клиента и подписываем его настоящим
@@ -1131,7 +1134,7 @@ export function registerFeatures(app: FastifyInstance) {
       const days = [...bestByDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-8);
       e1rmSeries.push({
         metric: `Максимум · ${ex.name}`,
-        points: days.map(([day, value]) => ({ label: day.slice(5).replace('-', '.'), value })),
+        points: days.map(([day, value]) => ({ label: dm(day), value })),
         records: days.length ? [{ label: `Лучший максимум на раз · ${ex.name}`, value: `${Math.max(...days.map(([, v]) => v))} кг`, date: days[days.length - 1]![0] }] : [],
       });
     }

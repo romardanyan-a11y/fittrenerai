@@ -103,7 +103,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
       </div>
       {all.length > 7 && <SearchField value={q} onChange={setQ} placeholder="Найти упражнение" style={{ marginBottom: 10 }} />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {(expanded || q.trim() ? list : list.slice(0, SHOWN)).map((item) => {
+        {(expanded || q.trim() || list.length <= SHOWN + 2 ? list : list.slice(0, SHOWN)).map((item) => {
           const lastSess = item.sessions[item.sessions.length - 1];
           return (
             <button
@@ -129,7 +129,8 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
           );
         })}
         {!list.length && <div style={{ fontSize: 13.5, color: 'var(--text-mute)', padding: '6px 2px' }}>Ничего не нашлось</div>}
-        {!expanded && !q.trim() && list.length > SHOWN && (
+        {/* прятать одно-два упражнения за кнопкой нет смысла — сворачиваем от восьми */}
+        {!expanded && !q.trim() && list.length > SHOWN + 2 && (
           <Button variant="surface" full onClick={() => { haptics.selection(); setExpanded(true); }}>
             Показать все {list.length}
           </Button>

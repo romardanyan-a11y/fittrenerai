@@ -93,7 +93,9 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
             <ExerciseProgressList clientId={clientId} />
             {/* индекс силы и баланс мышц — главный ответ на «а я сильный?» (как у Caliber) */}
             <div style={{ marginTop: 12 }}><StrengthIndexCard clientId={clientId} /></div>
-            {momentum?.history && <div style={{ marginBottom: 12 }}><ActivityCalendar history={momentum.history} forClient={!isCoach} /></div>}
+            {/* своя вкладка «Прогресс» (клиент и занимающийся сам) — подпись без упрёка, как клиенту;
+                занимающийся сам формально владелец, и раньше видел тренерскую «5 из 18 недель» */}
+            {momentum?.history && <div style={{ marginBottom: 12 }}><ActivityCalendar history={momentum.history} forClient={asTab || !isCoach} /></div>}
             {strength && <StrengthCard clientId={clientId} info={strength} />}
             {active && active.points.length > 1 && (
               <>
