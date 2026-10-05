@@ -78,6 +78,9 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
   const [time, setTime] = useState(draft.trainTime === 'morning' ? '08:00' : draft.trainTime === 'day' ? '12:00' : '19:00');
   // плавающий график: без дней недели — на главной всегда следующая по порядку
   const [floatingMode, setFloatingMode] = useState(false);
+  // дни, время и старт уже подобраны — показываем одной строкой, а 23 кнопки — по «Изменить»
+  // (разбор Impeccable 05.10: «Когда удобно?» — 23 цели на одном экране)
+  const [editSchedule, setEditSchedule] = useState(false);
   const starts = startOptions();
   const [start, setStart] = useState(starts[0]!.value);
   const [program, setProgram] = useState<ClientProgram | null>(null);
@@ -223,10 +226,13 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           </button>
 
           <div style={{ flex: 1, minHeight: 24 }} />
-          <Button full onClick={() => setStep('days')} style={{ minHeight: 52 }}>Дальше</Button>
-          <button onClick={onDone} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
-            {onboarding ? 'Пропустить — составлю позже' : 'Отмена'}
-          </button>
+          {/* прилипает к низу: на невысоком экране «Дальше» уходила за край (разбор 05.10) */}
+          <div style={{ position: 'sticky', bottom: 0, margin: '0 -24px', padding: '12px 24px 0', background: 'var(--bg)' }}>
+            <Button full onClick={() => setStep('days')} style={{ minHeight: 52 }}>Дальше</Button>
+            <button onClick={onDone} style={{ display: 'block', width: '100%', marginTop: 6, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
+              {onboarding ? 'Пропустить — составлю позже' : 'Отмена'}
+            </button>
+          </div>
         </div>
       )}
 
@@ -250,7 +256,21 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 12, lineHeight: 1.5 }}>
             Поставлю тренировки в расписание, а утром в день тренировки бот напомнит, что сегодня по плану.
           </div>
-
+          {!editSchedule ? (
+            // подобранное — одной строкой; править — по кнопке
+            <div style={{ marginTop: 14, padding: '14px 16px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)' }}>
+              <div style={{ fontWeight: 800, fontSize: 16 }}>
+                {WEEKDAYS.filter((d) => weekdays.includes(d.value)).map((d) => d.label).join(', ')} · {time}
+              </div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 3 }}>
+                начинаем {(starts.find((o) => o.value === start)?.label ?? '').toLowerCase()} · через день, чтобы мышцы успевали восстановиться
+              </div>
+              <Button variant="surface" full onClick={() => { haptics.selection(); setEditSchedule(true); }} style={{ marginTop: 12, minHeight: 44 }}>
+                Изменить дни и время
+              </Button>
+            </div>
+          ) : (
+          <>
           <Label right={<span style={{ color: weekdays.length === days ? 'var(--text)' : 'var(--partial)' }}>{weekdays.length} из {days}</span>}>Дни</Label>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 4 }}>
             {WEEKDAYS.map((d) => {
@@ -284,10 +304,12 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           </div>
           </>
           )}
+          </>
+          )}
 
           <div style={{ flex: 1, minHeight: 24 }} />
-          <div style={{ display: 'flex', gap: 10 }}>
-            <Button variant="surface" onClick={() => setStep('plan')} style={{ minWidth: 100 }}>← Назад</Button>
+          <div style={{ position: 'sticky', bottom: 0, margin: '0 -24px', padding: '12px 24px 0', background: 'var(--bg)', display: 'flex', gap: 10 }}>
+            <Button variant="surface" onClick={() => setStep('plan')} style={{ minWidth: 100 }}>Назад</Button>
             <Button full disabled={!floatingMode && weekdays.length !== days} onClick={() => void build(!floatingMode)} style={{ minHeight: 52 }}>
               <Icon name="sparkles" size={16} />
               Составить программу
@@ -473,13 +495,16 @@ function RowChoice({ active, onClick, title, hint }: { active: boolean; onClick:
       onClick={onClick}
       aria-pressed={active}
       style={{
+        // выбранная строка — обводкой тушью и мягкой подложкой, как остальной выбор в анкете
+        // (Ink Mark Rule); была залита чёрным — «выбрано» выглядело четырьмя способами
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 54, padding: '0 16px', borderRadius: 16, border: 0,
-        background: active ? 'var(--text)' : 'var(--surface)', color: active ? 'var(--bg)' : 'var(--text)',
-        transition: 'background .15s ease, color .15s ease',
+        background: active ? 'var(--surface-2)' : 'var(--surface)', color: 'var(--text)',
+        boxShadow: active ? 'inset 0 0 0 2px var(--text)' : undefined,
+        transition: 'background .15s ease, box-shadow .15s ease',
       }}
     >
       <b style={{ fontSize: 16 }}>{title}</b>
-      <span style={{ fontSize: 14, opacity: active ? 0.75 : 1, color: active ? undefined : 'var(--text-mute)' }}>{hint}</span>
+      <span style={{ fontSize: 14, color: active ? 'var(--text-dim)' : 'var(--text-mute)' }}>{hint}</span>
     </button>
   );
 }
