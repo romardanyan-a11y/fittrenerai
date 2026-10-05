@@ -1,13 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../api/index.js';
 import { haptics } from '../platform/telegram.js';
 import { useWorkout } from '../store/workout.js';
 import { useStartToday } from '../store/startToday.js';
 import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { Icon, type IconName } from './Icon.js';
+import { useEscLayer } from './ui.js';
 
 type Tab = { path: string; icon: IconName; label: string };
+/** Пункт меню красной кнопки: что добавить / начать. */
+type AddItem = { key: string; icon: IconName; label: string; hint: string; run: () => void; main?: boolean };
 
 /**
  * Корневые вкладки тренера (выбор владельца, сентябрь 2026): первым — «Сегодня», день
@@ -54,13 +59,17 @@ function clock(sec: number): string {
 
 /**
  * Нижняя навигация — док, как в приложении владельца «Молитва» (октябрь 2026): слева
- * плавающая «таблетка» с вкладками, справа отдельная круглая кнопка тренировки. Цвета —
+ * плавающая «таблетка» с вкладками, справа отдельная круглая красная кнопка. Цвета —
  * облика «Мел и гриф»: таблетка чёрного железа, активная вкладка на белой подложке с
  * красной иконкой, кнопка — красный блина.
  *
- * Кнопка тренировки: пока тренировка идёт, тренер может уйти в расписание или каталог и
- * вернуться одним тапом, не вспоминая, у какого клиента она была. В кнопке бегущее время
- * и кольцо прогресса подходов — видно, что сессия жива и сколько осталось.
+ * Красная кнопка — «добавить», как в ONLYFITS (просьба владельца 05.10.2026): тап раскрывает
+ * над ней список — тренировка дня, другая тренировка, еда, вес, самочувствие, фото (у тренера —
+ * начать тренировку, записать клиента, добавить клиента, рассылка). Всё «записать» — в одном
+ * месте под большим пальцем, а не по разным вкладкам.
+ *
+ * Пока тренировка идёт, кнопка — не меню, а возврат в неё: в ней бегущее время и кольцо
+ * прогресса подходов (тренер может уйти в расписание и вернуться одним тапом).
  */
 export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   const go = useTransitionNav();
@@ -70,6 +79,18 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   const elapsed = useWorkout((s) => s.elapsedSec);
   // перезапускает анимацию нажатия через key: без идущей тренировки тап должен ощущаться
   const [pressBump, setPressBump] = useState(0);
+  const [menu, setMenu] = useState(false);
+  // своя карточка клиента (тот же запрос, что useMyClient; в превью «глазами клиента» — демо)
+  const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: forClient });
+  const clientId = me?.id ?? PREVIEW_CLIENT_ID;
+  const firstItemRef = useRef<HTMLButtonElement | null>(null);
+  // открыли с клавиатуры (у нажатия Enter/пробелом detail = 0) — фокус на первый пункт;
+  // пальцем — без фокуса, иначе на пункте висела бы красная рамка
+  const byKeyboard = useRef(false);
+  useEscLayer(menu, () => setMenu(false));
+  // сменили вкладку или началась тренировка — меню закрывается само
+  useEffect(() => { setMenu(false); }, [pathname, workout?.id]);
+  useEffect(() => { if (menu && byKeyboard.current) firstItemRef.current?.focus({ preventScroll: true }); }, [menu]);
   if (!isTabRoute(pathname)) return null;
 
   const active = !!workout;
@@ -77,57 +98,100 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   const sets = workout ? workout.exercises.flatMap((e) => e.sets) : [];
   const progress = sets.length ? sets.filter((st) => st.done).length / sets.length : 0;
 
+  const pick = (fn: () => void) => () => { haptics.selection(); setMenu(false); fn(); };
+  // подписи — что человек сделает, а не названия разделов; главное — первым и красным
+  const items: AddItem[] = forClient
+    ? [
+        {
+          key: 'today', icon: 'play', label: 'Тренировка дня', hint: 'по программе', main: true,
+          // тем же путём, что «Начать» на грифе (store/startToday): самочувствие → тренировка
+          run: () => { useStartToday.getState().request(); if (pathname !== '/me') go('/me', 'tab'); },
+        },
+        { key: 'other', icon: 'dumbbell', label: 'Другая тренировка', hint: 'собрать, с ИИ или повторить', run: () => show('newWorkout', { clientId }) },
+        { key: 'food', icon: 'utensils', label: 'Записать еду', hint: 'фото, словами или с этикетки', run: () => go('/me/nutrition?log=1', 'tab') },
+        { key: 'weight', icon: 'scale', label: 'Вес и замеры', hint: 'взвешивание, талия, грудь', run: () => show('measure', { clientId }) },
+        { key: 'checkin', icon: 'bolt', label: 'Самочувствие', hint: 'сон, мышцы, энергия', run: () => go('/me?checkin=1', 'tab') },
+        { key: 'photo', icon: 'camera', label: 'Фото прогресса', hint: 'спереди, сбоку, сзади', run: () => show('photos', { clientId }) },
+      ]
+    : [
+        { key: 'start', icon: 'play', label: 'Начать тренировку', hint: 'выбрать клиента', main: true, run: () => show('quickStart') },
+        { key: 'book', icon: 'calendar', label: 'Записать клиента', hint: 'на день и время', run: () => go('/schedule?book=1', 'tab') },
+        { key: 'invite', icon: 'users', label: 'Добавить клиента', hint: 'ссылка-приглашение', run: () => show('invite') },
+        { key: 'broadcast', icon: 'megaphone', label: 'Рассылка', hint: 'сообщение всем клиентам', run: () => show('broadcast') },
+      ];
+
   return (
-    <nav className="dock" aria-label="Разделы">
-      <div className="dock-in">
-        <div className="dock-tabs">
-          {tabs.map((t) => {
-            const on = pathname === t.path;
-            return (
+    <>
+      {/* затемнение под меню: тап мимо — закрыть */}
+      {menu && <div className="add-scrim" onClick={() => setMenu(false)} aria-hidden />}
+      <nav className="dock" aria-label="Разделы">
+        {menu && (
+          <div className="add-menu" role="menu" aria-label={forClient ? 'Что добавить' : 'Быстрые действия'}>
+            {items.map((it, i) => (
               <button
-                key={t.path}
-                data-tour={`tab-${t.path}`}
-                aria-current={on ? 'page' : undefined}
-                className={on ? 'dock-tab on' : 'dock-tab'}
-                onClick={() => { if (!on) { haptics.selection(); go(t.path, 'tab'); } }}
+                key={it.key}
+                ref={i === 0 ? firstItemRef : undefined}
+                role="menuitem"
+                className={it.main ? 'add-item main' : 'add-item'}
+                // главное — ближе всех к пальцу (столбик снизу вверх), и появляется первым
+                style={{ animationDelay: `${i * 28}ms` }}
+                onClick={pick(it.run)}
               >
-                <span key={on ? 'on' : 'off'} className="dock-tab-icon">
-                  <Icon name={t.icon} size={22} strokeWidth={2.3} />
+                <span className="add-item-text">
+                  <span className="add-item-label">{it.label}</span>
+                  <span className="add-item-hint">{it.hint}</span>
                 </span>
-                <span className="dock-tab-label">{t.label}</span>
+                <span className="add-item-icon" aria-hidden><Icon name={it.icon} size={20} strokeWidth={2.2} /></span>
               </button>
-            );
-          })}
+            ))}
+          </div>
+        )}
+        <div className="dock-in">
+          <div className="dock-tabs">
+            {tabs.map((t) => {
+              const on = pathname === t.path;
+              return (
+                <button
+                  key={t.path}
+                  data-tour={`tab-${t.path}`}
+                  aria-current={on ? 'page' : undefined}
+                  className={on ? 'dock-tab on' : 'dock-tab'}
+                  onClick={() => { if (!on) { haptics.selection(); go(t.path, 'tab'); } }}
+                >
+                  <span key={on ? 'on' : 'off'} className="dock-tab-icon">
+                    <Icon name={t.icon} size={22} strokeWidth={2.3} />
+                  </span>
+                  <span className="dock-tab-label">{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <button
+            key={active ? 'active' : pressBump}
+            data-tour="tab-plus"
+            className={active ? 'dock-action live' : menu ? 'dock-action open' : 'dock-action'}
+            aria-label={active ? `Вернуться к тренировке, идёт ${clock(elapsed)}` : menu ? 'Закрыть меню' : forClient ? 'Добавить: тренировка, еда, вес' : 'Быстрые действия'}
+            aria-haspopup={active ? undefined : 'menu'}
+            aria-expanded={active ? undefined : menu}
+            onClick={(e) => {
+              haptics.impact('medium');
+              if (workout) { go(`/clients/${workout.clientId}/workout`); return; }
+              byKeyboard.current = e.detail === 0;
+              if (!menu) setPressBump((b) => b + 1);
+              setMenu((m) => !m);
+            }}
+          >
+            {active && <ProgressHalo value={progress} />}
+            {active ? (
+              <span className="dock-action-clock num">{clock(elapsed)}</span>
+            ) : (
+              // «+», который при открытии поворачивается в «×»
+              <span className="dock-action-plus" aria-hidden><Icon name="plus" size={28} strokeWidth={2.6} /></span>
+            )}
+          </button>
         </div>
-        <button
-          key={active ? 'active' : pressBump}
-          data-tour="tab-plus"
-          className={active ? 'dock-action live' : 'dock-action'}
-          aria-label={active ? `Вернуться к тренировке, идёт ${clock(elapsed)}` : forClient ? 'Начать тренировку дня' : 'Тренировка'}
-          onClick={() => {
-            haptics.impact('medium');
-            if (workout) go(`/clients/${workout.clientId}/workout`);
-            else {
-              setPressBump((b) => b + 1);
-              // тренеру — «Кого тренируем?» (записанные на сегодня сверху); клиенту — тренировка
-              // дня, как «Начать» на грифе (store/startToday); её нет — «Новая тренировка»
-              if (forClient) {
-                useStartToday.getState().request();
-                if (pathname !== '/me') go('/me', 'tab');
-              } else show('quickStart');
-            }
-          }}
-        >
-          {active && <ProgressHalo value={progress} />}
-          {active ? (
-            <span className="dock-action-clock num">{clock(elapsed)}</span>
-          ) : (
-            // залитый треугольник, как на утверждённом макете: кнопка — «пуск», а не контур
-            <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.8l10.1-6.8a1 1 0 0 0 0-1.6L9.6 4.4C8.9 3.9 8 4.4 8 5.2Z" fill="currentColor" /></svg>
-          )}
-        </button>
-      </div>
-    </nav>
+      </nav>
+    </>
   );
 }
 

@@ -517,6 +517,93 @@ h1.display,
 :root:not([data-theme='light']) .dock-action {
   box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.7);
 }
+/* «+» на красной кнопке: при открытом меню поворачивается в «×» */
+.dock-action-plus {
+  display: grid;
+  place-items: center;
+  transition: transform 0.22s var(--ease-quick);
+}
+.dock-action.open .dock-action-plus {
+  transform: rotate(45deg);
+}
+/* Меню «добавить» над красной кнопкой (как в ONLYFITS, просьба владельца 05.10.2026):
+   столбик белых таблеток справа, ближний к пальцу пункт — внизу; под ним затемнение */
+.add-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 699;
+  background: rgba(0, 0, 0, 0.5);
+  animation: add-fade 0.18s ease-out both;
+}
+.add-menu {
+  display: flex;
+  /* первый пункт (главный) — внизу, у самой кнопки: под большим пальцем */
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 0 0 14px;
+  pointer-events: auto;
+}
+.add-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  max-width: 100%;
+  padding: 6px 6px 6px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: right;
+  box-shadow: var(--shadow);
+  animation: add-item-in 0.22s var(--ease-out) both;
+}
+.add-item:active {
+  transform: scale(0.97);
+}
+.add-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.add-item-label {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.add-item-hint {
+  font-size: 12.5px;
+  color: var(--text-mute);
+  line-height: 1.25;
+}
+.add-item-icon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--text);
+}
+/* главное — тренировка: красный блина, как сама кнопка (активное действие) */
+.add-item.main .add-item-icon {
+  background: var(--volt);
+  color: var(--volt-ink);
+}
+@keyframes add-item-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes add-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .add-item, .add-scrim { animation: none; }
+  .dock-action-plus { transition: none; }
+}
 .dock-action-halo {
   position: absolute;
   inset: 0;
