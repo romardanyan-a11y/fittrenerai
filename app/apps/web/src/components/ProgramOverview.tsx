@@ -38,7 +38,8 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
   };
   const cell: React.CSSProperties = { padding: '6px 4px', textAlign: 'center', minWidth: 44, verticalAlign: 'top' };
   return (
-    <div style={{ marginTop: 10 }}>
+    // таблица намеренно выходит на поля карточки (margin 0 −12px) и листается вбок — не обрезка
+    <div style={{ marginTop: 10 }} data-clip-ok>
       {blocks.length > 1 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
           {blocks.map((b) => (

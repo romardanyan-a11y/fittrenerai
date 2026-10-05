@@ -343,7 +343,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 14, background: 'color-mix(in srgb, var(--c-blue) 12%, var(--surface))', border: '1px solid color-mix(in srgb, var(--c-blue) 35%, transparent)' }}>
             <Icon name="moon" size={17} style={{ color: 'var(--c-blue)', flexShrink: 0 }} />
             <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 700, lineHeight: 1.3 }}>Лёгкий день: веса −10 %</span>
-            <button onClick={undoLightDay} style={{ flexShrink: 0, minHeight: 34, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 13, fontWeight: 700 }}>Как в плане</button>
+            <button onClick={undoLightDay} style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 13, fontWeight: 700 }}>Как в плане</button>
           </div>
         </div>
       )}
@@ -361,12 +361,13 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             aria-label={`Техника: ${ex.name}`}
             // фон — тот же, что у картинки техники: сливается с карточкой, без «коробки в коробке».
             // «Негатив» ExerciseDB — на грифеле мира, а не в чёрной коробке (lib/exerciseArt.ts)
+            // без анимации — низкая полоса со значком, а не пустая плашка на 200 px (разбор Impeccable 05.10)
             style={{
-              position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: 200, padding: 0, border: 0, borderRadius: 16, overflow: 'hidden',
+              position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: xdbGifUrl(ex.mediaId, ex.exerciseId) ? 200 : 88, padding: 0, border: 0, borderRadius: 16, overflow: 'hidden',
               background: xdbGifUrl(ex.mediaId, ex.exerciseId) ? XRAY_GROUND : 'var(--raised)',
             }}
           >
-            <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={200} radius={0} bordered={false} animate icon="dumbbell" label="техника" />
+            <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={xdbGifUrl(ex.mediaId, ex.exerciseId) ? 200 : 64} radius={0} bordered={false} animate icon="dumbbell" label="техника" />
             <span style={{ position: 'absolute', left: 12, top: 12, padding: '4px 10px', borderRadius: 999, background: 'var(--bg)', color: 'var(--text-mute)', fontSize: 12, fontWeight: 600 }}>
               {ex.supersetGroup ? 'Суперсет · ' : ''}{idx + 1} из {exs.length}
             </span>

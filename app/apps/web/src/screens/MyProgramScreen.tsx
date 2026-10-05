@@ -8,7 +8,7 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { useMyClient } from '../lib/me.js';
 import { programProgress, todaysProgramSession, nextProgramDay, legacyPhase, repsLabel, phaseAbout, type ProgramPhase } from '../lib/program.js';
 import { Header } from '../components/Header.js';
-import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton } from '../components/ui.js';
+import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton, Sheet, ListCard, ListRow } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
 import { PHASE_RU } from '../components/PhaseChart.js';
 import { ProgramWeeksTable } from '../components/ProgramOverview.js';
@@ -34,6 +34,10 @@ export function MyProgramScreen() {
   const [picked, setPicked] = useState<number | null>(null);
   // ▶ у дня — сначала «Тренировка дня» (упражнения, минуты, замена), из неё — старт
   const [preview, setPreview] = useState<{ week: number; day: number } | null>(null);
+  // вся программа по фазам и таблица — по кнопке, а не стеной под днями недели
+  const [allOpen, setAllOpen] = useState(false);
+  // «Изменить программу» — одна строка и шторка с тремя путями, а не три кнопки
+  const [editOpen, setEditOpen] = useState(false);
 
   const { week: nowWeek, round } = programProgress(program);
   const shownWeek = picked ?? nowWeek;
@@ -162,54 +166,89 @@ export function MyProgramScreen() {
 
             {isSelf && <div style={{ marginTop: 12 }}><ProgramScheduleCard clientId={clientId} program={program} /></div>}
 
-            <SectionTitle>{`Вся программа · ${program.weeks.length} ${weeksWord(program.weeks.length)}`}</SectionTitle>
-            <PhaseCards
-              program={program}
-              nowWeek={nowWeek}
-              shownWeek={shownWeek}
-              done={doneSet}
-              onPick={(w) => { setPicked(w === nowWeek ? null : w); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            />
-            {/* занимающемуся сам — как тренеру: как растут веса и тает запас неделя за неделей */}
-            {isSelf && program.weeks.length > 1 && (
-              <Card style={{ padding: '12px 12px 10px', marginTop: 10 }}>
-                <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>Неделя за неделей</div>
-                <ProgramWeeksTable program={program} selected={shownWeek} now={nowWeek} onSelect={(w) => { setPicked(w === nowWeek ? null : w); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
-              </Card>
+            {/* Вся программа (фазы, недели, веса) — свёрнута в одну строку: под днями недели стояли
+                три блока подряд, и «План» был стеной (разбор Impeccable 05.10, «меньше кнопок») */}
+            <button
+              onClick={() => setAllOpen((v) => !v)}
+              aria-expanded={allOpen}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 56, marginTop: 16, padding: '10px 14px',
+                borderRadius: 'var(--r-lg)', border: 0, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', color: 'var(--text)', textAlign: 'left',
+              }}
+            >
+              <span style={{ width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
+                <Icon name="chart" size={17} />
+              </span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', fontWeight: 700, fontSize: 'var(--t-md)' }}>{`Вся программа · ${program.weeks.length} ${weeksWord(program.weeks.length)}`}</span>
+                <span style={{ display: 'block', fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{isSelf ? 'этапы, недели и как растут веса' : 'этапы и недели'}</span>
+              </span>
+              <span style={{ color: 'var(--text-mute)', display: 'grid', transform: allOpen ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .18s ease' }}>
+                <Icon name="chevron" size={14} strokeWidth={2.2} />
+              </span>
+            </button>
+            {allOpen && (
+              <div style={{ marginTop: 10 }}>
+                <PhaseCards
+                  program={program}
+                  nowWeek={nowWeek}
+                  shownWeek={shownWeek}
+                  done={doneSet}
+                  onPick={(w) => { setPicked(w === nowWeek ? null : w); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                />
+                {/* занимающемуся сам — как тренеру: как растут веса и тает запас неделя за неделей */}
+                {isSelf && program.weeks.length > 1 && (
+                  <Card style={{ padding: '12px 12px 10px', marginTop: 10 }}>
+                    <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>Неделя за неделей</div>
+                    <ProgramWeeksTable program={program} selected={shownWeek} now={nowWeek} onSelect={(w) => { setPicked(w === nowWeek ? null : w); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+                  </Card>
+                )}
+              </div>
             )}
-
-            {/* своя тренировка вне программы — раньше её открывала красная кнопка дока; теперь та
-                всегда запускает тренировку дня, а «другая» — здесь, одной подписанной кнопкой */}
-            <Button variant="surface" full onClick={() => show('newWorkout', { clientId })} style={{ marginTop: 16 }}>
-              <Icon name="plus" size={15} />
-              Другая тренировка сегодня
-            </Button>
+            {/* «Другая тренировка» — в красной кнопке «добавить» внизу; отдельная кнопка здесь ушла */}
 
             {isSelf && (
-              <>
-                <SectionTitle>Изменить</SectionTitle>
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
-                  <Button variant="surface" onClick={() => show('program', { clientId })}>
-                    <Icon name="edit" size={15} />
-                    Настроить
-                  </Button>
-                  <Button variant="surface" onClick={newProgram}>
-                    <Icon name="sparkles" size={15} />
-                    Новая с ИИ
-                  </Button>
-                </div>
-                <Button variant="surface" full onClick={() => show('import', { clientId })} style={{ marginTop: 8 }}>
-                  <Icon name="note" size={15} />
-                  Перенести из заметок, Excel или дневника
-                </Button>
-                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
-                  Заменить упражнение — в открытом дне или прямо в тренировке. В «Настроить» — подходы и веса дня, шаблоны, удаление программы.
-                </div>
-              </>
+              <Button variant="surface" full onClick={() => setEditOpen(true)} style={{ marginTop: 10 }}>
+                <Icon name="edit" size={15} />
+                Изменить программу
+              </Button>
             )}
           </>
         )}
       </div>
+      {isSelf && program && (
+        <Sheet local open={editOpen} onClose={() => setEditOpen(false)} title="Изменить программу">
+          <ListCard style={{ background: 'var(--surface-2)' }}>
+            <ListRow first onClick={() => { setEditOpen(false); show('program', { clientId }); }}>
+              <EditIcon name="edit" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Настроить эту</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>подходы и веса дня, шаблоны, удалить</div>
+              </div>
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
+            </ListRow>
+            <ListRow onClick={() => { setEditOpen(false); newProgram(); }}>
+              <EditIcon name="sparkles" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Новая с ИИ</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>два вопроса — и программа заменит эту</div>
+              </div>
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
+            </ListRow>
+            <ListRow onClick={() => { setEditOpen(false); show('import', { clientId }); }}>
+              <EditIcon name="note" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Перенести свою</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>из заметок, Excel или дневника</div>
+              </div>
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
+            </ListRow>
+          </ListCard>
+          <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.5 }}>
+            Заменить одно упражнение — в открытом дне или прямо в тренировке.
+          </div>
+        </Sheet>
+      )}
       {preview && program && (() => {
         const pw = program.weeks[preview.week - 1];
         const pd = pw?.days[preview.day - 1];
@@ -228,6 +267,15 @@ export function MyProgramScreen() {
         ) : null;
       })()}
     </>
+  );
+}
+
+/** Значок строки в шторке — белая плашка на лунке (DESIGN.md, Lists). */
+function EditIcon({ name }: { name: 'edit' | 'sparkles' | 'note' }) {
+  return (
+    <span style={{ width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-dim)' }}>
+      <Icon name={name} size={17} />
+    </span>
   );
 }
 
@@ -257,7 +305,8 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
             {dayLetter(index + 1)}
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {/* в две строки, а не многоточием: на 320 px «Верх тела · следующая» обрезалось */}
+            <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontWeight: 700, fontSize: 14, lineHeight: 1.3 }}>
               {day.title}{today ? <span style={{ color: 'var(--text)', fontWeight: 800 }}> · {todayLabel}</span> : null}
             </span>
             <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>
