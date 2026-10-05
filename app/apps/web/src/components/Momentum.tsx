@@ -4,7 +4,7 @@ import { isTimedExercise } from '@fit/shared';
 import { Card, SectionTitle } from './ui.js';
 import { Icon } from './Icon.js';
 import { repsLabel } from '../lib/program.js';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { storageGet, storageSet } from '../lib/storage.js';
 import { rain } from '../lib/confetti.js';
 import { playSound } from '../lib/sound.js';
@@ -154,6 +154,21 @@ function DayDots({ done, planned }: { done: number; planned: number }) {
         // проведённые — тушью, запланированные — пустым кружком (облик «Мел и гриф»: без светофора)
         <span key={i} style={{ width: 5, height: 5, borderRadius: 999, background: i < done ? 'var(--text)' : 'transparent', boxShadow: i < done ? undefined : 'inset 0 0 0 1.2px var(--text-mute)' }} />
       ))}
+    </span>
+  );
+}
+
+/** Подпись к точкам под днями — теми же точками: «● было ○ записано». Без неё точки
+ *  под датами были немыми (разбор Impeccable 05.10). */
+export function DotsLegend({ style }: { style?: CSSProperties }) {
+  const dot = (done: boolean): CSSProperties => ({
+    width: 6, height: 6, borderRadius: 999, flexShrink: 0,
+    background: done ? 'var(--text)' : 'transparent', boxShadow: done ? undefined : 'inset 0 0 0 1.2px var(--text-mute)',
+  });
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap', fontSize: 'var(--t-sm)', color: 'var(--text-mute)', ...style }}>
+      <span aria-hidden style={dot(true)} />было
+      <span aria-hidden style={{ ...dot(false), marginLeft: 6 }} />записано
     </span>
   );
 }
