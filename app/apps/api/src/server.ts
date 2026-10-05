@@ -10,7 +10,8 @@ import {
 } from '@fit/domain';
 import { EXERCISE_ALIASES, isCoreExercise, popularRank } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, AnketaSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
-import { issueToken, registerEmail, loginEmail, findOrCreateTelegramUser } from './auth.js';
+import { issueToken, registerEmail, loginEmail, findOrCreateTelegramUser, revokeToken, extendToken } from './auth.js';
+import { registerWebLogin } from './web-login.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
 } from './ai.js';
@@ -146,7 +147,18 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   } else {
     return fail('AUTH_REQUIRED', 'initData required');
   }
+  return ok(await telegramSession({ tgId, displayName, startParam, photoUrl, isDevFallback, viaMainBot, allowsWrite }));
+});
 
+/**
+ * Сессия человека по его Telegram id — после проверки initData (вход из Telegram) или после
+ * «Войти» в чате бота (вход на сайт, web-login.ts): одна логика ролей и тенантов на оба пути.
+ */
+async function telegramSession(o: {
+  tgId: string; displayName: string; startParam?: string; photoUrl?: string;
+  isDevFallback?: boolean; viaMainBot?: boolean; allowsWrite?: boolean;
+}) {
+  const { tgId, displayName, startParam, photoUrl, isDevFallback = false, viaMainBot = false, allowsWrite = false } = o;
   // приглашённый клиент: t.me/<bot>/app?startapp=inv_… → HMAC-проверка + привязка к тенанту тренера
   let invitedTenantId: string | null = null;
   if (startParam?.startsWith('inv_')) {
@@ -205,12 +217,12 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   if (!membership) {
     // гость: пользователь заведён, но тенанта/роли ещё нет — фронт покажет выбор «тренер / жду приглашения»
     const token = await issueToken({ userId: user.id, tenantId: '', role: 'guest' });
-    return ok({
+    return {
       user: { id: user.id, displayName: user.displayName ?? displayName, telegramUserId: tgId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
       tenant: { id: '', name: '', type: 'guest' },
       role: 'guest',
       sessionToken: token,
-    });
+    };
   }
 
   // реферал: награда рефереру только когда по ref_-ссылке пришёл НОВЫЙ тренер
@@ -219,12 +231,42 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
     await attachCoachByReferral(startParam, user.id, membership.tenantId);
   }
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
-  return ok({
+  return {
     user: { id: user.id, displayName: user.displayName ?? displayName, telegramUserId: tgId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role,
     sessionToken: token,
+  };
+}
+
+// вход на сайт через бота — та же сессия, что из Telegram
+registerWebLogin(app, telegramSession);
+
+/**
+ * Сохранённая сессия сайта: приложение вне Telegram держит токен у себя и при запуске
+ * спрашивает, кто это (роль и тенант — те, с которыми входили). Истекла — экран входа.
+ */
+app.get('/auth/session', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const [user, tenant] = await Promise.all([
+    prisma.user.findUnique({ where: { id: c.userId } }),
+    c.tenantId ? prisma.tenant.findUnique({ where: { id: c.tenantId } }) : null,
+  ]);
+  if (!user) return fail('AUTH_REQUIRED', 'login');
+  await extendToken(req.headers.authorization);
+  const token = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+  return ok({
+    user: { id: user.id, displayName: user.displayName ?? 'Тренер', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
+    tenant: tenant ? { id: tenant.id, name: tenant.name, type: tenant.type } : { id: '', name: '', type: 'guest' },
+    role: tenant ? c.role : 'guest',
+    sessionToken: token,
   });
+});
+
+// «Выйти» на сайте: токен перестаёт действовать сразу
+app.post('/auth/logout', async (req) => {
+  await revokeToken(req.headers.authorization);
+  return ok({ done: true });
 });
 
 /* ---- guest выбирает роль: стать тренером или привязаться к тренеру по коду приглашения ---- */

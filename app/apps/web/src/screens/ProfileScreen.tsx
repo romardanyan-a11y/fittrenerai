@@ -22,7 +22,7 @@ const word = (n: number, one: string, few: string, many: string) => pluralRu(n, 
 /** «из 1 клиента», «из 5 клиентов» — после «из» число и родительный падеж */
 const ofClients = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'клиента' : 'клиентов');
 import { useQueryClient } from '@tanstack/react-query';
-import { HomeScreenRow } from '../components/HomeScreenRow.js';
+import { HomeScreenRow, WebAppRows, LogoutRow } from '../components/HomeScreenRow.js';
 
 /** Вкладка «Я»: тариф, деньги, рост и настройки тренера в одном месте. */
 const THEME_RU = { dark: 'Тёмная тема', light: 'Светлая тема', auto: 'Тема как в Telegram' } as const;
@@ -260,6 +260,8 @@ export function ProfileScreen() {
             </ListRow>
           )}
           <HomeScreenRow icon={<SettingIcon name="home" />} />
+          {/* сайт: в Telegram — «в браузере», на сайте — «на экран телефона» */}
+          <WebAppRows icon={(n) => <SettingIcon name={n} />} />
           {/* экскурсия по приложению — повторить, если что-то забылось */}
           <ListRow onClick={() => { go('/today', 'tab'); window.setTimeout(() => useTour.getState().start('coach'), 600); }}>
             <SettingIcon name="sparkles" />
@@ -329,6 +331,8 @@ export function ProfileScreen() {
           {/* «Календарь телефона» переехал в «Расписание» (он был в обоих местах):
               выгружают расписание — там его и ищут. «Мой Telegram-ID» убран: это
               техническая строка, тренеру в работе она не нужна. */}
+          {/* на сайте — «Выйти», последней строкой */}
+          <LogoutRow icon={<SettingIcon name="back" />} />
         </ListCard>
         {/* подпись к картинкам упражнений — в базе упражнений, версия сборки — в «Оформлении»:
             внизу «Я» они только мешали (просьба владельца) */}

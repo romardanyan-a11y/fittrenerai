@@ -12,7 +12,7 @@ import { Avatar, ListCard, ListRow, Pill, SectionTitle, Switch } from '../compon
 import { Icon, type IconName } from '../components/Icon.js';
 import { AnketaEditPanel } from './AnketaEditPanel.js';
 import { useTour } from '../components/Tour.js';
-import { HomeScreenRow } from '../components/HomeScreenRow.js';
+import { HomeScreenRow, WebAppRows, LogoutRow } from '../components/HomeScreenRow.js';
 import { PauseSheet, PAUSE_INFO, pauseUntil } from '../components/Pause.js';
 import { WhatsNewCard } from '../components/WhatsNew.js';
 
@@ -288,6 +288,8 @@ export function MyProfileScreen() {
             </ListRow>
           )}
           <HomeScreenRow icon={<RowIcon name="home" />} />
+          {/* сайт: в Telegram — «в браузере», на сайте — «на экран телефона» */}
+          <WebAppRows icon={(n) => <RowIcon name={n} />} />
           {/* экскурсия по приложению — повторить, если что-то забылось */}
           <ListRow onClick={() => { go('/me', 'tab'); window.setTimeout(() => useTour.getState().start('client'), 600); }}>
             <RowIcon name="sparkles" />
@@ -317,6 +319,8 @@ export function MyProfileScreen() {
               <Switch stretch label="Напомнить вернуться" on={settings?.comebackNudges ?? true} onChange={(on) => void setComeback(on)} />
             </ListRow>
           )}
+          {/* на сайте — «Выйти», последней строкой */}
+          <LogoutRow icon={<RowIcon name="back" />} />
         </ListCard>
 
       </div>

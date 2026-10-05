@@ -103,6 +103,18 @@ export function onBotCallback(prefix: string, handler: BotCallbackHandler) {
   callbackHandlers.set(prefix, handler);
 }
 
+/* ---- Ссылки на бота с кодом (/start <префикс>_…), которые обрабатывает модуль ----
+ *
+ * Вход на сайт: t.me/<бот>?start=login_<id> — модуль входа сам отвечает человеку. Бот не
+ * знает про вход, модуль не лезет в разбор вебхука (как с кнопками выше).
+ */
+export interface BotStart { chatId: number; from: { id: number; first_name?: string; last_name?: string }; param: string }
+type BotStartHandler = (s: BotStart) => Promise<void>;
+const startHandlers = new Map<string, BotStartHandler>();
+export function onBotStart(prefix: string, handler: BotStartHandler) {
+  startHandlers.set(prefix, handler);
+}
+
 /* ---- Фото в чат бота (еда в дневник питания) ----
  *
  * Как и с кнопками, бот не знает, что делать с фото: модуль питания регистрирует
@@ -374,7 +386,7 @@ export function registerTelegram(app: FastifyInstance) {
   async function handleUpdate(bot: Bot | null, req: FastifyRequest) {
     const update = (req.body ?? {}) as {
       message?: {
-        message_id?: number; chat?: { id: number }; from?: { id: number; first_name?: string }; text?: string; successful_payment?: unknown;
+        message_id?: number; chat?: { id: number }; from?: { id: number; first_name?: string; last_name?: string }; text?: string; successful_payment?: unknown;
         photo?: BotPhotoMessage['photo']; caption?: string;
       };
       callback_query?: BotCallbackQuery;
@@ -418,6 +430,16 @@ export function registerTelegram(app: FastifyInstance) {
       const mv = bot?.key === 'old' ? botMove() : null;
       const moveNote = (text: string) => (mv ? `${text}\n\nТеперь мы — @${mv.to}. Нажмите «Перейти» и «Запустить» — напоминания и уведомления будут приходить оттуда.` : text);
       const moveRows = (rows: unknown[][]) => (mv ? [...rows, [{ text: `➡️ Перейти в @${mv.to}`, url: `https://t.me/${mv.to}?start=${param || 'moved'}` }]] : rows);
+      // код модуля (вход на сайт: login_…) — отвечает сам модуль
+      const startHandler = param.includes('_') ? startHandlers.get(param.slice(0, param.indexOf('_'))) : undefined;
+      if (startHandler && from?.id && msg.chat?.id) {
+        try {
+          await startHandler({ chatId: msg.chat.id, from, param: param.slice(param.indexOf('_') + 1) });
+        } catch (e) {
+          app.log.error({ e, param }, 'bot start handler failed');
+        }
+        return ok({ handled: param.slice(0, param.indexOf('_')) });
+      }
       if (param && from?.id) {
         // привязываем клиента СРАЗУ — тренер видит его ещё до открытия Mini App
         const attached = await attachClientByInvite(param, String(from.id), from.first_name ?? 'Клиент');

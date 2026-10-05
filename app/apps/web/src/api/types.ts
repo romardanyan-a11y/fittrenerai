@@ -383,6 +383,12 @@ export interface Api {
   getBot(): Promise<BotInfo>;
   /** То же без входа — для подсказки «откройте в Telegram». */
   getBotPublic(): Promise<{ username: string }>;
+  /** Вход на сайт через бота: id для ссылки, секрет этого браузера, код из 4 цифр. */
+  webLoginStart(): Promise<{ id: string; secret: string; code: string; bot: string; url: string; expiresAt: string }>;
+  /** Подтвердил ли человек вход в чате бота; при «ok» — сессия (токен уже запомнен). */
+  webLoginPoll(id: string, secret: string): Promise<{ status: 'pending' | 'ok' | 'denied' | 'expired' | 'used'; session?: Session }>;
+  /** Выйти на сайте: токен перестаёт действовать. */
+  logout(): Promise<void>;
   /** Силовые клиента (1ПМ по базовым движениям) с источниками цифр. */
   getStrength(clientId: string): Promise<StrengthInfo>;
   /** Тренер вписал 1ПМ; null — забыть цифру. */

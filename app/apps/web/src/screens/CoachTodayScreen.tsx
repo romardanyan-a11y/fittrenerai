@@ -16,7 +16,7 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { errorText } from '../lib/errors.js';
 import { CoachFeed } from '../components/CoachFeed.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
-import { HomeScreenHint } from '../components/HomeScreenRow.js';
+import { HomeScreenHint, InstallAppHint } from '../components/HomeScreenRow.js';
 import { AttentionList } from '../components/AttentionList.js';
 import { reportSummary } from '../components/WeeklyReport.js';
 import { WhatsNewDot, whatsNewDot } from '../components/WhatsNew.js';
@@ -209,6 +209,7 @@ export function CoachTodayScreen() {
 
         {/* иконка на экран телефона — с первым клиентом: тренер открывает приложение по много раз в день */}
         <HomeScreenHint formal style={{ marginTop: 14 }} />
+        <InstallAppHint formal style={{ marginTop: 14 }} />
       </div>
     </>
   );

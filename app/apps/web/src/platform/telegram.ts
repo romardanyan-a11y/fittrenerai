@@ -268,6 +268,16 @@ export const mainButton = {
 };
 
 /** Открыть t.me-ссылку внутри Telegram (чат бота, канал); вне Telegram — новой вкладкой. */
+/** Обычная ссылка во внешнем браузере: из Telegram — его openLink, вне Telegram — новая вкладка. */
+export function openExternal(url: string): void {
+  try {
+    if (isTelegram()) { WebApp.openLink(url); return; }
+  } catch {
+    /* старый клиент — откроем как обычно */
+  }
+  window.open(url, '_blank', 'noopener');
+}
+
 export function openTelegramLink(link: string): void {
   try {
     WebApp.openTelegramLink(link);

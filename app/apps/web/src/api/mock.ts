@@ -35,7 +35,7 @@ import type { WeeklyReportDto, WeeklyReportAnswersDto } from '@fit/shared';
 import type { ClientProgram, ProgramWeek, ProgramExercise, ClientNote, MeasurementZone, BaselineInput, StrengthInfo, ProgramDraft, ProgramRequestInput, ProgramSchedule, ProgramScheduleInput, ProgramSession, Availability, BookingDay } from '@fit/shared';
 import { ProgramRequestSchema, isTimedExercise, timedSeconds } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES, SELF_TENANT } from '@fit/shared';
-import { storageGet, storageSet } from '../lib/storage.js';
+import { storageGet, storageSet, storageRemove } from '../lib/storage.js';
 
 /** Назначенные клиенту тренировки в мок-режиме (в памяти). */
 const assigned: Record<string, import('@fit/shared').AssignedWorkout[]> = {};
@@ -512,6 +512,8 @@ const DEMO_STRENGTH: Record<string, { sex: string; bw: number; now: Partial<Reco
 };
 /** «Показывать меня в лиге» у клиента демо — до перезагрузки страницы. */
 let mockLeagueVisible = false;
+/** демо входа на сайт: сколько раз сайт спросил «вошёл ли» */
+let mockWebPolls = 0;
 
 /** История упражнений демо (вкладка «Сила» → «Все упражнения»): от и до за восемь тренировок. */
 const DEMO_LIFT_HISTORY: Record<string, Record<'bench' | 'squat' | 'lat' | 'curl' | 'pull' | 'plank', [number, number]>> = {
@@ -906,6 +908,8 @@ export const mockApi: Api = {
 
   async authenticate(): Promise<Session> {
     await delay(120);
+    // ?weblogin=1 — экран входа на сайт через бота (демо): пока «не вошли» — он
+    if (new URLSearchParams(window.location.search).get('weblogin') === '1' && storageGet('fit.mock.webIn') !== '1') throw new Error('WEB_LOGIN');
     // ?mock=guest — экран выбора роли, ?mock=self — «занимаюсь сам», ?mock=coach — обратно.
     // Запоминается, чтобы переходы внутри приложения не сбрасывали режим.
     const asked = new URLSearchParams(window.location.search).get('mock');
@@ -2552,6 +2556,23 @@ export const mockApi: Api = {
     return moving
       ? { username: 'SetlyAppBot', move: { to: 'SetlyAppBot', from: 'FitTrenerAI_Bot' }, connected: false }
       : { username: 'FitTrenerAI_Bot', move: null, connected: true };
+  },
+  async webLoginStart() {
+    await delay(200);
+    mockWebPolls = 0;
+    return { id: 'demoLogin1234', secret: 'demo-secret-demo-secret', code: '4821', bot: 'FitTrenerAI_Bot', url: 'https://t.me/FitTrenerAI_Bot?start=login_demoLogin1234', expiresAt: new Date(Date.now() + 600_000).toISOString() };
+  },
+  async webLoginPoll() {
+    await delay(150);
+    // демо: «человек нажал Войти» на третьем опросе
+    mockWebPolls += 1;
+    if (mockWebPolls < 3) return { status: 'pending' as const };
+    storageSet('fit.mock.webIn', '1');
+    return { status: 'ok' as const, session: await mockApi.authenticate() };
+  },
+  async logout() {
+    await delay(100);
+    storageRemove('fit.mock.webIn');
   },
   async getBotPublic() {
     return { username: 'FitTrenerAI_Bot' };

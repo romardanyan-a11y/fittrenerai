@@ -1,6 +1,7 @@
 import type { Api } from './types.js';
 import type { ApiEnvelope, FoodRecognition } from '@fit/shared';
-import { getInitData } from '../platform/telegram.js';
+import { getInitData, isTelegram } from '../platform/telegram.js';
+import { webToken, saveWebToken, clearWebToken } from '../lib/webSession.js';
 
 // PROD: всегда same-origin '/api' — воркер Cloudflare проксирует на бэкенд.
 // (Прямые запросы на onrender.com из РФ молча душит DPI; same-origin решает и это, и CORS.)
@@ -9,6 +10,11 @@ const BASE = import.meta.env.DEV
   ? ((import.meta.env.VITE_API_URL as string) || 'http://localhost:8787')
   : '/api';
 let token = '';
+/** Новый токен сессии; на сайте (не в Telegram) — ещё и запомнить: там вход через бота один раз. */
+function setToken(t: string) {
+  token = t;
+  if (!isTelegram() && t) saveWebToken(t);
+}
 
 /** Часовой пояс телефона: «сегодня» в дневнике питания — по нему, а не по часам сервера. */
 function deviceTz(): string {
@@ -30,6 +36,12 @@ function reqTimeout(): AbortSignal | undefined {
 }
 
 async function reAuth(): Promise<void> {
+  // на сайте перевойти без человека нельзя — сессия кончилась: на экран входа через бота
+  if (!isTelegram()) {
+    clearWebToken();
+    window.location.reload();
+    return;
+  }
   const res = await fetch(`${BASE}/auth/telegram`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -152,31 +164,54 @@ export const liveApi: Api = {
   aiLive: true,
 
   async authenticate() {
+    // сайт (браузер или значок на экране телефона): сохранённая сессия, иначе — вход через бота
+    if (!isTelegram()) {
+      const saved = webToken();
+      if (!saved) throw new Error('WEB_LOGIN');
+      token = saved;
+      try {
+        return await req<import('@fit/shared').Session>('/auth/session');
+      } catch (e) {
+        if (e instanceof Error && e.message === 'AUTH_REQUIRED') { clearWebToken(); token = ''; throw new Error('WEB_LOGIN'); }
+        throw e;
+      }
+    }
     const s = await req<import('@fit/shared').Session>('/auth/telegram', {
       method: 'POST',
       body: JSON.stringify({ initData: getInitData() }),
     });
-    token = s.sessionToken;
+    setToken(s.sessionToken);
     return s;
+  },
+  webLoginStart: () => req('/auth/web/start', { method: 'POST', body: '{}' }),
+  async webLoginPoll(id, secret) {
+    const r = await req<Awaited<ReturnType<Api['webLoginPoll']>>>('/auth/web/poll', { method: 'POST', body: JSON.stringify({ id, secret }) });
+    if (r.status === 'ok' && r.session) setToken(r.session.sessionToken);
+    return r;
+  },
+  async logout() {
+    try { await req('/auth/logout', { method: 'POST', body: '{}' }); } catch { /* сеть — всё равно забываем токен */ }
+    clearWebToken();
+    token = '';
   },
   async becomeCoach() {
     const s = await req<import('@fit/shared').Session>('/auth/become-coach', { method: 'POST' });
-    token = s.sessionToken;
+    setToken(s.sessionToken);
     return s;
   },
   async becomeSelf() {
     const s = await req<import('@fit/shared').Session>('/auth/become-self', { method: 'POST' });
-    token = s.sessionToken;
+    setToken(s.sessionToken);
     return s;
   },
   async leaveCoach() {
     const s = await req<import('@fit/shared').Session>('/me/leave-coach', { method: 'POST' });
-    token = s.sessionToken;
+    setToken(s.sessionToken);
     return s;
   },
   async redeemInvite(code) {
     const s = await req<import('@fit/shared').Session>('/auth/redeem-invite', { method: 'POST', body: JSON.stringify({ code }) });
-    token = s.sessionToken;
+    setToken(s.sessionToken);
     return s;
   },
 

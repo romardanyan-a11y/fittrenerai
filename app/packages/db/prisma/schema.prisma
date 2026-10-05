@@ -67,6 +67,26 @@ model Session {
   @@index([expiresAt])
 }
 
+/// Вход на сайт (приложение на экране телефона) через бота: сайт заводит запись, человек
+/// подтверждает «Войти» в чате бота, сайт забирает сессию. Живёт 10 минут, сессия — один раз.
+model WebLogin {
+  id             String   @id
+  /// sha256 секрета, который знает только браузер, начавший вход: опрос — только с ним
+  secretHash     String
+  /// 4 цифры: человек сверяет код на сайте и в сообщении бота
+  code           String
+  /// «iPhone · Safari» — бот показывает, откуда входят
+  device         String?
+  /// pending | approved | denied | used
+  status         String   @default("pending")
+  telegramUserId String?
+  displayName    String?
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  @@index([expiresAt])
+}
+
 model TenantMembership {
   id        String   @id @default(uuid())
   tenantId  String
