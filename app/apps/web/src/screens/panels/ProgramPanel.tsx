@@ -15,7 +15,7 @@ import { currentProgramWeek, todaysProgramSession, legacyPhase, repsLabel, rirLa
 import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../../components/SwapExerciseSheet.js';
 import { AddProgramExerciseSheet, type AddTarget } from '../../components/AddProgramExerciseSheet.js';
-import { LIFTS, LIFT_RU, pluralRu } from '@fit/domain';
+import { LIFTS, LIFT_RU, pluralRu, carryDayEdit, numsChanged } from '@fit/domain';
 import { ProgramWeeksTable, ProgramVolumeCard, ProgramWhyCard, MUSCLE_CATEGORY } from '../../components/ProgramOverview.js';
 import { isTimedExercise } from '@fit/shared';
 
@@ -115,9 +115,10 @@ export function ProgramPanel() {
   // Цифры — только этой недели (в остальных они свои, по росту программы), а убранное
   // упражнение по умолчанию уходит из этого дня и во всех следующих неделях: раньше оно
   // убиралось из одной недели и через неделю «возвращалось»
-  // Новый порядок упражнений — тоже во всех следующих неделях: порядок дня от недели к неделе
-  // не меняется, и переставлять его в каждой неделе руками никто не станет
-  async function saveDay(weekNum: number, dayIdx: number, updated: ProgramDay, removedForward: string[] = [], reorderForward = false) {
+  // Правка дня по умолчанию идёт во все следующие недели того же дня: убранное, порядок,
+  // название и цифры (прибавка подходов и повторов та же, вес — в той же пропорции, отдых —
+  // тот же: рост программы и лёгкая разгрузка сохраняются). «Только в N-й» — одна неделя.
+  async function saveDay(weekNum: number, dayIdx: number, updated: ProgramDay, fwd: DayForward | null) {
     if (!program) return;
     const pos = new Map(updated.exercises.map((e, i) => [e.exerciseId, i]));
     // упражнения, которые есть и в этом дне, встают в его порядке; чужие остаются на своих местах
@@ -128,15 +129,18 @@ export function ProgramPanel() {
       slots.forEach((slot, k) => { out[slot] = known[k]!; });
       return out;
     };
+    const edits = new Map((fwd?.edits ?? []).map((e) => [e.before.exerciseId, e]));
     const weeks = program.weeks.map((w) => {
       if (w.week === weekNum) return { ...w, days: w.days.map((d, i) => (i === dayIdx ? updated : d)) };
-      if ((removedForward.length || reorderForward) && w.week > weekNum) {
+      if (fwd && w.week > weekNum) {
         return {
           ...w,
           days: w.days.map((d, i) => {
             if (i !== dayIdx) return d;
-            const kept = d.exercises.filter((e) => !removedForward.includes(e.exerciseId));
-            return { ...d, exercises: reorderForward ? reorder(kept) : kept };
+            const kept = d.exercises
+              .filter((e) => !fwd.removed.includes(e.exerciseId))
+              .map((e) => { const ed = edits.get(e.exerciseId); return ed ? carryDayEdit(e, ed.before, ed.after) : e; });
+            return { ...d, title: fwd.title ?? d.title, exercises: fwd.reorder ? reorder(kept) : kept };
           }),
         };
       }
@@ -144,8 +148,10 @@ export function ProgramPanel() {
     });
     await api.updateProgram(clientId, weeks);
     await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
-    const forward = [removedForward.length ? 'убранное' : null, reorderForward ? 'порядок' : null].filter(Boolean).join(' и ');
-    toast(forward ? `День обновлён, ${forward} — и в следующих неделях ✓` : 'День обновлён ✓');
+    const forward = fwd ? [
+      fwd.removed.length ? 'убранное' : null, fwd.edits.length ? 'цифры' : null, fwd.title ? 'название' : null, fwd.reorder ? 'порядок' : null,
+    ].filter(Boolean) : [];
+    toast(forward.length ? `День обновлён: ${forward.join(', ')} — и в следующих неделях ✓` : 'День обновлён ✓');
   }
   const laterWeeks = (week: number) => (program?.weeks ?? []).filter((w) => w.week > week).length;
 
@@ -346,7 +352,7 @@ export function ProgramPanel() {
                 week={shownWeek}
                 laterWeeks={laterWeeks(shownWeek)}
                 onStart={() => startDay(shownWeek, di + 1)}
-                onSave={(updated, removedForward, reorderForward) => saveDay(shownWeek, di, updated, removedForward, reorderForward)}
+                onSave={(updated, fwd) => saveDay(shownWeek, di, updated, fwd)}
                 onSwap={(ex, onSwapped) => {
                   swapDone.current = onSwapped ?? null;
                   setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: shownWeek, day: di + 1, existing: (drafts[di] ?? d).exercises.map((e) => e.exerciseId) });
@@ -424,6 +430,14 @@ export function ProgramPanel() {
   );
 }
 
+/** Что из правки дня перенести в следующие недели того же дня. */
+interface DayForward {
+  removed: string[];
+  edits: Array<{ before: ProgramExercise; after: ProgramExercise }>;
+  title?: string;
+  reorder: boolean;
+}
+
 /** Добавленное — перед упражнениями на кор (как на сервере): их оставляют на конец дня. */
 function insertBeforeCore(list: ProgramExercise[], ex: ProgramExercise): ProgramExercise[] {
   if (list.some((e) => e.exerciseId === ex.exerciseId)) return list;
@@ -438,7 +452,8 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
   /** недель программы после этой — от этого зависит выбор «убрать везде / только здесь» */
   laterWeeks: number;
   onStart: () => void;
-  onSave: (day: ProgramDay, removedForward: string[], reorderForward: boolean) => Promise<void>;
+  /** fwd — что перенести в следующие недели того же дня (null — только эта неделя) */
+  onSave: (day: ProgramDay, fwd: DayForward | null) => Promise<void>;
   /** замена; в режиме правки — с колбэком, который подставит новое упражнение в черновик */
   onSwap: (ex: ProgramExercise, onSwapped?: (fromId: string, ex: ProgramExercise) => void) => void;
   /** черновик правки (null — правка закрыта): «Объём по мышцам» считает его сразу */
@@ -450,13 +465,21 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ProgramDay>(day);
   const [saving, setSaving] = useState(false);
-  const [removeScope, setRemoveScope] = useState<'forward' | 'week'>('forward');
+  // куда идут изменения: во все недели с этой (по умолчанию) или только в эту
+  const [scope, setScope] = useState<'forward' | 'week'>('forward');
   const toast = useApp((s) => s.toast);
   // убрано в черновике относительно того, что сейчас в программе (с учётом добавленного)
   const removed = editing ? day.exercises.filter((e) => !draft.exercises.some((x) => x.exerciseId === e.exerciseId)).map((e) => e.exerciseId) : [];
   // порядок общих упражнений поменялся — его переносим и в следующие недели
   const common = (list: ProgramExercise[], other: ProgramExercise[]) => list.map((e) => e.exerciseId).filter((id) => other.some((x) => x.exerciseId === id));
   const reordered = editing && common(day.exercises, draft.exercises).join() !== common(draft.exercises, day.exercises).join();
+  // цифры и название, поменянные в черновике
+  const edits = editing
+    ? draft.exercises.flatMap((after) => { const before = day.exercises.find((e) => e.exerciseId === after.exerciseId); return before && numsChanged(before, after) ? [{ before, after }] : []; })
+    : [];
+  const title = draft.title.trim();
+  const titleChanged = editing && Boolean(title) && title !== day.title;
+  const anyForward = removed.length > 0 || edits.length > 0 || titleChanged || reordered;
   const draftRef = useRef(onDraft);
   draftRef.current = onDraft;
   useEffect(() => { draftRef.current?.(editing ? draft : null); }, [editing, draft]);
@@ -464,7 +487,7 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
   function startEdit(e?: unknown) {
     (e as React.MouseEvent)?.stopPropagation?.();
     setDraft(day);
-    setRemoveScope('forward');
+    setScope('forward');
     setOpen(true);
     setEditing(true);
   }
@@ -494,7 +517,10 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
   async function save() {
     setSaving(true);
     try {
-      await onSave({ ...draft, title: draft.title.trim() || day.title }, laterWeeks > 0 && removeScope === 'forward' ? removed : [], laterWeeks > 0 && reordered);
+      await onSave(
+        { ...draft, title: title || day.title },
+        laterWeeks > 0 && scope === 'forward' && anyForward ? { removed, edits, title: titleChanged ? title : undefined, reorder: reordered } : null,
+      );
       setEditing(false);
     } catch (e) {
       // раньше ошибка сохранения проходила молча: правка не закрывалась, и не было понятно почему
@@ -549,23 +575,24 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
             (ex) => setDraft((d) => ({ ...d, exercises: insertBeforeCore(d.exercises, ex) })),
           )} />
         </div>
-        {laterWeeks > 0 && removed.length > 0 && (
+        {/* один выбор на все изменения дня: раньше «убранное» шло в следующие недели, а цифры —
+            нет, и «4 подхода вместо 3» приходилось ставить в каждой неделе */}
+        {laterWeeks > 0 && anyForward && (
           <div style={{ marginTop: 10 }}>
-            <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginBottom: 6 }}>Убранное:</div>
+            <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginBottom: 6 }}>Изменения:</div>
             <Segmented
-              value={removeScope}
-              onChange={setRemoveScope}
+              value={scope}
+              onChange={setScope}
               options={[
                 { value: 'forward', label: `Во всех с ${week}-й недели` },
                 { value: 'week', label: `Только в ${week}-й` },
               ]}
             />
-          </div>
-        )}
-        {laterWeeks > 0 && (
-          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
-            Подходы, повторы и вес — для {week}-й недели: в остальных неделях они свои, по росту программы.
-            {reordered ? ' Новый порядок — во всех неделях с этой.' : ''}
+            <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.45 }}>
+              {scope === 'forward'
+                ? `${edits.length ? 'Рост сохранится: прибавка подходов и повторов та же, вес — в той же пропорции, разгрузка останется лёгкой. ' : ''}В неделях, где этого упражнения нет, ничего не поменяется.`
+                : `Остальные недели останутся как были.`}
+            </div>
           </div>
         )}
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
