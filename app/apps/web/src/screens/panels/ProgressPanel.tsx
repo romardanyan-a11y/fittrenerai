@@ -5,7 +5,7 @@ import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
 import { LIFTS, LIFT_RU, BASELINE_SOURCE_RU, strengthLevel, STRENGTH_LEVELS, type Lift } from '@fit/domain';
 import type { BaselineInput, StrengthInfo } from '@fit/shared';
-import { Panel, Card, Segmented, SectionTitle, Button, Sheet } from '../../components/ui.js';
+import { Panel, Card, Segmented, SectionTitle, Button, Sheet, ListCard, ListRow } from '../../components/ui.js';
 import { ExerciseProgressList, RepMaxCalculator } from '../../components/ExerciseProgress.js';
 import { MeasurePanel } from './MeasurePanel.js';
 import { ProgressPhotosPanel } from './ProgressPhotosPanel.js';
@@ -14,7 +14,7 @@ import { TrendChart } from '../../components/TrendChart.js';
 import { StrengthEditor } from '../../components/StrengthEditor.js';
 import { BodyWeightCard } from '../../components/BodyWeightCard.js';
 import { SleepInsightCard } from '../../components/SleepInsightCard.js';
-import { Icon } from '../../components/Icon.js';
+import { Icon, type IconName } from '../../components/Icon.js';
 import { ActivityCalendar } from '../../components/ActivityCalendar.js';
 import { VolumeLandmarks } from '../../components/LoadHeatmap.js';
 import { errorText } from '../../lib/errors.js';
@@ -84,41 +84,28 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
       <div key={tab} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
         {tab === 'strength' && (
           <>
+            {/* Порядок — от главного (разбор Impeccable 05.10: «Прогресс» был на три экрана, и
+                победы тонули): что выросло за месяц → свои упражнения → «а я сильный?» →
+                постоянство → графики и нормы → инструменты в самом конце. */}
             {/* прирост в весах за месяц — то, чего не видно в зеркале (раньше — на главной клиента) */}
             {asTab && momentum && <ProgressMomentumCard m={momentum} />}
-            {/* индекс силы и баланс мышц — главный ответ на «а я сильный?» (как у Caliber) */}
-            <StrengthIndexCard clientId={clientId} />
-            <div style={{ marginBottom: 12 }}>
-              {momentum?.history && <ActivityCalendar history={momentum.history} forClient={!isCoach} />}
-              {/* прошлые тренировки из дневника, Excel, Strong или Hevy — чтобы прогресс
-                  и рекорды начинались не с нуля, а с того, что уже сделано. Видно всегда:
-                  тому, кто только пришёл из дневника, это нужнее всего */}
-              <button
-                onClick={() => { haptics.selection(); show('import', { clientId, canProgram: isCoach }); }}
-                style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 44, margin: '4px 0 0', padding: '6px 2px', border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 12.5, fontWeight: 700, lineHeight: 1.35, textAlign: 'left' }}
-              >
-                <Icon name="note" size={14} />
-                <span>Перенести прошлые тренировки — из дневника, Excel, другого приложения</span>
-              </button>
-            </div>
-            <button
-              onClick={() => { haptics.selection(); setCalc(true); }}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '12px 14px', borderRadius: 16, border: 0, textAlign: 'left',
-                background: 'var(--surface)', boxShadow: 'var(--card-shadow)', color: 'var(--text)', marginBottom: 12,
-              }}
-            >
-              <span style={{ width: 36, height: 36, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--text)', color: 'var(--bg)', flexShrink: 0 }}>
-                <Icon name="bolt" size={18} strokeWidth={2.2} />
-              </span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontWeight: 800, fontSize: 14.5 }}>Калькулятор максимума</span>
-                <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>60 × 8 ≈ 76 на раз — и вес на любые повторы</span>
-              </span>
-              <Icon name="chevron" size={16} color="var(--text-mute)" />
-            </button>
-            <SectionTitle icon="chart">Все упражнения</SectionTitle>
+            <SectionTitle icon="chart">Упражнения</SectionTitle>
             <ExerciseProgressList clientId={clientId} />
+            {/* индекс силы и баланс мышц — главный ответ на «а я сильный?» (как у Caliber) */}
+            <div style={{ marginTop: 12 }}><StrengthIndexCard clientId={clientId} /></div>
+            {/* своя вкладка «Прогресс» (клиент и занимающийся сам) — подпись без упрёка, как клиенту;
+                занимающийся сам формально владелец, и раньше видел тренерскую «5 из 18 недель» */}
+            {momentum?.history && <div style={{ marginBottom: 12 }}><ActivityCalendar history={momentum.history} forClient={asTab || !isCoach} /></div>}
+            {strength && <StrengthCard clientId={clientId} info={strength} />}
+            {active && active.points.length > 1 && (
+              <>
+                <SectionTitle icon="chart">Динамика · 8 недель</SectionTitle>
+                {series.length > 1 && <Segmented value={active.metric} onChange={setMetric} options={series.map((s) => ({ value: s.metric, label: s.metric }))} />}
+                <Card style={{ marginTop: 10 }}>
+                  <TrendChart points={active.points.map((p) => ({ label: p.label, value: p.value }))} height={150} headline />
+                </Card>
+              </>
+            )}
             {hasWeekSets && (
               <>
                 <SectionTitle icon="muscle">Подходы на мышцы · 7 дней</SectionTitle>
@@ -130,16 +117,29 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
                 </Card>
               </>
             )}
-            {strength && <StrengthCard clientId={clientId} info={strength} />}
-            {active && active.points.length > 1 && (
-              <>
-                <SectionTitle icon="chart">Динамика · 8 недель</SectionTitle>
-                {series.length > 1 && <Segmented value={active.metric} onChange={setMetric} options={series.map((s) => ({ value: s.metric, label: s.metric }))} />}
-                <Card style={{ marginTop: 10 }}>
-                  <TrendChart points={active.points.map((p) => ({ label: p.label, value: p.value }))} height={150} headline />
-                </Card>
-              </>
-            )}
+            {/* инструменты — строками одного списка в конце, а не плиткой посреди прогресса
+                (чёрная плитка калькулятора спорила с лунками) */}
+            <SectionTitle icon="bolt">Инструменты</SectionTitle>
+            <ListCard>
+              <ListRow first onClick={() => setCalc(true)}>
+                <ToolIcon name="bolt" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Калькулятор максимума</div>
+                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>60 × 8 ≈ 76 на раз — и вес на любые повторы</div>
+                </div>
+                <Icon name="chevron" size={16} color="var(--text-mute)" />
+              </ListRow>
+              {/* прошлые тренировки из дневника, Excel, Strong или Hevy — чтобы прогресс
+                  и рекорды начинались не с нуля, а с того, что уже сделано */}
+              <ListRow onClick={() => show('import', { clientId, canProgram: isCoach })}>
+                <ToolIcon name="note" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Перенести прошлые тренировки</div>
+                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>из дневника, Excel или другого приложения</div>
+                </div>
+                <Icon name="chevron" size={16} color="var(--text-mute)" />
+              </ListRow>
+            </ListCard>
             {!isLoading && series.length === 0 && null}
           </>
         )}
@@ -292,5 +292,14 @@ function LevelBar({ index, progress }: { index: number; progress: number }) {
         </span>
       ))}
     </div>
+  );
+}
+
+/** Значок строки списка — лунка 36 px со скруглением 12 px, значок серой тушью (DESIGN.md, Lists). */
+function ToolIcon({ name }: { name: IconName }) {
+  return (
+    <span style={{ width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
+      <Icon name={name} size={17} />
+    </span>
   );
 }

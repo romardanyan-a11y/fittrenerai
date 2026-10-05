@@ -41,7 +41,8 @@ export const VOLUME_LANDMARKS: Partial<Record<MuscleSlug, VolumeLandmark>> = {
 export function volumeLabel(sets: number, slug: string): string {
   const lm = VOLUME_LANDMARKS[slug as MuscleSlug];
   if (!lm) return `${Math.round(sets)} подх.`;
-  const rounded = Math.round(sets * 10) / 10;
+  // дробное — с запятой (3,5 подх.), как все числа по-русски
+  const rounded = String(Math.round(sets * 10) / 10).replace('.', ',');
   if (sets < lm.mev) return `${rounded} подх. · ниже минимума (${lm.mev})`;
   if (sets > lm.mrv) return `${rounded} подх. · выше максимума (${lm.mrv})`;
   return `${rounded} подх. · норма ${lm.mavLow}–${lm.mavHigh}`;
