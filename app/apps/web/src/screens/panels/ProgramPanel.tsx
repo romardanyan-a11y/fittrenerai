@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.js';
@@ -7,7 +8,7 @@ import type { ClientProgram, ProgramDay, ProgramExercise } from '@fit/shared';
 import { errorText } from '../../lib/errors.js';
 import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow, Segmented } from '../../components/ui.js';
+import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow, Segmented, Sheet } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
@@ -15,6 +16,7 @@ import { currentProgramWeek, todaysProgramSession, legacyPhase, repsLabel, rirLa
 import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../../components/SwapExerciseSheet.js';
 import { AddProgramExerciseSheet, type AddTarget } from '../../components/AddProgramExerciseSheet.js';
+import { ClientPickList } from '../../components/ClientPicker.js';
 import { LIFTS, LIFT_RU, pluralRu, carryDayEdit, numsChanged } from '@fit/domain';
 import { ProgramWeeksTable, ProgramVolumeCard, ProgramWhyCard, MUSCLE_CATEGORY } from '../../components/ProgramOverview.js';
 import { isTimedExercise } from '@fit/shared';
@@ -31,8 +33,12 @@ export function ProgramPanel() {
   const nav = useNavigate();
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
+  const prompt = useApp((s) => s.prompt);
   const qc = useQueryClient();
   const isSelf = useIsSelf();
+  // «Скопировать другому клиенту» — шторка выбора клиента
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [busyTpl, setBusyTpl] = useState<string | null>(null);
   const [generating, setGenerating] = useState<string | null>(null);
   const [openWeek, setOpenWeek] = useState(1);
   const [weekPicked, setWeekPicked] = useState(false);
@@ -62,6 +68,67 @@ export function ProgramPanel() {
   }
 
   const { data: client } = useQuery({ queryKey: ['client', clientId], queryFn: () => api.getClient(clientId) });
+  // «Мои заготовки» — только тренеру (у занимающегося сам клиентов нет)
+  const { data: templates = [] } = useQuery({ queryKey: ['program-templates'], queryFn: () => api.listProgramTemplates(), enabled: !isSelf });
+
+  // Заготовка — программа, которую тренер уже собрал и правил, для следующих клиентов:
+  // раньше каждую программу составляли заново (владелец 05.10 составлял их клиентам по одной)
+  async function saveTemplate() {
+    if (!program) return;
+    const title = await prompt({ title: 'Сохранить как заготовку', message: 'Её можно будет выдать другим клиентам — веса посчитаем под каждого.', defaultValue: program.title, confirmLabel: 'Сохранить', maxLength: 60 });
+    if (!title?.trim()) return;
+    try {
+      await api.saveProgramTemplate(clientId, title.trim());
+      await qc.invalidateQueries({ queryKey: ['program-templates'] });
+      toast(`Заготовка «${title.trim()}» сохранена ✓`);
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить заготовку'));
+    }
+  }
+  async function copyTo(targetId: string) {
+    if (!program) return;
+    const name = qc.getQueryData<Array<{ id: string; fullName: string }>>(['clients', ''])?.find((c) => c.id === targetId)?.fullName ?? 'клиента';
+    const ok = await confirm({ title: `Скопировать программу — ${name}?`, message: 'Если у клиента есть программа, эта её заменит. Дни, упражнения, подходы и повторы — как здесь, веса посчитаем под его силовые.', confirmLabel: 'Скопировать', danger: false });
+    if (!ok) return;
+    try {
+      await api.copyProgramTo(clientId, targetId);
+      setCopyOpen(false);
+      await Promise.all([qc.invalidateQueries({ queryKey: ['program', targetId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
+      toast(`Программа — у ${name} ✓`);
+    } catch (e) {
+      toast(errorText(e, 'Не удалось скопировать'));
+    }
+  }
+  async function fromTemplate(id: string, title: string) {
+    if (busyTpl) return;
+    if (program) {
+      const ok = await confirm({ title: `Заменить программу на «${title}»?`, message: 'Веса посчитаем под силовые клиента. Прогресс по дням текущей программы не сохранится.', confirmLabel: 'Заменить', danger: false });
+      if (!ok) return;
+    }
+    setBusyTpl(id);
+    try {
+      await api.programFromTemplate(clientId, id);
+      await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
+      setOpenWeek(1);
+      setWeekPicked(false);
+      setPicking(false);
+      toast('Программа по заготовке готова — веса под силовые клиента ✓');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось выдать программу'));
+    } finally {
+      setBusyTpl(null);
+    }
+  }
+  async function removeTemplate(id: string, title: string) {
+    const ok = await confirm({ title: `Удалить заготовку «${title}»?`, message: 'Программы, уже выданные по ней, останутся.' });
+    if (!ok) return;
+    try {
+      await api.deleteProgramTemplate(id);
+      await qc.invalidateQueries({ queryKey: ['program-templates'] });
+    } catch (e) {
+      toast(errorText(e, 'Не удалось удалить'));
+    }
+  }
   const { data: program, isLoading, isError } = useQuery({
     queryKey: ['program', clientId],
     queryFn: () => api.getProgram(clientId),
@@ -180,6 +247,34 @@ export function ProgramPanel() {
           <Button variant="surface" full onClick={() => setPicking(false)} style={{ marginBottom: 12 }}>
             ← Вернуться к текущей программе
           </Button>
+        )}
+        {/* свои заготовки — первыми: их тренер уже собрал и проверил на других клиентах */}
+        {!isSelf && templates.length > 0 && (
+          <>
+            <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, color: 'var(--text-mute)', margin: '0 2px 8px' }}>Мои заготовки</div>
+            <ListCard style={{ marginBottom: 14 }}>
+              {templates.map((t, i) => (
+                <ListRow key={t.id} first={i === 0} onClick={() => void fromTemplate(t.id, t.title)}>
+                  <span style={{ width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
+                    <Icon name="copy" size={17} />
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{t.title}</div>
+                    <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
+                      {busyTpl === t.id ? 'считаем веса под клиента…' : `${t.weeks} нед · ${t.daysPerWeek}×/нед · сохранена ${t.createdAt.slice(8, 10)}.${t.createdAt.slice(5, 7)}`}
+                    </div>
+                  </div>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); void removeTemplate(t.id, t.title); }}
+                    aria-label={`Удалить заготовку «${t.title}»`}
+                    style={{ width: 44, height: 44, margin: -6, flexShrink: 0, border: 0, background: 'none', color: 'var(--text-mute)', display: 'grid', placeItems: 'center' }}
+                  >
+                    <Icon name="trash" size={16} />
+                  </button>
+                </ListRow>
+              ))}
+            </ListCard>
+          </>
         )}
         {/* Главный путь теперь — генератор: любой срок, веса от силовых клиента.
             Шаблоны остаются ниже для тех, кому нужен быстрый стандарт. */}
@@ -415,11 +510,23 @@ export function ProgramPanel() {
           )}
           {/* четыре равные серые кнопки подряд читались стеной — теперь одним списком (DESIGN.md, Lists) */}
           <ListCard>
-            <ManageRow first icon="sparkles" title="Новая программа с ИИ" sub="заменит эту" onClick={openGenerator} />
+            {!isSelf && <ManageRow first icon="users" title="Скопировать другому клиенту" sub="веса посчитаем под его силовые" onClick={() => setCopyOpen(true)} />}
+            {!isSelf && <ManageRow icon="copy" title="Сохранить как заготовку" sub={templates.length ? `в «Моих заготовках» их ${templates.length}` : 'чтобы выдавать её другим клиентам'} onClick={() => void saveTemplate()} />}
+            <ManageRow first={isSelf} icon="sparkles" title="Новая программа с ИИ" sub="заменит эту" onClick={openGenerator} />
             <ManageRow icon="note" title="Перенести из заметок или таблицы" sub="Excel, дневник, другое приложение, фото" onClick={() => show('import', { clientId })} />
-            <ManageRow icon="refresh" title="Готовые шаблоны" sub="4 недели, по уровню и месту занятий" onClick={() => setPicking(true)} />
+            <ManageRow icon="refresh" title="Готовые шаблоны" sub="мои заготовки и шаблоны на 4 недели" onClick={() => { setPicking(true); void qc.invalidateQueries({ queryKey: ['program-templates'] }); }} />
             <ManageRow icon="trash" title="Удалить программу" danger onClick={remove} />
           </ListCard>
+          {/* в body, как остальные шторки панели: внутри панели fixed считается от неё */}
+          {!isSelf && createPortal(
+            <Sheet local open={copyOpen} onClose={() => setCopyOpen(false)} title="Кому скопировать?">
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', lineHeight: 1.45, margin: '-6px 0 10px' }}>
+                Дни, упражнения, подходы и повторы — как здесь; веса посчитаем под силовые выбранного клиента.
+              </div>
+              <ClientPickList exclude={[clientId]} onPick={(id) => void copyTo(id)} empty={<div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>Других клиентов пока нет.</div>} />
+            </Sheet>,
+            document.body,
+          )}
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
             Разверни день: «Добавить упражнение» — из базы (1300+) во все недели или в одну. Карандаш — поправить
             название, подходы, повторы и вес, поменять порядок стрелками, заменить на любое упражнение или убрать.

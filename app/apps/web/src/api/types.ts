@@ -30,6 +30,8 @@ import type {
   ImportParseResult, ImportProgramRequest, ImportHistoryRequest, WeeklyReportDto, WeeklyReportAnswersDto, WeeklyReportStatsDto,
 } from '@fit/shared';
 
+export interface ProgramTemplateInfo { id: string; title: string; weeks: number; daysPerWeek: number; createdAt: string }
+
 export interface ExerciseAlternative {
   exerciseId: string;
   name: string;
@@ -395,6 +397,14 @@ export interface Api {
   setStrength(clientId: string, input: BaselineInput): Promise<StrengthInfo>;
   updateProgram(clientId: string, weeks: ProgramWeek[]): Promise<ClientProgram>;
   deleteProgram(clientId: string): Promise<void>;
+  /** «Мои заготовки» тренера — сохранённые программы для других клиентов */
+  listProgramTemplates(): Promise<ProgramTemplateInfo[]>;
+  saveProgramTemplate(clientId: string, title: string): Promise<{ id: string; title: string }>;
+  /** выдать клиенту программу из заготовки (веса — под его силовые) */
+  programFromTemplate(clientId: string, templateId: string): Promise<ClientProgram>;
+  /** скопировать программу клиента другому клиенту (веса — под силовые того) */
+  copyProgramTo(clientId: string, targetClientId: string): Promise<{ clientId: string; title: string }>;
+  deleteProgramTemplate(id: string): Promise<void>;
   /** Программа → расписание: дни недели, время, с тренером или сам. Повторно — переставить. */
   scheduleProgram(clientId: string, input: ProgramScheduleInput): Promise<ProgramScheduleResult>;
   /** Снять программу с расписания (будущие тренировки программы удаляются). */

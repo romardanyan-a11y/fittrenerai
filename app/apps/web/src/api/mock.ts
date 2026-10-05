@@ -514,6 +514,8 @@ const DEMO_STRENGTH: Record<string, { sex: string; bw: number; now: Partial<Reco
 let mockLeagueVisible = false;
 /** демо входа на сайт: сколько раз сайт спросил «вошёл ли» */
 let mockWebPolls = 0;
+/** демо «Мои заготовки» */
+let mockTemplates: Array<{ id: string; title: string; weeks: ProgramWeek[]; meta: ClientProgram['meta'] | null; createdAt: string }> = [];
 
 /** История упражнений демо (вкладка «Сила» → «Все упражнения»): от и до за восемь тренировок. */
 const DEMO_LIFT_HISTORY: Record<string, Record<'bench' | 'squat' | 'lat' | 'curl' | 'pull' | 'plank', [number, number]>> = {
@@ -2639,6 +2641,41 @@ export const mockApi: Api = {
     await delay(80);
     mockUnschedule(clientId);
     delete programs[clientId];
+  },
+  // «Мои заготовки» (демо): копии программ в памяти; веса в демо не пересчитываем
+  async listProgramTemplates() {
+    await delay(100);
+    return mockTemplates.map((t) => ({ id: t.id, title: t.title, weeks: t.weeks.length, daysPerWeek: t.weeks[0]?.days.length ?? 0, createdAt: t.createdAt }));
+  },
+  async saveProgramTemplate(clientId, title) {
+    await delay(150);
+    const p = programs[clientId];
+    if (!p) throw new Error('PROGRAM_NOT_FOUND');
+    const t = { id: uid('ptpl'), title, weeks: structuredClone(p.weeks), meta: structuredClone(p.meta ?? null), createdAt: new Date().toISOString() };
+    mockTemplates.unshift(t);
+    return { id: t.id, title };
+  },
+  async programFromTemplate(clientId, templateId) {
+    await delay(250);
+    const t = mockTemplates.find((x) => x.id === templateId);
+    if (!t) throw new Error('NOT_FOUND');
+    const prev = programs[clientId]?.schedule;
+    programs[clientId] = { id: uid('prog'), clientId, templateKey: 'copy', title: t.title, createdAt: new Date().toISOString().slice(0, 10), weeks: structuredClone(t.weeks), meta: { weeks: t.weeks.length, daysPerWeek: t.weeks[0]?.days.length ?? 0, ...(t.meta ?? {}), source: 'copy', copiedFrom: t.title, adjustments: undefined }, schedule: null };
+    mockCarrySchedule(clientId, prev);
+    return programs[clientId]!;
+  },
+  async copyProgramTo(clientId, targetClientId) {
+    await delay(250);
+    const p = programs[clientId];
+    if (!p) throw new Error('PROGRAM_NOT_FOUND');
+    const prev = programs[targetClientId]?.schedule;
+    programs[targetClientId] = { ...structuredClone(p), id: uid('prog'), clientId: targetClientId, templateKey: 'copy', createdAt: new Date().toISOString().slice(0, 10), meta: { weeks: p.weeks.length, daysPerWeek: p.weeks[0]?.days.length ?? 0, ...(p.meta ?? {}), source: 'copy', copiedFrom: p.title, adjustments: undefined }, schedule: null };
+    mockCarrySchedule(targetClientId, prev);
+    return { clientId: targetClientId, title: p.title };
+  },
+  async deleteProgramTemplate(id) {
+    await delay(80);
+    mockTemplates = mockTemplates.filter((t) => t.id !== id);
   },
 
   /* ---- достижения клиента (демо: живая история + фора для вида) ---- */

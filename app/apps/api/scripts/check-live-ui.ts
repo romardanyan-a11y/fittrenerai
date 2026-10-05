@@ -498,6 +498,38 @@ try {
 
   await shot(tp, '21-program-edit');
 
+  /* ============ 6в. тренер: заготовка программы и копия другому клиенту ============ */
+  step('тренер: «Сохранить как заготовку», «Скопировать другому клиенту», «Мои заготовки»');
+  const other = await api('/clients', coachToken, { fullName: 'Олег Копиев', sex: 'male', experienceLevel: 'beginner' });
+  const otherId: string | undefined = other.data?.id;
+  if (!otherId) bad(`второй клиент не создан: ${JSON.stringify(other.error)}`);
+  const saved = await api(`/clients/${clientId}/program/save-template`, coachToken, { title: 'Живая заготовка' });
+  if (saved.data?.id) good('заготовка сохранена'); else bad(`заготовка: ${JSON.stringify(saved.error)}`);
+  if (otherId) {
+    const copied = await api(`/clients/${clientId}/program/copy-to`, coachToken, { clientId: otherId });
+    const src = await prisma.clientProgram.findFirst({ where: { clientId }, select: { plan: true, title: true } });
+    const dst = await prisma.clientProgram.findFirst({ where: { clientId: otherId }, select: { plan: true, meta: true, title: true } });
+    const ids = (plan: unknown) => ((plan as any[]) ?? []).flatMap((w) => w.days.flatMap((d: any) => d.exercises.map((e: any) => `${e.exerciseId}:${e.sets}`))).join();
+    const kg = (plan: unknown) => ((plan as any[]) ?? []).flatMap((w) => w.days.flatMap((d: any) => d.exercises.map((e: any) => e.weightKg ?? 0)));
+    if (copied.data && dst && ids(dst.plan) === ids(src?.plan)) good('копия: те же упражнения и подходы');
+    else bad(`копия: ${JSON.stringify(copied.error)} · ${dst ? 'другой состав' : 'нет программы'}`);
+    // новичок слабее: веса пересчитаны, а не скопированы
+    const a = kg(src?.plan); const b = kg(dst?.plan);
+    if (b.some((w, i) => w !== a[i])) good('веса пересчитаны под второго клиента'); else bad('веса скопированы как есть');
+    const meta = (dst?.meta ?? {}) as { source?: string; copiedFrom?: string; explanation?: string };
+    if (meta.source === 'copy' && !/Вера|Проверкина/.test(JSON.stringify(meta))) good('в копии нет имени первого клиента');
+    else bad(`метаданные копии: ${JSON.stringify(meta).slice(0, 200)}`);
+    // «Мои заготовки» — на экране выбора программы (панель программы Веры ещё открыта)
+    await click(tp, 'Готовые шаблоны');
+    await expectText(tp, /Мои заготовки[\s\S]*Живая заготовка/, '«Мои заготовки» в выборе программы');
+    await click(tp, '← Вернуться к текущей программе', { optional: true });
+    // выдать из заготовки второму клиенту — веса под его силовые
+    const issued = await api(`/clients/${otherId}/program/from-template`, coachToken, { templateId: saved.data?.id });
+    const fromTpl = await prisma.clientProgram.findFirst({ where: { clientId: otherId }, select: { title: true } });
+    if (issued.data && fromTpl?.title === 'Живая заготовка') good('программа выдана из заготовки'); else bad(`из заготовки: ${JSON.stringify(issued.error ?? fromTpl?.title)}`);
+    await noErrorsOnScreen(tp, 'после выдачи из заготовки');
+  }
+
   /* ============ 7. пауза: клиент в отпуске — серия не сгорает, тренер видит ============ */
   step('клиент: пауза «отпуск» → тренер видит → «вернуться»');
   await cp.goto(`${WEB}/me/profile`, { waitUntil: 'networkidle' });
@@ -570,6 +602,7 @@ try {
   await prisma.aiRequest.deleteMany({ where: { tenantId } });
   await prisma.tenant.delete({ where: { id: tenantId } }).catch((e: Error) => bad(`уборка: ${e.message.slice(0, 160)}`));
   await prisma.coachInviteCode.deleteMany({ where: { tenantId } });
+  await prisma.programTemplate.deleteMany({ where: { tenantId } });
   await prisma.session.deleteMany({ where: { userId: { in: users } } });
   if (webLoginIds.length) await prisma.webLogin.deleteMany({ where: { id: { in: webLoginIds } } });
   await prisma.user.deleteMany({ where: { id: { in: users } } });

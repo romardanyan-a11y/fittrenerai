@@ -22,8 +22,11 @@ export function ClientPickList({
   onPick,
   trailing,
   empty,
+  exclude,
 }: {
   onPick: (clientId: string) => void;
+  /** кого не показывать (например, того, чью программу копируем) */
+  exclude?: string[];
   /** что справа в строке (по умолчанию — шеврон): например, «отправлено» */
   trailing?: (clientId: string) => React.ReactNode;
   /** что показать, когда клиентов нет совсем */
@@ -34,7 +37,8 @@ export function ClientPickList({
   const { data: clients = [], isLoading } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients('') });
 
   const q = search.trim().toLowerCase();
-  const shown = q ? clients.filter((c) => c.fullName.toLowerCase().includes(q)) : clients;
+  const pool = exclude?.length ? clients.filter((c) => !exclude.includes(c.id)) : clients;
+  const shown = q ? pool.filter((c) => c.fullName.toLowerCase().includes(q)) : pool;
 
   if (!isLoading && clients.length === 0) {
     return <>{empty ?? <EmptyState icon="users" title="Пока нет клиентов" />}</>;
