@@ -511,6 +511,11 @@ h1.display,
   pointer-events: auto;
   animation: plus-press 0.32s ease;
 }
+/* на графите красная тень читалась свечением (The No-Gloss Rule): там кнопку поднимает
+   тёмная тень, как основную кнопку; красная — только на меловом белом, как на макете */
+:root:not([data-theme='light']) .dock-action {
+  box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.7);
+}
 .dock-action-halo {
   position: absolute;
   inset: 0;

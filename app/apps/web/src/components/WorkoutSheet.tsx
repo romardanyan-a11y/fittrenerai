@@ -148,7 +148,8 @@ export function WorkoutSheet({
           borderTop: '1px solid var(--line)',
           background: 'var(--surface-2)',
           color: 'var(--text-mute)',
-          fontSize: 'var(--t-xs)',
+          // целое предложение-инструкция, а не метка: 12,5 px, а не 11 (разбор Impeccable 05.10)
+          fontSize: 'var(--t-sm)',
         }}
       >
         долгий тап по подходу — заметка · свайп влево — удалить

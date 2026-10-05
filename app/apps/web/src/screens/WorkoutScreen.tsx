@@ -775,7 +775,7 @@ export function WorkoutScreen() {
                     <Icon name="timer" size={16} />
                     Продолжить позже
                   </Button>
-                  <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--c-red, #e5484d)' }}>
+                  <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--fatigued)' }}>
                     <Icon name="close" size={16} />
                     {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
                   </Button>
@@ -834,7 +834,7 @@ export function WorkoutScreen() {
           <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px' }}>
             тренировка останется открытой — кнопка в центре меню вернёт в неё
           </div>
-          <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--c-red, #e5484d)' }}>
+          <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--fatigued)' }}>
             <Icon name="close" size={16} />
             {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
           </Button>
