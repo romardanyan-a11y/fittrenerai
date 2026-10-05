@@ -16,7 +16,7 @@ import { ProgramScheduleCard } from '../../components/ProgramScheduleCard.js';
 import { SwapExerciseSheet, type SwapTarget } from '../../components/SwapExerciseSheet.js';
 import { AddProgramExerciseSheet, type AddTarget } from '../../components/AddProgramExerciseSheet.js';
 import { LIFTS, LIFT_RU, pluralRu } from '@fit/domain';
-import { ProgramWeeksTable, ProgramVolumeCard, ProgramWhyCard } from '../../components/ProgramOverview.js';
+import { ProgramWeeksTable, ProgramVolumeCard, ProgramWhyCard, MUSCLE_CATEGORY } from '../../components/ProgramOverview.js';
 import { isTimedExercise } from '@fit/shared';
 
 /**
@@ -385,6 +385,12 @@ export function ProgramPanel() {
                   deload={w.phase === 'deload'}
                   edited={Object.keys(drafts).length > 0}
                   level={(client?.experienceLevel as 'beginner' | 'intermediate' | 'advanced' | null) ?? undefined}
+                  // мышце мало — «Добавить упражнение» сразу в нужный день и раздел базы
+                  onAdd={(muscle, di) => {
+                    const d = w.days[di];
+                    if (!d) return;
+                    setAdding({ target: { week: shownWeek, day: di + 1, dayTitle: d.title, focus: d.focus, existing: d.exercises.map((e) => e.exerciseId), laterWeeks: laterWeeks(shownWeek), category: MUSCLE_CATEGORY[muscle] } });
+                  }}
                 />
               </div>
             );
@@ -392,7 +398,7 @@ export function ProgramPanel() {
 
           <SectionTitle>Управление</SectionTitle>
           {!isSelf && (
-            <Button full onClick={sendToClient} disabled={sending} style={{ marginBottom: 8 }}>
+            <Button full onClick={sendToClient} disabled={sending} style={{ marginBottom: 10 }}>
               {sending ? '…' : (
               <>
                 <Icon name="send" size={15} />
@@ -401,22 +407,13 @@ export function ProgramPanel() {
             )}
             </Button>
           )}
-          <Button variant="surface" full onClick={openGenerator} style={{ marginBottom: 8 }}>
-            <Icon name="sparkles" size={15} />
-            Составить с ИИ заново
-          </Button>
-          <Button variant="surface" full onClick={() => show('import', { clientId })} style={{ marginBottom: 8 }}>
-            <Icon name="note" size={15} />
-            Перенести из заметок или таблицы
-          </Button>
-          <Button variant="surface" full onClick={() => setPicking(true)} style={{ marginBottom: 8 }}>
-            <Icon name="refresh" size={15} />
-          Готовые шаблоны
-          </Button>
-          <Button variant="surface" full onClick={remove} style={{ color: 'var(--fatigued)' }}>
-            <Icon name="trash" size={15} />
-            Удалить программу
-          </Button>
+          {/* четыре равные серые кнопки подряд читались стеной — теперь одним списком (DESIGN.md, Lists) */}
+          <ListCard>
+            <ManageRow first icon="sparkles" title="Новая программа с ИИ" sub="заменит эту" onClick={openGenerator} />
+            <ManageRow icon="note" title="Перенести из заметок или таблицы" sub="Excel, дневник, другое приложение, фото" onClick={() => show('import', { clientId })} />
+            <ManageRow icon="refresh" title="Готовые шаблоны" sub="4 недели, по уровню и месту занятий" onClick={() => setPicking(true)} />
+            <ManageRow icon="trash" title="Удалить программу" danger onClick={remove} />
+          </ListCard>
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
             Разверни день: «Добавить упражнение» — из базы (1300+) во все недели или в одну. Карандаш — поправить
             название, подходы, повторы и вес, поменять порядок стрелками, заменить на любое упражнение или убрать.
@@ -652,6 +649,22 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
   );
 }
 
+/** Строка «Управления»: значок на лунке, название, пояснение; «удалить» — тоном «устал» на значке. */
+function ManageRow({ icon, title, sub, onClick, first, danger }: { icon: IconName; title: string; sub?: string; onClick: () => void; first?: boolean; danger?: boolean }) {
+  return (
+    <ListRow first={first} onClick={onClick}>
+      <span style={{ width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: danger ? 'var(--fatigued)' : 'var(--text-dim)' }}>
+        <Icon name={icon} size={17} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
+        {sub && <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{sub}</div>}
+      </div>
+      {!danger && <Icon name="chevron" size={16} color="var(--text-mute)" />}
+    </ListRow>
+  );
+}
+
 /** Кнопка-значок в строке правки: плашка 32 px на белом, «убрать» — тоном «устал». */
 function EditIconButton({ icon, label, onClick, disabled, danger }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
   return (
@@ -703,14 +716,14 @@ function NumBox({ label, value, min, max, step = 1, onChange }: { label: string;
         className="num-plain"
         style={{ ...numInput, width: 46, textAlign: 'center' }}
       />
-      <span style={{ fontSize: 9, color: 'var(--text-mute)' }}>{label}</span>
+      <span style={{ fontSize: 11, color: 'var(--text-mute)' }}>{label}</span>
     </label>
   );
 }
 
 const numInput: React.CSSProperties = {
-  padding: '7px 8px', borderRadius: 8, border: '1px solid var(--line)',
-  background: 'var(--surface)', color: 'var(--text)', fontSize: 13, fontFamily: 'inherit',
+  padding: '7px 6px', borderRadius: 8, border: '1px solid var(--line)',
+  background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontFamily: 'inherit',
 };
 
 function levelRu(l: string | null): string {

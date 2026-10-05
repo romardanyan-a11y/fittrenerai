@@ -61,3 +61,30 @@ describe('порядок в каталоге', () => {
     expect(sorted).toEqual(['bench_press', 'squat', 'aaa', 'chain_bench']);
   });
 });
+
+import { volumeBreakdown, dayForMuscle } from './muscle-volume.js';
+describe('откуда объём мышцы', () => {
+  const shares: Record<string, Record<string, number>> = {
+    bench: { chest: 1, triceps: 0.5, front_delts: 0.5 },
+    dips: { triceps: 1, chest: 0.5 },
+    pushdown: { triceps: 1 },
+    squat: { quads: 1, glutes: 1 },
+  };
+  const week = [
+    { exercises: [{ exerciseId: 'bench', sets: 4 }, { exerciseId: 'dips', sets: 3 }] },
+    { exercises: [{ exerciseId: 'squat', sets: 4 }] },
+    { exercises: [{ exerciseId: 'pushdown', sets: 2 }, { exerciseId: 'bench', sets: 3 }] },
+  ];
+  it('по строкам: подходы × доля, больше — выше', () => {
+    expect(volumeBreakdown(week, (id) => shares[id], 'triceps').map((p) => [p.exerciseId, p.day, p.value])).toEqual([
+      ['dips', 0, 3], ['bench', 0, 2], ['pushdown', 2, 2], ['bench', 2, 1.5],
+    ]);
+  });
+  it('добрать — в день, где мышца уже работает больше всего; нигде — в самый короткий', () => {
+    expect(dayForMuscle(week, (id) => shares[id], 'triceps')).toBe(0);
+    // средней дельты нет нигде: не в день ног (1), а в самый короткий день верха (2)
+    expect(dayForMuscle(week, (id) => shares[id], 'side_delts')).toBe(2);
+    // икр нет нигде: в день ног
+    expect(dayForMuscle(week, (id) => shares[id], 'calves')).toBe(1);
+  });
+});
