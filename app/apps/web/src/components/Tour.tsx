@@ -33,8 +33,9 @@ export function markTourSeen(kind: string) {
   storageSet(KEY(kind), '1');
 }
 
+// без вводного шага «за полминуты покажу»: обещание не сходилось с десятью шагами (разбор
+// Impeccable 05.10) — экскурсия сразу показывает главное, «N из M» и «Пропустить» на каждом шаге
 export const CLIENT_TOUR = (isSelf: boolean): TourStep[] => [
-  { target: null, title: 'Короткая экскурсия', text: 'За полминуты покажу, где что. Можно пропустить — и вернуться к ней потом в профиле.' },
   { target: 'today-hero', title: 'Тренировка дня', text: 'Здесь — что делать сегодня. Тап — и увидишь упражнения с весами, а потом начнёшь.' },
   { target: 'tab-plus', title: 'Добавить', text: 'Красная кнопка — всё, что записываешь: тренировка дня, другая тренировка, еда, вес, самочувствие, фото. Во время тренировки на ней таймер — тап вернёт в неё.' },
   { target: 'tab-/me/program', title: 'План', text: 'Вся программа по неделям. Нет тренажёра — замени упражнение, вес пересчитается сам.' },
@@ -47,7 +48,6 @@ export const CLIENT_TOUR = (isSelf: boolean): TourStep[] => [
 ];
 
 export const COACH_TOUR: TourStep[] = [
-  { target: null, title: 'Короткая экскурсия', text: 'За полминуты покажу, где что. Можно пропустить — и вернуться к ней потом в «Я».' },
   { target: 'tab-/today', title: 'Сегодня', text: 'Кто записан, у кого плохое самочувствие, кто давно не был и у кого кончается пакет — весь день одним экраном.' },
   { target: 'coach-rings', title: 'День и неделя', text: 'Кольца: тренировки сегодня, кто был на неделе, кто ведёт питание. Тап по дню недели — расписание на этот день.' },
   { target: 'coach-next', title: 'Ближайшая тренировка', text: 'Кто, во сколько и подтвердил ли клиент в боте. «Начать тренировку» — и вы в зале.' },
@@ -138,13 +138,14 @@ export function Tour({ kind, steps, onDone }: { kind: string; steps: TourStep[];
         <div style={{ fontSize: 14.5, lineHeight: 1.45, color: 'var(--text-dim)' }}>{step.text}</div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, gap: 10 }}>
           {!last ? (
-            <button onClick={finish} style={{ minHeight: 40, padding: '0 6px', border: 0, background: 'none', color: 'var(--text-mute)', fontSize: 14, fontWeight: 600 }}>
+            <button onClick={finish} style={{ minHeight: 44, padding: '0 6px', border: 0, background: 'none', color: 'var(--text-mute)', fontSize: 14, fontWeight: 600 }}>
               Пропустить
             </button>
           ) : <span />}
           <button
             onClick={next}
-            style={{ minHeight: 44, padding: '0 20px', borderRadius: 14, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 15, fontWeight: 700 }}
+            // главная кнопка — красной таблеткой, как «Дальше» в анкете (была чёрной: два вида одной кнопки)
+            style={{ minHeight: 44, padding: '0 20px', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 15, fontWeight: 800 }}
           >
             {last ? 'Начнём' : 'Дальше'}
           </button>

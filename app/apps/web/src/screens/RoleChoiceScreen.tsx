@@ -13,11 +13,21 @@ import { APP_NAME } from '@fit/shared';
 export function RoleChoiceScreen() {
   const setSession = useApp((s) => s.setSession);
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
   const [mode, setMode] = useState<'choice' | 'invite'>('choice');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function becomeCoach() {
+    // роль тренера потом не сменить на «занимаюсь сам» — одно случайное касание первого экрана
+    // не должно её выбирать (разбор Impeccable 05.10)
+    const ok = await confirm({
+      title: 'Вы тренер?',
+      message: 'Приложение откроется для тренера: клиенты, программы, расписание, оплаты. Если тренируетесь сами — выберите «Занимаюсь сам».',
+      confirmLabel: 'Да, я тренер',
+      cancelLabel: 'Назад',
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       setSession(await api.becomeCoach());
@@ -110,7 +120,7 @@ export function RoleChoiceScreen() {
           <input
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="https://t.me/…?start=inv_… или код"
+            placeholder="Ссылка от тренера или код из 6 символов"
             style={{
               width: '100%', padding: '12px 14px', borderRadius: 12, border: '1px solid var(--line)',
               background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontFamily: 'inherit',

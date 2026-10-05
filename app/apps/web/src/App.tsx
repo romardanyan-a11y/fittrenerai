@@ -170,6 +170,8 @@ export function App() {
       <div className="app-frame">
         <RoleChoiceScreen />
         <Toasts />
+        {/* «Я тренер» переспрашивает: роль потом не сменить */}
+        <ConfirmDialog />
       </div>
     );
   }
