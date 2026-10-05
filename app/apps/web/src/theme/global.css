@@ -342,7 +342,8 @@ a:focus-visible,
 .toast-wrap {
   position: fixed;
   left: 50%;
-  bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+  /* в тренировке — над нижней полосой (--bottom-stack): тосты ложились поверх таймера отдыха */
+  bottom: max(calc(90px + env(safe-area-inset-bottom, 0px)), calc(var(--bottom-stack, 0px) + 8px));
   transform: translateX(-50%);
   z-index: 1000;
   display: flex;
@@ -1005,6 +1006,7 @@ h1.display,
 .day-hero:active {
   transform: scale(0.985);
 }
+.hc-hero:has(.row-open:focus-visible),
 .day-hero:has(.row-open:focus-visible) {
   outline: 3px solid var(--text);
   outline-offset: 2px;

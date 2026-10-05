@@ -771,7 +771,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           onClick={() => setStep((s) => Math.max(0, s - 1))}
           disabled={idx === 0 || saving}
           aria-label="Назад"
-          style={{ width: 40, height: 40, borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', display: 'grid', placeItems: 'center', opacity: idx === 0 ? 0 : 1, flexShrink: 0 }}
+          style={{ width: 44, height: 44, borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', display: 'grid', placeItems: 'center', opacity: idx === 0 ? 0 : 1, flexShrink: 0 }}
         >
           <Icon name="back" size={18} strokeWidth={2.2} />
         </button>

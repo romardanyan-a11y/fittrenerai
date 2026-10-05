@@ -384,14 +384,18 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
                 <button
                   onClick={() => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: next?.week ?? 1, day: next?.day ?? 1 })}
                   aria-label={`Заменить «${ex.name}»`}
-                  style={{ width: 30, height: 30, flexShrink: 0, borderRadius: 9, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
+                  // видимый квадрат 30 px внутри цели 44 px (DESIGN.md, Icon button): строка не растёт
+                  style={{ width: 44, height: 44, margin: '-7px -7px -7px 0', flexShrink: 0, border: 0, background: 'none', display: 'grid', placeItems: 'center' }}
                 >
-                  <Icon name="refresh" size={13} />
+                  <span style={{ width: 30, height: 30, borderRadius: 9, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center' }}>
+                    <Icon name="refresh" size={13} />
+                  </span>
                 </button>
               </div>
             ))}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: 10 }}>Не подходит упражнение — замени его кнопкой ↻.</div>
+          {/* словами, а не символом «↻»: глифы иконками и подписями не служат */}
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 10 }}>Не подходит упражнение — нажми на стрелки справа от него, предложу замену.</div>
         </Card>
       )}
       <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => { setSwap(null); onSwapped(); }} />
@@ -436,7 +440,8 @@ function Thinking({ days }: { days: number }) {
   }, [steps.length]);
   return (
     <div style={{ margin: 'auto 0', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      <div className="display" aria-live="polite" style={{ fontWeight: 700, fontSize: 52, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{Math.round(pct)}%</div>
+      {/* проценты меняются каждые 120 мс — диктору их не читаем; он слышит текущий шаг (ниже) */}
+      <div className="display" aria-hidden style={{ fontWeight: 700, fontSize: 52, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{Math.round(pct)}%</div>
       <div className="display" style={{ fontWeight: 800, fontSize: 18, marginTop: 14 }}>Составляю программу…</div>
       <div style={{ alignSelf: 'stretch', height: 6, borderRadius: 999, background: 'var(--surface-2)', overflow: 'hidden', marginTop: 16 }}>
         <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${pct / 100})`, transition: 'transform .12s linear' }} />
@@ -455,7 +460,7 @@ function Thinking({ days }: { days: number }) {
               >
                 {state === 'done' && <Icon name="check" size={12} strokeWidth={3} />}
               </span>
-              <span style={{ fontSize: 14, fontWeight: state === 'now' ? 700 : 500, color: state === 'next' ? 'var(--text-mute)' : 'var(--text)' }}>{s}</span>
+              <span aria-live={state === 'now' ? 'polite' : undefined} style={{ fontSize: 14, fontWeight: state === 'now' ? 700 : 500, color: state === 'next' ? 'var(--text-mute)' : 'var(--text)' }}>{s}</span>
             </div>
           );
         })}

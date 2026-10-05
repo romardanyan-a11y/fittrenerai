@@ -53,12 +53,15 @@ export function RulerPicker({ min, max, step, value, onChange, unit, major = 10,
           aria-valuemin={min}
           aria-valuemax={max}
           aria-valuenow={value}
+          // диктор читает значение с единицей («62 кг»), а не голое число
+          aria-valuetext={`${fmt(value)} ${unit}`}
           tabIndex={0}
           onKeyDown={(e) => {
             const el = ref.current;
             if (!el) return;
-            if (e.key === 'ArrowRight') el.scrollLeft += TICK;
-            if (e.key === 'ArrowLeft') el.scrollLeft -= TICK;
+            // вверх/вниз — как у обычного ползунка (так шлёт и часть экранных дикторов)
+            if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); el.scrollLeft += TICK; }
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); el.scrollLeft -= TICK; }
           }}
           style={{
             display: 'flex', overflowX: 'auto', scrollbarWidth: 'none', scrollSnapType: 'x mandatory',

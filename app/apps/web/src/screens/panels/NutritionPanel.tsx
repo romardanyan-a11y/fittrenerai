@@ -304,7 +304,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
             <Ring value={day.consumedKcal} max={day.targetKcal || 1} size={116} stroke={10}>
               <div>
                 <div className="display" style={{ fontSize: 24, fontWeight: 800, lineHeight: 1 }}>{over > 0 ? `+${over}` : remaining}</div>
-                <div style={{ fontSize: 10.5, color: 'var(--text-mute)', marginTop: 3 }}>{over > 0 ? 'сверх нормы' : 'осталось ккал'}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 3 }}>{over > 0 ? 'сверх нормы' : 'осталось ккал'}</div>
               </div>
             </Ring>
             <div style={{ flex: 1, minWidth: 0 }}>

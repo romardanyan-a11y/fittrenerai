@@ -91,6 +91,9 @@ export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать
       // название крупным шрифтом может касаться края полосы — так задумано
       data-clip-ok
     >
+      {/* касание по полосе открывает тренировку целиком; клавиатуре и диктору — отдельной
+          кнопкой (раньше просмотр дня с главной был им недоступен, разбор Impeccable 05.10) */}
+      <button type="button" className="row-open" aria-label="Посмотреть тренировку целиком" onClick={(e) => { e.stopPropagation(); onOpen(); }} />
       <picture>
         <source srcSet={heroPlateWebp} type="image/webp" />
         <img className="hc-hero-plate" src={heroPlatePng} alt="" draggable={false} />
@@ -236,7 +239,7 @@ export function ChalkWeek({ m, habits, readiness5 }: {
           const done = (m.week.days[i] ?? 0) > 0;
           const today = i === todayIdx;
           return (
-            <div key={d} className="hc-day" aria-label={`${d}${done ? ', тренировка сделана' : today ? ', сегодня' : ''}`}>
+            <div key={d} className="hc-day" role="img" aria-label={`${d}${done ? ', тренировка сделана' : today ? ', сегодня' : ''}`}>
               <span className={today ? 'hc-day-label today' : 'hc-day-label'}>{d}</span>
               <span className="hc-tile">
                 {done ? <ChalkMark kind="stroke" /> : today ? <ChalkMark kind="circle" /> : null}
