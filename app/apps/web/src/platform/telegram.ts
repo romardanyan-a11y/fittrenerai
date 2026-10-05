@@ -109,9 +109,21 @@ type HomeScreenApi = {
   offEvent?: (e: string, f: () => void) => void;
 };
 
+/** Только для разработки: localStorage «fit.dev.homeScreen» = missed — как будто Telegram умеет иконку. */
+function devHomeScreen(): HomeScreenStatus | null {
+  if (!import.meta.env.DEV) return null;
+  try {
+    return (localStorage.getItem('fit.dev.homeScreen') as HomeScreenStatus | null) || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Иконка мини-аппа на экране телефона (Bot API 8.0+): добавлена ли уже. Вне Telegram — unsupported. */
 export function checkHomeScreen(cb: (s: HomeScreenStatus) => void): void {
   const tg = WebApp as unknown as HomeScreenApi;
+  const dev = devHomeScreen();
+  if (dev) { cb(dev); return; }
   try {
     if (!isTelegram() || !tg.isVersionAtLeast?.('8.0') || !tg.checkHomeScreenStatus) { cb('unsupported'); return; }
     tg.checkHomeScreenStatus(cb);
@@ -123,6 +135,11 @@ export function checkHomeScreen(cb: (s: HomeScreenStatus) => void): void {
 /** Попросить Telegram добавить иконку на экран телефона; onAdded — когда человек согласился. */
 export function addToHomeScreen(onAdded?: () => void): void {
   const tg = WebApp as unknown as HomeScreenApi;
+  if (devHomeScreen()) {
+    try { localStorage.setItem('fit.dev.homeScreen', 'added'); } catch { /* приватный режим */ }
+    window.setTimeout(() => onAdded?.(), 300);
+    return;
+  }
   try {
     if (onAdded) {
       const done = () => { tg.offEvent?.('homeScreenAdded', done); onAdded(); };
