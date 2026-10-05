@@ -498,6 +498,11 @@ export const liveApi: Api = {
   updateProgram: (clientId, weeks) =>
     req(`/clients/${clientId}/program`, { method: 'PATCH', body: JSON.stringify({ weeks }) }),
   deleteProgram: async (clientId) => { await req(`/clients/${clientId}/program`, { method: 'DELETE' }); },
+  listProgramTemplates: () => req('/program-templates'),
+  saveProgramTemplate: (clientId, title) => req(`/clients/${clientId}/program/save-template`, { method: 'POST', body: JSON.stringify({ title }) }),
+  programFromTemplate: (clientId, templateId) => req(`/clients/${clientId}/program/from-template`, { method: 'POST', body: JSON.stringify({ templateId }) }),
+  copyProgramTo: (clientId, targetClientId) => req(`/clients/${clientId}/program/copy-to`, { method: 'POST', body: JSON.stringify({ clientId: targetClientId }) }),
+  deleteProgramTemplate: async (id) => { await req(`/program-templates/${id}`, { method: 'DELETE' }); },
   scheduleProgram: (clientId, input) =>
     req(`/clients/${clientId}/program/schedule`, { method: 'PUT', body: JSON.stringify(input) }),
   unscheduleProgram: (clientId) => req(`/clients/${clientId}/program/schedule`, { method: 'DELETE' }),

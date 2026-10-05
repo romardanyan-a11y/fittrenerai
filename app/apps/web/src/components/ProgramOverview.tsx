@@ -267,7 +267,7 @@ export function ProgramWhyCard({ meta }: { meta: NonNullable<ClientProgram['meta
         <span style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>Как составлена</span>
         {meta.source && (
           <span style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--text-dim)' }}>
-            {meta.source === 'ai' ? 'ИИ + правила' : meta.source === 'import' ? 'своя программа' : 'по правилам'}
+            {meta.source === 'ai' ? 'ИИ + правила' : meta.source === 'import' ? 'своя программа' : meta.source === 'copy' ? 'по заготовке' : 'по правилам'}
           </span>
         )}
         {meta.focus?.map((f) => (

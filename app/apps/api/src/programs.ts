@@ -1062,7 +1062,138 @@ export async function addProgramExercise(
 
 /* ------------------------------------ роуты ------------------------------------ */
 
+/* ------------------- заготовки программ: программа одного клиента — другому ------------------- */
+
+/**
+ * Программа под нового клиента: те же дни, упражнения, подходы и повторы, а веса — под его
+ * силовые (известные или оценённые по полу, весу и опыту). Упражнения с моделью нагрузки и
+ * запасом повторов считаются заново, как у генератора; без запаса — в пропорции силовых этого
+ * движения у обоих клиентов; свой вес и тренажёры без модели — как в заготовке.
+ */
+async function adaptProgram(tenantId: string, client: ClientRow, weeks: ProgramWeek[], sourceMeta: ProgramDraft['meta'] | null, from: string) {
+  const strength = await resolveStrength(tenantId, client);
+  const tb = strength.baselines;
+  const sb = programBaselines(sourceMeta);
+  const level = levelOfClient(client.experienceLevel);
+  const specs = periodize(weeks.length, level);
+  const rows = new Map((await catalogRows()).map((r) => [r.id, r]));
+  const next: ProgramWeek[] = weeks.map((w) => ({
+    ...w,
+    days: w.days.map((d) => ({
+      ...d,
+      exercises: d.exercises.map((ex) => {
+        const row = rows.get(ex.exerciseId);
+        const m = row ? loadModelFor(row) : null;
+        if (!m) return ex;
+        if (ex.targetRpe != null && ex.weightKg != null) {
+          return { ...ex, weightKg: workingWeight(m, tb, ex.reps, ex.targetRpe, specs[w.week - 1]?.growth ?? 1, tempoLoadFactor(ex.tempo)) };
+        }
+        const s0 = sb?.[m.lift]?.kg;
+        const t0 = tb[m.lift]?.kg;
+        return ex.weightKg && s0 && t0 ? { ...ex, weightKg: plate(ex.weightKg * (t0 / s0)) } : ex;
+      }),
+    })),
+  }));
+  const src = (sourceMeta ?? {}) as Record<string, unknown>;
+  // своё у прежнего клиента не копируем: подстройки по его тренировкам, отстающие веса, его дни
+  // недели — и пояснение с предупреждениями ИИ: там могут быть его травмы и ограничения, а
+  // программу увидит другой человек
+  const { adjustments: _a, lagging: _l, explanation: _e, warnings: _w, ...rest } = src as Record<string, unknown>;
+  const prefs = (src.prefs && typeof src.prefs === 'object') ? { ...(src.prefs as Record<string, unknown>), weekdays: undefined } : undefined;
+  const meta = {
+    ...rest, prefs, baselines: tb, level, source: 'copy', copiedFrom: from.slice(0, 80),
+    explanation: `Программа по заготовке «${from.slice(0, 60)}»: дни, упражнения, подходы и повторы — как в ней, веса посчитаны под силовые клиента. Перед стартом проверьте ограничения и самочувствие клиента.`,
+  };
+  return { weeks: next, meta };
+}
+
+/** Заменить программу клиента (как сохранение черновика): прежние дни и время расписания — новой. */
+async function replaceProgram(tenantId: string, clientId: string, data: { templateKey: string; title: string; weeks: ProgramWeek[]; meta: object }) {
+  const prev = await prisma.clientProgram.findFirst({ where: { clientId, tenantId }, select: { schedule: true } });
+  const p = await prisma.$transaction(async (tx) => {
+    await tx.clientProgram.deleteMany({ where: { clientId, tenantId } });
+    return tx.clientProgram.create({ data: { tenantId, clientId, templateKey: data.templateKey, title: data.title.slice(0, 60), plan: data.weeks as object, meta: data.meta } });
+  });
+  await carryScheduleToNewProgram(tenantId, clientId, prev?.schedule);
+  return prisma.clientProgram.findUniqueOrThrow({ where: { id: p.id } });
+}
+
+const TEMPLATE_LIMIT = 50;
+
 export function registerPrograms(app: FastifyInstance) {
+  // «Мои заготовки» тренера: список (без самих недель — они тяжёлые)
+  app.get('/program-templates', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const rows = await prisma.programTemplate.findMany({ where: { tenantId: c.tenantId }, orderBy: { createdAt: 'desc' } });
+    return ok(rows.map((t) => {
+      const weeks = Array.isArray(t.plan) ? (t.plan as ProgramWeek[]) : [];
+      return { id: t.id, title: t.title, weeks: weeks.length, daysPerWeek: weeks[0]?.days.length ?? 0, createdAt: t.createdAt.toISOString() };
+    }));
+  });
+
+  // сохранить программу клиента заготовкой
+  app.post('/clients/:id/program/save-template', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ title: z.string().trim().min(1).max(60) }), req.body);
+    if (!body) return BAD();
+    const p = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
+    if (!p) return fail('PROGRAM_NOT_FOUND', 'нет активной программы');
+    if ((await prisma.programTemplate.count({ where: { tenantId: c.tenantId } })) >= TEMPLATE_LIMIT) {
+      return fail('LIMIT', `заготовок уже ${TEMPLATE_LIMIT} — удалите ненужные`);
+    }
+    const t = await prisma.programTemplate.create({ data: { tenantId: c.tenantId, title: body.title, plan: p.plan as object, meta: (p.meta as object | null) ?? undefined } });
+    return ok({ id: t.id, title: t.title });
+  });
+
+  // выдать клиенту программу из заготовки — веса под его силовые
+  app.post('/clients/:id/program/from-template', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ templateId: z.string().min(1).max(64) }), req.body);
+    if (!body) return BAD();
+    const [client, t] = await Promise.all([
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId } }),
+      prisma.programTemplate.findFirst({ where: { id: body.templateId, tenantId: c.tenantId } }),
+    ]);
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    if (!t) return fail('NOT_FOUND', 'заготовка не найдена');
+    const a = await adaptProgram(c.tenantId, client, t.plan as ProgramWeek[], t.meta as ProgramDraft['meta'] | null, t.title);
+    const p = await replaceProgram(c.tenantId, id, { templateKey: 'copy', title: t.title, weeks: a.weeks, meta: a.meta });
+    return ok(programDto(p));
+  });
+
+  // скопировать программу этого клиента другому — веса под силовые того
+  app.post('/clients/:id/program/copy-to', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({ clientId: z.string().min(1).max(64) }), req.body);
+    if (!body || body.clientId === id) return BAD();
+    const [p, from, target] = await Promise.all([
+      prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } }),
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } }),
+      prisma.client.findFirst({ where: { id: body.clientId, tenantId: c.tenantId } }),
+    ]);
+    if (!p || !from) return fail('PROGRAM_NOT_FOUND', 'нет активной программы');
+    if (!target) return fail('CLIENT_NOT_FOUND', 'not found');
+    // в «откуда» — только название программы: имя прежнего клиента новому не показываем
+    const a = await adaptProgram(c.tenantId, target, p.plan as ProgramWeek[], p.meta as ProgramDraft['meta'] | null, p.title);
+    const copy = await replaceProgram(c.tenantId, target.id, { templateKey: 'copy', title: p.title, weeks: a.weeks, meta: a.meta });
+    return ok({ clientId: target.id, title: copy.title });
+  });
+
+  app.delete('/program-templates/:tid', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    const { tid } = req.params as { tid: string };
+    await prisma.programTemplate.deleteMany({ where: { id: tid, tenantId: c.tenantId } });
+    return ok({ done: true });
+  });
+
   // силовые клиента для мастера: полный набор с источниками + лучшее по истории
   app.get('/clients/:id/strength', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');

@@ -333,6 +333,20 @@ model WorkoutTemplate {
   @@index([tenantId])
 }
 
+/// Заготовка программы тренера («Мои заготовки»): сохранённая программа клиента, которую
+/// можно выдать другим — веса пересчитываются под силовые нового клиента.
+model ProgramTemplate {
+  id        String   @id @default(uuid())
+  tenantId  String
+  title     String
+  /// ProgramWeek[] — как в ClientProgram.plan
+  plan      Json
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+}
+
 model ClientConstraint {
   id          String   @id @default(uuid())
   tenantId    String

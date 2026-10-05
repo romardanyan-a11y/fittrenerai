@@ -525,7 +525,9 @@ export const ProgramMetaSchema = z.object({
   explanation: z.string().optional(),
   warnings: z.array(z.string()).optional(),
   /** ai — модель, rules — правила без ИИ, import — своя программа из заметок, таблицы или другого приложения */
-  source: z.enum(['ai', 'rules', 'import']).optional(),
+  source: z.enum(['ai', 'rules', 'import', 'copy']).optional(),
+  /** copy — с какой заготовки или программы скопирована */
+  copiedFrom: z.string().max(80).optional(),
   /** уровень клиента, под который составлена программа */
   level: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
   /** акцент тренера («Ягодицы», «Ноги»…) и уклон раскладки по нему */
