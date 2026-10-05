@@ -283,6 +283,8 @@ export interface Api {
     activityLevel?: 'sedentary' | 'light' | 'active' | 'heavy' | null;
     /** ответы анкеты, подстраивающие приложение (сливаются с прежними) */
     anketa?: import('@fit/shared').Anketa;
+    /** «Показывать меня в лиге» — включает только сам клиент */
+    leagueVisible?: boolean;
   }): Promise<Client>;
 
   /* кастомное видео техники на упражнение */

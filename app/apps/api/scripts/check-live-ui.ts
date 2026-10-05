@@ -366,6 +366,20 @@ try {
   await expectText(cp, /так поставил тренер/, 'пояснение к норме — от тренера, не «по анкете»');
   await noErrorsOnScreen(cp, 'питание клиента');
 
+  // лига: имя видят другие клиенты тренера, только если клиент сам включил (решение владельца 05.10)
+  step('клиент: «Награды» — лига и «Показывать моё имя»');
+  await cp.goto(`${WEB}/me/progress`, { waitUntil: 'networkidle' });
+  await cp.waitForTimeout(1200);
+  await click(cp, 'Награды');
+  await cp.waitForTimeout(1500);
+  await noErrorsOnScreen(cp, 'награды клиента');
+  if (await cp.evaluate(() => !!document.querySelector('[aria-label="Показывать моё имя в лиге"]'))) {
+    await click(cp, 'Показывать моё имя в лиге');
+    await cp.waitForTimeout(1500);
+    const on = await cp.evaluate(() => document.querySelector('[aria-label="Показывать моё имя в лиге"]')?.getAttribute('aria-checked'));
+    if (on === 'true') good('«Показывать моё имя в лиге» включается и сохраняется'); else bad(`переключатель лиги после нажатия: aria-checked=${on}`);
+  } else good('лиги у клиента нет (в ней один человек) — «Награды» без ошибок');
+
   /* ============ 5б. тренер: лента «Сделали тренировку» и «👏» ============ */
   step('тренер: лента «Сделали тренировку» и «👏»');
   await tp.goto(`${WEB}/today`, { waitUntil: 'networkidle' });

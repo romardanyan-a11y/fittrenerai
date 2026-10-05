@@ -510,6 +510,9 @@ const DEMO_STRENGTH: Record<string, { sex: string; bw: number; now: Partial<Reco
   cl_anna: { sex: 'female', bw: 62, now: { bench: 55, squat: 72.5, deadlift: 85, ohp: 32.5, row: 45 }, before: { bench: 52.5, squat: 70, deadlift: 80 } },
   cl_mikhail: { sex: 'male', bw: 84, now: { bench: 100, squat: 130, deadlift: 160, ohp: 60, row: 85 }, before: { bench: 95, squat: 125, deadlift: 155, ohp: 57.5 } },
 };
+/** «Показывать меня в лиге» у клиента демо — до перезагрузки страницы. */
+let mockLeagueVisible = false;
+
 /** История упражнений демо (вкладка «Сила» → «Все упражнения»): от и до за восемь тренировок. */
 const DEMO_LIFT_HISTORY: Record<string, Record<'bench' | 'squat' | 'lat' | 'curl' | 'pull' | 'plank', [number, number]>> = {
   cl_anna: { bench: [37.5, 42.5], squat: [50, 55], lat: [35, 40], curl: [6, 8], pull: [1, 3], plank: [40, 65] },
@@ -1075,6 +1078,14 @@ export const mockApi: Api = {
     // демо: прошлые тренировки из списка «недавние» + месяц назад те же упражнения чуть легче
     const bench = { exerciseId: 'ex_bench_press', name: 'Жим лёжа' };
     const squat = { exerciseId: 'ex_squat', name: 'Приседания со штангой' };
+    // тренировки, сделанные в этом демо-сеансе: после «Итога» неделя и гриф «Сегодня сделано»
+    // видят их (раньше демо «Мел и гриф» оставалось на статичных «0/3»)
+    const doneNow: MomentumWorkout[] = Object.values(workouts)
+      .filter((w) => w.clientId === clientId && w.status === 'completed' && w.completedAt)
+      .map((w) => ({
+        date: local(Date.parse(w.completedAt!)),
+        exercises: w.exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.name, sets: e.sets.map((st) => ({ weight: st.weight, reps: st.reps, done: st.done })) })),
+      }));
     const list: MomentumWorkout[] = [
       ...(DEMO_RECENT[clientId] ?? []).map((r, i) => ({
         date: ago(r.daysAgo),
@@ -1082,15 +1093,10 @@ export const mockApi: Api = {
       })),
       { date: ago(33), exercises: [{ ...bench, sets: [{ weight: 47.5, reps: 8, done: true }] }, { ...squat, sets: [{ weight: 62.5, reps: 6, done: true }] }] },
       { date: ago(12), exercises: [] }, { date: ago(19), exercises: [] }, { date: ago(26), exercises: [] },
-      ...Object.values(workouts)
-        .filter((w) => w.clientId === clientId && w.status === 'completed' && w.completedAt)
-        .map((w) => ({
-          date: w.completedAt!.slice(0, 10),
-          exercises: w.exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.name, sets: e.sets.map((s) => ({ weight: s.weight, reps: s.reps, done: s.done })) })),
-        })),
+      ...doneNow,
     ];
     const goal = programs[clientId]?.weeks[0]?.days.length ?? 3;
-    return computeMomentum(CHALK_DEMO && clientId === 'cl_anna' ? chalkDemoWorkouts() : list, today, goal);
+    return computeMomentum(CHALK_DEMO && clientId === 'cl_anna' ? [...chalkDemoWorkouts(), ...doneNow] : list, today, goal);
   },
   async getSleepInsight(clientId) {
     await delay(90);
@@ -2188,6 +2194,7 @@ export const mockApi: Api = {
     if (patch.environment !== undefined) cl.environment = patch.environment;
     if (patch.heightCm !== undefined) cl.heightCm = patch.heightCm;
     if (patch.activityLevel !== undefined) cl.activityLevel = patch.activityLevel;
+    if (patch.leagueVisible !== undefined) mockLeagueVisible = patch.leagueVisible;
     if (patch.anketa) cl.anketa = { ...(cl.anketa ?? {}), ...patch.anketa };
     return { ...cl };
   },
@@ -2630,11 +2637,15 @@ export const mockApi: Api = {
     const xp = xpTotal(facts);
     const lvl = levelFromXp(xp);
     // «занимаюсь сам» — свой тенант, в лиге только он сам (как на сервере), и блока лиги нет;
-    // у тренера — клиенты с именами (клиенту сервер чужих имён не отдаёт)
-    const selfMode = storageGet('fit-mock-as') === 'self';
+    // у тренера — клиенты с именами; клиенту — имена только тех, кто сам их открыл
+    // (в демо — Михаил), как на сервере
+    const as = storageGet('fit-mock-as');
+    const selfMode = as === 'self';
+    const forClient = as === 'client';
+    const visible = (id: string) => id === 'cl_mikhail' || (id === clientId && mockLeagueVisible);
     const league = clients.filter((c) => !selfMode || c.id === clientId).map((c, i) => ({
-      clientId: c.id,
-      name: c.fullName.split(' ')[0] + (c.fullName.split(' ')[1] ? ` ${c.fullName.split(' ')[1]![0]}.` : ''),
+      clientId: forClient && c.id !== clientId ? `place-${i}` : c.id,
+      name: forClient && c.id !== clientId && !visible(c.id) ? null : c.fullName.split(' ')[0] + (c.fullName.split(' ')[1] ? ` ${c.fullName.split(' ')[1]![0]}.` : ''),
       tonnage: [8600, 6400, 3100][i] ?? 900,
       isMe: c.id === clientId,
     })).sort((a, b) => b.tonnage - a.tonnage).map((r, i) => ({ ...r, place: i + 1 }));
@@ -2644,6 +2655,7 @@ export const mockApi: Api = {
       streakWeeks: facts.streakWeeks, workouts: facts.workouts,
       tonnage: Math.round(facts.tonnage), prs: facts.prs,
       league, myPlace: league.find((r) => r.isMe)?.place ?? null,
+      meVisible: mockLeagueVisible,
     };
   },
   async getAchievements(clientId) {

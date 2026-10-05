@@ -14,10 +14,11 @@ import { Icon, type IconName } from '../../components/Icon.js';
  * с кнопкой «Начать тренировку», которая ничего не начинала (разбор Impeccable 05.10).
  */
 
+// «Как в Telegram» — первой: она по умолчанию (решение владельца 05.10.2026)
 const MODES: Array<{ value: ThemePref; label: string; icon: IconName; bg: string; card: string }> = [
+  { value: 'auto', label: 'Как в Telegram', icon: 'bolt', bg: 'linear-gradient(135deg, #171718 50%, #f7f7f6 50%)', card: 'transparent' },
   { value: 'light', label: 'Светлая', icon: 'sun', bg: '#f7f7f6', card: '#ffffff' },
   { value: 'dark', label: 'Тёмная', icon: 'moon', bg: '#171718', card: '#212123' },
-  { value: 'auto', label: 'Как в Telegram', icon: 'bolt', bg: 'linear-gradient(135deg, #171718 50%, #f7f7f6 50%)', card: 'transparent' },
 ];
 
 export function AppearancePanel() {

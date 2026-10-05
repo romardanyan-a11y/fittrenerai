@@ -98,22 +98,7 @@ export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать
         <source srcSet={heroPlateWebp} type="image/webp" />
         <img className="hc-hero-plate" src={heroPlatePng} alt="" draggable={false} />
       </picture>
-      {/* Мел на заголовке: середина букв — чистая белая, износ только узкой кромкой и сухой
-          надлом края (разбор Impeccable: равномерный шум делал буквы серыми — «грязный мел»,
-          которого просил избежать владелец; широкая кромка съедала штрих и лохматила край).
-          Без поддержки фильтра — чистый белый. */}
-      <svg width="0" height="0" aria-hidden style={{ position: 'absolute' }}>
-        <filter id="hc-chalk-edge" x="-4%" y="-8%" width="108%" height="116%" colorInterpolationFilters="sRGB">
-          <feMorphology in="SourceAlpha" operator="erode" radius="0.8" result="core" />
-          <feComposite in="SourceAlpha" in2="core" operator="out" result="edge" />
-          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="5" result="noise" />
-          <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2.4 0 0 0 1.75" result="keep" />
-          <feComposite in="edge" in2="keep" operator="in" result="worn" />
-          <feComposite in="core" in2="worn" operator="over" result="mask" />
-          <feDisplacementMap in="mask" in2="noise" scale="1" xChannelSelector="R" yChannelSelector="G" result="rough" />
-          <feComposite in="SourceGraphic" in2="rough" operator="in" />
-        </filter>
-      </svg>
+      <ChalkEdgeFilter />
       <div className="hc-hero-inner">
         <h2 className="hc-title" style={titleScale < 1 ? ({ '--title-scale': titleScale.toFixed(3) } as CSSProperties) : undefined}>
           {title}
@@ -145,6 +130,68 @@ export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать
           onClick={(e) => { e.stopPropagation(); onStart(); }}
         >
           {startLabel}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Мел на заголовке грифа: середина букв — чистая белая, износ только узкой кромкой и сухой
+ * надлом края (разбор Impeccable: равномерный шум делал буквы серыми — «грязный мел»,
+ * которого просил избежать владелец; широкая кромка съедала штрих и лохматила край).
+ * Без поддержки фильтра — чистый белый.
+ */
+function ChalkEdgeFilter() {
+  return (
+    <svg width="0" height="0" aria-hidden style={{ position: 'absolute' }}>
+      <filter id="hc-chalk-edge" x="-4%" y="-8%" width="108%" height="116%" colorInterpolationFilters="sRGB">
+        <feMorphology in="SourceAlpha" operator="erode" radius="0.8" result="core" />
+        <feComposite in="SourceAlpha" in2="core" operator="out" result="edge" />
+        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="5" result="noise" />
+        <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2.4 0 0 0 1.75" result="keep" />
+        <feComposite in="edge" in2="keep" operator="in" result="worn" />
+        <feComposite in="core" in2="worn" operator="over" result="mask" />
+        <feDisplacementMap in="mask" in2="noise" scale="1" xChannelSelector="R" yChannelSelector="G" result="rough" />
+        <feComposite in="SourceGraphic" in2="rough" operator="in" />
+      </filter>
+    </svg>
+  );
+}
+
+/**
+ * Тренировка сегодня уже сделана: гриф говорит «сделано» и где следующая, а кнопка «Сделать
+ * ещё» — контуром, не главным действием. Раньше после «Итога» главная сразу звала на новую
+ * тренировку — конец дня был новым заданием, а не «молодец, отдыхай» (разбор Impeccable 05.10,
+ * решение владельца 05.10).
+ */
+export function DoneHero({ next, onMore, onOpen }: {
+  /** «Ноги · ср, 8 окт в 19:00» — следующая тренировка; нет — пусто */
+  next: string | null;
+  onMore: () => void;
+  /** тап по полосе — посмотреть следующую тренировку (если она известна) */
+  onOpen?: () => void;
+}) {
+  return (
+    <section className="hc-hero" aria-label="Сегодня тренировка сделана" onClick={onOpen} data-clip-ok>
+      {onOpen && (
+        <button type="button" className="row-open" aria-label="Посмотреть следующую тренировку" onClick={(e) => { e.stopPropagation(); onOpen(); }} />
+      )}
+      <picture>
+        <source srcSet={heroPlateWebp} type="image/webp" />
+        <img className="hc-hero-plate" src={heroPlatePng} alt="" draggable={false} />
+      </picture>
+      <ChalkEdgeFilter />
+      <div className="hc-hero-inner">
+        <h2 className="hc-title">Сегодня сделано</h2>
+        <div className="hc-meta">
+          <span className="hc-meta-part">{next ? `следующая — ${next}` : 'следующую подберём, когда будешь готов'}</span>
+        </div>
+        {/* меловая черта, как сделанный день на плашке недели, — вместо веса первого подхода */}
+        <div className="hc-done-mark"><ChalkMark kind="stroke" /></div>
+        <div className="hc-weight-label">отдыхай: мышцы растут между тренировками</div>
+        <button className="hc-start ghost" onClick={(e) => { e.stopPropagation(); onMore(); }}>
+          Сделать ещё
         </button>
       </div>
     </section>

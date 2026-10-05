@@ -783,6 +783,8 @@ export const GamificationSchema = z.object({
     isMe: z.boolean(),
   })),
   myPlace: z.number().nullable(),
+  /** клиент сам включил «Показывать меня в лиге» — тогда его имя видят другие клиенты тренера */
+  meVisible: z.boolean().optional(),
 });
 export type Gamification = z.infer<typeof GamificationSchema>;
 

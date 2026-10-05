@@ -90,10 +90,11 @@ function systemTheme(): Theme {
 const resolveTheme = (p: ThemePref): Theme => (p === 'auto' ? systemTheme() : p);
 
 const rawPref = storageGet('fit-theme');
-// по умолчанию — светлая: облик «Мел и гриф» утверждён светлым (DESIGN.md, 02.10.2026);
-// тёмная и «как в Telegram» — по выбору в «Оформлении». Цвет акцента больше не выбирается:
-// у мира один акцент — красный блина (старый ключ fit-accent просто не читаем)
-const storedPref: ThemePref = rawPref === 'dark' || rawPref === 'auto' ? rawPref : 'light';
+// по умолчанию — «как в Telegram» (решение владельца 05.10.2026): у кого Telegram тёмный, тот
+// видит тёмное приложение; в браузере — как в системе. Светлая и тёмная — по выбору в
+// «Оформлении». Цвет акцента больше не выбирается: у мира один акцент — красный блина
+// (старый ключ fit-accent просто не читаем)
+const storedPref: ThemePref = rawPref === 'dark' || rawPref === 'light' ? rawPref : 'auto';
 applyThemeAttr(resolveTheme(storedPref));
 
 /* Окна «подтвердить» и «ввести» возвращают фокус туда, откуда их открыли: иначе после
