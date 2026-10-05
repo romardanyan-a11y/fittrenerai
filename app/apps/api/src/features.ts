@@ -1447,6 +1447,8 @@ export function registerFeatures(app: FastifyInstance) {
       environment: z.enum(['home', 'studio', 'gym']).nullish(),
       activityLevel: z.enum(['sedentary', 'light', 'active', 'heavy']).nullish(),
       anketa: AnketaSchema.optional(),
+      // «Показывать меня в лиге» — только сам клиент, тренер за него не включает
+      leagueVisible: z.boolean().optional(),
     }), req.body);
     if (!body) return BAD();
     const client = await prisma.client.findFirst({ where: { tenantId: c.tenantId, userId: c.userId } });
@@ -1461,6 +1463,7 @@ export function registerFeatures(app: FastifyInstance) {
       // «питание не считаю» — вечернее «в дневнике пусто» ни к чему
       if (body.anketa.nutritionMode) data.foodReminders = body.anketa.nutritionMode !== 'off';
     }
+    if (body.leagueVisible !== undefined) data.leagueVisible = body.leagueVisible;
     for (const k of ['fullName', 'sex', 'heightCm', 'currentWeightKg', 'experienceLevel', 'primaryGoal', 'environment', 'activityLevel'] as const) {
       if (body[k] !== undefined) data[k] = body[k];
     }
@@ -1681,7 +1684,7 @@ export function registerFeatures(app: FastifyInstance) {
         },
         select: { actualWeightKg: true, actualReps: true, workoutExercise: { select: { workout: { select: { clientId: true } } } } },
       }),
-      prisma.client.findMany({ where: { tenantId: c.tenantId, status: 'active' }, select: { id: true, fullName: true } }),
+      prisma.client.findMany({ where: { tenantId: c.tenantId, status: 'active' }, select: { id: true, fullName: true, leagueVisible: true } }),
     ]);
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const doneSets = workouts.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter((s) => s.completed)));
@@ -1713,13 +1716,14 @@ export function registerFeatures(app: FastifyInstance) {
       const kg = Number(st.actualWeightKg ?? 0) * (st.actualReps ?? 0);
       if (kg > 0) tonByClient.set(cid, (tonByClient.get(cid) ?? 0) + kg);
     }
-    // клиенту — без чужих имён и id: место и тоннаж видны, но не кто ещё ходит к этому тренеру
-    // (согласия показывать себя другим клиентам никто не давал); тренер видит имена, как раньше
+    // клиенту — без чужих id и без имён тех, кто не разрешил: место и тоннаж видны, а имя —
+    // только у того, кто сам включил «Показывать меня в лиге» (leagueVisible, решение владельца
+    // 05.10.2026); тренер видит имена, как раньше
     const forClient = c.role === 'client';
     const league = clients
       .map((cl) => ({
         clientId: cl.id,
-        name: forClient && cl.id !== id ? null : shortName(cl.fullName),
+        name: forClient && cl.id !== id && !cl.leagueVisible ? null : shortName(cl.fullName),
         tonnage: Math.round(tonByClient.get(cl.id) ?? 0),
         isMe: cl.id === id,
       }))
@@ -1739,6 +1743,8 @@ export function registerFeatures(app: FastifyInstance) {
       prs,
       league: league.slice(0, 10),
       myPlace: league.find((r) => r.isMe)?.place ?? null,
+      // включил ли сам клиент «Показывать меня в лиге»
+      meVisible: clients.find((cl) => cl.id === id)?.leagueVisible ?? false,
     });
   });
 

@@ -1552,6 +1552,16 @@ h1.display,
   width: 70%;
   height: 80%;
 }
+/* «Сегодня сделано»: крупная меловая черта на месте веса-клейма */
+.hc-done-mark {
+  width: calc(var(--cw) * 20);
+  height: calc(var(--cw) * 13);
+  margin: calc(var(--cw) * 1.2) 0 calc(var(--cw) * 0.6) calc(var(--cw) * -3);
+}
+.hc-done-mark .hc-chalk {
+  width: 100%;
+  height: 100%;
+}
 .hc-metrics {
   display: grid;
   grid-template-columns: 1.35fr 1fr 1.65fr;

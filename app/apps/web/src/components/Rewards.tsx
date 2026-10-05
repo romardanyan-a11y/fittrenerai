@@ -1,8 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Achievement } from '@fit/shared';
 import { pluralRu } from '@fit/domain';
 import { api } from '../api/index.js';
-import { Card, ProgressBar, SectionTitle, ScrollRow } from './ui.js';
+import { Card, ProgressBar, SectionTitle, ScrollRow, Switch } from './ui.js';
+import { useApp } from '../store/app.js';
+import { errorText } from '../lib/errors.js';
 import { Icon, ACHIEVEMENT_ICON } from './Icon.js';
 import { MonthRecapCard } from './MonthRecap.js';
 
@@ -36,6 +38,19 @@ export function RewardsSection({ clientId }: { clientId: string }) {
   const { data: game } = useQuery({ queryKey: ['gamification', clientId], queryFn: () => api.getGamification(clientId) });
   const { data: achievements = [] } = useQuery({ queryKey: ['achievements', clientId], queryFn: () => api.getAchievements(clientId) });
   const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
+  const qc = useQueryClient();
+  const toast = useApp((s) => s.toast);
+  // клиент тренера сам решает, видно ли его имя другим в лиге (решение владельца 05.10.2026)
+  const isClient = useApp((s) => s.viewRole === 'client');
+  async function setLeagueVisible(v: boolean) {
+    try {
+      await api.updateMyClient({ leagueVisible: v });
+      await qc.invalidateQueries({ queryKey: ['gamification', clientId] });
+      toast(v ? 'Теперь другие видят твоё имя в лиге' : 'Имя скрыто: в лиге ты «Участник»');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось сохранить'));
+    }
+  }
   const unlocked = achievements.filter((a) => a.unlocked);
   const nextAchievement = nearestLocked(achievements);
   const empty = !momentum?.month && !(game && game.xp > 0) && !(game && game.league.length > 1) && !unlocked.length && !nextAchievement;
@@ -116,9 +131,21 @@ export function RewardsSection({ clientId }: { clientId: string }) {
                 </span>
               </div>
             ))}
-            <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 6, textAlign: 'center' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6, textAlign: 'center' }}>
               по поднятому весу за эту неделю · обновляется после тренировки
             </div>
+            {/* имя видно другим клиентам тренера, только если включить самому: согласие — его */}
+            {isClient && (
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, padding: '10px 4px 2px', borderTop: '1px solid var(--line-2)' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Показывать моё имя</div>
+                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1, lineHeight: 1.35 }}>
+                    другие клиенты тренера увидят его в лиге; выключено — ты «Участник»
+                  </div>
+                </div>
+                <Switch stretch on={!!game.meVisible} onChange={(v) => void setLeagueVisible(v)} label="Показывать моё имя в лиге" />
+              </div>
+            )}
           </Card>
         </>
       )}

@@ -29,7 +29,7 @@ import { FirstStepsCard } from '../components/FirstSteps.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
 import { WeeklyReportCard } from '../components/WeeklyReport.js';
 import { whatsNewDot } from '../components/WhatsNew.js';
-import { HomeHead, BarHero, ChalkWeek, heroMeta } from '../components/ChalkHome.js';
+import { HomeHead, BarHero, DoneHero, ChalkWeek, heroMeta } from '../components/ChalkHome.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -159,6 +159,21 @@ function ClientHomeInner() {
   // сегодня отдых, но впереди тренировка по расписанию — на грифе ближайшая, «Сделать сегодня» контуром
   const restHero = !todayDay && nextSession && nextSessionDay ? { day: nextSessionDay, session: nextSession } : null;
   const restWeek = restHero ? program?.weeks.find((w) => w.week === restHero.session.week) : undefined;
+  // тренировка сегодня уже сделана — гриф «Сегодня сделано» и где следующая, а не сразу новое
+  // задание (разбор Impeccable 05.10, решение владельца 05.10). Неделя — из «импульса»
+  const doneToday = (() => {
+    if (!momentum || activeWorkout) return false;
+    const start = new Date(`${momentum.week.start}T12:00:00`);
+    const now = new Date();
+    const i = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime() - start.getTime()) / 86_400_000);
+    return i >= 0 && i <= 6 && (momentum.week.days[i] ?? 0) > 0;
+  })();
+  const fmtWhen = (iso: string) => `${new Date(iso).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })} в ${new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+  const doneNext = todayDay
+    ? `${todayDay.title.split(':')[0]!.trim().toLowerCase()}${booked ? `, ${fmtWhen(booked.scheduledAt)}` : ''}`
+    : nextSession && nextSessionDay
+      ? `${nextSessionDay.title.split(':')[0]!.trim().toLowerCase()}, ${fmtWhen(nextSession.scheduledAt)}`
+      : null;
 
   function startToday() {
     checkInGate(() => void startTodayNow());
@@ -251,7 +266,17 @@ function ClientHomeInner() {
 
         {/* тренировка дня — на грифе: название, вес первого подхода клеймом, «Начать» */}
         <div data-tour="today-hero">
-        {todayDay ? (
+        {doneToday ? (
+          <DoneHero
+            next={doneNext}
+            onMore={() => {
+              if (todayDay) startToday();
+              else if (nextSession) startPlanned(nextSession.id);
+              else show('newWorkout', { clientId });
+            }}
+            onOpen={todayDay ? () => setDayPreview(true) : undefined}
+          />
+        ) : todayDay ? (
           <BarHero
             day={todayDay}
             meta={heroMeta(
