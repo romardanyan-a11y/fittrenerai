@@ -54,7 +54,8 @@ export function MyProfileScreen() {
 
   const data: Array<{ panel: Overlay; icon: IconName; title: string; hint: string }> = [
     // ИИ-тренер — только занимающимся сами (решение владельца: у клиента есть живой тренер)
-    ...(isSelf ? [{ panel: 'coach' as Overlay, icon: 'sparkles' as IconName, title: 'Тренер', hint: 'ИИ отвечает по твоим данным' }] : []),
+    // «ИИ-тренер», как в чате и на главной: просто «Тренер» путался с живым тренером ниже
+    ...(isSelf ? [{ panel: 'coach' as Overlay, icon: 'sparkles' as IconName, title: 'ИИ-тренер', hint: 'ответит по твоим тренировкам и анкете' }] : []),
     // «Динамика», «Замеры» и «Фото» переехали во вкладку «Прогресс», «Питание» — своей вкладкой
     // клиенту с тренером журнал тренера не показываем — его сообщения лежат в «Мой тренер»
     ...(isSelf ? [{ panel: 'notes' as Overlay, icon: 'book' as IconName, title: 'Мои заметки', hint: 'самочувствие, травмы, мысли' }] : []),
@@ -216,7 +217,7 @@ export function MyProfileScreen() {
           </ListRow>
         </ListCard>
 
-        <SectionTitle>{isSelf ? 'Тренер' : 'Мой тренер'}</SectionTitle>
+        <SectionTitle>{isSelf ? 'Живой тренер' : 'Мой тренер'}</SectionTitle>
         <ListCard>
           {isSelf ? (
             <ListRow first onClick={() => void joinCoach()}>

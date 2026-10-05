@@ -50,6 +50,10 @@ export function ActivityCalendar({
       <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.4, marginBottom: 12 }}>
         {total === 0
           ? (forClient ? 'Первая тренировка закрасит первую клетку.' : 'Тренировок за это время не было.')
+          // клиенту — что сделано, без «7 из 18 недель» и «≈0,8 в неделю»: это читалось упрёком
+          // (разбор Impeccable 05.10); тренеру — полная картина постоянства
+          : forClient
+          ? `${pluralRu(total, 'тренировка', 'тренировки', 'тренировок')}${perWeek >= 1 ? ` · в среднем ${String(perWeek).replace('.', ',')} в неделю` : ''}`
           : `${pluralRu(total, 'тренировка', 'тренировки', 'тренировок')} · ${activeWeeks} из ${weeks} недель с тренировками${perWeek >= 0.5 ? ` · ≈${String(perWeek).replace('.', ',')} в неделю` : ''}`}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: `16px repeat(${weeks}, minmax(0, 1fr))`, gap: 3, alignItems: 'center' }} role="img"

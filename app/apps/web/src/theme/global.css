@@ -1621,6 +1621,15 @@ h1.display,
   font-size: 16px;
   font-weight: 600;
 }
+/* что значит отметка сейчас — серой тушью под названием, меняется вместе с полосками */
+.checkin-hint {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--text-mute);
+}
 .checkin-track {
   flex: 1;
   display: flex;

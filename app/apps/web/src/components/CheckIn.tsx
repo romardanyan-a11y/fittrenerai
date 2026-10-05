@@ -24,8 +24,9 @@ export const NEUTRAL_CHECKIN: DailyCheckIn = { sleepQuality: 3, soreness: 3, ene
  * Три вопроса самочувствия — строка на вопрос, пять полосок: чем лучше, тем больше
  * закрашено (облик «Мел и гриф», октябрь 2026). Было: пять смайликов в ряд — эмодзи
  * разбор Impeccable насчитал 61 на экран, и они читались как игрушка, а не шкала.
- * Каждая полоска — кнопка во всю высоту строки (44 px под палец), подсказка «не
- * выспался / выспался» — в подписи для экранного диктора и под строкой у выбранного.
+ * Каждая полоска — кнопка во всю высоту строки (44 px под палец). Под названием — что
+ * значит отметка сейчас («не выспался / нормально / выспался»): без подписи края шкалы
+ * были немыми, и непонятно было, куда «лучше» (разбор Impeccable 05.10).
  */
 export function CheckInScale({ value, onChange, readOnly = false }: {
   value: DailyCheckIn;
@@ -40,7 +41,10 @@ export function CheckInScale({ value, onChange, readOnly = false }: {
         const hint = v <= 2 ? f.lowHint : v >= 4 ? f.highHint : 'нормально';
         return (
           <div key={f.key} className="checkin-row">
-            <span className="checkin-label">{f.label}</span>
+            <span className="checkin-label">
+              {f.label}
+              <span className="checkin-hint" aria-hidden>{hint}</span>
+            </span>
             <div
               role={readOnly ? 'img' : 'radiogroup'}
               aria-label={readOnly ? `${f.label}: ${v} из 5, ${hint}` : `${f.label}, сейчас ${hint}`}
