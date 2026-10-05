@@ -714,7 +714,8 @@ export function WorkoutScreen() {
           <div style={{ marginBottom: 12 }}>
             {/* Лист плотнее и держит историю рядом с числами, карточки крупнее и
                 показывают фото техники — выбор за тренером, запоминается. */}
-            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700, margin: '0 2px 6px' }}>ВИД ТРЕНИРОВКИ</div>
+            {/* обычными словами: мелких прописных подписей в мире нет (DESIGN.md, Sentence-Case Rule) */}
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', fontWeight: 700, margin: '0 2px 8px' }}>Вид тренировки</div>
             <Segmented
               options={[{ value: 'sheet', label: 'Лист' }, { value: 'cards', label: 'Карточки' }]}
               value={view}
