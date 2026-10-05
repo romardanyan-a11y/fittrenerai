@@ -54,8 +54,8 @@ export function ClientProfileScreen() {
   const theme = useApp((s) => s.theme);
   const toast = useApp((s) => s.toast);
   const show = useOverlay((s) => s.show);
-  const [recoveryView, setRecoveryView] = useState<'anatomy' | 'grid'>('anatomy');
   const [previewDays, setPreviewDays] = useState(0);
+  const [gridOpen, setGridOpen] = useState(false);
   const [otherOpen, setOtherOpen] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
   const [anketaOpen, setAnketaOpen] = useState(false);
@@ -440,7 +440,9 @@ export function ClientProfileScreen() {
 
         {/* слайдер времени — «покрутить» карту тела вперёд, не трогая реальные данные */}
         <ScrollRow gap={6} fadeTo="var(--surface)" style={{ marginBottom: 12 }}>
-          {[0, 1, 2, 3, 5, 7].map((d) => (
+          {/* четыре дня вперёд, а не шесть: дальше трёх дней прогноз почти всегда «всё восстановилось»,
+              а лишние чипы делали вкладку стеной кнопок (разбор Impeccable 05.10) */}
+          {[0, 1, 2, 3].map((d) => (
             <button
               key={d}
               onClick={() => setPreviewDays(d)}
@@ -453,28 +455,26 @@ export function ClientProfileScreen() {
                 color: previewDays === d ? 'var(--volt-ink)' : 'var(--text-dim)',
               }}
             >
-              {d === 0 ? 'Сегодня' : `+${d} дн`}
+              {d === 0 ? 'Сегодня' : d === 1 ? 'Завтра' : `Через ${d} дня`}
             </button>
           ))}
         </ScrollRow>
 
-        <Segmented
-          value={recoveryView}
-          onChange={setRecoveryView}
-          options={[
-            { value: 'anatomy', label: 'Анатомия' },
-            { value: 'grid', label: 'Сетка зон' },
-          ]}
-        />
-
-        <div style={{ marginTop: 14 }}>
-          {recoveryView === 'anatomy' ? (
-            <MuscleMap readiness={previewReadiness} sex={client.sex} theme={theme} />
-          ) : (
-            <ReadinessGrid readiness={previewReadiness} theme={theme} />
-          )}
+        {/* карта тела — сразу, а цифры по мышцам (и через сколько готова) — по строке ниже: был
+            переключатель «Анатомия / Сетка зон», третий уровень переключателей на вкладке */}
+        <div style={{ marginTop: 2 }}>
+          <MuscleMap readiness={previewReadiness} sex={client.sex} theme={theme} />
         </div>
         <ReadinessLegend theme={theme} />
+        <button
+          onClick={() => setGridOpen((v) => !v)}
+          aria-expanded={gridOpen}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 44, marginTop: 8, border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+        >
+          {gridOpen ? 'Скрыть цифры' : 'Цифрами по мышцам'}
+          <span style={{ display: 'grid', transform: gridOpen ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .18s ease' }}><Icon name="chevron" size={14} strokeWidth={2.2} /></span>
+        </button>
+        {gridOpen && <div style={{ marginTop: 6 }}><ReadinessGrid readiness={previewReadiness} theme={theme} /></div>}
       </Card>
 
       {/* динамика готовности во времени — снимок после каждой тренировки */}
