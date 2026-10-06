@@ -20,6 +20,7 @@
     "check:journal": "pnpm --filter @fit/api exec tsx scripts/check-journal.ts",
     "check:swap": "pnpm --filter @fit/api exec tsx scripts/check-swap.ts",
     "check:gyms": "pnpm --filter @fit/api exec tsx scripts/check-gyms.ts",
+    "check:coach-recipes": "pnpm --filter @fit/api exec tsx scripts/check-coach-recipes.ts",
     "check:food-bot": "pnpm --filter @fit/api exec tsx scripts/check-food-bot.ts",
     "check:save": "pnpm --filter @fit/api exec tsx scripts/check-workout-save.ts",
     "check:packages": "pnpm --filter @fit/api exec tsx scripts/check-packages.ts",

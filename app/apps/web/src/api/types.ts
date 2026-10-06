@@ -34,6 +34,9 @@ import type {
 
 export interface ProgramTemplateInfo { id: string; title: string; weeks: number; daysPerWeek: number; createdAt: string }
 
+/** Рецепт тренера: та же форма, что встроенные (domain Recipe), продукты из справочника. */
+export interface CoachRecipe { id: string; title: string; meals: string[]; minutes: number; servings: number; items: [string, number][]; steps: string[]; updatedAt: string }
+
 export interface GymInfo { id: string; name: string; home: boolean; current: boolean; workouts: number }
 export interface GymsState { gyms: GymInfo[]; homeGymId: string | null; currentGymId: string | null }
 
@@ -520,6 +523,10 @@ export interface Api {
   sendChat(clientId: string, text: string): Promise<{ message: ChatMessage; delivered: boolean }>;
   /** непрочитанное; клиенту — ещё последнее сообщение тренера (карточка на главной, не отмечает прочитанным) */
   getChatUnread(): Promise<{ total: number; byClient: Record<string, number>; last?: ChatMessage | null }>;
+  /** рецепты тренера: читают все в тенанте, пишет тренер (и занимающийся сам) */
+  getCoachRecipes(): Promise<{ recipes: CoachRecipe[]; canEdit: boolean }>;
+  saveCoachRecipe(id: string | null, body: Omit<CoachRecipe, 'id' | 'updatedAt'>): Promise<CoachRecipe>;
+  deleteCoachRecipe(id: string): Promise<void>;
   /** залы клиента: у тренажёров в каждом свои веса */
   getGyms(clientId: string): Promise<GymsState>;
   addGym(clientId: string, name: string): Promise<GymsState>;

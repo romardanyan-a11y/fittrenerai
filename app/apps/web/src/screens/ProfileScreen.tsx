@@ -107,6 +107,8 @@ export function ProfileScreen() {
     { icon: 'dumbbell', title: 'База упражнений', hint: 'техника, видео, свои упражнения', onClick: () => show('db') },
     { icon: 'blocks', title: 'Своя тренировка', hint: 'собрать шаблон: упражнения, подходы, вес', onClick: () => { useBuilder.getState().start(); show('builder'); } },
     { icon: 'note', title: 'Полезные материалы', hint: 'статьи для клиентов: тренировки, питание, сон', onClick: () => show('articles') },
+    // свои рецепты — клиенты видят их в «Питании → Рецепты → От тренера»
+    { icon: 'utensils', title: 'Мои рецепты', hint: 'клиенты увидят их в «Питании», КБЖУ посчитаю сам', onClick: () => show('recipes') },
   ];
   const business: Item[] = [
     { icon: 'chart', title: 'Мой бизнес', hint: 'выручка, удержание, загрузка недели', onClick: () => show('analytics') },

@@ -63,12 +63,15 @@ export interface RecipeView extends Recipe {
   quick: boolean;
 }
 
+/** Рецепт → вид с КБЖУ порции и метками (и встроенный, и рецепт тренера). */
+export function toRecipeView(r: Recipe): RecipeView {
+  const n = recipeNutrition(r);
+  return { ...r, n, highProtein: isHighProtein(n, r.meals[0]), quick: isQuick(r) };
+}
+
 let cache: RecipeView[] | null = null;
 export function allRecipes(): RecipeView[] {
-  cache ??= RECIPES.map((r) => {
-    const n = recipeNutrition(r);
-    return { ...r, n, highProtein: isHighProtein(n, r.meals[0]), quick: isQuick(r) };
-  });
+  cache ??= RECIPES.map(toRecipeView);
   return cache;
 }
 
@@ -101,13 +104,15 @@ export function filterRecipes(f: RecipeFilter, list: RecipeView[] = allRecipes()
  * Что съесть сейчас: рецепты текущего приёма, которые влезают в остаток калорий, — сначала
  * те, что лучше закрывают остаток белка. Остатка нет — лёгкие и белковые перекусы.
  */
-export function suggestRecipes(opts: { meal: RecipeMeal; kcalLeft: number; proteinLeft: number; goal?: NutritionGoal | null; count?: number }): RecipeView[] {
+export function suggestRecipes(opts: { meal: RecipeMeal; kcalLeft: number; proteinLeft: number; goal?: NutritionGoal | null; count?: number; list?: RecipeView[] }): RecipeView[] {
   const count = opts.count ?? 3;
   const room = Math.max(0, opts.kcalLeft);
-  const pool = allRecipes().filter((r) => r.meals.includes(opts.meal));
+  // list — свой набор (встроенные + рецепты тренера)
+  const everything = opts.list ?? allRecipes();
+  const pool = everything.filter((r) => r.meals.includes(opts.meal));
   const fitting = pool.filter((r) => r.n.kcal <= Math.max(room, 150) * 1.1);
   // своего приёма в остаток не влезает — самое лёгкое из любых (кефир, яйца, творог)
-  const light = [...allRecipes()].sort((a, b) => a.n.kcal - b.n.kcal);
+  const light = [...everything].sort((a, b) => a.n.kcal - b.n.kcal);
   const base = fitting.length >= count ? fitting : light.filter((r) => r.n.kcal <= Math.max(room, 180) * 1.2).concat(light).slice(0, Math.max(count, 6));
   const want = Math.max(0, opts.proteinLeft);
   return [...base]
