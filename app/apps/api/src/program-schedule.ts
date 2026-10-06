@@ -3,6 +3,7 @@ import type { ProgramWeek, ProgramSchedule, ProgramScheduleInput, ProgramSession
 import { isTimedExercise, timedSeconds } from '@fit/shared';
 import { randomUUID } from 'node:crypto';
 import { TZ, addDays, dateWeekday, localDate, localDayRange, localInstant } from './time.js';
+import { isOptionalDay } from '@fit/domain';
 
 /**
  * «Программа → расписание одной кнопкой».
@@ -57,9 +58,12 @@ export function layoutProgram(
   now: Date,
 ): PlanSlot[] {
   const tz = validTimeZone(s.tz);
+  // дней недели меньше, чем тренировок, — дни «по желанию» в календарь не ставим
+  const skipOptional = s.weekdays.length < (weeks[0]?.days.length ?? 0);
   const days: { week: number; day: number }[] = [];
   for (const w of weeks) {
-    w.days.forEach((_, i) => {
+    w.days.forEach((d, i) => {
+      if (skipOptional && isOptionalDay(d.title)) return;
       if (w.week > from.week || (w.week === from.week && i + 1 >= from.day)) days.push({ week: w.week, day: i + 1 });
     });
   }
@@ -127,8 +131,10 @@ export async function scheduleProgram(tenantId: string, clientId: string, input:
     if (!program) return { error: 'PROGRAM_NOT_FOUND' };
     const weeks = program.plan as ProgramWeek[];
     const perWeek = weeks[0]?.days.length ?? 0;
-    // по дню недели на тренировку — тогда в неделе программы ровно одна неделя календаря
-    if (input.weekdays.length !== perWeek) return { error: 'WEEKDAYS_MISMATCH', perWeek };
+    const required = (weeks[0]?.days ?? []).filter((d) => !isOptionalDay(d.title)).length;
+    // по дню недели на тренировку — тогда в неделе программы ровно одна неделя календаря;
+    // дни «по желанию» можно не ставить в календарь
+    if (input.weekdays.length !== perWeek && input.weekdays.length !== required) return { error: 'WEEKDAYS_MISMATCH', perWeek };
 
     const from = input.restart ? { week: 1, day: 1 } : await continueFrom(tx, tenantId, clientId, program.createdAt, weeks);
     const slots = from ? layoutProgram(weeks, schedule, from, now) : [];
