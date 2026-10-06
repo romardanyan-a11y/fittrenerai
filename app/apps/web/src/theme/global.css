@@ -3136,3 +3136,52 @@ body::before {
 @media (prefers-reduced-motion: reduce) {
   .chat-msg, .hc-chat-count { animation: none; }
 }
+
+/* ── Журнал таблицей Excel (по «Роме», 06.10.2026): строка-кнопка под историей тренировок ── */
+.journal-export {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 8px;
+  padding: 10px 14px 10px 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  transition: transform .42s var(--ease-spring);
+}
+.journal-export:active:not(:disabled) { transform: scale(0.98); }
+.journal-export.standalone {
+  margin-top: 12px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.journal-export:disabled { opacity: 0.7; }
+.journal-export b {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+}
+.journal-export small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text-mute);
+}
+/* значок — зелёная подложка: таблица и «сделано» (Plate Meaning: зелёный — выполненное) */
+.journal-export-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--tint-green);
+  color: var(--plate-green-text);
+}

@@ -511,6 +511,9 @@ export interface Api {
   sendChat(clientId: string, text: string): Promise<{ message: ChatMessage; delivered: boolean }>;
   /** непрочитанное; клиенту — ещё последнее сообщение тренера (карточка на главной, не отмечает прочитанным) */
   getChatUnread(): Promise<{ total: number; byClient: Record<string, number>; last?: ChatMessage | null }>;
+  /** журнал тренировок таблицей Excel: в Telegram — файлом от бота, на сайте — скачать */
+  sendJournal(clientId: string): Promise<{ sent: boolean; workouts: number }>;
+  downloadJournal(clientId: string): Promise<{ blob: Blob; fileName: string }>;
   /** ИИ-тренер в чате: переписка и лимит; вопрос → обе реплики; «новый разговор» */
   getCoachChat(clientId: string): Promise<CoachChatState>;
   askCoach(clientId: string, text: string): Promise<{ used: number; limit: number; messages: CoachChatMessage[] }>;

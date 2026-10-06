@@ -464,6 +464,19 @@ export const liveApi: Api = {
   getChat: (clientId) => req(`/clients/${clientId}/chat`),
   sendChat: (clientId, text) => req(`/clients/${clientId}/chat`, { method: 'POST', body: JSON.stringify({ text }) }),
   getChatUnread: () => req('/chat/unread'),
+  sendJournal: (clientId) => req(`/clients/${clientId}/journal/send`, { method: 'POST', body: '{}' }),
+  async downloadJournal(clientId) {
+    const res = await fetch(`${BASE}/clients/${clientId}/journal.xlsx`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+    // ошибка приходит JSON-ом, как у всех запросов
+    if ((res.headers.get('content-type') ?? '').includes('json')) {
+      const body = (await res.json().catch(() => ({}))) as { error?: { code?: string } };
+      throw new Error(body.error?.code ?? `HTTP_${res.status}`);
+    }
+    if (!res.ok) throw new Error(`HTTP_${res.status}`);
+    const cd = res.headers.get('content-disposition') ?? '';
+    const star = /filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1];
+    return { blob: await res.blob(), fileName: star ? decodeURIComponent(star) : 'Журнал тренировок.xlsx' };
+  },
   getCoachChat: (clientId) => req(`/clients/${clientId}/coach-chat`),
   askCoach: (clientId, text) => req(`/clients/${clientId}/coach-chat`, { method: 'POST', body: JSON.stringify({ text }) }),
   async clearCoachChat(clientId) {
