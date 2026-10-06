@@ -3321,3 +3321,137 @@ body::before {
   background: var(--volt);
   color: #fff;
 }
+
+/* ── Рецепты тренера (06.10.2026): «От тренера» / «Мои рецепты» и редактор ── */
+.recipe-coach { margin-top: 14px; }
+/* метка — нейтрально: зелёный у блина значит «сделано», а не «от тренера» */
+.recipe-tag.coach {
+  background: var(--surface-2);
+  color: var(--text-dim);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.recipe-more {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+}
+.re-label {
+  margin: 16px 2px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+.re-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.re-stepper button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  display: grid;
+  place-items: center;
+}
+.re-stepper b { font-size: 18px; font-weight: 800; }
+.re-items {
+  border-radius: 14px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.re-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 6px 4px 6px 14px;
+}
+.re-item + .re-item { border-top: 1px solid var(--line); }
+.re-item b { display: block; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.re-item small { display: block; font-size: 12px; color: var(--text-mute); }
+.re-item input {
+  width: 64px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: right;
+  padding: 0 8px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.re-unit { font-size: 13px; color: var(--text-mute); }
+.re-item button {
+  width: 40px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text-mute);
+  display: grid;
+  place-items: center;
+}
+.re-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.re-found button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.re-steps {
+  width: 100%;
+  resize: vertical;
+  min-height: 96px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.re-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  font-size: 14px;
+  color: var(--text-dim);
+}
+.re-total b { font-size: 18px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.re-total small { width: 100%; font-size: 12px; color: var(--text-mute); }

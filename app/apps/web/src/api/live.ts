@@ -466,6 +466,10 @@ export const liveApi: Api = {
   getChatUnread: () => req('/chat/unread'),
   // сервер старее приложения (выкладываются порознь) — залов просто нет, без тоста ошибки
   // на каждом старте тренировки
+  // сервер старее приложения — рецептов тренера просто нет
+  getCoachRecipes: () => req<{ recipes: import('./types.js').CoachRecipe[]; canEdit: boolean }>('/recipes/coach').catch(() => ({ recipes: [], canEdit: false })),
+  saveCoachRecipe: (id, body) => req(id ? `/recipes/coach/${id}` : '/recipes/coach', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) }),
+  deleteCoachRecipe: async (id) => { await req(`/recipes/coach/${id}`, { method: 'DELETE' }); },
   getGyms: (clientId) => req<import('./types.js').GymsState>(`/clients/${clientId}/gyms`).catch(() => ({ gyms: [], homeGymId: null, currentGymId: null })),
   addGym: (clientId, name) => req(`/clients/${clientId}/gyms`, { method: 'POST', body: JSON.stringify({ name }) }),
   updateGym: (clientId, gymId, patch) => req(`/clients/${clientId}/gyms/${gymId}`, { method: 'PATCH', body: JSON.stringify(patch) }),

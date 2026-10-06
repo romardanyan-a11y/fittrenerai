@@ -403,6 +403,13 @@ const mockHabitsConfig: Record<string, import('@fit/shared/data').HabitsConfig> 
 
 /* ИИ-тренер в демо: заготовленные ответы по ключевым словам — без сети и без трат */
 /** Переписка с тренером в демо: пара сообщений — экран чата не пустой. */
+/** Рецепты тренера в демо: один, чтобы раздел «От тренера» был виден. */
+const mockCoachRecipes: import('./types.js').CoachRecipe[] = [
+  { id: 'cr_demo', title: 'Курица с булгуром и овощами', meals: ['lunch', 'dinner'], minutes: 25, servings: 2,
+    items: [['chicken_breast', 300], ['bulgur', 140], ['bell_pepper', 150], ['olive_oil', 10]],
+    steps: ['Отвари булгур 15 минут.', 'Обжарь курицу кусочками 6–7 минут.', 'Добавь перец, прогрей 3 минуты и смешай с булгуром.'], updatedAt: new Date().toISOString() },
+];
+
 /** Залы в демо: в памяти; первый «Новый зал» заводит и «Основной зал». */
 const mockGyms: Record<string, import('./types.js').GymsState> = {};
 const gymsOf = (clientId: string) => (mockGyms[clientId] ??= { gyms: [], homeGymId: null, currentGymId: null });
@@ -1095,6 +1102,28 @@ export const mockApi: Api = {
     const m = { id: `chat_${Date.now()}`, author: viewer as 'coach' | 'client', text, at: new Date().toISOString(), mine: true, read: false };
     (mockChat[clientId] ??= demoChat(clientId)).push(m);
     return { message: m, delivered: true };
+  },
+  async getCoachRecipes() {
+    await delay(80);
+    // копия — иначе кэш запроса не увидит новый рецепт; писать может не клиент (занимающийся сам — может)
+    return { recipes: mockCoachRecipes.map((r) => ({ ...r })), canEdit: useApp.getState().session?.role !== 'client' };
+  },
+  async saveCoachRecipe(id, body) {
+    await delay(150);
+    const now = new Date().toISOString();
+    if (id) {
+      const r = mockCoachRecipes.find((x) => x.id === id);
+      if (r) Object.assign(r, body, { updatedAt: now });
+      return r!;
+    }
+    const r = { id: `cr_${Date.now()}`, ...body, updatedAt: now };
+    mockCoachRecipes.unshift(r);
+    return r;
+  },
+  async deleteCoachRecipe(id) {
+    await delay(100);
+    const i = mockCoachRecipes.findIndex((x) => x.id === id);
+    if (i >= 0) mockCoachRecipes.splice(i, 1);
   },
   async getGyms(clientId) {
     await delay(80);

@@ -952,6 +952,26 @@ model CoachInviteCode {
 
 // Переписка клиента с тренером (по «Роме» владельца, 06.10.2026: «отдельный чат с тренером»).
 // Сообщения тренера клиенту из заметок (toClient) тоже ложатся сюда.
+/// Рецепт тренера — та же форма, что встроенные (domain/recipe-data.ts): продукты из
+/// справочника с граммами на все порции, КБЖУ считает код. Видят клиенты этого тренера
+model CoachRecipe {
+  id        String   @id @default(uuid())
+  tenantId  String
+  title     String
+  /// breakfast | lunch | snack | dinner
+  meals     String[]
+  minutes   Int
+  servings  Int      @default(1)
+  /// [[ingredientId, граммы], …] на все порции
+  items     Json
+  /// шаги по порядку
+  steps     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
 /// Зал клиента: веса на тренажёрах и блоках у каждого зала свои, свободные веса — общие
 model ClientGym {
   id        String   @id @default(uuid())
