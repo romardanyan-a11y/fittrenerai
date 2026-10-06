@@ -115,12 +115,13 @@ export function Button({
     surface: { background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' },
     danger: { background: 'var(--danger)', color: '#fff', fontWeight: 700 },
   };
-  // блика по кнопке больше нет («Мел и гриф»): главное действие видно цветом и местом
-  const cls = className || undefined;
+  // главная (красная) кнопка — с бликом, как в «Роме» владельца (06.10.2026); у всех — волна
+  const cls = [variant === 'volt' && !disabled ? 'btn-shine' : '', className ?? ''].filter(Boolean).join(' ') || undefined;
   return (
     <button
       type={type}
       className={cls}
+      data-ripple
       aria-label={ariaLabel}
       onClick={onClick ? (e) => { haptics.impact('light'); onClick(e); } : undefined}
       disabled={disabled}

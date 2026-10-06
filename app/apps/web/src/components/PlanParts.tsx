@@ -7,6 +7,7 @@ import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Icon } from './Icon.js';
+import { CountUpText } from '../lib/fx.js';
 import { MuscleMap, ReadinessLegend } from './MuscleMap.js';
 import { dayLetter, PHASE_PLAIN } from './Momentum.js';
 import { PHASE_RU } from './PhaseChart.js';
@@ -53,7 +54,7 @@ export function PlanHero({ program, nowWeek, done, next, nextLabel, minutes, onS
           </div>
         </div>
         <div className="plan-hero-count" aria-label={`Сделано ${doneCount} из ${total} тренировок`}>
-          <b>{doneCount}</b>
+          <b><CountUpText value={doneCount} /></b>
           <span>из {total}</span>
         </div>
       </div>

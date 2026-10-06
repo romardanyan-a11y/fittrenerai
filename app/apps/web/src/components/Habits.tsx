@@ -11,6 +11,7 @@ import { errorText } from '../lib/errors.js';
 import { Card, Sheet, ListCard, ListRow, Switch, textFieldStyle, Button, Bump } from './ui.js';
 import { Icon } from './Icon.js';
 import { habitIcon } from '../lib/habitIcons.js';
+import { burstAtPointer } from '../lib/fx.js';
 
 /**
  * «Режим дня» — привычки пузырьками, как в «Роме»: тап — отметить за сегодня,
@@ -97,7 +98,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
     const next = new Set(done);
     if (on) next.add(it.id); else next.delete(it.id);
     qc.setQueryData<HabitsState>(['habits', clientId], (prev) => (prev ? { ...prev, days: { ...prev.days, [prev.today]: [...next] } } : prev));
-    if (on) { setPopped(it.id); setTimeout(() => setPopped(null), 600); }
+    if (on) { setPopped(it.id); setTimeout(() => setPopped(null), 600); burstAtPointer({ colors: ['#2e9e5b', '#f0b429', '#ffffff', '#3d7bef'], count: 14, spread: 56 }); }
     if (on && items.every((i) => next.has(i.id))) { haptics.success(); toast('Все привычки на сегодня выполнены 🔥'); }
     try {
       await api.toggleHabit(clientId, it.id, on);
@@ -152,9 +153,11 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
                 <span
                   style={{
                     position: 'relative', width: 56, height: 56, borderRadius: 999, display: 'grid', placeItems: 'center', fontSize: 24,
-                    background: on ? 'var(--plate-green)' : 'var(--surface-2)',
+                    // отмеченная — объёмный зелёный шар с кольцом и мягким свечением (как в «Роме»)
+                    background: on ? 'radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--plate-green) 55%, #fff), var(--plate-green) 70%)' : 'var(--surface-2)',
+                    boxShadow: on ? '0 0 0 3px var(--surface), 0 0 0 5px var(--plate-green), 0 8px 18px color-mix(in srgb, var(--plate-green) 38%, transparent)' : undefined,
                     color: on ? '#fff' : 'var(--text-dim)',
-                    transition: 'transform .35s var(--ease-quick), background .25s, color .25s',
+                    transition: 'transform .35s var(--ease-quick), background .25s, color .25s, box-shadow .3s',
                     animation: popped === it.id ? 'badge-pop .6s var(--ease-quick)' : undefined,
                   }}
                 >
