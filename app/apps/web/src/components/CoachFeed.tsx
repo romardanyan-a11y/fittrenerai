@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { WorkoutSummary } from '@fit/shared';
+import { pluralRu } from '@fit/domain';
 import { api } from '../api/index.js';
 import type { CoachFeedItem } from '../api/types.js';
 import { useApp } from '../store/app.js';
@@ -149,6 +150,20 @@ export function CoachFeed() {
                 {summary(w)}
                 <span style={{ whiteSpace: 'nowrap' }}> · {when(w.completedAt)}</span>
               </div>
+              {/* что написал клиент — первым: «новый зал», «плечо щёлкает» объясняют цифры */}
+              {(w.clientNote || (w.clientNotes ?? 0) > 0) && (
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginTop: 4, color: 'var(--text)', fontSize: 12.5, fontWeight: 600, lineHeight: 1.35 }}>
+                  <Icon name="chat" size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                    {w.clientNote ? `«${w.clientNote}»` : ''}
+                    {(w.clientNotes ?? 0) > 0 && (
+                      <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}>
+                        {w.clientNote ? ' · ' : ''}{pluralRu(w.clientNotes!, 'комментарий', 'комментария', 'комментариев')} к упражнениям
+                      </span>
+                    )}
+                  </span>
+                </div>
+              )}
               {/* что тренер уже написал — строкой, а не кнопкой: написать ещё — в разборе */}
               {w.comment && (
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginTop: 4, color: 'var(--text-dim)', fontSize: 12.5, fontWeight: 600, lineHeight: 1.35 }}>
