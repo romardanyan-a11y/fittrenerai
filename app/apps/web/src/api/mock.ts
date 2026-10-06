@@ -2984,6 +2984,8 @@ export const mockApi: Api = {
         doneSets: ok.length, totalSets: sets.length, tonnageKg: Math.round(ok.reduce((t, x) => t + x.weight * x.reps, 0)),
         reaction: mockReactions.get(w.id) ?? null,
         comment: mockComments.get(w.id) ?? null,
+        clientNote: w.note ?? null,
+        clientNotes: w.exercises.reduce((n, e) => n + (e.note ? 1 : 0) + e.sets.filter((x) => x.note).length, 0),
       };
     });
     const demo = DEMO_FEED.map(({ hoursAgo, ...x }) => ({

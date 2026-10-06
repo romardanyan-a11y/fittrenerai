@@ -109,6 +109,10 @@ expect('комментарий к тренировке', done.note, 'Новый 
 expect('комментарий к упражнению', done.exercises.find((e) => e.exerciseId === LEG)?.note, 'сиденье на 4');
 const later = await call<W>(anna.token, 'PATCH', `/workouts/${started.id}/notes`, { note: 'Новый зал — тренажёры легче' });
 expect('поправить после тренировки', later.json.data?.note, 'Новый зал — тренажёры легче');
+const coachToken = await issueToken({ userId: coachUser.id, tenantId: tenant.id, role: 'owner' });
+const feed = (await call<Array<{ id: string; clientNote: string | null; clientNotes: number }>>(coachToken, 'GET', '/coach/feed')).json.data;
+const row = feed.find((f) => f.id === started.id);
+expect('тренер видит в ленте: комментарий и сколько к упражнениям', [row?.clientNote, row?.clientNotes], ['Новый зал — тренажёры легче', 1]);
 
 console.log('статистика не смешивает залы:');
 type Prog = Array<{ exerciseId?: string; name: string; best?: number; sessions?: unknown[] }>;

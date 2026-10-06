@@ -2085,9 +2085,9 @@ export function registerFeatures(app: FastifyInstance) {
       orderBy: { completedAt: 'desc' },
       take: 30,
       select: {
-        id: true, clientId: true, title: true, mode: true, startedAt: true, completedAt: true, coachReaction: true, coachComment: true,
+        id: true, clientId: true, title: true, mode: true, startedAt: true, completedAt: true, coachReaction: true, coachComment: true, notes: true,
         client: { select: { fullName: true, avatarFileId: true } },
-        exercises: { select: { sets: { select: { completed: true, actualWeightKg: true, actualReps: true } } } },
+        exercises: { select: { notes: true, sets: { select: { completed: true, actualWeightKg: true, actualReps: true, notes: true } } } },
       },
     });
     return ok(list.map((w) => {
@@ -2101,6 +2101,9 @@ export function registerFeatures(app: FastifyInstance) {
         minutes: minutes != null && minutes <= 300 ? minutes : null, doneSets: done.length, totalSets: sets.length, tonnageKg,
         reaction: w.coachReaction ?? null,
         comment: w.coachComment ?? null,
+        // что написал клиент: к тренировке — текстом, к упражнениям и подходам — сколько
+        clientNote: w.notes ?? null,
+        clientNotes: w.exercises.reduce((n, e) => n + (e.notes ? 1 : 0) + e.sets.filter((x) => x.notes).length, 0),
       };
     }));
   });

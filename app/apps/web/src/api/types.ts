@@ -181,6 +181,10 @@ export interface CoachFeedItem {
   reaction: WorkoutReaction | null;
   /** последняя пара слов тренера о тренировке («💬») */
   comment: string | null;
+  /** комментарий клиента к тренировке («новый зал, тренажёры другие») */
+  clientNote?: string | null;
+  /** сколько ещё комментариев к упражнениям и подходам */
+  clientNotes?: number;
 }
 
 /** Настройки тренера: что бот присылает сам и реквизиты для счетов. */
