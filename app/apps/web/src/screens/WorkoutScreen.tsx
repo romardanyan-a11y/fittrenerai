@@ -9,6 +9,7 @@ import type { MuscleSlug } from '@fit/shared';
 import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { useApp, useIsSelf } from '../store/app.js';
+import { burstAtPointer } from '../lib/fx.js';
 import { useOverlay } from '../store/ui.js';
 import { useWorkout } from '../store/workout.js';
 import { haptics, setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
@@ -626,7 +627,7 @@ export function WorkoutScreen() {
             onEditWeight={editWeight}
             onEditReps={editReps}
             onCycleRpe={(exId, setId) => cycleSetRpe(exId, setId)}
-            onToggleDone={(exId, setId) => toggleSetDone(exId, setId)}
+            onToggleDone={(exId, setId) => { if (!workout.exercises.find((x) => x.id === exId)?.sets.find((x) => x.id === setId)?.done) burstAtPointer({ count: 14, spread: 64 }); toggleSetDone(exId, setId); }}
             onAddSet={(exId) => addSet(exId)}
             onRemoveSet={(exId, setId) => removeSet(exId, setId)}
             onRemoveExercise={confirmRemoveExercise}
@@ -667,7 +668,7 @@ export function WorkoutScreen() {
                   onPlates={(setId, current) => openPlates(ex.id, setId, current)}
                   onEditReps={(setId, current) => editReps(ex.id, setId, current)}
                   onCycleRpe={(setId) => cycleSetRpe(ex.id, setId)}
-                  onToggleDone={(setId) => toggleSetDone(ex.id, setId)}
+                  onToggleDone={(setId) => { if (!ex.sets.find((x) => x.id === setId)?.done) burstAtPointer({ count: 14, spread: 64 }); toggleSetDone(ex.id, setId); }}
                   onAddSet={() => addSet(ex.id)}
                   onRemoveSet={(setId) => removeSet(ex.id, setId)}
                   onRemoveExercise={() => confirmRemoveExercise(ex.id)}
@@ -1009,7 +1010,7 @@ export function WorkoutScreen() {
             full
             className="cta-tight"
             style={{ minHeight: 52, fontSize: 15, padding: '0 12px', gap: 8 }}
-            onClick={() => toggleSetDone(nextUp.ex.id, nextUp.set.id ?? '')}
+            onClick={() => { burstAtPointer({ count: 18, spread: 80 }); toggleSetDone(nextUp.ex.id, nextUp.set.id ?? ''); }}
             aria-label={`Отметить подход: ${nextUp.ex.name}, ${nextUp.label}`}
           >
             <Icon name="check" size={18} strokeWidth={2.6} />

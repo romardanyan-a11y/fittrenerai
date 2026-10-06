@@ -293,11 +293,14 @@ a:focus-visible,
    данных это выглядело как «что-то пропадает, что-то появляется». Теперь весь экран
    собирается за ~0,25 с, а дальние блоки не ждут. */
 .stagger-in > * {
-  animation: rise-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* блоки экрана встают по очереди, шаг 55 мс (как в «Роме») */
+  animation: rise-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-.stagger-in > *:nth-child(2) { animation-delay: 0.02s; }
-.stagger-in > *:nth-child(3) { animation-delay: 0.04s; }
-.stagger-in > *:nth-child(n + 4) { animation-delay: 0.06s; }
+.stagger-in > *:nth-child(2) { animation-delay: 0.055s; }
+.stagger-in > *:nth-child(3) { animation-delay: 0.11s; }
+.stagger-in > *:nth-child(4) { animation-delay: 0.165s; }
+.stagger-in > *:nth-child(5) { animation-delay: 0.22s; }
+.stagger-in > *:nth-child(n + 6) { animation-delay: 0.275s; }
 
 /* ── Образцы kinetics.colorion.co (MIT). Взяты приёмы, цифры подогнаны под наши экраны. ──
    «Number Counter»: число чуть приподнимается при прибавке — 1,08 и на 2 px вверх, без пружины
@@ -1843,9 +1846,8 @@ h1.display,
   margin-top: 10px;
 }
 
-/* ── «Мел и гриф» снимает украшения старого облика (разбор Impeccable, 01.10.2026:
-   блик на кнопках, свечение под карточками, вращающееся кольцо и пульсирующий ореол —
-   приметы «ИИшного» вида). Классы оставлены, чтобы не трогать разметку экранов. */
+/* ── Свечение под карточками и вращающееся кольцо старого облика по-прежнему сняты; блик на
+   главной кнопке вернулся по «Роме» владельца (06.10.2026) — .btn-shine ниже. */
 .glow-volt::after,
 .btn-volt::after,
 .day-hero-ring {
@@ -2802,4 +2804,90 @@ h1.display,
   .rec-bar > i {
     animation: none;
   }
+}
+
+/* ── Движение по «Роме» владельца (06.10.2026): волна от пальца, блик на главной кнопке,
+   частицы цветов блинов, плавающие блины на карточке дня. При «меньше движения» — нет. ── */
+.hc-start, .plan-next-start, .rec-mini, .recipe-row, .recipe-cat, .rec-row, .plan-history-row, [data-ripple] {
+  position: relative;
+  overflow: hidden;
+}
+.fx-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.16;
+  transform: scale(0);
+  animation: fx-rip 0.6s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes fx-rip {
+  to { transform: scale(1); opacity: 0; }
+}
+#fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  pointer-events: none;
+  overflow: hidden;
+}
+.fx-pt {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  animation: fx-fly 0.8s cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+}
+@keyframes fx-fly {
+  0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--r)) scale(0.4); opacity: 0; }
+}
+/* блик проходит по главной кнопке раз в 3,4 с — фоном внутри, не сдвигом (check:layout) */
+.btn-shine,
+.hc-start:not(.ghost),
+.plan-next-start {
+  isolation: isolate;
+}
+.btn-shine::after,
+.hc-start:not(.ghost)::after,
+.plan-next-start::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, 0.35) 50%, transparent 62%) no-repeat;
+  background-size: 260% 100%;
+  background-position: 100% 0;
+  animation: fx-shine 3.4s ease-in-out 1.2s infinite;
+  pointer-events: none;
+}
+.hc-start:not(.ghost)::after {
+  background-image: linear-gradient(100deg, transparent 38%, rgba(127, 127, 127, 0.22) 50%, transparent 62%);
+}
+@keyframes fx-shine {
+  0% { background-position: 100% 0; }
+  55%, 100% { background-position: 0 0; }
+}
+/* блины на карточке дня чуть плывут — карточка живая */
+.hc-hero-plates {
+  animation: fx-float 6s ease-in-out infinite;
+}
+@keyframes fx-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -4px; }
+}
+/* мягкое свечение цветов блинов вверху экрана (как в «Роме»), под всем содержимым */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(90% 40% at 50% -8%, color-mix(in srgb, var(--plate-blue) 12%, transparent), transparent 70%),
+    radial-gradient(60% 28% at 100% 0%, color-mix(in srgb, var(--plate-red) 9%, transparent), transparent 70%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-ripple, .fx-pt { display: none; }
+  .btn-shine::after, .hc-start::after, .plan-next-start::after, .hc-hero-plates { animation: none; }
 }

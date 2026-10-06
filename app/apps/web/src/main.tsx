@@ -6,6 +6,7 @@ import './theme/global.css';
 import { App } from './App.js';
 import { initPlatform, syncTelegramChrome } from './platform/telegram.js';
 import { captureInstallPrompt } from './lib/install.js';
+import { installRipple } from './lib/fx.js';
 import { useApp } from './store/app.js';
 import { errorText } from './lib/errors.js';
 import { installErrorReporting, reportError } from './lib/errorReport.js';
@@ -45,6 +46,7 @@ installErrorReporting();
 initPlatform();
 // сайт: Android присылает «можно установить» рано — ловим до экранов
 captureInstallPrompt();
+installRipple();
 // applyThemeAttr() в store/app.ts может выполниться раньше WebApp.ready() (порядок
 // импортов ES-модулей) — досинхронизируем хром Telegram явно после initPlatform().
 try {

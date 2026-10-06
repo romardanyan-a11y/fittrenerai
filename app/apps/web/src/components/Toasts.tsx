@@ -25,18 +25,22 @@ export function Toasts() {
               display: 'flex',
               alignItems: 'center',
               gap: 8,
-              background: 'var(--raised)',
-              color: 'var(--text)',
-              border: '1px solid var(--line)',
-              boxShadow: 'var(--shadow)',
-              padding: '10px 16px',
-              borderRadius: 12,
-              fontSize: 14,
-              fontWeight: 600,
-              animation: t.leaving ? 'toast-out .2s var(--ease-in) forwards' : 'toast-in .38s var(--ease-quick)',
+              // тёмная таблетка с пружиной — как в «Роме» владельца (06.10.2026)
+              background: 'var(--text)',
+              color: 'var(--bg)',
+              boxShadow: '0 10px 30px rgba(0, 0, 0, 0.3)',
+              padding: '10px 18px 10px 14px',
+              borderRadius: 999,
+              fontSize: 14.5,
+              fontWeight: 700,
+              animation: t.leaving ? 'toast-out .2s var(--ease-in) forwards' : 'toast-in .5s var(--ease-spring)',
             }}
           >
-            {p.ok && <Icon name="check" size={16} strokeWidth={2.4} style={{ flexShrink: 0 }} />}
+            {p.ok && (
+              <span style={{ width: 22, height: 22, borderRadius: 999, display: 'grid', placeItems: 'center', background: 'var(--plate-green)', color: '#fff', flexShrink: 0 }}>
+                <Icon name="check" size={13} strokeWidth={3} />
+              </span>
+            )}
             <span>{p.text}</span>
           </div>
         );

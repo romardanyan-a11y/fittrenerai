@@ -8,6 +8,7 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { haptics } from '../platform/telegram.js';
 import { Icon } from './Icon.js';
+import { CountUpText } from '../lib/fx.js';
 import { MuscleFigure, ReadinessLegend, readinessColor } from './MuscleMap.js';
 
 /**
@@ -112,7 +113,7 @@ export function MiniRecoveryCard({ clientId, sex }: { clientId: string; sex: Sex
       </span>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span className="rec-mini-label">Восстановление</span>
-        <span className="rec-mini-big" style={{ color: readinessColor(avg, theme) }}>{avg}%</span>
+        <span className="rec-mini-big" style={{ color: readinessColor(avg, theme) }}><CountUpText value={avg} />%</span>
         <span className="rec-mini-chips">
           {tired.length ? tired.map((r) => (
             <em key={r.muscle}><i style={{ background: readinessColor(r.score, theme) }} />{muscleRu(r.muscle)}</em>

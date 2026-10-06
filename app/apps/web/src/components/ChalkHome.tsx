@@ -6,6 +6,7 @@ import { pluralRu } from '@fit/domain';
 import { Avatar } from './ui.js';
 import { WhatsNewDot } from './WhatsNew.js';
 import { Icon } from './Icon.js';
+import { CountUpText } from '../lib/fx.js';
 import heroPlatesPng from '../../assets/plates/hero-plates.png';
 import heroPlatesWebp from '../../assets/plates/hero-plates.webp';
 import marksMeta from '../assets/marks/marks.json';
@@ -257,21 +258,21 @@ export function ChalkWeek({ m, habits, readiness5 }: {
           <div className="hc-metric-label">Тренировки</div>
           <div className="hc-metric-value">
             <span className="hc-metric-icon" aria-hidden><Icon name="dumbbell" size={17} strokeWidth={2.3} /></span>
-            {m.week.done}/{goal}
+            <span><CountUpText value={m.week.done} />/{goal}</span>
           </div>
         </div>
         <div className="hc-metric yellow">
           <div className="hc-metric-label">Привычки</div>
           <div className="hc-metric-value">
             <span className="hc-metric-icon" aria-hidden><Icon name="target" size={17} strokeWidth={2.3} /></span>
-            {habits != null ? `${habits}%` : '—'}
+            {habits != null ? <span><CountUpText value={habits} />%</span> : '—'}
           </div>
         </div>
         <div className="hc-metric green">
           <div className="hc-metric-label">Готовность</div>
           <div className="hc-metric-value">
             <span className="hc-metric-icon" aria-hidden><Icon name="bars" size={17} strokeWidth={2.3} /></span>
-            {readiness5 != null ? `${readiness5}/5` : '—'}
+            {readiness5 != null ? <span><CountUpText value={readiness5} />/5</span> : '—'}
           </div>
         </div>
       </div>

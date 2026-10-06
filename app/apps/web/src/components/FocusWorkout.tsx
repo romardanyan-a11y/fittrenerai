@@ -6,6 +6,7 @@ import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { formatClock, platesFor, recommendLoad, warmupLadder, pluralRu } from '@fit/domain';
 import { EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout } from '../store/workout.js';
+import { burstAtPointer } from '../lib/fx.js';
 import { useApp } from '../store/app.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { playSound } from '../lib/sound.js';
@@ -162,6 +163,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
     if (now - lastMarkAt.current < 800) return;
     lastMarkAt.current = now;
     haptics.impact('medium');
+    burstAtPointer({ count: 18, spread: 80 });
     toggleSetDone(ex.id, cur.id);
   }
 
@@ -449,7 +451,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                   // на время — шагом 5 с (планка по секунде не прибавляется)
                   recordSetReps(ex.id, s.id, timed ? Math.max(5, Math.round(s.reps) + dir * 5) : Math.max(0, s.reps + dir));
                 }}
-                onToggle={() => { if (!s.id) return; haptics.impact('medium'); toggleSetDone(ex.id, s.id); }}
+                onToggle={() => { if (!s.id) return; haptics.impact('medium'); if (!s.done) burstAtPointer({ count: 18, spread: 80 }); toggleSetDone(ex.id, s.id); }}
               />
             ))}
           </div>
