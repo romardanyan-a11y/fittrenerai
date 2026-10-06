@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ClientProgram, ProgramSchedule } from '@fit/shared';
+import { requiredDaysPerWeek } from '@fit/domain';
 import { api } from '../api/index.js';
 import { useApp, useIsSelf } from '../store/app.js';
 import { errorText } from '../lib/errors.js';
@@ -62,6 +63,9 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
   // занимается сам — тренера нет, выбирать «с тренером» не из чего
   const isSelf = useIsSelf();
   const perWeek = program.weeks[0]?.days.length ?? 0;
+  // дни «по желанию» в календарь можно не ставить: тогда хватает дней на обязательные
+  const required = requiredDaysPerWeek(program.weeks[0]?.days ?? []);
+  const countOk = (n: number) => n === perWeek || n === required;
   const total = program.weeks.reduce((n, w) => n + w.days.length, 0);
   const current = program.schedule ?? null;
 
@@ -88,7 +92,7 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
   }
 
   async function save() {
-    if (days.length !== perWeek) { toast(`Выберите ${perWeek} дн. — по дню на тренировку`); return; }
+    if (!countOk(days.length)) { toast(required < perWeek ? `Выберите ${required} или ${perWeek} дн. — по дню на тренировку` : `Выберите ${perWeek} дн. — по дню на тренировку`); return; }
     setSaving(true);
     try {
       // пояс устройства тренера: «19:00» — по его часам, как и всё остальное расписание
@@ -202,7 +206,9 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
 
       <div style={{ ...label, display: 'flex', justifyContent: 'space-between' }}>
         <span>Дни недели</span>
-        <span style={{ color: days.length === perWeek ? 'var(--text)' : 'var(--partial)' }}>{days.length} из {perWeek}</span>
+        <span style={{ color: countOk(days.length) ? 'var(--text)' : 'var(--partial)' }}>
+          {days.length} из {required < perWeek && days.length <= required ? `${required} (+${perWeek - required} по желанию)` : perWeek}
+        </span>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 4 }}>
         {WEEKDAYS.map((d) => {
@@ -262,7 +268,7 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
         </div>
       )}
 
-      <Button full onClick={save} disabled={saving || days.length !== perWeek} style={{ marginTop: 12 }}>
+      <Button full onClick={save} disabled={saving || !countOk(days.length)} style={{ marginTop: 12 }}>
         {saving ? '…' : current && !restart ? 'Переставить' : `Поставить ${total} ${workoutsWord(total)}`}
       </Button>
     </Card>

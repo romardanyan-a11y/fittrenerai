@@ -103,3 +103,16 @@ export function buildProgram(
 
   return { templateKey: tpl.key, title: tpl.title, weeks };
 }
+
+/**
+ * День программы «по желанию» («День D (по желанию): руки и дельты»): в расписание его не
+ * ставим, если дней недели выбрано меньше, чем тренировок, — но сделанный он засчитывается.
+ * Так у Романа: три дня в неделю A, B, C и D, когда есть время (владелец 06.10.2026).
+ */
+export function isOptionalDay(title: string | null | undefined): boolean {
+  return /по\s+желанию|необязательн|опционал|optional/i.test(title ?? '');
+}
+/** Тренировок в неделю без дней «по желанию». */
+export function requiredDaysPerWeek(days: ReadonlyArray<{ title: string }>): number {
+  return days.filter((d) => !isOptionalDay(d.title)).length;
+}
