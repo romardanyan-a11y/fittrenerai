@@ -9,11 +9,32 @@ import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { Sheet, Button, Segmented, TextArea, Skeleton } from './ui.js';
 import { Icon } from './Icon.js';
+import { useVoiceInput } from '../lib/voice.js';
+
+/** Кнопка голоса: тап — слушаю (красный круг и секунды), тап — готово. */
+export function VoiceButton({ voice, size = 48 }: { voice: ReturnType<typeof useVoiceInput>; size?: number }) {
+  return (
+    <button
+      type="button"
+      onClick={voice.toggle}
+      disabled={voice.busy}
+      aria-label={voice.listening ? 'Остановить запись' : 'Сказать голосом'}
+      aria-pressed={voice.listening}
+      className={voice.listening ? 'voice-btn on' : 'voice-btn'}
+      style={{ width: voice.listening && voice.sec > 0 ? size + 22 : size, height: size }}
+    >
+      <Icon name="mic" size={20} strokeWidth={voice.listening ? 2.3 : 1.9} />
+      {voice.listening && voice.sec > 0 && <span className="num" style={{ fontSize: 12 }}>{voice.sec}</span>}
+      {voice.busy && <span style={{ fontSize: 12 }}>…</span>}
+    </button>
+  );
+}
 
 export const MEAL_RU: Record<MealSlot, string> = { breakfast: 'Завтрак', lunch: 'Обед', snack: 'Перекус', dinner: 'Ужин' };
 export const MEAL_ORDER: MealSlot[] = ['breakfast', 'lunch', 'snack', 'dinner'];
 
-export type FoodSource = { kind: 'photo'; file: File } | { kind: 'label'; file: File } | { kind: 'text' };
+/** text — с готовым текстом (строка «Что съел?» в «Питании») распознаётся сразу, без шага ввода */
+export type FoodSource = { kind: 'photo'; file: File } | { kind: 'label'; file: File } | { kind: 'text'; text?: string };
 
 /** «2026-09-29» по часам телефона — тот же день, что считает сервер по tz телефона. */
 export function localToday(): string {
@@ -64,6 +85,8 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
   // этикетка: масса упаковки — для ползунка и подсказки
   const [labelPack, setLabelPack] = useState<number | null>(null);
   const prompt = useApp((s) => s.prompt);
+  // голосом: «гречка с курицей и салат» — дописывается в поле
+  const voice = useVoiceInput(clientId, (said) => setText((t) => (t.trim() ? `${t.trim()}, ${said}` : said)));
 
   /** Точный вес числом — по этикетке он известен до грамма, ползунком неудобно. */
   async function typeGrams(i: number) {
@@ -84,6 +107,11 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
       return () => URL.revokeObjectURL(url);
     }
     setPreview(null);
+    if (source.text?.trim()) {
+      setText(source.text.trim());
+      void recognize(source, source.text.trim());
+      return;
+    }
     setPhase('input');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
@@ -168,8 +196,11 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
             maxLength={500}
             autoFocus
           />
-          <div style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
-            Вес пиши, если знаешь — без него посчитаю обычную порцию. Можно надиктовать: микрофон есть на клавиатуре.
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ flex: 1, fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+              Вес пиши, если знаешь — без него посчитаю обычную порцию.
+            </div>
+            {voice.supported && <VoiceButton voice={voice} />}
           </div>
           <Button full disabled={text.trim().length < 2} onClick={() => void recognize({ kind: 'text' }, text.trim())}>
             <Icon name="sparkles" size={16} />

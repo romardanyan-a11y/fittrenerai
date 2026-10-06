@@ -3269,3 +3269,55 @@ body::before {
 }
 /* новый тренажёр — подобрать вес: тон «частично» (скоро, обрати внимание) */
 .gym-hint.new { color: var(--c-yellow); }
+
+/* ── Голос (питание, 06.10.2026): тап — слушаю, тап — готово ── */
+.voice-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: width .3s var(--ease-spring), background .2s;
+}
+/* идёт запись — красным: это активное состояние, как идущая запись голоса в DESIGN.md */
+.voice-btn.on {
+  background: var(--volt);
+  color: #fff;
+  box-shadow: none;
+}
+/* строка «Что съел?» в «Питании» */
+.food-ask {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+.food-ask input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 15.5px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.food-ask .send {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--volt);
+  color: #fff;
+}
