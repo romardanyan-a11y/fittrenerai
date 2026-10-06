@@ -125,9 +125,9 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
             <Bump value={n}><b className="display" style={{ fontSize: 20, color: 'var(--text)' }}>{n}</b></Bump>/{items.length}
           </span>
         </div>
-        {/* ровная полоса чернилами: цвет в мире «Мела и грифа» — только у главного действия */}
+        {/* полоса «сколько из скольки» — зелёным, как отмеченные привычки (цвет — 06.10.2026) */}
         <div style={{ height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden', margin: '-2px 0 12px' }}>
-          <i style={{ display: 'block', height: '100%', borderRadius: 3, width: '100%', background: 'var(--text)', transform: `scaleX(${items.length ? n / items.length : 0})`, transformOrigin: '0 50%', transition: 'transform .6s var(--ease-out)' }} />
+          <i style={{ display: 'block', height: '100%', borderRadius: 3, width: '100%', background: 'var(--plate-green)', transform: `scaleX(${items.length ? n / items.length : 0})`, transformOrigin: '0 50%', transition: 'transform .6s var(--ease-out)' }} />
         </div>
         {/* пять пузырьков помещаются в строку на обычном телефоне; больше — ряд листается */}
         <div style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', margin: '0 -16px', padding: '6px 16px 4px' }}>
@@ -145,13 +145,13 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
                 onClick={() => { if (!press.current.fired) void toggle(it); }}
                 style={{ flex: '1 0 58px', maxWidth: 76, border: 0, background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: 0, userSelect: 'none', WebkitUserSelect: 'none' }}
               >
-                {/* «Мел и гриф»: не отмечено — светлый круг, отмечено — тёмная «грифельная»
-                    плашка с белым знаком и меловой галочкой; без градиентов и цветного ореола */}
+                {/* не отмечено — светлый круг, отмечено — зелёный круг с белым знаком и галочкой
+                    (макет главной из ChatGPT владельца, 06.10.2026); без градиентов и ореола */}
                 <span
                   style={{
                     position: 'relative', width: 56, height: 56, borderRadius: 999, display: 'grid', placeItems: 'center', fontSize: 24,
-                    background: on ? 'var(--slate)' : 'var(--surface-2)',
-                    color: on ? 'var(--chalk)' : 'var(--text-dim)',
+                    background: on ? 'var(--plate-green)' : 'var(--surface-2)',
+                    color: on ? '#fff' : 'var(--text-dim)',
                     transition: 'transform .35s var(--ease-quick), background .25s, color .25s',
                     animation: popped === it.id ? 'badge-pop .6s var(--ease-quick)' : undefined,
                   }}
@@ -160,7 +160,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
                   <span
                     aria-hidden
                     style={{
-                      position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 999, background: 'var(--text)', color: 'var(--bg)',
+                      position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 999, background: 'var(--hero-green)', color: '#fff',
                       display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--surface)',
                       transform: on ? 'scale(1)' : 'scale(0)', transition: 'transform .35s var(--ease-quick)',
                     }}

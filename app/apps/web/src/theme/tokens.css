@@ -46,6 +46,7 @@
   --chalk: #f2f2f0;
   --steel: #8d9399;
   --dock-bg: #0b0c0d;
+  --dock-on: #ff6f6b;
 
   --ready: #3fb673;
   --partial: #f2b705;
@@ -67,6 +68,27 @@
   --c-red: #ff6f6b;
   --c-green: #3fb673;
   --c-green-text: #3fb673;
+  /* Цвета блинов (макет главной из ChatGPT владельца, 06.10.2026: «слишком серо»): у
+     каждого цвета свой смысл. Красный 25 — тренировка и главное, синий 20 — сон и
+     отдых, жёлтый 15 — привычки, энергия и рекорды, зелёный 10 — сделано. Заливка
+     (--plate-*) — под белый знак; текст (--plate-*-text) держит 4,5:1 на карточке;
+     подложка (--tint-*) — под цветной значок. */
+  --plate-red: #d92827;
+  --plate-red-text: #ff7a73;
+  --plate-blue: #3d7bef;
+  --plate-blue-text: #8db2ff;
+  --plate-yellow: #f0b429;
+  --plate-yellow-text: #f5c95c;
+  --plate-green: #2e9e5b;
+  --plate-green-text: #4cc483;
+  --tint-red: rgba(217, 40, 39, 0.2);
+  --tint-blue: rgba(61, 123, 239, 0.2);
+  --tint-yellow: rgba(240, 180, 41, 0.18);
+  --tint-green: rgba(63, 169, 106, 0.2);
+  /* заливка карточки тренировки дня: красная — тренировка, зелёная — сделано, синяя — отдых */
+  --hero-red: #d92827;
+  --hero-green: #1d7f46;
+  --hero-blue: #2f6be0;
   /* кольца — тремя оттенками мела, а не красным/жёлтым/синим */
   --rg1: #f2f2f0;
   --rg2: #9da1a5;
@@ -134,8 +156,6 @@
   --font-num: 'Alumni Sans', 'Moderustic', system-ui, sans-serif;
   /* заголовок тренировки на грифе — чёрное сжатое начертание, как на макете */
   --font-title: 'Fira Sans Condensed', 'Moderustic', system-ui, sans-serif;
-  /* светлая сталь — запасной вид клейма веса текстом (SteelNumber без картинок) */
-  --steel-light: #cfd1d3;
   /* затемнение под шторками и окнами */
   --scrim: rgba(0, 0, 0, 0.5);
 }
@@ -177,6 +197,7 @@
   --chalk: #f2f2f0;
   --steel: #808284;
   --dock-bg: #171819;
+  --dock-on: #ff6f6b;
 
   /* статусы работают и текстом — тона держат 4.5:1 на белом */
   --ready: #1e7f45;
@@ -197,6 +218,21 @@
   --c-red: #b32a22;
   --c-green: #1e7f45;
   --c-green-text: #1e6e31;
+  --plate-red: #d92827;
+  --plate-red-text: #c42221;
+  --plate-blue: #3d7bef;
+  --plate-blue-text: #2556c4;
+  --plate-yellow: #f0b429;
+  --plate-yellow-text: #8a5b00;
+  --plate-green: #2e9e5b;
+  --plate-green-text: #1e6e31;
+  --tint-red: #fdeceb;
+  --tint-blue: #ebf1fe;
+  --tint-yellow: #fdf4dc;
+  --tint-green: #e6f4eb;
+  --hero-red: #d92827;
+  --hero-green: #1d7f46;
+  --hero-blue: #2f6be0;
   /* кольца — тремя оттенками туши */
   --rg1: #171819;
   --rg2: #6b6f73;

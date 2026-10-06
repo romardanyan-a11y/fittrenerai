@@ -12,17 +12,19 @@ import { Icon, type IconName } from './Icon.js';
 /** Цвет отметки: от «плохо» к «отлично» — та же шкала, что у готовности. */
 export const MOOD_TONE = ['var(--fatigued)', 'var(--partial)', 'var(--text-mute)', 'var(--ready)', 'var(--ready)'];
 
-export const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; icon: IconName; lowHint: string; highHint: string }[] = [
-  { key: 'sleepQuality', label: 'Сон', icon: 'sleep', lowHint: 'не выспался', highHint: 'выспался' },
-  { key: 'soreness', label: 'Мышцы', icon: 'muscle', lowHint: 'болят', highHint: 'свежие' },
-  { key: 'energy', label: 'Энергия', icon: 'bolt', lowHint: 'нет сил', highHint: 'полно сил' },
+/** tone — цвет блина строки (макет главной из ChatGPT владельца, 06.10.2026): сон — синий,
+ *  мышцы — красный, энергия — жёлтый; закрашенные блоки и значок — этим цветом. */
+export const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; icon: IconName; tone: 'blue' | 'red' | 'yellow'; lowHint: string; highHint: string }[] = [
+  { key: 'sleepQuality', label: 'Сон', icon: 'sleep', tone: 'blue', lowHint: 'не выспался', highHint: 'выспался' },
+  { key: 'soreness', label: 'Мышцы', icon: 'muscle', tone: 'red', lowHint: 'болят', highHint: 'свежие' },
+  { key: 'energy', label: 'Энергия', icon: 'bolt', tone: 'yellow', lowHint: 'нет сил', highHint: 'полно сил' },
 ];
 
 export const NEUTRAL_CHECKIN: DailyCheckIn = { sleepQuality: 3, soreness: 3, energy: 3, note: null };
 
 /**
  * Три вопроса самочувствия — строка на вопрос, пять полосок: чем лучше, тем больше
- * закрашено (облик «Мел и гриф», октябрь 2026). Было: пять смайликов в ряд — эмодзи
+ * закрашено цветом строки (облик «Мел и гриф», октябрь 2026; цвет — 06.10.2026). Было: пять смайликов в ряд — эмодзи
  * разбор Impeccable насчитал 61 на экран, и они читались как игрушка, а не шкала.
  * Каждая полоска — кнопка во всю высоту строки (44 px под палец). Под названием — что
  * значит отметка сейчас («не выспался / нормально / выспался»): без подписи края шкалы
@@ -40,7 +42,8 @@ export function CheckInScale({ value, onChange, readOnly = false }: {
         const v = value[f.key];
         const hint = v <= 2 ? f.lowHint : v >= 4 ? f.highHint : 'нормально';
         return (
-          <div key={f.key} className="checkin-row">
+          <div key={f.key} className={`checkin-row ${f.tone}`}>
+            <span className="checkin-icon" aria-hidden><Icon name={f.icon} size={18} strokeWidth={2.2} /></span>
             <span className="checkin-label">
               {f.label}
               <span className="checkin-hint" aria-hidden>{hint}</span>
