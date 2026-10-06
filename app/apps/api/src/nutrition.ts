@@ -610,7 +610,7 @@ export function registerNutrition(app: FastifyInstance) {
     const body = parse(z.object({
       items: z.array(FoodItemSchema).min(1).max(10),
       meal: MEAL,
-      source: z.enum(['photo', 'text', 'label', 'repeat']),
+      source: z.enum(['photo', 'text', 'label', 'repeat', 'recipe']),
       photoId: z.string().max(64).optional(),
       date: DATE.optional(),
       tz: TZ_FIELD,
