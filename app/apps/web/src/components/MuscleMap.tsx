@@ -3,23 +3,55 @@ import { BODY, type BodyPartPaths } from './body/atlas.js';
 
 /**
  * Анатомическая карта мышц v3 — реальные контуры тела и мышечных групп из
- * react-native-body-highlighter (MIT). Готовность и нагрузка — чернилами (readinessInk):
- * светофор ушёл со старым обликом. Мужская/женская фигура из client.sex.
+ * react-native-body-highlighter (MIT). Готовность и нагрузка — светофором приглушённых
+ * тонов (readinessColor). Мужская/женская фигура из client.sex.
  */
 
 type Theme = 'dark' | 'light';
 
 /**
- * Готовность чернилами (облик «Мел и гриф», выбор владельца 02.10.2026 — «чёрное и серое»):
- * отдохнувшая мышца густая, наполовину — серая, уставшая — бледная. Карты нагрузки (отчёт,
- * тренировка) — той же шкалой: нагруженная мышца бледная, свежая густая; подпись под картой
- * говорит это словами.
+ * Готовность светофором (владелец 06.10.2026: «всё-таки светофором, только цвета подходящие»):
+ * устала — кирпич, частично — охра, готова — приглушённая зелень, с плавным переходом. Не
+ * кислотные цвета старого облика и не красный блина: красный в «Мелу и грифе» — только у
+ * главного действия, у кирпича другой тон. На графите — те же тона чуть светлее.
+ * Карты нагрузки (тренировка, «Что поработало») — той же шкалой: нагруженное — кирпич.
  */
-export function readinessInk(score: number | null | undefined, theme: Theme): string {
+const STOPS: Record<Theme, [string, string, string]> = {
+  // устала — кирпич, частично — охра, готова — приглушённая зелень
+  light: ['#c4553f', '#d69a2d', '#3f8c5e'],
+  dark: ['#dd6b54', '#deab46', '#52a877'],
+};
+
+// Смешиваем в OKLab — как видит глаз: по кругу оттенков переход «охра → зелень» шёл через
+// салатовый (лайм) и выглядел кислотным светофором; здесь середина — спокойная олива
+type Lab = [number, number, number];
+const toLin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toSrgb = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+function hexToLab(hex: string): Lab {
+  const [r, g, b] = [1, 3, 5].map((i) => toLin(parseInt(hex.slice(i, i + 2), 16) / 255)) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+function labToRgb([L, A, B]: Lab): string {
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+  return `rgb(${rgb.map((c) => Math.round(Math.max(0, Math.min(1, toSrgb(c))) * 255)).join(' ')})`;
+}
+const LAB: Record<Theme, [Lab, Lab, Lab]> = {
+  light: STOPS.light.map(hexToLab) as [Lab, Lab, Lab],
+  dark: STOPS.dark.map(hexToLab) as [Lab, Lab, Lab],
+};
+
+export function readinessColor(score: number | null | undefined, theme: Theme): string {
   if (score == null) return 'var(--idle)';
   const t = Math.max(0, Math.min(100, score)) / 100;
-  const l = theme === 'dark' ? 32 + 62 * t : 84 - 74 * t;
-  return `hsl(220 3% ${l.toFixed(1)}%)`;
+  const [a, b] = t < 0.5 ? [LAB[theme][0], LAB[theme][1]] : [LAB[theme][1], LAB[theme][2]];
+  const k = t < 0.5 ? t / 0.5 : (t - 0.5) / 0.5;
+  return labToRgb([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
 }
 
 /** атлас-slug → наш MuscleSlug (или спец-обработка дельт по стороне) */
@@ -107,7 +139,7 @@ function MuscleFigure({
       <g stroke={theme === 'dark' ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.6)'} strokeWidth={1}>
         {side.parts.map((p) => {
           const { score, muscle, silhouette } = scoreFor(p.slug, view, scores);
-          const fill = silhouette ? 'var(--surface-2)' : readinessInk(score, theme);
+          const fill = silhouette ? 'var(--surface-2)' : readinessColor(score, theme);
           const opacity = silhouette ? 1 : score == null ? 0.45 : 0.95;
           return partPaths(p).map((d, i) => (
             <path
@@ -157,13 +189,19 @@ export function MuscleMap({
   );
 }
 
-/** Подпись к карте готовности — те же чернила, что на фигуре. */
-export function ReadinessLegend({ theme }: { theme: Theme }) {
-  const items = [
-    { c: readinessInk(90, theme), t: 'Готова' },
-    { c: readinessInk(57, theme), t: 'Частично' },
-    { c: readinessInk(20, theme), t: 'Утомлена' },
-  ];
+/** Подпись к карте — те же цвета, что на фигуре. Для нагрузки — свои слова (load). */
+export function ReadinessLegend({ theme, load }: { theme: Theme; load?: boolean }) {
+  const items = load
+    ? [
+      { c: readinessColor(10, theme), t: 'Больше всего' },
+      { c: readinessColor(50, theme), t: 'Средне' },
+      { c: readinessColor(90, theme), t: 'Чуть-чуть' },
+    ]
+    : [
+      { c: readinessColor(90, theme), t: 'Готова' },
+      { c: readinessColor(55, theme), t: 'Частично' },
+      { c: readinessColor(15, theme), t: 'Утомлена' },
+    ];
   return (
     <div style={{ display: 'flex', gap: 14, justifyContent: 'center', marginTop: 8 }}>
       {items.map((i) => (

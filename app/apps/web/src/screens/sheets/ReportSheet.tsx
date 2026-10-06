@@ -6,7 +6,7 @@ import { shareToTelegram, haptics, canShareToStory, shareToStory } from '../../p
 import { useBotUsername } from '../../components/BotMoveCard.js';
 import { Panel, Card, Pill, Button, SectionTitle, Sheet, ListCard, ListRow } from '../../components/ui.js';
 import { Icon, type IconName } from '../../components/Icon.js';
-import { MuscleMap } from '../../components/MuscleMap.js';
+import { MuscleMap, ReadinessLegend } from '../../components/MuscleMap.js';
 import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
 import { renderReportCard } from '../../lib/reportCard.js';
@@ -174,17 +174,14 @@ export function ReportSheet() {
         </Card>
       )}
 
-      {/* Что поработало — нагрузка тушью: чем сильнее поработала мышца, тем гуще; нетронутое —
-          бледным силуэтом. Раньше карта была картой готовности («бледное — нагружено»), и сильно
-          нагруженная мышца сливалась с незадействованными (разбор Impeccable 05.10) */}
+      {/* Что поработало — светофором: сначала всё зелёное, через полсекунды поработавшие мышцы
+          становятся охрой и кирпичом — по тому, насколько устали */}
       {report.muscles && report.muscles.length > 0 && (
         <>
           <SectionTitle>Что поработало</SectionTitle>
           <Card style={{ padding: '10px 8px' }}>
-            <MuscleMap readiness={shown.map((m) => ({ ...m, score: m.score == null ? null : 100 - m.score }))} sex={null} theme={theme} />
-            <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10 }}>
-              чем темнее, тем сильнее поработала мышца
-            </div>
+            <MuscleMap readiness={shown} sex={null} theme={theme} />
+            <ReadinessLegend theme={theme} />
           </Card>
         </>
       )}

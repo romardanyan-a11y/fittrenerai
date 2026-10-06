@@ -3,7 +3,7 @@ import type { MuscleReadiness, MuscleSlug, Workout } from '@fit/shared';
 import { MUSCLE_GROUPS, VOLUME_LANDMARKS, volumeLabel } from '@fit/shared/data';
 import { rpeFactor, volumeFactor } from '@fit/domain';
 import { useApp } from '../store/app.js';
-import { MuscleMap } from './MuscleMap.js';
+import { MuscleMap, ReadinessLegend } from './MuscleMap.js';
 import { Card } from './ui.js';
 
 /**
@@ -11,7 +11,7 @@ import { Card } from './ui.js';
  *
  * У конкурентов такая карта показывает недельное распределение и обновляется
  * после сохранения. Здесь она живая: отмечаете подход — соответствующие мышцы
- * тут же бледнеют (тушью, как готовность на главной), видно перекос ещё до конца тренировки. Переключатель рядом
+ * тут же окрашиваются охрой и кирпичом (светофор, как готовность), видно перекос ещё до конца тренировки. Переключатель рядом
  * показывает ту же картину за неделю, чтобы planировать следующий день.
  */
 export function LoadHeatmap({
@@ -49,7 +49,7 @@ export function LoadHeatmap({
   const max = Math.max(0, ...Object.values(source));
   const readiness: MuscleReadiness[] = MUSCLE_GROUPS.map((g) => {
     const load = source[g.slug] ?? 0;
-    // 100 = не тронуто (густая тушь), 0 = самая нагруженная мышца (бледная) — как готовность на главной
+    // 0 = самая нагруженная мышца (кирпич), ближе к 100 — чуть задета (зелень); не тронута — силуэт
     const score = load <= 0 || max <= 0 ? null : Math.round(100 - (load / max) * 100);
     return { muscle: g.slug as MuscleSlug, score, status: null };
   });
@@ -97,6 +97,7 @@ export function LoadHeatmap({
       ) : (
         <>
           <MuscleMap readiness={readiness} sex={null} theme={theme} />
+          <ReadinessLegend theme={theme} load />
           {mode === 'week' ? (
             <VolumeLandmarks sets={weekLoad?.sets ?? {}} />
           ) : (
