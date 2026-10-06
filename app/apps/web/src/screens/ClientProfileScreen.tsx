@@ -31,6 +31,7 @@ import { TRAIN_FORMAT_INFO, TRAIN_FORMAT_ORDER } from '../lib/trainFormat.js';
 import { PauseSheet, PAUSE_INFO, pauseUntil } from '../components/Pause.js';
 import { reportSummary } from '../components/WeeklyReport.js';
 import { ChatThread } from '../components/ChatThread.js';
+import { JournalExport } from '../components/JournalExport.js';
 
 // Разделы карточки — вкладками прямо в ней, а не отдельными панелями поверх:
 // переключение мгновенное, открытый раздел не «пропадает», и кнопок меньше.
@@ -421,6 +422,8 @@ export function ClientProfileScreen() {
           </ListRow>
         )}
       </ListCard>
+      {/* весь журнал клиента файлом Excel — тренеру в чат с ботом */}
+      {recent.length > 0 && <JournalExport clientId={id} standalone />}
     </>
   );
 

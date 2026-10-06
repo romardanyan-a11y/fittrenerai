@@ -7,6 +7,7 @@ import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Icon } from './Icon.js';
+import { JournalExport } from './JournalExport.js';
 import { CountUpText } from '../lib/fx.js';
 import { MuscleMap, ReadinessLegend } from './MuscleMap.js';
 import { dayLetter, PHASE_PLAIN } from './Momentum.js';
@@ -190,6 +191,8 @@ export function WorkoutHistory({ clientId }: { clientId: string }) {
               {all ? 'Свернуть' : `Показать все ${list.length}`}
             </button>
           )}
+          {/* весь журнал файлом Excel — как «Копия журнала» в «Роме» владельца */}
+          <JournalExport clientId={clientId} />
         </div>
       )}
     </section>

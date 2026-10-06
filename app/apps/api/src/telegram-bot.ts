@@ -358,6 +358,21 @@ export async function tgCall(method: string, body: Record<string, unknown>) {
   return callBot(bot, method, body);
 }
 
+/**
+ * Файл человеку от бота (журнал таблицей): sendDocument принимает файл только формой
+ * multipart, а не JSON — поэтому отдельно от tgCall.
+ */
+export async function tgSendDocument(chatId: string, file: { name: string; bytes: Uint8Array; type: string }, caption?: string) {
+  const bot = botScope.getStore() ?? (await botFor(chatId));
+  if (!bot?.token) return { ok: false, skipped: true };
+  const form = new FormData();
+  form.append('chat_id', chatId);
+  if (caption) form.append('caption', caption);
+  form.append('document', new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
+  const res = await fetch(`${TG_API}/bot${bot.token}/sendDocument`, { method: 'POST', body: form });
+  return (await res.json()) as { ok?: boolean; skipped?: boolean; description?: string };
+}
+
 export function registerTelegram(app: FastifyInstance) {
   // Create an invite deeplink for the current coach's tenant (backs InvitePanel)
   app.get('/telegram/invite', async (req) => {

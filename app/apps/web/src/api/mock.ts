@@ -1089,6 +1089,23 @@ export const mockApi: Api = {
     (mockChat[clientId] ??= demoChat(clientId)).push(m);
     return { message: m, delivered: true };
   },
+  async sendJournal() {
+    await delay(500);
+    return { sent: true, workouts: 12 };
+  },
+  async downloadJournal() {
+    await delay(300);
+    // демо: тот же файл, что собирает сервер, — из нескольких демо-тренировок
+    const { buildXlsx, journalSheets, journalFileName, XLSX_MIME } = await import('@fit/domain');
+    const ex = (name: string, kg: number) => ({ name, sets: [{ weightKg: kg, reps: 8 }, { weightKg: kg, reps: 8 }, { weightKg: kg + 2.5, reps: 6 }] });
+    const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
+    const bytes = buildXlsx(journalSheets([
+      { date: day(2), title: 'Грудь и спина', programWeek: 2, programDay: 1, exercises: [ex('Жим лёжа', 52.5), ex('Тяга штанги в наклоне', 40)] },
+      { date: day(5), title: 'Ноги', programWeek: 1, programDay: 2, exercises: [ex('Приседания со штангой', 70), ex('Румынская тяга', 50)] },
+      { date: day(7), title: 'Грудь и спина', programWeek: 1, programDay: 1, exercises: [ex('Жим лёжа', 50), ex('Тяга штанги в наклоне', 37.5)] },
+    ]));
+    return { blob: new Blob([new Uint8Array(bytes)], { type: XLSX_MIME }), fileName: journalFileName('Анна Соколова', new Date()) };
+  },
   async getChatUnread() {
     await delay(60);
     const viewer = useApp.getState().viewRole === 'client' ? 'client' : 'coach';
