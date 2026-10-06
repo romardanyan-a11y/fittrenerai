@@ -630,15 +630,13 @@ h1.display,
   letter-spacing: 0;
 }
 
-/* Главная кнопка в нижней панели: держим в одну строку, но на очень узких
-   экранах разрешаем перенос — лучше две строки, чем текст за краем. */
+/* Главная кнопка в нижней панели: длинное название упражнения переносится на вторую
+   строку, а не режется многоточием (владелец 06.10.2026: «надписи должно быть видно до конца») */
 .cta-tight {
-  white-space: nowrap;
-}
-@media (max-width: 359px) {
-  .cta-tight {
-    white-space: normal;
-  }
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+  padding-block: 6px;
 }
 
 /* Ряд подхода: вес, повторы, RPE, отметка — в одну строку, пока помещаются.
@@ -677,15 +675,7 @@ h1.display,
    не влезают — там разрешаем перенос. Лесенка из карточек разной высоты хуже
    ровной сетки, но обрезанное слово хуже лесенки. */
 .cat-meta {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* на 360px «Передняя дельта · штанга» не влезала в строку — перенос вместо обрезки */
-@media (max-width: 389px) {
-  .cat-meta {
-    white-space: normal;
-  }
+  overflow-wrap: break-word;
 }
 
 /* Мягкое свечение под акцентными карточками (тариф, уровень) */
@@ -1698,14 +1688,11 @@ h1.display,
 }
 .hc-metric {
   min-width: 0;
-  padding: calc(var(--cw) * 2.2) calc(var(--cw) * 2.6);
+  padding: calc(var(--cw) * 2.2) calc(var(--cw) * 2.2);
   border-radius: max(12px, calc(var(--cw) * 3));
   background: var(--surface-2);
 }
 .hc-metric-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-dim);

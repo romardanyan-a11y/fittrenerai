@@ -933,7 +933,7 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
                 {ex.role === 'main' && <span aria-label="основное" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--text)', flexShrink: 0 }} />}
                 <span style={{ fontSize: 'var(--t-sm)', fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</span>
               </div>
-              {ex.note && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.note}</div>}
+              {ex.note && <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{ex.note}</div>}
             </div>
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
               <div className="mono" style={{ fontSize: 'var(--t-sm)', fontWeight: 800 }}>
@@ -986,7 +986,7 @@ function WorkoutPreview({ clientId, workout: generated, busy, onRegenerate, onBa
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <TechniqueThumb mediaId={mediaOf(ex.exerciseId)} size={44} radius={11} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 'var(--t-sm)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
+                  <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-sm)' }}>{ex.name}</div>
                   <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', marginTop: 2 }}>
                     × {reps}{s0?.recommendedWeightKg != null ? <b style={{ color: 'var(--text)' }}> · {fmtKg(s0.recommendedWeightKg)} кг</b> : ''}
                     {s0?.targetRpe != null ? ` · ${rirLabel(s0.targetRpe)}` : ''}
@@ -1129,8 +1129,8 @@ function WorkoutSwapSheet({ clientId, target, exclude, onClose, onPick }: {
           >
             <TechniqueThumb mediaId={a.mediaId} size={48} radius={11} animate={false} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</div>
-              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-md)' }}>{a.name}</div>
+              <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
                 {a.sameLift ? 'то же движение · ' : ''}{muscleRu(a.primaryMuscles[0])} · {equipmentRu(a.equipment)}
               </div>
             </div>

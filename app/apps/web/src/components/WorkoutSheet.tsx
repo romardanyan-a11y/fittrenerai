@@ -269,7 +269,7 @@ function SheetExercise({
             // техники — раньше, чтобы вспомнить прошлый вес, надо было уйти с экрана.
             <div
               className="mono"
-              style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+              style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}
             >
               {/* гантели — вес одной: так считает генератор и так пишем подходы */}
               {perHandWeight(ex.name) && !isTimedExercise(ex.name) ? 'на одну гантель: ' : ''}

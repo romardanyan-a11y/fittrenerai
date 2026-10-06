@@ -153,8 +153,8 @@ export function CoachFeed() {
               {w.comment && (
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginTop: 4, color: 'var(--text-dim)', fontSize: 12.5, fontWeight: 600, lineHeight: 1.35 }}>
                   <Icon name="note" size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-                  {/* до двух строк переносом (как «От тренера» у клиента): обрезка вбок прятала текст */}
-                  <span style={{ minWidth: 0, overflow: 'hidden', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                  {/* целиком, переносом: комментарий клиента короткий, и прятать его конец незачем */}
+                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                     «{w.comment}»
                   </span>
                 </div>

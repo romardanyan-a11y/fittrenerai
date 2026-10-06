@@ -669,7 +669,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
                   <button key={`f-${f.name}`} onClick={() => void addFrequent(f)} disabled={!!quickBusy} aria-label={`Записать: ${f.name}`} style={quickChip}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, maxWidth: 170 }}>
                       <Icon name="plus" size={14} strokeWidth={2.4} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                      <span style={{ overflowWrap: 'break-word', textAlign: 'left' }}>{f.name}</span>
                     </span>
                     <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>{f.grams ? `${f.grams} г · ` : ''}{f.kcal} ккал</span>
                   </button>

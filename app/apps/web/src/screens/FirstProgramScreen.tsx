@@ -400,7 +400,7 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
             {firstDay.exercises.slice(0, 6).map((ex, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <TechniqueThumb mediaId={ex.mediaId ?? null} size={36} radius={9} />
-                <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</span>
+                <span style={{ overflowWrap: 'break-word', flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600 }}>{ex.name}</span>
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', flexShrink: 0 }}>{ex.sets}×{repsLabel(ex)}</span>
                 <button
                   onClick={() => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: next?.week ?? 1, day: next?.day ?? 1 })}

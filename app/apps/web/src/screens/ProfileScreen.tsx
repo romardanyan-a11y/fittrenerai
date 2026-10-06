@@ -202,7 +202,7 @@ export function ProfileScreen() {
                   openLabel={`Править «${t.title}»`}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-md)' }}>
                       {t.title}
                     </div>
                     <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
@@ -319,7 +319,6 @@ export function ProfileScreen() {
               <div
                 style={{
                   fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1, overflowWrap: 'anywhere',
-                  display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
                 }}
               >
                 {coachSettings?.paymentDetails ?? 'клиент увидит их в счёте за пакет'}

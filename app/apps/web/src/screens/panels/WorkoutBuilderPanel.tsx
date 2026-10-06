@@ -168,7 +168,7 @@ export function WorkoutBuilderPanel() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <TechniqueThumb mediaId={e.mediaId} size={40} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 14 }}>
                   {e.name}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>

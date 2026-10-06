@@ -124,7 +124,9 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
             <TopicTile category={a.category} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', lineHeight: 1.3, letterSpacing: '-0.01em' }}>{a.title}</div>
+              {/* вступление статьи — превью, целиком статья открывается по нажатию */}
               <div
+                data-clamp-ok
                 style={{
                   fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.45, marginTop: 4,
                   display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',

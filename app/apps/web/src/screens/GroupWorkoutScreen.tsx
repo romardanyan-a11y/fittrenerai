@@ -77,7 +77,7 @@ export function GroupWorkoutScreen() {
                     <Avatar name={c.fullName} size={38} src={c.avatarFileId ? photoUrl(c.avatarFileId) : null} dot={st ? STATUS_DOT[st] : 'var(--idle)'} />
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: 'block', fontSize: 14, fontWeight: 700 }}>{c.fullName}</span>
-                      <span style={{ display: 'block', fontSize: 11, color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <span style={{ overflowWrap: 'break-word', display: 'block', fontSize: 11, color: 'var(--text-mute)' }}>
                         {[c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                       </span>
                     </span>

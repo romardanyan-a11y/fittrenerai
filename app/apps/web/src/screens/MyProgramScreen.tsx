@@ -306,7 +306,7 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
             {/* в две строки, а не многоточием: на 320 px «Верх тела · следующая» обрезалось */}
-            <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontWeight: 700, fontSize: 14, lineHeight: 1.3 }}>
+            <span style={{ display: 'block', overflowWrap: 'break-word', fontWeight: 700, fontSize: 14, lineHeight: 1.3 }}>
               {day.title}{today ? <span style={{ color: 'var(--text)', fontWeight: 800 }}> · {todayLabel}</span> : null}
             </span>
             <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>
@@ -334,7 +334,7 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
           {day.exercises.map((ex, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 8px', borderRadius: 11, background: 'var(--surface-2)' }}>
               <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.exerciseId} size={38} radius={9} animate={false} />
-              <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</div>
+              <div style={{ overflowWrap: 'break-word', flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600 }}>{ex.name}</div>
               <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', flexShrink: 0 }}>
                 {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${String(ex.weightKg).replace('.', ',')} кг` : ''}
               </span>

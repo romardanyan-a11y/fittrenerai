@@ -75,7 +75,7 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
           <span aria-hidden style={{ width: 1, height: 22, background: 'var(--line)' }} />
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
             <Icon name="target" size={18} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span style={{ overflowWrap: 'break-word' }}>
               {shownGroups.join(', ') || 'всё тело'}{moreGroups > 0 ? ` +${moreGroups}` : ''}
             </span>
           </span>

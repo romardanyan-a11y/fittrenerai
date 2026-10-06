@@ -290,7 +290,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           </button>
           <div style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}>
             <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formatClock(elapsed)}</b>
-            <span style={{ display: 'block', fontSize: 12, color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span style={{ overflowWrap: 'break-word', display: 'block', fontSize: 12, color: 'var(--text-mute)' }}>
               {title} · {done} из {allSets.length}
             </span>
           </div>
@@ -606,7 +606,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               {clock}
               {/* «дальше 42,5×8» — без «отдых ·» (таймер и так про отдых) и в две строки:
                   на 320 px строка обрезалась на «дальше 4…» (разбор Impeccable 05.10) */}
-              <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, overflowWrap: 'break-word' }}>
                 {overtime != null
                   ? <>пора{nextUp ? <> · <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : null}</>
                   : breathHint ? 'дыши в такт шару слева'
@@ -628,8 +628,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           </button>
         ) : nextOpen >= 0 ? (
           <button onClick={() => goTo(nextOpen)} style={cta}>
-            {/* название целиком (было «Тяга верхнего» — два первых слова), длинное — с многоточием */}
-            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Дальше: {exs[nextOpen]!.name}</span>
+            {/* название целиком (было «Тяга верхнего» — два первых слова); длинное — второй строкой */}
+            <span style={{ overflowWrap: 'break-word', minWidth: 0 }}>Дальше: {exs[nextOpen]!.name}</span>
             <Icon name="chevron" size={20} strokeWidth={2.4} style={{ flexShrink: 0 }} />
           </button>
         ) : (
@@ -860,7 +860,7 @@ const cell = (done: boolean): React.CSSProperties => ({
 const iconBtn: React.CSSProperties = { width: 44, height: 44, flexShrink: 0, border: 0, background: 'transparent', borderRadius: 12, display: 'grid', placeItems: 'center', color: 'var(--text)' };
 const card: React.CSSProperties = { background: 'var(--surface)', borderRadius: 22, padding: 16, boxShadow: 'var(--card-shadow)' };
 const linkBtn: React.CSSProperties = { border: 0, background: 'transparent', color: 'var(--c-blue)', fontWeight: 600, padding: 0 };
-const cta: React.CSSProperties = { width: '100%', height: 58, padding: '0 18px', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
+const cta: React.CSSProperties = { width: '100%', minHeight: 58, padding: '6px 18px', lineHeight: 1.2, textAlign: 'center', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
 // то, что важно сейчас, — строкой над главной кнопкой: белая карточка, без отдельного слоя
 const infoBox: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 8, borderRadius: 18, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', animation: 'gym-in .25s var(--ease-out)' };
 const sheetLabel: React.CSSProperties = { fontSize: 13, fontWeight: 700, color: 'var(--text-mute)', margin: '0 2px 8px' };

@@ -212,7 +212,7 @@ export function SwapExerciseSheet({ clientId, target, onClose, onSwapped }: {
               <div style={{ flex: 1, minWidth: 0 }}>
                 {/* название переносится: в базе есть длинные («Жим гантелей на наклонной скамье…») */}
                 <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{o.name}</div>
-                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.sub}</div>
+                <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>{o.sub}</div>
               </div>
               <span style={{ flexShrink: 0, textAlign: 'right' }}>
                 {busy === o.exerciseId ? (

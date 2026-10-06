@@ -363,7 +363,7 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
       <div style={{ position: 'relative', marginTop: 14, borderTop: '1px solid rgba(255,255,255,.22)', paddingTop: 8 }}>
         {shown.map((e, i) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14.5, padding: '3px 0' }}>
-            <span style={{ fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.name}</span>
+            <span style={{ overflowWrap: 'break-word', fontWeight: 500, minWidth: 0 }}>{e.name}</span>
             <b style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
               {isTimedExercise(e.name)
                 ? `${e.sets} × ${repsLabel(e)}${e.weightKg ? ` · ${fmtKg(e.weightKg)} кг` : ''}`
@@ -407,7 +407,7 @@ export function ProgressMomentumCard({ m }: { m: Momentum }) {
           {m.progress.map((p) => (
             <div key={p.exerciseId} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
+                <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-md)' }}>{p.name}</div>
                 <div className="mono" style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>
                   {fmtKg(p.before.weight)}×{p.before.reps} → <b style={{ color: 'var(--text)' }}>{fmtKg(p.after.weight)}×{p.after.reps}</b>
                 </div>

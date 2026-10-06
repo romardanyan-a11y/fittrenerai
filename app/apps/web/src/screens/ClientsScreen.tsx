@@ -245,7 +245,7 @@ export function ClientsScreen() {
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
+                  <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>
                     {[c.anketa?.trainFormat ? TRAIN_FORMAT_INFO[c.anketa.trainFormat].label.toLowerCase() : null, c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                   </div>
                   <SignalLines list={c.pause

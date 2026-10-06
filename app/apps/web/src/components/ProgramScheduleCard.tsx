@@ -163,7 +163,7 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
             <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>
               {scheduleSummary(current)}{isSelf ? '' : current.mode === 'self' ? ' · сам' : ' · с тренером'}
             </div>
-            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
               {next
                 ? `${isToday ? 'Сегодня' : `Следующая: ${SHORT[new Date(next.scheduledAt).getDay()]} ${ddmm(next.scheduledAt)}`} в ${hhmm(next.scheduledAt)} — ${nextDay?.title ?? 'тренировка'}, нед. ${next.week}`
                 : 'Все тренировки программы прошли'}
