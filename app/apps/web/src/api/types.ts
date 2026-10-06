@@ -45,6 +45,10 @@ export interface ExerciseAlternative {
   /** ходовое упражнение; редкие идут ниже, под «Реже используют» */
   common?: boolean;
   weightKg: number | null;
+  /** откуда вес: своя история, перенос со старого упражнения, силовые; none — подобрать самому */
+  weightSource?: 'history' | 'transfer' | 'program' | 'none';
+  /** последняя тренировка этого упражнения — «в прошлый раз 26 × 10» */
+  last?: { weightKg: number; reps: number; date: string } | null;
 }
 
 export interface ProgramScheduleResult {
@@ -418,6 +422,8 @@ export interface Api {
   getProgramAlternatives(clientId: string, exerciseId: string, week: number, day: number): Promise<{ list: ExerciseAlternative[]; otherDays: number[] }>;
   /** чем заменить упражнение разовой тренировки ИИ до старта (без программы) */
   getWorkoutAlternatives(clientId: string, exerciseId: string, opts: { exclude: string[]; reps: number; weightKg: number | null }): Promise<{ list: ExerciseAlternative[] }>;
+  /** вес для замены, выбранной в базе упражнений */
+  getSwapWeight(clientId: string, opts: { from: string | null; to: string; reps: number; weightKg: number | null }): Promise<Pick<ExerciseAlternative, 'weightKg' | 'weightSource' | 'last'>>;
   /** Рабочие часы тренера для самозаписи клиентов. */
   getAvailability(): Promise<Availability>;
   setAvailability(av: Availability): Promise<Availability>;

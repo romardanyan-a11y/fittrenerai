@@ -488,7 +488,7 @@ export function WorkoutScreen() {
   }
   function replaceFromDb(ex: WorkoutExercise) {
     setSwapEx(null);
-    setTimeout(() => show('db', { mode: 'replace', replaceExerciseId: ex.id, workoutId: workout!.id }), 180);
+    setTimeout(() => show('db', { mode: 'replace', replaceExerciseId: ex.id, workoutId: workout!.id, clientId: id }), 180);
   }
 
   /**

@@ -12,8 +12,17 @@ import { haptics } from '../platform/telegram.js';
 import { Sheet, Segmented, Skeleton, Button } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { Icon } from './Icon.js';
+import { swappedSets, topSet } from '../lib/swapSets.js';
 
 const fmtKg = (n: number) => String(n).replace('.', ',');
+
+/** Подпись под заменой: откуда вес (своя история показывается «в прошлый раз …»). */
+function sourceLabel(alt: ExerciseAlternative): string {
+  if (alt.weightSource === 'transfer') return 'вес — от твоего веса в этом упражнении';
+  if (alt.weightSource === 'program') return 'вес — по силовым из программы';
+  if (alt.weightKg == null) return alt.equipment.length && !alt.equipment.every((e) => e === 'bodyweight') ? 'вес подбери по ощущениям' : 'со своим весом';
+  return 'стартовый вес';
+}
 
 /**
  * Замена упражнения прямо в тренировке: нет тренажёра, занят стенд, болит плечо.
@@ -45,7 +54,8 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
   useEffect(() => { if (exercise) setScope('today'); }, [exercise]);
 
   // рабочий вес и повторы — по самому тяжёлому подходу: разминка не должна занижать замену
-  const work = shown?.sets.reduce<{ w: number; r: number } | null>((best, s) => (!best || s.weight > best.w ? { w: s.weight, r: s.reps } : best), null);
+  const top = shown ? topSet(shown.sets) : null;
+  const work = top ? { w: top.weight, r: top.reps } : null;
   const { data, isLoading, isError } = useQuery({
     queryKey: ['workout-alts', clientId, shown?.exerciseId, otherExerciseIds.join(','), work?.w, work?.r],
     queryFn: () => api.getWorkoutAlternatives(clientId, shown!.exerciseId, {
@@ -66,7 +76,6 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
     try {
       // полная карточка — ради мышц: без них карта нагрузки и готовность считались бы криво
       const full = await api.getExercise(alt.exerciseId).catch(() => null);
-      const weight = alt.weightKg ?? null;
       const we: WorkoutExercise = {
         id: ex.id,
         exerciseId: alt.exerciseId,
@@ -77,9 +86,10 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
         mediaId: alt.mediaId ?? null,
         orderIndex: ex.orderIndex,
         supersetGroup: ex.supersetGroup ?? null,
-        prev: null,
-        // подходы те же, вес — пересчитанный под новое упражнение
-        sets: ex.sets.map((s) => ({ ...s, done: false, weight: weight ?? s.weight })),
+        // «в прошлый раз» — по своей истории нового упражнения: подсказки веса работают сразу
+        prev: alt.last ? { weight: alt.last.weightKg, reps: alt.last.reps } : null,
+        // подходы те же; рабочие — пересчитанным весом, разминка — в той же доле; без веса — без веса
+        sets: swappedSets(ex.sets, alt.weightKg ?? null, alt.equipment),
       };
       useWorkout.getState().replaceExercise(ex.id, we);
       if (scope === 'forever') {
@@ -94,7 +104,9 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
             : errorText(e, 'Сегодня заменено, а программу изменить не удалось'));
         }
       } else {
-        toast(`Сегодня — «${alt.name}» ✓`);
+        toast(alt.weightKg == null && alt.weightSource === 'none' && alt.equipment.some((e) => e !== 'bodyweight')
+          ? `Сегодня — «${alt.name}». Вес подбери по ощущениям`
+          : `Сегодня — «${alt.name}» ✓`);
       }
       haptics.success();
       onClose();
@@ -119,7 +131,7 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
         </div>
       )}
 
-      <div style={{ fontSize: 13, fontWeight: 700, margin: '4px 2px 8px' }}>Те же мышцы · вес уже пересчитан</div>
+      <div style={{ fontSize: 13, fontWeight: 700, margin: '4px 2px 8px' }}>Те же мышцы · вес под твои {work?.r ?? 10} повторов</div>
       {isLoading && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {[0, 1, 2].map((i) => <Skeleton key={i} height={68} radius={14} />)}
@@ -146,9 +158,16 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
               <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 3 }}>
                 {[alt.sameLift ? 'то же движение' : null, equipmentRu(alt.equipment) || null].filter(Boolean).join(' · ')}
               </div>
+              {/* откуда вес — чтобы ему можно было верить */}
+              <div style={{ fontSize: 12, color: alt.weightSource === 'history' ? 'var(--c-green-text)' : 'var(--text-mute)', marginTop: 2, fontWeight: alt.weightSource === 'history' ? 700 : 500 }}>
+                {alt.last ? `в прошлый раз ${fmtKg(alt.last.weightKg)} × ${alt.last.reps}` : sourceLabel(alt)}
+              </div>
             </div>
             {alt.weightKg != null && alt.weightKg > 0 && (
-              <span className="mono" style={{ fontSize: 14, fontWeight: 800, flexShrink: 0 }}>{fmtKg(alt.weightKg)} кг</span>
+              <span className="mono" style={{ fontSize: 14, fontWeight: 800, flexShrink: 0, textAlign: 'right' }}>
+                {fmtKg(alt.weightKg)} кг
+                {alt.equipment.includes('dumbbell') || alt.equipment.includes('dumbbells') ? <small style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-mute)' }}>на гантель</small> : null}
+              </span>
             )}
             {busy === alt.exerciseId && <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>…</span>}
           </button>

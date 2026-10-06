@@ -534,6 +534,12 @@ export const liveApi: Api = {
     if (opts.weightKg) q.set('weightKg', String(opts.weightKg));
     return req(`/clients/${clientId}/workout-alternatives?${q.toString()}`);
   },
+  getSwapWeight: (clientId, opts) => {
+    const q = new URLSearchParams({ to: opts.to, reps: String(opts.reps) });
+    if (opts.from) q.set('from', opts.from);
+    if (opts.weightKg) q.set('weightKg', String(opts.weightKg));
+    return req(`/clients/${clientId}/swap-weight?${q.toString()}`);
+  },
   swapProgramExercise: (clientId, body) =>
     req(`/clients/${clientId}/program/swap`, { method: 'POST', body: JSON.stringify(body) }),
   addProgramExercise: (clientId, body) =>

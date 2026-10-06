@@ -188,7 +188,7 @@ export interface StrengthPersona {
  * Типичное соотношение 1ПМ между движениями, в долях от жима лёжа.
  * У женщин при том же жиме ноги и спина относительно сильнее.
  */
-const LIFT_RATIO: Record<'male' | 'female', Record<Lift, number>> = {
+export const LIFT_RATIO: Record<'male' | 'female', Record<Lift, number>> = {
   male: { bench: 1, squat: 1.3, deadlift: 1.55, ohp: 0.63, row: 0.8 },
   female: { bench: 1, squat: 1.45, deadlift: 1.75, ohp: 0.62, row: 0.82 },
 };

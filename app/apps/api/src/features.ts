@@ -345,6 +345,20 @@ async function prevBest(tenantId: string, clientId: string, exerciseId: string, 
   return best;
 }
 
+/**
+ * «В прошлый раз» по упражнениям тренировки — подсказки веса и «лучше прошлого». Раньше
+ * заполнялось только при открытии тренировки на правку: в живой тренировке подсказок не было.
+ */
+export async function fillPrev(dto: { exercises: Array<{ exerciseId: string; prev?: { weight: number; reps: number } | null }> }, tenantId: string, clientId: string, before: Date) {
+  const ids = [...new Set(dto.exercises.map((e) => e.exerciseId))];
+  const best = new Map(await Promise.all(ids.map(async (id) => [id, await prevBest(tenantId, clientId, id, before)] as const)));
+  for (const ex of dto.exercises) {
+    const b = best.get(ex.exerciseId);
+    ex.prev = b ? { weight: b.weight, reps: b.reps } : null;
+  }
+  return dto;
+}
+
 /** Consecutive ISO-week streak (weeks with ≥1 completed workout, counting back from this week). */
 function weekKey(d: Date): number {
   const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
@@ -577,7 +591,7 @@ export function registerFeatures(app: FastifyInstance) {
     const full = await loadWorkout(id, c.tenantId);
     // запись успели удалить (тренер переставил расписание) — понятная ошибка, а не 500
     if (!full) return fail('WORKOUT_NOT_FOUND', 'not found');
-    return ok(workoutDto(full));
+    return ok(await fillPrev(workoutDto(full), c.tenantId, full.clientId, full.startedAt ?? new Date()));
   });
 
   // «Как в плане» / «Снова легче» — поправка весов на самочувствие дня (day-adjust.ts)
@@ -603,13 +617,8 @@ export function registerFeatures(app: FastifyInstance) {
     if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
     // путь не под /clients, а в тенанте тренера лежат тренировки всех его клиентов
     if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нет доступа к чужой тренировке');
-    const dto = workoutDto(w);
-    // fill prev (delta badges) from the last completed session per exercise
-    await Promise.all(dto.exercises.map(async (ex) => {
-      const best = await prevBest(c.tenantId, w.clientId, ex.exerciseId, w.startedAt ?? new Date());
-      ex.prev = best ? { weight: best.weight, reps: best.reps } : null;
-    }));
-    return ok(dto);
+    // «в прошлый раз» (подсказки веса, «лучше прошлого») — по тренировкам до этой
+    return ok(await fillPrev(workoutDto(w), c.tenantId, w.clientId, w.startedAt ?? new Date()));
   });
 
   app.post('/workouts/:id/exercises', async (req) => {
@@ -639,7 +648,7 @@ export function registerFeatures(app: FastifyInstance) {
       })),
     });
     const fresh = await loadWorkout(id, c.tenantId);
-    return ok(workoutDto(fresh!));
+    return ok(await fillPrev(workoutDto(fresh!), c.tenantId, fresh!.clientId, fresh!.startedAt ?? new Date()));
   });
 
   /**
