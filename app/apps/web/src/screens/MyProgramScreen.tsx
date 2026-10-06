@@ -18,7 +18,7 @@ import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
 import { DayPreview } from '../components/DayPreview.js';
 import { useCheckInGate } from '../components/CheckIn.js';
-import { PlanHero, WeekMuscles, dayGroups } from '../components/PlanParts.js';
+import { PlanHero, WeekMuscles, WorkoutHistory, dayGroups } from '../components/PlanParts.js';
 
 /**
  * Вкладка «Программа» у клиента. Раньше программа была одной карточкой в середине
@@ -134,13 +134,17 @@ export function MyProgramScreen() {
               <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, marginTop: 14, textAlign: 'center' }}>
                 Не хочешь программу — жми «+» внизу: соберёшь тренировку сам или попросишь ИИ.
               </div>
+              <WorkoutHistory clientId={clientId} />
             </>
           ) : (
-            <EmptyState
-              icon="calendar"
-              title="Программы пока нет"
-              description="Тренер составит её для тебя — она появится здесь. А пока можно тренироваться свободно: «+» внизу."
-            />
+            <>
+              <EmptyState
+                icon="calendar"
+                title="Программы пока нет"
+                description="Тренер составит её для тебя — она появится здесь. А пока можно тренироваться свободно: «+» внизу."
+              />
+              <WorkoutHistory clientId={clientId} />
+            </>
           )
         ) : (
           <>
@@ -183,6 +187,9 @@ export function MyProgramScreen() {
             </div>
 
             <WeekMuscles program={program} week={shownWeek} sex={me?.sex ?? null} />
+
+            {/* история тренировок — тут же, под планом (владелец 06.10.2026) */}
+            <WorkoutHistory clientId={clientId} />
 
             {isSelf && <div style={{ marginTop: 12 }}><ProgramScheduleCard clientId={clientId} program={program} /></div>}
 

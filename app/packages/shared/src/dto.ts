@@ -217,8 +217,13 @@ export const WorkoutSummarySchema = z.object({
   title: z.string(),
   icon: z.string().optional(),
   setsCount: z.number(),
+  /** тонны */
   tonnage: z.number(),
   daysAgo: z.number(),
+  /** дата завершения, YYYY-MM-DD (местная) */
+  date: z.string().optional(),
+  /** день программы, если тренировка по ней */
+  program: z.object({ week: z.number(), day: z.number() }).optional(),
 });
 export type WorkoutSummary = z.infer<typeof WorkoutSummarySchema>;
 

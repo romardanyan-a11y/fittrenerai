@@ -224,7 +224,7 @@ export const liveApi: Api = {
   deleteConstraint: async (constraintId) => { await req(`/constraints/${constraintId}`, { method: 'DELETE' }); },
   getReadiness: (id) => req(`/clients/${id}/readiness`),
   getReadinessHistory: (id) => req(`/clients/${id}/readiness-history`),
-  getRecentWorkouts: (id) => req(`/clients/${id}/workouts?recent=1`),
+  getRecentWorkouts: (id, limit) => req(`/clients/${id}/workouts?recent=1${limit ? `&limit=${limit}` : ''}`),
 
   searchExercises: (q, category) => {
     const p = new URLSearchParams();

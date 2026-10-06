@@ -54,22 +54,6 @@ export function readinessColor(score: number | null | undefined, theme: Theme): 
   return labToRgb([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
 }
 
-/**
- * Нагрузка недели по плану — оттенками красного блина (цвет тренировки, Plate Meaning Rule):
- * чуть задетая мышца — бледно-розовая, главная мышца недели — красная. Не светофор: это не
- * «устала / готова», а сколько работы запланировано. score — доля от самой нагруженной, 0…100.
- */
-const PLAN_STOPS: Record<Theme, [Lab, Lab]> = {
-  light: [hexToLab('#f6d6d3'), hexToLab('#c8211f')],
-  dark: [hexToLab('#4d2827'), hexToLab('#ff6b66')],
-};
-export function planLoadColor(score: number | null | undefined, theme: Theme): string {
-  if (score == null) return 'var(--idle)';
-  const k = Math.max(0, Math.min(100, score)) / 100;
-  const [a, b] = PLAN_STOPS[theme];
-  return labToRgb([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
-}
-
 /** атлас-slug → наш MuscleSlug (или спец-обработка дельт по стороне) */
 const SLUG_MAP: Record<string, MuscleSlug | 'delts' | 'silhouette'> = {
   chest: 'chest',
@@ -137,7 +121,6 @@ function MuscleFigure({
   scores,
   theme,
   onSelect,
-  colorOf = readinessColor,
   height = FIGURE_HEIGHT,
 }: {
   view: 'front' | 'back';
@@ -145,7 +128,6 @@ function MuscleFigure({
   scores: Map<MuscleSlug, number | null>;
   theme: Theme;
   onSelect?: (m: MuscleSlug) => void;
-  colorOf?: (score: number | null | undefined, theme: Theme) => string;
   height?: number;
 }) {
   const side = BODY[sex][view];
@@ -159,7 +141,7 @@ function MuscleFigure({
       <g stroke={theme === 'dark' ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.6)'} strokeWidth={1}>
         {side.parts.map((p) => {
           const { score, muscle, silhouette } = scoreFor(p.slug, view, scores);
-          const fill = silhouette ? 'var(--surface-2)' : colorOf(score, theme);
+          const fill = silhouette ? 'var(--surface-2)' : readinessColor(score, theme);
           const opacity = silhouette ? 1 : score == null ? 0.45 : 0.95;
           return partPaths(p).map((d, i) => (
             <path
@@ -187,15 +169,12 @@ export function MuscleMap({
   sex,
   theme,
   onSelect,
-  colorOf,
   height,
 }: {
   readiness: Pick<MuscleReadiness, 'muscle' | 'score'>[];
   sex: Sex | null;
   theme: Theme;
   onSelect?: (m: MuscleSlug) => void;
-  /** своя шкала цвета (нагрузка недели по плану — planLoadColor); по умолчанию — готовность */
-  colorOf?: (score: number | null | undefined, theme: Theme) => string;
   /** высота фигуры, px; по умолчанию 330 */
   height?: number;
 }) {
@@ -204,11 +183,11 @@ export function MuscleMap({
   return (
     <div style={{ display: 'flex', gap: 6, justifyContent: 'center', alignItems: 'flex-start', paddingBottom: 6 }}>
       <div style={{ flex: 1, maxWidth: 150 }}>
-        <MuscleFigure view="front" sex={sexResolved} scores={scores} theme={theme} onSelect={onSelect} colorOf={colorOf} height={height} />
+        <MuscleFigure view="front" sex={sexResolved} scores={scores} theme={theme} onSelect={onSelect} height={height} />
         <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Спереди</div>
       </div>
       <div style={{ flex: 1, maxWidth: 150 }}>
-        <MuscleFigure view="back" sex={sexResolved} scores={scores} theme={theme} onSelect={onSelect} colorOf={colorOf} height={height} />
+        <MuscleFigure view="back" sex={sexResolved} scores={scores} theme={theme} onSelect={onSelect} height={height} />
         <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Сзади</div>
       </div>
     </div>

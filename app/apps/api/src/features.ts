@@ -1003,10 +1003,12 @@ export function registerFeatures(app: FastifyInstance) {
   app.get('/clients/:id/workouts', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
+    // ?limit= — история тренировок во вкладке «План» берёт больше десяти
+    const limit = Math.min(60, Math.max(1, Number((req.query as { limit?: string }).limit) || 10));
     const list = await prisma.workout.findMany({
       where: { tenantId: c.tenantId, clientId: id, status: 'completed' },
       orderBy: { completedAt: 'desc' },
-      take: 10,
+      take: limit,
       include: { exercises: { include: { sets: true } } },
     });
     const now = Date.now();
@@ -1015,8 +1017,11 @@ export function registerFeatures(app: FastifyInstance) {
       const tonnage = sets.reduce((t, s) => t + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
       return {
         id: w.id, title: w.title ?? 'Тренировка', setsCount: sets.length,
-        tonnage: Math.round(tonnage),
+        // в тоннах, как ждёт экран («5,4 т»): раньше уходили килограммы — «4250 т»
+        tonnage: Math.round(tonnage / 100) / 10,
         daysAgo: w.completedAt ? Math.floor((now - w.completedAt.getTime()) / 86400000) : 0,
+        date: w.completedAt ? localDate(w.completedAt) : undefined,
+        program: w.programWeek && w.programDay ? { week: w.programWeek, day: w.programDay } : undefined,
       };
     }));
   });
@@ -1537,15 +1542,16 @@ export function registerFeatures(app: FastifyInstance) {
       prisma.workout.findMany({
         where: { tenantId: c.tenantId, clientId: id, status: 'completed', programWeek: { not: null }, programDay: { not: null } },
         orderBy: { completedAt: 'desc' },
-        select: { programWeek: true, programDay: true, completedAt: true },
+        select: { programWeek: true, programDay: true, completedAt: true, source: true },
         take: 200,
       }),
       upcomingSessions(c.tenantId, id),
       warmExerciseMedia(), // первая программа после старта — уже с точными картинками
     ]);
     if (!p) return ok(null);
-    // только дни этой программы — сделанные после её создания
-    const done = doneAll.filter((w) => w.completedAt && w.completedAt >= p.createdAt);
+    // только дни этой программы — сделанные после её создания; перенесённые из дневника и
+    // привязанные к дням при переносе — тоже, хоть и старше программы (их делали по ней же)
+    const done = doneAll.filter((w) => w.completedAt && (w.completedAt >= p.createdAt || w.source === 'import'));
     const last = done[0];
     return ok({
       ...programDto(p),
