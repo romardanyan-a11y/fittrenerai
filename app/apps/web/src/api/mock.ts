@@ -13,7 +13,7 @@ import type {
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, DEFAULT_SET_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, habitRecoveryFactor, habitBoostPct, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
-  LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
+  LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, swapLoad, e1rmFromSet, usableForBaseline,
   computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
   buildMicrocycle, expandProgram, splitForWeekdays, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
   programBias, refineMuscles, muscleShares, programVolumeRows,
@@ -2391,12 +2391,20 @@ export const mockApi: Api = {
       .sort((a, b) => b.score - a.score || a.e.nameRu.localeCompare(b.e.nameRu, 'ru'))
       .slice(0, 14)
       .map(({ e, m, sameLift }) => {
-        const toBase = BASE_WEIGHTS[e.id] ?? 20;
-        const fromBase = BASE_WEIGHTS[orig.id] ?? (origModel ? 20 : 0);
-        const weightKg = !m ? null : opts.weightKg && fromBase > 0 ? Math.round((opts.weightKg * toBase) / fromBase / 2.5) * 2.5 : toBase;
-        return { exerciseId: e.id, name: e.nameRu, mediaId: e.mediaId ?? null, equipment: e.equipment, primaryMuscles: e.primaryMuscles, sameLift, weightKg };
+        // тот же расчёт, что на сервере (domain/swap.ts): перенос с текущего веса по коэффициентам
+        const r = swapLoad({ to: m, from: origModel, fromSet: opts.weightKg ? { weightKg: opts.weightKg, reps: opts.reps } : null, reps: opts.reps });
+        const weightKg = r.weightKg ?? (m ? BASE_WEIGHTS[e.id] ?? null : null);
+        return { exerciseId: e.id, name: e.nameRu, mediaId: e.mediaId ?? null, equipment: e.equipment, primaryMuscles: e.primaryMuscles, sameLift, weightKg, weightSource: r.weightKg != null ? r.source : weightKg != null ? 'program' as const : 'none' as const, last: null };
       });
     return { list };
+  },
+  async getSwapWeight(_clientId, opts) {
+    await delay(120);
+    const to = exerciseById(opts.to);
+    const from = opts.from ? exerciseById(opts.from) : null;
+    const m = to ? loadModelFor(to) : null;
+    const r = swapLoad({ to: m, from: from ? loadModelFor(from) : null, fromSet: opts.weightKg ? { weightKg: opts.weightKg, reps: opts.reps } : null, reps: opts.reps });
+    return { weightKg: r.weightKg, weightSource: r.source, last: null };
   },
   async swapProgramExercise(clientId, body) {
     await delay(260);

@@ -21,7 +21,7 @@ import { checkAndCountUsage, planForTenant } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
-import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf } from './features.js';
+import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
 import { registerMedia } from './media.js';
 import { registerReminders } from './reminders.js';
 import { transcribe } from './stt.js';
@@ -1175,6 +1175,9 @@ app.post('/clients/:id/workouts', async (req) => {
     where: { id: w.id, tenantId: c.tenantId },
     include: { exercises: { orderBy: { orderIndex: 'asc' }, include: { exercise: { include: { muscles: { include: { muscleGroup: true } }, media: true } }, sets: { orderBy: { setIndex: 'asc' } } } } },
   });
+  // «в прошлый раз» — сразу при старте: без него подсказки веса в тренировке не появлялись
+  const prevDto = await fillPrev({ exercises: (full?.exercises ?? []).map((we) => ({ exerciseId: we.exerciseId, prev: null as { weight: number; reps: number } | null })) }, c.tenantId, id, new Date());
+  const prevOf = new Map(prevDto.exercises.map((e) => [e.exerciseId, e.prev ?? null]));
   return ok({
     id: w.id, clientId: id, title: w.title, status: w.status, mode: w.mode,
     startedAt: w.startedAt?.toISOString() ?? null, completedAt: null,
@@ -1184,7 +1187,7 @@ app.post('/clients/:id/workouts', async (req) => {
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
       muscleLoad: we.exercise.muscles.map((m) => ({ slug: m.muscleGroup.slug, contribution: Number(m.contribution) })),
       mediaId: mediaIdFor(we.exerciseId, we.exercise.media[0]),
-      orderIndex: we.orderIndex, supersetGroup: we.supersetGroup, restSeconds: we.restSeconds, prev: null,
+      orderIndex: we.orderIndex, supersetGroup: we.supersetGroup, restSeconds: we.restSeconds, prev: prevOf.get(we.exerciseId) ?? null,
       targetRpe: we.plannedRpe != null ? Number(we.plannedRpe) : null, tempo: we.tempo ?? null,
       sets: we.sets.map((s) => ({
         id: s.id, setIndex: s.setIndex,

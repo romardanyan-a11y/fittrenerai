@@ -6,7 +6,8 @@ import {
   balanceWeeklyVolume, emphasisMuscles, workoutPrescription, isCompoundMovement, splitFor, splitFrequency, deloadEvery, SPLIT_RU,
   splitForWeekdays, hasBackToBack, cyclePlan, tempoLoadFactor, MESO_EMPHASIS_RU,
   programBias, describeDays, biasLayoutHint, TEMPLATE_EXERCISE_IDS, strengthIndex, strengthIndexTrend,
-  refineMuscles, muscleShares, programVolumeRows,
+  refineMuscles, muscleShares, programVolumeRows, swapLoad,
+  type SwapHistorySet, type SwapSource,
   type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
   type RestPref, type EffortPref, type TempoPref, type CycleModel,
 } from '@fit/domain';
@@ -792,11 +793,37 @@ const levelOfClient = (l: string | null | undefined): TrainingLevel => (l === 'b
 const plate = (n: number) => Math.round(n / 2.5) * 2.5;
 
 /**
- * Вес нового упражнения на месте старого. Программа с силовыми (ИИ v2) — от 1ПМ
- * клиента под то же RPE и рост недели, как посчитал бы генератор. Шаблон без
- * силовых — старый вес в пропорции базовых весов упражнений (прогрессия недель
- * сохраняется). Своё тело — без веса.
+ * Вес нового упражнения на месте старого (domain/swap.ts, 06.10.2026 — владелец: «перерасчёт
+ * весов какой-то неправильный»). Сначала своя история нового упражнения (если передана),
+ * потом перенос с веса старого (в нём уже рост недели и правки тренера) через коэффициенты
+ * упражнений, потом силовые программы. Раньше вес брался из таблицы на 40 упражнений, а
+ * остальные считались по 20 кг — отсюда «80 кг на гантель» и «жим ногами 700».
+ * Своё тело — без веса.
  */
+function swapLoadFor(
+  to: { id: string; nameEn: string; equipment: string[] },
+  from: { id: string; nameEn: string; equipment: string[] } | null,
+  ex: { reps: number; targetRpe?: number | null; weightKg: number | null; tempo?: string },
+  growth: number,
+  baselines: Baselines | null,
+  extra: { history?: SwapHistorySet[]; sex?: string | null } = {},
+): { weightKg: number | null; source: SwapSource; last: { weightKg: number; reps: number; date: Date } | null } {
+  const m = loadModelFor(to);
+  const factor = growth * tempoLoadFactor(ex.tempo);
+  // силовые — с ростом этой недели и поправкой на темп, как у генератора
+  const scaled = baselines ? (Object.fromEntries(LIFTS.map((l) => [l, { ...baselines[l], kg: baselines[l].kg * factor }])) as Baselines) : null;
+  const r = swapLoad({
+    to: m, from: from ? loadModelFor(from) : null,
+    fromSet: ex.weightKg ? { weightKg: ex.weightKg, reps: ex.reps } : null,
+    reps: ex.reps, rpe: ex.targetRpe ?? 8,
+    toHistory: extra.history, baselines: scaled, sex: extra.sex === 'female' ? 'female' : 'male',
+  });
+  if (r.weightKg != null || !m) return r;
+  // шаблон без весов и без силовых: стартовый вес ходового упражнения, если он известен
+  const base = BASE_WEIGHTS[to.id];
+  return base ? { ...r, weightKg: base } : r;
+}
+
 function swapWeight(
   to: { id: string; nameEn: string; equipment: string[] },
   from: { id: string; nameEn: string; equipment: string[] } | null,
@@ -804,13 +831,30 @@ function swapWeight(
   growth: number,
   baselines: Baselines | null,
 ): number | null {
-  const m = loadModelFor(to);
-  if (!m) return null;
-  if (baselines && ex.targetRpe != null) return workingWeight(m, baselines, ex.reps, ex.targetRpe, growth, tempoLoadFactor(ex.tempo));
-  const toBase = legacyBaseWeight(to);
-  const fromBase = from ? legacyBaseWeight(from) : 0;
-  if (ex.weightKg && fromBase > 0 && toBase > 0) return plate(ex.weightKg * (toBase / fromBase));
-  return toBase || null;
+  return swapLoadFor(to, from, ex, growth, baselines).weightKg;
+}
+
+/** Своя история упражнений клиента за 4 месяца: подходы с весом по дням — для замены. */
+async function swapHistory(tenantId: string, clientId: string, exerciseIds: string[]): Promise<Map<string, SwapHistorySet[]>> {
+  const out = new Map<string, SwapHistorySet[]>();
+  if (!exerciseIds.length) return out;
+  const rows = await prisma.workoutSet.findMany({
+    where: {
+      tenantId, completed: true, actualWeightKg: { gt: 0 }, setType: { not: 'warmup' },
+      workoutExercise: { exerciseId: { in: exerciseIds }, workout: { clientId, status: 'completed', completedAt: { gte: new Date(Date.now() - 120 * 86_400_000) } } },
+    },
+    select: { actualWeightKg: true, actualReps: true, workoutExercise: { select: { exerciseId: true, workout: { select: { completedAt: true } } } } },
+    take: 3000,
+  });
+  for (const s of rows) {
+    const id = s.workoutExercise.exerciseId;
+    const at = s.workoutExercise.workout.completedAt;
+    if (!at || !s.actualReps) continue;
+    const list = out.get(id) ?? [];
+    list.push({ weightKg: Number(s.actualWeightKg), reps: s.actualReps, date: at });
+    out.set(id, list);
+  }
+  return out;
 }
 
 function programBaselines(meta: ProgramDraft['meta'] | null | undefined): Baselines | null {
@@ -830,6 +874,10 @@ export interface ExerciseAlternative {
   /** ходовое упражнение; редкие шторка показывает ниже, под «Реже используют» */
   common: boolean;
   weightKg: number | null;
+  /** откуда вес: своя история, перенос со старого, силовые; none — подобрать самому */
+  weightSource?: SwapSource;
+  /** последняя тренировка этого упражнения — «в прошлый раз 26 × 10» */
+  last?: { weightKg: number; reps: number; date: string } | null;
 }
 
 /**
@@ -861,12 +909,14 @@ export async function exerciseAlternatives(tenantId: string, clientId: string, e
  */
 async function rankAlternatives(
   tenantId: string,
-  client: { id: string; environment: string | null; questionnaire: unknown },
+  client: { id: string; environment: string | null; questionnaire: unknown; sex?: string | null },
   exerciseId: string,
   exclude: Set<string>,
   slot: { reps: number; targetRpe?: number | null; weightKg: number | null },
   growth: number,
   baselines: Baselines | null,
+  /** своя история — только для замены в тренировке: в программе вес идёт от веса недели */
+  withHistory = false,
 ): Promise<ExerciseAlternative[]> {
   const rows = await catalogRows();
   const orig = rows.find((r) => r.id === exerciseId);
@@ -898,19 +948,46 @@ async function rankAlternatives(
     .slice(0, 16)
     // ходовые — первыми, редкие — следом (шторка ставит над ними «Реже используют»)
     .sort((a, b) => Number(b.c.common) - Number(a.c.common));
-  return scored.map(({ c, sameLift }) => ({
-    exerciseId: c.id, name: c.nameRu, mediaId: c.mediaId, equipment: c.equipment, primaryMuscles: c.primaryMuscles, sameLift, common: c.common,
-    weightKg: swapWeight({ id: c.id, nameEn: c.nameEn, equipment: c.equipment }, orig ?? null, slot, growth, baselines),
-  }));
+  const history = withHistory ? await swapHistory(tenantId, client.id, scored.map((x) => x.c.id)) : null;
+  return scored.map(({ c, sameLift }) => {
+    const r = swapLoadFor({ id: c.id, nameEn: c.nameEn, equipment: c.equipment }, orig ?? null, slot, growth, baselines, {
+      history: history?.get(c.id), sex: client.sex,
+    });
+    return {
+      exerciseId: c.id, name: c.nameRu, mediaId: c.mediaId, equipment: c.equipment, primaryMuscles: c.primaryMuscles, sameLift, common: c.common,
+      weightKg: r.weightKg, weightSource: r.source, last: r.last ? { ...r.last, date: localDate(r.last.date) } : null,
+    };
+  });
 }
 
-/** Замена в разовой тренировке ИИ (ещё не начатой): без программы, вес — в пропорции к предложенному. */
+/**
+ * Замена прямо в тренировке (и в разовой тренировке ИИ до старта): вес — по своей истории
+ * нового упражнения, иначе перенос с текущего веса, иначе по силовым программы.
+ */
 export async function workoutAlternatives(
   tenantId: string, clientId: string, exerciseId: string, exclude: string[], slot: { reps: number; weightKg: number | null },
 ) {
   const client = await prisma.client.findFirst({ where: { id: clientId, tenantId } });
   if (!client) return null;
-  return rankAlternatives(tenantId, client, exerciseId, new Set(exclude), slot, 1, null);
+  const program = await prisma.clientProgram.findFirst({ where: { tenantId, clientId }, select: { meta: true } });
+  return rankAlternatives(tenantId, client, exerciseId, new Set(exclude), slot, 1, programBaselines(program?.meta as ProgramDraft['meta']), true);
+}
+
+/** Вес для замены, выбранной в базе упражнений (не из списка похожих). */
+export async function swapWeightFor(
+  tenantId: string, clientId: string, fromId: string | null, toId: string, slot: { reps: number; weightKg: number | null },
+) {
+  const client = await prisma.client.findFirst({ where: { id: clientId, tenantId }, select: { sex: true } });
+  if (!client) return null;
+  const [to, from, program] = await Promise.all([
+    prisma.exercise.findUnique({ where: { id: toId }, select: { id: true, nameEn: true, equipment: true } }),
+    fromId ? prisma.exercise.findUnique({ where: { id: fromId }, select: { id: true, nameEn: true, equipment: true } }) : null,
+    prisma.clientProgram.findFirst({ where: { tenantId, clientId }, select: { meta: true } }),
+  ]);
+  if (!to) return null;
+  const history = await swapHistory(tenantId, clientId, [toId]);
+  const r = swapLoadFor(to, from, slot, 1, programBaselines(program?.meta as ProgramDraft['meta']), { history: history.get(toId), sex: client.sex });
+  return { weightKg: r.weightKg, weightSource: r.source, last: r.last ? { ...r.last, date: localDate(r.last.date) } : null };
 }
 
 /**
@@ -1389,6 +1466,23 @@ export function registerPrograms(app: FastifyInstance) {
     const list = await workoutAlternatives(c.tenantId, id, q.exerciseId, exclude, { reps: q.reps, weightKg: q.weightKg || null });
     if (!list) return fail('CLIENT_NOT_FOUND', 'not found');
     return ok({ list });
+  });
+
+  // вес для замены, выбранной в базе упражнений: раньше старые веса копировались как есть
+  // (присед 100 → «гоблет 100»)
+  app.get('/clients/:id/swap-weight', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const q = parse(z.object({
+      from: z.string().max(64).optional(),
+      to: z.string().min(1).max(64),
+      reps: z.coerce.number().int().min(1).max(300).default(10),
+      weightKg: z.coerce.number().min(0).max(1000).optional(),
+    }), req.query);
+    if (!q) return BAD();
+    const r = await swapWeightFor(c.tenantId, id, q.from ?? null, q.to, { reps: q.reps, weightKg: q.weightKg || null });
+    if (!r) return fail('EXERCISE_NOT_FOUND', 'not found');
+    return ok(r);
   });
 
   // заменить упражнение во всех неделях (в этом дне или везде)

@@ -12,6 +12,7 @@ import { useBuilder } from '../../store/builder.js';
 import { useGroup } from '../../store/group.js';
 import { Panel, Card, Chip, Pill, Skeleton, SearchField, ScrollRow } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
+import { swappedSets, topSet } from '../../lib/swapSets.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { muscleRu, equipmentRu } from '../../lib/exerciseLabels.js';
 
@@ -47,6 +48,8 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
   const mode = (ctx.mode as Mode | undefined) ?? 'view';
   const workoutId = ctx.workoutId as string | undefined;
   const replaceExerciseId = ctx.replaceExerciseId as string | undefined;
+  // чей вес пересчитывать при замене (клиент тренировки)
+  const clientId = ctx.clientId as string | undefined;
   const replaceCategory = ctx.replaceCategory as string | undefined;
 
   const [q, setQ] = useState('');
@@ -96,7 +99,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
   const subtitle = mode === 'view' ? 'тап — техника выполнения'
     : mode === 'pick' ? 'тап — добавить в конструктор'
     : mode === 'group' ? 'тап — добавить всем участникам'
-    : mode === 'replace' ? 'тап — заменить, подходы и вес сохранятся' : 'тап — добавить в тренировку';
+    : mode === 'replace' ? 'тап — заменить, вес пересчитаю' : 'тап — добавить в тренировку';
 
   function onTap(ex: Exercise) {
     // повторный тап по уже добавленному — убрать (промахнулся, передумал).
@@ -166,9 +169,24 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
       return;
     }
     if (mode === 'replace' && replaceExerciseId) {
-      // тот же снаряд/подходы, что уже настроены, — меняем только само упражнение,
-      // а не заставляем тренера заново вбивать вес и число подходов
+      void replaceWith(ex);
+      return;
+    }
+    show('tech', { exercise: ex });
+  }
+
+  /**
+   * Замена из базы: подходы те же, вес — пересчитанный под новое упражнение (своя история,
+   * иначе перенос с текущего веса). Раньше вес копировался как есть: присед 100 → «гоблет 100».
+   */
+  async function replaceWith(ex: Exercise) {
+    if (!replaceExerciseId) return;
+    {
       const old = useWorkout.getState().workout?.exercises.find((e) => e.id === replaceExerciseId);
+      const top = old ? topSet(old.sets) : null;
+      const sw = clientId
+        ? await api.getSwapWeight(clientId, { from: old?.exerciseId ?? null, to: ex.id, reps: top?.reps || 10, weightKg: top?.weight || null }).catch(() => null)
+        : null;
       const we: WorkoutExercise = {
         id: replaceExerciseId,
         exerciseId: ex.id,
@@ -179,15 +197,14 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
         mediaId: ex.mediaId ?? null,
         orderIndex: old?.orderIndex ?? 1,
         supersetGroup: old?.supersetGroup ?? null,
-        prev: null,
-        sets: old?.sets.map((s) => ({ ...s, done: false })) ?? [],
+        prev: sw?.last ? { weight: sw.last.weightKg, reps: sw.last.reps } : null,
+        // не дозвонились до сервера — прежние веса, как раньше; иначе пересчитанные
+        sets: old ? (sw ? swappedSets(old.sets, sw.weightKg ?? null, ex.equipment) : old.sets.map((s) => ({ ...s, done: false }))) : [],
       };
       useWorkout.getState().replaceExercise(replaceExerciseId, we);
-      toast(`Заменено на «${ex.nameRu}» ✓`);
+      toast(sw && sw.weightKg == null && sw.weightSource === 'none' && ex.equipment.some((e) => e !== 'bodyweight') ? `Заменено на «${ex.nameRu}» — вес подбери по ощущениям` : `Заменено на «${ex.nameRu}» ✓`);
       close();
-      return;
     }
-    show('tech', { exercise: ex });
   }
 
   return (
