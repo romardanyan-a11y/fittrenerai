@@ -351,7 +351,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
     return (
       <>
         <Header />
-        <div className="screen stagger-in" style={{ paddingBottom: 96 }}>{content}</div>
+        <div className="screen stagger-in">{content}</div>
       </>
     );
   }
@@ -391,12 +391,21 @@ function WeekGrid({ week, byDay, today, loading, onBook, onOpen }: {
   onBook: (day: string) => void;
   onOpen: (s: ScheduledSession) => void;
 }) {
+  // подпись к билетику — только если у кого-то в неделе есть пакет
+  const anyPack = week.some((k) => (byDay.get(k) ?? []).some((s) => s.packageTotal));
   return (
-    <div className="sch-grid">
-      {week.map((k) => (
-        <DayCard key={k} day={k} sessions={byDay.get(k) ?? []} isToday={k === today} past={k < today} loading={loading} onBook={() => onBook(k)} onOpen={onOpen} />
-      ))}
-    </div>
+    <>
+      <div className="sch-grid">
+        {week.map((k) => (
+          <DayCard key={k} day={k} sessions={byDay.get(k) ?? []} isToday={k === today} past={k < today} loading={loading} onBook={() => onBook(k)} onOpen={onOpen} />
+        ))}
+      </div>
+      {anyPack && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 10, fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>
+          <Icon name="ticket" size={13} strokeWidth={2.2} /> — сколько оплаченных тренировок осталось
+        </div>
+      )}
+    </>
   );
 }
 
@@ -437,6 +446,7 @@ function DayCard({ day, sessions, isToday, past, loading, onBook, onOpen }: {
               <span className="sch-time">{fmtTime(s.scheduledAt)}</span>
               {/* длинное имя на 320px переносится, а не обрезается: «Александра» + «М.» */}
               <span className="sch-name">{shortName(s.clientName)}</span>
+              <PackLeft session={s} />
               <SessionMark session={s} />
             </button>
           );
@@ -449,6 +459,35 @@ function DayCard({ day, sessions, isToday, past, loading, onBook, onOpen }: {
 }
 
 /** Отметка в строке сетки: проведена ✓, клиент подтвердил ●, просит перенести ↻, ждём ответа ○. */
+/**
+ * Сколько оплаченных тренировок осталось — билетик и число в строке сетки (владелец 06.10:
+ * «рядом с клиентом — сколько у него осталось оплаченных»). 2 и меньше — тоном «частично»,
+ * 0 — «устал»: пора продлевать. Без пакета — ничего.
+ */
+function PackLeft({ session }: { session: ScheduledSession }) {
+  if (session.packageLeft == null || !session.packageTotal) return null;
+  const left = session.packageLeft;
+  const tone = left === 0 ? 'var(--fatigued)' : left <= 2 ? 'var(--partial)' : 'var(--text-mute)';
+  return (
+    <span
+      className="sch-pack"
+      title={`Оплачено ещё ${left} из ${session.packageTotal}`}
+      aria-label={`оплачено ещё ${left} из ${session.packageTotal}`}
+      style={{ color: tone }}
+    >
+      <Icon name="ticket" size={12} strokeWidth={2.2} />
+      {left}
+    </span>
+  );
+}
+
+/** Остаток пакета словами — в карточке записи. */
+function packText(s: ScheduledSession): { text: string; tone: string } | null {
+  if (s.packageLeft == null || !s.packageTotal) return null;
+  if (s.packageLeft === 0) return { text: 'пакет закончился', tone: 'var(--fatigued)' };
+  return { text: `пакет: осталось ${s.packageLeft} из ${s.packageTotal}`, tone: s.packageLeft <= 2 ? 'var(--partial)' : 'var(--text-mute)' };
+}
+
 function SessionMark({ session }: { session: ScheduledSession }) {
   if (session.status === 'done') return <Icon name="check" size={14} strokeWidth={2.6} color="var(--text)" />;
   if (session.clientResponse === 'reschedule') return <Icon name="refresh" size={12} strokeWidth={2.6} color="var(--partial)" />;
@@ -638,6 +677,15 @@ function SessionCard({
           {/* ответ на напоминание бота накануне: видно, кого ждать, а кому звонить */}
           {session.clientResponse && <ResponseBadge response={session.clientResponse} />}
         </div>
+        {(() => {
+          const p = packText(session);
+          return p ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: p.tone, marginTop: 2 }}>
+              <Icon name="ticket" size={12} strokeWidth={2.2} />
+              {p.text}
+            </div>
+          ) : null;
+        })()}
       </div>
       {/* «Начать» тут больше нет: расписание — для планирования. Начинают
           тренировку из «Сегодня» на вкладке «Клиенты» или из «+» внизу — там же,

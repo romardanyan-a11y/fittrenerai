@@ -194,7 +194,7 @@ export function GroupWorkoutScreen() {
   return (
     <>
       <Header back title="Совместная" />
-      <div className="screen" style={{ paddingBottom: 110 }}>
+      <div className="screen" style={{ paddingBottom: 'calc(110px + env(safe-area-inset-bottom, 0px))' }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
           {members.map((m) => <Pill key={m.id} bg="var(--volt-soft)" color="var(--text-dim)">{m.name}</Pill>)}
           <Pill>{totalDone}/{totalPlanned} отметок</Pill>

@@ -65,7 +65,7 @@ export function MyProgramScreen() {
     <>
       <Header />
       {checkInSheet}
-      <div className="screen stagger-in" style={{ paddingBottom: 96 }}>
+      <div className="screen stagger-in">
         <ScreenTitle
           title="План"
           subtitle={program

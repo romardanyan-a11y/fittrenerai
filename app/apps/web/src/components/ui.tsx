@@ -847,7 +847,9 @@ export function Panel({
         </div>
         {right}
       </header>
-      <div className="screen" style={{ paddingBottom: footer ? 16 : isTab ? 96 : 40 }}>
+      {/* снизу — с запасом на домашнюю полосу iPhone: голые 96/40 px без неё прятали последние
+          строки под док (владелец 06.10: «плашка снизу мешает долистать до конца») */}
+      <div className="screen" style={{ paddingBottom: footer ? 16 : isTab ? 'calc(96px + env(safe-area-inset-bottom, 0px))' : 'calc(40px + env(safe-area-inset-bottom, 0px))' }}>
         {children}
       </div>
       {footer && <div className="panel-footer">{footer}</div>}

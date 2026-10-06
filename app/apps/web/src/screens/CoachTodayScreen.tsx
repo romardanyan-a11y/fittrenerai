@@ -130,7 +130,7 @@ export function CoachTodayScreen() {
     return (
       <>
         <Header />
-        <div className="screen" style={{ paddingBottom: 96 }}>
+        <div className="screen">
           {hello}
           <EmptyState
             icon="users"
@@ -151,7 +151,7 @@ export function CoachTodayScreen() {
   return (
     <>
       <Header />
-      <div className="screen stagger-in" style={{ paddingBottom: 96 }}>
+      <div className="screen stagger-in">
         {hello}
 
         <BotMoveCard />

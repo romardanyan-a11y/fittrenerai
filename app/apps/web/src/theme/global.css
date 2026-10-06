@@ -1385,6 +1385,16 @@ h1.display,
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
+/* остаток оплаченных тренировок: билетик и число, тоном по срочности */
+.sch-pack {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 .sch-row[data-done] .sch-name {
   color: var(--text-dim);
 }

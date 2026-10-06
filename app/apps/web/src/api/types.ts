@@ -113,6 +113,9 @@ export interface ScheduledSession {
   clientResponse?: 'confirmed' | 'reschedule' | null;
   /** 'done' — уже проведённая (сетка недели показывает и прошедшие дни) */
   status?: 'planned' | 'done';
+  /** тренеру: сколько оплаченных тренировок осталось у клиента (действующие пакеты); нет пакета — нет полей */
+  packageLeft?: number;
+  packageTotal?: number;
 }
 
 /** Прогресс по одному упражнению: значение тренировки — 1ПМ (кг), повторы или секунды. */

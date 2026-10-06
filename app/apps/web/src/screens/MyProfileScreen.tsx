@@ -128,7 +128,7 @@ export function MyProfileScreen() {
       <Header back />
       {/* анкета — одной страницей поверх «Я», а не мастер первого входа заново */}
       {editing && me && <AnketaEditPanel client={me} onClose={() => setEditing(false)} />}
-      <div className="screen stagger-in" style={{ paddingBottom: 96 }}>
+      <div className="screen stagger-in">
         {/* шапка как в «Роме»: подпись сверху, крупное имя, аватар справа */}
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
           <div style={{ minWidth: 0 }}>
