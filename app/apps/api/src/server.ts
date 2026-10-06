@@ -6,7 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
 import { prisma, syncCatalogExtras } from '@fit/db';
 import {
-  readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier, sortForCatalog,
+  readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier, habitRecoveryFactor, habitBoostPct, sortForCatalog,
   nutritionTargets, goalFromText, MAX_PROGRAM_WEEKS, type ActivityLevel,
 } from '@fit/domain';
 import { EXERCISE_ALIASES, isCoreExercise, popularRank } from '@fit/shared/data';
@@ -447,7 +447,9 @@ async function liveReadinessMany(tenantId: string, clientIds: string[]): Promise
   if (!missing.length) return out;
 
   const since = new Date(now - READINESS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-  const [workouts, clients, checkins] = await Promise.all([
+  // привычки сегодня и вчера ускоряют восстановление (habitRecoveryFactor)
+  const habitSince = localDate(new Date(now - 86_400_000));
+  const [workouts, clients, checkins, habitDays] = await Promise.all([
     prisma.workout.findMany({
       where: { tenantId, clientId: { in: missing }, status: 'completed', completedAt: { gte: since } },
       include: {
@@ -464,6 +466,10 @@ async function liveReadinessMany(tenantId: string, clientIds: string[]): Promise
       where: { tenantId, clientId: { in: missing }, date: { gte: new Date(now - 14 * 24 * 60 * 60 * 1000) } },
       select: { clientId: true, soreness: true },
     }),
+    prisma.clientHabitDay.findMany({
+      where: { tenantId, clientId: { in: missing }, date: { gte: habitSince } },
+      select: { clientId: true, done: true },
+    }),
   ]);
 
   for (const clientId of missing) {
@@ -471,11 +477,13 @@ async function liveReadinessMany(tenantId: string, clientIds: string[]): Promise
     const soreness = checkins.filter((c) => c.clientId === clientId).map((c) => c.soreness);
     const age = client?.birthDate ? Math.floor((now - client.birthDate.getTime()) / (365.25 * 86_400_000)) : null;
     const avgSoreness = soreness.length ? soreness.reduce((a, b) => a + b, 0) / soreness.length : null;
-    const recoveryMult = recoveryMultiplier({ age, level: client?.experienceLevel ?? null, avgSoreness });
+    const habitFactor = habitRecoveryFactor(habitDays.filter((h) => h.clientId === clientId).flatMap((h) => h.done));
+    const recoveryMult = recoveryMultiplier({ age, level: client?.experienceLevel ?? null, avgSoreness }) * habitFactor;
+    const habitBoost = habitBoostPct(habitFactor);
     const mine = workouts.filter((w) => w.clientId === clientId);
     let value: LiveReadiness;
     if (!mine.length) {
-      value = { scores: {}, recoveryMult };
+      value = { scores: {}, recoveryMult, habitBoostPct: habitBoost };
     } else {
       // лучший e1RM по каждому упражнению в окне — знаменатель для intensityFactor
       const bestE1rm = new Map<string, number>();
@@ -503,7 +511,7 @@ async function liveReadinessMany(tenantId: string, clientIds: string[]): Promise
           });
         });
       });
-      value = { scores: computeReadiness(fatigueSets, recoveryMult), recoveryMult };
+      value = { scores: computeReadiness(fatigueSets, recoveryMult), recoveryMult, habitBoostPct: habitBoost };
     }
     readinessCache.set(`${tenantId}:${clientId}`, { at: now, value });
     out.set(clientId, value);
@@ -526,7 +534,7 @@ async function readinessDto(tenantId: string, clientId: string): Promise<MuscleR
     const score = g.slug in live.scores ? live.scores[g.slug]! : null;
     // recoveryMultiplier дублируется в каждом элементе (одинаков для клиента) —
     // так фронт берёт его из любой мышцы для прогноза ETA/слайдера, не меняя форму ответа.
-    return { muscle: g.slug as MuscleSlug, score, status: readinessStatus(score), recoveryMultiplier: live.recoveryMult };
+    return { muscle: g.slug as MuscleSlug, score, status: readinessStatus(score), recoveryMultiplier: live.recoveryMult, habitBoostPct: live.habitBoostPct ?? 0 };
   });
 }
 

@@ -11,7 +11,7 @@ import type {
 } from '@fit/shared';
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, DEFAULT_SET_SCHEME, caloriesBurned,
-  buildProgram, buildAchievements, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
+  buildProgram, buildAchievements, habitRecoveryFactor, habitBoostPct, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, e1rmFromSet, usableForBaseline,
   computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
   buildMicrocycle, expandProgram, splitForWeekdays, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
@@ -1024,7 +1024,11 @@ export const mockApi: Api = {
   },
   async getReadiness(clientId) {
     await delay(120);
-    return buildReadiness(clientId);
+    // привычки сегодня и вчера ускоряют восстановление — как на сервере (habitRecoveryFactor)
+    const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    const done = [...(mockHabitDays[clientId]?.[day(0)] ?? []), ...(mockHabitDays[clientId]?.[day(1)] ?? [])];
+    const factor = habitRecoveryFactor(done);
+    return buildReadiness(clientId).map((r) => ({ ...r, recoveryMultiplier: (r.recoveryMultiplier ?? 1) * factor, habitBoostPct: habitBoostPct(factor) }));
   },
   async getReadinessHistory(clientId) {
     await delay(120);

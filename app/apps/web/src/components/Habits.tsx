@@ -105,6 +105,8 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
       toast(errorText(e, 'Не удалось сохранить'));
     }
     void qc.invalidateQueries({ queryKey: ['habits', clientId] });
+    // сон, белок, вода ускоряют восстановление — карта тела пересчитывается
+    void qc.invalidateQueries({ queryKey: ['readiness', clientId] });
   }
 
   const startPress = (it: Item) => {

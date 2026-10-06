@@ -9,6 +9,7 @@ export type Overlay =
   | 'analysis' | 'quickStart' | 'calendar' | 'availability' | 'booking'
   /** короткое составление программы у занимающегося сам (FirstProgramScreen по кнопке) */
   | 'newProgram'
+  | 'body'
   /** «+» у клиента: собрать самому / ИИ / повторить / пустая */
   | 'newWorkout'
   /** тема и звуки */
