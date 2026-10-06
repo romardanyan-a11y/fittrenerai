@@ -13,7 +13,8 @@ import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptySt
 import { WaterCard } from '../../components/WaterCard.js';
 import { photoUrl } from '../../lib/media.js';
 import { Icon } from '../../components/Icon.js';
-import { FoodReviewSheet, MEAL_ORDER, MEAL_RU, localToday, type FoodSource } from '../../components/FoodCapture.js';
+import { FoodReviewSheet, VoiceButton, MEAL_ORDER, MEAL_RU, localToday, type FoodSource } from '../../components/FoodCapture.js';
+import { useVoiceInput } from '../../lib/voice.js';
 import { haptics, backButton } from '../../platform/telegram.js';
 import { createPortal } from 'react-dom';
 import { NutritionPlanEditor, planTemplate } from '../../components/NutritionPlanEditor.js';
@@ -118,6 +119,21 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
 
   // счётчик калорий: фото (камера или галерея) или текст → шторка с граммами
   const [source, setSource] = useState<FoodSource | null>(null);
+  // «Что съел?» — строкой или голосом прямо в «Питании»: Enter/стрелка — сразу распознать
+  const [ask, setAsk] = useState('');
+  const voice = useVoiceInput(clientId, (said) => {
+    // сказал — сразу считаем: второй раз жать «отправить» после голоса незачем
+    const text = ask.trim() ? `${ask.trim()}, ${said}` : said;
+    setAsk('');
+    setSource({ kind: 'text', text });
+  });
+  function askFood() {
+    const text = ask.trim();
+    if (text.length < 2) return;
+    haptics.impact('light');
+    setAsk('');
+    setSource({ kind: 'text', text });
+  }
   // фото тарелки крупно — тренеру, чтобы разглядеть, что клиент ел на самом деле
   const [viewPhoto, setViewPhoto] = useState<string | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -352,6 +368,45 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
           )}
         </Card>
 
+        {/* счётчик калорий — тому, кто ест: клиенту и занимающемуся самому */}
+        {forClient && (
+          <Card style={{ marginTop: 12, padding: 14 }}>
+            {/* ИИ на виду (по «Роме» владельца): написал или сказал — калории и БЖУ сразу.
+                Раньше текст прятался в «Другой способ → Написать словами», голоса не было */}
+            <div style={{ fontWeight: 800, fontSize: 16 }}>Что съел?</div>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
+              Напиши, скажи или сфотографируй — посчитаю калории и БЖУ. Граммы потом можно поправить.
+            </div>
+            <form className="food-ask" onSubmit={(e) => { e.preventDefault(); askFood(); }}>
+              <input
+                value={ask}
+                onChange={(e) => setAsk(e.target.value.slice(0, 500))}
+                placeholder="2 яйца, тост и капучино"
+                aria-label="Что съел"
+                enterKeyHint="send"
+              />
+              {ask.trim().length >= 2 ? (
+                <button type="submit" className="send" aria-label="Посчитать калории" data-ripple><Icon name="send" size={20} /></button>
+              ) : voice.supported ? (
+                <VoiceButton voice={voice} />
+              ) : null}
+            </form>
+            {/* фото — второй главный путь; остальное (галерея, этикетка, вручную, «в один тап») — в шторке */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+              <Button variant="surface" onClick={() => { haptics.impact('light'); cameraRef.current?.click(); }} style={{ flex: '1 1 140px' }}>
+                <Icon name="camera" size={17} />
+                Фото тарелки
+              </Button>
+              <Button variant="surface" onClick={() => { haptics.selection(); setLogSheet(true); }} style={{ flex: '1 1 140px' }}>
+                Другой способ
+              </Button>
+            </div>
+            <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onPick} />
+            <input ref={galleryRef} type="file" accept="image/*" hidden onChange={onPick} />
+            <input ref={labelRef} type="file" accept="image/*" capture="environment" hidden onChange={onPickLabel} />
+          </Card>
+        )}
+
         {day.water && (forClient || day.water.glasses > 0) && (
           <WaterCard
             clientId={clientId}
@@ -361,31 +416,6 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
             editable={waterEditable}
             style={{ marginTop: 12 }}
           />
-        )}
-
-        {/* счётчик калорий — тому, кто ест: клиенту и занимающемуся самому */}
-        {forClient && (
-          <Card style={{ marginTop: 12, padding: 14 }}>
-            <div style={{ fontWeight: 700, fontSize: 15 }}>Сколько калорий на тарелке?</div>
-            <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
-              Сфотографируй еду — посчитаю калории и БЖУ. Граммы потом можно поправить.
-            </div>
-            {/* одна главная кнопка и одна «другой способ» — остальные пути в шторке (раньше
-                здесь было пять кнопок и ниже ещё «в один тап» и «вручную»: владелец 04.10 —
-                «слишком много кнопок, человек теряется») */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-              <Button full onClick={() => { haptics.impact('light'); cameraRef.current?.click(); }} style={{ flex: '1.4 1 196px' }}>
-                <Icon name="camera" size={17} />
-                Сфотографировать
-              </Button>
-              <Button full variant="surface" onClick={() => { haptics.selection(); setLogSheet(true); }} style={{ flex: '1 1 140px' }}>
-                Другой способ
-              </Button>
-            </div>
-            <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onPick} />
-            <input ref={galleryRef} type="file" accept="image/*" hidden onChange={onPick} />
-            <input ref={labelRef} type="file" accept="image/*" capture="environment" hidden onChange={onPickLabel} />
-          </Card>
         )}
 
         {/* дневник — по приёмам пищи, как в тарелке дня: завтрак, обед, перекус, ужин */}
