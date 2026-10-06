@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Achievement } from '@fit/shared';
-import { pluralRu } from '@fit/domain';
+import { pluralRu, achievementFamily } from '@fit/domain';
 import { api } from '../api/index.js';
-import { Card, ProgressBar, SectionTitle, ScrollRow, Switch } from './ui.js';
+import { Card, SectionTitle, Switch } from './ui.js';
 import { useApp } from '../store/app.js';
 import { errorText } from '../lib/errors.js';
-import { Icon, ACHIEVEMENT_ICON } from './Icon.js';
 import { MonthRecapCard } from './MonthRecap.js';
+import { Medal, LevelPlate, levelPlate, medalTone } from './Medals.js';
 
 /**
  * «Награды» — вкладка «Прогресса»: итоги месяца, уровень, лига недели и достижения.
@@ -18,19 +18,33 @@ import { MonthRecapCard } from './MonthRecap.js';
  * пути). Показываем одно: ряд серых значков «ещё не открыто» у новичка был просто
  * стеной недоступного, а одна цель с «ещё 2 тренировки» — повод прийти.
  */
-function nearestLocked(list: Achievement[]): (Achievement & { progress: { current: number; target: number } }) | null {
-  const open = list.filter((a): a is Achievement & { progress: { current: number; target: number } } =>
-    !a.unlocked && a.progress != null && a.progress.target > 0);
+type Locked = Achievement & { progress: { current: number; target: number } };
+function nearestLocked(list: Achievement[], count = 3): Locked[] {
+  const open = list.filter((a): a is Locked => !a.unlocked && a.progress != null && a.progress.target > 0);
   // sort стабильный: при равной доле (у новичка у всех 0) выигрывает первое по списку — «Первый шаг»
-  return [...open].sort((a, b) => b.progress.current / b.progress.target - a.progress.current / a.progress.target)[0] ?? null;
+  const sorted = [...open].sort((a, b) => b.progress.current / b.progress.target - a.progress.current / a.progress.target);
+  // из семейства — только ближайшая ступень: «ещё 3 до 50» и «ещё 53 до 100» рядом — шум
+  const fams = new Set<string>();
+  const out: Locked[] = [];
+  for (const a of sorted) {
+    const f = achievementFamily(a.key);
+    if (fams.has(f)) continue;
+    fams.add(f);
+    out.push(a);
+    if (out.length >= count) break;
+  }
+  return out;
 }
 
 /** «ещё 2 тренировки», «ещё 3,5 т», «ещё 1 неделя подряд» — сколько осталось до достижения. */
-function achievementLeft(a: Achievement & { progress: { current: number; target: number } }): string {
+function achievementLeft(a: Locked): string {
   const left = Math.max(0, a.progress.target - a.progress.current);
   if (a.key === 'first' || /^w\d+$/.test(a.key)) return `ещё ${pluralRu(left, 'тренировка', 'тренировки', 'тренировок')}`;
   if (/^t\d+$/.test(a.key)) return left >= 1000 ? `ещё ${String(Math.round(left / 100) / 10).replace('.', ',')} т` : `ещё ${left} кг`;
   if (a.key.startsWith('streak')) return `ещё ${pluralRu(left, 'неделя', 'недели', 'недель')} подряд`;
+  if (/^s\d+$/.test(a.key)) return `ещё ${pluralRu(left, 'подход', 'подхода', 'подходов')}`;
+  if (/^pr\d*$/.test(a.key)) return `ещё ${pluralRu(left, 'упражнение', 'упражнения', 'упражнений')} с ростом`;
+  if (a.key === 'week4') return `ещё ${pluralRu(left, 'тренировка', 'тренировки', 'тренировок')} за неделю`;
   return `${a.progress.current} из ${a.progress.target}`;
 }
 
@@ -52,8 +66,8 @@ export function RewardsSection({ clientId }: { clientId: string }) {
     }
   }
   const unlocked = achievements.filter((a) => a.unlocked);
-  const nextAchievement = nearestLocked(achievements);
-  const empty = !momentum?.month && !(game && game.xp > 0) && !(game && game.league.length > 1) && !unlocked.length && !nextAchievement;
+  const upcoming = nearestLocked(achievements);
+  const empty = !momentum?.month && !(game && game.xp > 0) && !(game && game.league.length > 1) && !unlocked.length && !upcoming.length;
   if (empty) {
     return (
       <Card style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', lineHeight: 1.5 }}>
@@ -70,31 +84,24 @@ export function RewardsSection({ clientId }: { clientId: string }) {
       {game && game.xp > 0 && (
         <>
           <SectionTitle>Уровень</SectionTitle>
+          {/* уровень — блин: чем выше, тем тяжелее (10 → 15 → 20 → 25 кг), полоса — цветом блина */}
           <Card>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div
-                style={{
-                  width: 46, height: 46, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--text)', color: 'var(--bg)', fontWeight: 900, fontSize: 18,
-                }}
-              >
-                {game.level}
-              </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <LevelPlate level={game.level} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 800, fontSize: 15 }}>{game.title}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-mute)' }}>
+                  уровень {game.level} · {levelPlate(game.level).name} {levelPlate(game.level).kg} кг
+                </div>
+                <div style={{ fontWeight: 800, fontSize: 18, marginTop: 2, overflowWrap: 'break-word' }}>{game.title}</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 2 }}>
                   {/* очки, а не XP: аббревиатура из игр ничего не говорит тому, кто пришёл тренироваться */}
-                  {game.xpToNext != null ? `до следующего уровня — ${pluralRu(game.xpToNext, 'очко', 'очка', 'очков')}` : 'максимальный уровень'}
+                  {game.xpToNext != null ? `до следующего — ${pluralRu(game.xpToNext, 'очко', 'очка', 'очков')}` : 'максимальный уровень'}
                 </div>
               </div>
-              {/* серия недель — в карточке «Эта неделя» наверху, здесь не дублируем */}
             </div>
             {game.xpForLevel != null && (
-              <div style={{ marginTop: 10 }}>
-                <ProgressBar value={game.xpInLevel} max={game.xpForLevel} />
-                <div className="mono" style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 4, textAlign: 'right' }}>
-                  {game.xpInLevel} из {game.xpForLevel}
-                </div>
+              <div className="ach-bar" style={{ marginTop: 12 }} aria-label={`${game.xpInLevel} из ${game.xpForLevel} очков уровня`}>
+                <i style={{ width: `${Math.min(100, Math.round((game.xpInLevel / Math.max(1, game.xpForLevel)) * 100))}%`, background: levelPlate(game.level).bg }} />
               </div>
             )}
           </Card>
@@ -150,53 +157,40 @@ export function RewardsSection({ clientId }: { clientId: string }) {
         </>
       )}
 
-      {/* Достижения: открытые — значками, из закрытых — одно ближайшее с тем, сколько
-          до него осталось. Ряд серых «ещё не открыто» раньше был просто стеной. */}
-      {(unlocked.length > 0 || nextAchievement) && (
+      {/* Достижения: открытые — цветными медалями сеткой; из закрытых — до трёх ближайших
+          ступеней разных семейств, с тем, сколько осталось. Стена серых «ещё не открыто» —
+          нет: новичку она говорит только «ты ничего не сделал». */}
+      {(unlocked.length > 0 || upcoming.length > 0) && (
         <>
-          <SectionTitle icon="trophy">Достижения</SectionTitle>
+          <SectionTitle icon="trophy">
+            Достижения
+            <span style={{ fontWeight: 600, color: 'var(--text-mute)' }}> · {unlocked.length} из {achievements.length}</span>
+          </SectionTitle>
           {unlocked.length > 0 && (
-            <ScrollRow gap={8}>
+            <div className="ach-grid">
               {unlocked.map((a) => (
-                <div
-                  key={a.key}
-                  title={a.description}
-                  style={{
-                    flexShrink: 0, width: 92, padding: '10px 8px', borderRadius: 13, textAlign: 'center',
-                    border: 0, background: 'var(--surface-2)',
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 34, height: 34, margin: '0 auto', borderRadius: 999, display: 'grid', placeItems: 'center',
-                      background: 'var(--volt-soft)', color: 'var(--text-dim)',
-                    }}
-                  >
-                    <Icon name={ACHIEVEMENT_ICON[a.key] ?? 'trophy'} size={17} />
-                  </span>
-                  <div style={{ fontSize: 11, fontWeight: 700, marginTop: 4, lineHeight: 1.25 }}>{a.title}</div>
+                <div key={a.key} className="ach-cell" role="img" aria-label={`${a.title}: ${a.description}`}>
+                  <Medal achievement={a} />
+                  <div className="ach-cell-title">{a.title}</div>
+                  <div className="ach-cell-desc">{a.description}</div>
                 </div>
               ))}
-            </ScrollRow>
+            </div>
           )}
-          {nextAchievement && (
-            <Card style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, marginTop: unlocked.length > 0 ? 8 : 0 }}>
-              <span
-                style={{
-                  width: 38, height: 38, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-mute)',
-                }}
-              >
-                <Icon name={ACHIEVEMENT_ICON[nextAchievement.key] ?? 'trophy'} size={17} />
-              </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.35 }}>
-                  {achievementLeft(nextAchievement)} до «{nextAchievement.title}»
+          {upcoming.length > 0 && (
+            <Card style={{ padding: '4px 14px', marginTop: unlocked.length > 0 ? 10 : 0 }}>
+              {upcoming.map((a, i) => (
+                <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: i ? '1px solid var(--line)' : undefined }}>
+                  <Medal achievement={a} size={40} locked />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.3 }}>{a.title}</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 1 }}>{achievementLeft(a)}</div>
+                    <div className="ach-bar" style={{ marginTop: 6 }}>
+                      <i style={{ width: `${Math.round((a.progress.current / a.progress.target) * 100)}%`, background: medalTone(a.key).bg }} />
+                    </div>
+                  </div>
                 </div>
-                <div style={{ marginTop: 6 }}>
-                  <ProgressBar value={nextAchievement.progress.current} max={nextAchievement.progress.target} />
-                </div>
-              </div>
+              ))}
             </Card>
           )}
         </>

@@ -32,6 +32,7 @@ import { HomeScreenHint, InstallAppHint } from '../components/HomeScreenRow.js';
 import { WeeklyReportCard } from '../components/WeeklyReport.js';
 import { whatsNewDot } from '../components/WhatsNew.js';
 import { HomeHead, BarHero, DoneHero, ChalkWeek, heroMeta } from '../components/ChalkHome.js';
+import { useAchievementsBaseline } from '../components/Medals.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -78,6 +79,8 @@ function ClientHomeInner() {
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
   const { data: coach } = useQuery({ queryKey: ['me-coach'], queryFn: () => api.getMyCoach(), enabled: !isSelf });
   const clientId = me?.id ?? FALLBACK_CLIENT_ID;
+  // запомнить, что уже открыто, — чтобы «Итог» после тренировки показал именно новое
+  useAchievementsBaseline(me?.id ?? null);
   // «Как ты сегодня?» — перед стартом: веса на сегодня считаются в момент старта
   const { gate: checkInGate, sheet: checkInSheet } = useCheckInGate(clientId, isSelf);
   const clientName = me?.fullName ?? FALLBACK_NAME;
