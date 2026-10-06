@@ -1,13 +1,13 @@
-import { useId, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import type { ProgramDay } from '@fit/shared';
 import { isTimedExercise } from '@fit/shared';
 import type { Momentum } from '@fit/domain';
 import { pluralRu } from '@fit/domain';
 import { Avatar } from './ui.js';
 import { WhatsNewDot } from './WhatsNew.js';
-import { SteelNumber } from './SteelNumber.js';
-import heroPlatePng from '../../assets/plates/hero-plate.png';
-import heroPlateWebp from '../../assets/plates/hero-plate.webp';
+import { Icon } from './Icon.js';
+import heroPlatesPng from '../../assets/plates/hero-plates.png';
+import heroPlatesWebp from '../../assets/plates/hero-plates.webp';
 import marksMeta from '../assets/marks/marks.json';
 
 /**
@@ -63,9 +63,21 @@ export function heroMeta(day: ProgramDay, minutes: number | null | undefined, we
   ].filter(Boolean).join(' · ');
 }
 
+/** Блины на прозрачном фоне — правая часть цветной карточки тренировки дня. */
+function HeroPlates() {
+  return (
+    <picture>
+      <source srcSet={heroPlatesWebp} type="image/webp" />
+      <img className="hc-hero-plates" src={heroPlatesPng} alt="" draggable={false} />
+    </picture>
+  );
+}
+
 /**
- * Тренировка дня на грифе: название крупно, вес первого подхода стальным клеймом, белая кнопка.
- * Тап по полосе (мимо кнопки) — «Тренировка дня» целиком: упражнения, замена, «Начать».
+ * Тренировка дня — цветная карточка по макету главной из ChatGPT владельца (06.10.2026,
+ * «приложение слишком серое»): красная, справа блины, название крупно, вес первого подхода
+ * и белая кнопка. Сегодня отдых — синяя, ближайшая тренировка и «Сделать сегодня» контуром.
+ * Тап по карточке (мимо кнопки) — «Тренировка дня» целиком: упражнения, замена, «Начать».
  */
 export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать тренировку', rest = false }: {
   day: ProgramDay;
@@ -73,8 +85,8 @@ export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать
   onStart: () => void;
   onOpen: () => void;
   startLabel?: string;
-  /** сегодня отдых: на грифе — ближайшая тренировка, кнопка «Сделать сегодня» — контуром,
-   *  не главным действием (разбор Impeccable 04.10: в день отдыха грифа на главной не было) */
+  /** сегодня отдых: на карточке — ближайшая тренировка, кнопка «Сделать сегодня» — контуром,
+   *  не главным действием (разбор Impeccable 04.10: в день отдыха тренировки на главной не было) */
   rest?: boolean;
 }) {
   const title = day.title.split(':')[0]!.trim();
@@ -82,54 +94,52 @@ export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать
   // длинное название («Ноги и ягодицы») — мельче, чтобы самое длинное слово влезало
   const longest = Math.max(...title.split(/\s+/).map((w) => w.length));
   const titleScale = longest > 8 ? Math.max(0.62, 8 / longest) : 1;
-  const firstWeight = first?.weightKg && !isTimedExercise(first.name) ? first.weightKg : null;
+  const timed = !!first && isTimedExercise(first.name);
+  const firstWeight = first?.weightKg && !timed ? first.weightKg : null;
+  const value = first ? (firstWeight ? fmtKg(firstWeight) : String(first.reps)) : null;
+  const unit = firstWeight ? 'кг' : timed ? 'с' : 'раз';
+  const spoken = !first ? '' : firstWeight ? kgSpoken(firstWeight)
+    : timed ? pluralRu(first.reps, 'секунда', 'секунды', 'секунд') : pluralRu(first.reps, 'повтор', 'повтора', 'повторов');
   return (
     <section
-      className="hc-hero"
+      className={rest ? 'hc-hero rest' : 'hc-hero'}
       aria-label={rest ? 'Сегодня отдых — ближайшая тренировка' : 'Тренировка на сегодня'}
       onClick={onOpen}
-      // название крупным шрифтом может касаться края полосы — так задумано
+      // блины и крупное название могут касаться края карточки — так задумано
       data-clip-ok
     >
-      {/* касание по полосе открывает тренировку целиком; клавиатуре и диктору — отдельной
+      {/* касание по карточке открывает тренировку целиком; клавиатуре и диктору — отдельной
           кнопкой (раньше просмотр дня с главной был им недоступен, разбор Impeccable 05.10) */}
       <button type="button" className="row-open" aria-label="Посмотреть тренировку целиком" onClick={(e) => { e.stopPropagation(); onOpen(); }} />
-      <picture>
-        <source srcSet={heroPlateWebp} type="image/webp" />
-        <img className="hc-hero-plate" src={heroPlatePng} alt="" draggable={false} />
-      </picture>
-      <ChalkEdgeFilter />
+      <HeroPlates />
       <div className="hc-hero-inner">
+        <div className="hc-kicker">{rest ? 'Сегодня отдых' : 'Тренировка дня'}</div>
         <h2 className="hc-title" style={titleScale < 1 ? ({ '--title-scale': titleScale.toFixed(3) } as CSSProperties) : undefined}>
           {title}
         </h2>
-        {/* переносится только между частями и не заходит на магнезию справа */}
+        {/* переносится только между частями и не заходит на блины справа */}
         <div className="hc-meta">
           {meta.split(' · ').map((part, i, all) => (
             <span key={i}>
               {i > 0 && ' '}
-              {/* точка — через обычный пробел: шире нельзя, на 512 «набор» заезжал на магнезию */}
               <span className="hc-meta-part">{part}{i < all.length - 1 && ' ·'}</span>
             </span>
           ))}
         </div>
-        {first && (
-          <>
-            {firstWeight ? (
-              <SteelNumber className="hc-weight" value={fmtKg(firstWeight)} unit="кг" label={kgSpoken(firstWeight)} />
-            ) : isTimedExercise(first.name) ? (
-              <SteelNumber className="hc-weight" value={String(first.reps)} unit="с" label={pluralRu(first.reps, 'секунда', 'секунды', 'секунд')} />
-            ) : (
-              <SteelNumber className="hc-weight" value={String(first.reps)} unit="раз" label={pluralRu(first.reps, 'повтор', 'повтора', 'повторов')} />
-            )}
-            <div className="hc-weight-label">первый подход · {first.name.toLowerCase()}</div>
-          </>
+        {first && value && (
+          <div className="hc-first">
+            <span className="hc-weight" role="img" aria-label={spoken}>
+              {value}<span className="hc-weight-unit"> {unit}</span>
+            </span>
+            <span className="hc-weight-label">первый подход<br />{first.name.toLowerCase()}</span>
+          </div>
         )}
         <button
           className={rest ? 'hc-start ghost' : 'hc-start'}
           onClick={(e) => { e.stopPropagation(); onStart(); }}
         >
           {startLabel}
+          <Icon name="chevron" size={18} strokeWidth={2.4} />
         </button>
       </div>
     </section>
@@ -137,90 +147,39 @@ export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать
 }
 
 /**
- * Мел на заголовке грифа: середина букв — чистая белая, износ только узкой кромкой и сухой
- * надлом края (разбор Impeccable: равномерный шум делал буквы серыми — «грязный мел»,
- * которого просил избежать владелец; широкая кромка съедала штрих и лохматила край).
- * Без поддержки фильтра — чистый белый.
- */
-function ChalkEdgeFilter() {
-  return (
-    <svg width="0" height="0" aria-hidden style={{ position: 'absolute' }}>
-      <filter id="hc-chalk-edge" x="-4%" y="-8%" width="108%" height="116%" colorInterpolationFilters="sRGB">
-        <feMorphology in="SourceAlpha" operator="erode" radius="0.8" result="core" />
-        <feComposite in="SourceAlpha" in2="core" operator="out" result="edge" />
-        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="5" result="noise" />
-        <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2.4 0 0 0 1.75" result="keep" />
-        <feComposite in="edge" in2="keep" operator="in" result="worn" />
-        <feComposite in="core" in2="worn" operator="over" result="mask" />
-        <feDisplacementMap in="mask" in2="noise" scale="1" xChannelSelector="R" yChannelSelector="G" result="rough" />
-        <feComposite in="SourceGraphic" in2="rough" operator="in" />
-      </filter>
-    </svg>
-  );
-}
-
-/**
- * Тренировка сегодня уже сделана: гриф говорит «сделано» и где следующая, а кнопка «Сделать
- * ещё» — контуром, не главным действием. Раньше после «Итога» главная сразу звала на новую
- * тренировку — конец дня был новым заданием, а не «молодец, отдыхай» (разбор Impeccable 05.10,
- * решение владельца 05.10).
+ * Тренировка сегодня уже сделана: зелёная карточка говорит «сделано» и где следующая, а кнопка
+ * «Сделать ещё» — контуром, не главным действием. Раньше после «Итога» главная сразу звала на
+ * новую тренировку — конец дня был новым заданием, а не «молодец, отдыхай» (разбор Impeccable
+ * 05.10, решение владельца 05.10).
  */
 export function DoneHero({ next, onMore, onOpen }: {
   /** «Ноги · ср, 8 окт в 19:00» — следующая тренировка; нет — пусто */
   next: string | null;
   onMore: () => void;
-  /** тап по полосе — посмотреть следующую тренировку (если она известна) */
+  /** тап по карточке — посмотреть следующую тренировку (если она известна) */
   onOpen?: () => void;
 }) {
   return (
-    <section className="hc-hero" aria-label="Сегодня тренировка сделана" onClick={onOpen} data-clip-ok>
+    <section className="hc-hero done" aria-label="Сегодня тренировка сделана" onClick={onOpen} data-clip-ok>
       {onOpen && (
         <button type="button" className="row-open" aria-label="Посмотреть следующую тренировку" onClick={(e) => { e.stopPropagation(); onOpen(); }} />
       )}
-      <picture>
-        <source srcSet={heroPlateWebp} type="image/webp" />
-        <img className="hc-hero-plate" src={heroPlatePng} alt="" draggable={false} />
-      </picture>
-      <ChalkEdgeFilter />
+      <HeroPlates />
       <div className="hc-hero-inner">
+        <div className="hc-kicker">Тренировка дня</div>
         <h2 className="hc-title">Сегодня сделано</h2>
         <div className="hc-meta">
           <span className="hc-meta-part">{next ? `следующая — ${next}` : 'следующую подберём, когда будешь готов'}</span>
         </div>
-        {/* меловая черта, как сделанный день на плашке недели, — вместо веса первого подхода */}
-        <div className="hc-done-mark"><ChalkMark kind="stroke" /></div>
-        <div className="hc-weight-label">отдыхай: мышцы растут между тренировками</div>
+        <div className="hc-first">
+          <span className="hc-done-check" aria-hidden><Icon name="check" size={26} strokeWidth={3} /></span>
+          <span className="hc-weight-label">отдыхай: мышцы растут<br />между тренировками</span>
+        </div>
         <button className="hc-start ghost" onClick={(e) => { e.stopPropagation(); onMore(); }}>
           Сделать ещё
         </button>
       </div>
     </section>
-  );
-}
-
-/** Меловая отметка на плашке: черта — сделано, круг — сегодня. Сухой край, без пыли. */
-export function ChalkMark({ kind }: { kind: 'stroke' | 'circle' }) {
-  const id = useId().replace(/:/g, '');
-  return (
-    <svg viewBox="0 0 40 24" className="hc-chalk" aria-hidden>
-      <defs>
-        <filter id={`chalk-${id}`} x="-20%" y="-20%" width="140%" height="140%">
-          <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="7" result="n" />
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" />
-        </filter>
-      </defs>
-      {/* pathLength=1 — черта «пишется» мелом один раз при появлении (.hc-chalk-draw) */}
-      <g filter={`url(#chalk-${id})`} fill="none" stroke="var(--chalk)" strokeLinecap="round" className="hc-chalk-draw">
-        {kind === 'stroke' ? (
-          <>
-            <path d="M16.5 19.5 L22.5 4.5" strokeWidth="3" pathLength={1} />
-            <path d="M17.6 18.6 L23.1 5.6" strokeWidth="1" opacity=".45" pathLength={1} />
-          </>
-        ) : (
-          <path d="M20 4.2 C27.5 4 30.6 7.6 30.2 12.2 C29.8 17.4 25.3 20 19.4 19.8 C13.5 19.6 9.6 16.6 10 11.6 C10.4 7.4 14.6 4.4 21.6 4.9" strokeWidth="2.6" pathLength={1} />
-        )}
-      </g>
-    </svg>
   );
 }
 
@@ -239,17 +198,6 @@ function inkMark(kind: 'tally' | 'dash', i: number): CSSProperties {
   return { WebkitMaskImage: url, maskImage: url, aspectRatio: String(m.aspect) };
 }
 
-/** Черты счёта: сделанные — тушью, оставшиеся — бледные. */
-function Tally({ done, total }: { done: number; total: number }) {
-  return (
-    <span className="hc-tally" aria-hidden>
-      {Array.from({ length: total }, (_, i) => (
-        <span key={i} className={i < done ? 'hc-ink on' : 'hc-ink'} style={inkMark('tally', i)} />
-      ))}
-    </span>
-  );
-}
-
 /** Пять коротких штрихов: сколько из пяти. */
 export function Dashes({ value }: { value: number }) {
   return (
@@ -264,8 +212,9 @@ export function Dashes({ value }: { value: number }) {
 const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
 /**
- * Неделя мелом: под днём, когда тренировался, — черта на «грифельной» плашке, сегодня —
- * обведено. Ниже три счёта: тренировки недели, привычки сегодня, готовность из пяти.
+ * Неделя цветом (макет главной из ChatGPT владельца, 06.10.2026): сделанный день — зелёный
+ * круг с галочкой, сегодня — красный круг с днём, остальные — светлые. Ниже три счёта
+ * плитками со своим цветом: тренировки — красный, привычки — жёлтый, готовность — зелёный.
  */
 export function ChalkWeek({ m, habits, readiness5 }: {
   m: Momentum;
@@ -280,38 +229,49 @@ export function ChalkWeek({ m, habits, readiness5 }: {
   const goal = Math.max(m.week.goal, m.week.done);
   return (
     <section className="hc-card hc-week" aria-label="Неделя">
-      <h2 className="hc-card-title">Неделя</h2>
+      <div className="hc-card-head">
+        <h2 className="hc-card-title">Неделя</h2>
+        {goal > 0 && (
+          <span className="hc-card-note">
+            {m.week.done >= goal ? 'цель недели взята' : `ещё ${pluralRu(goal - m.week.done, 'тренировка', 'тренировки', 'тренировок')}`}
+          </span>
+        )}
+      </div>
       <div className="hc-days">
         {WD.map((d, i) => {
           const done = (m.week.days[i] ?? 0) > 0;
           const today = i === todayIdx;
+          const cls = done ? 'hc-dot done' : today ? 'hc-dot today' : i < todayIdx ? 'hc-dot past' : 'hc-dot';
           return (
             <div key={d} className="hc-day" role="img" aria-label={`${d}${done ? ', тренировка сделана' : today ? ', сегодня' : ''}`}>
-              <span className={today ? 'hc-day-label today' : 'hc-day-label'}>{d}</span>
-              <span className="hc-tile">
-                {done ? <ChalkMark kind="stroke" /> : today ? <ChalkMark kind="circle" /> : null}
+              <span className={today && done ? `${cls} now` : cls}>
+                {done ? <Icon name="check" size={18} strokeWidth={3} /> : today ? now.getDate() : <i />}
               </span>
+              <span className={today ? 'hc-day-label today' : 'hc-day-label'}>{d}</span>
             </div>
           );
         })}
       </div>
       <div className="hc-metrics">
-        <div className="hc-metric">
+        <div className="hc-metric red">
           <div className="hc-metric-label">Тренировки</div>
           <div className="hc-metric-value">
-            <span>{m.week.done}/{goal}</span>
-            <Tally done={Math.min(m.week.done, goal)} total={Math.min(goal, 7)} />
+            <span className="hc-metric-icon" aria-hidden><Icon name="dumbbell" size={17} strokeWidth={2.3} /></span>
+            {m.week.done}/{goal}
           </div>
         </div>
-        <div className="hc-metric">
+        <div className="hc-metric yellow">
           <div className="hc-metric-label">Привычки</div>
-          <div className="hc-metric-value"><span>{habits != null ? `${habits}%` : '—'}</span></div>
+          <div className="hc-metric-value">
+            <span className="hc-metric-icon" aria-hidden><Icon name="target" size={17} strokeWidth={2.3} /></span>
+            {habits != null ? `${habits}%` : '—'}
+          </div>
         </div>
-        <div className="hc-metric">
+        <div className="hc-metric green">
           <div className="hc-metric-label">Готовность</div>
           <div className="hc-metric-value">
-            <span>{readiness5 != null ? `${readiness5}/5` : '—'}</span>
-            {readiness5 != null && <Dashes value={readiness5} />}
+            <span className="hc-metric-icon" aria-hidden><Icon name="bars" size={17} strokeWidth={2.3} /></span>
+            {readiness5 != null ? `${readiness5}/5` : '—'}
           </div>
         </div>
       </div>
