@@ -20,7 +20,7 @@ import { Icon, type IconName } from '../components/Icon.js';
 import { TodayAdvice } from '../components/TodayAdvice.js';
 import { haptics } from '../platform/telegram.js';
 import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow, ListCard, ListRow, Sheet, Skeleton } from '../components/ui.js';
-import { MuscleMap, ReadinessLegend } from '../components/MuscleMap.js';
+import { MuscleMap, ReadinessLegend, readinessColor } from '../components/MuscleMap.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
 import { DayHero } from '../components/Momentum.js';
 import { AnketaRows, bodyLine, hasAnketaAnswers } from '../components/AnketaCard.js';
@@ -806,6 +806,8 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
               background: 'var(--surface-2)',
             }}
           >
+            {/* точка тем же цветом, что мышца на карте (статус — точкой, не заливкой) */}
+            <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: readinessColor(score, theme) }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.nameRu}</div>
               <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.3 }}>
