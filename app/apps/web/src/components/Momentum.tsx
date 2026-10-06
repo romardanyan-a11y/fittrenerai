@@ -329,7 +329,7 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
       // кольцо в углу обрезано намеренно — проверка вёрстки это знает (data-clip-ok)
       data-clip-ok
       style={{
-        // фон — гриф с насечкой из .day-hero (облик «Мел и гриф»), а не цветной градиент
+        // фон — красная карточка с блинами из .day-hero (как карточка дня на главной клиента)
         position: 'relative', overflow: 'hidden', borderRadius: 16, padding: '20px 20px 18px', color: '#fff', cursor: 'pointer',
       }}
     >

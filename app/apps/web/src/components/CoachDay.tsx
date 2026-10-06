@@ -119,7 +119,7 @@ function SessionHero({ s, now, onStart, onOpen }: { s: ScheduledSession; now: nu
       data-tour="coach-next"
       data-clip-ok
       style={{
-        // фон — гриф с насечкой из .day-hero (облик «Мел и гриф»), а не цветной градиент
+        // фон — красная карточка с блинами из .day-hero (как карточка дня на главной клиента)
         position: 'relative', overflow: 'hidden', borderRadius: 16, padding: '20px 20px 18px', color: '#fff', cursor: 'pointer',
       }}
     >
