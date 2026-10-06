@@ -115,20 +115,23 @@ function partPaths(p: BodyPartPaths): string[] {
 /** Высота фигуры. Обе проекции рисуются в одинаковой рамке — подписи идут вровень. */
 const FIGURE_HEIGHT = 330;
 
-function MuscleFigure({
+export function MuscleFigure({
   view,
   sex,
   scores,
   theme,
   onSelect,
   height = FIGURE_HEIGHT,
+  selected,
 }: {
   view: 'front' | 'back';
   sex: Sex;
   scores: Map<MuscleSlug, number | null>;
   theme: Theme;
   onSelect?: (m: MuscleSlug) => void;
-  height?: number;
+  height?: number | string;
+  /** выбранная мышца — обводка цветом текста (экран «Тело») */
+  selected?: MuscleSlug | null;
 }) {
   const side = BODY[sex][view];
   return (
@@ -143,12 +146,15 @@ function MuscleFigure({
           const { score, muscle, silhouette } = scoreFor(p.slug, view, scores);
           const fill = silhouette ? 'var(--surface-2)' : readinessColor(score, theme);
           const opacity = silhouette ? 1 : score == null ? 0.45 : 0.95;
+          const isSel = !!selected && muscle === selected;
           return partPaths(p).map((d, i) => (
             <path
               key={`${p.slug}-${i}`}
               d={d}
               fill={fill}
               opacity={opacity}
+              stroke={isSel ? 'var(--text)' : undefined}
+              strokeWidth={isSel ? 2.4 : undefined}
               onClick={muscle && onSelect ? () => onSelect(muscle) : undefined}
               style={{
                 cursor: muscle && onSelect ? 'pointer' : 'default',

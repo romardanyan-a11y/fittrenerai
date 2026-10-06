@@ -20,7 +20,7 @@ import { VolumeLandmarks } from '../../components/LoadHeatmap.js';
 import { errorText } from '../../lib/errors.js';
 import { StrengthIndexCard } from '../../components/StrengthIndexCard.js';
 import { RewardsSection } from '../../components/Rewards.js';
-import { RecoveryCard } from '../../components/RecoveryCard.js';
+import { BodyRecoveryView } from '../../components/BodyRecovery.js';
 import { ProgressMomentumCard } from '../../components/Momentum.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
@@ -55,6 +55,8 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
 
   // календарь постоянства — из «импульса» (тот же запрос, что на главной клиента)
   const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
+  // своя карточка (пол для фигуры) — только во вкладке самого клиента: у тренера её нет
+  const { data: myCard } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: !!asTab });
   // подходы на мышцу за 7 дней против нормы MEV–MRV (как недельный объём в Liftosaur) —
   // тот же запрос, что у «Карты нагрузки» в тренировке
   const { data: muscleWeek } = useQuery({ queryKey: ['muscle-week', clientId], queryFn: () => api.getMuscleWeek(clientId) });
@@ -146,7 +148,7 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
         {tab === 'body' && (
           <>
             {/* восстановление мышц — у самого клиента (раньше на главной); тренер видит его в карточке */}
-            {asTab && <RecoveryCard clientId={clientId} />}
+            {asTab && <BodyRecoveryView clientId={clientId} sex={myCard?.sex ?? null} />}
             {/* вес — средним за неделю, как в «Роме»: разовое взвешивание врёт из-за воды */}
             <BodyWeightCard clientId={clientId} />
             <SleepInsightCard clientId={clientId} />

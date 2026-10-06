@@ -212,3 +212,20 @@ export function daysUntilReadiness(muscleSlug: string, currentScore: number, tar
   if (remainingFatigueNow <= remainingFatigueTarget) return 0;
   return Math.log(remainingFatigueNow / remainingFatigueTarget) / k;
 }
+
+/**
+ * Привычки ускоряют восстановление (как в «Роме» владельца, 06.10.2026: «отметка привычек
+ * влияет на восстановление»): отмеченные сегодня или вчера сон, белок, вода и «без алкоголя»
+ * укорачивают время восстановления. Множитель к периоду восстановления: <1 — быстрее;
+ * не меньше 0.8 — привычки не заменяют отдых.
+ */
+export const HABIT_RECOVERY: Record<string, number> = { sleep: 0.88, protein: 0.94, water: 0.97, noalc: 0.97 };
+export function habitRecoveryFactor(done: Iterable<string>): number {
+  let f = 1;
+  for (const id of new Set(done)) f *= HABIT_RECOVERY[id] ?? 1;
+  return Math.max(0.8, f);
+}
+/** «Быстрее на 14 %» — насколько привычки ускорили восстановление. */
+export function habitBoostPct(factor: number): number {
+  return Math.max(0, Math.round((1 / factor - 1) * 100));
+}

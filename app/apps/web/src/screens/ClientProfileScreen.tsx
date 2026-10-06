@@ -4,7 +4,7 @@ import type { Client, TrainFormat } from '@fit/shared';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
 import {
-  readinessStatus, readinessLabel, averageReadiness, daysUntilReadiness, projectReadiness,
+  readinessLabel, averageReadiness,
 } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { MuscleReadiness } from '@fit/shared';
@@ -12,14 +12,15 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useBuilder } from '../store/builder.js';
 import { useWorkout } from '../store/workout.js';
-import { fmtRecoveryEta, fmtDateShort } from '../lib/dates.js';
+import { fmtDateShort } from '../lib/dates.js';
+import { RecoverySlider, projectAll } from '../components/BodyRecovery.js';
 import { errorText } from '../lib/errors.js';
 import { TrendChart } from '../components/TrendChart.js';
 import { Header } from '../components/Header.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { TodayAdvice } from '../components/TodayAdvice.js';
 import { haptics } from '../platform/telegram.js';
-import { Card, Button, Pill, Segmented, SectionTitle, ScrollRow, ListCard, ListRow, Sheet, Skeleton } from '../components/ui.js';
+import { Card, Button, Pill, Segmented, SectionTitle, ListCard, ListRow, Sheet, Skeleton } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend, readinessColor } from '../components/MuscleMap.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
 import { DayHero } from '../components/Momentum.js';
@@ -54,7 +55,8 @@ export function ClientProfileScreen() {
   const theme = useApp((s) => s.theme);
   const toast = useApp((s) => s.toast);
   const show = useOverlay((s) => s.show);
-  const [previewDays, setPreviewDays] = useState(0);
+  // ползунок времени на карте тела: часов вперёд (как в «Роме» владельца, 06.10.2026)
+  const [previewHours, setPreviewHours] = useState(0);
   const [gridOpen, setGridOpen] = useState(false);
   const [otherOpen, setOtherOpen] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
@@ -203,11 +205,7 @@ export function ClientProfileScreen() {
   const recoveryMult = readiness[0]?.recoveryMultiplier ?? 1;
 
   // предпросмотр «как будет через N дней» — та же готовность, спроецированная decay вперёд без новой нагрузки
-  const previewReadiness: MuscleReadiness[] = previewDays === 0 ? readiness : readiness.map((r) => {
-    if (r.score == null) return r;
-    const score = projectReadiness(r.muscle, r.score, previewDays, recoveryMult);
-    return { ...r, score, status: readinessStatus(score) };
-  });
+  const previewReadiness: MuscleReadiness[] = projectAll(readiness, previewHours);
 
   const feelsBad = todayCheckin != null
     && (todayCheckin.soreness <= 2 || todayCheckin.sleepQuality <= 2 || todayCheckin.energy <= 2);
@@ -429,36 +427,18 @@ export function ClientProfileScreen() {
         <div style={{ marginBottom: 12 }}>
           <div style={{ fontWeight: 800, fontSize: 16 }}>Восстановление</div>
           <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
-            {previewDays === 0
-              // словами, без «модели усталости»: откуда цифры и как клиент восстанавливается
-              ? recoveryMult > 1.05 ? 'по нагрузке последних тренировок · восстанавливается медленнее обычного'
-                : recoveryMult < 0.95 ? 'по нагрузке последних тренировок · восстанавливается быстрее обычного'
-                : 'по нагрузке последних тренировок'
-              : `прогноз через ${previewDays} дн — без новой нагрузки`}
+            {/* словами, без «модели усталости»: откуда цифры и как клиент восстанавливается */}
+            {recoveryMult > 1.05 ? 'по нагрузке последних тренировок · восстанавливается медленнее обычного'
+              : recoveryMult < 0.95 ? 'по нагрузке последних тренировок · восстанавливается быстрее обычного'
+              : 'по нагрузке последних тренировок'}
           </div>
         </div>
 
-        {/* слайдер времени — «покрутить» карту тела вперёд, не трогая реальные данные */}
-        <ScrollRow gap={6} fadeTo="var(--surface)" style={{ marginBottom: 12 }}>
-          {/* четыре дня вперёд, а не шесть: дальше трёх дней прогноз почти всегда «всё восстановилось»,
-              а лишние чипы делали вкладку стеной кнопок (разбор Impeccable 05.10) */}
-          {[0, 1, 2, 3].map((d) => (
-            <button
-              key={d}
-              onClick={() => setPreviewDays(d)}
-              aria-pressed={previewDays === d}
-              style={{
-                flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 700,
-                // выбранный — сплошной красной таблеткой, как выбранный чип (DESIGN.md, Chips)
-                border: previewDays === d ? '1px solid transparent' : '1px solid var(--line)',
-                background: previewDays === d ? 'var(--volt)' : 'var(--surface-2)',
-                color: previewDays === d ? 'var(--volt-ink)' : 'var(--text-dim)',
-              }}
-            >
-              {d === 0 ? 'Сегодня' : d === 1 ? 'Завтра' : `Через ${d} дня`}
-            </button>
-          ))}
-        </ScrollRow>
+        {/* ползунок времени — «покрутить» карту тела вперёд, не трогая реальные данные; вместо
+            кнопок «Сегодня / Завтра / Через 2 дня» и надписей «через 1 день» (владелец 06.10.2026) */}
+        <div style={{ marginBottom: 12 }}>
+          <RecoverySlider hours={previewHours} onChange={setPreviewHours} />
+        </div>
 
         {/* карта тела — сразу, а цифры по мышцам (и через сколько готова) — по строке ниже: был
             переключатель «Анатомия / Сетка зон», третий уровень переключателей на вкладке */}
@@ -785,7 +765,6 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
   // top muscle groups (exclude sub-groups for a clean grid)
   const top = MUSCLE_GROUPS.filter((m) => m.parentSlug == null);
   const bySlug = new Map(readiness.map((r) => [r.muscle, r]));
-  const mult = readiness[0]?.recoveryMultiplier ?? 1;
   return (
     // две колонки, где помещается «Восстановлена · в пятницу», на узком экране — одна: на 320 px
     // сетка 1fr 1fr вылезала за край
@@ -793,7 +772,6 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
       {top.map((m) => {
         const r = bySlug.get(m.slug);
         const score = r?.score ?? null;
-        const eta = score != null ? daysUntilReadiness(m.slug, score, 75, mult) : null;
         return (
           <div
             key={m.slug}
@@ -811,7 +789,8 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ overflowWrap: 'break-word', fontSize: 12, fontWeight: 700 }}>{m.nameRu}</div>
               <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.3 }}>
-                {score == null ? '—' : eta != null && eta > 0 ? `${readinessLabel(score)} · ${fmtRecoveryEta(eta)}` : readinessLabel(score)}
+                {/* «через 1 день» убрано: время показывает ползунок над картой (владелец 06.10.2026) */}
+                {score == null ? '—' : `${readinessLabel(score)} · ${score}%`}
               </div>
             </div>
             <span style={{ fontWeight: 800, fontSize: 15, fontVariantNumeric: 'tabular-nums', color: score != null && score < 50 ? 'var(--text-mute)' : 'var(--text)' }}>

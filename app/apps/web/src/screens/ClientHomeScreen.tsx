@@ -33,6 +33,7 @@ import { WeeklyReportCard } from '../components/WeeklyReport.js';
 import { whatsNewDot } from '../components/WhatsNew.js';
 import { HomeHead, BarHero, DoneHero, ChalkWeek, heroMeta } from '../components/ChalkHome.js';
 import { useAchievementsBaseline } from '../components/Medals.js';
+import { MiniRecoveryCard } from '../components/BodyRecovery.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -524,6 +525,9 @@ function ClientHomeInner() {
         <div data-tour="habits">
           <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} />
         </div>
+
+        {/* восстановление мини-картой — касание открывает «Тело» (как в «Роме» владельца, 06.10.2026) */}
+        <MiniRecoveryCard clientId={clientId} sex={me?.sex ?? null} />
 
         {/* ИИ-тренер — только тем, кто занимается сам: у клиента тренера есть живой тренер */}
         {isSelf && <div data-tour="coach-ask"><CoachAskCard clientId={clientId} /></div>}

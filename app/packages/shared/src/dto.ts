@@ -48,6 +48,8 @@ export const MuscleReadinessSchema = z.object({
   explanation: z.string().optional(),
   /** Персональный множитель восстановления клиента (одинаков для всех мышц) — для прогноза ETA/слайдера на фронте. */
   recoveryMultiplier: z.number().optional(),
+  /** На сколько процентов привычки (сон, белок, вода, без алкоголя — сегодня или вчера) ускорили восстановление. */
+  habitBoostPct: z.number().optional(),
 });
 export type MuscleReadiness = z.infer<typeof MuscleReadinessSchema>;
 

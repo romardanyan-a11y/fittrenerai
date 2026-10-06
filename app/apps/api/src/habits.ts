@@ -5,6 +5,7 @@ import { DEFAULT_HABITS_CONFIG, HABITS, activeHabits, waterGoalGlasses, type Hab
 import { planAdherence, sleepInsight } from '@fit/domain';
 import { ok, fail, ctx } from './http.js';
 import { localDate } from './time.js';
+import { invalidateReadiness } from './readiness-cache.js';
 
 /**
  * «Режим дня»: отметки привычек по дням и выбор привычек.
@@ -78,6 +79,8 @@ export function registerHabits(app: FastifyInstance) {
       update: { done },
       create: { tenantId: c.tenantId, clientId: id, date, done },
     });
+    // сон, белок, вода ускоряют восстановление — карта тела пересчитывается сразу
+    invalidateReadiness(c.tenantId, id);
     return ok({ date, done });
   });
 
@@ -108,6 +111,7 @@ export function registerHabits(app: FastifyInstance) {
       update: { water: body.data.glasses, done: [...done] },
       create: { tenantId: c.tenantId, clientId: id, date, water: body.data.glasses, done: [...done] },
     });
+    invalidateReadiness(c.tenantId, id);
     return ok({ date, glasses: body.data.glasses, goal, done: [...done] });
   });
 

@@ -2475,3 +2475,331 @@ h1.display,
   font-size: 14px;
   font-weight: 700;
 }
+
+/* ── Восстановление мышц: мини-карта на главной и экран «Тело» (по «Роме», 06.10.2026) ── */
+.rec-mini {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px 14px 12px 8px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  color: var(--text);
+  text-align: left;
+}
+.rec-mini-figs {
+  display: flex;
+  flex: none;
+  width: 118px;
+}
+.rec-mini-figs > svg {
+  flex: 1;
+  min-width: 0;
+}
+.rec-mini-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-mute);
+}
+.rec-mini-big {
+  display: block;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.rec-mini-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.rec-mini-chips em {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+.rec-mini-chips i,
+.rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.rec-mini-boost {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--plate-green-text);
+}
+.rec-card,
+.rec-sel,
+.rec-list {
+  margin-bottom: 12px;
+  padding: 16px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.rec-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rec-big {
+  display: block;
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.4s ease;
+}
+.rec-big-label {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--text-mute);
+}
+.rec-seg {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--surface-2);
+}
+.rec-seg button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 14px;
+  font-weight: 700;
+  transition: background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+}
+.rec-seg button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--card-shadow);
+}
+.rec-stage {
+  display: flex;
+  justify-content: center;
+  padding-top: 8px;
+  perspective: 900px;
+}
+.rec-fig {
+  width: min(78vw, 300px);
+}
+/* поворот фигуры «Спереди ↔ Сзади» — в 3D, с лёгким перелётом (как в «Роме») */
+.rec-flip {
+  animation: rec-flip-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.12);
+}
+@keyframes rec-flip-in {
+  from { transform: rotateY(-90deg); opacity: 0.3; }
+  to { transform: none; opacity: 1; }
+}
+.rec-slider {
+  margin-top: 14px;
+  padding: 12px 14px 10px;
+  border-radius: 18px;
+  background: var(--surface-2);
+}
+.rec-slider-head b {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+}
+.rec-slider-head span {
+  display: block;
+  margin-top: 1px;
+  font-size: 12.5px;
+  color: var(--text-mute);
+}
+.rec-slider input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 36px;
+  margin: 6px 0 0;
+  background: transparent;
+  touch-action: pan-y;
+}
+.rec-slider input::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--plate-green) var(--p, 0%), var(--surface) var(--p, 0%));
+}
+.rec-slider input::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface);
+}
+.rec-slider input::-moz-range-progress {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--plate-green);
+}
+.rec-slider input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 3px solid var(--plate-green);
+  box-shadow: var(--card-shadow);
+}
+.rec-slider input::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 3px solid var(--plate-green);
+}
+.rec-slider input:focus-visible {
+  outline: 2px solid var(--volt);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.rec-slider-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-mute);
+}
+.rec-boost {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--tint-green);
+  color: var(--plate-green-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.rec-sel-kicker {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-mute);
+}
+.rec-sel-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+.rec-sel-row b {
+  font-size: 19px;
+  font-weight: 800;
+}
+.rec-sel-pct {
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.rec-sel-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.rec-list {
+  padding: 14px 0 6px;
+}
+.rec-list h3 {
+  margin: 0 16px 6px;
+  font-size: 17px;
+  font-weight: 800;
+}
+.rec-list h3 span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-mute);
+}
+.rec-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.rec-row.on {
+  background: var(--surface-2);
+}
+.rec-row-name {
+  width: 42%;
+  flex: none;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.rec-row-name small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-mute);
+}
+.rec-bar {
+  flex: 1;
+  min-width: 40px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.rec-bar.big {
+  display: block;
+  height: 12px;
+  margin-top: 8px;
+  border-radius: 6px;
+}
+.rec-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.4s ease, background 0.4s ease;
+  animation: rec-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes rec-grow {
+  from { width: 0; }
+}
+.rec-row-pct {
+  width: 44px;
+  flex: none;
+  text-align: right;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-flip,
+  .rec-bar > i {
+    animation: none;
+  }
+}
