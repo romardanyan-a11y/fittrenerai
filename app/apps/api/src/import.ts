@@ -262,21 +262,35 @@ export function registerImport(app: FastifyInstance) {
     const dates = [...new Set(body.workouts.map((w) => w.date ?? today))];
     const existing = await prisma.workout.findMany({
       where: { tenantId: c.tenantId, clientId: id, source: 'import', completedAt: { gte: new Date(`${dates.sort()[0]}T00:00:00Z`) } },
-      select: { title: true, completedAt: true },
+      select: { id: true, title: true, completedAt: true, programWeek: true, programDay: true },
     });
     const seen = new Set(existing.map((w) => `${w.completedAt?.toISOString().slice(0, 10)}|${w.title}`));
-    const workouts: Array<{ id: string; tenantId: string; clientId: string; coachId: string; status: string; mode: string; source: string; title: string; startedAt: Date; completedAt: Date }> = [];
+    const byKey = new Map(existing.map((w) => [`${w.completedAt?.toISOString().slice(0, 10)}|${w.title}`, w]));
+    // повторный перенос с днями программы — проставить их уже перенесённым тренировкам
+    const relink: Array<{ id: string; programWeek: number; programDay: number }> = [];
+    const workouts: Array<{ id: string; tenantId: string; clientId: string; coachId: string; status: string; mode: string; source: string; title: string; startedAt: Date; completedAt: Date; programWeek: number | null; programDay: number | null }> = [];
     const exercises: Array<{ id: string; tenantId: string; workoutId: string; exerciseId: string; orderIndex: number; restSeconds: number }> = [];
     const sets: Array<{ tenantId: string; workoutExerciseId: string; setIndex: number; plannedWeightKg: number | null; plannedReps: number | null; actualWeightKg: number | null; actualReps: number | null; completed: boolean }> = [];
     let skipped = 0;
     for (const w of body.workouts) {
       const date = w.date && w.date <= today ? w.date : today;
-      if (seen.has(`${date}|${w.title}`)) { skipped += 1; continue; }
+      if (seen.has(`${date}|${w.title}`)) {
+        const old = byKey.get(`${date}|${w.title}`);
+        if (old && w.programWeek && w.programDay && (old.programWeek !== w.programWeek || old.programDay !== w.programDay)) {
+          relink.push({ id: old.id, programWeek: w.programWeek, programDay: w.programDay });
+        }
+        skipped += 1;
+        continue;
+      }
       seen.add(`${date}|${w.title}`);
       // полдень UTC — дата не съезжает ни в каком часовом поясе
       const completedAt = new Date(`${date}T12:00:00Z`);
       const wid = randomUUID();
-      workouts.push({ id: wid, tenantId: c.tenantId, clientId: id, coachId: client.coachId, status: 'completed', mode: 'online', source: 'import', title: w.title, startedAt: new Date(completedAt.getTime() - 60 * 60_000), completedAt });
+      workouts.push({
+        id: wid, tenantId: c.tenantId, clientId: id, coachId: client.coachId, status: 'completed', mode: 'online', source: 'import', title: w.title,
+        startedAt: new Date(completedAt.getTime() - 60 * 60_000), completedAt,
+        programWeek: w.programWeek ?? null, programDay: w.programDay ?? null,
+      });
       w.exercises.forEach((e, i) => {
         const weId = randomUUID();
         exercises.push({ id: weId, tenantId: c.tenantId, workoutId: wid, exerciseId: e.exerciseId, orderIndex: i + 1, restSeconds: 90 });
@@ -294,7 +308,13 @@ export function registerImport(app: FastifyInstance) {
         prisma.workoutSet.createMany({ data: sets }),
       ]);
     }
+    if (relink.length) {
+      await prisma.$transaction(relink.map((r) => prisma.workout.updateMany({
+        where: { id: r.id, tenantId: c.tenantId, clientId: id, source: 'import' },
+        data: { programWeek: r.programWeek, programDay: r.programDay },
+      })));
+    }
     const created = workouts.map((w) => w.completedAt.toISOString().slice(0, 10)).sort();
-    return ok({ created: workouts.length, skipped, from: created[0] ?? null, to: created[created.length - 1] ?? null });
+    return ok({ created: workouts.length, skipped, relinked: relink.length, from: created[0] ?? null, to: created[created.length - 1] ?? null });
   });
 }

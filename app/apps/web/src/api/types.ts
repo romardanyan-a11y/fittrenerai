@@ -220,7 +220,7 @@ export interface Api {
   deleteConstraint(constraintId: string): Promise<void>;
   getReadiness(clientId: string): Promise<MuscleReadiness[]>;
   getReadinessHistory(clientId: string): Promise<{ date: string; avg: number }[]>;
-  getRecentWorkouts(clientId: string): Promise<WorkoutSummary[]>;
+  getRecentWorkouts(clientId: string, limit?: number): Promise<WorkoutSummary[]>;
 
   /* exercises */
   searchExercises(q?: string, category?: string): Promise<Exercise[]>;

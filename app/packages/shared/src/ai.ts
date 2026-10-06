@@ -272,6 +272,9 @@ export const ImportHistoryRequestSchema = z.object({
   workouts: z.array(z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
     title: z.string().trim().min(1).max(80),
+    /** день текущей программы — тогда «План» засчитает тренировку */
+    programWeek: z.number().int().min(1).max(52).nullable().optional(),
+    programDay: z.number().int().min(1).max(14).nullable().optional(),
     exercises: z.array(z.object({
       exerciseId: z.string().min(1).max(64),
       sets: z.array(z.object({
