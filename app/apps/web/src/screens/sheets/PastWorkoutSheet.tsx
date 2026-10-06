@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { pluralRu } from '@fit/domain';
@@ -8,6 +9,7 @@ import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { useWorkoutComment } from '../../components/CoachFeed.js';
 import { useOverlay } from '../../store/ui.js';
 import { Icon } from '../../components/Icon.js';
+import { GymSheet } from '../../components/GymSheet.js';
 
 const comma = (n: number) => String(n).replace('.', ',');
 
@@ -37,6 +39,11 @@ export function PastWorkoutSheet() {
   const { data: feed } = useQuery({ queryKey: ['coach-feed'], queryFn: () => api.getCoachFeed(), enabled: feedId != null });
   const item = feedId ? feed?.find((x) => x.id === feedId) ?? null : null;
   const comment = useWorkoutComment();
+  // зал тренировки: поправить, если она была в другом (веса тренажёров — не те)
+  const ownerId = clientId ?? item?.clientId ?? full?.clientId ?? null;
+  const [gymsOpen, setGymsOpen] = useState(false);
+  const { data: gyms } = useQuery({ queryKey: ['gyms', ownerId], queryFn: () => api.getGyms(ownerId!), enabled: !!ownerId, staleTime: 60_000 });
+  const gymName = full?.gymId ? gyms?.gyms.find((g) => g.id === full.gymId)?.name ?? null : null;
 
   if (!workout) {
     return (
@@ -65,6 +72,22 @@ export function PastWorkoutSheet() {
         <div style={{ fontSize: 13, color: 'var(--text-mute)', textAlign: 'center', padding: 12 }}>Не удалось загрузить подходы.</div>
       )}
 
+      {ownerId && full && (
+        <button type="button" className="gym-chip" onClick={() => setGymsOpen(true)} style={{ marginBottom: 10, background: gymName && gyms?.gyms.find((g) => g.name === gymName)?.home ? 'var(--surface-2)' : undefined, color: gymName && gyms?.gyms.find((g) => g.name === gymName)?.home ? 'var(--text-dim)' : undefined }}>
+          <Icon name="pin" size={14} />
+          {gymName ? `Зал: ${gymName} · сменить` : 'Была в другом зале?'}
+        </button>
+      )}
+      {ownerId && <GymSheet clientId={ownerId} workoutId={workout.id} open={gymsOpen} onClose={() => setGymsOpen(false)} />}
+
+      {/* комментарий к тренировке — первым: «новый зал», «болела голова» объясняет цифры ниже */}
+      {full?.note && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--surface-2)', fontSize: 'var(--t-sm)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>
+          <Icon name="chat" size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>«{full.note}»</span>
+        </div>
+      )}
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {full?.exercises.map((ex) => {
           const doneSets = ex.sets.filter((s) => s.done);
@@ -75,16 +98,26 @@ export function PastWorkoutSheet() {
           // «3 × 10», если повторы ровные; иначе — по подходам: «3 × 10/9/8»
           const reps = doneSets.map((s) => s.reps);
           const repsLabel = !reps.length ? '—' : new Set(reps).size === 1 ? String(reps[0]) : reps.join('/');
+          // комментарии к упражнению и подходам — тренер видит, что писал клиент в зале
+          const notes = [ex.note, ...ex.sets.map((s, i) => (s.note ? `подход ${i + 1}: ${s.note}` : null))].filter(Boolean) as string[];
           return (
-            <Card key={ex.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
-              <TechniqueThumb mediaId={ex.mediaId} size={42} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 14 }}>{ex.name}</div>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>
-                  {doneSets.length}{'\u00a0×\u00a0'}{repsLabel}
+            <Card key={ex.id} style={{ padding: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <TechniqueThumb mediaId={ex.mediaId} size={42} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{ex.name}</div>
+                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+                    {doneSets.length}{'\u00a0×\u00a0'}{repsLabel}
+                  </div>
                 </div>
+                <span className="mono" style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-dim)' }}>{weightLabel}</span>
               </div>
-              <span className="mono" style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-dim)' }}>{weightLabel}</span>
+              {notes.map((n) => (
+                <div key={n} style={{ display: 'flex', gap: 6, marginTop: 8, fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+                  <Icon name="chat" size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>{n}</span>
+                </div>
+              ))}
             </Card>
           );
         })}

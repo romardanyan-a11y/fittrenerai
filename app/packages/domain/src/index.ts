@@ -39,3 +39,4 @@ export * from './day-edit.js';
 export * from './xlsx.js';
 export * from './journal.js';
 export * from './swap.js';
+export * from './gyms.js';

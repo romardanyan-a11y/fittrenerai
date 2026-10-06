@@ -167,6 +167,11 @@ model Client {
   /// показывать своё имя другим клиентам тренера в лиге недели — включает сам клиент
   /// (по умолчанию нет: согласия показывать себя никто не давал)
   leagueVisible   Boolean  @default(false)
+  /// залы (владелец 06.10.2026: «пришёл в новый зал — другие веса на тренажёрах»).
+  /// Нет залов — всё как раньше. Основной зал — для статистики тренажёров; текущий —
+  /// куда ставятся новые тренировки
+  homeGymId       String?
+  currentGymId    String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -177,6 +182,7 @@ model Client {
   habitDays    ClientHabitDay[]
   coachChat    CoachChatMessage[]
   chatMessages ChatMessage[]
+  gyms         ClientGym[]
   weeklyReports WeeklyReport[]
   workouts     Workout[]
   readiness    ReadinessScore[]
@@ -453,6 +459,8 @@ model Workout {
   tenantId    String
   clientId    String
   coachId     String
+  /// в каком зале (ClientGym) — веса тренажёров сравниваются только внутри зала
+  gymId       String?
   title       String?
   status      String    @default("draft") // draft|planned|in_progress|completed|cancelled|skipped
   /// inperson — тренер ведёт очно; online — назначена клиенту, он ведёт сам
@@ -944,6 +952,19 @@ model CoachInviteCode {
 
 // Переписка клиента с тренером (по «Роме» владельца, 06.10.2026: «отдельный чат с тренером»).
 // Сообщения тренера клиенту из заметок (toClient) тоже ложатся сюда.
+/// Зал клиента: веса на тренажёрах и блоках у каждого зала свои, свободные веса — общие
+model ClientGym {
+  id        String   @id @default(uuid())
+  tenantId  String
+  clientId  String
+  name      String
+  createdAt DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, clientId])
+}
+
 model ChatMessage {
   id        String    @id @default(uuid())
   tenantId  String

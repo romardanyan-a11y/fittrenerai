@@ -34,6 +34,9 @@ import type {
 
 export interface ProgramTemplateInfo { id: string; title: string; weeks: number; daysPerWeek: number; createdAt: string }
 
+export interface GymInfo { id: string; name: string; home: boolean; current: boolean; workouts: number }
+export interface GymsState { gyms: GymInfo[]; homeGymId: string | null; currentGymId: string | null }
+
 export interface ExerciseAlternative {
   exerciseId: string;
   name: string;
@@ -517,6 +520,16 @@ export interface Api {
   sendChat(clientId: string, text: string): Promise<{ message: ChatMessage; delivered: boolean }>;
   /** непрочитанное; клиенту — ещё последнее сообщение тренера (карточка на главной, не отмечает прочитанным) */
   getChatUnread(): Promise<{ total: number; byClient: Record<string, number>; last?: ChatMessage | null }>;
+  /** залы клиента: у тренажёров в каждом свои веса */
+  getGyms(clientId: string): Promise<GymsState>;
+  addGym(clientId: string, name: string): Promise<GymsState>;
+  updateGym(clientId: string, gymId: string, patch: { name?: string; home?: true }): Promise<GymsState>;
+  setCurrentGym(clientId: string, gymId: string): Promise<GymsState>;
+  deleteGym(clientId: string, gymId: string): Promise<GymsState>;
+  /** зал тренировки: подсказки по тренажёрам этого зала */
+  setWorkoutGym(workoutId: string, gymId: string): Promise<{ gymId: string; gymName: string; home: boolean; exercises: Array<{ id: string; exerciseId: string; dependent: boolean; prev: { weight: number; reps: number } | null; gym: { newHere: boolean; home: { weight: number; reps: number } | null } | null }> }>;
+  /** комментарии к уже сделанной тренировке */
+  saveWorkoutNotes(workoutId: string, body: { note?: string | null; exercises?: Array<{ id: string; note: string | null }> }): Promise<Workout | null>;
   /** журнал тренировок таблицей Excel: в Telegram — файлом от бота, на сайте — скачать */
   sendJournal(clientId: string): Promise<{ sent: boolean; workouts: number }>;
   downloadJournal(clientId: string): Promise<{ blob: Blob; fileName: string }>;

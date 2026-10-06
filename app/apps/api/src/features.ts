@@ -21,6 +21,7 @@ import {
 import { ok, fail, ctx, canAccessClient, ownClientId as ownClientIdOf } from './http.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { sendCoachChatMessage } from './chat.js';
+import { gymOf, gymWhere, gymHints, countsForProgress } from './gyms.js';
 import { sellPackage } from './invoices.js';
 import { localDate, localDayRange, addDays, dateWeekday } from './time.js';
 import { NOT_SELF_PROGRAM, validTimeZone, carryScheduleToNewProgram, claimAndFillPlanned, syncSessionTitles, unscheduleProgram, upcomingSessions } from './program-schedule.js';
@@ -31,7 +32,7 @@ import { checkAndCountUsage } from './entitlements.js';
 import type { ResolvedStrength } from './programs.js';
 import { adjustWorkoutForDay, toggleLoadAdjust, loadAdjustDto } from './day-adjust.js';
 import { activePause, pausesOf } from './pauses.js';
-import { workoutFacts, pluralRu } from '@fit/domain';
+import { workoutFacts, pluralRu, isGymDependent } from '@fit/domain';
 
 /**
  * Growth features (LAUNCH_PLAN §4): training packages, program templates,
@@ -292,10 +293,13 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
     startedAt: w.startedAt?.toISOString() ?? null,
     completedAt: w.completedAt?.toISOString() ?? null,
     loadAdjust: loadAdjustDto(w.loadAdjust),
+    note: w.notes ?? null,
+    gymId: w.gymId ?? null,
     exercises: w.exercises.map((we) => ({
       id: we.id,
       exerciseId: we.exerciseId,
       name: we.exercise.nameRu,
+      note: we.notes ?? null,
       muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
       muscleLoad: we.exercise.muscles.map((m) => ({ slug: m.muscleGroup.slug, contribution: Number(m.contribution) })),
       mediaId: mediaIdFor(we.exerciseId, we.exercise.media[0]),
@@ -305,6 +309,8 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
       targetRpe: we.plannedRpe != null ? Number(we.plannedRpe) : null,
       tempo: we.tempo ?? null,
       prev: null as { weight: number; reps: number } | null, // filled below where needed
+      /** не в основном зале: тренажёр здесь новый? что было на нём в основном (fillPrev) */
+      gym: null as { newHere: boolean; home: { weight: number; reps: number } | null } | null,
       sets: we.sets.map((s) => ({
         id: s.id,
         setIndex: s.setIndex,
@@ -320,14 +326,17 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
   };
 }
 
-/** Best done-set e1RM for an exercise in workouts completed BEFORE the given date. */
-async function prevBest(tenantId: string, clientId: string, exerciseId: string, before: Date) {
+/**
+ * Best done-set e1RM for an exercise in workouts completed BEFORE the given date.
+ * gym — для тренажёров и блоков: сравниваем только с тем же залом (там свои стеки).
+ */
+export async function prevBest(tenantId: string, clientId: string, exerciseId: string, before: Date, gym?: { gymId: string | null; dependent: boolean; homeGymId?: string | null }) {
   const rows = await prisma.workoutSet.findMany({
     where: {
       tenantId, completed: true,
       workoutExercise: {
         exerciseId,
-        workout: { clientId, status: 'completed', completedAt: { lt: before } },
+        workout: { clientId, status: 'completed', completedAt: { lt: before }, ...(gym?.dependent ? gymWhere(gym.gymId, gym.homeGymId ?? null) : {}) },
       },
     },
     orderBy: { createdAt: 'desc' },
@@ -349,12 +358,30 @@ async function prevBest(tenantId: string, clientId: string, exerciseId: string, 
  * «В прошлый раз» по упражнениям тренировки — подсказки веса и «лучше прошлого». Раньше
  * заполнялось только при открытии тренировки на правку: в живой тренировке подсказок не было.
  */
-export async function fillPrev(dto: { exercises: Array<{ exerciseId: string; prev?: { weight: number; reps: number } | null }> }, tenantId: string, clientId: string, before: Date) {
+export async function fillPrev(
+  dto: { exercises: Array<{ exerciseId: string; prev?: { weight: number; reps: number } | null; gym?: { newHere: boolean; home: { weight: number; reps: number } | null } | null }> },
+  tenantId: string, clientId: string, before: Date,
+  /** зал тренировки: «в прошлый раз» на тренажёре — из того же зала */
+  gymId: string | null = null,
+) {
   const ids = [...new Set(dto.exercises.map((e) => e.exerciseId))];
-  const best = new Map(await Promise.all(ids.map(async (id) => [id, await prevBest(tenantId, clientId, id, before)] as const)));
+  const [meta, client] = await Promise.all([
+    prisma.exercise.findMany({ where: { id: { in: ids } }, select: { id: true, nameEn: true, equipment: true } }),
+    prisma.client.findFirst({ where: { id: clientId, tenantId }, select: { homeGymId: true } }),
+  ]);
+  const home = client?.homeGymId ?? null;
+  const here = gymOf(gymId, home);
+  const dep = new Map(meta.map((m) => [m.id, isGymDependent(m)]));
+  const [best, hints] = await Promise.all([
+    Promise.all(ids.map(async (id) => [id, await prevBest(tenantId, clientId, id, before, { gymId: here, dependent: dep.get(id) ?? false, homeGymId: home })] as const)).then((r) => new Map(r)),
+    // не в основном зале: тренажёр здесь новый? и что было на нём в основном
+    gymHints(tenantId, clientId, here, home, meta.map((m) => ({ exerciseId: m.id, nameEn: m.nameEn, equipment: m.equipment })), before),
+  ]);
   for (const ex of dto.exercises) {
     const b = best.get(ex.exerciseId);
     ex.prev = b ? { weight: b.weight, reps: b.reps } : null;
+    const h = hints.get(ex.exerciseId);
+    ex.gym = h ? { newHere: h.newHere, home: h.home } : null;
   }
   return dto;
 }
@@ -579,10 +606,13 @@ export function registerFeatures(app: FastifyInstance) {
   app.post('/workouts/:id/start', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    const w = await prisma.workout.findFirst({ where: { id, tenantId: c.tenantId }, include: { client: { select: { userId: true } } } });
+    const w = await prisma.workout.findFirst({ where: { id, tenantId: c.tenantId }, include: { client: { select: { userId: true, currentGymId: true, homeGymId: true } } } });
     if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
     // клиент начинает только свою: в тенанте тренера лежат записи всех его клиентов
     if (c.role === 'client' && w.client.userId !== c.userId) return fail('FORBIDDEN', 'нельзя начать чужую тренировку');
+    // назначенная встаёт в зал, где клиент тренируется сейчас
+    const gymNow = w.client.currentGymId ?? w.client.homeGymId;
+    if (!w.gymId && gymNow) await prisma.workout.update({ where: { id }, data: { gymId: gymNow } });
     // planned → in_progress ровно один раз; тренировка из программы получает упражнения дня,
     // а веса — поправку на самочувствие сегодня
     if (w.status === 'planned' && (await claimAndFillPlanned(c.tenantId, id))) {
@@ -591,7 +621,7 @@ export function registerFeatures(app: FastifyInstance) {
     const full = await loadWorkout(id, c.tenantId);
     // запись успели удалить (тренер переставил расписание) — понятная ошибка, а не 500
     if (!full) return fail('WORKOUT_NOT_FOUND', 'not found');
-    return ok(await fillPrev(workoutDto(full), c.tenantId, full.clientId, full.startedAt ?? new Date()));
+    return ok(await fillPrev(workoutDto(full), c.tenantId, full.clientId, full.startedAt ?? new Date(), full.gymId));
   });
 
   // «Как в плане» / «Снова легче» — поправка весов на самочувствие дня (day-adjust.ts)
@@ -610,6 +640,27 @@ export function registerFeatures(app: FastifyInstance) {
     return ok(workoutDto(full));
   });
 
+  // Комментарии к уже сделанной тренировке (разбор, история): не трогая подходы.
+  // Пишет тот, кто тренировался, и его тренер.
+  app.patch('/workouts/:id/notes', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const body = parse(z.object({
+      note: cut(1000).nullable().optional(),
+      exercises: z.array(z.object({ id: z.string().max(64), note: cut(500).nullable() })).max(40).optional(),
+    }), req.body);
+    if (!body) return BAD();
+    const w = await prisma.workout.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true, clientId: true } });
+    if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя менять чужую тренировку');
+    await prisma.$transaction([
+      ...(body.note !== undefined ? [prisma.workout.update({ where: { id }, data: { notes: body.note?.trim() || null } })] : []),
+      ...(body.exercises ?? []).map((e) => prisma.workoutExercise.updateMany({ where: { id: e.id, workoutId: id }, data: { notes: e.note?.trim() || null } })),
+    ]);
+    const full = await loadWorkout(id, c.tenantId);
+    return ok(full ? workoutDto(full) : null);
+  });
+
   app.get('/workouts/:id', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
@@ -618,7 +669,7 @@ export function registerFeatures(app: FastifyInstance) {
     // путь не под /clients, а в тенанте тренера лежат тренировки всех его клиентов
     if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нет доступа к чужой тренировке');
     // «в прошлый раз» (подсказки веса, «лучше прошлого») — по тренировкам до этой
-    return ok(await fillPrev(workoutDto(w), c.tenantId, w.clientId, w.startedAt ?? new Date()));
+    return ok(await fillPrev(workoutDto(w), c.tenantId, w.clientId, w.startedAt ?? new Date(), w.gymId));
   });
 
   app.post('/workouts/:id/exercises', async (req) => {
@@ -648,7 +699,7 @@ export function registerFeatures(app: FastifyInstance) {
       })),
     });
     const fresh = await loadWorkout(id, c.tenantId);
-    return ok(await fillPrev(workoutDto(fresh!), c.tenantId, fresh!.clientId, fresh!.startedAt ?? new Date()));
+    return ok(await fillPrev(workoutDto(fresh!), c.tenantId, fresh!.clientId, fresh!.startedAt ?? new Date(), fresh!.gymId));
   });
 
   /**
@@ -674,9 +725,13 @@ export function registerFeatures(app: FastifyInstance) {
   });
   const SaveWorkoutSchema = z.object({
     title: cut(200).nullable().optional(),
+    /** комментарий к тренировке («новый зал, всё на тренажёрах», «болела голова») */
+    note: cut(1000).nullable().optional(),
     exercises: z.array(z.object({
       id: z.string().optional(), // существующий id упражнения тренировки → update; иначе → create
       exerciseId: z.string().min(1).max(64),
+      /** комментарий к упражнению («сиденье на 4», «плечо щёлкает») */
+      note: cut(500).nullable().optional(),
       orderIndex: num(1, 1000, true),
       supersetGroup: cut(16).nullable().optional(),
       restSeconds: z.preprocess(
@@ -724,7 +779,7 @@ export function registerFeatures(app: FastifyInstance) {
     const existingEx = await prisma.workoutExercise.findMany({
       where: { workoutId: id },
       select: {
-        id: true, exerciseId: true, orderIndex: true, supersetGroup: true, restSeconds: true,
+        id: true, exerciseId: true, orderIndex: true, supersetGroup: true, restSeconds: true, notes: true,
         sets: { select: { id: true, setIndex: true, actualWeightKg: true, actualReps: true, rpe: true, completed: true, notes: true } },
       },
     });
@@ -743,12 +798,14 @@ export function registerFeatures(app: FastifyInstance) {
       if (known) {
         keepEx.add(weId);
         const restChanged = ex.restSeconds !== undefined && (ex.restSeconds ?? null) !== known.restSeconds;
-        if (known.exerciseId !== ex.exerciseId || known.orderIndex !== ex.orderIndex || (known.supersetGroup ?? null) !== (ex.supersetGroup ?? null) || restChanged) {
+        const noteChanged = ex.note !== undefined && (ex.note?.trim() || null) !== (known.notes ?? null);
+        if (known.exerciseId !== ex.exerciseId || known.orderIndex !== ex.orderIndex || (known.supersetGroup ?? null) !== (ex.supersetGroup ?? null) || restChanged || noteChanged) {
           exUpdates.push({
             id: weId,
             data: {
               exercise: { connect: { id: ex.exerciseId } }, orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null,
               ...(ex.restSeconds !== undefined ? { restSeconds: ex.restSeconds } : {}),
+              ...(ex.note !== undefined ? { notes: ex.note?.trim() || null } : {}),
             },
           });
         }
@@ -758,6 +815,7 @@ export function registerFeatures(app: FastifyInstance) {
         exCreates.push({
           id: weId, tenantId: c.tenantId, workoutId: id, exerciseId: ex.exerciseId,
           orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null, restSeconds: ex.restSeconds ?? null,
+          notes: ex.note?.trim() || null,
         });
       }
       for (const st of ex.sets) {
@@ -784,7 +842,11 @@ export function registerFeatures(app: FastifyInstance) {
     const removedSets = existingEx.filter((e) => keepEx.has(e.id)).flatMap((e) => e.sets).filter((x) => !keepSets.has(x.id)).map((x) => x.id);
 
     await prisma.$transaction(async (tx) => {
-      if (body.title !== undefined && body.title !== w.title) await tx.workout.update({ where: { id }, data: { title: body.title } });
+      const noteNow = body.note === undefined ? undefined : body.note?.trim() || null;
+      const titleChanged = body.title !== undefined && body.title !== w.title;
+      if (titleChanged || (noteNow !== undefined && noteNow !== w.notes)) {
+        await tx.workout.update({ where: { id }, data: { ...(titleChanged ? { title: body.title } : {}), ...(noteNow !== undefined ? { notes: noteNow } : {}) } });
+      }
       if (removedEx.length) await tx.workoutExercise.deleteMany({ where: { id: { in: removedEx }, workoutId: id } });
       if (exCreates.length) await tx.workoutExercise.createMany({ data: exCreates });
       for (const u of exUpdates) await tx.workoutExercise.update({ where: { id: u.id }, data: u.data });
@@ -1047,18 +1109,20 @@ export function registerFeatures(app: FastifyInstance) {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
     if (!(await canAccessClient(c, id))) return fail('FORBIDDEN', 'нет доступа к другому клиенту');
-    const sets = await prisma.workoutSet.findMany({
+    const [sets, owner] = await Promise.all([prisma.workoutSet.findMany({
       where: { tenantId: c.tenantId, completed: true, workoutExercise: { workout: { clientId: id, status: 'completed' } } },
       select: {
         actualWeightKg: true, actualReps: true, rpe: true,
-        workoutExercise: { select: { exerciseId: true, workoutId: true, exercise: { select: { nameRu: true, nameEn: true } }, workout: { select: { completedAt: true } } } },
+        workoutExercise: { select: { exerciseId: true, workoutId: true, exercise: { select: { nameRu: true, nameEn: true, equipment: true } }, workout: { select: { completedAt: true, gymId: true } } } },
       },
       orderBy: { createdAt: 'desc' }, take: 6000,
-    });
+    }), prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { homeGymId: true } })]);
     type Sess = { at: number; value: number; weightKg: number; reps: number };
     const byEx = new Map<string, { name: string; nameEn: string | null; weighted: boolean; sessions: Map<string, Sess> }>();
     for (const st of sets) {
       const we = st.workoutExercise;
+      // тренажёры другого зала — не в прогресс: там свои стеки, «60» там ≠ «60» здесь
+      if (!countsForProgress(we.exercise, we.workout.gymId, owner?.homeGymId)) continue;
       const kg = Number(st.actualWeightKg ?? 0);
       const reps = st.actualReps ?? 0;
       if (reps <= 0) continue;
@@ -1105,6 +1169,10 @@ export function registerFeatures(app: FastifyInstance) {
         where: { tenantId: c.tenantId, completed: true, workoutExercise: { workout: { clientId: id, status: 'completed' } } },
         include: { workoutExercise: { include: { exercise: true, workout: true } } },
         orderBy: { createdAt: 'desc' }, take: 300,
+      }).then(async (rows) => {
+        // тренажёры другого зала — не в рекорды и график (там свои стеки)
+        const owner = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { homeGymId: true } });
+        return rows.filter((r) => countsForProgress(r.workoutExercise.exercise, r.workoutExercise.workout.gymId, owner?.homeGymId));
       }),
     ]);
     // подписи графиков по-русски: «03.10» (день.месяц), а не «10-03» из ISO — его читали как 10 марта
@@ -1662,21 +1730,22 @@ export function registerFeatures(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     // полгода — видно путь от начала цикла, а старые пробы не тянут «старт» в прошлое
     const [client, ws] = await Promise.all([
-      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } }),
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true, homeGymId: true } }),
       prisma.workout.findMany({
         where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: new Date(Date.now() - 183 * 86_400_000) } },
         orderBy: { completedAt: 'desc' },
         take: 200,
         select: {
-          completedAt: true,
-          exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true } }, sets: { select: { actualWeightKg: true, actualReps: true, completed: true } } } },
+          completedAt: true, gymId: true,
+          exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true, nameEn: true, equipment: true } }, sets: { select: { actualWeightKg: true, actualReps: true, completed: true } } } },
         },
       }),
     ]);
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     return ok(liftTrends(ws.map((w) => ({
       date: localDate(w.completedAt!),
-      exercises: w.exercises.map((e) => ({
+      // тренажёры другого зала — не в силовые: там свои стеки
+      exercises: w.exercises.filter((e) => countsForProgress(e.exercise, w.gymId, client.homeGymId)).map((e) => ({
         exerciseId: e.exerciseId, name: e.exercise.nameRu,
         sets: e.sets.map((s) => ({ weight: Number(s.actualWeightKg ?? 0), reps: s.actualReps ?? 0, done: s.completed })),
       })),
@@ -1845,7 +1914,7 @@ export function registerFeatures(app: FastifyInstance) {
           .map((s) => e1rm(Number(s.actualWeightKg ?? 0), s.actualReps ?? 0))
           .reduce((m, v) => Math.max(m, v), 0);
         if (best <= 0) continue;
-        const before = await prevBest(c.tenantId, w.clientId, we.exerciseId, w.completedAt ?? new Date());
+        const before = await prevBest(c.tenantId, w.clientId, we.exerciseId, w.completedAt ?? new Date(), { gymId: gymOf(w.gymId, w.client.homeGymId), dependent: isGymDependent(we.exercise), homeGymId: w.client.homeGymId });
         if (!before || best > before.e1rm + 0.1) {
           prCount += 1;
           if (!topPr || best > topPr.e1) topPr = { name: w.client.fullName, ex: we.exercise.nameRu, e1: Math.round(best), clientId: w.clientId };
@@ -2317,7 +2386,8 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
         .map((s) => e1rm(Number(s.actualWeightKg ?? 0), s.actualReps ?? 0))
         .reduce((m, v) => Math.max(m, v), 0);
       if (bestNow <= 0) continue;
-      const prev = await prevBest(tenantId, w.clientId, ex.exerciseId, w.completedAt ?? new Date());
+      // рекорд на тренажёре — только против того же зала: в новом зале другие стеки
+      const prev = await prevBest(tenantId, w.clientId, ex.exerciseId, w.completedAt ?? new Date(), { gymId: gymOf(w.gymId, client.homeGymId), dependent: isGymDependent(ex.exercise), homeGymId: client.homeGymId });
       // рекорд — только когда есть с чем сравнить: в первый раз «выше, чем когда-либо раньше»
       // было неправдой, а тренеру на каждую первую тренировку клиента летело «рекорд».
       // Скачок больше 30 % — несопоставимые цифры (пара гантелей против одной, опечатка), не рекорд
@@ -2451,6 +2521,23 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
           reply_markup: openAppKeyboard('Открыть профиль клиента', `/clients/${w.clientId}`),
         }).catch(() => undefined);
       }
+    }
+
+    // 5) комментарии клиента к тренировке — тренеру сразу: «новый зал», «плечо щёлкает»
+    const comments = [
+      w.notes ? `«${w.notes}»` : null,
+      ...w.exercises.flatMap((e) => [
+        e.notes ? `${e.exercise.nameRu}: «${e.notes}»` : null,
+        ...e.sets.filter((s) => s.notes).map((s) => `${e.exercise.nameRu}, подход ${s.setIndex}: «${s.notes}»`),
+      ]),
+    ].filter((x): x is string => !!x);
+    const coachTgForNotes = client.coach?.user?.telegramUserId;
+    if (comments.length && coachTgForNotes && coachTgForNotes !== tgId) {
+      await tgCall('sendMessage', {
+        chat_id: coachTgForNotes,
+        text: `💬 ${client.fullName} — комментарии к тренировке «${w.title ?? 'Тренировка'}»:\n${comments.slice(0, 8).join('\n')}${comments.length > 8 ? `\n… и ещё ${comments.length - 8}` : ''}`.slice(0, 3500),
+        reply_markup: openAppKeyboard('Открыть профиль клиента', `/clients/${w.clientId}`),
+      }).catch(() => undefined);
     }
 
     return {

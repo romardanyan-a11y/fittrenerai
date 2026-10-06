@@ -464,6 +464,15 @@ export const liveApi: Api = {
   getChat: (clientId) => req(`/clients/${clientId}/chat`),
   sendChat: (clientId, text) => req(`/clients/${clientId}/chat`, { method: 'POST', body: JSON.stringify({ text }) }),
   getChatUnread: () => req('/chat/unread'),
+  // сервер старее приложения (выкладываются порознь) — залов просто нет, без тоста ошибки
+  // на каждом старте тренировки
+  getGyms: (clientId) => req<import('./types.js').GymsState>(`/clients/${clientId}/gyms`).catch(() => ({ gyms: [], homeGymId: null, currentGymId: null })),
+  addGym: (clientId, name) => req(`/clients/${clientId}/gyms`, { method: 'POST', body: JSON.stringify({ name }) }),
+  updateGym: (clientId, gymId, patch) => req(`/clients/${clientId}/gyms/${gymId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  setCurrentGym: (clientId, gymId) => req(`/clients/${clientId}/gyms/current`, { method: 'PUT', body: JSON.stringify({ gymId }) }),
+  deleteGym: (clientId, gymId) => req(`/clients/${clientId}/gyms/${gymId}`, { method: 'DELETE' }),
+  setWorkoutGym: (workoutId, gymId) => req(`/workouts/${workoutId}/gym`, { method: 'PATCH', body: JSON.stringify({ gymId }) }),
+  saveWorkoutNotes: (workoutId, body) => req(`/workouts/${workoutId}/notes`, { method: 'PATCH', body: JSON.stringify(body) }),
   sendJournal: (clientId) => req(`/clients/${clientId}/journal/send`, { method: 'POST', body: '{}' }),
   async downloadJournal(clientId) {
     const res = await fetch(`${BASE}/clients/${clientId}/journal.xlsx`, { headers: token ? { authorization: `Bearer ${token}` } : {} });

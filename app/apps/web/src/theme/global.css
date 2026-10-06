@@ -3185,3 +3185,87 @@ body::before {
   background: var(--tint-green);
   color: var(--plate-green-text);
 }
+
+/* ── Залы (06.10.2026): у тренажёров в каждом зале свои веса ── */
+.gym-list {
+  background: var(--surface-2);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.gym-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+}
+.gym-row + .gym-row { border-top: 1px solid var(--line); }
+.gym-pick {
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 6px 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+}
+.gym-pick b { display: block; font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
+.gym-pick small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-mute); line-height: 1.35; }
+.gym-dot {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.gym-row.on .gym-dot {
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: none;
+}
+.gym-actions { display: flex; flex: none; }
+.gym-actions button {
+  width: 40px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--text-mute);
+}
+/* «зал: …» над упражнениями, когда тренировка не в основном зале */
+.gym-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  /* нейтрально: у синего блина смысл «сон и отдых», а не «зал» (Plate Meaning Rule) */
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+/* подсказка у тренажёра в другом зале */
+.gym-hint {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-dim);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* новый тренажёр — подобрать вес: тон «частично» (скоро, обрати внимание) */
+.gym-hint.new { color: var(--c-yellow); }

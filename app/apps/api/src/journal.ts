@@ -42,6 +42,7 @@ async function buildJournal(tenantId: string, clientId: string) {
       note: w.notes,
       exercises: w.exercises.map((e) => ({
         name: e.exercise.nameRu,
+        note: e.notes,
         sets: e.sets.map((s) => ({
           weightKg: num(s.actualWeightKg), reps: s.actualReps, seconds: s.durationSeconds, rpe: num(s.rpe),
           note: s.notes, warmup: s.setType === 'warmup',

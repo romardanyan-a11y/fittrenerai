@@ -67,6 +67,14 @@ interface WorkoutState {
   retargetExercise: (exId: string, fromKg: number, toKg: number) => void;
   /** заметка к подходу; пустая строка стирает её */
   setSetNote: (exId: string, setId: string, note: string) => void;
+  /** комментарий к упражнению и ко всей тренировке (пустой стирает) */
+  setExerciseNote: (exId: string, note: string) => void;
+  setWorkoutNote: (note: string) => void;
+  /**
+   * Сменили зал: тренировке — зал, тренажёрам — «в прошлый раз» этого зала и веса в
+   * несделанных подходах (был здесь — его вес, новый тренажёр — 0: подобрать самому).
+   */
+  applyGym: (gymId: string, updates: Array<{ id: string; dependent: boolean; prev: { weight: number; reps: number } | null; gym: { newHere: boolean; home: { weight: number; reps: number } | null } | null }>) => void;
   toggleSetDone: (exId: string, setId: string) => void;
   addSet: (exId: string) => void;
   removeSet: (exId: string, setId: string) => void;
@@ -261,6 +269,37 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     const trimmed = note.trim().slice(0, 280);
     haptics.selection();
     set({ workout: mapExercise(w, exId, (ex) => mapSet(ex, setId, (s) => ({ ...s, note: trimmed || null }))) });
+  },
+  setExerciseNote: (exId, note) => {
+    const w = get().workout;
+    if (!w) return;
+    const trimmed = note.trim().slice(0, 500);
+    haptics.selection();
+    set({ workout: mapExercise(w, exId, (ex) => ({ ...ex, note: trimmed || null })) });
+  },
+  applyGym: (gymId, updates) => {
+    const w = get().workout;
+    if (!w) return;
+    const byId = new Map(updates.map((u) => [u.id, u]));
+    set({
+      workout: {
+        ...w,
+        gymId,
+        exercises: w.exercises.map((ex) => {
+          const u = byId.get(ex.id);
+          if (!u || !u.dependent) return ex;
+          const weight = u.prev?.weight ?? 0;
+          return { ...ex, prev: u.prev, gym: u.gym, sets: ex.sets.map((s) => (s.done ? s : { ...s, weight })) };
+        }),
+      },
+    });
+  },
+  setWorkoutNote: (note) => {
+    const w = get().workout;
+    if (!w) return;
+    const trimmed = note.trim().slice(0, 1000);
+    haptics.selection();
+    set({ workout: { ...w, note: trimmed || null } });
   },
   toggleSetDone: (exId, setId) => {
     const w = get().workout;
