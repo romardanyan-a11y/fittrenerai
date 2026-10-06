@@ -222,6 +222,7 @@ export function MyProgramScreen() {
                   shownWeek={shownWeek}
                   done={doneSet}
                   onPick={(w) => { setPicked(w === nowWeek ? null : w); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  onOpenDay={(week, day) => setPreview({ week, day })}
                 />
                 {/* занимающемуся сам — как тренеру: как растут веса и тает запас неделя за неделей */}
                 {isSelf && program.weeks.length > 1 && (
@@ -404,8 +405,10 @@ function fmtRange(start: Date, days: number): string {
  * Фазы карточками с точкой тона у названия, внутри — недели с буквами дней (сделанный — тушью).
  * Тап по строке недели — показать её дни наверху; буквы — отметки, а не отдельные кнопки.
  */
-function PhaseCards({ program, nowWeek, shownWeek, done, onPick }: {
+function PhaseCards({ program, nowWeek, shownWeek, done, onPick, onOpenDay }: {
   program: ClientProgram; nowWeek: number; shownWeek: number; done: Set<string>; onPick: (week: number) => void;
+  /** буква дня — открыть эту тренировку (любую неделю, как в «Роме» владельца) */
+  onOpenDay: (week: number, day: number) => void;
 }) {
   const weeks = program.weeks;
   const groups: { phase: string; weeks: typeof weeks }[] = [];
@@ -435,37 +438,41 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick }: {
             const now = w.week === nowWeek;
             const shown = w.week === shownWeek;
             return (
-              <button
+              <div
                 key={w.week}
-                onClick={() => onPick(w.week)}
-                aria-label={`Неделя ${w.week}${now ? ', сейчас' : ''}: показать дни`}
-                style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 56, padding: '10px 16px', border: 0, borderTop: '1px solid var(--line)', textAlign: 'left', color: 'var(--text)', background: shown && !now ? 'var(--surface-2)' : 'transparent' }}
+                style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 56, padding: '6px 12px 6px 16px', borderTop: '1px solid var(--line)', background: shown && !now ? 'var(--surface-2)' : 'transparent' }}
               >
-                <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, lineHeight: 1.25, fontWeight: now ? 700 : 500 }}>
+                <button
+                  onClick={() => onPick(w.week)}
+                  aria-label={`Неделя ${w.week}${now ? ', сейчас' : ''}: показать дни`}
+                  style={{ flex: 1, minWidth: 0, minHeight: 44, padding: 0, border: 0, background: 'none', color: 'var(--text)', textAlign: 'left', fontSize: 14.5, lineHeight: 1.25, fontWeight: now ? 700 : 500 }}
+                >
                   Неделя {w.week}
                   <small style={{ display: 'block', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 500 }}>
                     {start ? fmtRange(new Date(start.getTime() + (w.week - 1) * 7 * 86_400_000), 6) : ''}{now ? (start ? ', сейчас' : 'сейчас') : ''}
                   </small>
-                </span>
-                {/* буквы дней — отметки, а не кнопки: сделанный — тушью */}
-                <span aria-hidden style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-                  {w.days.map((_, di) => {
+                </button>
+                {/* буквы дней — кнопки: открыть любую тренировку любой недели (как в «Роме»);
+                    сделанная — зелёным блином */}
+                <span style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                  {w.days.map((d, di) => {
                     const isDone = done.has(`${w.week}:${di + 1}`);
                     return (
-                      <span
+                      <button
                         key={di}
+                        onClick={() => onOpenDay(w.week, di + 1)}
+                        aria-label={`Неделя ${w.week}, ${d.title}${isDone ? ' — сделана' : ''}: открыть`}
                         style={{
-                          width: 30, height: 30, borderRadius: 9, display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700,
-                          background: isDone ? 'var(--text)' : 'var(--surface-2)', color: isDone ? 'var(--bg)' : 'var(--text-mute)',
+                          width: 36, height: 44, padding: 0, border: 0, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 13.5, fontWeight: 800,
+                          background: isDone ? 'var(--plate-green)' : 'var(--surface-2)', color: isDone ? '#fff' : 'var(--text-dim)',
                         }}
                       >
                         {dayLetter(di + 1)}
-                      </span>
+                      </button>
                     );
                   })}
                 </span>
-                <Icon name="chevron" size={14} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
-              </button>
+              </div>
             );
           })}
         </section>
