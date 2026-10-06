@@ -209,7 +209,7 @@ export function CoachChatPanel() {
               type="submit"
               disabled={busy || !text.trim()}
               aria-label="Отправить"
-              style={{ width: 48, height: 48, flex: '0 0 auto', borderRadius: 999, border: 0, display: 'grid', placeItems: 'center', background: 'var(--text)', color: 'var(--bg)', opacity: busy || !text.trim() ? 0.4 : 1, transition: 'opacity .2s' }}
+              style={{ width: 48, height: 48, flex: '0 0 auto', borderRadius: 999, border: 0, display: 'grid', placeItems: 'center', background: busy || !text.trim() ? 'var(--surface-2)' : 'var(--volt)', color: busy || !text.trim() ? 'var(--text-mute)' : '#fff', transition: 'background .2s, color .2s' }}
             >
               <Icon name="send" size={20} />
             </button>

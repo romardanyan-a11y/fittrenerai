@@ -1,6 +1,8 @@
 import type { LiftTrend, Momentum, SleepInsight, StrengthIndexResult } from '@fit/domain';
 import type { HabitsConfig } from '@fit/shared/data';
 
+/** Сообщение в переписке клиента с тренером. mine — написал тот, кто смотрит. */
+export interface ChatMessage { id: string; author: 'coach' | 'client'; text: string; at: string; mine: boolean; read: boolean }
 /** Реплика в чате с ИИ-тренером (только у занимающихся сами). */
 export interface CoachChatMessage { id: string; role: 'user' | 'assistant'; text: string; at: string }
 export interface CoachChatState {
@@ -504,6 +506,11 @@ export interface Api {
   getHabits(clientId: string): Promise<HabitsState>;
   toggleHabit(clientId: string, habitId: string, on: boolean, date?: string): Promise<{ date: string; done: string[] }>;
   setHabitsConfig(clientId: string, config: HabitsConfig): Promise<HabitsConfig>;
+  /** Переписка клиента с тренером: лента (открыл — прочитал), отправить, непрочитанное */
+  getChat(clientId: string): Promise<{ messages: ChatMessage[] }>;
+  sendChat(clientId: string, text: string): Promise<{ message: ChatMessage; delivered: boolean }>;
+  /** непрочитанное; клиенту — ещё последнее сообщение тренера (карточка на главной, не отмечает прочитанным) */
+  getChatUnread(): Promise<{ total: number; byClient: Record<string, number>; last?: ChatMessage | null }>;
   /** ИИ-тренер в чате: переписка и лимит; вопрос → обе реплики; «новый разговор» */
   getCoachChat(clientId: string): Promise<CoachChatState>;
   askCoach(clientId: string, text: string): Promise<{ used: number; limit: number; messages: CoachChatMessage[] }>;

@@ -30,6 +30,7 @@ import { sessionRoute } from '../lib/startSession.js';
 import { TRAIN_FORMAT_INFO, TRAIN_FORMAT_ORDER } from '../lib/trainFormat.js';
 import { PauseSheet, PAUSE_INFO, pauseUntil } from '../components/Pause.js';
 import { reportSummary } from '../components/WeeklyReport.js';
+import { ChatThread } from '../components/ChatThread.js';
 
 // Разделы карточки — вкладками прямо в ней, а не отдельными панелями поверх:
 // переключение мгновенное, открытый раздел не «пропадает», и кнопок меньше.
@@ -45,7 +46,8 @@ const TABS: Array<{ value: Tab; label: string; icon: IconName }> = [
   { value: 'overview', label: 'Обзор', icon: 'user' },
   { value: 'progress', label: 'Прогресс', icon: 'chart' },
   { value: 'nutrition', label: 'Питание', icon: 'apple' },
-  { value: 'notes', label: 'Заметки', icon: 'note' },
+  // переписка с клиентом и личные заметки о нём (вкладка «Чат» с 06.10.2026, по «Роме» владельца)
+  { value: 'notes', label: 'Чат', icon: 'chat' },
 ];
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.value === v);
 
@@ -58,6 +60,9 @@ export function ClientProfileScreen() {
   // ползунок времени на карте тела: часов вперёд (как в «Роме» владельца, 06.10.2026)
   const [previewHours, setPreviewHours] = useState(0);
   const [gridOpen, setGridOpen] = useState(false);
+  // новое от клиента в переписке — точкой на вкладке «Чат»
+  const { data: chatInfo } = useQuery({ queryKey: ['chat-unread'], queryFn: () => api.getChatUnread(), refetchInterval: 60_000 });
+  const chatUnread = chatInfo?.byClient[id] ?? 0;
   const [otherOpen, setOtherOpen] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
   const [anketaOpen, setAnketaOpen] = useState(false);
@@ -530,7 +535,7 @@ export function ClientProfileScreen() {
             (и «Фото» с «Замерами» отдельно от «Прогресса»): тренер терялся, а каждая
             панель грузилась заново. Теперь четыре раздела, прилипающих под шапкой. */}
         <div ref={setTabsTopEl} style={{ scrollMarginTop: headerH }} />
-        <SectionTabs value={tab} onChange={selectTab} top={headerH} stuck={stuck} />
+        <SectionTabs value={tab} onChange={selectTab} top={headerH} stuck={stuck} unread={chatUnread} />
 
         <div hidden={tab !== 'overview'}>{overview}</div>
         {visited.includes('progress') && (
@@ -554,7 +559,9 @@ export function ClientProfileScreen() {
         {visited.includes('notes') && (
           <div hidden={tab !== 'notes'}>
             <Suspense fallback={<TabSkeleton />}>
-              <NotesPanel embedded clientId={id} />
+              <ChatThread embedded clientId={id} viewer="coach" otherName={client?.fullName.split(' ')[0] ?? 'клиент'} />
+              <SectionTitle>Заметки для себя</SectionTitle>
+              <NotesPanel embedded privateOnly clientId={id} />
             </Suspense>
           </div>
         )}
@@ -668,7 +675,7 @@ export function ClientProfileScreen() {
  * как в нижнем меню: один и тот же знак «вы здесь». Подложка — у самой кнопки (а не
  * отдельной ездящей плашкой), чтобы подпись всегда лежала на своём фоне.
  */
-function SectionTabs({ value, onChange, top, stuck }: { value: Tab; onChange: (t: Tab) => void; top: number; stuck: boolean }) {
+function SectionTabs({ value, onChange, top, stuck, unread = 0 }: { value: Tab; onChange: (t: Tab) => void; top: number; stuck: boolean; unread?: number }) {
   return (
     <div style={{ position: 'sticky', top, zIndex: 30, margin: '0 -14px', padding: '14px 14px 10px', background: 'var(--bg)' }}>
       <div
@@ -700,7 +707,14 @@ function SectionTabs({ value, onChange, top, stuck }: { value: Tab; onChange: (t
                   animation: on ? 'tab-pill-in .42s var(--ease-quick)' : undefined,
                 }}
               >
-                <Icon name={t.icon} size={19} strokeWidth={on ? 2.1 : 1.8} />
+                {/* поля по бокам — место точке: иконка остаётся по центру, точка не вылезает за край */}
+                <span style={{ position: 'relative', display: 'grid', padding: '0 6px' }}>
+                  <Icon name={t.icon} size={19} strokeWidth={on ? 2.1 : 1.8} />
+                  {/* новое от клиента — точкой тоном «устал» (Quiet Status), как «Новое в Setly» */}
+                  {t.value === 'notes' && unread > 0 && (
+                    <span aria-label={`новых сообщений: ${unread}`} style={{ position: 'absolute', top: -3, right: 0, width: 10, height: 10, borderRadius: 999, background: 'var(--fatigued)', border: '2px solid var(--surface)' }} />
+                  )}
+                </span>
                 <span style={{ overflowWrap: 'break-word', fontSize: 12, fontWeight: on ? 700 : 600, maxWidth: '100%' }}>
                   {t.label}
                 </span>

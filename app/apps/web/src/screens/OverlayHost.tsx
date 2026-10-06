@@ -12,6 +12,7 @@ import { NewProgramOverlay } from './FirstProgramScreen.js';
 const ExerciseDbPanel = lazy(() => import('./panels/ExerciseDbPanel.js').then((m) => ({ default: m.ExerciseDbPanel })));
 const ProgressPanel = lazy(() => import('./panels/ProgressPanel.js').then((m) => ({ default: m.ProgressPanel })));
 const BodyPanel = lazy(() => import('./panels/BodyPanel.js').then((m) => ({ default: m.BodyPanel })));
+const ChatPanel = lazy(() => import('./panels/ChatPanel.js').then((m) => ({ default: m.ChatPanel })));
 const MeasurePanel = lazy(() => import('./panels/MeasurePanel.js').then((m) => ({ default: m.MeasurePanel })));
 const NutritionPanel = lazy(() => import('./panels/NutritionPanel.js').then((m) => ({ default: m.NutritionPanel })));
 const EditProfilePanel = lazy(() => import('./panels/EditProfilePanel.js').then((m) => ({ default: m.EditProfilePanel })));
@@ -54,6 +55,7 @@ export function OverlayHost() {
       {open === 'db' && <ExerciseDbPanel />}
       {open === 'progress' && <ProgressPanel />}
       {open === 'body' && <BodyPanel />}
+      {open === 'chat' && <ChatPanel />}
       {open === 'coach' && <CoachChatPanel />}
       {open === 'measure' && <MeasurePanel />}
       {open === 'nutrition' && <NutritionPanel />}

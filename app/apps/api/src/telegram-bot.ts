@@ -134,6 +134,24 @@ export function onBotPhoto(handler: BotPhotoHandler) {
   photoHandler = handler;
 }
 
+/**
+ * Текст боту (не команда): переписка с тренером принимает ответы прямо в Telegram (chat.ts).
+ * Обработчик возвращает true, если сообщение его; иначе бот, как и раньше, молчит.
+ */
+export interface BotTextMessage {
+  message_id: number;
+  chat: { id: number };
+  from: { id: number; first_name?: string };
+  text: string;
+  /** на какое сообщение бота человек ответил (свайп влево в Telegram) */
+  replyTo: number | null;
+}
+type BotTextHandler = (m: BotTextMessage) => Promise<boolean>;
+let textHandler: BotTextHandler | null = null;
+export function onBotText(handler: BotTextHandler) {
+  textHandler = handler;
+}
+
 /** Скачать файл из Telegram по file_id (до 20 МБ — ограничение getFile). Файл может скачать
  * только бот, который его получил, — поэтому тот, чьё обновление сейчас обрабатываем. */
 export async function tgDownload(fileId: string): Promise<Buffer | null> {
@@ -388,6 +406,7 @@ export function registerTelegram(app: FastifyInstance) {
       message?: {
         message_id?: number; chat?: { id: number }; from?: { id: number; first_name?: string; last_name?: string }; text?: string; successful_payment?: unknown;
         photo?: BotPhotoMessage['photo']; caption?: string;
+        reply_to_message?: { message_id?: number };
       };
       callback_query?: BotCallbackQuery;
     };
@@ -533,6 +552,22 @@ export function registerTelegram(app: FastifyInstance) {
       };
       void photoHandler(m).catch((e) => app.log.error({ e }, 'bot photo failed'));
       return ok({ handled: 'photo' });
+    }
+    // текст — ответ в переписку с тренером (chat.ts). Пишет от имени человека, поэтому только
+    // с настоящим секретом вебхука: поддельный вызов не должен писать за другого
+    if (msg?.text && !msg.text.startsWith('/') && msg.chat?.id && msg.from?.id && textHandler) {
+      if (process.env.NODE_ENV === 'production' && req.headers['x-telegram-bot-api-secret-token'] !== (bot?.secret ?? hmacHex('tg-webhook'))) {
+        return fail('FORBIDDEN', 'bad webhook secret');
+      }
+      try {
+        const handled = await textHandler({
+          message_id: msg.message_id ?? 0, chat: msg.chat, from: msg.from, text: msg.text,
+          replyTo: msg.reply_to_message?.message_id ?? null,
+        });
+        if (handled) return ok({ handled: 'text' });
+      } catch (e) {
+        app.log.error({ e }, 'bot text failed');
+      }
     }
     if (msg?.successful_payment) {
       app.log.info({ payment: msg.successful_payment }, 'telegram successful_payment');

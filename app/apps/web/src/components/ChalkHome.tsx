@@ -26,12 +26,14 @@ const fmtKg = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 const kgSpoken = (n: number) => (Number.isInteger(n) ? pluralRu(n, 'килограмм', 'килограмма', 'килограммов') : `${fmtKg(n)} килограмма`);
 
 /** Дата сверху, крупное приветствие, аватар справа — вход в профиль. */
-export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar }: {
+export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat }: {
   date: string;
   name: string;
   avatarSrc: string | null;
   newsDot: boolean;
   onAvatar: () => void;
+  /** переписка с тренером — круглая кнопка слева от аватара (только у клиента тренера) */
+  chat?: { unread: number; onOpen: () => void };
 }) {
   const first = name.split(' ')[0] ?? name;
   return (
@@ -40,15 +42,28 @@ export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar }: {
         <div className="hc-date">{date}</div>
         <h1 className="hc-greet">Привет, {first}</h1>
       </div>
-      <button
-        onClick={onAvatar}
-        aria-label={newsDot ? 'Профиль и настройки — есть новое' : 'Профиль и настройки'}
-        data-tour="avatar"
-        className="hc-avatar"
-      >
-        <Avatar name={name} size={48} src={avatarSrc} />
-        {newsDot && <WhatsNewDot />}
-      </button>
+      <div className="hc-head-actions">
+        {chat && (
+          <button
+            onClick={chat.onOpen}
+            className="hc-chat"
+            data-ripple
+            aria-label={chat.unread ? `Переписка с тренером — новых сообщений: ${chat.unread}` : 'Переписка с тренером'}
+          >
+            <Icon name="chat" size={22} />
+            {chat.unread > 0 && <span key={chat.unread} className="hc-chat-count" aria-hidden>{chat.unread > 9 ? '9+' : chat.unread}</span>}
+          </button>
+        )}
+        <button
+          onClick={onAvatar}
+          aria-label={newsDot ? 'Профиль и настройки — есть новое' : 'Профиль и настройки'}
+          data-tour="avatar"
+          className="hc-avatar"
+        >
+          <Avatar name={name} size={48} src={avatarSrc} />
+          {newsDot && <WhatsNewDot />}
+        </button>
+      </div>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import type React from 'react';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
-import { readinessStatus } from '@fit/domain';
+import { pluralRu, readinessStatus } from '@fit/domain';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
@@ -144,7 +144,16 @@ export function ClientsScreen() {
   const { data: feel = [] } = useQuery({ queryKey: ['checkins-today'], queryFn: () => api.getTodayCheckIns(), enabled: hasClients });
   const { data: food = [] } = useQuery({ queryKey: ['nutrition-analytics'], queryFn: () => api.getNutritionAnalytics(), enabled: hasClients });
   const { data: sessions = [] } = useQuery({ queryKey: ['schedule'], queryFn: () => api.getSchedule(), enabled: hasClients });
-  const signals = useMemo(() => buildSignals({ analytics, feel, food, sessions }), [analytics, feel, food, sessions]);
+  // новое в переписке — первым поводом под именем: клиент ждёт ответа
+  const { data: chatInfo } = useQuery({ queryKey: ['chat-unread'], queryFn: () => api.getChatUnread(), enabled: hasClients, refetchInterval: 60_000 });
+  const signals = useMemo(() => {
+    const map = buildSignals({ analytics, feel, food, sessions });
+    for (const [id, n] of Object.entries(chatInfo?.byClient ?? {})) {
+      const sig: Signal = { text: n === 1 ? 'новое сообщение в чате' : `${pluralRu(n, 'новое сообщение', 'новых сообщения', 'новых сообщений')} в чате`, tone: 'var(--c-yellow)', priority: 2 };
+      map.set(id, [sig, ...(map.get(id) ?? [])]);
+    }
+    return map;
+  }, [analytics, feel, food, sessions, chatInfo]);
 
   /**
    * Имена для перелёта ставим только на нажатую строку, а не на все: каждое

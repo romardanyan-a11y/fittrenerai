@@ -217,7 +217,7 @@ try {
   await tp.waitForTimeout(1200);
   await expectText(tp, /Вера/, 'карточка открылась');
   await noErrorsOnScreen(tp, 'обзор');
-  for (const [tab, re] of [['Прогресс', /Силов|Тело|Прогресс/], ['Питание', /ккал/], ['Заметки', /Заметк/]] as const) {
+  for (const [tab, re] of [['Прогресс', /Силов|Тело|Прогресс/], ['Питание', /ккал/], ['Чат', /Заметки для себя/]] as const) {
     await click(tp, tab);
     await expectText(tp, re, `вкладка «${tab}»`);
     await noErrorsOnScreen(tp, `вкладка «${tab}»`);
