@@ -1852,14 +1852,26 @@ h1.display,
   display: none;
 }
 /* в тёмной теме плашки темнее карточки, но без канта сливались с ней */
-/* Большие карточки тренировки (ближайшая у тренера, тренировка дня в карточке клиента) —
-   на том же грифе, что и главная клиента: затемнение слева держит белый текст читаемым. */
+/* Большие карточки тренировки (ближайшая у тренера, тренировка дня в карточке клиента, шапка
+   «Тренировки дня») — как карточка дня на главной клиента (06.10.2026): красная заливка блина
+   и блины справа; тень отделяет красный блин от красной заливки. Блины — под текстом
+   (isolation + z-index −1), белый текст на красном держит 4,9:1. */
 .day-hero {
-  background-color: var(--slate);
-  background-image: linear-gradient(100deg, rgba(10, 11, 12, 0.86) 0%, rgba(10, 11, 12, 0.6) 55%, rgba(10, 11, 12, 0.25) 100%), url('../../assets/plates/hero-plate.png');
-  background-image: linear-gradient(100deg, rgba(10, 11, 12, 0.86) 0%, rgba(10, 11, 12, 0.6) 55%, rgba(10, 11, 12, 0.25) 100%), image-set(url('../../assets/plates/hero-plate.webp') type('image/webp'), url('../../assets/plates/hero-plate.png') type('image/png'));
-  background-size: cover;
-  background-position: center right;
+  isolation: isolate;
+  background-color: var(--hero-red);
+}
+.day-hero::after {
+  content: '';
+  position: absolute;
+  right: -16%;
+  bottom: -10%;
+  width: 66%;
+  height: 86%;
+  z-index: -1;
+  background: url('../../assets/plates/hero-plates.png') no-repeat right bottom / contain;
+  background-image: image-set(url('../../assets/plates/hero-plates.webp') type('image/webp'), url('../../assets/plates/hero-plates.png') type('image/png'));
+  filter: drop-shadow(-8px 8px 16px rgba(40, 0, 0, 0.45));
+  pointer-events: none;
 }
 
 /* ── Главная на широком экране (компьютер; пригодится и будущему сайту) ──
