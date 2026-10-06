@@ -134,7 +134,7 @@ export function ProfileScreen() {
   return (
     <>
       <Header />
-      <div className="screen" style={{ paddingBottom: 96 }}>
+      <div className="screen">
         {/* шапка как у клиента в «Я» («Рома»): подпись сверху, крупное имя, аватар справа.
             Тап по аватару — сменить фото */}
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>

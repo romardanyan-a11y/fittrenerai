@@ -843,17 +843,34 @@ export function registerFeatures(app: FastifyInstance) {
         })
         : Promise.resolve([]),
     ]);
+    // тренеру — сколько оплаченных тренировок осталось у клиента (по действующим пакетам):
+    // видно прямо в расписании, кому пора продлевать (владелец 06.10)
+    const pack = new Map<string, { left: number; total: number }>();
+    if (!ownClientId) {
+      const ids = [...new Set([...list, ...done].map((w) => w.clientId))];
+      const packages = ids.length
+        ? await prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, clientId: { in: ids }, status: 'active' }, select: { clientId: true, totalSessions: true, usedSessions: true } })
+        : [];
+      for (const p of packages) {
+        const cur = pack.get(p.clientId) ?? { left: 0, total: 0 };
+        pack.set(p.clientId, { left: cur.left + Math.max(0, p.totalSessions - p.usedSessions), total: cur.total + p.totalSessions });
+      }
+    }
+    const packOf = (clientId: string) => {
+      const p = pack.get(clientId);
+      return p ? { packageLeft: p.left, packageTotal: p.total } : {};
+    };
     return ok([
       // проведённые — во время записи (или начала), с отметкой «было»
       ...done.map((w) => ({
         id: w.id, clientId: w.clientId, clientName: w.client.fullName,
         title: w.title ?? 'Тренировка', scheduledAt: (w.scheduledAt ?? w.startedAt ?? w.completedAt)?.toISOString() ?? null,
-        clientResponse: null, status: 'done' as const,
+        clientResponse: null, status: 'done' as const, ...packOf(w.clientId),
       })),
       ...list.map((w) => ({
         id: w.id, clientId: w.clientId, clientName: w.client.fullName,
         title: w.title ?? 'Тренировка', scheduledAt: w.scheduledAt?.toISOString() ?? null,
-        clientResponse: w.clientResponse ?? null, status: 'planned' as const,
+        clientResponse: w.clientResponse ?? null, status: 'planned' as const, ...packOf(w.clientId),
       })),
     ]);
   });

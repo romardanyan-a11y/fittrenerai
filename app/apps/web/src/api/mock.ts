@@ -2089,7 +2089,13 @@ export const mockApi: Api = {
     const planned = schedule
       .filter((s) => new Date(s.scheduledAt) >= startOfToday)
       .map((s) => ({ ...s, status: 'planned' as const }));
+    // остаток оплаченных тренировок — как на сервере (действующие пакеты клиента)
+    const packOf = (clientId: string) => {
+      const act = packages.filter((p) => p.clientId === clientId && p.status === 'active');
+      return act.length ? { packageLeft: act.reduce((n, p) => n + Math.max(0, p.totalSessions - p.usedSessions), 0), packageTotal: act.reduce((n, p) => n + p.totalSessions, 0) } : {};
+    };
     return [...(opts?.from ? demoDoneSince(opts.from) : []), ...planned]
+      .map((s) => ({ ...s, ...packOf(s.clientId) }))
       .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
   },
   async scheduleSession(clientId, input) {
