@@ -278,7 +278,7 @@ export const NutritionDaySchema = z.object({
     // приём пищи: у старых записей его нет — сервер берёт по времени записи
     meal: z.enum(['breakfast', 'lunch', 'snack', 'dinner']).optional(),
     grams: z.number().nullable().optional(),
-    source: z.enum(['manual', 'photo', 'text', 'label', 'repeat']).nullable().optional(),
+    source: z.enum(['manual', 'photo', 'text', 'label', 'repeat', 'recipe']).nullable().optional(),
     /** фото тарелки, по которому распознано (id из photos) */
     photoId: z.string().nullable().optional(),
   })),

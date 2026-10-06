@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { FoodItem, MealSlot, NutritionPlan, SavedNutritionPlan } from '@fit/shared';
-import { mealSlotAt } from '@fit/domain';
+import { mealSlotAt, goalFromText } from '@fit/domain';
 import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
 import { fmtDateLong } from '../../lib/dates.js';
@@ -17,6 +17,7 @@ import { FoodReviewSheet, MEAL_ORDER, MEAL_RU, localToday, type FoodSource } fro
 import { haptics, backButton } from '../../platform/telegram.js';
 import { createPortal } from 'react-dom';
 import { NutritionPlanEditor, planTemplate } from '../../components/NutritionPlanEditor.js';
+import { RecipesSection } from '../../components/Recipes.js';
 
 /**
  * Питание: дневник по дням и приёмам пищи, счётчик калорий по фото и тексту,
@@ -45,6 +46,11 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
   const isSelf = useIsSelf();
   const canGenerate = !forClient || isSelf;
   const qc = useQueryClient();
+  // цель для «под мою цель» в рецептах: клиент — из своей анкеты, тренер — из карточки клиента
+  // свою карточку спрашиваем только у клиента: у тренера её нет (сервер ответит CLIENT_NOT_FOUND)
+  const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: forClient });
+  const { data: viewedClient } = useQuery({ queryKey: ['client', clientId], queryFn: () => api.getClient(clientId), enabled: !forClient && !!clientId });
+  const recipeGoal = goalFromText((forClient ? me?.primaryGoal : viewedClient?.primaryGoal) ?? null);
 
   const today = localToday();
   // полоска недели заканчивается weekEnd; выбранный день — date (внутри этой недели)
@@ -501,6 +507,16 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
             Добавить приём пищи
           </Button>
         ) : null}
+
+        {/* рецепты: поиск, категории и «что съесть сейчас» под остаток дня (владелец 06.10.2026) */}
+        <RecipesSection
+          clientId={clientId}
+          kcalLeft={day.targetKcal - day.consumedKcal}
+          proteinLeft={Math.max(0, Math.round(day.protein.target - day.protein.current))}
+          goal={recipeGoal}
+          canLog
+          isToday={isToday}
+        />
 
         {/* вечернее «в дневнике пусто» — выключается и кнопкой под сообщением бота; включить — здесь */}
         {forClient && day.reminders !== undefined && (

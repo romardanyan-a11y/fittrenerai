@@ -9,6 +9,8 @@ export * from './ai-engine.js';
 export * from './fatigue.js';
 export * from './program-engine.js';
 export * from './achievements.js';
+export * from './recipes.js';
+export * from './recipe-data.js';
 export * from './gamification.js';
 export * from './equipment.js';
 export * from './advisor.js';

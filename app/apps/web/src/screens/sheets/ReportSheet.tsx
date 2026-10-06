@@ -37,8 +37,9 @@ export function ReportSheet() {
   const toast = useApp((s) => s.toast);
   const forClient = useApp((s) => s.viewRole === 'client');
   // новые достижения — только самому клиенту: тренер видит итог чужой тренировки
-  const { clientId: myClientId } = useMyClient();
-  const freshAch = useFreshAchievements(forClient ? myClientId : null);
+  // своя карточка — только у клиента: у тренера её нет (сервер ответит CLIENT_NOT_FOUND)
+  const { data: myCard } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: forClient });
+  const freshAch = useFreshAchievements(forClient ? myCard?.id ?? null : null);
   const [sendingCard, setSendingCard] = useState(false);
   async function sendCard() {
     setSendingCard(true);
