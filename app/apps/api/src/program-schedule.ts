@@ -89,11 +89,15 @@ const lockProgram = (tx: Tx, clientId: string) => tx.$executeRaw`SELECT pg_advis
 /**
  * С какого дня продолжать: следующий после последнего начатого/сделанного дня
  * этой программы. Пропущенные дни не теряются — они встанут в новое расписание.
- * null — программа пройдена целиком.
+ * Перенесённые из дневника и привязанные к дням — тоже в счёт, хоть они и старше
+ * программы (их делали по ней же). null — программа пройдена целиком.
  */
 async function continueFrom(tx: Tx, tenantId: string, clientId: string, programCreatedAt: Date, weeks: ProgramWeek[]) {
   const last = await tx.workout.findFirst({
-    where: { tenantId, clientId, programWeek: { not: null }, status: { in: ['in_progress', 'completed'] }, startedAt: { gte: programCreatedAt } },
+    where: {
+      tenantId, clientId, programWeek: { not: null }, status: { in: ['in_progress', 'completed'] },
+      OR: [{ startedAt: { gte: programCreatedAt } }, { source: 'import' }],
+    },
     orderBy: { startedAt: 'desc' },
     select: { programWeek: true, programDay: true },
   });
@@ -160,6 +164,20 @@ export async function scheduleProgram(tenantId: string, clientId: string, input:
       last: slots[slots.length - 1]?.at.toISOString() ?? null,
     };
   }, { timeout: 30_000 });
+}
+
+/**
+ * Переставить расписание с того же дня недели и времени, продолжив с первого несделанного
+ * дня: после переноса дневника с днями программы будущие записи стояли с «Дня A первой
+ * недели», хотя первая неделя уже пройдена (владелец 06.10.2026, у Романа).
+ */
+export async function relayoutSchedule(tenantId: string, clientId: string, now = new Date()) {
+  const program = await prisma.clientProgram.findFirst({ where: { tenantId, clientId }, select: { schedule: true } });
+  const s = program?.schedule as ProgramSchedule | null | undefined;
+  if (!s?.weekdays?.length || !s.time || !s.mode) return null;
+  const today = localDate(now, validTimeZone(s.tz));
+  const startDate = s.startDate && s.startDate > today ? s.startDate : today;
+  return scheduleProgram(tenantId, clientId, { ...s, startDate, restart: false }, now);
 }
 
 /** Снять программу с расписания: будущие тренировки программы удаляются, прошедшие остаются. */

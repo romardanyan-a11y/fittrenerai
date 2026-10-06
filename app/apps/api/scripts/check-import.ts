@@ -131,6 +131,21 @@ try {
   const done = await prisma.workout.findMany({ where: { clientId: client.id, status: 'completed' }, include: { exercises: { include: { sets: true } } }, orderBy: { completedAt: 'asc' } });
   expect('  в базе — завершённые, подходы по отдельности', [done.length, done[0]?.exercises[0]?.sets.map((s) => [Number(s.actualWeightKg), s.actualReps])], [2, [[60, 10], [70, 8], [80, 6]]]);
   expect('  чужому тренеру — не найдено', (await call(otherTok, 'POST', `/clients/${client.id}/import/history`, { workouts })).error?.code, 'CLIENT_NOT_FOUND');
+
+  // случай Романа (владелец 06.10.2026): программа в расписании, дневник перенесли позже —
+  // первая неделя уже сделана, а «План» показывал неделю 1 и день A
+  console.log('перенос с днями программы → «План» и расписание:');
+  const wd = [1, 3]; // пн и ср — по дню на тренировку (в программе 2 дня в неделю)
+  const today = new Date().toISOString().slice(0, 10);
+  const sch = await call(coachTok, 'PUT', `/clients/${client.id}/program/schedule`, { weekdays: wd, time: '23:59', mode: 'coach', startDate: today, tz: 'Europe/Moscow' });
+  const before = await call(clientTok, 'GET', `/clients/${client.id}/program`);
+  expect('  в расписании, ближайшая — неделя 1, день 1', [sch.error ?? null, before.data?.upcoming?.[0]?.week, before.data?.upcoming?.[0]?.day], [null, 1, 1]);
+  const linked = workouts.map((x: Json, i: number) => ({ ...x, programWeek: 1, programDay: i + 1 }));
+  const rl = await call(clientTok, 'POST', `/clients/${client.id}/import/history`, { workouts: linked });
+  expect('  повторный перенос с днями: дублей нет, дни проставлены', [rl.data?.created, rl.data?.relinked], [0, 2]);
+  const after = await call(clientTok, 'GET', `/clients/${client.id}/program`);
+  expect('  «План» засчитал их, хоть они старше программы', [...(after.data?.doneDays ?? [])].sort(), ['1:1', '1:2']);
+  expect('  расписание продолжено с недели 2', [after.data?.upcoming?.[0]?.week, after.data?.upcoming?.[0]?.day], [2, 1]);
 } finally {
   await prisma.workout.deleteMany({ where: { tenantId: tenant.id } }).catch(() => undefined);
   await prisma.clientProgram.deleteMany({ where: { tenantId: tenant.id } }).catch(() => undefined);

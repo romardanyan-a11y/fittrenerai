@@ -15,6 +15,7 @@ import { EXERCISE_ALIASES, IMPORT_EXTRA_ALIASES, isCoreExercise } from '@fit/sha
 import { ok, fail, ctx, canAccessClient, type Ctx } from './http.js';
 import { mediaIdFor } from './features.js';
 import { parseImportAI, type AiCallMeta } from './ai.js';
+import { relayoutSchedule } from './program-schedule.js';
 import { checkAndCountUsage } from './entitlements.js';
 import { levelOf } from './programs.js';
 
@@ -314,6 +315,8 @@ export function registerImport(app: FastifyInstance) {
         data: { programWeek: r.programWeek, programDay: r.programDay },
       })));
     }
+    // тренировки с днями программы сдвинули «сделанное» — расписание продолжаем с первого несделанного
+    if (body.workouts.some((w) => w.programWeek && w.programDay)) await relayoutSchedule(c.tenantId, id);
     const created = workouts.map((w) => w.completedAt.toISOString().slice(0, 10)).sort();
     return ok({ created: workouts.length, skipped, relinked: relink.length, from: created[0] ?? null, to: created[created.length - 1] ?? null });
   });
