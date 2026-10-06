@@ -887,6 +887,8 @@ if (CHALK_DEMO) {
     meta: { weeks: 4, daysPerWeek: 3, minutesPerSession: 50, source: 'ai', level: 'intermediate' },
     schedule: null,
     lastDone: { week: 2, day: 2, at: new Date(Date.now() - 2 * 86_400_000).toISOString() },
+    // пройденное до последней — как на сервере: первая неделя целиком и два дня второй
+    doneDays: ['1:1', '1:2', '1:3', '2:1', '2:2'],
   } as ClientProgram;
   checkIns.cl_anna = [{ date: todayKey(), sleepQuality: 4, soreness: 3, energy: 4, note: null }];
   mockHabitDays.cl_anna = { [new Date().toISOString().slice(0, 10)]: ['sleep', 'protein', 'water'] };

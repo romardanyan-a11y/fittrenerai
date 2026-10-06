@@ -18,6 +18,7 @@ import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
 import { DayPreview } from '../components/DayPreview.js';
 import { useCheckInGate } from '../components/CheckIn.js';
+import { PlanHero, WeekMuscles, dayGroups } from '../components/PlanParts.js';
 
 /**
  * Вкладка «Программа» у клиента. Раньше программа была одной карточкой в середине
@@ -29,7 +30,7 @@ export function MyProgramScreen() {
   const isSelf = useIsSelf();
   const show = useOverlay((s) => s.show);
   const go = useTransitionNav();
-  const { clientId } = useMyClient();
+  const { clientId, me } = useMyClient();
   const { data: program, isLoading } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId) });
   const [picked, setPicked] = useState<number | null>(null);
   // ▶ у дня — сначала «Тренировка дня» (упражнения, минуты, замена), из неё — старт
@@ -47,6 +48,13 @@ export function MyProgramScreen() {
   const floating = !!program && !program.schedule;
   const nextSeq = nextProgramDay(program);
   const doneSet = new Set(program?.doneDays ?? []);
+  // следующая тренировка для карточки программы: сегодняшняя по расписанию, ближайшая
+  // запись или следующая по порядку (плавающий график)
+  const upcomingNext = !booked && program?.schedule ? program.upcoming?.find((u) => new Date(u.scheduledAt).getTime() > Date.now()) ?? null : null;
+  const heroNext = booked ? { week: booked.week, day: booked.day } : upcomingNext ? { week: upcomingNext.week, day: upcomingNext.day } : program ? nextSeq : null;
+  const heroLabel = booked ? 'сегодня' : upcomingNext
+    ? new Date(upcomingNext.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })
+    : 'следующая';
 
   // «Как ты сегодня?» перед стартом — как на главной: веса на сегодня считаются при старте
   const { gate: checkInGate, sheet: checkInSheet } = useCheckInGate(clientId, isSelf);
@@ -68,8 +76,9 @@ export function MyProgramScreen() {
       <div className="screen stagger-in">
         <ScreenTitle
           title="План"
+          // название программы и неделя — в карточке программы ниже; здесь только повтор
           subtitle={program
-            ? `${program.title} · неделя ${nowWeek} из ${program.weeks.length}${round > 1 ? ` · повтор ${round}` : ''}`
+            ? round > 1 ? `повтор программы ${round}` : undefined
             : isSelf ? 'план тренировок по неделям' : 'план от тренера'}
           // база упражнений живёт здесь, а не отдельной вкладкой: её открывают, когда
           // смотрят программу — технику упражнения дня или чем его заменить
@@ -137,7 +146,16 @@ export function MyProgramScreen() {
           <>
             {/* сперва — дни выбранной недели, ниже — вся программа по фазам. Начать — у ближайшей
                 тренировки; любой день открывается касанием (владелец 04.10: «слишком много кнопок») */}
-            <p style={{ margin: '-4px 2px 14px', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            <PlanHero
+              program={program}
+              nowWeek={nowWeek}
+              done={doneSet}
+              next={heroNext}
+              nextLabel={heroLabel}
+              minutes={program.meta?.minutesPerSession ?? null}
+              onStart={() => { if (heroNext) startDay(heroNext.week, heroNext.day); }}
+            />
+            <p style={{ margin: '10px 2px 0', fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>
               {scheduleHint(program)}
             </p>
 
@@ -163,6 +181,8 @@ export function MyProgramScreen() {
                 />
               ))}
             </div>
+
+            <WeekMuscles program={program} week={shownWeek} sex={me?.sex ?? null} />
 
             {isSelf && <div style={{ marginTop: 12 }}><ProgramScheduleCard clientId={clientId} program={program} /></div>}
 
@@ -285,48 +305,45 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
 }) {
   const [open, setOpen] = useState(today);
   return (
-    <Card style={{ padding: 12, border: today ? '1.5px solid var(--text)' : undefined }}>
+    <Card style={{ padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <button
           onClick={() => setOpen(!open)}
           aria-expanded={open}
           style={{ flex: 1, minWidth: 0, minHeight: 44, display: 'flex', alignItems: 'center', gap: 12, padding: 0, background: 'none', border: 0, color: 'inherit', textAlign: 'left' }}
         >
-          {/* буква дня: сделан — заливкой тушью, ближайший — обводкой тушью (как неделя на главной) */}
+          {/* буква дня цветом блина, как неделя на главной: сделан — зелёным с галочкой,
+              ближайший — красным (06.10.2026; до этого — тушью) */}
           <span
             className="display"
             style={{
-              width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 17,
-              background: done ? 'var(--text)' : today ? 'transparent' : 'var(--surface-2)',
-              color: done ? 'var(--bg)' : 'var(--text)',
-              boxShadow: today && !done ? 'inset 0 0 0 2.5px var(--text)' : undefined,
+              position: 'relative', width: 46, height: 46, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 17,
+              background: done ? 'var(--plate-green)' : today ? 'var(--plate-red)' : 'var(--surface-2)',
+              color: done || today ? '#fff' : 'var(--text)',
             }}
           >
             {dayLetter(index + 1)}
+            {done && (
+              <span aria-hidden style={{ position: 'absolute', right: 1, bottom: 1, width: 16, height: 16, borderRadius: 999, display: 'grid', placeItems: 'center', background: 'var(--hero-green)', color: '#fff', boxShadow: '0 0 0 2px var(--surface)' }}>
+                <Icon name="check" size={9} strokeWidth={3.4} />
+              </span>
+            )}
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
             {/* в две строки, а не многоточием: на 320 px «Верх тела · следующая» обрезалось */}
             <span style={{ display: 'block', overflowWrap: 'break-word', fontWeight: 700, fontSize: 14, lineHeight: 1.3 }}>
-              {day.title}{today ? <span style={{ color: 'var(--text)', fontWeight: 800 }}> · {todayLabel}</span> : null}
+              {day.title}{today ? <span style={{ color: 'var(--plate-red-text)', fontWeight: 800 }}> · {todayLabel}</span> : null}
             </span>
-            <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>
-              {done ? 'сделана · ' : ''}{day.exercises.length} упр.{minutes ? ` · около ${minutes} мин` : ''}
+            <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'break-word' }}>
+              {done ? <span style={{ color: 'var(--plate-green-text)', fontWeight: 700 }}>сделана · </span> : null}
+              {dayGroups(day)} · {day.exercises.length} упр.{minutes ? ` · ~${minutes} мин` : ''}
             </span>
           </span>
           <span style={{ color: 'var(--text-mute)', display: 'grid', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .18s ease' }}>
             <Icon name="chevron" size={14} strokeWidth={2.2} />
           </span>
         </button>
-        {/* «▶» — только у ближайшей тренировки: раньше он стоял у каждого дня */}
-        {today && (
-          <button
-            onClick={onStart}
-            aria-label={`Начать «${day.title}»`}
-            style={{ width: 44, height: 44, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', border: 0, background: 'var(--text)', color: 'var(--bg)' }}
-          >
-            <Icon name="play" size={16} strokeWidth={2.4} />
-          </button>
-        )}
+        {/* «Начать» — в карточке программы наверху; у дня — только раскрыть и «Открыть день» */}
       </div>
       {open && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
