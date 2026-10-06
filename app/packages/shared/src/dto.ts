@@ -197,6 +197,10 @@ export const WorkoutExerciseSchema = z.object({
   tempo: z.string().nullable().optional(),
   /** previous-session best for delta badge */
   prev: z.object({ weight: z.number(), reps: z.number() }).nullable().optional(),
+  /** комментарий к упражнению («сиденье на 4») */
+  note: z.string().nullable().optional(),
+  /** не в основном зале, тренажёр: новый ли он здесь и что было на нём в основном зале */
+  gym: z.object({ newHere: z.boolean(), home: z.object({ weight: z.number(), reps: z.number() }).nullable() }).nullable().optional(),
   sets: z.array(WorkoutSetSchema),
 });
 export type WorkoutExercise = z.infer<typeof WorkoutExerciseSchema>;
@@ -210,6 +214,10 @@ export const WorkoutSchema = z.object({
   completedAt: z.string().nullable(),
   /** веса снижены по самочувствию дня и восстановлению мышц: на сколько %, почему, стоят ли сейчас */
   loadAdjust: z.object({ pct: z.number(), reasons: z.array(z.string()), applied: z.boolean() }).nullable().optional(),
+  /** комментарий к тренировке */
+  note: z.string().nullable().optional(),
+  /** зал (ClientGym); null — залов у клиента нет */
+  gymId: z.string().nullable().optional(),
   exercises: z.array(WorkoutExerciseSchema),
 });
 export type Workout = z.infer<typeof WorkoutSchema>;

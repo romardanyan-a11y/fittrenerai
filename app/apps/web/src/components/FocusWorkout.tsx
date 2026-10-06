@@ -12,6 +12,7 @@ import { backButton, haptics } from '../platform/telegram.js';
 import { playSound } from '../lib/sound.js';
 import { useBottomStack } from '../lib/bottomStack.js';
 import { Icon, type IconName } from './Icon.js';
+import { gymHint } from '../lib/gymHint.js';
 import { Sheet, ListCard, ListRow, pressHandlers } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { xdbGifUrl, XRAY_GROUND } from '../lib/exerciseArt.js';
@@ -43,7 +44,14 @@ type Props = {
   finishing: boolean;
   onTech: (ex: WorkoutExercise) => void;
   onReplace: (ex: WorkoutExercise) => void;
-  onNote: (exId: string, setId: string, current: string) => void;
+  /** комментарий к подходу/упражнению (шторка CommentSheet) */
+  onComment: (exId: string, setId: string | null) => void;
+  onWorkoutComment: () => void;
+  /** второй режим зала — «по одному подходу», крупно */
+  onGymMode: () => void;
+  /** зал: «Зал: Новый» (не основной) — тап открывает шторку залов */
+  gymLabel?: string | null;
+  onGyms: () => void;
 };
 
 const byOrder = (a: WorkoutExercise, b: WorkoutExercise) => a.orderIndex - b.orderIndex;
@@ -70,7 +78,7 @@ function isBarbell(ex: WorkoutExercise): boolean {
   return /штанг/i.test(ex.name);
 }
 
-export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing, onTech, onReplace, onNote }: Props) {
+export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing, onTech, onReplace, onComment, onWorkoutComment, onGymMode, gymLabel, onGyms }: Props) {
   const workout = useWorkout((s) => s.workout);
   const rest = useWorkout((s) => s.rest);
   // нижняя полоса (главная кнопка и строка над ней) — на её высоту отступает содержимое
@@ -226,7 +234,9 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
     const what = secs ? fmtSeconds(set.reps) : `${set.weight ? `${fmt(set.weight)}×` : ''}${set.reps}`;
     return after === ex ? what : `${after.name.split(' ')[0]} ${what}`;
   })();
-  const note = ex?.sets.find((s) => s.note)?.note ?? null;
+  // комментарий упражнения и заметка текущего подхода — под названием
+  const note = ex?.note ?? null;
+  const setNote = cur?.note ?? null;
   const noteTarget = cur ?? ex?.sets[ex.sets.length - 1];
 
   // вес на сегодня: по прошлому разу, двойная прогрессия — как «умная прогрессия» у Symmetry
@@ -396,7 +406,20 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             const how = timed ? '' : [rirPlain(ex.targetRpe ?? null), tempoWords(ex.tempo)].filter(Boolean).join(' · ');
             return how ? <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>{how}</p> : null;
           })()}
-          {note && <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', overflowWrap: 'anywhere', display: 'flex', gap: 6 }}><Icon name="edit" size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span>{note}</span></p>}
+          {gymHint(ex) && (
+            <div className={ex.gym?.newHere ? 'gym-hint new' : 'gym-hint'}><Icon name="pin" size={15} style={{ flexShrink: 0, marginTop: 2 }} /><span>{gymHint(ex)}</span></div>
+          )}
+          {(note || setNote) && (
+            <button
+              type="button"
+              onClick={() => ex && onComment(ex.id, noteTarget?.id ?? null)}
+              aria-label="Изменить комментарий"
+              style={{ display: 'flex', gap: 6, margin: '6px 0 0', padding: 0, border: 0, background: 'none', textAlign: 'left', color: 'var(--text-dim)', fontSize: 13.5, lineHeight: 1.4, overflowWrap: 'anywhere' }}
+            >
+              <Icon name="chat" size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>{[note, setNote ? `подход: ${setNote}` : null].filter(Boolean).join(' · ')}</span>
+            </button>
+          )}
 
           {/* упражнение на время: «Засечь время» — его главное действие; остальное — в «⋯» */}
           {timed && cur && (
@@ -644,8 +667,33 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <ListRow first onClick={() => { setMenu(false); onAdd(); }}>
             <Icon name="plus" size={18} /> <span style={{ fontWeight: 600 }}>Добавить упражнение</span>
           </ListRow>
+          <ListRow onClick={() => { setMenu(false); onWorkoutComment(); }}>
+            <Icon name="chat" size={18} />
+            <span style={{ display: 'flex', flexDirection: 'column' }}>
+              <span style={{ fontWeight: 600 }}>{workout?.note ? 'Комментарий к тренировке' : 'Написать комментарий'}</span>
+              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>{workout?.note ? 'написан — изменить или стереть' : 'новый зал, самочувствие — тренер увидит'}</span>
+            </span>
+          </ListRow>
+          <ListRow onClick={() => { setMenu(false); onGyms(); }}>
+            <Icon name="pin" size={18} />
+            <span style={{ display: 'flex', flexDirection: 'column' }}>
+              <span style={{ fontWeight: 600 }}>{gymLabel ? `Зал: ${gymLabel}` : 'Я в другом зале'}</span>
+              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>у тренажёров в каждом зале свои веса</span>
+            </span>
+          </ListRow>
+          <ListRow onClick={() => { setMenu(false); onGymMode(); }}>
+            <Icon name="expand" size={18} />
+            <span style={{ display: 'flex', flexDirection: 'column' }}>
+              <span style={{ fontWeight: 600 }}>По одному подходу</span>
+              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>вес и повторы крупно, на весь экран</span>
+            </span>
+          </ListRow>
           <ListRow onClick={() => { setMenu(false); onList(); }}>
-            <Icon name="doc" size={18} /> <span style={{ fontWeight: 600 }}>Показать списком</span>
+            <Icon name="doc" size={18} />
+            <span style={{ display: 'flex', flexDirection: 'column' }}>
+              <span style={{ fontWeight: 600 }}>Показать списком</span>
+              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>только в этой тренировке</span>
+            </span>
           </ListRow>
           {/* тяжело сегодня — веса оставшихся подходов −10 % (как Go Gentler в Gentler Streak) */}
           {!lightDay && !workout?.loadAdjust?.applied && (
@@ -676,8 +724,12 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             <ListRow onClick={() => { setExMenu(false); onReplace(ex); }}>
               <Icon name="refresh" size={18} /> <span style={{ fontWeight: 600 }}>Заменить упражнение</span>
             </ListRow>
-            <ListRow onClick={() => { setExMenu(false); if (noteTarget?.id) onNote(ex.id, noteTarget.id, noteTarget.note ?? ''); }}>
-              <Icon name="edit" size={18} /> <span style={{ fontWeight: 600 }}>{note ? 'Изменить заметку' : 'Заметка к подходу'}</span>
+            <ListRow onClick={() => { setExMenu(false); onComment(ex.id, noteTarget?.id ?? null); }}>
+              <Icon name="chat" size={18} />
+              <span style={{ display: 'flex', flexDirection: 'column' }}>
+                <span style={{ fontWeight: 600 }}>{note || setNote ? 'Изменить комментарий' : 'Комментарий'}</span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>к подходу, упражнению или тренировке</span>
+              </span>
             </ListRow>
             <ListRow onClick={() => { setExMenu(false); setRestSheet(true); }}>
               <Icon name="timer" size={18} />

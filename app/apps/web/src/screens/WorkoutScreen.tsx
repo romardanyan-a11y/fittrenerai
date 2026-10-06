@@ -27,6 +27,8 @@ import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwipeToDelete } from '../components/SwipeToDelete.js';
 import { GymMode } from '../components/GymMode.js';
 import { FocusWorkout } from '../components/FocusWorkout.js';
+import { CommentSheet, type CommentTarget } from '../components/CommentSheet.js';
+import { GymSheet } from '../components/GymSheet.js';
 import { WorkoutSwapSheet } from '../components/WorkoutSwapSheet.js';
 import { useRisingEdge } from '../lib/motion.js';
 import { DayAdjustBanner } from '../components/DayAdjustBanner.js';
@@ -109,23 +111,37 @@ export function WorkoutScreen() {
   // замена упражнения — своей шторкой поверх тренировки (база открывалась под экраном)
   const [swapEx, setSwapEx] = useState<WorkoutExercise | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  // Режим зала запоминается, как и вид: кто тренирует «по одному подходу на
-  // экран», тот и следующую тренировку начнёт так же. По умолчанию — включён (разбор
-  // Impeccable: это лучший экран для зала, а лист с мелкими кнопками был по умолчанию);
-  // кто выйдет из него в лист, у того лист и останется.
-  const [gym, setGymState] = useState(() => storageGet('fit.workout.gym') !== '0');
-  const setGym = useCallback((on: boolean) => {
-    setGymState(on);
-    storageSet('fit.workout.gym', on ? '1' : '0');
+  // Тренировка всегда начинается в режиме зала (владелец 06.10.2026: «чтобы ведение было
+  // сразу как режим зала»). Раньше «Показать списком» запоминался навсегда, и следующая
+  // тренировка открывалась мелким листом. Теперь запоминается только КАКОЙ режим зала —
+  // «по одному упражнению» (focus) или «по одному подходу» (gym), а список — на эту
+  // тренировку. Тренеру — режим по одному подходу: «по одному упражнению» сделан для клиента.
+  const [zoneMode, setZoneModeState] = useState<'focus' | 'gym'>(() => {
+    const v = storageGet('fit.workout.mode');
+    return v === 'focus' || v === 'gym' ? v : 'focus';
+  });
+  const setZoneMode = useCallback((m: 'focus' | 'gym') => {
+    setZoneModeState(m);
+    storageSet('fit.workout.mode', m);
+    setListForState(null);
+    storageSet('fit.workout.listFor', '');
   }, []);
-  const exitGym = useCallback(() => setGym(false), [setGym]);
-  // Клиент (и занимающийся сам) по умолчанию тренируется «по одному упражнению» —
-  // как в «Роме». Тренеру нужна вся картина — у него лист. Выбор «списком» запоминается.
-  const [focusPref, setFocusPref] = useState(() => storageGet('fit.workout.focus') !== '0');
-  const setFocus = useCallback((on: boolean) => {
-    setFocusPref(on);
-    storageSet('fit.workout.focus', on ? '1' : '0');
+  // для какой тренировки выбран список (id) — у следующей снова режим зала
+  const [listFor, setListForState] = useState<string | null>(() => storageGet('fit.workout.listFor') || null);
+  const showList = useCallback((workoutId: string) => {
+    setListForState(workoutId);
+    storageSet('fit.workout.listFor', workoutId);
   }, []);
+  const backToZone = useCallback(() => {
+    setListForState(null);
+    storageSet('fit.workout.listFor', '');
+  }, []);
+  // после «Завершить» в режиме зала он закрывается на экране (итог и баннер «нет связи» — под ним)
+  const [zoneClosed, setZoneClosed] = useState(false);
+  // комментарий: к подходу, упражнению или тренировке — одной шторкой
+  const [comment, setComment] = useState<CommentTarget | null>(null);
+  // залы: у тренажёров в каждом зале свои веса
+  const [gymsOpen, setGymsOpen] = useState(false);
   // Вид тренировки: «лист» (таблица) по умолчанию — ради него всё и затевалось,
   // карточки остаются для тех, кому важнее крупные кнопки и фото техники.
   // через lib/storage, а не localStorage напрямую: в Telegram Web (чужой iframe)
@@ -138,6 +154,13 @@ export function WorkoutScreen() {
   };
 
   const workout = useWorkout((s) => s.workout);
+  const inZone = Boolean(workout) && !editWorkoutId && !zoneClosed && listFor !== workout?.id;
+  const { data: gymsState } = useQuery({ queryKey: ['gyms', id], queryFn: () => api.getGyms(id), enabled: !!id, staleTime: 60_000 });
+  // «Зал: …» показываем, только когда тренировка не в основном зале: у кого один зал — тишина
+  const gymNow = gymsState?.gyms.find((g) => g.id === (workout?.gymId ?? gymsState.currentGymId));
+  const gymLabel = gymNow && !gymNow.home ? gymNow.name : null;
+  const showFocus = inZone && clientView && zoneMode === 'focus';
+  const showGym = inZone && (workout?.exercises.length ?? 0) > 0 && (!clientView || zoneMode === 'gym');
   const elapsedSec = useWorkout((s) => s.elapsedSec);
   const rest = useWorkout((s) => s.rest);
   const setWorkout = useWorkout((s) => s.setWorkout);
@@ -306,12 +329,12 @@ export function WorkoutScreen() {
     haptics.success();
     // в «по одному упражнению» главная кнопка уже говорит «Завершить тренировку» — тост
     // только наезжал на подсказку; эмодзи иконкой не служит
-    if (!(clientView && focusPref)) toast('Все подходы сделаны — можно завершать');
-  }, [allDoneEdge, editWorkoutId, toast, clientView, focusPref]);
+    if (!showFocus) toast('Все подходы сделаны — можно завершать');
+  }, [allDoneEdge, editWorkoutId, toast, showFocus]);
 
   // низ листа — опора для подсказки после подхода (lib/bottomStack): нижняя панель и док
   // отдыха; когда лист закрыт режимом зала или «по одному упражнению», опора — у них
-  const overlayOpen = Boolean(workout) && !editWorkoutId && ((clientView && focusPref) || (gym && (workout?.exercises.length ?? 0) > 0));
+  const overlayOpen = showFocus || showGym;
   const listShown = Boolean(workout) && !overlayOpen;
   // лист под режимом фокуса или зала — недоступен для клавиатуры и диктора (inert):
   // раньше Tab уходил в 64 невидимых элемента под оверлеем (разбор Impeccable 04.10)
@@ -398,14 +421,9 @@ export function WorkoutScreen() {
       prevWeight: idx > 0 ? ex.sets[idx - 1]?.weight ?? null : ex.prev?.weight ?? null,
     });
   }
-  async function editNote(exId: string, setId: string, current: string) {
-    const v = await prompt({
-      title: 'Заметка к подходу',
-      message: 'Например: «левое плечо щёлкает» или «последний в раскачку». Пустое поле стирает заметку.',
-      defaultValue: current,
-      confirmLabel: 'Сохранить',
-    });
-    if (v != null) setSetNote(exId, setId, v);
+  // заметка к подходу из листа (долгое нажатие на строку) — та же шторка комментария
+  function editNote(exId: string, setId: string, _current?: string) {
+    setComment({ exId, setId, level: 'set' });
   }
   async function saveAsTemplate() {
     const w = useWorkout.getState().workout;
@@ -611,9 +629,9 @@ export function WorkoutScreen() {
             </div>
           )}
           {workout.exercises.length > 0 && !editWorkoutId && (
-            <Button variant="surface" full onClick={() => (clientView ? setFocus(true) : setGym(true))} style={{ marginTop: 12, minHeight: 42, fontSize: 'var(--t-sm)' }}>
+            <Button variant="surface" full onClick={() => { setZoneClosed(false); backToZone(); }} style={{ marginTop: 12, minHeight: 42, fontSize: 'var(--t-sm)' }}>
               <Icon name="expand" size={16} />
-              {clientView ? 'По одному упражнению — крупно' : 'Режим зала — по одному подходу, крупно'}
+              Режим зала — крупно, под палец
             </Button>
           )}
         </Card>
@@ -730,6 +748,8 @@ export function WorkoutScreen() {
           // тренера (он личный). Занимающемуся сам — свои шаблоны и свои заметки.
           const rows = [
             nextUp && !everyDone && !sendFailed && !editWorkoutId && { icon: 'check' as const, title: 'Завершить тренировку', hint: 'сохранить сделанное — про остальное спросим', onClick: () => { setSheet(null); setTimeout(() => requestFinish(), 180); } },
+            !editWorkoutId && { icon: 'pin' as const, title: gymLabel ? `Зал: ${gymLabel}` : 'Я в другом зале', hint: 'у тренажёров в каждом зале свои веса', onClick: () => fromMenu(() => setGymsOpen(true)) },
+            !editWorkoutId && { icon: 'chat' as const, title: workout.note ? 'Комментарий к тренировке' : 'Написать комментарий', hint: workout.note ? 'написан — изменить или стереть' : 'новый зал, самочувствие — тренер увидит', onClick: () => fromMenu(() => setComment({ level: 'workout' })) },
             has && { icon: 'flame' as const, title: 'Карта нагрузки', hint: 'какие мышцы уже нагружены сегодня и за неделю', onClick: () => setSheet('heat') },
             has && { icon: 'sparkles' as const, title: 'Разобрать тренировку', hint: 'что получилось и что поправить', onClick: () => fromMenu(openAnalysis) },
             has && { icon: 'copy' as const, title: 'Скопировать таблицей', hint: 'для гугл-таблицы или переписки', onClick: () => fromMenu(copyAsTable) },
@@ -858,7 +878,7 @@ export function WorkoutScreen() {
           через 6 секунд сжимался до кольца 34 px с цифрами 10 px — из зала не прочесть, а
           развёрнутый давал восемь кнопок разом (разбор Impeccable). Длина отдыха и «написать
           в Telegram» — по «Настроить». */}
-      {rest.active && !gym && !(clientView && focusPref && !editWorkoutId) && (
+      {rest.active && !overlayOpen && (
         <div
           ref={dockRef}
           style={{
@@ -1061,38 +1081,50 @@ export function WorkoutScreen() {
 
       {/* подсказка после подхода: лучше прошлого, рекорд, техника — со звуком и частицами;
           режим фокуса показывает её сам, в своей нижней полосе (один слой вместо трёх) */}
-      {!editWorkoutId && !(clientView && focusPref) && <SetFeedbackToast />}
+      {!editWorkoutId && !showFocus && <SetFeedbackToast />}
 
-      {clientView && focusPref && !editWorkoutId && (
+      {showFocus && (
         <FocusWorkout
           title={workout.title ?? 'Тренировка'}
           onExit={() => setSheet('exit')}
           // «Показать списком» — правда список: режим зала включён по умолчанию, и раньше
           // эта кнопка открывала его, а не лист (разбор Impeccable 05.10)
-          onList={() => { setGym(false); setFocus(false); }}
+          onList={() => showList(workout.id)}
+          // «по одному подходу» — второй режим зала (крупный вес и повторы на весь экран)
+          onGymMode={() => setZoneMode('gym')}
           onAdd={() => show('db', { mode: 'add', workoutId: workout.id })}
           onFinish={() => requestFinish()}
           finishing={completing}
           onTech={(ex) => show('tech', { exercise: ex, clientId: id })}
           onReplace={replaceExercise}
-          onNote={(exId, setId, current) => void editNote(exId, setId, current)}
+          onComment={(exId, setId) => setComment({ exId, setId })}
+          onWorkoutComment={() => setComment({ level: 'workout' })}
+          gymLabel={gymLabel}
+          onGyms={() => setGymsOpen(true)}
         />
       )}
 
       {/* без упражнений режиму зала нечего показывать, а закрыл бы он всё —
           вместе с кнопкой «+ Упражнение» */}
-      {gym && !editWorkoutId && workout.exercises.length > 0 && !(clientView && focusPref) && (
+      {showGym && (
         <GymMode
-          onExit={exitGym}
+          onExit={() => showList(workout.id)}
           // закрываем только на экране, выбор не сбрасываем: следующая тренировка
           // снова откроется в режиме зала (а баннер «нет связи» не спрячется под ним)
-          onFinish={() => requestFinish(() => setGymState(false))}
+          onFinish={() => requestFinish(() => setZoneClosed(true))}
           finishing={completing}
           onEditWeight={editWeight}
           onEditReps={editReps}
           onTech={(ex) => show('tech', { exercise: ex, clientId: id })}
+          onComment={(exId, setId) => setComment({ exId, setId })}
+          onFocusMode={clientView ? () => setZoneMode('focus') : undefined}
+          gymLabel={gymLabel}
+          onGyms={() => setGymsOpen(true)}
         />
       )}
+
+      <CommentSheet target={comment} onClose={() => setComment(null)} />
+      <GymSheet clientId={id} workoutId={editWorkoutId ? null : workout.id} open={gymsOpen} onClose={() => setGymsOpen(false)} />
     </>
   );
 }

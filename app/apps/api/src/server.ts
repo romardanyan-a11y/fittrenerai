@@ -33,6 +33,7 @@ import { registerClientContent, saveNutritionPlan } from './client-content.js';
 import { registerHabits } from './habits.js';
 import { registerCoachChat } from './coach-chat.js';
 import { registerChat } from './chat.js';
+import { registerGyms, gymHints } from './gyms.js';
 import { registerJournal } from './journal.js';
 import { registerNutrition, clientTargets, anketaField } from './nutrition.js';
 import { registerCoachLink, countRealClients } from './coach-link.js';
@@ -1133,6 +1134,8 @@ app.post('/clients/:id/workouts', async (req) => {
       scheduledAt: body?.scheduledAt ? new Date(body.scheduledAt) : null,
       mode: body?.mode ?? (assign ? 'online' : 'inperson'),
       source: prefill?.source ?? 'manual',
+      // зал — где клиент тренируется сейчас (залов нет — null, как раньше)
+      gymId: client.currentGymId ?? client.homeGymId ?? null,
       // день программы помним: по нему видно, какая неделя программы идёт. Только у
       // начатой сразу — назначенная должна остаться в списке «назначено клиенту»
       ...(prefill && !assign && body?.programWeek && body?.programDay ? { programWeek: body.programWeek, programDay: body.programDay } : {}),
@@ -1142,8 +1145,11 @@ app.post('/clients/:id/workouts', async (req) => {
   if (prefill) {
     // тремя запросами на всю тренировку, а не по три на упражнение: база далеко (~150 мс)
     const catalog = new Map((await prisma.exercise.findMany({
-      where: { id: { in: prefill.exercises.map((e) => e.exerciseId) } }, select: { id: true, nameRu: true, nameEn: true },
+      where: { id: { in: prefill.exercises.map((e) => e.exerciseId) } }, select: { id: true, nameRu: true, nameEn: true, equipment: true },
     })).map((e) => [e.id, e]));
+    // не в основном зале: на тренажёрах — вес этого зала (был здесь) или пусто (новый
+    // тренажёр — подобрать), а не вес основного: там другие стеки и рычаги
+    const gymHere = await gymHints(c.tenantId, id, w.gymId, client.homeGymId, [...catalog.values()].map((e) => ({ exerciseId: e.id, nameEn: e.nameEn, equipment: e.equipment })), new Date());
     const exRows: Array<{ id: string; tenantId: string; workoutId: string; exerciseId: string; orderIndex: number; restSeconds: number | null; plannedRpe: number | null; tempo: string | null }> = [];
     const setRows: Array<{ tenantId: string; workoutExerciseId: string; setIndex: number; plannedWeightKg: number | null; plannedReps: number }> = [];
     let order = 1;
@@ -1162,7 +1168,8 @@ app.post('/clients/:id/workouts', async (req) => {
       for (let i = 0; i < Math.max(1, te.sets); i++) {
         setRows.push({
           tenantId: c.tenantId, workoutExerciseId: weId, setIndex: i + 1,
-          plannedWeightKg: te.weightKg, plannedReps: timed ? timedSeconds(te.reps, null) : te.reps, // как в программе (programDto) — те же секунды
+          plannedWeightKg: gymHere.has(ex.id) ? gymHere.get(ex.id)!.here?.weight ?? null : te.weightKg,
+          plannedReps: timed ? timedSeconds(te.reps, null) : te.reps, // как в программе (programDto) — те же секунды
         });
       }
     }
@@ -1176,11 +1183,12 @@ app.post('/clients/:id/workouts', async (req) => {
     include: { exercises: { orderBy: { orderIndex: 'asc' }, include: { exercise: { include: { muscles: { include: { muscleGroup: true } }, media: true } }, sets: { orderBy: { setIndex: 'asc' } } } } },
   });
   // «в прошлый раз» — сразу при старте: без него подсказки веса в тренировке не появлялись
-  const prevDto = await fillPrev({ exercises: (full?.exercises ?? []).map((we) => ({ exerciseId: we.exerciseId, prev: null as { weight: number; reps: number } | null })) }, c.tenantId, id, new Date());
+  const prevDto = await fillPrev({ exercises: (full?.exercises ?? []).map((we) => ({ exerciseId: we.exerciseId, prev: null as { weight: number; reps: number } | null, gym: null as { newHere: boolean; home: { weight: number; reps: number } | null } | null })) }, c.tenantId, id, new Date(), w.gymId);
   const prevOf = new Map(prevDto.exercises.map((e) => [e.exerciseId, e.prev ?? null]));
+  const gymOfEx = new Map(prevDto.exercises.map((e) => [e.exerciseId, e.gym ?? null]));
   return ok({
     id: w.id, clientId: id, title: w.title, status: w.status, mode: w.mode,
-    startedAt: w.startedAt?.toISOString() ?? null, completedAt: null,
+    startedAt: w.startedAt?.toISOString() ?? null, completedAt: null, gymId: w.gymId ?? null,
     loadAdjust: loadAdjustDto(adjusted),
     exercises: (full?.exercises ?? []).map((we) => ({
       id: we.id, exerciseId: we.exerciseId, name: we.exercise.nameRu,
@@ -1188,6 +1196,7 @@ app.post('/clients/:id/workouts', async (req) => {
       muscleLoad: we.exercise.muscles.map((m) => ({ slug: m.muscleGroup.slug, contribution: Number(m.contribution) })),
       mediaId: mediaIdFor(we.exerciseId, we.exercise.media[0]),
       orderIndex: we.orderIndex, supersetGroup: we.supersetGroup, restSeconds: we.restSeconds, prev: prevOf.get(we.exerciseId) ?? null,
+      gym: gymOfEx.get(we.exerciseId) ?? null,
       targetRpe: we.plannedRpe != null ? Number(we.plannedRpe) : null, tempo: we.tempo ?? null,
       sets: we.sets.map((s) => ({
         id: s.id, setIndex: s.setIndex,
@@ -1470,6 +1479,7 @@ registerHabits(app);
 registerCoachChat(app);
 registerChat(app);
 registerJournal(app);
+registerGyms(app);
 registerNutrition(app);
 registerCoachLink(app);
 registerCoachDay(app);

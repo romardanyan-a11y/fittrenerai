@@ -13,7 +13,7 @@ import type {
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, DEFAULT_SET_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, habitRecoveryFactor, habitBoostPct, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
-  LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, swapLoad, e1rmFromSet, usableForBaseline,
+  LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, swapLoad, isGymDependent, e1rmFromSet, usableForBaseline,
   computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
   buildMicrocycle, expandProgram, splitForWeekdays, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
   programBias, refineMuscles, muscleShares, programVolumeRows,
@@ -403,6 +403,13 @@ const mockHabitsConfig: Record<string, import('@fit/shared/data').HabitsConfig> 
 
 /* ИИ-тренер в демо: заготовленные ответы по ключевым словам — без сети и без трат */
 /** Переписка с тренером в демо: пара сообщений — экран чата не пустой. */
+/** Залы в демо: в памяти; первый «Новый зал» заводит и «Основной зал». */
+const mockGyms: Record<string, import('./types.js').GymsState> = {};
+const gymsOf = (clientId: string) => (mockGyms[clientId] ??= { gyms: [], homeGymId: null, currentGymId: null });
+const gymView = (st: import('./types.js').GymsState): import('./types.js').GymsState => ({
+  ...st, gyms: st.gyms.map((g) => ({ ...g, home: g.id === st.homeGymId, current: g.id === (st.currentGymId ?? st.homeGymId) })),
+});
+
 const mockChat: Record<string, import('./types.js').ChatMessage[]> = {};
 function demoChat(clientId: string): import('./types.js').ChatMessage[] {
   if (clientId !== 'cl_anna') return [];
@@ -1088,6 +1095,70 @@ export const mockApi: Api = {
     const m = { id: `chat_${Date.now()}`, author: viewer as 'coach' | 'client', text, at: new Date().toISOString(), mine: true, read: false };
     (mockChat[clientId] ??= demoChat(clientId)).push(m);
     return { message: m, delivered: true };
+  },
+  async getGyms(clientId) {
+    await delay(80);
+    return gymView(gymsOf(clientId));
+  },
+  async addGym(clientId, name) {
+    await delay(150);
+    const st = gymsOf(clientId);
+    if (!st.homeGymId) {
+      st.gyms.push({ id: 'gym_home', name: 'Основной зал', home: true, current: true, workouts: 12 });
+      st.homeGymId = 'gym_home';
+    }
+    const id = `gym_${Date.now()}`;
+    st.gyms.push({ id, name, home: false, current: true, workouts: 0 });
+    st.currentGymId = id;
+    return gymView(st);
+  },
+  async updateGym(clientId, gymId, patch) {
+    await delay(120);
+    const st = gymsOf(clientId);
+    const g = st.gyms.find((x) => x.id === gymId);
+    if (g && patch.name) g.name = patch.name;
+    if (g && patch.home) st.homeGymId = gymId;
+    return gymView(st);
+  },
+  async setCurrentGym(clientId, gymId) {
+    await delay(100);
+    const st = gymsOf(clientId);
+    st.currentGymId = gymId;
+    return gymView(st);
+  },
+  async deleteGym(clientId, gymId) {
+    await delay(120);
+    const st = gymsOf(clientId);
+    if (gymId === st.homeGymId) throw new Error('HOME_GYM');
+    st.gyms = st.gyms.filter((g) => g.id !== gymId);
+    if (st.currentGymId === gymId) st.currentGymId = st.homeGymId;
+    return gymView(st);
+  },
+  async setWorkoutGym(workoutId, gymId) {
+    await delay(150);
+    const w = workouts[workoutId];
+    const st = gymsOf(w?.clientId ?? 'cl_anna');
+    st.currentGymId = gymId;
+    const g = st.gyms.find((x) => x.id === gymId);
+    const home = gymId === st.homeGymId;
+    if (w) w.gymId = gymId;
+    return {
+      gymId, gymName: g?.name ?? 'Зал', home,
+      exercises: (w?.exercises ?? []).map((e) => {
+        const cat = exerciseById(e.exerciseId);
+        const dependent = cat ? isGymDependent(cat) : false;
+        // в демо истории по залам нет: в новом зале тренажёр «новый», в основном — как было
+        return { id: e.id, exerciseId: e.exerciseId, dependent, prev: dependent && !home ? null : e.prev ?? null, gym: dependent && !home ? { newHere: true, home: e.prev ?? null } : null };
+      }),
+    };
+  },
+  async saveWorkoutNotes(workoutId, body) {
+    await delay(100);
+    const w = workouts[workoutId];
+    if (!w) return null;
+    if (body.note !== undefined) w.note = body.note;
+    for (const e of body.exercises ?? []) { const ex = w.exercises.find((x) => x.id === e.id); if (ex) ex.note = e.note; }
+    return w;
   },
   async sendJournal() {
     await delay(500);

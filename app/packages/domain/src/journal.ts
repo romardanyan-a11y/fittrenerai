@@ -20,6 +20,8 @@ export interface JournalSet {
 }
 export interface JournalExercise {
   name: string;
+  /** комментарий к упражнению («сиденье на 4») */
+  note?: string | null;
   sets: JournalSet[];
 }
 export interface JournalWorkout {
@@ -83,8 +85,8 @@ export function journalSheets(input: JournalWorkout[]): XlsxSheet[] {
         );
         if (hasTime) row.push({ v: s.seconds ? mmss(s.seconds) : null });
         if (hasRpe) row.push({ v: s.rpe ?? null, s: 'num' });
-        // заметка тренировки — в её первой строке, заметка подхода — в своей
-        row.push({ v: [first ? w.note : null, s.note].filter(Boolean).join(' · ') || null });
+        // заметка тренировки — в её первой строке, упражнения — в его первой, подхода — в своей
+        row.push({ v: [first ? w.note : null, si === 0 ? e.note : null, s.note].filter(Boolean).join(' · ') || null });
         rows.push(row);
         shaded.push(wi % 2 === 1);
         first = false;

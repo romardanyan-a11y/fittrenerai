@@ -24,6 +24,7 @@ import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT, GIFS_ON } from './features.
 import { checkAndCountUsage } from './entitlements.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { localDate } from './time.js';
+import { countsForProgress } from './gyms.js';
 import { scheduleProgram, unscheduleProgram, carryScheduleToNewProgram, scheduledProgramWeek } from './program-schedule.js';
 import { generateMicrocycleAI, type AiCallMeta, type GenerateContext, type MicrocycleCandidate } from './ai.js';
 
@@ -112,16 +113,19 @@ async function historyBaselines(tenantId: string, clientId: string, excludeWorko
     },
     select: {
       actualWeightKg: true, actualReps: true, plannedWeightKg: true, plannedReps: true,
-      workoutExercise: { select: { exercise: { select: { nameEn: true, equipment: true } }, workout: { select: { completedAt: true } } } },
+      workoutExercise: { select: { exercise: { select: { nameEn: true, equipment: true } }, workout: { select: { completedAt: true, gymId: true } } } },
     },
     orderBy: { createdAt: 'desc' },
     take: 4000,
   });
+  // Смит в другом зале — не в силовые: у тренажёров свои веса (залы, 06.10.2026)
+  const owner = await prisma.client.findFirst({ where: { id: clientId, tenantId }, select: { homeGymId: true } });
   const models = new Map<string, LoadModel | null>();
   const best: HistoryBaselines = {};
   const dates: Partial<Record<Lift, number>> = {};
   for (const s of sets) {
     const ex = s.workoutExercise.exercise;
+    if (!countsForProgress(ex, s.workoutExercise.workout.gymId, owner?.homeGymId)) continue;
     const key = `${ex.nameEn}|${ex.equipment.join(',')}`;
     if (!models.has(key)) {
       const model = loadModelFor(ex);

@@ -12,8 +12,9 @@ import { useBottomStack } from '../lib/bottomStack.js';
 import { rirLabel } from '../lib/program.js';
 import { NumText } from './NumText.js';
 import { Icon } from './Icon.js';
-import { Ring, pressHandlers } from './ui.js';
+import { Ring, pressHandlers, Sheet, ListCard, ListRow } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
+import { gymHint } from '../lib/gymHint.js';
 
 /**
  * Режим зала — вся тренировка по одному подходу на экран.
@@ -33,6 +34,13 @@ type Props = {
   onEditWeight: (exId: string, setId: string, current: number) => void;
   onEditReps: (exId: string, setId: string, current: number) => void;
   onTech: (ex: WorkoutExercise) => void;
+  /** комментарий к подходу, упражнению или тренировке (шторка CommentSheet) */
+  onComment: (exId: string, setId: string | null) => void;
+  /** у клиента — второй режим зала «по одному упражнению» */
+  onFocusMode?: () => void;
+  /** зал: «Зал: Новый» (не основной) — тап открывает шторку залов */
+  gymLabel?: string | null;
+  onGyms: () => void;
 };
 
 const byOrder = (a: WorkoutExercise, b: WorkoutExercise) => a.orderIndex - b.orderIndex;
@@ -42,7 +50,8 @@ function muscleName(slug: string): string {
   return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
 }
 
-export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps, onTech }: Props) {
+export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps, onTech, onComment, onFocusMode, gymLabel, onGyms }: Props) {
+  const [menu, setMenu] = useState(false);
   const workout = useWorkout((s) => s.workout);
   const rest = useWorkout((s) => s.rest);
   // нижний ряд — опора для подсказки после подхода: она встаёт ровно над ним
@@ -157,13 +166,19 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
         <div style={{ flex: 1, textAlign: 'center' }}>
           <div className="num" style={{ fontSize: 22, fontWeight: 800 }}>{formatClock(elapsed)}</div>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
-            подходов {doneCount} из {allSets.length}
+            подходов {doneCount} из {allSets.length}{exs.length > 1 && exIndex >= 0 ? ` · упражнение ${exIndex + 1} из ${exs.length}` : ''}
           </div>
         </div>
-        <div style={{ ...roundBtn(40), fontSize: 12, fontWeight: 800, color: 'var(--text-dim)' }} aria-label={`Упражнение ${exIndex + 1} из ${exs.length}`}>
-          {exIndex + 1}/{exs.length}
-        </div>
+        {/* меню: комментарий к тренировке, другой вид — вместо счётчика (он ушёл в подпись) */}
+        <button onClick={() => { haptics.selection(); setMenu(true); }} aria-label="Меню тренировки" style={roundBtn(44)}>
+          <Icon name="more" size={20} />
+        </button>
       </div>
+      {gymLabel && (
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}>
+          <button type="button" className="gym-chip" onClick={onGyms}><Icon name="pin" size={14} />Зал: {gymLabel}</button>
+        </div>
+      )}
       <div style={{ height: 4, borderRadius: 2, background: 'var(--surface-2)', margin: '12px 0 4px', overflow: 'hidden' }}>
         <div
           style={{
@@ -204,6 +219,17 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
               <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 4 }}>
                 {ex.supersetGroup ? 'суперсет · ' : ''}{ex.muscles.map(muscleName).join(' · ') || ' '}
               </div>
+              {gymHint(ex) && (
+                <div className={ex.gym?.newHere ? 'gym-hint new' : 'gym-hint'}><Icon name="pin" size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span>{gymHint(ex)}</span></div>
+              )}
+              {/* комментарий к упражнению — «сиденье на 4»: тап — изменить */}
+              {ex.note && (
+                <button type="button" onClick={() => onComment(ex.id, null)} aria-label="Изменить комментарий к упражнению"
+                  style={{ display: 'flex', gap: 5, marginTop: 5, padding: 0, border: 0, background: 'none', textAlign: 'left', color: 'var(--text-dim)', fontSize: 13, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+                  <Icon name="chat" size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>{ex.note}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -281,14 +307,28 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                   {watch?.setId === set.id ? 'Сбросить' : 'Засечь время'}
                 </button>
               )}
-              {/* словами, а не шкалой RPE: «запас 2» — сколько повторов ещё мог (как «Как подход?» в фокусе) */}
-              <button
-                onClick={() => cycleSetRpe(ex.id, set.id!)}
-                aria-label={`Насколько тяжело: ${set.rpe != null ? rirLabel(set.rpe) : 'не отмечено'} — нажмите, чтобы изменить`}
-                style={{ alignSelf: 'center', minHeight: 44, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
-              >
-                тяжесть: <span style={{ color: rpeColor(set.rpe) }}>{set.rpe != null ? rirLabel(set.rpe) : '—'}</span>
-              </button>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                {/* словами, а не шкалой RPE: «запас 2» — сколько повторов ещё мог (как «Как подход?» в фокусе) */}
+                <button
+                  onClick={() => cycleSetRpe(ex.id, set.id!)}
+                  aria-label={`Насколько тяжело: ${set.rpe != null ? rirLabel(set.rpe) : 'не отмечено'} — нажмите, чтобы изменить`}
+                  style={{ minHeight: 44, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+                >
+                  тяжесть: <span style={{ color: rpeColor(set.rpe) }}>{set.rpe != null ? rirLabel(set.rpe) : '—'}</span>
+                </button>
+                {/* комментарий к подходу или упражнению — «последний в раскачку», «сиденье на 4» */}
+                <button
+                  onClick={() => { haptics.selection(); onComment(ex.id, set.id ?? null); }}
+                  aria-label={set.note ? 'Изменить комментарий к подходу' : 'Комментарий'}
+                  style={{ minHeight: 44, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Icon name="chat" size={16} />
+                  комментарий
+                </button>
+              </div>
+              {set.note && (
+                <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-dim)', overflowWrap: 'anywhere', lineHeight: 1.35 }}>«{set.note}»</div>
+              )}
             </div>
           ) : (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, color: 'var(--text-mute)' }}>
@@ -343,6 +383,41 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
           </div>
         </>
       )}
+
+      <Sheet local open={menu} onClose={() => setMenu(false)} title="Тренировка">
+        <ListCard style={{ background: 'var(--surface-2)' }}>
+          <ListRow first onClick={() => { setMenu(false); if (ex) onComment(ex.id, set?.id ?? null); }}>
+            <Icon name="chat" size={18} />
+            <span style={{ display: 'flex', flexDirection: 'column' }}>
+              <span style={{ fontWeight: 600 }}>Комментарий</span>
+              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>к подходу, упражнению или тренировке</span>
+            </span>
+          </ListRow>
+          <ListRow onClick={() => { setMenu(false); onGyms(); }}>
+            <Icon name="pin" size={18} />
+            <span style={{ display: 'flex', flexDirection: 'column' }}>
+              <span style={{ fontWeight: 600 }}>{gymLabel ? `Зал: ${gymLabel}` : 'Я в другом зале'}</span>
+              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>у тренажёров в каждом зале свои веса</span>
+            </span>
+          </ListRow>
+          {onFocusMode && (
+            <ListRow onClick={() => { setMenu(false); onFocusMode(); }}>
+              <Icon name="expand" size={18} />
+              <span style={{ display: 'flex', flexDirection: 'column' }}>
+                <span style={{ fontWeight: 600 }}>По одному упражнению</span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>все подходы упражнения таблицей</span>
+              </span>
+            </ListRow>
+          )}
+          <ListRow onClick={() => { setMenu(false); onExit(); }}>
+            <Icon name="doc" size={18} />
+            <span style={{ display: 'flex', flexDirection: 'column' }}>
+              <span style={{ fontWeight: 600 }}>Показать списком</span>
+              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>только в этой тренировке</span>
+            </span>
+          </ListRow>
+        </ListCard>
+      </Sheet>
     </div>
   );
 }
