@@ -17,32 +17,8 @@ import { useQuery } from '@tanstack/react-query';
 import { ChalkWeek } from '../../components/ChalkHome.js';
 import { habitsPercent } from '../../components/Habits.js';
 import { useMyClient } from '../../lib/me.js';
-
-/** Разовый салют при личных рекордах — чистый CSS, без зависимостей. */
-function Confetti() {
-  const pieces = Array.from({ length: 36 }, (_, i) => i);
-  const colors = ['#d92827', '#171819', '#8d9399', '#cfd1d3'];
-  return (
-    <div style={{ position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, pointerEvents: 'none', zIndex: 900, overflow: 'hidden' }} aria-hidden>
-      <style>{`@keyframes cf-fall { 0% { transform: translateY(-6vh) rotate(0deg); opacity: 1; } 100% { transform: translateY(105vh) rotate(720deg); opacity: 0.4; } }`}</style>
-      {pieces.map((i) => (
-        <span
-          key={i}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: `${(i * 137) % 100}%`,
-            width: 7 + (i % 3) * 3,
-            height: 10 + (i % 4) * 3,
-            borderRadius: 2,
-            background: colors[i % colors.length],
-            animation: `cf-fall ${2.2 + (i % 5) * 0.35}s ease-in ${(i % 7) * 0.12}s 1 forwards`,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
+import { Confetti } from '../../components/Confetti.js';
+import { NewAchievements, useFreshAchievements } from '../../components/Medals.js';
 
 /**
  * Итог тренировки: что уходит клиенту в Telegram (тоннаж, PR, стрик, остаток пакета).
@@ -60,6 +36,9 @@ export function ReportSheet() {
   const theme = useApp((st) => st.theme);
   const toast = useApp((s) => s.toast);
   const forClient = useApp((s) => s.viewRole === 'client');
+  // новые достижения — только самому клиенту: тренер видит итог чужой тренировки
+  const { clientId: myClientId } = useMyClient();
+  const freshAch = useFreshAchievements(forClient ? myClientId : null);
   const [sendingCard, setSendingCard] = useState(false);
   async function sendCard() {
     setSendingCard(true);
@@ -132,7 +111,9 @@ export function ReportSheet() {
         </>
       )}
     >
-      {(report.prs.length > 0 || (report.facts ?? []).some((f) => f.startsWith('Первая тренировка'))) && <Confetti />}
+      {(report.prs.length > 0 || (report.facts ?? []).some((f) => f.startsWith('Первая тренировка')) || freshAch.length > 0) && <Confetti />}
+      {/* новое достижение — первым: самый «дофаминовый» момент тренировки (владелец 06.10.2026) */}
+      {forClient && <NewAchievements list={freshAch} />}
       {/* клиенту — как в «Роме»: большая галочка, три плитки, рекорды зелёной карточкой */}
       {forClient && <ClientSummary report={rep} />}
       {/* KPI row */}

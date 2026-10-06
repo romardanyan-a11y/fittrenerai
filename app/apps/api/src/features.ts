@@ -1791,11 +1791,22 @@ export function registerFeatures(app: FastifyInstance) {
         }
       }
     }
-    const grew = [...byEx.values()].some((x) => x.last > x.first + 0.1);
-    const early = workouts.some((w) => w.startedAt && ((w.startedAt.getUTCHours() + 3) % 24) < 8); // МСК до 8 утра
+    const grewCount = [...byEx.values()].filter((x) => x.last > x.first + 0.1).length;
+    const grew = grewCount > 0;
+    // время и день — по Москве (UTC+3), как и «до 8 утра»
+    const msk = (d: Date) => new Date(d.getTime() + 3 * 3_600_000);
+    const early = workouts.some((w) => w.startedAt && msk(w.startedAt).getUTCHours() < 8);
+    const late = workouts.some((w) => w.startedAt && msk(w.startedAt).getUTCHours() >= 21);
+    const weekend = workouts.some((w) => w.completedAt && [0, 6].includes(msk(w.completedAt).getUTCDay()));
+    const perWeek = new Map<number, number>();
+    for (const w of workouts) if (w.completedAt) perWeek.set(weekKey(w.completedAt), (perWeek.get(weekKey(w.completedAt)) ?? 0) + 1);
+    const maxWeek = Math.max(0, ...perWeek.values());
+    // вернулся после перерыва: между соседними тренировками две недели и больше
+    const times = workouts.map((w) => w.completedAt?.getTime()).filter((t): t is number => t != null);
+    const comeback = times.some((t, i) => i > 0 && t - times[i - 1]! >= 14 * 86_400_000);
     const n = workouts.length;
 
-    return ok(buildAchievements({ n, tonnage, streak, grew, early }));
+    return ok(buildAchievements({ n, tonnage, streak, grew, early, sets: doneSets.length, grewCount, late, weekend, maxWeek, comeback }));
   });
 
   /* ------------------------------ итоги недели (тренеру) ------------------------------ */

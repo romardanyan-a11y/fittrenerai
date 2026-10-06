@@ -2738,6 +2738,12 @@ export const mockApi: Api = {
       streak: 3,
       grew: true,
       early: clientId === 'cl_anna',
+      sets: (clientId === 'cl_anna' ? 410 : 40) + doneSets.length,
+      grewCount: clientId === 'cl_anna' ? 4 : 1,
+      weekend: true,
+      maxWeek: 3,
+      late: false,
+      comeback: false,
     });
   },
 

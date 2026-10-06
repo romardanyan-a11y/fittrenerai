@@ -136,6 +136,10 @@ export function Icon({
  * заглушками и рисуются по-разному на разных телефонах.
  */
 export const ACHIEVEMENT_ICON: Record<string, IconName> = {
-  first: 'target', w5: 'flame', w25: 'sparkles', w100: 'trophy',
-  t10: 'blocks', t100: 'chart', streak4: 'bolt', pr: 'trophy', early: 'sun',
+  first: 'target', w5: 'flame', w10: 'dumbbell', w25: 'sparkles', w50: 'star', w100: 'trophy', w200: 'trophy',
+  t1: 'blocks', t10: 'blocks', t50: 'stack', t100: 'chart', t250: 'chart',
+  streak2: 'bolt', streak4: 'bolt', streak8: 'flame', streak12: 'calendar', streak26: 'star',
+  pr: 'up', pr5: 'chart', pr15: 'trophy',
+  s100: 'check', s500: 'check', s1000: 'star',
+  week4: 'flame', early: 'sun', late: 'moon', weekend: 'calendar', comeback: 'refresh',
 };

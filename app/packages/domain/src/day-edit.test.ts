@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { carryDayEdit, numsChanged } from './day-edit.js';
 
-const ex = (sets: number, reps: number, weightKg: number | null, restSeconds = 90, extra = {}) => ({ exerciseId: 'x', sets, reps, weightKg, restSeconds, ...extra });
+type Ex = { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds: number; repsMin?: number; repsMax?: number };
+const ex = (sets: number, reps: number, weightKg: number | null, restSeconds = 90, extra: Partial<Ex> = {}): Ex => ({ exerciseId: 'x', sets, reps, weightKg, restSeconds, ...extra });
 
 describe('правка дня — в следующие недели с сохранением роста', () => {
   it('подходы: та же прибавка, разгрузка остаётся легче', () => {
