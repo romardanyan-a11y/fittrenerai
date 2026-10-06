@@ -1,4 +1,5 @@
 import type { Api } from './types.js';
+import { useApp } from '../store/app.js';
 import {
   EXERCISES, BASE_WEIGHTS, EXERCISE_ALIASES, PLANS, MUSCLE_GROUPS, isCoreExercise, isCommonExercise, popularRank,
   DEMO_CLIENTS, DEMO_CONSTRAINTS, DEMO_RECENT, DEMO_MEASUREMENTS, DEMO_NUTRITION,
@@ -401,6 +402,19 @@ const mockHabitDays: Record<string, Record<string, string[]>> = {
 const mockHabitsConfig: Record<string, import('@fit/shared/data').HabitsConfig> = {};
 
 /* ИИ-тренер в демо: заготовленные ответы по ключевым словам — без сети и без трат */
+/** Переписка с тренером в демо: пара сообщений — экран чата не пустой. */
+const mockChat: Record<string, import('./types.js').ChatMessage[]> = {};
+function demoChat(clientId: string): import('./types.js').ChatMessage[] {
+  if (clientId !== 'cl_anna') return [];
+  const at = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  return [
+    { id: 'chat_1', author: 'coach', text: 'Анна, привет! Как плечо после жима? Если тянет — в среду поставлю жим гантелей вместо штанги.', at: at(26), mine: false, read: true },
+    { id: 'chat_2', author: 'client', text: 'Привет! Чуть тянет, но терпимо. Давайте гантели 👍', at: at(25), mine: false, read: true },
+    { id: 'chat_3', author: 'coach', text: 'Поменял. Сегодня держи запас 2 повтора и не геройствуй 🙂', at: at(3), mine: false, read: true },
+    // новое от клиента — у тренера точка на вкладке «Чат» и повод в списке клиентов
+    { id: 'chat_4', author: 'client', text: 'Хорошо! Сегодня в 19:00 буду в зале', at: at(1), mine: false, read: false },
+  ];
+}
 const mockCoachChat: Record<string, import('./types.js').CoachChatMessage[]> = {};
 let mockCoachUsed = 3;
 function mockCoachReply(text: string): string {
@@ -1059,6 +1073,33 @@ export const mockApi: Api = {
     if (on) set.add(habitId); else set.delete(habitId);
     days[d] = [...set];
     return { date: d, done: days[d]! };
+  },
+  async getChat(clientId) {
+    await delay(80);
+    const viewer = useApp.getState().viewRole === 'client' ? 'client' : 'coach';
+    const list = (mockChat[clientId] ??= demoChat(clientId));
+    // открыл — сообщения другой стороны прочитаны
+    for (const m of list) if (m.author !== viewer) m.read = true;
+    return { messages: list.map((m) => ({ ...m, mine: m.author === viewer })) };
+  },
+  async sendChat(clientId, text) {
+    await delay(120);
+    const viewer = useApp.getState().viewRole === 'client' ? 'client' : 'coach';
+    const m = { id: `chat_${Date.now()}`, author: viewer as 'coach' | 'client', text, at: new Date().toISOString(), mine: true, read: false };
+    (mockChat[clientId] ??= demoChat(clientId)).push(m);
+    return { message: m, delivered: true };
+  },
+  async getChatUnread() {
+    await delay(60);
+    const viewer = useApp.getState().viewRole === 'client' ? 'client' : 'coach';
+    const byClient: Record<string, number> = {};
+    for (const id of ['cl_anna', 'cl_mikhail']) {
+      const n = (mockChat[id] ??= demoChat(id)).filter((m) => m.author !== viewer && !m.read).length;
+      if (n) byClient[id] = n;
+    }
+    const own = viewer === 'client' ? (mockChat.cl_anna ??= demoChat('cl_anna')) : [];
+    const last = [...own].reverse().find((m) => m.author === 'coach') ?? null;
+    return { total: Object.values(byClient).reduce((a, b) => a + b, 0), byClient, last: last ? { ...last, mine: false } : null };
   },
   async getCoachChat(clientId) {
     await delay(80);

@@ -176,6 +176,7 @@ model Client {
   constraints  ClientConstraint[]
   habitDays    ClientHabitDay[]
   coachChat    CoachChatMessage[]
+  chatMessages ChatMessage[]
   weeklyReports WeeklyReport[]
   workouts     Workout[]
   readiness    ReadinessScore[]
@@ -939,4 +940,26 @@ model CoachInviteCode {
   createdAt DateTime @default(now())
 
   @@index([tenantId])
+}
+
+// Переписка клиента с тренером (по «Роме» владельца, 06.10.2026: «отдельный чат с тренером»).
+// Сообщения тренера клиенту из заметок (toClient) тоже ложатся сюда.
+model ChatMessage {
+  id        String    @id @default(uuid())
+  tenantId  String
+  clientId  String
+  /// coach | client
+  author    String
+  text      String
+  createdAt DateTime  @default(now())
+  /// когда прочитала другая сторона
+  readAt    DateTime?
+  /// копия в Telegram у другой стороны: ответ на неё (свайп влево) попадает в эту же переписку
+  tgChatId    String?
+  tgMessageId Int?
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, clientId, createdAt])
+  @@index([tgChatId, tgMessageId])
 }

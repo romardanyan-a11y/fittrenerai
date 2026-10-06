@@ -235,11 +235,11 @@ export function MyProfileScreen() {
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>видит твои тренировки и самочувствие</div>
                 </div>
               </ListRow>
-              <ListRow onClick={() => show('notes', { clientId })}>
-                <RowIcon name="note" />
+              <ListRow onClick={() => show('chat', { clientId })}>
+                <RowIcon name="chat" />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Сообщения тренера</div>
-                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>советы и комментарии к тренировкам</div>
+                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Переписка с тренером</div>
+                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>вопросы, советы, перенос тренировки</div>
                 </div>
                 <Icon name="chevron" size={16} color="var(--text-mute)" />
               </ListRow>

@@ -15,7 +15,7 @@ export type IconName =
   | 'sleep' | 'muscle' | 'bolt' | 'ticket' | 'scale' | 'star'
   | 'send' | 'refresh' | 'close' | 'mic' | 'warning' | 'money' | 'pin'
   | 'book' | 'chain' | 'news' | 'up' | 'down' | 'copy' | 'minus' | 'bell'
-  | 'more' | 'expand' | 'home'
+  | 'more' | 'expand' | 'home' | 'chat'
   // привычки дня без эмодзи (облик «Мел и гриф», октябрь 2026)
   | 'drop' | 'steps' | 'protein' | 'nope' | 'pill' | 'cup'
   // док «Мел и гриф»: еда — вилка с ножом, прогресс — столбики, сегодня — стопка блинов (как на макете)
@@ -79,6 +79,8 @@ const PATHS: Record<IconName, React.ReactNode> = {
   scale: <><path d="M12 4.6v15M8 19.6h8M4 8h16" /><path d="M4 8l-2.6 5.4a3 3 0 0 0 5.2 0z" /><path d="M20 8l-2.6 5.4a3 3 0 0 0 5.2 0z" /><circle cx="12" cy="4.6" r="1.4" /></>,
   // избранное: заливка включается через style={{ fill: 'currentColor' }}
   star: <><path d="M12 3.8l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 10l5.9-.9z" /></>,
+  // переписка с тренером: облачко с хвостиком и две строки текста
+  chat: <><path d="M5.5 4.5h13a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H10l-4.5 3.5V17H5.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2z" /><path d="M8 9.5h8M8 12.8h5" /></>,
   send: <><path d="M20.5 3.5L10.8 13.2" /><path d="M20.5 3.5l-6.2 17-3.5-7.3-7.3-3.5z" /></>,
   refresh: <><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20.5 3.5v4.2h-4.2" /></>,
   close: <><path d="M6 6l12 12M18 6L6 18" /></>,

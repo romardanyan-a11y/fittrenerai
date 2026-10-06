@@ -120,11 +120,23 @@ function ClientHomeInner() {
     queryKey: ['program', clientId],
     queryFn: () => api.getProgram(clientId),
   });
-  const { data: notes = [] } = useQuery({
-    queryKey: ['notes', clientId],
-    queryFn: () => api.getNotes(clientId),
+  // переписка с тренером: непрочитанное — числом на кнопке в шапке, последнее сообщение
+  // тренера — карточкой «От тренера» (запрос не отмечает прочитанным)
+  const { data: chatInfo } = useQuery({
+    queryKey: ['chat-unread'],
+    queryFn: () => api.getChatUnread(),
     enabled: !isSelf,
+    refetchInterval: 60_000,
   });
+  const chatUnread = chatInfo?.byClient[clientId] ?? 0;
+  const openChat = () => { haptics.selection(); show('chat', { clientId }); };
+  // кнопка «Ответить» в Telegram ведёт сюда с ?chat=1 — сразу переписка; параметр одноразовый
+  const [homeParams, setHomeParams] = useSearchParams();
+  useEffect(() => {
+    if (isSelf || !me || !homeParams.get('chat')) return;
+    setHomeParams({}, { replace: true });
+    show('chat', { clientId: me.id });
+  }, [isSelf, me, homeParams, setHomeParams, show]);
   // самозапись: карточка есть, только если тренер открыл окна или у клиента уже есть записи
   const { data: booking } = useQuery({ queryKey: ['booking-slots'], queryFn: () => api.getBookingSlots(), staleTime: 60_000, enabled: !isSelf });
   const nextBooking = booking?.mine[0];
@@ -145,8 +157,7 @@ function ClientHomeInner() {
     refetchOnWindowFocus: true,
   });
 
-  // сервер отдаёт клиенту только «Сообщения клиенту»; фильтр здесь — для просмотра «Глазами клиента»
-  const lastNote = notes.find((n) => n.toClient) ?? null;
+  const lastNote = chatInfo?.last ?? null;
   // «сегодняшний» день программы: по расписанию — тренировка, назначенная на сегодня
   // (нет её — сегодня отдых); без расписания (плавающий график) — следующая по порядку
   const { week: weekNo } = programProgress(program);
@@ -227,6 +238,7 @@ function ClientHomeInner() {
           avatarSrc={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
           newsDot={newsDot}
           onAvatar={() => { haptics.selection(); go('/me/profile'); }}
+          chat={isSelf ? undefined : { unread: chatUnread, onOpen: openChat }}
         />
 
         <div className="hc-flow">
@@ -486,11 +498,11 @@ function ClientHomeInner() {
         {checkInSheet}
 
         {/* последнее сообщение тренера — только если оно есть: пустая карточка
-            «тренер пока ничего не писал» занимала место зря. Все сообщения — во вкладке «Я». */}
+            «тренер пока ничего не писал» занимала место зря. Касание — вся переписка. */}
         {!isSelf && lastNote && (
           <>
             <SectionTitle>От тренера</SectionTitle>
-            <Card onClick={() => show('notes', { clientId })}>
+            <Card onClick={openChat}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <Avatar name={coach?.name ?? 'Тренер'} size={36} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -498,7 +510,9 @@ function ClientHomeInner() {
                   <div data-clamp-ok style={{ fontSize: 13, lineHeight: 1.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' }}>
                     «{lastNote.text}»
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>{fmtRelativeDay(lastNote.createdAt)} · открыть →</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>
+                    {fmtRelativeDay(lastNote.at)} · {chatUnread ? <b style={{ color: 'var(--text)' }}>новое — ответить</b> : 'ответить'}
+                  </div>
                 </div>
               </div>
             </Card>

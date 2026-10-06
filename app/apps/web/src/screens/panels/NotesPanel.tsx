@@ -21,7 +21,12 @@ type Mode = 'self' | 'client';
  *   здесь фильтр ещё раз — для просмотра «Глазами клиента», где сессия тренерская);
  * - занимающийся сам — собственный дневник: самочувствие, травмы, мысли.
  */
-export function NotesPanel({ clientId: ownId, embedded }: { clientId?: string; embedded?: boolean } = {}) {
+export function NotesPanel({ clientId: ownId, embedded, privateOnly }: {
+  clientId?: string;
+  embedded?: boolean;
+  /** вкладка «Чат» у тренера: сообщения клиенту — в переписке выше, здесь только личные заметки */
+  privateOnly?: boolean;
+} = {}) {
   const { ctx, close } = useOverlay();
   const clientId = ownId ?? (ctx.clientId as string);
   const toast = useApp((s) => s.toast);
@@ -41,7 +46,7 @@ export function NotesPanel({ clientId: ownId, embedded }: { clientId?: string; e
     queryKey: ['notes', clientId],
     queryFn: () => api.getNotes(clientId),
   });
-  const notes = readOnly ? all.filter((n) => n.toClient) : all;
+  const notes = readOnly ? all.filter((n) => n.toClient) : privateOnly ? all.filter((n) => !n.toClient) : all;
 
   async function add() {
     const body = text.trim();
@@ -103,7 +108,7 @@ export function NotesPanel({ clientId: ownId, embedded }: { clientId?: string; e
   const body = (
     <>
       {!readOnly && <Card style={{ padding: 12 }}>
-        {coach && (
+        {coach && !privateOnly && (
           <div style={{ marginBottom: 10 }}>
             <Segmented<Mode>
               options={[{ value: 'self', label: 'Для себя' }, { value: 'client', label: 'Клиенту' }]}

@@ -461,6 +461,9 @@ export const liveApi: Api = {
   toggleHabit: (clientId, habitId, on, date) =>
     req(`/clients/${clientId}/habits/toggle`, { method: 'POST', body: JSON.stringify({ habitId, on, ...(date ? { date } : {}) }) }),
   setHabitsConfig: (clientId, config) => req(`/clients/${clientId}/habits/config`, { method: 'PUT', body: JSON.stringify(config) }),
+  getChat: (clientId) => req(`/clients/${clientId}/chat`),
+  sendChat: (clientId, text) => req(`/clients/${clientId}/chat`, { method: 'POST', body: JSON.stringify({ text }) }),
+  getChatUnread: () => req('/chat/unread'),
   getCoachChat: (clientId) => req(`/clients/${clientId}/coach-chat`),
   askCoach: (clientId, text) => req(`/clients/${clientId}/coach-chat`, { method: 'POST', body: JSON.stringify({ text }) }),
   async clearCoachChat(clientId) {

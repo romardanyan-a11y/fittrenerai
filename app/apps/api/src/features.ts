@@ -20,6 +20,7 @@ import {
 } from '@fit/shared';
 import { ok, fail, ctx, canAccessClient, ownClientId as ownClientIdOf } from './http.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
+import { sendCoachChatMessage } from './chat.js';
 import { sellPackage } from './invoices.js';
 import { localDate, localDayRange, addDays, dateWeekday } from './time.js';
 import { NOT_SELF_PROGRAM, validTimeZone, carryScheduleToNewProgram, claimAndFillPlanned, syncSessionTitles, unscheduleProgram, upcomingSessions } from './program-schedule.js';
@@ -1297,25 +1298,10 @@ export function registerFeatures(app: FastifyInstance) {
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const toClient = body.toClient === true;
     const n = await prisma.clientNote.create({ data: { tenantId: c.tenantId, clientId: id, text: body.text, toClient } });
-    // Сообщение клиенту дублируем в Telegram: в приложение он может не заходить днями.
-    // Не дошло (нет Telegram, бот заблокирован) — запись всё равно видна ему в приложении.
-    let delivered = false;
-    if (toClient) {
-      const tgId = await clientTelegramId(id, c.tenantId);
-      if (tgId) {
-        try {
-          const coach = await prisma.user.findUnique({ where: { id: c.userId }, select: { displayName: true } });
-          const res = await tgCall('sendMessage', {
-            chat_id: tgId,
-            text: `💬 ${coach?.displayName ?? 'Тренер'}:\n\n${body.text}`,
-            reply_markup: openAppKeyboard('Открыть приложение', '/me'),
-          }) as { ok?: boolean; skipped?: boolean };
-          delivered = res.ok === true && !res.skipped;
-        } catch {
-          // сеть до Telegram упала — запись уже сохранена, тренер увидит «не доставлено»
-        }
-      }
-    }
+    // Сообщение клиенту — в переписку (чат с тренером, одна лента для обоих) и копией в
+    // Telegram: в приложение он может не заходить днями. Не дошло (нет Telegram, бот
+    // заблокирован) — сообщение всё равно видно ему в приложении.
+    const delivered = toClient ? await sendCoachChatMessage(c.tenantId, id, body.text) : false;
     return ok({ ...noteDto(n), delivered });
   });
 
