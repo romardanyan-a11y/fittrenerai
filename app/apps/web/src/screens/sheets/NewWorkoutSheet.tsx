@@ -58,7 +58,7 @@ export function NewWorkoutSheet() {
               <Icon name={r.icon} size={18} />
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</div>
+              <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-md)' }}>{r.title}</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{r.hint}</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />

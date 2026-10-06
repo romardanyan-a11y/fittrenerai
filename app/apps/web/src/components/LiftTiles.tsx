@@ -38,7 +38,7 @@ function LiftTile({ l }: { l: LiftTrend }) {
       aria-label={`${l.name}: ${l.start} → ${l.now} кг, ${sign}${fmt(Math.abs(l.changePct))} %`}
       style={{ background: 'var(--surface)', borderRadius: 20, padding: '13px 13px 10px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}
     >
-      <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, minHeight: 32, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+      <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, minHeight: 32, overflowWrap: 'break-word' }}>
         {l.name}
       </div>
       <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, lineHeight: 1.15, marginTop: 4, color: tone, fontVariantNumeric: 'tabular-nums' }}>

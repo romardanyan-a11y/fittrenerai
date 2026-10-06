@@ -721,7 +721,7 @@ function SectionTabs({ value, onChange, top, stuck }: { value: Tab; onChange: (t
                 }}
               >
                 <Icon name={t.icon} size={19} strokeWidth={on ? 2.1 : 1.8} />
-                <span style={{ fontSize: 12, fontWeight: on ? 700 : 600, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span style={{ overflowWrap: 'break-word', fontSize: 12, fontWeight: on ? 700 : 600, maxWidth: '100%' }}>
                   {t.label}
                 </span>
               </span>
@@ -809,7 +809,7 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
             {/* точка тем же цветом, что мышца на карте (статус — точкой, не заливкой) */}
             <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: readinessColor(score, theme) }} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.nameRu}</div>
+              <div style={{ overflowWrap: 'break-word', fontSize: 12, fontWeight: 700 }}>{m.nameRu}</div>
               <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.3 }}>
                 {score == null ? '—' : eta != null && eta > 0 ? `${readinessLabel(score)} · ${fmtRecoveryEta(eta)}` : readinessLabel(score)}
               </div>

@@ -896,7 +896,7 @@ export function WorkoutScreen() {
                 >
                   {formatClock(rest.left)}
                 </div>
-                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5 }}>
                   {nextUp ? `дальше: ${nextUp.ex.name} · ${nextUp.label}` : 'отдых'}
                 </div>
               </div>
@@ -1013,7 +1013,7 @@ export function WorkoutScreen() {
             aria-label={`Отметить подход: ${nextUp.ex.name}, ${nextUp.label}`}
           >
             <Icon name="check" size={18} strokeWidth={2.6} />
-            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span style={{ overflowWrap: 'break-word', minWidth: 0 }}>
               {nextUp.ex.name} · {nextUp.label}
             </span>
           </Button>

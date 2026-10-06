@@ -63,7 +63,7 @@ export function QuickStartSheet() {
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{s.clientName}</div>
-                  <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>
                     {s.title}
                   </div>
                 </div>

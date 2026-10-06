@@ -8,7 +8,11 @@
  * Что считается проблемой:
  *   viewport — элемент правым краем выходит за окно;
  *   clipped  — у блока есть горизонтальное переполнение, но прокрутки нет,
- *              то есть часть содержимого просто недоступна.
+ *              то есть часть содержимого просто недоступна;
+ *   cut      — надпись обрезана многоточием или по строкам (line-clamp). Владелец
+ *              06.10.2026: приложение — для телефона, надписи должно быть видно до
+ *              конца. Превью длинного текста, который открывается целиком по нажатию
+ *              (сообщение тренера, статья), помечается data-clamp-ok.
  * Ряды, которые прокручиваются по горизонтали намеренно (чипы, дни), пропускаются.
  *
  * Запуск:
@@ -221,6 +225,16 @@ function detect(viewportWidth) {
   for (const el of document.querySelectorAll('body *')) {
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    // обрезка надписи — и в прокручиваемых рядах тоже: многоточие там прячет текст так же
+    const ellipsis = cs.textOverflow === 'ellipsis' && el.scrollWidth - el.clientWidth > 1;
+    const clamped = cs.webkitLineClamp && cs.webkitLineClamp !== 'none' && el.scrollHeight - el.clientHeight > 2;
+    if ((ellipsis || clamped) && !el.closest('[data-clamp-ok]') && el.getBoundingClientRect().width > 0) {
+      const key = `t${el.tagName}${Math.round(el.getBoundingClientRect().top)}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        bad.push({ why: 'cut', tag: el.tagName, text: (el.textContent || '').trim().slice(0, 40) });
+      }
+    }
     if (insideScroller(el)) continue;
     // украшение (aria-hidden) внутри блока, который обрезает его намеренно (data-clip-ok):
     // вращающееся кольцо в углу большой карточки дня
