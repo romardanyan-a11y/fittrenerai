@@ -18,6 +18,8 @@ type Json = Record<string, unknown>;
 const stamp = Date.now() % 1_000_000;
 const yk = new Map<string, Json & { status: string }>();
 const charges: Json[] = [];
+/** магазин без автоплатежей: ЮKassa отказывает в сохранении способа оплаты */
+let ykNoRecurring = false;
 const tg: Array<{ method: string; body: Json }> = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestInit) => {
@@ -37,7 +39,8 @@ globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestI
       charges.push(body);
       return new Response(JSON.stringify({ id, status }), { headers: { 'content-type': 'application/json' } });
     }
-    yk.set(id, { id, status: 'pending', amount: body.amount, metadata: body.metadata, payment_method: { id: `pm_${id}`, saved: true } });
+    if (ykNoRecurring && body.save_payment_method) return new Response(JSON.stringify({ type: 'error', code: 'forbidden' }), { status: 403 });
+    yk.set(id, { id, status: 'pending', amount: body.amount, metadata: body.metadata, payment_method: { id: `pm_${id}`, saved: Boolean(body.save_payment_method) } });
     return new Response(JSON.stringify({ id, confirmation: { confirmation_url: `https://yoomoney.ru/checkout/payments/v2/contract?orderId=${id}` } }), { headers: { 'content-type': 'application/json' } });
   }
   if (u.startsWith('https://api.yookassa.ru/v3/payments/')) {
@@ -226,6 +229,28 @@ await runSubscriptionRenewals(at(48));
 const yearSub = await prisma.subscription.findUnique({ where: { id: yearly.sub.id } });
 expect('годовой за 1,5 дня — списан и продлён на год', [mine(yearly), Math.round(((yearSub?.currentPeriodEnd?.getTime() ?? 0) - at(84).getTime()) / 86_400_000) >= 364], [1, true]);
 expect('  третьей попытки по отклонённой карте нет', mine(declined), 2);
+
+console.log('автоплатежи в магазине не включены:');
+ykNoRecurring = true;
+const noRec = await mkCoach('Без автоплатежей', false);
+const nr = (await call<Checkout>(noRec.token, 'POST', '/billing/create-checkout', { planCode: 'pro10', period: 'month' }));
+expect('оплата всё равно проходит — без сохранения карты', [nr.data?.provider, Boolean(nr.data?.checkoutUrl)], ['yookassa', true]);
+yk.get(nr.data.paymentId)!.status = 'succeeded';
+await hook(nr.data.paymentId);
+const nrSub = await prisma.subscription.findFirst({ where: { tenantId: noRec.tenant.id, status: 'active' } });
+expect('  тариф включён, карты для автопродления нет', [nrSub?.planCode, nrSub?.providerCustomerId ?? null], ['pro10', null]);
+ykNoRecurring = false;
+// за 2,5 дня до конца — напоминание «заканчивается», списания нет
+await prisma.subscription.update({ where: { id: nrSub!.id }, data: { currentPeriodEnd: at(24 * 6 + 60), renewNoticeAt: null } });
+const trialEnding = await mkCoach('Пробный кончается', true);
+await prisma.subscription.updateMany({ where: { tenantId: trialEnding.tenant.id }, data: { currentPeriodEnd: at(24 * 6 + 48) } });
+t0 = tg.length;
+const chargesBefore = charges.length;
+await runSubscriptionRenewals(at(24 * 6));
+expect('бот: «Pro 10 заканчивается …» и «Пробный Pro заканчивается …», без списаний', [said(t0, 'Pro 10 заканчивается'), said(t0, 'Пробный Pro заканчивается'), charges.length - chargesBefore], [true, true, 0]);
+t0 = tg.length;
+await runSubscriptionRenewals(at(24 * 6 + 2));
+expect('  второй раз не напоминает', said(t0, 'заканчивается'), false);
 
 console.log('вернулся со страницы ЮKassa:');
 const back = (await call<Checkout>(freeCoach.token, 'POST', '/billing/create-checkout', { planCode: 'pro50', period: 'month' })).data;
