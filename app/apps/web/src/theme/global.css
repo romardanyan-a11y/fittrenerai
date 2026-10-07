@@ -3495,6 +3495,8 @@ body::before {
 .bill-founding svg { flex: none; margin-top: 1px; color: var(--plate-yellow-text); }
 .bill-plan { padding: 14px; }
 /* тариф, выбранный в Telegram: та же обводка тушью, что у текущего, и подпись над названием */
+.bill-docs { display: block; margin-top: 8px; }
+.bill-docs a { display: inline-block; padding: 12px 2px; color: var(--text-dim); text-decoration: underline; text-underline-offset: 3px; }
 .bill-picked { margin-bottom: 8px; font-size: 12.5px; font-weight: 700; color: var(--text-dim); }
 .bill-plan.on { box-shadow: inset 0 0 0 1.5px var(--text), var(--card-shadow); }
 .bill-plan-head {
@@ -3558,3 +3560,43 @@ body::before {
   font-size: 13px;
   font-weight: 800;
 }
+
+/* ---------- «Тарифы и условия», оферта, политика (/legal, без входа) ----------
+   Режим чтения: колонка до 680 px, текст 15 px с воздухом, заголовки обычными словами. */
+.legal { height: 100%; overflow-y: auto; background: var(--bg); color: var(--text); }
+.legal-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  max-width: 712px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.legal-brand { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); text-decoration: none; font-size: 16px; }
+.legal-brand img { border-radius: 9px; }
+.legal-nav { display: flex; flex-wrap: wrap; gap: 2px; margin-right: -8px; }
+.legal-nav a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 999px;
+  color: var(--text-dim); font-size: 13.5px; font-weight: 600; text-decoration: none;
+}
+.legal-nav a[aria-current='page'] { background: var(--surface-2); color: var(--text); font-weight: 800; }
+.legal-doc { max-width: 712px; margin: 0 auto; padding: 24px 16px calc(56px + env(safe-area-inset-bottom, 0px)); font-size: 15px; line-height: 1.6; }
+.legal-doc h1 { margin: 0 0 8px; font-size: clamp(26px, 7vw, 34px); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
+.legal-doc h2 { margin: 28px 0 8px; font-size: 18px; font-weight: 800; line-height: 1.25; text-wrap: balance; }
+.legal-doc p { margin: 0 0 10px; max-width: 65ch; }
+.legal-doc ul { margin: 0 0 10px; padding-left: 20px; max-width: 65ch; }
+.legal-doc li { margin-bottom: 4px; }
+.legal-doc a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.legal-lead { color: var(--text-dim); font-size: 16px; }
+.legal-plans { display: grid; gap: 10px; margin: 8px 0 12px; }
+@media (min-width: 620px) { .legal-plans { grid-template-columns: 1fr 1fr; } }
+.legal-plan { padding: 14px 16px; border-radius: 16px; background: var(--surface); box-shadow: var(--card-shadow); }
+.legal-plan-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; margin-bottom: 6px; }
+.legal-plan-head b { font-size: 16px; font-weight: 800; }
+.legal-plan-head span { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.legal-plan ul { margin: 0; color: var(--text-dim); font-size: 14px; }
+.legal-req {
+  display: grid; grid-template-columns: minmax(96px, max-content) 1fr; gap: 6px 16px;
+  margin: 8px 0 12px; padding: 14px 16px; border-radius: 16px; background: var(--surface-2); font-size: 14px;
+}
+.legal-req dt { color: var(--text-mute); }
+.legal-req dd { margin: 0; overflow-wrap: anywhere; }
+.legal-req i { color: var(--text-mute); }
+.legal-links { margin-top: 16px; }

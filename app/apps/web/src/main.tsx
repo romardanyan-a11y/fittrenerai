@@ -4,6 +4,10 @@ import { QueryClient, QueryClientProvider, QueryCache } from '@tanstack/react-qu
 import { BrowserRouter } from 'react-router-dom';
 import './theme/global.css';
 import { App } from './App.js';
+
+// «Тарифы и условия», оферта и политика — открыты без входа (их смотрит ЮKassa); код отдельным файлом
+const LegalScreen = React.lazy(() => import('./screens/LegalScreen.js').then((m) => ({ default: m.LegalScreen })));
+const isLegal = /^\/legal(\/|$)/.test(window.location.pathname);
 import { initPlatform, syncTelegramChrome } from './platform/telegram.js';
 import { captureInstallPrompt } from './lib/install.js';
 import { installRipple } from './lib/fx.js';
@@ -93,7 +97,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <RootErrorBoundary>
       <QueryClientProvider client={qc}>
         <BrowserRouter>
-          <App />
+          {isLegal ? <React.Suspense fallback={null}><LegalScreen /></React.Suspense> : <App />}
         </BrowserRouter>
       </QueryClientProvider>
     </RootErrorBoundary>

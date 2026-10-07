@@ -184,6 +184,9 @@ export function BillingPanel() {
           ? 'Основа — бесплатно навсегда: журнал, программа, режим зала, привычки, восстановление. Pro добавляет ИИ.'
           : 'Клиентам ничего покупать не нужно.'}
         {' '}Оплата — картой или СБП через ЮKassa. Тариф продлевается сам тем же способом оплаты, за 3 дня до годового бот напомнит; отключить можно здесь в любой момент.
+        <span className="bill-docs">
+          <LegalLink path="/legal">Условия и возврат</LegalLink> · <LegalLink path="/legal/oferta">Оферта</LegalLink> · <LegalLink path="/legal/privacy">Политика</LegalLink>
+        </span>
       </div>
       {status === 'active' && !sub?.cancelAtPeriodEnd && (
         <Button variant="ghost" full onClick={() => void cancel()} style={{ marginTop: 8 }}>Отключить автопродление</Button>
@@ -192,6 +195,21 @@ export function BillingPanel() {
         <Button variant="surface" full onClick={() => void resume()} style={{ marginTop: 8 }}>Включить автопродление</Button>
       )}
     </Panel>
+  );
+}
+
+/** Документы открываются отдельно от приложения: в Telegram — браузером, на сайте — новой вкладкой. */
+function LegalLink({ path, children }: { path: string; children: React.ReactNode }) {
+  const url = `${window.location.origin}${path}`;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => { if (isTelegram()) { e.preventDefault(); openExternal(url); } }}
+    >
+      {children}
+    </a>
   );
 }
 
