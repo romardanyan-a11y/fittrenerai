@@ -553,7 +553,7 @@ function BigChoice({ active, onClick, title, hint }: { active: boolean; onClick:
       }}
     >
       <span className="display" style={{ fontSize: 22, fontWeight: 800, lineHeight: 1 }}>{title}</span>
-      <span style={{ fontSize: 10.5, fontWeight: 700, color: active ? 'var(--text-dim)' : 'var(--text-mute)', minHeight: 13 }}>{hint ?? ''}</span>
+      <span style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: active ? 'var(--text-dim)' : 'var(--text-mute)', minHeight: 13 }}>{hint ?? ''}</span>
     </button>
   );
 }

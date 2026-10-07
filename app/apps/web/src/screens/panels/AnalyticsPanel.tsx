@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, SectionTitle } from '../../components/ui.js';
+import { Panel, Card, Button, SectionTitle, Skeleton } from '../../components/ui.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { rubShort } from '../../lib/money.js';
 
@@ -43,7 +43,14 @@ export function AnalyticsPanel() {
 
   return (
     <Panel open onClose={close} title="Мой бизнес" subtitle="выручка · занятия · удержание">
-      {isLoading && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: 8 }}>Загрузка…</div>}
+      {/* грузится — каркас, как на остальных экранах, а не строка «Загрузка…» */}
+      {isLoading && (
+        <div style={{ display: 'grid', gap: 12 }} aria-busy="true">
+          <div style={{ display: 'flex', gap: 8 }}>{[0, 1, 2].map((i) => <Skeleton key={i} height={74} radius={16} />)}</div>
+          <Skeleton height={140} radius={16} />
+          <Skeleton height={88} radius={16} />
+        </div>
+      )}
       {a && (
         <>
           {/* KPI row */}
@@ -63,7 +70,7 @@ export function AnalyticsPanel() {
             <>
               <SectionTitle icon="news">Итоги недели</SectionTitle>
               <Card style={{ padding: 12, marginBottom: 4 }}>
-                <div style={{ display: 'flex', gap: 12, marginBottom: digest.insights.length ? 10 : 0 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', marginBottom: digest.insights.length ? 10 : 0 }}>
                   <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
                     Тренировок: <b>{digest.workouts}</b>
                     {digest.workoutsPrev > 0 && (
@@ -75,11 +82,11 @@ export function AnalyticsPanel() {
                   <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
                     Тоннаж: <b>{(digest.tonnageKg / 1000).toFixed(1).replace('.', ',')} т</b>
                   </span>
+                  {/* подписью, как соседние числа: «кубок ×3» без слов не читался */}
                   {digest.prCount > 0 && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--text)', fontWeight: 700 }}>
-                  <Icon name="trophy" size={13} strokeWidth={2} />
-                  ×{digest.prCount}
-                </span>
+                    <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                      Рекордов: <b>{digest.prCount}</b>
+                    </span>
                   )}
                 </div>
                 {digest.insights.map((ins, i) => (
@@ -216,8 +223,8 @@ function Kpi({ label, value, sub, subColor }: { label: string; value: string; su
   return (
     <Card style={{ flex: 1, padding: 12, textAlign: 'center' }}>
       <div className="display" style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.1 }}>{value}</div>
-      <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 3 }}>{label}</div>
-      {sub && <div style={{ fontSize: 10, fontWeight: 700, color: subColor ?? 'var(--text-dim)', marginTop: 2 }}>{sub}</div>}
+      <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>{label}</div>
+      {sub && <div style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: subColor ?? 'var(--text-dim)', marginTop: 2 }}>{sub}</div>}
     </Card>
   );
 }

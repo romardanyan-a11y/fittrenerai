@@ -8,7 +8,7 @@ import type { ClientProgram, ProgramDay, ProgramExercise } from '@fit/shared';
 import { errorText } from '../../lib/errors.js';
 import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow, Segmented, Sheet } from '../../components/ui.js';
+import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow, Segmented, Sheet, Skeleton } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
@@ -391,7 +391,9 @@ export function ProgramPanel() {
       title={program ? program.title : 'Программа'}
       subtitle={program ? `${program.weeks.length} нед · ${program.weeks[0]?.days.length ?? 0}×/нед · с ${program.createdAt.split('-').reverse().join('.')}` : 'прогрессия по неделям'}
     >
-      {isLoading && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: 8 }}>Загрузка…</div>}
+      {isLoading && (
+        <div style={{ display: 'grid', gap: 12 }} aria-busy="true"><Skeleton height={120} radius={16} /><Skeleton height={88} radius={16} /><Skeleton height={88} radius={16} /></div>
+      )}
       {program && (
         <>
           {/* Недели — столбиками по фазам: видно, где интенсив и где разгрузка.
@@ -763,8 +765,8 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
                 <span className="mono" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>
                   {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${fmtKg(ex.weightKg)} кг` : ''}
                 </span>
-                {ex.targetRpe != null && <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>{rirLabel(ex.targetRpe)}</span>}
-                {ex.tempo && ex.tempo !== dayTempo && <span className="mono" style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)' }}>{tempoLabel(ex.tempo)}</span>}
+                {ex.targetRpe != null && <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>{rirLabel(ex.targetRpe)}</span>}
+                {ex.tempo && ex.tempo !== dayTempo && <span className="mono" style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>{tempoLabel(ex.tempo)}</span>}
               </span>
               {/* замена в один тап: те же мышцы, вес пересчитан во всех неделях */}
               <button

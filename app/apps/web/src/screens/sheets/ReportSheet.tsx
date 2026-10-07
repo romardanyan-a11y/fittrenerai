@@ -246,7 +246,7 @@ function Kpi({ value, label }: { value: string; label: string }) {
   return (
     <Card style={{ flex: 1, padding: 10, textAlign: 'center' }}>
       <div className="display mono" style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.1 }}>{value}</div>
-      <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 3 }}>{label}</div>
+      <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>{label}</div>
     </Card>
   );
 }

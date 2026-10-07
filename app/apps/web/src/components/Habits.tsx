@@ -233,9 +233,12 @@ function HabitGuide({ item, state, all, onPick }: { item: Item; state: HabitsSta
           </div>
         </div>
         <div style={{ display: 'flex', gap: 4, marginTop: 12 }} aria-label="Последние 7 дней">
-          {week.map((d) => (
-            <i key={d} style={{ flex: 1, height: 9, borderRadius: 3, background: (state.days[d] ?? []).includes(item.id) ? 'var(--text)' : 'var(--surface-2)', boxShadow: d === state.today ? '0 0 0 1.5px var(--text)' : undefined }} />
-          ))}
+          {/* отмеченный день — зелёным, как отмеченная привычка на главной; сегодня — кольцом, как в «Неделе»:
+              не отмечено — красным, отмечено — зелёным */}
+          {week.map((d) => {
+            const done = (state.days[d] ?? []).includes(item.id);
+            return <i key={d} style={{ flex: 1, height: 9, borderRadius: 3, background: done ? 'var(--plate-green)' : 'var(--surface-2)', boxShadow: d === state.today ? `0 0 0 1.5px ${done ? 'var(--plate-green)' : 'var(--plate-red)'}` : undefined }} />;
+          })}
         </div>
         {item.def ? (
           <>

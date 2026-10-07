@@ -7,7 +7,7 @@ import type { Exercise, WorkoutExercise } from '@fit/shared';
 import { resolveMuscleSplit, MUSCLE_GROUPS } from '@fit/shared/data';
 import { frameUrls, videoUrl, mediaKind, videoTechniqueUrl, mediaCredit } from '../../lib/media.js';
 import { xdbGifUrl, xdbEnabled, XRAY_FILTER, XRAY_GROUND, XRAY_BLEND } from '../../lib/exerciseArt.js';
-import { Sheet, Card, Button, Pill } from '../../components/ui.js';
+import { Sheet, Card, Button, Pill, Skeleton } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
 /** A6 — Техника. Эталонный GIF + история клиента по упражнению. */
@@ -153,7 +153,7 @@ export function TechniqueSheet() {
             {forClient ? 'Моя история' : 'История клиента'}
           </div>
           {history == null ? (
-            <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Загрузка…</div>
+            <div style={{ display: 'grid', gap: 6 }} aria-busy="true"><Skeleton height={14} width="70%" /><Skeleton height={14} width="55%" /></div>
           ) : history.lastPerformances.length === 0 ? (
             <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Пока нет записей по этому упражнению.</div>
           ) : (
@@ -277,7 +277,7 @@ function TechniqueHero({ urls, alt, drawing, xdb = false, credit, onFail }: {
         {!isGif && (
           <span
             style={{
-              position: 'absolute', right: 10, bottom: 8, fontSize: 10, fontWeight: 700, letterSpacing: 0.3,
+              position: 'absolute', right: 10, bottom: 8, fontSize: 'var(--t-xs)', fontWeight: 700, letterSpacing: 0.3,
               // поверх светлой картинки упражнения в любой теме — серым туши светлой темы
               color: drawing ? 'var(--text-mute)' : '#626466',
             }}
@@ -291,7 +291,7 @@ function TechniqueHero({ urls, alt, drawing, xdb = false, credit, onFail }: {
           href={credit.href}
           target="_blank"
           rel="noreferrer"
-          style={{ display: 'block', fontSize: 10.5, color: 'var(--text-mute)', margin: '6px 4px 0', textDecoration: 'none' }}
+          style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '6px 4px 0', textDecoration: 'none' }}
         >
           {credit.text}
         </a>

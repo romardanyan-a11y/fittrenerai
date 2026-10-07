@@ -60,7 +60,7 @@ export function PhaseChart({
               <span
                 className="mono"
                 style={{
-                  display: 'block', marginTop: 4, fontSize: 10, lineHeight: 1, textAlign: 'center',
+                  display: 'block', marginTop: 4, fontSize: 'var(--t-xs)', lineHeight: 1, textAlign: 'center',
                   fontWeight: active ? 800 : 600, color: active ? 'var(--text)' : 'var(--text-mute)',
                 }}
               >
