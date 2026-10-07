@@ -270,8 +270,10 @@ expect('удалить свой замер', await code('DELETE', `/measurements
 expect('чат: свой', await code('GET', `/clients/${selfClient.id}/coach-chat`, selfToken), 'OK');
 expect('чат без ключа ИИ — «недоступен»', await code('POST', `/clients/${selfClient.id}/coach-chat`, selfToken, { text: 'Как дела?' }), 'AI_UNAVAILABLE');
 expect('чат: лимит не потрачен', ((await call('GET', `/clients/${selfClient.id}/coach-chat`, selfToken)).data as { used?: number } | undefined)?.used, 0);
-expect('чат: клиенту тренера закрыт', await code('GET', `/clients/${anna.client.id}/coach-chat`, anna.token), 'FORBIDDEN');
-expect('чат: тренеру для клиента закрыт', await code('POST', `/clients/${anna.client.id}/coach-chat`, coachToken, { text: 'x' }), 'FORBIDDEN');
+// ИИ-тренер клиенту тренера — по тарифу тренера (решение 07.10.2026); пока онлайн-оплата не подключена,
+// открыто всем (тарифы — в check-billing)
+expect('чат: клиенту тренера — по тарифу тренера (пока оплата не подключена — открыт)', await code('GET', `/clients/${anna.client.id}/coach-chat`, anna.token), 'OK');
+expect('чат: тренер за клиента не спрашивает', await code('POST', `/clients/${anna.client.id}/coach-chat`, coachToken, { text: 'x' }), 'FORBIDDEN');
 expect('чат: чужой человек', await status(`/clients/${selfClient.id}/coach-chat`, anna.token), 403);
 expect('шаблоны', await code('GET', '/templates', selfToken), 'OK');
 expect('тариф', await code('GET', '/billing/subscription', selfToken), 'OK');

@@ -564,9 +564,13 @@ export interface Api {
   /* billing */
   getPlans(): Promise<Plan[]>;
   getSubscription(): Promise<Subscription>;
-  createCheckout(planCode: string): Promise<{ checkoutUrl: string; paymentId: string; provider: string }>;
+  createCheckout(planCode: string, period?: 'month' | 'year'): Promise<{ checkoutUrl: string; paymentId: string; provider: string; amountRub?: number }>;
   /** Dev/тестовый провайдер: завершает «оплату» без реального платёжного шлюза (NOT_AVAILABLE в проде с реальным YooKassa). */
-  confirmStubPayment(paymentId: string, planCode: string): Promise<{ ok: true }>;
+  confirmStubPayment(paymentId: string, planCode: string, period?: 'month' | 'year'): Promise<{ ok: true }>;
+  /** не продлевать автоматически — тариф доработает до конца оплаченного */
+  cancelSubscription(): Promise<void>;
+  /** ИИ-тренер этому человеку: у занимающегося сам или в платном тарифе тренера */
+  getCoachChatAccess(clientId: string): Promise<{ available: boolean; withCoach: boolean }>;
 
   /* telegram invite deeplink */
   getInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string; spokenCode?: string }>;

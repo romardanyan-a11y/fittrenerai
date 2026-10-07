@@ -409,18 +409,36 @@ export type ProgressSeries = z.infer<typeof ProgressSeriesSchema>;
 export const PlanSchema = z.object({
   code: z.enum(PLAN_CODES),
   name: z.string(),
+  /** тренер или занимающийся сам */
+  audience: z.enum(['coach', 'self']),
   priceMonthlyRub: z.number(),
+  /** за год (−20 % у тренеров); null — помесячно */
+  priceYearlyRub: z.number().nullable(),
   maxClients: z.number(),
+  /** в продаже; старый «Pro» — только у тех, кому подарен */
+  public: z.boolean(),
   features: z.array(z.string()),
 });
 export type Plan = z.infer<typeof PlanSchema>;
 
 export const SubscriptionSchema = z.object({
   planCode: z.enum(PLAN_CODES),
+  /** active | trialing | past_due | canceled; grace — оплата ещё не подключена, всё открыто */
   status: z.string(),
   currentClients: z.number(),
   maxClients: z.number(),
   currentPeriodEnd: z.string(),
+  /** coach | self — кому показывать какие тарифы */
+  audience: z.enum(['coach', 'self']).optional(),
+  /** онлайн-оплата подключена (ЮKassa) */
+  billingLive: z.boolean().optional(),
+  /** пробный период: до какого дня */
+  trialEndsAt: z.string().nullable().optional(),
+  /** скидка первых тренеров, % (навсегда), и сколько мест осталось */
+  discountPct: z.number().optional(),
+  foundingLeft: z.number().optional(),
+  /** продлится сам или закончится в конце периода */
+  cancelAtPeriodEnd: z.boolean().optional(),
 });
 export type Subscription = z.infer<typeof SubscriptionSchema>;
 

@@ -17,9 +17,9 @@ import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
 } from './ai.js';
 import { ok, fail, ctx, canAccessClient, ownClientId } from './http.js';
-import { checkAndCountUsage, planForTenant } from './entitlements.js';
+import { checkAndCountUsage, entitlement, startTrialIfNew } from './entitlements.js';
 import { registerBilling } from './billing.js';
-import { registerTelegram, attachClientByInvite, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
+import { registerTelegram, attachClientByInvite, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
 import { registerMedia } from './media.js';
@@ -228,6 +228,8 @@ async function telegramSession(o: {
     });
     await prisma.coachProfile.create({ data: { tenantId: tenant.id, userId: user.id } });
     createdOwnerTenant = true;
+    // новому тренеру — 14 дней Pro (решение владельца 07.10.2026)
+    await startTrialIfNew(tenant.id).catch(() => undefined);
   }
 
   if (!membership) {
@@ -307,6 +309,8 @@ app.post('/auth/become-coach', AUTH_RATE, async (req) => {
     await tx.coachProfile.create({ data: { tenantId: tenant.id, userId: user.id } });
     return m;
   });
+  // новому тренеру — 14 дней Pro (у кабинета ещё не было ни одной подписки)
+  await startTrialIfNew(membership.tenantId).catch(() => undefined);
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
     user: { id: user.id, displayName: user.displayName ?? 'Тренер', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
@@ -362,6 +366,7 @@ app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
   const raw = body.code.trim();
   // короткий код из 6 символов (продиктовал тренер) resolveInviteCode понимает сам
   const code = /inv_/.test(raw) ? raw.replace(/^.*?(inv_[^/?#&\s]+).*$/, '$1') : raw;
+  if (await inviteCodeFull(code)) return fail('COACH_FULL', 'У тренера сейчас нет свободных мест — мы сообщили ему.');
   const attached = await attachClientByInvite(code, user.telegramUserId, user.displayName ?? 'Клиент');
   if (!attached) return fail('INVALID_INVITE', 'Код приглашения не подошёл. Проверьте ссылку или попросите новую.');
   const membership = await prisma.tenantMembership.findFirst({
@@ -671,8 +676,7 @@ app.post('/clients', async (req) => {
   const body = parseBody(ClientBodySchema, req.body);
   if (!body) return BAD();
   // entitlement check: max_clients (ADR-007), expiry-aware
-  const { plan } = await planForTenant(c.tenantId);
-  const maxClients = Number(plan?.entitlements.find((e) => e.key === 'max_clients')?.value ?? 2);
+  const maxClients = await entitlement(c.tenantId, 'max_clients', 3);
   // сам тренер как клиент (проверка клиентских экранов) место в лимите не занимает
   const count = await countRealClients(c.tenantId);
   if (count >= maxClients) return fail('LIMIT_REACHED', `Достигнут лимит тарифа (${maxClients}). Обновите план.`);

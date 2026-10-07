@@ -403,6 +403,15 @@ const mockHabitsConfig: Record<string, import('@fit/shared/data').HabitsConfig> 
 
 /* ИИ-тренер в демо: заготовленные ответы по ключевым словам — без сети и без трат */
 /** Переписка с тренером в демо: пара сообщений — экран чата не пустой. */
+/** Тариф в демо: тренер на пробном Pro 25 — видно и тарифы, и пробный период. */
+type MockSub = { planCode: import('@fit/shared').PlanCode; status: string; end: string; cancel: boolean };
+/** Демо-тренер — на пробном Pro 25; демо «сам» — бесплатно, пока не оформит Setly Pro. */
+const mockSub: MockSub = {
+  planCode: 'pro25', status: 'trialing', end: new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10), cancel: false,
+};
+const mockSelfSub: MockSub = { planCode: 'self_free', status: 'free', end: '—', cancel: false };
+const subFor = () => (useApp.getState().session?.tenant.type === 'self' ? mockSelfSub : mockSub);
+
 /** Рецепты тренера в демо: один, чтобы раздел «От тренера» был виден. */
 const mockCoachRecipes: import('./types.js').CoachRecipe[] = [
   { id: 'cr_demo', title: 'Курица с булгуром и овощами', meals: ['lunch', 'dinner'], minutes: 25, servings: 2,
@@ -1952,26 +1961,47 @@ export const mockApi: Api = {
 
   async getPlans() {
     await delay(80);
-    return PLANS;
+    const self = useApp.getState().session?.tenant.type === 'self';
+    return PLANS.filter((p) => p.public && p.audience === (self ? 'self' : 'coach'));
   },
   async getSubscription() {
     await delay(80);
+    const self = useApp.getState().session?.tenant.type === 'self';
+    const mockSub = subFor();
+    const plan = PLANS.find((p) => p.code === mockSub.planCode);
     return {
-      planCode: 'pro',
-      status: 'active',
-      currentClients: clients.length,
-      maxClients: PLANS.find((p) => p.code === 'pro')!.maxClients,
-      currentPeriodEnd: '2026-07-28',
+      planCode: mockSub.planCode,
+      status: mockSub.status,
+      currentClients: self ? 1 : clients.length,
+      maxClients: plan?.maxClients ?? 1,
+      currentPeriodEnd: mockSub.end,
+      audience: self ? 'self' as const : 'coach' as const,
+      billingLive: false,
+      trialEndsAt: mockSub.status === 'trialing' ? mockSub.end : null,
+      discountPct: self ? 0 : 50,
+      foundingLeft: self ? 0 : 37,
+      cancelAtPeriodEnd: mockSub.cancel,
     };
   },
-  async createCheckout(planCode) {
+  async createCheckout(planCode, period = 'month') {
     await delay(300);
     // mock: no real provider — return an in-app stub confirmation URL
-    return { checkoutUrl: `${location.origin}/clients?stub_payment=1&plan=${planCode}`, paymentId: uid('pay'), provider: 'manual' };
+    return { checkoutUrl: `${location.origin}/profile?stub_payment=1&plan=${planCode}&period=${period}`, paymentId: uid('pay'), provider: 'manual' };
   },
-  async confirmStubPayment() {
+  async confirmStubPayment(_paymentId, planCode, period = 'month') {
     await delay(150);
-    return { ok: true };
+    const end = new Date(); end.setMonth(end.getMonth() + (period === 'year' ? 12 : 1));
+    Object.assign(subFor(), { planCode, status: 'active', end: end.toISOString().slice(0, 10), cancel: false });
+    return { ok: true as const };
+  },
+  async cancelSubscription() {
+    await delay(100);
+    subFor().cancel = true;
+  },
+  async getCoachChatAccess() {
+    await delay(60);
+    const self = useApp.getState().session?.tenant.type === 'self';
+    return { available: true, withCoach: !self };
   },
   async getInvite() {
     await delay(80);

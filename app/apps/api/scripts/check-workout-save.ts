@@ -114,8 +114,9 @@ try {
   {
     const s = await call('POST', `/clients/${client.id}/workouts`, { start: true, programWeek: 1, programDay: 1 });
     const w = s.data;
-    // первое упражнение — заведомо тяжелее всего, что было; остальное не сделано
-    w.exercises.forEach((ex: Json, i: number) => ex.sets.forEach((st: Json) => { st.done = i === 0; st.weight = 300; st.reps = 5; st.rpe = 9; }));
+    // первое упражнение — тяжелее всего, что было (лучшее — 47 × 17 ≈ 74 кг на раз), но в пределах
+    // правдоподобного: скачок больше 30 % — опечатка, а не рекорд (#116); остальное не сделано
+    w.exercises.forEach((ex: Json, i: number) => ex.sets.forEach((st: Json) => { st.done = i === 0; st.weight = 60; st.reps = 10; st.rpe = 9; }));
     await call('PATCH', `/workouts/${w.id}`, w);
     const done = await call('POST', `/workouts/${w.id}/complete`);
     const pr = done.data?.report?.prs ?? [];

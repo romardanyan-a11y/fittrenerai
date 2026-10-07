@@ -51,6 +51,7 @@ export function validateInitData(initData: string, botToken: string): TelegramUs
 
 /* ---- email/password (Web/PWA fallback, 05_API_SPEC) ---- */
 import { prisma } from '@fit/db';
+import { startTrialIfNew } from './entitlements.js';
 
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -81,6 +82,7 @@ export async function registerEmail(email: string, password: string, displayName
     data: { tenantId: tenant.id, userId: user.id, role: 'owner', status: 'active' },
   });
   await prisma.coachProfile.create({ data: { tenantId: tenant.id, userId: user.id } });
+  await startTrialIfNew(tenant.id).catch(() => undefined);
   return { ok: true, user, tenant, role: membership.role };
 }
 

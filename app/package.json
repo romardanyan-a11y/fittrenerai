@@ -17,6 +17,7 @@
     "check:embedded": "node scripts/check-embedded.mjs",
     "check:access": "pnpm --filter @fit/api exec tsx scripts/check-client-access.ts",
     "check:chat": "pnpm --filter @fit/api exec tsx scripts/check-chat.ts",
+    "check:billing": "pnpm --filter @fit/api exec tsx scripts/check-billing.ts",
     "check:journal": "pnpm --filter @fit/api exec tsx scripts/check-journal.ts",
     "check:swap": "pnpm --filter @fit/api exec tsx scripts/check-swap.ts",
     "check:gyms": "pnpm --filter @fit/api exec tsx scripts/check-gyms.ts",

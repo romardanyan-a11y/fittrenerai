@@ -11,7 +11,7 @@ import { ok, fail, ctx, ownClientId } from './http.js';
 import { TZ, addDays, localDate, localDayRange, localHour, localInstant, localTime } from './time.js';
 import { validTimeZone } from './program-schedule.js';
 import { recognizeFoodAI, readLabelAI, aiLive, type AiCallMeta } from './ai.js';
-import { countWithLimit, refundUsage } from './entitlements.js';
+import { countWithLimit, entitlement, refundUsage } from './entitlements.js';
 import {
   tgCall, tgDownload, onBotPhoto, onBotCallback, closeButtons, appUrl, openAppKeyboard,
   type BotPhotoMessage, type BotCallbackQuery,
@@ -38,7 +38,12 @@ const MEAL_RU_OF: Record<MealSlot, string> = { breakfast: 'завтраку', lu
  * Распознаваний еды в месяц — на человека, а не на тренера: клиенты тренера не делят
  * один запас на всех. Четыре в день с запасом; одно фото стоит меньше рубля.
  */
-const FOOD_AI_LIMIT = Number(process.env.FOOD_AI_MONTHLY_LIMIT ?? 120);
+/** Лимит распознаваний еды на человека в месяц — по тарифу тренера (или Setly Pro); переменная окружения — общий потолок поверх. */
+async function foodLimit(tenantId: string): Promise<number> {
+  const byPlan = await entitlement(tenantId, 'food_ai_monthly_limit', 120);
+  const cap = process.env.FOOD_AI_MONTHLY_LIMIT ? Number(process.env.FOOD_AI_MONTHLY_LIMIT) : null;
+  return cap != null && Number.isFinite(cap) && (byPlan < 0 || cap < byPlan) ? cap : byPlan;
+}
 const FOOD_PHOTO_MAX = 6 * 1024 * 1024;
 const FOOD_RATE = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 // чат-хранилище медиа (как у фото прогресса); без него фото из приложения не храним —
@@ -143,7 +148,7 @@ async function recognizeCounted(
   input: { image?: { data: Buffer; mime: string }; text?: string },
 ): Promise<{ ok: true; res: { items: FoodItem[]; note: string | null; notFood: boolean }; left: number | null } | { ok: false; code: string; message: string }> {
   const metric = aiMetric(clientId);
-  const usage = await countWithLimit(tenantId, metric, FOOD_AI_LIMIT);
+  const usage = await countWithLimit(tenantId, metric, await foodLimit(tenantId));
   if (!usage.allowed) {
     return { ok: false, code: 'LIMIT_REACHED', message: `Распознавания на этот месяц закончились (${usage.limit}). Пока можно записывать вручную.` };
   }
@@ -677,7 +682,7 @@ export function registerNutrition(app: FastifyInstance) {
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const metric = aiMetric(id);
-    const usage = await countWithLimit(c.tenantId, metric, FOOD_AI_LIMIT);
+    const usage = await countWithLimit(c.tenantId, metric, await foodLimit(c.tenantId));
     if (!usage.allowed) return fail('LIMIT_REACHED', `Распознавания на этот месяц закончились (${usage.limit}). Пока можно записывать вручную.`);
     const meta: AiCallMeta = {};
     const started = Date.now();

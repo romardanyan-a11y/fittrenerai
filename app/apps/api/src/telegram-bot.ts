@@ -4,7 +4,8 @@ import { makeShortCode, readShortCode, readLegacyCode } from './deeplink-code.js
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
-import { afterAttach } from './coach-link.js';
+import { afterAttach, countRealClients } from './coach-link.js';
+import { billingLive, entitlement } from './entitlements.js';
 import { findOrCreateTelegramUser, validateInitData, type TelegramUser } from './auth.js';
 import { APP_NAME } from '@fit/shared';
 
@@ -247,6 +248,32 @@ export async function attachClientByInvite(
 
 const attaching = new Map<string, Promise<{ tenantId: string; clientId: string } | null>>();
 
+/** Тариф тренера заполнен — новому клиенту места нет (только при подключённой оплате). */
+async function inviteFull(tenantId: string): Promise<boolean> {
+  if (!billingLive) return false;
+  const [max, count] = await Promise.all([entitlement(tenantId, 'max_clients', 3), countRealClients(tenantId)]);
+  return max >= 0 && count >= max;
+}
+
+/** Код приглашения ведёт к тренеру, у которого закончились места на тарифе. */
+export async function inviteCodeFull(code: string): Promise<boolean> {
+  const invite = await resolveInviteCode(code);
+  return invite ? inviteFull(invite.tenantId) : false;
+}
+
+/** Тренеру: «клиент хотел подключиться — места на тарифе закончились». */
+async function notifyCoachFull(tenantId: string, clientName: string) {
+  const owner = await prisma.tenantMembership.findFirst({ where: { tenantId, role: 'owner', status: 'active' }, include: { user: true } });
+  const to = owner?.user.telegramUserId;
+  if (!to) return;
+  const max = await entitlement(tenantId, 'max_clients', 3);
+  await tgCall('sendMessage', {
+    chat_id: to,
+    text: `${clientName} хочет подключиться по вашей ссылке, но на тарифе места на ${max} ${max === 1 ? 'клиента' : 'клиентов'} заняты.\n\nПерейдите на тариф побольше — и пришлите ссылку ещё раз.`,
+    reply_markup: openAppKeyboard('Тарифы', '/profile?billing=1'),
+  });
+}
+
 async function attachOnce(
   invite: { tenantId: string; coachId: string },
   tgId: string,
@@ -269,6 +296,13 @@ async function attachOnce(
 
   // Client-карточка (одна на userId в тенанте); из архива — обратно в список тренера
   let client = await prisma.client.findFirst({ where: { tenantId: invite.tenantId, userId: user.id } });
+  // мест на тарифе тренера нет (только когда онлайн-оплата подключена — иначе тренеру
+  // некуда заплатить): новый клиент не встаёт, тренеру — сообщение, что его ждут
+  if ((!client || client.status !== 'active') && (await inviteFull(invite.tenantId))) {
+    await notifyCoachFull(invite.tenantId, displayName).catch(() => undefined);
+    await prisma.tenantMembership.updateMany({ where: { tenantId: invite.tenantId, userId: user.id, role: 'client' }, data: { status: 'inactive' } });
+    return null;
+  }
   if (!client) {
     client = await prisma.client.create({
       data: {
@@ -476,7 +510,18 @@ export function registerTelegram(app: FastifyInstance) {
       }
       if (param && from?.id) {
         // привязываем клиента СРАЗУ — тренер видит его ещё до открытия Mini App
-        const attached = await attachClientByInvite(param, String(from.id), from.first_name ?? 'Клиент');
+        const full = await inviteCodeFull(param);
+        const attached = full ? null : await attachClientByInvite(param, String(from.id), from.first_name ?? 'Клиент');
+        if (full) {
+          // и тренеру скажем (attachOnce не звали — шлём сами)
+          const invite = await resolveInviteCode(param);
+          if (invite) await notifyCoachFull(invite.tenantId, from.first_name ?? 'Клиент').catch(() => undefined);
+          await tgCall('sendMessage', {
+            chat_id: msg.chat?.id,
+            text: 'У тренера сейчас нет свободных мест в приложении. Мы сообщили ему — когда он освободит место, пришлёт ссылку ещё раз.',
+          });
+          return ok({ handled: 'invite-full' });
+        }
         if (!attached && param.startsWith('inv_')) {
           // Раньше сюда проваливались в общее «Откройте приложение из меню бота» — то же
           // самое, что видит человек вообще без приглашения. Из меню приложение

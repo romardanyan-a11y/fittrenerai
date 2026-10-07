@@ -1,59 +1,81 @@
 import { prisma } from '@fit/db';
 import { SELF_TENANT } from '@fit/shared';
+import { PLAN_LIMITS, TRIAL_DAYS, TRIAL_PLAN, planByCode } from '@fit/shared/data';
 
 /**
  * Plan entitlements + monthly usage counters (ADR-007, 03_BILLING_STRATEGY).
  * Enforce hard limits on the API; overages are blocked (no metering).
  */
 
+/** Онлайн-оплата подключена (ЮKassa): только тогда лимиты, которые подталкивают платить, включаются. */
+export const billingLive = Boolean(process.env.YOOKASSA_SHOP_ID && process.env.YOOKASSA_SECRET_KEY);
+
 /**
  * The single source of truth for "what subscription is in force".
  * Lazily expires subscriptions whose period has ended (no cron needed):
- * cancelAtPeriodEnd → 'canceled', otherwise → 'past_due'; entitlements drop to 'start'.
+ * cancelAtPeriodEnd → 'canceled', otherwise → 'past_due'; entitlements drop to the free plan.
+ * trialing — 14 дней Pro новому тренеру.
  */
 export async function activeSubscription(tenantId: string) {
-  const sub = await prisma.subscription.findFirst({ where: { tenantId, status: 'active' } });
+  const sub = await prisma.subscription.findFirst({ where: { tenantId, status: { in: ['active', 'trialing'] } }, orderBy: { currentPeriodEnd: 'desc' } });
   if (!sub) return null;
   if (sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() < Date.now()) {
     await prisma.subscription.update({
       where: { id: sub.id },
-      data: { status: sub.cancelAtPeriodEnd ? 'canceled' : 'past_due' },
+      data: { status: sub.status === 'trialing' ? 'canceled' : sub.cancelAtPeriodEnd ? 'canceled' : 'past_due' },
     });
     return null;
   }
   return sub;
 }
 
+/**
+ * Тариф в силе (решение владельца 07.10.2026, тарифы — shared/data/plans.ts):
+ * - оплаченный или пробный — его код;
+ * - иначе бесплатный: у тренера «start» (до 3 клиентов), у занимающегося сам «self_free»;
+ * - пока онлайн-оплата не подключена (grace) — всё открыто, как платный: ограничивать
+ *   людей, которым некуда заплатить, — нельзя.
+ */
 export async function planForTenant(tenantId: string) {
-  const sub = await activeSubscription(tenantId);
-  const code = sub?.planCode ?? 'start';
-  const plan = await prisma.plan.findUnique({ where: { code }, include: { entitlements: true } });
-  return { code, plan, sub };
+  const [current, tenant] = await Promise.all([
+    activeSubscription(tenantId),
+    prisma.tenant.findUnique({ where: { id: tenantId }, select: { type: true } }),
+  ]);
+  const self = tenant?.type === SELF_TENANT;
+  let sub = current;
+  // оплату подключили — тренер, у которого подписки ещё не было (в том числе пришедший до
+  // запуска оплаты), сначала получает свои 14 дней Pro, а не сразу бесплатный на 3 клиента
+  if (!sub && !self && billingLive && (await startTrialIfNew(tenantId))) sub = await activeSubscription(tenantId);
+  const audience: 'coach' | 'self' = self ? 'self' : 'coach';
+  const grace = !sub && !billingLive;
+  const code = sub?.planCode ?? (self ? 'self_free' : 'start');
+  const limitsCode = sub ? sub.planCode : grace ? (self ? 'self_pro' : 'pro50') : code;
+  const limits = PLAN_LIMITS[limitsCode] ?? PLAN_LIMITS[self ? 'self_free' : 'start']!;
+  return { code, sub, audience, grace, limits, plan: planByCode(code) ?? null };
+}
+
+export async function entitlement(tenantId: string, key: string, fallback: number): Promise<number> {
+  const { limits } = await planForTenant(tenantId);
+  const v = (limits as Record<string, number>)[key];
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 }
 
 /**
- * Бесплатные лимиты для «занимаюсь сам». Тариф «Старт» рассчитан на тренера (ИИ-генерация
- * там 0), а человеку без тренера программу иначе составить некому — без ИИ режим пустой.
- * Задано в коде, а не строкой в таблице тарифов, чтобы не трогать прод-БД; оплаченная
- * подписка (если появится) по-прежнему главнее.
+ * Новому тренеру — 14 дней Pro (как у конкурентов). Один раз на кабинет и только когда оплата
+ * подключена: пока всё открыто, пробные дни сгорали бы впустую. Вернёт true, если завёл.
  */
-const SELF_LIMITS: Record<string, number> = {
-  ai_workout_generation_monthly_limit: 10,
-  ai_text_parse_monthly_limit: 60,
-  // ИИ-тренер в чате — пара вопросов в день; решение владельца (сентябрь 2026)
-  ai_coach_chat_monthly_limit: 100,
-  max_clients: 1,
-};
-
-export async function entitlement(tenantId: string, key: string, fallback: number): Promise<number> {
-  const { plan, sub } = await planForTenant(tenantId);
-  if (!sub && key in SELF_LIMITS) {
-    const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { type: true } });
-    if (tenant?.type === SELF_TENANT) return SELF_LIMITS[key]!;
-  }
-  const raw = plan?.entitlements.find((e) => e.key === key)?.value;
-  const n = typeof raw === 'number' ? raw : Number(raw);
-  return Number.isFinite(n) ? n : fallback;
+export async function startTrialIfNew(tenantId: string): Promise<boolean> {
+  if (!billingLive) return false;
+  const had = await prisma.subscription.count({ where: { tenantId } });
+  if (had) return false;
+  const now = new Date();
+  await prisma.subscription.create({
+    data: {
+      tenantId, planCode: TRIAL_PLAN, status: 'trialing', provider: 'trial',
+      currentPeriodStart: now, currentPeriodEnd: new Date(now.getTime() + TRIAL_DAYS * 86_400_000),
+    },
+  });
+  return true;
 }
 
 function monthWindow(now = new Date()) {

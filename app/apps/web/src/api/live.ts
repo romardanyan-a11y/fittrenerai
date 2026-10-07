@@ -303,8 +303,11 @@ export const liveApi: Api = {
 
   getPlans: () => req('/billing/plans'),
   getSubscription: () => req('/billing/subscription'),
-  createCheckout: (planCode) => req('/billing/create-checkout', { method: 'POST', body: JSON.stringify({ planCode }) }),
-  confirmStubPayment: (paymentId, planCode) => req('/billing/confirm-stub', { method: 'POST', body: JSON.stringify({ paymentId, planCode }) }),
+  createCheckout: (planCode, period = 'month') => req('/billing/create-checkout', { method: 'POST', body: JSON.stringify({ planCode, period }) }),
+  confirmStubPayment: (paymentId, planCode, period = 'month') => req('/billing/confirm-stub', { method: 'POST', body: JSON.stringify({ paymentId, planCode, period }) }),
+  cancelSubscription: async () => { await req('/billing/cancel', { method: 'POST', body: '{}' }); },
+  // сервер старее приложения — ИИ-тренера просто нет, без тоста ошибки
+  getCoachChatAccess: (clientId) => req<{ available: boolean; withCoach: boolean }>(`/clients/${clientId}/coach-chat/access`).catch(() => ({ available: false, withCoach: false })),
 
   getInvite: () => req('/telegram/invite'),
   getReferral: () => req('/referral'),
