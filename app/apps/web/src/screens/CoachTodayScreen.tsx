@@ -16,6 +16,7 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { errorText } from '../lib/errors.js';
 import { CoachFeed } from '../components/CoachFeed.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
+import { CoachFirstSteps } from '../components/FirstSteps.js';
 import { HomeScreenHint, InstallAppHint } from '../components/HomeScreenRow.js';
 import { AttentionList } from '../components/AttentionList.js';
 import { reportSummary } from '../components/WeeklyReport.js';
@@ -155,6 +156,8 @@ export function CoachTodayScreen() {
         {hello}
 
         <BotMoveCard />
+        {/* новый тренер: что дальше после первого клиента — до первой проведённой тренировки */}
+        <CoachFirstSteps />
         <StaleWorkoutBanner />
 
         <TodaySessions

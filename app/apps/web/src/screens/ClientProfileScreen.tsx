@@ -22,6 +22,7 @@ import { TodayAdvice } from '../components/TodayAdvice.js';
 import { haptics } from '../platform/telegram.js';
 import { Card, Button, Pill, Segmented, SectionTitle, ListCard, ListRow, Sheet, Skeleton } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend, readinessColor } from '../components/MuscleMap.js';
+import { ClientConnectCard } from '../components/ClientConnect.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
 import { DayHero } from '../components/Momentum.js';
 import { AnketaRows, bodyLine, hasAnketaAnswers } from '../components/AnketaCard.js';
@@ -261,6 +262,8 @@ export function ClientProfileScreen() {
 
   const overview = (
     <>
+      {/* заведён вручную и ещё не в Setly — ссылка на эту же карточку (без дубля) */}
+      <ClientConnectCard clientId={id} name={client.fullName} />
       {status.length > 0 && (
         <>
           <SectionTitle>Сегодня</SectionTitle>

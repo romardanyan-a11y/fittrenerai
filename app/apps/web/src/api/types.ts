@@ -578,6 +578,10 @@ export interface Api {
   deleteMyData(confirm: string): Promise<void>;
   /** тренер: запрос владельцу на удаление аккаунта (в кабинете — данные клиентов) */
   requestAccountDeletion(): Promise<void>;
+  /** ссылка-приглашение карточки, заведённой вручную; connected — клиент уже в приложении */
+  /** «Первые шаги» тренера: сколько клиентов, подключённых, программ, записей, тренировок */
+  getCoachFirstSteps(): Promise<{ clients: number; connected: number; programs: number; scheduled: number; workouts: number; firstClientId: string | null; firstUnconnectedId: string | null }>;
+  getClientInvite(clientId: string): Promise<{ connected: boolean; code?: string; deeplink?: string }>;
   /** вернулись со страницы оплаты — сверить свежий платёж, не дожидаясь уведомления ЮKassa */
   syncBilling(): Promise<{ status: 'succeeded' | 'pending' | 'canceled' | 'none'; planCode?: string }>;
   /** ИИ-тренер этому человеку: у занимающегося сам или в платном тарифе тренера */

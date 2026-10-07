@@ -307,11 +307,15 @@ function TourHost({ isClient }: { isClient: boolean }) {
   const { pathname } = useLocation();
   // превью тренера «глазами клиента» — не повод показывать ему клиентскую экскурсию
   const real = isClient ? session?.role === 'client' || isSelf : session?.role === 'owner' || session?.role === 'coach';
+  // тренеру — с первым клиентом: на пустом «Сегодня» экскурсия рассказывала о том, чего ещё нет,
+  // и закрывала единственную нужную кнопку «Пригласить клиента»
+  const { data: coachClients } = useQuery({ queryKey: ['clients'], queryFn: () => api.listClients(), enabled: !isClient && real });
+  const ready = isClient || (coachClients?.length ?? 0) > 0;
   const tourKind = isClient ? 'client' : 'coach';
   const home = isClient ? '/me' : '/today';
   useEffect(() => {
     // в автоматическом браузере (проверки вёрстки) сама не стартует — только из «Я»
-    if (kind || !real || pathname !== home || tourSeen(tourKind) || navigator.webdriver) return;
+    if (kind || !real || !ready || pathname !== home || tourSeen(tourKind) || navigator.webdriver) return;
     const anchor = isClient ? '[data-tour="today-hero"]' : '[data-tour="tab-/today"]';
     let tries = 0;
     const t = window.setInterval(() => {
@@ -320,7 +324,7 @@ function TourHost({ isClient }: { isClient: boolean }) {
       else if (tries > 20) window.clearInterval(t);
     }, 500);
     return () => window.clearInterval(t);
-  }, [kind, real, pathname, home, tourKind, isClient, start]);
+  }, [kind, real, ready, pathname, home, tourKind, isClient, start]);
   if (!kind) return null;
   return <Tour kind={kind} steps={kind === 'client' ? CLIENT_TOUR(isSelf) : COACH_TOUR} onDone={stop} />;
 }

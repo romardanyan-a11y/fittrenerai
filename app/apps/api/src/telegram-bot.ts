@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { makeShortCode, readShortCode, readLegacyCode } from './deeplink-code.js';
+import { makeShortCode, readShortCode, readLegacyCode, makeClientInviteCode, readClientInviteCode } from './deeplink-code.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
@@ -208,7 +208,15 @@ export async function spokenInviteCode(tenantId: string, coachId: string): Promi
   throw new Error('INVITE_CODE_EXHAUSTED');
 }
 
-export async function resolveInviteCode(code: string): Promise<{ tenantId: string; coachId: string } | null> {
+export type Invite = { tenantId: string; coachId: string; clientId?: string; claimed?: boolean };
+
+export async function resolveInviteCode(code: string): Promise<Invite | null> {
+  // приглашение конкретной карточки: к её тренеру, и привязать именно её
+  const cid = readClientInviteCode(code);
+  if (cid) {
+    const card = await prisma.client.findUnique({ where: { id: cid }, select: { tenantId: true, coachId: true, userId: true } });
+    return card ? { tenantId: card.tenantId, coachId: card.coachId, clientId: cid, claimed: Boolean(card.userId) } : null;
+  }
   const spoken = spokenCode(code);
   if (spoken) {
     const row = await prisma.coachInviteCode.findUnique({ where: { code: spoken } });
@@ -258,6 +266,8 @@ async function inviteFull(tenantId: string): Promise<boolean> {
 /** Код приглашения ведёт к тренеру, у которого закончились места на тарифе. */
 export async function inviteCodeFull(code: string): Promise<boolean> {
   const invite = await resolveInviteCode(code);
+  // карточка уже есть у тренера и уже в счёте мест — её привязка места не занимает
+  if (invite?.clientId && !invite.claimed) return false;
   return invite ? inviteFull(invite.tenantId) : false;
 }
 
@@ -275,7 +285,7 @@ async function notifyCoachFull(tenantId: string, clientName: string) {
 }
 
 async function attachOnce(
-  invite: { tenantId: string; coachId: string },
+  invite: Invite,
   tgId: string,
   displayName: string,
 ): Promise<{ tenantId: string; clientId: string } | null> {
@@ -296,6 +306,15 @@ async function attachOnce(
 
   // Client-карточка (одна на userId в тенанте); из архива — обратно в список тренера
   let client = await prisma.client.findFirst({ where: { tenantId: invite.tenantId, userId: user.id } });
+  // приглашение карточки, которую тренер завёл вручную: привязываем её (с анкетой, травмами и
+  // программой), а не заводим вторую — раньше по общей ссылке у тренера появлялся дубль
+  if (!client && invite.clientId) {
+    const claimed = await prisma.client.updateMany({
+      where: { id: invite.clientId, tenantId: invite.tenantId, userId: null },
+      data: { userId: user.id, status: 'active' },
+    });
+    if (claimed.count) client = await prisma.client.findUnique({ where: { id: invite.clientId } });
+  }
   // мест на тарифе тренера нет (только когда онлайн-оплата подключена — иначе тренеру
   // некуда заплатить): новый клиент не встаёт, тренеру — сообщение, что его ждут
   if ((!client || client.status !== 'active') && (await inviteFull(invite.tenantId))) {
@@ -426,6 +445,20 @@ export function registerTelegram(app: FastifyInstance) {
       // /app требует named-mini-app «app» через /newapp — которого может не быть → ошибка у клиента.
       miniAppLink: `https://t.me/${botUsername()}?startapp=${code}`,
     });
+  });
+
+  // Приглашение конкретной карточки (клиент заведён вручную, ещё не в Setly): по этой ссылке
+  // человек привязывается к своей карточке со всем, что тренер уже внёс
+  app.get('/clients/:id/invite', async (req) => {
+    const c = await ctx(req);
+    if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const card = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true, userId: true } });
+    if (!card) return fail('CLIENT_NOT_FOUND', 'not found');
+    if (card.userId) return ok({ connected: true });
+    const code = makeClientInviteCode(card.id);
+    return ok({ connected: false, code, deeplink: `https://t.me/${botUsername()}?start=${code}` });
   });
 
   // Bot webhook — handle /start with invite, and successful payments. У каждого бота свой

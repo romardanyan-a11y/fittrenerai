@@ -2011,6 +2011,16 @@ export const mockApi: Api = {
     // демо: ничего не стираем — данные демо и так в памяти
     await delay(400);
   },
+  async getCoachFirstSteps() {
+    await delay(60);
+    // демо-тренер давно работает — всё сделано, карточки нет
+    return { clients: clients.length, connected: clients.length, programs: 2, scheduled: 4, workouts: 12, firstClientId: clients[0]?.id ?? null, firstUnconnectedId: null };
+  },
+  async getClientInvite(clientId) {
+    await delay(60);
+    // демо-клиенты уже в приложении; заведённые в демо вручную — ещё нет
+    return clientId.startsWith('cl_') ? { connected: true } : { connected: false, code: 'inv_cDEMO', deeplink: 'https://t.me/FitTrenerAI_Bot?start=inv_cDEMO' };
+  },
   async requestAccountDeletion() {
     await delay(200);
   },
