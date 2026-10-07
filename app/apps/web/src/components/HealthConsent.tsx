@@ -81,7 +81,7 @@ export function ConsentGate() {
           согласия. Без них приложение не посчитает нагрузку и питание{self ? '' : ', а тренер их не увидит'}.
         </p>
         <p className="consent-gate-small">
-          Отозвать согласие можно в любой момент — напишите в бот, и данные удалим. <LegalLink path="/legal/privacy#health">Подробнее</LegalLink>
+          Отозвать согласие можно в любой момент: «Я» → «Удалить аккаунт и данные». <LegalLink path="/legal/privacy#health">Подробнее</LegalLink>
         </p>
         <Button full onClick={() => void agree()} disabled={busy}>{busy ? 'Сохраняю…' : 'Даю согласие'}</Button>
       </div>

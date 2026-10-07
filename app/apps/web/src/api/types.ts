@@ -574,6 +574,10 @@ export interface Api {
   /** согласие на обработку сведений о здоровье: нужно ли его спрашивать и когда дано */
   getConsent(): Promise<{ required: boolean; health: string | null }>;
   giveHealthConsent(): Promise<void>;
+  /** удалить аккаунт и все данные (клиент, занимающийся сам); confirm — слово «удалить» */
+  deleteMyData(confirm: string): Promise<void>;
+  /** тренер: запрос владельцу на удаление аккаунта (в кабинете — данные клиентов) */
+  requestAccountDeletion(): Promise<void>;
   /** вернулись со страницы оплаты — сверить свежий платёж, не дожидаясь уведомления ЮKassa */
   syncBilling(): Promise<{ status: 'succeeded' | 'pending' | 'canceled' | 'none'; planCode?: string }>;
   /** ИИ-тренер этому человеку: у занимающегося сам или в платном тарифе тренера */

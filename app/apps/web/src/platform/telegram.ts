@@ -269,6 +269,11 @@ export const mainButton = {
 
 /** Открыть t.me-ссылку внутри Telegram (чат бота, канал); вне Telegram — новой вкладкой. */
 /** Обычная ссылка во внешнем браузере: из Telegram — его openLink, вне Telegram — новая вкладка. */
+/** Закрыть мини-приложение (после удаления аккаунта открытым его оставлять незачем). */
+export function closeMiniApp(): void {
+  try { WebApp.close(); } catch { /* не в Telegram */ }
+}
+
 export function openExternal(url: string): void {
   try {
     if (isTelegram()) { WebApp.openLink(url); return; }

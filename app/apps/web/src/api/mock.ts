@@ -2007,6 +2007,13 @@ export const mockApi: Api = {
     const s = useApp.getState().session;
     return { required: s?.role === 'client' || s?.tenant.type === 'self', health: mockConsentAt };
   },
+  async deleteMyData() {
+    // демо: ничего не стираем — данные демо и так в памяти
+    await delay(400);
+  },
+  async requestAccountDeletion() {
+    await delay(200);
+  },
   async giveHealthConsent() {
     await delay(120);
     mockConsentAt ??= new Date().toISOString();
