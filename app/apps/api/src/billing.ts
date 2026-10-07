@@ -73,7 +73,7 @@ class YooKassaProvider implements BillingProvider {
 
   async createCheckout(input: CheckoutInput): Promise<CheckoutResult> {
     const auth = Buffer.from(`${this.shopId}:${this.secretKey}`).toString('base64');
-    const res = await fetch('https://api.yookassa.ru/v3/payments', {
+    const create = (save: boolean) => fetch('https://api.yookassa.ru/v3/payments', {
       method: 'POST',
       headers: {
         Authorization: `Basic ${auth}`,
@@ -85,10 +85,15 @@ class YooKassaProvider implements BillingProvider {
         capture: true,
         confirmation: { type: 'redirect', return_url: input.returnUrl },
         description: input.description,
-        save_payment_method: true, // enables recurring via saved method
+        ...(save ? { save_payment_method: true } : {}), // способ оплаты — для автопродления
         metadata: { tenantId: input.tenantId, planCode: input.planCode, period: input.period },
       }),
     });
+    let res = await create(true);
+    // автоплатежи в магазине не включены (у самозанятых их включает менеджер ЮKassa) — ЮKassa
+    // отказывает в сохранении способа оплаты; оплата всё равно должна пройти, просто без
+    // автопродления: о конце срока напомнит бот
+    if (!res.ok && (res.status === 400 || res.status === 403)) res = await create(false);
     if (!res.ok) throw new Error(`YOOKASSA_${res.status}`);
     const data = (await res.json()) as { id: string; confirmation?: { confirmation_url?: string } };
     return { checkoutUrl: data.confirmation?.confirmation_url ?? '', providerPaymentId: data.id };
@@ -282,7 +287,9 @@ async function applySucceeded(event: BillingEvent, log: { info: (o: object, m: s
   const paid = payment ? ` — ${rubFmt(Math.round(payment.amountMinor / 100))}` : '';
   await tellOwner(tenantId, () => (payment?.description?.startsWith('Автопродление')
     ? `Продлил ${plan.name}${until}${paid}. Отключить автопродление можно в «Тарифах».`
-    : `Оплата прошла${paid}: ${plan.name}${until}. Спасибо!\n\nПродлится сам тем же способом оплаты — отключить можно в «Тарифах».`));
+    : `Оплата прошла${paid}: ${plan.name}${until}. Спасибо!\n\n${event.paymentMethodId
+      ? 'Продлится сам тем же способом оплаты — отключить можно в «Тарифах».'
+      : 'За 3 дня до конца напомню продлить.'}`));
   return 'activated';
 }
 
@@ -375,7 +382,40 @@ export async function runSubscriptionRenewals(now = new Date()): Promise<Record<
         : `${plan.name} не продлился: платёж ${rubFmt(amountRub)} не прошёл. Тариф действует до ${dayMonth(end)} — оплатите в «Тарифах», чтобы ничего не потерять.`), 'Тарифы');
     }
   }
-  return { checked: subs.length, noticed, renewed, pending, failed };
+  const reminded = await runEndingReminders(now);
+  return { checked: subs.length, noticed, renewed, pending, failed, reminded };
+}
+
+/**
+ * Тариф сам не продлится — пробный, подарок за приглашение, оплата без сохранённой карты или
+ * выключенное автопродление: за 3 дня бот напоминает, когда закончится и что дальше. Один раз.
+ */
+async function runEndingReminders(now: Date): Promise<number> {
+  const subs = await prisma.subscription.findMany({
+    where: {
+      status: { in: ['active', 'trialing'] }, renewNoticeAt: null,
+      currentPeriodEnd: { gt: now, lte: new Date(now.getTime() + 3 * DAY_MS) },
+    },
+    take: 300,
+  });
+  let sent = 0;
+  for (const sub of subs) {
+    const auto = sub.status === 'active' && sub.provider === 'yookassa' && sub.providerCustomerId && !sub.cancelAtPeriodEnd;
+    if (auto) continue; // продлится сам — этим занимается runSubscriptionRenewals
+    const plan = planByCode(sub.planCode);
+    if (!plan) continue;
+    const claimed = await prisma.subscription.updateMany({ where: { id: sub.id, renewNoticeAt: null }, data: { renewNoticeAt: now } });
+    if (claimed.count === 0) continue;
+    const end = dayMonth(sub.currentPeriodEnd!);
+    await tellOwner(sub.tenantId, (self) => {
+      const after = self ? 'дальше — бесплатно, ИИ понемногу' : 'дальше — бесплатный тариф до 3 клиентов';
+      if (sub.status === 'trialing') return `Пробный Pro заканчивается ${end} — ${after}.\n\nЕсли понравилось — продлить можно в «Тарифах».`;
+      if (sub.cancelAtPeriodEnd) return `Автопродление выключено: ${plan.name} закончится ${end} — ${after}.\n\nПродлить можно в «Тарифах».`;
+      return `${plan.name} заканчивается ${end} — ${after}.\n\nПродлить можно в «Тарифах».`;
+    }, 'Тарифы');
+    sent += 1;
+  }
+  return sent;
 }
 
 /* ------------------------------ routes ------------------------------ */
