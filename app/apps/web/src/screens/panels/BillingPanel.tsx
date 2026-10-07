@@ -10,6 +10,7 @@ import { useOverlay } from '../../store/ui.js';
 import { isTelegram, openExternal, haptics } from '../../platform/telegram.js';
 import { Panel, Card, Button, Segmented, Skeleton } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
+import { LegalLink } from '../../components/LegalLink.js';
 
 /**
  * Тарифы — решение владельца 07.10.2026: тренер платит по числу клиентов (бесплатно до 3,
@@ -195,21 +196,6 @@ export function BillingPanel() {
         <Button variant="surface" full onClick={() => void resume()} style={{ marginTop: 8 }}>Включить автопродление</Button>
       )}
     </Panel>
-  );
-}
-
-/** Документы открываются отдельно от приложения: в Telegram — браузером, на сайте — новой вкладкой. */
-function LegalLink({ path, children }: { path: string; children: React.ReactNode }) {
-  const url = `${window.location.origin}${path}`;
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={(e) => { if (isTelegram()) { e.preventDefault(); openExternal(url); } }}
-    >
-      {children}
-    </a>
   );
 }
 

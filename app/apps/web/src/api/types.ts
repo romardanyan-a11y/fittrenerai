@@ -571,6 +571,9 @@ export interface Api {
   cancelSubscription(): Promise<void>;
   /** передумал — автопродление обратно */
   resumeSubscription(): Promise<void>;
+  /** согласие на обработку сведений о здоровье: нужно ли его спрашивать и когда дано */
+  getConsent(): Promise<{ required: boolean; health: string | null }>;
+  giveHealthConsent(): Promise<void>;
   /** вернулись со страницы оплаты — сверить свежий платёж, не дожидаясь уведомления ЮKassa */
   syncBilling(): Promise<{ status: 'succeeded' | 'pending' | 'canceled' | 'none'; planCode?: string }>;
   /** ИИ-тренер этому человеку: у занимающегося сам или в платном тарифе тренера */

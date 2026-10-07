@@ -14,6 +14,7 @@ import { Icon, type IconName } from '../components/Icon.js';
 import { RulerPicker } from '../components/RulerPicker.js';
 import { HABITS, HABIT_TEMPLATES, habitTitle, habitsConfigFromPick } from '@fit/shared/data';
 import { bySex } from '../lib/gender.js';
+import { ConsentCheck, useHealthConsent } from '../components/HealthConsent.js';
 
 /**
  * Анкета первого входа — по вопросу на экран, как у Symmetry (выбор владельца, сентябрь
@@ -172,6 +173,11 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
 
   const [step, setStep] = useState(0);
   const [more, setMore] = useState(false);
+  // согласие на сведения о здоровье — отметкой на первом экране (152-ФЗ, ст. 10); пока не знаем,
+  // дано ли, — спрашиваем: лишняя отметка безвредна, а без неё анкету с весом и травмами не заполнить
+  const { data: consent } = useHealthConsent();
+  const needConsent = consent?.required !== false && !consent?.health;
+  const [agreed, setAgreed] = useState(false);
   const [goal, setGoal] = useState<string>(client.primaryGoal ?? '');
   const [level, setLevel] = useState<Level | null>(client.experienceLevel ?? null);
   const [relapse, setRelapse] = useState<boolean | null>(null);
@@ -305,6 +311,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
     {
       key: 'intro',
       cta: 'Начать',
+      ready: !needConsent || agreed,
       body: (
         <div style={{ paddingTop: 24 }}>
           <div className="display" style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.1 }}>Привет, {firstName}!</div>
@@ -322,6 +329,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
               <span style={{ fontSize: 15.5, fontWeight: 600 }}>{text}</span>
             </div>
           ))}
+          {needConsent && <div style={{ marginTop: 18 }}><ConsentCheck checked={agreed} onChange={setAgreed} /></div>}
         </div>
       ),
     },
@@ -756,6 +764,20 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   const cur = shown[idx]!;
   const isLast = idx === shown.length - 1;
   const ready = cur.ready ?? true;
+  /** «Дальше»; с первого экрана — сначала сохранить согласие */
+  async function next() {
+    if (isLast) { void finish(); return; }
+    if (cur.key === 'intro' && needConsent) {
+      try {
+        await api.giveHealthConsent();
+        void qc.invalidateQueries({ queryKey: ['consent'] });
+      } catch (e) {
+        toast(errorText(e, 'Не получилось сохранить отметку — попробуйте ещё раз'));
+        return;
+      }
+    }
+    setStep((s) => s + 1);
+  }
   /** «Рассказать подробнее» с итога: к первому вопросу «подробнее», итог — после них */
   function tellMore() {
     haptics.selection();
@@ -788,7 +810,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       {(!cur.hideCta || (cur.answered && !advancing)) && (
         <button
           disabled={saving || !ready}
-          onClick={() => (isLast ? finish() : setStep((s) => s + 1))}
+          onClick={() => void next()}
           // главная кнопка — того же вида, что везде: красная таблетка (One Plate). Была плашкой
           // тушью — человек видел главное действие трёх видов (разбор Impeccable 04.10)
           style={{ marginTop: 20, width: '100%', height: 56, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 800, opacity: saving || !ready ? 0.4 : 1, transition: 'opacity .2s' }}

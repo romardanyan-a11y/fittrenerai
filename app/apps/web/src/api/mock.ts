@@ -410,6 +410,8 @@ const mockSub: MockSub = {
   planCode: 'pro25', status: 'trialing', end: new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10), cancel: false,
 };
 const mockSelfSub: MockSub = { planCode: 'self_free', status: 'free', end: '—', cancel: false };
+/** Демо — согласие уже дано; ?consent=ask — показать, как его спрашиваем. */
+let mockConsentAt: string | null = new URLSearchParams(window.location.search).get('consent') === 'ask' ? null : '2026-10-01T09:00:00.000Z';
 const subFor = () => (useApp.getState().session?.tenant.type === 'self' ? mockSelfSub : mockSub);
 
 /** Рецепты тренера в демо: один, чтобы раздел «От тренера» был виден. */
@@ -1997,6 +1999,15 @@ export const mockApi: Api = {
   async cancelSubscription() {
     await delay(100);
     subFor().cancel = true;
+  },
+  async getConsent() {
+    await delay(40);
+    const s = useApp.getState().session;
+    return { required: s?.role === 'client' || s?.tenant.type === 'self', health: mockConsentAt };
+  },
+  async giveHealthConsent() {
+    await delay(120);
+    mockConsentAt ??= new Date().toISOString();
   },
   async resumeSubscription() {
     await delay(100);
