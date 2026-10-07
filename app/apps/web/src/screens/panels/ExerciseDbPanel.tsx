@@ -310,7 +310,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                           bottom: 6,
                           padding: '3px 7px',
                           borderRadius: 7,
-                          fontSize: 10,
+                          fontSize: 'var(--t-xs)',
                           fontWeight: 800,
                           background: 'var(--surface-2)',
                           color: 'var(--text-mute)',

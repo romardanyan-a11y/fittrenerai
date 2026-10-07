@@ -189,7 +189,7 @@ export function DoneHero({ next, onMore, onOpen }: {
         </div>
         <div className="hc-first">
           <span className="hc-done-check" aria-hidden><Icon name="check" size={26} strokeWidth={3} /></span>
-          <span className="hc-weight-label">отдыхай: мышцы растут<br />между тренировками</span>
+          <span className="hc-weight-label">мышцы растут<br />на отдыхе</span>
         </div>
         <button className="hc-start ghost" onClick={(e) => { e.stopPropagation(); onMore(); }}>
           Сделать ещё

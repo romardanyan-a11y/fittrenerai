@@ -57,7 +57,7 @@ export function ReferralPanel() {
           ) : (
             <>
               <span style={{ color: 'var(--text-mute)', opacity: 0.5, display: 'grid', placeItems: 'center' }}><Icon name="star" size={20} /></span>
-              <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 6, textAlign: 'center' }}>бейдж за 1-го</div>
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 6, textAlign: 'center' }}>бейдж за 1-го</div>
             </>
           )}
         </div>
@@ -118,7 +118,7 @@ function StatCard({ value, label }: { value: number; label: string }) {
   return (
     <div style={{ flex: 1, display: 'grid', placeItems: 'center', border: '1px solid var(--line)', borderRadius: 14, background: 'var(--surface)', padding: '10px 8px' }}>
       <div className="display" style={{ fontSize: 24, fontWeight: 800, color: 'var(--text)' }}>{value}</div>
-      <div style={{ fontSize: 10, color: 'var(--text-mute)', marginTop: 2, textAlign: 'center' }}>{label}</div>
+      <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2, textAlign: 'center' }}>{label}</div>
     </div>
   );
 }

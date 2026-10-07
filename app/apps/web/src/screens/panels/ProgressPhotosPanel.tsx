@@ -271,7 +271,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
                   {idx === 0 ? 'A' : 'B'}
                 </span>
               )}
-              <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '10px 6px 4px', background: 'linear-gradient(to top, rgba(0,0,0,.7), transparent)', color: '#fff', fontSize: 10 }}>
+              <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '10px 6px 4px', background: 'linear-gradient(to top, rgba(0,0,0,.7), transparent)', color: '#fff', fontSize: 'var(--t-xs)' }}>
                 {fmtDateShort(p.takenAt)}{p.weightKg != null ? ` · ${p.weightKg}кг` : ''}
               </div>
             </div>

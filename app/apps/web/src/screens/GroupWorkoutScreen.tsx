@@ -246,7 +246,7 @@ export function GroupWorkoutScreen() {
                             <span
                               title={m.name}
                               style={{
-                                width: 26, height: 26, borderRadius: 8, fontSize: 10, fontWeight: 800,
+                                width: 26, height: 26, borderRadius: 8, fontSize: 'var(--t-xs)', fontWeight: 800,
                                 display: 'grid', placeItems: 'center', flexShrink: 0,
                                 background: 'var(--surface-2)', color: 'var(--text-mute)',
                               }}

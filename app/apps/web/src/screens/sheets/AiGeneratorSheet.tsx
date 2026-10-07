@@ -941,8 +941,8 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
                 {ex.sets}×{repsLabel(ex)}
                 {ex.weightKg != null && <span> · {fmtKg(ex.weightKg)}</span>}
               </div>
-              {ex.targetRpe != null && <div style={{ fontSize: 10.5, color: 'var(--text-mute)' }}>{rirLabel(ex.targetRpe)}</div>}
-              {ex.tempo && <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-mute)' }}>{tempoLabel(ex.tempo)}</div>}
+              {ex.targetRpe != null && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>{rirLabel(ex.targetRpe)}</div>}
+              {ex.tempo && <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>{tempoLabel(ex.tempo)}</div>}
             </div>
           </div>
         ))}

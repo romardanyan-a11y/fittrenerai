@@ -282,8 +282,10 @@ function ClientHomeInner() {
         {me?.pause && <PauseBanner clientId={clientId} pause={me.pause} />}
         </div>
 
-        {/* тренировка дня — на грифе: название, вес первого подхода клеймом, «Начать» */}
-        <div data-tour="today-hero">
+        {/* тренировка дня — на грифе: название, вес первого подхода клеймом, «Начать».
+            Якорь экскурсии — только когда программа есть: без неё экскурсия рассказывала про
+            «тренировку дня», которой на экране нет («Программы пока нет») */}
+        <div data-tour={program ? 'today-hero' : undefined}>
         {doneToday ? (
           <DoneHero
             next={doneNext}

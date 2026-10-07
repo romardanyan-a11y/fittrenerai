@@ -6,7 +6,7 @@ import { useOverlay } from '../../store/ui.js';
 import { errorText } from '../../lib/errors.js';
 import { videoUrl } from '../../lib/media.js';
 import { useWorkout } from '../../store/workout.js';
-import { Sheet, Card, Button } from '../../components/ui.js';
+import { Sheet, Card, Button, Skeleton } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
 /** Видео к подходу — форма/техника выполнения. Хранится в Telegram (как видео техники). */
@@ -72,7 +72,7 @@ export function AttachVideoSheet() {
       </div>
 
       {isLoading && (
-        <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '8px 0' }}>Загрузка…</div>
+        <div style={{ display: 'grid', gap: 8, padding: '8px 0' }} aria-busy="true"><Skeleton height={48} radius={14} /><Skeleton height={48} radius={14} /></div>
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 12 }}>

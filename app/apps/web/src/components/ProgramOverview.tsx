@@ -102,7 +102,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
                     {c ? (
                       <>
                         <span className="mono" style={{ display: 'block', fontWeight: 800 }}>{c.weightKg != null ? fmt(c.weightKg) : '—'}</span>
-                        <span className="mono" style={{ display: 'block', fontSize: 10, color: 'var(--text-mute)', marginTop: 1 }}>{c.reps}</span>
+                        <span className="mono" style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{c.reps}</span>
                       </>
                     ) : <span style={{ color: 'var(--text-mute)' }}>—</span>}
                   </td>

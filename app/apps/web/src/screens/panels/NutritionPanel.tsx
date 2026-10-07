@@ -865,7 +865,7 @@ function MacroPill({ label, value, color }: { label: string; value: number; colo
   return (
     <div style={{ flex: 1, textAlign: 'center', padding: '8px 4px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
       <div className="mono" style={{ fontSize: 15, fontWeight: 800, color }}>{value}</div>
-      <div style={{ fontSize: 10, color: 'var(--text-mute)' }}>{label}, г</div>
+      <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>{label}, г</div>
     </div>
   );
 }

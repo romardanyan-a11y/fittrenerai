@@ -482,7 +482,7 @@ h1.display,
   width: 22px;
   height: 3px;
   margin-left: -11px;
-  border-radius: 2px;
+  border-radius: 3px;
   background: currentColor;
 }
 .dock-tab.on .dock-tab-icon {
@@ -1537,6 +1537,9 @@ h1.display,
   gap: calc(var(--cw) * 2.6);
   margin-top: calc(var(--cw) * 2.4);
 }
+/* «Сегодня сделано»: подпись у галочки кончается до блинов — раньше «между тренировками»
+   ложилась на зелёный и жёлтый блин */
+.hc-hero.done .hc-first { max-width: calc(var(--cw) * 46); }
 .hc-weight {
   font-family: var(--font-title);
   font-size: calc(var(--cw) * 11);
@@ -2081,10 +2084,10 @@ h1.display,
   flex: none;
   width: 42px;
   height: 42px;
-  border-radius: 13px;
+  border-radius: 14px;
   background: var(--plate-red);
   color: #fff;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 800;
 }
 .plan-next-title {
@@ -2587,7 +2590,7 @@ h1.display,
   display: flex;
   flex: none;
   padding: 3px;
-  border-radius: 13px;
+  border-radius: 14px;
   background: var(--surface-2);
 }
 .rec-seg button {
@@ -2684,7 +2687,7 @@ h1.display,
 .rec-slider input:focus-visible {
   outline: 2px solid var(--volt);
   outline-offset: 2px;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 .rec-slider-ticks {
   display: flex;
@@ -2719,7 +2722,7 @@ h1.display,
   margin-top: 2px;
 }
 .rec-sel-row b {
-  font-size: 19px;
+  font-size: var(--t-xl);
   font-weight: 800;
 }
 .rec-sel-pct {
@@ -2738,7 +2741,7 @@ h1.display,
 }
 .rec-list h3 {
   margin: 0 16px 6px;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 800;
 }
 .rec-list h3 span {
@@ -2788,7 +2791,7 @@ h1.display,
   display: block;
   height: 12px;
   margin-top: 8px;
-  border-radius: 6px;
+  border-radius: 999px;
 }
 .rec-bar > i {
   display: block;
@@ -3578,7 +3581,7 @@ body::before {
   background: var(--bg); border-bottom: 1px solid var(--line);
 }
 .legal-brand { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); text-decoration: none; font-size: 16px; }
-.legal-brand img { border-radius: 9px; }
+.legal-brand img { border-radius: 10px; }
 .legal-nav { display: flex; flex-wrap: wrap; gap: 2px; margin-right: -8px; }
 .legal-nav a {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 999px;
@@ -3586,7 +3589,7 @@ body::before {
 }
 .legal-nav a[aria-current='page'] { background: var(--surface-2); color: var(--text); font-weight: 800; }
 .legal-doc { max-width: 712px; margin: 0 auto; padding: 24px 16px calc(56px + env(safe-area-inset-bottom, 0px)); font-size: 15px; line-height: 1.6; }
-.legal-doc h1 { margin: 0 0 8px; font-size: clamp(26px, 7vw, 34px); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
+.legal-doc h1 { margin: 0 0 8px; font-size: var(--t-display); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
 .legal-doc h2 { margin: 28px 0 8px; font-size: 18px; font-weight: 800; line-height: 1.25; text-wrap: balance; }
 .legal-doc p { margin: 0 0 10px; max-width: 65ch; }
 .legal-doc ul { margin: 0 0 10px; padding-left: 20px; max-width: 65ch; }
@@ -3618,7 +3621,7 @@ body::before {
 }
 .consent-mark {
   flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-top: 1px;
-  border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--text-mute);
+  border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--text-mute);
   color: var(--bg); transition: background .15s ease, box-shadow .15s ease;
 }
 .consent-box.on .consent-mark { background: var(--text); box-shadow: none; }

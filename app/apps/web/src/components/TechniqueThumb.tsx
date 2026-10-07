@@ -144,7 +144,7 @@ export function TechniqueThumb({
             bottom: 6,
             padding: '2px 6px',
             borderRadius: 6,
-            fontSize: 9.5,
+            fontSize: 'var(--t-xs)',
             fontWeight: 700,
             letterSpacing: '0.02em',
             color: '#fff',
