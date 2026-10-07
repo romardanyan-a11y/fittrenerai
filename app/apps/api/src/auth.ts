@@ -162,6 +162,11 @@ export async function revokeUserTenantSessions(userId: string, tenantId: string)
   await prisma.session.deleteMany({ where: { userId, tenantId } });
 }
 
+/** Человек удалил аккаунт — все его входы недействительны сразу, в том числе из памяти сервера. */
+export function forgetUserSessions(userId: string) {
+  for (const [token, s] of sessionCache) if (s.userId === userId) sessionCache.delete(token);
+}
+
 export async function revokeToken(header: string | undefined) {
   if (!header) return;
   const token = header.replace(/^Bearer\s+/i, '');

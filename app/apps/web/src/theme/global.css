@@ -3649,3 +3649,9 @@ body::before {
   flex: none; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--surface); color: var(--text);
   box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; font-weight: 800;
 }
+
+/* «Удалить аккаунт и данные»: значок на лунке тоном «устал» (Lists → Warning), строка белая */
+.del-icon {
+  width: 34px; height: 34px; border-radius: var(--r-md); flex-shrink: 0; display: grid; place-items: center;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--fatigued);
+}

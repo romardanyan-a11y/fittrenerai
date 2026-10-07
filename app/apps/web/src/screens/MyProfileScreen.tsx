@@ -13,6 +13,7 @@ import { Icon, type IconName } from '../components/Icon.js';
 import { AnketaEditPanel } from './AnketaEditPanel.js';
 import { useTour } from '../components/Tour.js';
 import { HomeScreenRow, WebAppRows, LogoutRow } from '../components/HomeScreenRow.js';
+import { DeleteAccountRow } from '../components/DeleteAccount.js';
 import { PauseSheet, PAUSE_INFO, pauseUntil } from '../components/Pause.js';
 import { WhatsNewCard } from '../components/WhatsNew.js';
 
@@ -330,6 +331,9 @@ export function MyProfileScreen() {
           {/* на сайте — «Выйти», последней строкой */}
           <LogoutRow icon={<RowIcon name="back" />} />
         </ListCard>
+
+        {/* удалить аккаунт и данные — отдельной карточкой в самом низу, подальше от частых строк */}
+        <div style={{ marginTop: 12 }}><DeleteAccountRow /></div>
 
       </div>
       <PauseSheet open={pauseOpen} onClose={() => setPauseOpen(false)} clientId={clientId} pause={me?.pause} forClient />
