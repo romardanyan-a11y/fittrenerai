@@ -405,7 +405,8 @@ export function ClientProfileScreen() {
       <ListCard>
         {recent.map((w, i) => (
           <ListRow key={w.id} first={i === 0} onClick={() => show('past', { workout: w, clientId: id })}>
-            <span className="cp-icon"><Icon name="dumbbell" size={18} /></span>
+            {/* сделанная тренировка — зелёной плашкой с галочкой, как «История тренировок» у клиента */}
+            <span className="plan-history-mark cp-done-mark" aria-hidden><Icon name="check" size={16} strokeWidth={2.6} /></span>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 14 }}>{w.title}</div>
               <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
@@ -530,7 +531,8 @@ export function ClientProfileScreen() {
             style={{ viewTransitionName: vtName('ring', id) }}
           >
             <b key={avg ?? 'none'}>{avg ?? '—'}</b>
-            <span>готовность</span>
+            {/* светофор — точкой у подписи (Quiet Status): само число тушью, охра на белом не читается */}
+            <span>{avg != null && <i aria-hidden className="cp-ready-dot" style={{ background: readinessColor(avg, theme) }} />}готовность</span>
           </div>
         </div>
 
