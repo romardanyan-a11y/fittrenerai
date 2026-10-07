@@ -19,6 +19,7 @@ import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
 import { RoleChoiceScreen } from './screens/RoleChoiceScreen.js';
 import { needsOnboarding } from './screens/ClientOnboardingScreen.js';
 import { useDeepLink } from './lib/deepLink.js';
+import { ConsentGate } from './components/HealthConsent.js';
 import { APP_NAME } from '@fit/shared';
 
 /**
@@ -286,6 +287,8 @@ function AppRoutes() {
           по «Базе», а без ответов расчёты остаются общими для всех. */}
       {!onboarding && <TabBar forClient={isClient} />}
       {!onboarding && <TourHost isClient={isClient} />}
+      {/* согласие на сведения о здоровье — тем, кто пользовался до 07.10.2026 (новым — в анкете) */}
+      {isClient && !onboarding && <ConsentGate />}
     </>
   );
 }

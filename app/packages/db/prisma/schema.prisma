@@ -44,6 +44,9 @@ model User {
   /// от него; до этого — от прежнего бота, иначе сообщения не дошли бы (бот не может
   /// написать первым). См. telegram-bot.ts, переезд на новый адрес бота.
   mainBotChatAt    DateTime?
+  /// согласие на обработку сведений о здоровье (152-ФЗ, ст. 10): когда дано и по какой редакции политики
+  healthConsentAt      DateTime?
+  healthConsentVersion String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

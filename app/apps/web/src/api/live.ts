@@ -307,6 +307,8 @@ export const liveApi: Api = {
   confirmStubPayment: (paymentId, planCode, period = 'month') => req('/billing/confirm-stub', { method: 'POST', body: JSON.stringify({ paymentId, planCode, period }) }),
   cancelSubscription: async () => { await req('/billing/cancel', { method: 'POST', body: '{}' }); },
   resumeSubscription: async () => { await req('/billing/resume', { method: 'POST', body: '{}' }); },
+  getConsent: () => req('/me/consent'),
+  giveHealthConsent: async () => { await req('/me/consent', { method: 'POST', body: JSON.stringify({ health: true }) }); },
   syncBilling: () => req('/billing/sync', { method: 'POST', body: '{}' }),
   // сервер старее приложения — ИИ-тренера просто нет, без тоста ошибки
   getCoachChatAccess: (clientId) => req<{ available: boolean; withCoach: boolean }>(`/clients/${clientId}/coach-chat/access`).catch(() => ({ available: false, withCoach: false })),

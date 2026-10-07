@@ -275,6 +275,18 @@ expect('чат: лимит не потрачен', ((await call('GET', `/clients
 expect('чат: клиенту тренера — по тарифу тренера (пока оплата не подключена — открыт)', await code('GET', `/clients/${anna.client.id}/coach-chat`, anna.token), 'OK');
 expect('чат: тренер за клиента не спрашивает', await code('POST', `/clients/${anna.client.id}/coach-chat`, coachToken, { text: 'x' }), 'FORBIDDEN');
 expect('чат: чужой человек', await status(`/clients/${selfClient.id}/coach-chat`, anna.token), 403);
+// согласие на сведения о здоровье (152-ФЗ, ст. 10): спрашиваем у клиента и у занимающегося сам, не у тренера
+type Consent = { required: boolean; health: string | null };
+const cs0 = (await call('GET', '/me/consent', anna.token)).data as Consent;
+expect('согласие: клиенту нужно, пока не дано', [cs0.required, cs0.health], [true, null]);
+expect('  тренеру за себя не нужно', ((await call('GET', '/me/consent', coachToken)).data as Consent).required, false);
+expect('  занимающемуся сам — нужно', ((await call('GET', '/me/consent', selfToken)).data as Consent).required, true);
+expect('  без отметки не принимаем', await code('POST', '/me/consent', anna.token, {}), 'BAD_REQUEST');
+const given = ((await call('POST', '/me/consent', anna.token, { health: true })).data as { health: string }).health;
+await new Promise((r) => setTimeout(r, 20));
+const again = ((await call('POST', '/me/consent', anna.token, { health: true })).data as { health: string }).health;
+const stored = await prisma.user.findUnique({ where: { id: anna.user.id }, select: { healthConsentAt: true, healthConsentVersion: true } });
+expect('  дано: дата и редакция политики сохранены, повтор дату не переписывает', [Boolean(given), given === again, stored?.healthConsentAt?.toISOString() === given, Boolean(stored?.healthConsentVersion)], [true, true, true, true]);
 expect('шаблоны', await code('GET', '/templates', selfToken), 'OK');
 expect('тариф', await code('GET', '/billing/subscription', selfToken), 'OK');
 expect('завершить свою', await code('POST', `/workouts/${selfLive.w.id}/complete`, selfToken), 'OK');
