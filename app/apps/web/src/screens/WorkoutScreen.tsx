@@ -1516,8 +1516,9 @@ function DoneCheck({ done, onToggle }: { done: boolean; onToggle: () => void }) 
           display: 'grid',
           placeItems: 'center',
           border: done ? 'none' : '1.5px solid var(--line)',
-          background: done ? 'var(--text)' : 'transparent',
-          color: done ? 'var(--bg)' : 'var(--text-mute)',
+          // сделано — зелёным блином с белой галочкой (Plate Meaning)
+          background: done ? 'var(--plate-green)' : 'transparent',
+          color: done ? '#fff' : 'var(--text-mute)',
           flexShrink: 0,
           animation: done && celebrate > 0 ? 'check-pop .4s var(--ease-quick), done-ring .6s ease-out' : undefined,
         }}

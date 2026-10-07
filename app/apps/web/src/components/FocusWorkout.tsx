@@ -312,7 +312,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           </button>
         </div>
         <div style={{ height: 3, background: 'var(--line)', margin: '0 16px', borderRadius: 2, overflow: 'hidden' }}>
-          <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${allSets.length ? done / allSets.length : 0})`, transition: 'transform .6s var(--ease-out)' }} />
+          <i style={{ display: 'block', height: '100%', background: 'var(--plate-green)', transformOrigin: 'left', transform: `scaleX(${allSets.length ? done / allSets.length : 0})`, transition: 'transform .6s var(--ease-out)' }} />
         </div>
         {/* лента упражнений кружками: текущее — в обводке, сделанные — с галочкой */}
         <div role="tablist" aria-label="Упражнения" style={{ display: 'flex', gap: 10, overflowX: 'auto', scrollbarWidth: 'none', padding: '12px 16px 10px' }}>
@@ -329,13 +329,14 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                 style={{
                   position: 'relative', flex: '0 0 auto', width: 64, height: 64, padding: 0, border: 0, borderRadius: 999,
                   background: 'var(--surface)', opacity: eDone && !act ? 0.55 : 1,
-                  boxShadow: act ? '0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--text)' : 'inset 0 0 0 1px var(--line-2)',
+                  // текущее упражнение — красным кольцом (активное), сделанное — зелёным значком
+                  boxShadow: act ? '0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--plate-red)' : 'inset 0 0 0 1px var(--line-2)',
                   transition: 'box-shadow .25s, opacity .25s',
                 }}
               >
                 <TechniqueThumb mediaId={e.mediaId} exerciseId={e.exerciseId} size={64} radius={999} bordered={false} icon="dumbbell" />
                 {eDone && (
-                  <span aria-hidden style={{ position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 999, background: 'var(--text)', color: 'var(--bg)', display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--bg)' }}>
+                  <span aria-hidden style={{ position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 999, background: 'var(--plate-green)', color: '#fff', display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--bg)' }}>
                     <Icon name="check" size={12} strokeWidth={3} />
                   </span>
                 )}
@@ -844,7 +845,8 @@ function SetRow({ rowRef, index, set, current, timed, onWeight, onReps, onStepWe
         style={{
           // отметка подхода — главный жест тренировки: 44 px (было 40), колонка 52 px вмещает
           justifySelf: 'center', width: 44, height: 44, borderRadius: 999, border: 0, display: 'grid', placeItems: 'center',
-          background: set.done ? 'var(--text)' : 'var(--surface-2)', color: set.done ? 'var(--bg)' : 'var(--text-mute)',
+          // сделано — зелёным блином с белой галочкой (Plate Meaning, как отмеченная привычка)
+          background: set.done ? 'var(--plate-green)' : 'var(--surface-2)', color: set.done ? '#fff' : 'var(--text-mute)',
           transition: 'background .2s, transform .25s var(--ease-quick)', transform: set.done ? 'scale(1.04)' : undefined,
         }}
       >
