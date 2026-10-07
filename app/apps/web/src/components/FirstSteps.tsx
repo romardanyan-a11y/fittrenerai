@@ -49,16 +49,24 @@ export function FirstStepsCard({ clientId, isSelf, hasProgram, workouts, anketaS
     { key: 'photo', done: photos.length > 0, title: 'Фото «до»', hint: 'через месяц будет с чем сравнить', action: () => show('photos', { clientId }) },
     { key: 'measure', done: measures.length > 0, title: 'Вес и замеры', hint: 'прогресс, которого не видно в зеркале', action: () => show('measure', { clientId }) },
   ];
+  return <StepsCard storageKey={key} steps={steps} onHide={() => setHidden(true)} />;
+}
+
+/**
+ * Карточка чек-листа «Первые шаги»: полоса «N из M», шаги строками — сделанные зелёным кругом
+ * с галочкой («сделано», Plate Meaning), несделанные с действием — кнопкой. «Скрыть» — навсегда.
+ */
+export function StepsCard({ storageKey, steps, title = 'Первые шаги', onHide }: { storageKey: string; steps: Step[]; title?: string; onHide?: () => void }) {
   const doneCount = steps.filter((s) => s.done).length;
   if (doneCount === steps.length) return null;
 
   return (
     <Card style={{ marginTop: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: -10, marginBottom: -6 }}>
-        <span style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Первые шаги</span>
+        <span style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>{title}</span>
         {/* цель 44 px (было ~17) */}
         <button
-          onClick={() => { storageSet(key, '1'); setHidden(true); }}
+          onClick={() => { storageSet(storageKey, '1'); onHide?.(); }}
           style={{ minHeight: 44, border: 0, background: 'none', padding: '0 0 0 12px', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 700 }}
         >
           Скрыть
@@ -66,7 +74,7 @@ export function FirstStepsCard({ clientId, isSelf, hasProgram, workouts, anketaS
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '8px 0 10px' }}>
         <div style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
-          <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${doneCount / steps.length})`, transition: 'transform .6s var(--ease-out)' }} />
+          <i style={{ display: 'block', height: '100%', background: 'var(--plate-green)', transformOrigin: 'left', transform: `scaleX(${doneCount / steps.length})`, transition: 'transform .6s var(--ease-out)' }} />
         </div>
         <span className="num" style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text-dim)' }}>{doneCount} из {steps.length}</span>
       </div>
@@ -78,7 +86,7 @@ export function FirstStepsCard({ clientId, isSelf, hasProgram, workouts, anketaS
                 aria-hidden
                 style={{
                   width: 24, height: 24, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: s.done ? 'var(--text)' : 'transparent', color: 'var(--bg)',
+                  background: s.done ? 'var(--plate-green)' : 'transparent', color: '#fff',
                   boxShadow: s.done ? 'none' : 'inset 0 0 0 1.5px var(--line)',
                 }}
               >
@@ -101,4 +109,26 @@ export function FirstStepsCard({ clientId, isSelf, hasProgram, workouts, anketaS
       </div>
     </Card>
   );
+}
+
+/**
+ * «Первые шаги» тренера на «Сегодня» — после первого клиента и до первой проведённой тренировки
+ * (разбор пути нового тренера 07.10.2026: дальше первого клиента подсказки не было).
+ */
+export function CoachFirstSteps() {
+  const go = useTransitionNav();
+  const show = useOverlay((s) => s.show);
+  const key = 'fit.firstSteps.coach';
+  const [hidden, setHidden] = useState(() => storageGet(key) === '1');
+  const { data: f } = useQuery({ queryKey: ['coach-first-steps'], queryFn: () => api.getCoachFirstSteps(), enabled: !hidden, staleTime: 30_000 });
+  if (hidden || !f || f.clients === 0) return null;
+  const card = (id: string | null) => (id ? () => go(`/clients/${id}`) : () => show('invite'));
+  const steps: Step[] = [
+    { key: 'client', done: f.clients > 0, title: 'Первый клиент', hint: 'по ссылке или вручную', action: () => show('invite') },
+    { key: 'connect', done: f.connected > 0, title: 'Клиент в Setly', hint: 'пришлите ссылку из карточки — программа и напоминания будут у него в Telegram', action: card(f.firstUnconnectedId) },
+    { key: 'program', done: f.programs > 0, title: 'Программа клиенту', hint: 'с ИИ или своя — в карточке клиента', action: card(f.firstClientId) },
+    { key: 'schedule', done: f.scheduled > 0, title: 'Запись на тренировку', hint: 'бот напомнит клиенту и спросит, придёт ли', action: () => go('/schedule') },
+    { key: 'first', done: f.workouts > 0, title: 'Первая тренировка в приложении', hint: 'веса запомнятся — в следующий раз подскажем, сколько ставить', action: card(f.firstClientId) },
+  ];
+  return <StepsCard storageKey={key} steps={steps} onHide={() => setHidden(true)} />;
 }

@@ -39,6 +39,27 @@ function sign(kind: string, id: string): string {
   return b64url(crypto.createHmac('sha256', SECRET).update(`${kind}:${id}`).digest()).slice(0, SIG_LEN);
 }
 
+/**
+ * Приглашение конкретной карточки клиента (тренер завёл клиента вручную): «inv_c<id><подпись>».
+ * Начинается с «inv_», как общее приглашение, — бот и вход ведут его тем же путём; буква «c»
+ * и своя подпись отличают его от «inv_u…/inv_s…». ≈ 43 символа — в лимит Telegram (64).
+ */
+export function makeClientInviteCode(clientId: string): string {
+  return `inv_c${packId(clientId)}${sign('invc', clientId)}`;
+}
+
+/** id карточки из кода «inv_c…» или null (не тот вид, битая подпись). */
+export function readClientInviteCode(code: string): string | null {
+  if (!code.startsWith('inv_c')) return null;
+  const body = code.slice(5);
+  if (body.length <= SIG_LEN) return null;
+  const id = unpackId(body.slice(0, -SIG_LEN));
+  if (!id) return null;
+  const got = Buffer.from(body.slice(-SIG_LEN));
+  const want = Buffer.from(sign('invc', id));
+  return got.length === want.length && crypto.timingSafeEqual(got, want) ? id : null;
+}
+
 export function makeShortCode(kind: 'inv' | 'ref', id: string): string {
   return `${kind}_${packId(id)}${sign(kind, id)}`;
 }

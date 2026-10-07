@@ -3655,3 +3655,11 @@ body::before {
   width: 34px; height: 34px; border-radius: var(--r-md); flex-shrink: 0; display: grid; place-items: center;
   background: var(--surface-2); border: 1px solid var(--line); color: var(--fatigued);
 }
+
+/* «Клиент ещё не в Setly» — подсказка в карточке клиента (Cards → Hint): белая карточка, значок на лунке */
+.client-connect { margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--surface); box-shadow: var(--card-shadow); display: grid; gap: 12px; }
+.client-connect-head { display: flex; gap: 12px; align-items: flex-start; }
+.client-connect-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--surface-2); color: var(--text-dim); }
+.client-connect-head b { display: block; font-size: 15px; font-weight: 800; }
+.client-connect-head small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.client-connect-actions { display: flex; gap: 8px; }
