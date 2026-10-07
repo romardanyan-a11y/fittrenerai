@@ -6,6 +6,8 @@ import { planForTenant, billingLive as billingConfigured } from './entitlements.
 import { APP_NAME } from '@fit/shared';
 import { PLANS, PLAN_LIMITS, FOUNDING_SLOTS, FOUNDING_DISCOUNT_PCT, planByCode, planPrice } from '@fit/shared/data';
 import { countRealClients } from './coach-link.js';
+import { tgCall, openAppKeyboard } from './telegram-bot.js';
+import { localHour } from './time.js';
 
 /**
  * Provider-agnostic billing (ADR-002, 03_BILLING_STRATEGY).
@@ -38,9 +40,23 @@ export interface BillingEvent {
   paymentMethodId?: string;
 }
 
+/** Автопродление: списание сохранённым способом оплаты, без участия человека. */
+export interface ChargeInput {
+  tenantId: string;
+  planCode: string;
+  period: string;
+  amountRub: number;
+  paymentMethodId: string;
+  description: string;
+  /** один ключ — одна попытка: повтор запроса не спишет второй раз */
+  idempotenceKey: string;
+}
+
 export interface BillingProvider {
   readonly name: string;
   createCheckout(input: CheckoutInput): Promise<CheckoutResult>;
+  /** нет у провайдера без сохранённых карт (ручной) — тогда автопродления нет */
+  chargeSaved?(input: ChargeInput): Promise<{ providerPaymentId: string; status: string }>;
   parseWebhook(body: unknown): BillingEvent;
   /**
    * Re-verify a webhook event against the provider's API. The webhook body is
@@ -76,6 +92,25 @@ class YooKassaProvider implements BillingProvider {
     if (!res.ok) throw new Error(`YOOKASSA_${res.status}`);
     const data = (await res.json()) as { id: string; confirmation?: { confirmation_url?: string } };
     return { checkoutUrl: data.confirmation?.confirmation_url ?? '', providerPaymentId: data.id };
+  }
+
+  /** Автоплатёж: тот же POST /payments, но с payment_method_id и без страницы оплаты. */
+  async chargeSaved(input: ChargeInput): Promise<{ providerPaymentId: string; status: string }> {
+    const auth = Buffer.from(`${this.shopId}:${this.secretKey}`).toString('base64');
+    const res = await fetch('https://api.yookassa.ru/v3/payments', {
+      method: 'POST',
+      headers: { Authorization: `Basic ${auth}`, 'Idempotence-Key': input.idempotenceKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        amount: { value: input.amountRub.toFixed(2), currency: 'RUB' },
+        capture: true,
+        payment_method_id: input.paymentMethodId,
+        description: input.description,
+        metadata: { tenantId: input.tenantId, planCode: input.planCode, period: input.period, renewal: '1' },
+      }),
+    });
+    if (!res.ok) throw new Error(`YOOKASSA_${res.status}`);
+    const data = (await res.json()) as { id: string; status?: string };
+    return { providerPaymentId: data.id, status: data.status ?? 'pending' };
   }
 
   parseWebhook(body: unknown): BillingEvent {
@@ -190,12 +225,157 @@ export async function activateSubscription(tenantId: string, planCode: string, p
   }
   const data = {
     planCode, status: 'active', currentPeriodStart: now, currentPeriodEnd: end, provider: provider.name, cancelAtPeriodEnd: false,
+    renewNoticeAt: null, renewTries: 0, renewTriedAt: null,
     // способ оплаты для автопродления и период — в providerCustomerId / providerSubscriptionId
     ...(paymentMethodId ? { providerCustomerId: paymentMethodId } : {}),
     providerSubscriptionId: period,
   };
   if (existing) await prisma.subscription.update({ where: { id: existing.id }, data });
   else await prisma.subscription.create({ data: { tenantId, ...data } });
+}
+
+/* ------------------------------ оплата прошла ------------------------------ */
+const rubFmt = (n: number) => `${n.toLocaleString('ru-RU')} ₽`;
+const dayMonth = (d: Date) => d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' });
+
+async function ownerChat(tenantId: string): Promise<{ to: string; self: boolean } | null> {
+  const [owner, tenant] = await Promise.all([
+    prisma.tenantMembership.findFirst({ where: { tenantId, role: 'owner', status: 'active' }, include: { user: true } }),
+    prisma.tenant.findUnique({ where: { id: tenantId }, select: { type: true } }),
+  ]);
+  const to = owner?.user.telegramUserId;
+  return to ? { to, self: tenant?.type === 'self' } : null;
+}
+
+/** Сообщение владельцу кабинета в Telegram; молча, если Telegram не привязан или недоступен. */
+async function tellOwner(tenantId: string, text: (self: boolean) => string, button = 'Открыть Setly') {
+  const chat = await ownerChat(tenantId);
+  if (!chat) return;
+  await tgCall('sendMessage', {
+    chat_id: chat.to,
+    text: text(chat.self),
+    reply_markup: openAppKeyboard(button, chat.self ? '/me/profile?billing=1' : '/profile?billing=1'),
+  }).catch(() => undefined);
+}
+
+/**
+ * Платёж подтверждён API ЮKassa — включаем тариф ровно один раз (уведомление, возврат с
+ * сайта оплаты и автопродление приходят сюда же и могут прийти одновременно).
+ */
+async function applySucceeded(event: BillingEvent, log: { info: (o: object, m: string) => void; error: (o: object, m: string) => void }): Promise<'activated' | 'duplicate' | 'unknown'> {
+  const updated = await prisma.payment.updateMany({
+    where: { providerPaymentId: event.providerPaymentId, status: { not: 'succeeded' } },
+    data: { status: 'succeeded', paidAt: new Date() },
+  });
+  if (updated.count === 0) return 'duplicate';
+  const payment = await prisma.payment.findFirst({ where: { providerPaymentId: event.providerPaymentId } });
+  const tenantId = event.tenantId ?? payment?.tenantId;
+  const plan = planByCode(event.planCode);
+  if (!tenantId || !plan) {
+    log.error({ event }, 'payment succeeded but tenant/plan unknown — manual review needed');
+    return 'unknown';
+  }
+  await activateSubscription(tenantId, plan.code, event.period ?? 'month', event.paymentMethodId);
+  log.info({ tenantId, planCode: plan.code, paymentId: event.providerPaymentId }, 'subscription activated');
+  const sub = await prisma.subscription.findFirst({ where: { tenantId, status: 'active' } });
+  const until = sub?.currentPeriodEnd ? ` до ${dayMonth(sub.currentPeriodEnd)}` : '';
+  const paid = payment ? ` — ${rubFmt(Math.round(payment.amountMinor / 100))}` : '';
+  await tellOwner(tenantId, () => (payment?.description?.startsWith('Автопродление')
+    ? `Продлил ${plan.name}${until}${paid}. Отключить автопродление можно в «Тарифах».`
+    : `Оплата прошла${paid}: ${plan.name}${until}. Спасибо!\n\nПродлится сам тем же способом оплаты — отключить можно в «Тарифах».`));
+  return 'activated';
+}
+
+/* ------------------------------ автопродление ------------------------------ */
+/** Лог прохода из cron — одной строкой, как у fastify. */
+const cronLog = {
+  info: (o: object, m: string) => console.info(`${m} ${JSON.stringify(o)}`),
+  error: (o: object, m: string) => console.error(`${m} ${JSON.stringify(o)}`),
+};
+const DAY_MS = 86_400_000;
+/** Списываем днём по Москве: смс банка и сообщение бота не приходят ночью. */
+const RENEW_FROM = 10;
+const RENEW_TO = 20;
+/** Не больше двух попыток: за двое суток и за сутки до конца периода. */
+const RENEW_MAX_TRIES = 2;
+const RENEW_GAP_MS = 20 * 60 * 60 * 1000;
+
+/**
+ * Раз в час из /cron/tick. За 3–4 дня до продления годового — напоминание с суммой; за двое
+ * суток до конца периода — списание сохранённым способом оплаты, не получилось — ещё раз
+ * через сутки и сообщение «оплатите в Тарифах». Отключил автопродление — не трогаем.
+ */
+export async function runSubscriptionRenewals(now = new Date()): Promise<Record<string, number | string>> {
+  if (!billingLive || !provider.chargeSaved) return { skipped: 'not-live' };
+  const h = localHour(now);
+  if (h < RENEW_FROM || h >= RENEW_TO) return { skipped: 'hour' };
+  const subs = await prisma.subscription.findMany({
+    where: {
+      status: 'active', provider: 'yookassa', cancelAtPeriodEnd: false, providerCustomerId: { not: null },
+      currentPeriodEnd: { gt: now, lte: new Date(now.getTime() + 4 * DAY_MS) },
+    },
+    take: 200,
+  });
+  let noticed = 0, renewed = 0, pending = 0, failed = 0;
+  for (const sub of subs) {
+    const plan = planByCode(sub.planCode);
+    if (!plan || !plan.public || plan.priceMonthlyRub <= 0) continue;
+    const period = sub.providerSubscriptionId === 'year' ? 'year' : 'month';
+    const end = sub.currentPeriodEnd!;
+    const { discountPct } = await foundingInfo(sub.tenantId, plan.audience === 'self' ? 'self' : 'coach');
+    const amountRub = planPrice(plan, period, discountPct);
+
+    // годовой — сумма заметная: предупреждаем заранее, списываем не раньше чем через сутки
+    if (period === 'year' && !sub.renewNoticeAt) {
+      await prisma.subscription.update({ where: { id: sub.id }, data: { renewNoticeAt: now } });
+      await tellOwner(sub.tenantId, () => `${dayMonth(end)} ${plan.name} продлится на год — ${rubFmt(amountRub)} спишется тем же способом оплаты.\n\nЕсли не нужно — отключите автопродление в «Тарифах», тариф доработает до конца года.`, 'Тарифы');
+      noticed += 1;
+      continue;
+    }
+    if (period === 'year' && now.getTime() - sub.renewNoticeAt!.getTime() < RENEW_GAP_MS) continue;
+    if (end.getTime() - now.getTime() > 2 * DAY_MS) continue;
+    if (sub.renewTries >= RENEW_MAX_TRIES) continue;
+    if (sub.renewTriedAt && now.getTime() - sub.renewTriedAt.getTime() < RENEW_GAP_MS) continue;
+
+    // сначала отмечаем попытку (с проверкой, что её никто не опередил) — потом списываем
+    const claimed = await prisma.subscription.updateMany({
+      where: { id: sub.id, renewTries: sub.renewTries },
+      data: { renewTries: sub.renewTries + 1, renewTriedAt: now },
+    });
+    if (claimed.count === 0) continue;
+    const tries = sub.renewTries + 1;
+    const description = `Автопродление · ${plan.name} · ${period === 'year' ? 'год' : 'месяц'}`;
+    let result: { providerPaymentId: string; status: string } | null = null;
+    try {
+      result = await provider.chargeSaved({
+        tenantId: sub.tenantId, planCode: plan.code, period, amountRub, paymentMethodId: sub.providerCustomerId!,
+        description: `${APP_NAME} — ${plan.name}, ${period === 'year' ? 'год' : 'месяц'} (автопродление)`,
+        idempotenceKey: `renew-${sub.id}-${end.toISOString().slice(0, 10)}-${tries}`,
+      });
+    } catch {
+      result = null;
+    }
+    if (result) {
+      await prisma.payment.create({
+        data: {
+          tenantId: sub.tenantId, subscriptionId: sub.id, provider: provider.name, providerPaymentId: result.providerPaymentId,
+          amountMinor: amountRub * 100, currency: 'RUB', status: result.status === 'canceled' ? 'failed' : 'pending', description,
+        },
+      });
+    }
+    if (result?.status === 'succeeded') {
+      await applySucceeded({ type: 'payment.succeeded', providerPaymentId: result.providerPaymentId, tenantId: sub.tenantId, planCode: plan.code, period, paymentMethodId: sub.providerCustomerId! }, cronLog);
+      renewed += 1;
+    } else if (result && result.status !== 'canceled') {
+      pending += 1; // ждёт банк — закончит уведомление ЮKassa
+    } else {
+      failed += 1;
+      await tellOwner(sub.tenantId, () => (tries < RENEW_MAX_TRIES
+        ? `Не получилось продлить ${plan.name}: банк не провёл платёж ${rubFmt(amountRub)}. Попробую ещё раз завтра.\n\nМожно оплатить сейчас другой картой или СБП в «Тарифах».`
+        : `${plan.name} не продлился: платёж ${rubFmt(amountRub)} не прошёл. Тариф действует до ${dayMonth(end)} — оплатите в «Тарифах», чтобы ничего не потерять.`), 'Тарифы');
+    }
+  }
+  return { checked: subs.length, noticed, renewed, pending, failed };
 }
 
 /* ------------------------------ routes ------------------------------ */
@@ -245,7 +425,7 @@ export function registerBilling(app: FastifyInstance) {
     const { discountPct } = await foundingInfo(c.tenantId, audience);
     const amountRub = planPrice(plan, period, discountPct);
 
-    const returnUrl = (process.env.APP_URL ?? 'http://localhost:5173') + (audience === 'self' ? '/me/profile?billing=1' : '/profile?billing=1');
+    const returnUrl = (process.env.APP_URL ?? 'http://localhost:5173') + (audience === 'self' ? '/me/profile?billing=1&paid=1' : '/profile?billing=1&paid=1');
     try {
       const result = await provider.createCheckout({
         tenantId: c.tenantId,
@@ -281,6 +461,49 @@ export function registerBilling(app: FastifyInstance) {
     return ok({ ok: true });
   });
 
+  // передумал отключать — автопродление обратно (тариф ещё действует)
+  app.post('/billing/resume', async (req) => {
+    const c = await ctx(req);
+    if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    await prisma.subscription.updateMany({
+      where: { tenantId: c.tenantId, status: 'active', cancelAtPeriodEnd: true },
+      data: { cancelAtPeriodEnd: false, renewTries: 0, renewTriedAt: null },
+    });
+    return ok({ ok: true });
+  });
+
+  /**
+   * Вернулись со страницы ЮKassa — сверяем свежие платежи с API ЮKassa сами, не дожидаясь
+   * уведомления (оно может опоздать): оплатил — тариф включается сразу.
+   */
+  app.post('/billing/sync', async (req) => {
+    const c = await ctx(req);
+    if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    if (!billingLive) return ok({ status: 'none' as const });
+    const pend = await prisma.payment.findMany({
+      where: { tenantId: c.tenantId, provider: provider.name, status: 'pending', createdAt: { gt: new Date(Date.now() - 2 * 60 * 60 * 1000) } },
+      orderBy: { createdAt: 'desc' }, take: 3,
+    });
+    let status: 'succeeded' | 'pending' | 'canceled' | 'none' = 'none';
+    let planCode: string | undefined;
+    for (const p of pend) {
+      const event = await provider.verifyEvent({ type: 'unknown', providerPaymentId: p.providerPaymentId ?? '' }).catch(() => null);
+      if (!event || event.tenantId !== c.tenantId) continue; // чужой платёж сюда не подставить
+      if (event.type === 'payment.succeeded') {
+        await applySucceeded(event, app.log);
+        status = 'succeeded'; planCode = event.planCode;
+        break;
+      }
+      if (event.type === 'payment.canceled') {
+        await prisma.payment.updateMany({ where: { id: p.id, status: 'pending' }, data: { status: 'failed' } });
+        if (status === 'none') status = 'canceled';
+      } else status = 'pending';
+    }
+    return ok({ status, planCode });
+  });
+
   // YooKassa webhook — verified against the provider API + idempotent (03_BILLING_STRATEGY)
   app.post('/billing/webhooks/yookassa', async (req) => {
     // A webhook endpoint backed by the dev stub provider must never work in production.
@@ -299,21 +522,7 @@ export function registerBilling(app: FastifyInstance) {
 
     if (event.type === 'payment.succeeded') {
       // idempotency guard: transition pending→succeeded exactly once, even under concurrent webhooks
-      const updated = await prisma.payment.updateMany({
-        where: { providerPaymentId: event.providerPaymentId, status: { not: 'succeeded' } },
-        data: { status: 'succeeded', paidAt: new Date() },
-      });
-      if (updated.count === 0) return ok({ received: true, duplicate: true });
-
-      const payment = await prisma.payment.findFirst({ where: { providerPaymentId: event.providerPaymentId } });
-      const tenantId = event.tenantId ?? payment?.tenantId;
-      const planCode = event.planCode;
-      if (tenantId && planCode && planByCode(planCode)) {
-        await activateSubscription(tenantId, planCode, event.period ?? 'month', event.paymentMethodId);
-        app.log.info({ tenantId, planCode, paymentId: event.providerPaymentId }, 'subscription activated');
-      } else {
-        app.log.error({ event }, 'payment succeeded but tenant/plan unknown — manual review needed');
-      }
+      if ((await applySucceeded(event, app.log)) === 'duplicate') return ok({ received: true, duplicate: true });
     } else if (event.type === 'payment.canceled') {
       await prisma.payment.updateMany({
         where: { providerPaymentId: event.providerPaymentId, status: 'pending' },

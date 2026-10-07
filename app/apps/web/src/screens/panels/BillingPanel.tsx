@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Plan } from '@fit/shared';
-import { planPrice } from '@fit/shared/data';
+import { planByCode, planPrice } from '@fit/shared/data';
 import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
 import { fmtDateLong, fmtDayMonth } from '../../lib/dates.js';
@@ -28,6 +28,8 @@ export function BillingPanel() {
   const qc = useQueryClient();
   const [period, setPeriod] = useState<Period>('year');
   const [busy, setBusy] = useState<string | null>(null);
+  // тариф, который выбрали в Telegram, — на сайте он подсвечен и прокручен к глазам
+  const [picked] = useState<string | null>(() => new URLSearchParams(window.location.search).get('plan'));
 
   const { data: plans = [], isLoading: plansLoading } = useQuery({ queryKey: ['plans'], queryFn: () => api.getPlans() });
   const { data: sub } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
@@ -36,12 +38,26 @@ export function BillingPanel() {
   const discount = sub?.discountPct ?? 0;
   const current = plans.find((p) => p.code === sub?.planCode);
 
-  // вернулись с сайта оплаты (?billing=1&plan=…&period=…) — сразу к этому тарифу
+  // пришли из Telegram (?billing=1&plan=…&period=…) — сразу к этому тарифу и периоду
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const p = q.get('period');
     if (p === 'month' || p === 'year') setPeriod(p);
   }, []);
+
+  // вернулись со страницы ЮKassa (?paid=1): сверяем платёж сами — уведомление ЮKassa может опоздать
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('paid')) return;
+    url.searchParams.delete('paid');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    void api.syncBilling().then(async (r) => {
+      await qc.invalidateQueries({ queryKey: ['subscription'] });
+      if (r.status === 'succeeded') { haptics.success(); toast(`Оплата прошла — ${planByCode(r.planCode)?.name ?? 'тариф'} подключён`); }
+      else if (r.status === 'pending') toast('Банк ещё подтверждает платёж — тариф включится сам, бот напишет');
+      else if (r.status === 'canceled') toast('Платёж не прошёл — попробуйте ещё раз или другой картой');
+    }).catch(() => undefined);
+  }, [qc, toast]);
 
   async function subscribe(plan: Plan) {
     if (busy) return; // двойной тап — двойной платёж
@@ -70,6 +86,16 @@ export function BillingPanel() {
         : errorText(e, 'Не удалось оформить тариф'));
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function resume() {
+    try {
+      await api.resumeSubscription();
+      await qc.invalidateQueries({ queryKey: ['subscription'] });
+      toast('Автопродление снова включено');
+    } catch (e) {
+      toast(errorText(e));
     }
   }
 
@@ -139,6 +165,7 @@ export function BillingPanel() {
           return (
             <PlanCard
               key={plan.code}
+              picked={picked === plan.code && !isCurrent}
               plan={plan}
               period={period}
               discount={plan.priceMonthlyRub > 0 ? discount : 0}
@@ -155,25 +182,38 @@ export function BillingPanel() {
       <div className="bill-foot">
         {self
           ? 'Основа — бесплатно навсегда: журнал, программа, режим зала, привычки, восстановление. Pro добавляет ИИ.'
-          : 'Клиентам ничего покупать не нужно. Оплата — картой или СБП через ЮKassa, отменить можно в любой момент.'}
+          : 'Клиентам ничего покупать не нужно.'}
+        {' '}Оплата — картой или СБП через ЮKassa. Тариф продлевается сам тем же способом оплаты, за 3 дня до годового бот напомнит; отключить можно здесь в любой момент.
       </div>
       {status === 'active' && !sub?.cancelAtPeriodEnd && (
         <Button variant="ghost" full onClick={() => void cancel()} style={{ marginTop: 8 }}>Отключить автопродление</Button>
+      )}
+      {status === 'active' && sub?.cancelAtPeriodEnd && (
+        <Button variant="surface" full onClick={() => void resume()} style={{ marginTop: 8 }}>Включить автопродление</Button>
       )}
     </Panel>
   );
 }
 
-function PlanCard({ plan, period, discount, current, tooSmall, live, busy, onSubscribe }: {
-  plan: Plan; period: Period; discount: number; current: boolean; tooSmall: boolean; live: boolean; busy: boolean; onSubscribe: () => void;
+function PlanCard({ plan, picked, period, discount, current, tooSmall, live, busy, onSubscribe }: {
+  plan: Plan; picked: boolean; period: Period; discount: number; current: boolean; tooSmall: boolean; live: boolean; busy: boolean; onSubscribe: () => void;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!picked) return;
+    // после того как панель выехала: во время въезда прокрутка не доезжает
+    const t = window.setTimeout(() => ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 450);
+    return () => window.clearTimeout(t);
+  }, [picked]);
   const free = plan.priceMonthlyRub === 0;
   const price = planPrice(plan, period, discount);
   const full = planPrice(plan, period, 0);
   const perMonth = period === 'year' ? Math.round(price / 12) : price;
   const fullPerMonth = period === 'year' ? Math.round(full / 12) : full;
   return (
-    <Card className={current ? 'bill-plan on' : 'bill-plan'}>
+    <div ref={ref}>
+    <Card className={current || picked ? 'bill-plan on' : 'bill-plan'}>
+      {picked && <div className="bill-picked">Выбран в Telegram — осталось оплатить</div>}
       <div className="bill-plan-head">
         <span style={{ minWidth: 0 }}>
           <b className="bill-plan-name">{plan.name}</b>
@@ -204,5 +244,6 @@ function PlanCard({ plan, period, discount, current, tooSmall, live, busy, onSub
         </Button>
       )}
     </Card>
+    </div>
   );
 }

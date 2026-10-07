@@ -1998,6 +1998,14 @@ export const mockApi: Api = {
     await delay(100);
     subFor().cancel = true;
   },
+  async resumeSubscription() {
+    await delay(100);
+    subFor().cancel = false;
+  },
+  async syncBilling() {
+    await delay(100);
+    return { status: 'none' as const };
+  },
   async getCoachChatAccess() {
     await delay(60);
     const self = useApp.getState().session?.tenant.type === 'self';

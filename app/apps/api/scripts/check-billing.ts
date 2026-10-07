@@ -5,7 +5,8 @@
  * Проверяем: новому тренеру — 14 дней Pro 25; тренеру — тренерские тарифы, занимающемуся
  * сам — Setly Pro; тариф меньше числа клиентов не оформить; на бесплатном (до 3) четвёртый
  * клиент по ссылке не встаёт, тренеру — сообщение; приглашение тренера — месяц Pro обоим;
- * ИИ-тренер клиенту — только на платном тарифе тренера.
+ * ИИ-тренер клиенту — только на платном тарифе тренера; автопродление сохранённой картой (днём,
+ * две попытки, напоминание о годовом за 3 дня), сверка платежа после возврата с ЮKassa.
  *
  *   DATABASE_URL=postgresql://... pnpm --filter @fit/api exec tsx scripts/check-billing.ts
  *
@@ -16,6 +17,7 @@ import { prisma } from '@fit/db';
 type Json = Record<string, unknown>;
 const stamp = Date.now() % 1_000_000;
 const yk = new Map<string, Json & { status: string }>();
+const charges: Json[] = [];
 const tg: Array<{ method: string; body: Json }> = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestInit) => {
@@ -28,6 +30,13 @@ globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestI
   if (u === 'https://api.yookassa.ru/v3/payments' && init?.method === 'POST') {
     const body = JSON.parse(String(init.body)) as Json;
     const id = `chk_${stamp}_${yk.size + 1}`;
+    // автоплатёж сохранённой картой — сразу итог: карта «pm_decline» не проходит
+    if (body.payment_method_id) {
+      const status = body.payment_method_id === 'pm_decline' ? 'canceled' : 'succeeded';
+      yk.set(id, { id, status, amount: body.amount, metadata: body.metadata, payment_method: { id: body.payment_method_id, saved: true } });
+      charges.push(body);
+      return new Response(JSON.stringify({ id, status }), { headers: { 'content-type': 'application/json' } });
+    }
     yk.set(id, { id, status: 'pending', amount: body.amount, metadata: body.metadata, payment_method: { id: `pm_${id}`, saved: true } });
     return new Response(JSON.stringify({ id, confirmation: { confirmation_url: `https://yoomoney.ru/checkout/payments/v2/contract?orderId=${id}` } }), { headers: { 'content-type': 'application/json' } });
   }
@@ -176,6 +185,58 @@ const invSub = await prisma.subscription.findFirst({ where: { tenantId: inviter.
 expect('пригласившему — Pro 25 на месяц', [invSub?.planCode, Math.round(((invSub?.currentPeriodEnd?.getTime() ?? 0) - Date.now()) / 86_400_000) >= 27], ['pro25', true]);
 const newSub = await prisma.subscription.findFirst({ where: { tenantId: invited.tenant.id, status: 'active' } });
 expect('приглашённому — месяц поверх пробных 14 дней', [newSub?.planCode, (newSub?.currentPeriodEnd?.getTime() ?? 0) > trialEnd.getTime() + 27 * 86_400_000], ['pro25', true]);
+
+console.log('автопродление (сохранённой картой):');
+const { runSubscriptionRenewals } = await import('../src/billing.js');
+// «сейчас» — полдень по Москве: списываем только днём
+const noon = new Date(); noon.setUTCHours(9, 0, 0, 0);
+const at = (h: number) => new Date(noon.getTime() + h * 3_600_000);
+async function paidCoach(name: string, planCode: string, period: 'month' | 'year', pm: string, endInH: number, cancel = false) {
+  const t = await mkCoach(name, false);
+  const sub = await prisma.subscription.create({ data: {
+    tenantId: t.tenant.id, planCode, status: 'active', provider: 'yookassa', providerCustomerId: pm, providerSubscriptionId: period,
+    currentPeriodStart: at(-24 * 30), currentPeriodEnd: at(endInH), cancelAtPeriodEnd: cancel,
+  } });
+  return { ...t, sub };
+}
+const said = (from: number, words: string) => tg.slice(from).some((t) => String(t.body.text ?? '').replace(/\u00a0/g, ' ').includes(words));
+const renewOk = await paidCoach('Продление', 'pro10', 'month', 'pm_ok', 36);
+const declined = await paidCoach('Карта не прошла', 'pro25', 'month', 'pm_decline', 36);
+const yearly = await paidCoach('Годовой', 'pro50', 'year', 'pm_ok', 84);
+const off = await paidCoach('Отключил', 'pro10', 'month', 'pm_ok', 30, true);
+const mine = (r: { tenant: { id: string } }) => charges.filter((c) => (c.metadata as Json)?.tenantId === r.tenant.id).length;
+
+expect('ночью не списываем', (await runSubscriptionRenewals(at(-9))).skipped, 'hour');
+let t0 = tg.length;
+await runSubscriptionRenewals(noon);
+const renewed = await prisma.subscription.findUnique({ where: { id: renewOk.sub.id } });
+const addDays = Math.round(((renewed?.currentPeriodEnd?.getTime() ?? 0) - at(36).getTime()) / 86_400_000);
+expect('месяц Pro 10 продлился от конца периода, со скидкой первых: 495 ₽', [mine(renewOk), (charges.find((c) => (c.metadata as Json)?.tenantId === renewOk.tenant.id)?.amount as Json)?.value, addDays >= 28 && addDays <= 31, renewed?.renewTries], [1, '495.00', true, 0]);
+expect('  бот: «Продлил Pro 10 … — 495 ₽»', said(t0, 'Продлил Pro 10') && said(t0, '495 ₽'), true);
+expect('карта не прошла: одна попытка, бот — «попробую ещё раз завтра»', [mine(declined), said(t0, 'Попробую ещё раз завтра')], [1, true]);
+expect('  годовой: сначала напоминание с суммой, без списания', [mine(yearly), said(t0, 'продлится на год — 14 345 ₽')], [0, true]);
+expect('  отключил автопродление — не трогаем', mine(off), 0);
+await runSubscriptionRenewals(at(1));
+expect('повторный проход в тот же день ничего не списывает', [mine(renewOk), mine(declined), mine(yearly)], [1, 1, 0]);
+t0 = tg.length;
+await runSubscriptionRenewals(at(24));
+expect('через сутки — вторая попытка, бот: «не продлился, действует до …»', [mine(declined), said(t0, 'Pro 25 не продлился')], [2, true]);
+expect('  годовой за 2,5 дня — ещё рано', mine(yearly), 0);
+await runSubscriptionRenewals(at(48));
+const yearSub = await prisma.subscription.findUnique({ where: { id: yearly.sub.id } });
+expect('годовой за 1,5 дня — списан и продлён на год', [mine(yearly), Math.round(((yearSub?.currentPeriodEnd?.getTime() ?? 0) - at(84).getTime()) / 86_400_000) >= 364], [1, true]);
+expect('  третьей попытки по отклонённой карте нет', mine(declined), 2);
+
+console.log('вернулся со страницы ЮKassa:');
+const back = (await call<Checkout>(freeCoach.token, 'POST', '/billing/create-checkout', { planCode: 'pro50', period: 'month' })).data;
+yk.get(back.paymentId)!.status = 'succeeded'; // уведомление ЮKassa ещё не пришло
+t0 = tg.length;
+const synced = (await call<{ status: string; planCode?: string }>(freeCoach.token, 'POST', '/billing/sync')).data;
+expect('сверка: оплачено — Pro 50 включён сразу, бот: «Оплата прошла»', [synced.status, synced.planCode, (await prisma.subscription.findFirst({ where: { tenantId: freeCoach.tenant.id, status: 'active' } }))?.planCode, said(t0, 'Оплата прошла')], ['succeeded', 'pro50', 'pro50', true]);
+expect('  чужой тренер этот платёж не подхватит', (await call<{ status: string }>(early.token, 'POST', '/billing/sync')).data.status, 'none');
+await call(freeCoach.token, 'POST', '/billing/cancel');
+await call(freeCoach.token, 'POST', '/billing/resume');
+expect('отключил и включил автопродление обратно', (await call<Sub>(freeCoach.token, 'GET', '/billing/subscription')).data.cancelAtPeriodEnd, false);
 
 await prisma.payment.deleteMany({ where: { providerPaymentId: { in: [...yk.keys()] } } });
 await prisma.referral.deleteMany({ where: { invitedUserId: invited.user.id } });

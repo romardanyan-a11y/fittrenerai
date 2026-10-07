@@ -569,6 +569,10 @@ export interface Api {
   confirmStubPayment(paymentId: string, planCode: string, period?: 'month' | 'year'): Promise<{ ok: true }>;
   /** не продлевать автоматически — тариф доработает до конца оплаченного */
   cancelSubscription(): Promise<void>;
+  /** передумал — автопродление обратно */
+  resumeSubscription(): Promise<void>;
+  /** вернулись со страницы оплаты — сверить свежий платёж, не дожидаясь уведомления ЮKassa */
+  syncBilling(): Promise<{ status: 'succeeded' | 'pending' | 'canceled' | 'none'; planCode?: string }>;
   /** ИИ-тренер этому человеку: у занимающегося сам или в платном тарифе тренера */
   getCoachChatAccess(clientId: string): Promise<{ available: boolean; withCoach: boolean }>;
 

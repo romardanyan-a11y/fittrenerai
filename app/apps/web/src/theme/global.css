@@ -3494,6 +3494,8 @@ body::before {
 }
 .bill-founding svg { flex: none; margin-top: 1px; color: var(--plate-yellow-text); }
 .bill-plan { padding: 14px; }
+/* тариф, выбранный в Telegram: та же обводка тушью, что у текущего, и подпись над названием */
+.bill-picked { margin-bottom: 8px; font-size: 12.5px; font-weight: 700; color: var(--text-dim); }
 .bill-plan.on { box-shadow: inset 0 0 0 1.5px var(--text), var(--card-shadow); }
 .bill-plan-head {
   display: flex;
