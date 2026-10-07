@@ -797,10 +797,10 @@ h1.display,
    строки — глаз сам ведёт к следующему подходу. Сделанное — тушью, не красным. */
 @keyframes done-ring {
   0% {
-    box-shadow: 0 0 0 0 rgba(var(--ink-rgb), 0.35);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--plate-green) 45%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 9px rgba(var(--ink-rgb), 0);
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--plate-green) 0%, transparent);
   }
 }
 @keyframes row-sweep {
@@ -818,7 +818,8 @@ h1.display,
   bottom: 0;
   left: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, var(--volt-soft) 35%, rgba(var(--ink-rgb), 0.12) 50%, var(--volt-soft) 65%, transparent 100%);
+  /* волна по строке отмеченного подхода — тоном зелёного блина */
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--plate-green) 8%, transparent) 35%, color-mix(in srgb, var(--plate-green) 16%, transparent) 50%, color-mix(in srgb, var(--plate-green) 8%, transparent) 65%, transparent 100%);
   animation: row-sweep 0.6s var(--ease-out) 1 both;
   /* под цифрами, над фоном строки (у строки isolation: isolate) */
   z-index: -1;

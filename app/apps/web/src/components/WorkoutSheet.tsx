@@ -256,7 +256,7 @@ function SheetExercise({
                 aria-label="Упражнение выполнено"
                 style={{
                   width: 18, height: 18, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--text)', color: 'var(--bg)',
+                  background: 'var(--plate-green)', color: '#fff',
                   animation: finished ? 'badge-pop .5s var(--ease-quick)' : undefined,
                 }}
               >

@@ -489,7 +489,8 @@ function packText(s: ScheduledSession): { text: string; tone: string } | null {
 }
 
 function SessionMark({ session }: { session: ScheduledSession }) {
-  if (session.status === 'done') return <Icon name="check" size={14} strokeWidth={2.6} color="var(--text)" />;
+  // проведена — зелёной галочкой («сделано», Plate Meaning)
+  if (session.status === 'done') return <Icon name="check" size={14} strokeWidth={2.6} color="var(--plate-green-text)" />;
   if (session.clientResponse === 'reschedule') return <Icon name="refresh" size={12} strokeWidth={2.6} color="var(--partial)" />;
   const ok = session.clientResponse === 'confirmed';
   return (
@@ -635,7 +636,7 @@ function SessionCard({
           <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{session.clientName}</div>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', overflowWrap: 'anywhere' }}>{session.title}</div>
         </div>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', flexShrink: 0 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: 'var(--plate-green-text)', flexShrink: 0 }}>
           <Icon name="check" size={13} strokeWidth={2.6} /> проведена
         </span>
       </Card>
