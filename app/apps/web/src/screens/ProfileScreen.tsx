@@ -1,7 +1,8 @@
 import type React from 'react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
+import { planByCode } from '@fit/shared/data';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useBuilder } from '../store/builder.js';
@@ -33,6 +34,10 @@ export function ProfileScreen() {
   const theme = useApp((s) => s.theme);
   const themePref = useApp((s) => s.themePref);
   const show = useOverlay((s) => s.show);
+  // «Тарифы» по ссылке (кнопка бота «Тарифы», возврат с сайта оплаты): ?billing=1 — сразу шторка
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('billing')) show('billing');
+  }, [show]);
   const { data: sub } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
   const qc = useQueryClient();
@@ -112,7 +117,7 @@ export function ProfileScreen() {
   ];
   const business: Item[] = [
     { icon: 'chart', title: 'Мой бизнес', hint: 'выручка, удержание, загрузка недели', onClick: () => show('analytics') },
-    { icon: 'card', title: 'Тариф и оплата', hint: sub ? `${sub.planCode.toUpperCase()} · ${sub.currentClients}/${sub.maxClients} ${ofClients(sub.maxClients)}` : 'план и лимиты', onClick: () => show('billing') },
+    { icon: 'card', title: 'Тариф и оплата', hint: sub ? `${sub.status === 'grace' ? 'всё открыто' : sub.status === 'trialing' ? 'пробный Pro' : planByCode(sub.planCode)?.name ?? 'Бесплатный'} · ${sub.currentClients}/${sub.maxClients} ${ofClients(sub.maxClients)}` : 'план и лимиты', onClick: () => show('billing') },
     { icon: 'gift', title: 'Пригласить тренера', hint: 'коллега придёт — обоим месяц Pro', onClick: () => show('referral') },
   ];
   const menu = (list: Item[]) => (

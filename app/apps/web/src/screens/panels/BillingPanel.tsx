@@ -1,118 +1,206 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../api/index.js';
 import type { Plan } from '@fit/shared';
+import { planPrice } from '@fit/shared/data';
+import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
-import { fmtDateLong } from '../../lib/dates.js';
+import { fmtDateLong, fmtDayMonth } from '../../lib/dates.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Pill, Skeleton } from '../../components/ui.js';
+import { isTelegram, openExternal, haptics } from '../../platform/telegram.js';
+import { Panel, Card, Button, Segmented, Skeleton } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
+
+/**
+ * Тарифы — решение владельца 07.10.2026: тренер платит по числу клиентов (бесплатно до 3,
+ * Pro 10 / 25 / 50 — 990 / 1 990 / 2 990 ₽, за год −20 %, первым 50 тренерам −50 % навсегда),
+ * занимающийся сам — Setly Pro 299 ₽/мес или 1 990 ₽/год. Оплата — на сайте (ЮKassa): внутри
+ * Telegram цифровое продают только за Stars, поэтому из мини-приложения «Оформить»
+ * открывает сайт в браузере.
+ */
+type Period = 'month' | 'year';
+const rub = (n: number) => `${n.toLocaleString('ru-RU')} ₽`;
 
 export function BillingPanel() {
   const { close } = useOverlay();
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
   const qc = useQueryClient();
-  const [subscribing, setSubscribing] = useState<string | null>(null);
+  const [period, setPeriod] = useState<Period>('year');
+  const [busy, setBusy] = useState<string | null>(null);
 
   const { data: plans = [], isLoading: plansLoading } = useQuery({ queryKey: ['plans'], queryFn: () => api.getPlans() });
-  const { data: sub, isLoading: subLoading } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
+  const { data: sub } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
+  const self = sub?.audience === 'self';
+  const live = sub?.billingLive ?? false;
+  const discount = sub?.discountPct ?? 0;
+  const current = plans.find((p) => p.code === sub?.planCode);
 
-  async function subscribe(planCode: string) {
-    if (subscribing) return; // защита от двойного тапа — двойной чекаут/платёж
-    setSubscribing(planCode);
+  // вернулись с сайта оплаты (?billing=1&plan=…&period=…) — сразу к этому тарифу
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const p = q.get('period');
+    if (p === 'month' || p === 'year') setPeriod(p);
+  }, []);
+
+  async function subscribe(plan: Plan) {
+    if (busy) return; // двойной тап — двойной платёж
+    haptics.impact('light');
+    // в Telegram оплачиваем на сайте: откроется браузер, вход — через бота одним касанием
+    if (isTelegram() && live) {
+      openExternal(`${window.location.origin}${self ? '/me/profile' : '/profile'}?billing=1&plan=${plan.code}&period=${period}`);
+      toast('Оплата откроется в браузере — войди через Telegram и оплати картой или СБП');
+      return;
+    }
+    setBusy(plan.code);
     try {
-      const { checkoutUrl, paymentId, provider } = await api.createCheckout(planCode);
+      const { checkoutUrl, paymentId, provider } = await api.createCheckout(plan.code, period);
       if (provider === 'yookassa' && checkoutUrl) {
-        toast('Переход к оплате YooKassa…');
         window.location.href = checkoutUrl;
-        return; // уходим со страницы — subscribing не сбрасываем
+        return; // уходим к ЮKassa — busy не сбрасываем
       }
-      // нет реального провайдера (dev/manual) — честно пробуем тестовое подтверждение,
-      // а не притворяемся, что оплата прошла
-      await api.confirmStubPayment(paymentId, planCode);
+      // нет реального провайдера (разработка) — тестовое подтверждение, а не притворство
+      await api.confirmStubPayment(paymentId, plan.code, period);
       await qc.invalidateQueries({ queryKey: ['subscription'] });
-      toast('Тариф подключён ✓');
+      toast(`${plan.name} подключён ✓`);
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
-      toast(code === 'NOT_AVAILABLE'
-        ? 'Онлайн-оплата пока не настроена — напишите в поддержку, подключим тариф вручную'
+      toast(code === 'NOT_AVAILABLE' ? 'Онлайн-оплата ещё не подключена — скоро'
+        : code === 'TOO_MANY_CLIENTS' ? 'Клиентов уже больше, чем в этом тарифе — выбери тариф побольше'
         : errorText(e, 'Не удалось оформить тариф'));
     } finally {
-      setSubscribing(null);
+      setBusy(null);
     }
   }
 
-  const currentPrice = plans.find((p) => p.code === sub?.planCode)?.priceMonthlyRub ?? null;
+  async function cancel() {
+    const ok = await confirm({
+      title: 'Отключить автопродление?',
+      message: `Тариф доработает до ${sub?.currentPeriodEnd && sub.currentPeriodEnd !== '—' ? fmtDateLong(sub.currentPeriodEnd) : 'конца оплаченного'}, дальше — бесплатный. Включить снова можно в любой момент.`,
+      confirmLabel: 'Отключить',
+    });
+    if (!ok) return;
+    try {
+      await api.cancelSubscription();
+      await qc.invalidateQueries({ queryKey: ['subscription'] });
+      toast('Автопродление отключено');
+    } catch (e) {
+      toast(errorText(e));
+    }
+  }
 
+  const status = sub?.status;
   return (
-    <Panel open onClose={close} title="Тарифы" subtitle="оплата через YooKassa">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {plansLoading && [1, 2, 3].map((i) => <Skeleton key={i} height={150} radius={16} />)}
-        {!plansLoading && plans.map((plan) => (
-          <PlanCard
-            key={plan.code}
-            plan={plan}
-            current={sub?.planCode === plan.code}
-            // Тариф дешевле текущего — это понижение. Кнопка на нём остаётся,
-            // но перестаёт быть залитой: иначе самым громким пятном на экране
-            // оказывался призыв уйти на меньший план.
-            downgrade={currentPrice != null && plan.priceMonthlyRub < currentPrice}
-            busy={subscribing === plan.code}
-            disabled={subscribing != null}
-            onSubscribe={() => subscribe(plan.code)}
-          />
-        ))}
+    <Panel open onClose={close} title={self ? 'Setly Pro' : 'Тарифы'} subtitle={self ? 'ИИ-тренер, программы и еда по фото' : 'платите по числу клиентов, клиентам — бесплатно'}>
+      {/* что сейчас: тариф, пробный период, клиенты */}
+      {sub && (
+        <Card className="bill-now">
+          <div className="bill-now-row">
+            <span className="bill-now-icon"><Icon name={self ? 'sparkles' : 'users'} size={20} /></span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <b>{status === 'grace' ? 'Сейчас всё открыто' : current?.name ?? (self ? 'Бесплатно' : 'Бесплатный')}</b>
+              <small>
+                {[
+                  status === 'trialing' && sub.trialEndsAt ? `пробный Pro до ${fmtDayMonth(sub.trialEndsAt)}` : '',
+                  status === 'active' && sub.currentPeriodEnd !== '—' ? `${sub.cancelAtPeriodEnd ? 'до' : 'продлится'} ${fmtDayMonth(sub.currentPeriodEnd)}` : '',
+                  status === 'grace' ? 'онлайн-оплату подключаем — пока ограничений нет'
+                    : self ? (status === 'free' ? 'основа бесплатно навсегда' : '') : `клиентов ${sub.currentClients} из ${sub.maxClients}`,
+                ].filter(Boolean).join(' · ')}
+              </small>
+            </span>
+          </div>
+          {!self && status !== 'grace' && sub.maxClients > 0 && (
+            <div className="bill-meter" aria-hidden><i style={{ width: `${Math.min(100, (sub.currentClients / sub.maxClients) * 100)}%` }} /></div>
+          )}
+        </Card>
+      )}
+
+      {/* первые 50 тренеров — −50 % навсегда */}
+      {!self && discount > 0 && (
+        <div className="bill-founding">
+          <Icon name="trophy" size={18} />
+          <span>Первым 50 тренерам — <b>−{discount} % навсегда</b>{sub?.foundingLeft ? `, осталось ${sub.foundingLeft} мест` : ''}. Цены ниже — уже со скидкой.</span>
+        </div>
+      )}
+
+      <div style={{ margin: '14px 0 12px' }}>
+        <Segmented
+          options={[{ value: 'month', label: 'Помесячно' }, { value: 'year', label: self ? 'За год −45 %' : 'За год −20 %' }]}
+          value={period}
+          onChange={(v) => { haptics.selection(); setPeriod(v); }}
+        />
       </div>
 
-      {!subLoading && sub && (
-        <div style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', marginTop: 14 }}>
-          {sub.currentClients} из {sub.maxClients} клиентов · продление {sub.currentPeriodEnd === '—' ? '—' : fmtDateLong(sub.currentPeriodEnd)}
-        </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {plansLoading && [1, 2, 3].map((i) => <Skeleton key={i} height={150} radius={16} />)}
+        {!plansLoading && plans.map((plan) => {
+          const isCurrent = sub?.planCode === plan.code && status !== 'trialing' && status !== 'grace';
+          const tooSmall = !self && (sub?.currentClients ?? 0) > plan.maxClients;
+          return (
+            <PlanCard
+              key={plan.code}
+              plan={plan}
+              period={period}
+              discount={plan.priceMonthlyRub > 0 ? discount : 0}
+              current={isCurrent}
+              tooSmall={tooSmall}
+              live={live}
+              busy={busy === plan.code}
+              onSubscribe={() => void subscribe(plan)}
+            />
+          );
+        })}
+      </div>
+
+      <div className="bill-foot">
+        {self
+          ? 'Основа — бесплатно навсегда: журнал, программа, режим зала, привычки, восстановление. Pro добавляет ИИ.'
+          : 'Клиентам ничего покупать не нужно. Оплата — картой или СБП через ЮKassa, отменить можно в любой момент.'}
+      </div>
+      {status === 'active' && !sub?.cancelAtPeriodEnd && (
+        <Button variant="ghost" full onClick={() => void cancel()} style={{ marginTop: 8 }}>Отключить автопродление</Button>
       )}
     </Panel>
   );
 }
 
-function PlanCard({
-  plan, current, downgrade, busy, disabled, onSubscribe,
-}: {
-  plan: Plan; current: boolean; downgrade: boolean; busy: boolean; disabled: boolean; onSubscribe: () => void;
+function PlanCard({ plan, period, discount, current, tooSmall, live, busy, onSubscribe }: {
+  plan: Plan; period: Period; discount: number; current: boolean; tooSmall: boolean; live: boolean; busy: boolean; onSubscribe: () => void;
 }) {
   const free = plan.priceMonthlyRub === 0;
+  const price = planPrice(plan, period, discount);
+  const full = planPrice(plan, period, 0);
+  const perMonth = period === 'year' ? Math.round(price / 12) : price;
+  const fullPerMonth = period === 'year' ? Math.round(full / 12) : full;
   return (
-    <Card
-      style={{
-        border: current ? '1.5px solid var(--text)' : '1px solid var(--line)',
-        background: current ? 'var(--volt-soft)' : 'var(--surface)',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
-        <div>
-          <div className="display" style={{ fontSize: 18, fontWeight: 800 }}>{plan.name}</div>
-          <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>до {plan.maxClients} клиентов</div>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          {current && <Pill bg="var(--surface-2)" color="var(--text)">Текущий</Pill>}
-          <div className="display" style={{ fontSize: 22, fontWeight: 800, marginTop: current ? 6 : 0 }}>
-            {free ? 'Бесплатно' : `${plan.priceMonthlyRub.toLocaleString('ru-RU')} ₽`}
-          </div>
-          {!free && <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>в месяц</div>}
-        </div>
+    <Card className={current ? 'bill-plan on' : 'bill-plan'}>
+      <div className="bill-plan-head">
+        <span style={{ minWidth: 0 }}>
+          <b className="bill-plan-name">{plan.name}</b>
+          <small>{plan.audience === 'self' ? 'для себя' : `до ${plan.maxClients} клиентов`}</small>
+        </span>
+        <span className="bill-plan-price">
+          {free ? <span className="bill-plan-sum"><b>Бесплатно</b></span> : (
+            <>
+              <span className="bill-plan-sum">
+                {discount > 0 && <s aria-label={`без скидки ${rub(fullPerMonth)}`}>{rub(fullPerMonth)}</s>}
+                <b>{rub(perMonth)}</b>
+              </span>
+              <small>в месяц{period === 'year' ? ` · ${rub(price)} за год` : ''}</small>
+            </>
+          )}
+        </span>
       </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: current ? 0 : 12 }}>
+      <ul className="bill-features">
         {plan.features.map((f) => (
-          <div key={f} style={{ fontSize: 13, color: 'var(--text-dim)', display: 'flex', gap: 8 }}>
-            <Icon name="check" size={14} strokeWidth={2.4} style={{ color: 'var(--text)', marginTop: 2 }} />
-            <span>{f}</span>
-          </div>
+          <li key={f}><Icon name="check" size={14} strokeWidth={2.4} />{f}</li>
         ))}
-      </div>
-
-      {!current && (
-        <Button full variant={downgrade ? 'surface' : undefined} onClick={onSubscribe} disabled={disabled}>
-          {busy ? 'Оформляю…' : downgrade ? 'Перейти на этот' : 'Оформить'}
+      </ul>
+      {current ? (
+        <div className="bill-current"><Icon name="check" size={15} strokeWidth={2.6} />Ваш тариф</div>
+      ) : free ? null : (
+        <Button full onClick={onSubscribe} disabled={busy || tooSmall || !live} variant={tooSmall ? 'surface' : undefined}>
+          {busy ? 'Оформляю…' : tooSmall ? 'Клиентов уже больше' : !live ? 'Оплата — скоро' : `Оформить · ${rub(price)}`}
         </Button>
       )}
     </Card>

@@ -13,7 +13,10 @@ import { SELF_TENANT, APP_NAME } from '@fit/shared';
  */
 
 // Тот же секрет, что и у клиентских инвайтов — префикс `ref_` разводит домены кодов.
-const PLAN_RANK: Record<string, number> = { start: 0, pro: 1, studio: 2 };
+// выше — больше клиентов; подарок не понижает тариф (Pro 50 не сменится на Pro 25)
+const PLAN_RANK: Record<string, number> = { start: 0, self_free: 0, self_pro: 1, pro10: 1, pro25: 2, pro: 3, pro50: 3, studio: 4 };
+/** Подарок за приглашение — месяц Pro 25 (как пробный период). */
+const REWARD_PLAN = 'pro25';
 
 /** Реферальный код — короткий, чтобы Telegram донёс его до бота (см. deeplink-code.ts). */
 export function makeReferralCode(userId: string): string {
@@ -41,14 +44,18 @@ export async function verifyReferralCode(code: string): Promise<{ tenantId: stri
  * продлеваем от текущей даты окончания и сохраняем более высокий тариф. Иначе —
  * даём свежий месяц плана награды.
  */
-async function grantRewardMonths(tenantId: string, planCode = 'pro', months = 1): Promise<void> {
+async function grantRewardMonths(tenantId: string, planCode = REWARD_PLAN, months = 1): Promise<void> {
   const now = new Date();
-  const sub = await prisma.subscription.findFirst({ where: { tenantId, status: 'active' } });
+  // пробный период тоже продлеваем: месяц в подарок — поверх 14 дней, а не вместо
+  const sub = await prisma.subscription.findFirst({ where: { tenantId, status: { in: ['active', 'trialing'] } }, orderBy: { currentPeriodEnd: 'desc' } });
   if (sub?.currentPeriodEnd && sub.currentPeriodEnd.getTime() > now.getTime()) {
     const end = new Date(sub.currentPeriodEnd);
     end.setMonth(end.getMonth() + months);
     const keepPlan = (PLAN_RANK[sub.planCode] ?? 0) >= (PLAN_RANK[planCode] ?? 0) ? sub.planCode : planCode;
-    await prisma.subscription.update({ where: { id: sub.id }, data: { currentPeriodEnd: end, planCode: keepPlan } });
+    await prisma.subscription.update({
+      where: { id: sub.id },
+      data: { currentPeriodEnd: end, planCode: keepPlan, ...(sub.status === 'trialing' ? { status: 'active', provider: 'referral' } : {}) },
+    });
     return;
   }
   const end = new Date(now);
@@ -91,7 +98,7 @@ export async function attachCoachByReferral(
         invitedUserId,
         invitedTenantId,
         status: 'rewarded',
-        rewardPlanCode: 'pro',
+        rewardPlanCode: REWARD_PLAN,
         rewardMonths: 1,
         rewardGrantedAt: new Date(),
       },
@@ -100,7 +107,9 @@ export async function attachCoachByReferral(
     return false; // уже приглашён этим/другим тренером — награда не дублируется
   }
 
-  await grantRewardMonths(ref.tenantId, 'pro', 1);
+  // месяц Pro — обоим: и пригласившему, и новому тренеру (так и обещано в «Пригласить тренера»)
+  await grantRewardMonths(ref.tenantId, REWARD_PLAN, 1);
+  await grantRewardMonths(invitedTenantId, REWARD_PLAN, 1);
 
   // уведомляем реферера (best-effort, не влияет на успех)
   const referrer = await prisma.user.findUnique({ where: { id: ref.referrerUserId } });

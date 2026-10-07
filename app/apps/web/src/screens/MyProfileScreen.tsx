@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useApp, useIsSelf } from '../store/app.js';
@@ -43,6 +43,11 @@ export function MyProfileScreen() {
   const [editing, setEditing] = useState(() => new URLSearchParams(window.location.search).has('anketa'));
 
   const { data: coach } = useQuery({ queryKey: ['me-coach'], queryFn: () => api.getMyCoach(), enabled: !isSelf });
+  const { data: aiCoach } = useQuery({ queryKey: ['coach-chat-access', clientId], queryFn: () => api.getCoachChatAccess(clientId!), enabled: !isSelf && !!clientId, staleTime: 5 * 60_000 });
+  // возврат с сайта оплаты (?billing=1) — сразу «Setly Pro»
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('billing')) show('billing');
+  }, [show]);
   const { data: game } = useQuery({ queryKey: ['gamification', clientId], queryFn: () => api.getGamification(clientId) });
   // итоги недели шлёт тот же механизм, что тренерам — у занимающегося сам он и «тренер»
   const { data: settings } = useQuery({ queryKey: ['coach-settings'], queryFn: () => api.getCoachSettings(), enabled: isSelf });
@@ -53,7 +58,10 @@ export function MyProfileScreen() {
   const data: Array<{ panel: Overlay; icon: IconName; title: string; hint: string }> = [
     // ИИ-тренер — только занимающимся сами (решение владельца: у клиента есть живой тренер)
     // «ИИ-тренер», как в чате и на главной: просто «Тренер» путался с живым тренером ниже
-    ...(isSelf ? [{ panel: 'coach' as Overlay, icon: 'sparkles' as IconName, title: 'ИИ-тренер', hint: 'ответит по твоим тренировкам и анкете' }] : []),
+    // ИИ-тренер: у занимающегося сам — всегда, у клиента тренера — если тариф тренера платный
+    ...(isSelf || aiCoach?.available ? [{ panel: 'coach' as Overlay, icon: 'sparkles' as IconName, title: 'ИИ-тренер', hint: isSelf ? 'ответит по твоим тренировкам и анкете' : 'ответит сразу, видит программу тренера' }] : []),
+    // Setly Pro — у занимающегося сам (решение владельца 07.10.2026: 299 ₽/мес или 1 990 ₽/год)
+    ...(isSelf ? [{ panel: 'billing' as Overlay, icon: 'trophy' as IconName, title: 'Setly Pro', hint: 'больше ИИ: тренер, программы, еда по фото' }] : []),
     // «Динамика», «Замеры» и «Фото» переехали во вкладку «Прогресс», «Питание» — своей вкладкой
     // клиенту с тренером журнал тренера не показываем — его сообщения лежат в «Мой тренер»
     ...(isSelf ? [{ panel: 'notes' as Overlay, icon: 'book' as IconName, title: 'Мои заметки', hint: 'самочувствие, травмы, мысли' }] : []),

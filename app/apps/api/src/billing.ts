@@ -2,8 +2,9 @@ import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
-import { planForTenant } from './entitlements.js';
+import { planForTenant, billingLive as billingConfigured } from './entitlements.js';
 import { APP_NAME } from '@fit/shared';
+import { PLANS, PLAN_LIMITS, FOUNDING_SLOTS, FOUNDING_DISCOUNT_PCT, planByCode, planPrice } from '@fit/shared/data';
 import { countRealClients } from './coach-link.js';
 
 /**
@@ -15,6 +16,8 @@ import { countRealClients } from './coach-link.js';
 export interface CheckoutInput {
   tenantId: string;
   planCode: string;
+  /** month | year */
+  period: string;
   amountRub: number;
   returnUrl: string;
   description: string;
@@ -28,7 +31,11 @@ export interface BillingEvent {
   providerPaymentId: string;
   tenantId?: string;
   planCode?: string;
+  /** month | year */
+  period?: string;
   amountMinor?: number;
+  /** сохранённый способ оплаты — для автопродления */
+  paymentMethodId?: string;
 }
 
 export interface BillingProvider {
@@ -63,7 +70,7 @@ class YooKassaProvider implements BillingProvider {
         confirmation: { type: 'redirect', return_url: input.returnUrl },
         description: input.description,
         save_payment_method: true, // enables recurring via saved method
-        metadata: { tenantId: input.tenantId, planCode: input.planCode },
+        metadata: { tenantId: input.tenantId, planCode: input.planCode, period: input.period },
       }),
     });
     if (!res.ok) throw new Error(`YOOKASSA_${res.status}`);
@@ -95,6 +102,7 @@ class YooKassaProvider implements BillingProvider {
     if (!res.ok) return null; // unknown payment id → fake webhook
     const p = (await res.json()) as {
       id: string; status?: string; amount?: { value?: string }; metadata?: Record<string, string>;
+      payment_method?: { id?: string; saved?: boolean };
     };
     const type = p.status === 'succeeded' ? 'payment.succeeded'
       : p.status === 'canceled' ? 'payment.canceled' : 'unknown';
@@ -103,7 +111,9 @@ class YooKassaProvider implements BillingProvider {
       providerPaymentId: p.id,
       tenantId: p.metadata?.tenantId,
       planCode: p.metadata?.planCode,
+      period: p.metadata?.period,
       amountMinor: p.amount?.value ? Math.round(Number(p.amount.value) * 100) : undefined,
+      paymentMethodId: p.payment_method?.saved ? p.payment_method.id : undefined,
     };
   }
 }
@@ -114,7 +124,7 @@ class ManualProvider implements BillingProvider {
   async createCheckout(input: CheckoutInput): Promise<CheckoutResult> {
     // No credentials configured → return an in-app stub confirmation page.
     const id = `manual_${crypto.randomBytes(8).toString('hex')}`;
-    const url = `${input.returnUrl}?stub_payment=${id}&plan=${input.planCode}`;
+    const url = `${input.returnUrl}?stub_payment=${id}&plan=${input.planCode}&period=${input.period}`;
     return { checkoutUrl: url, providerPaymentId: id };
   }
   parseWebhook(body: unknown): BillingEvent {
@@ -134,39 +144,67 @@ export function makeProvider(): BillingProvider {
 }
 
 const provider = makeProvider();
-export const billingLive = provider.name === 'yookassa';
+export const billingLive = billingConfigured && provider.name === 'yookassa';
+
+/**
+ * Первым 50 платящим тренерам — −50 % навсегда (решение владельца 07.10.2026). Без отдельного
+ * поля в базе: место — по порядку первой успешной оплаты среди тренерских кабинетов.
+ */
+async function foundingInfo(tenantId: string, audience: 'coach' | 'self'): Promise<{ discountPct: number; left: number }> {
+  if (audience !== 'coach') return { discountPct: 0, left: 0 };
+  const firsts = await prisma.payment.groupBy({
+    by: ['tenantId'], where: { status: 'succeeded', provider: 'yookassa' }, _min: { paidAt: true },
+  });
+  // залы самостоятельных не в счёт: только тренерские кабинеты
+  const coachTenants = new Set((await prisma.tenant.findMany({
+    where: { id: { in: firsts.map((f) => f.tenantId) }, type: { not: 'self' } }, select: { id: true },
+  })).map((t) => t.id));
+  const order = firsts.filter((f) => coachTenants.has(f.tenantId))
+    .sort((a, b) => (a._min.paidAt?.getTime() ?? 0) - (b._min.paidAt?.getTime() ?? 0))
+    .map((f) => f.tenantId);
+  const left = Math.max(0, FOUNDING_SLOTS - order.length);
+  const rank = order.indexOf(tenantId);
+  const discountPct = rank >= 0 ? (rank < FOUNDING_SLOTS ? FOUNDING_DISCOUNT_PCT : 0) : left > 0 ? FOUNDING_DISCOUNT_PCT : 0;
+  return { discountPct, left };
+}
 
 /* ------------------------------ activation ------------------------------ */
-async function activateSubscription(tenantId: string, planCode: string) {
+/**
+ * Оплата прошла: тариф на месяц или год. Тот же тариф продлевается от конца текущего
+ * периода (оплатил заранее — дни не сгорают); пробный период заменяется оплаченным.
+ */
+export async function activateSubscription(tenantId: string, planCode: string, period = 'month', paymentMethodId?: string) {
   const now = new Date();
-  const end = new Date(now);
-  end.setMonth(end.getMonth() + 1);
+  await prisma.subscription.updateMany({ where: { tenantId, status: 'trialing' }, data: { status: 'canceled' } });
   const existing = await prisma.subscription.findFirst({ where: { tenantId, status: 'active' } });
-  if (existing) {
-    await prisma.subscription.update({
-      where: { id: existing.id },
-      data: { planCode, status: 'active', currentPeriodStart: now, currentPeriodEnd: end, provider: provider.name },
-    });
-  } else {
-    await prisma.subscription.create({
-      data: { tenantId, planCode, status: 'active', provider: provider.name, currentPeriodStart: now, currentPeriodEnd: end },
-    });
+  const left = existing?.currentPeriodEnd && existing.currentPeriodEnd > now ? existing.currentPeriodEnd.getTime() - now.getTime() : 0;
+  const from = existing && existing.planCode === planCode && left > 0 ? existing.currentPeriodEnd! : now;
+  const end = new Date(from);
+  end.setMonth(end.getMonth() + (period === 'year' ? 12 : 1));
+  // сменил тариф до конца оплаченного — остаток не сгорает: переводим его в дни нового по цене
+  // (год Pro 10 и через месяц переход на Pro 25 — оставшиеся 11 месяцев ≈ 5,5 месяца Pro 25)
+  if (existing && existing.planCode !== planCode && left > 0) {
+    const was = planByCode(existing.planCode)?.priceMonthlyRub ?? 0;
+    const next = planByCode(planCode)?.priceMonthlyRub ?? 0;
+    if (was > 0 && next > 0) end.setTime(end.getTime() + Math.round((left * was) / next));
   }
+  const data = {
+    planCode, status: 'active', currentPeriodStart: now, currentPeriodEnd: end, provider: provider.name, cancelAtPeriodEnd: false,
+    // способ оплаты для автопродления и период — в providerCustomerId / providerSubscriptionId
+    ...(paymentMethodId ? { providerCustomerId: paymentMethodId } : {}),
+    providerSubscriptionId: period,
+  };
+  if (existing) await prisma.subscription.update({ where: { id: existing.id }, data });
+  else await prisma.subscription.create({ data: { tenantId, ...data } });
 }
 
 /* ------------------------------ routes ------------------------------ */
 export function registerBilling(app: FastifyInstance) {
-  app.get('/billing/plans', async () => {
-    const plans = await prisma.plan.findMany({ include: { entitlements: true }, orderBy: { priceMonthlyRub: 'asc' } });
-    return ok(
-      plans.map((p) => ({
-        code: p.code,
-        name: p.name,
-        priceMonthlyRub: p.priceMonthlyRub,
-        maxClients: Number(p.entitlements.find((e) => e.key === 'max_clients')?.value ?? 0),
-        features: [],
-      })),
-    );
+  // тарифы — из кода (shared/data/plans.ts): тренеру — тренерские, занимающемуся сам — Setly Pro
+  app.get('/billing/plans', async (req) => {
+    const c = await ctx(req);
+    const audience = c ? (await planForTenant(c.tenantId)).audience : 'coach';
+    return ok(PLANS.filter((p) => p.public && p.audience === audience));
   });
 
   // Тариф — подписка тренера на его тенант. Клиент живёт в том же тенанте, поэтому
@@ -175,14 +213,20 @@ export function registerBilling(app: FastifyInstance) {
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
     if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
-    const { code, plan, sub } = await planForTenant(c.tenantId); // expiry-aware (lazy downgrade)
-    const count = await countRealClients(c.tenantId);
+    const { code, sub, audience, grace, limits } = await planForTenant(c.tenantId); // expiry-aware (lazy downgrade)
+    const [count, founding] = await Promise.all([countRealClients(c.tenantId), foundingInfo(c.tenantId, audience)]);
     return ok({
       planCode: code,
-      status: sub?.status ?? 'active',
+      status: sub?.status ?? (grace ? 'grace' : 'free'),
       currentClients: count,
-      maxClients: Number(plan?.entitlements.find((e) => e.key === 'max_clients')?.value ?? 2),
+      maxClients: limits.max_clients,
       currentPeriodEnd: sub?.currentPeriodEnd?.toISOString().slice(0, 10) ?? '—',
+      audience,
+      billingLive,
+      trialEndsAt: sub?.status === 'trialing' ? sub.currentPeriodEnd?.toISOString().slice(0, 10) ?? null : null,
+      discountPct: founding.discountPct,
+      foundingLeft: founding.left,
+      cancelAtPeriodEnd: sub?.cancelAtPeriodEnd ?? false,
     });
   });
 
@@ -190,28 +234,36 @@ export function registerBilling(app: FastifyInstance) {
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
     if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
-    const { planCode } = (req.body ?? {}) as { planCode?: string };
-    const plan = await prisma.plan.findUnique({ where: { code: planCode ?? '' } });
-    if (!plan) return fail('PLAN_NOT_FOUND', 'unknown plan');
+    const { planCode, period: rawPeriod } = (req.body ?? {}) as { planCode?: string; period?: string };
+    const period = rawPeriod === 'year' ? 'year' : 'month';
+    const plan = planByCode(planCode);
+    const { audience } = await planForTenant(c.tenantId);
+    if (!plan || !plan.public || plan.priceMonthlyRub <= 0 || plan.audience !== audience) return fail('PLAN_NOT_FOUND', 'unknown plan');
+    // меньше тарифа, чем клиентов уже сейчас, — нельзя: иначе часть клиентов выпала бы
+    const clients = await countRealClients(c.tenantId);
+    if (audience === 'coach' && clients > (PLAN_LIMITS[plan.code]?.max_clients ?? 0)) return fail('TOO_MANY_CLIENTS', `У вас ${clients} клиентов — тариф до ${plan.maxClients} не подойдёт`);
+    const { discountPct } = await foundingInfo(c.tenantId, audience);
+    const amountRub = planPrice(plan, period, discountPct);
 
-    const returnUrl = (process.env.APP_URL ?? 'http://localhost:5173') + '/clients';
+    const returnUrl = (process.env.APP_URL ?? 'http://localhost:5173') + (audience === 'self' ? '/me/profile?billing=1' : '/profile?billing=1');
     try {
       const result = await provider.createCheckout({
         tenantId: c.tenantId,
         planCode: plan.code,
-        amountRub: plan.priceMonthlyRub,
+        period,
+        amountRub,
         returnUrl,
-        description: `${APP_NAME} — тариф ${plan.name}`,
+        description: `${APP_NAME} — ${plan.name}, ${period === 'year' ? 'год' : 'месяц'}${discountPct ? ` (−${discountPct} %)` : ''}`,
       });
       // record a pending payment (idempotency anchor for webhook)
       await prisma.payment.create({
         data: {
           tenantId: c.tenantId, provider: provider.name, providerPaymentId: result.providerPaymentId,
-          amountMinor: plan.priceMonthlyRub * 100, currency: 'RUB', status: 'pending',
-          description: `Тариф ${plan.name}`,
+          amountMinor: amountRub * 100, currency: 'RUB', status: 'pending',
+          description: `${plan.name} · ${period === 'year' ? 'год' : 'месяц'}`,
         },
       });
-      return ok({ checkoutUrl: result.checkoutUrl, paymentId: result.providerPaymentId, provider: provider.name });
+      return ok({ checkoutUrl: result.checkoutUrl, paymentId: result.providerPaymentId, provider: provider.name, amountRub });
     } catch (e) {
       app.log.error(e);
       return fail('CHECKOUT_FAILED', 'Не удалось создать платёж');
@@ -256,8 +308,8 @@ export function registerBilling(app: FastifyInstance) {
       const payment = await prisma.payment.findFirst({ where: { providerPaymentId: event.providerPaymentId } });
       const tenantId = event.tenantId ?? payment?.tenantId;
       const planCode = event.planCode;
-      if (tenantId && planCode) {
-        await activateSubscription(tenantId, planCode);
+      if (tenantId && planCode && planByCode(planCode)) {
+        await activateSubscription(tenantId, planCode, event.period ?? 'month', event.paymentMethodId);
         app.log.info({ tenantId, planCode, paymentId: event.providerPaymentId }, 'subscription activated');
       } else {
         app.log.error({ event }, 'payment succeeded but tenant/plan unknown — manual review needed');
@@ -277,15 +329,15 @@ export function registerBilling(app: FastifyInstance) {
     const c = await ctx(req);
     if (!c) return fail('AUTH_REQUIRED', 'login');
     if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
-    const { paymentId, planCode } = (req.body ?? {}) as { paymentId?: string; planCode?: string };
-    const plan = planCode ? await prisma.plan.findUnique({ where: { code: planCode } }) : null;
+    const { paymentId, planCode, period } = (req.body ?? {}) as { paymentId?: string; planCode?: string; period?: string };
+    const plan = planByCode(planCode);
     if (!plan) return fail('PLAN_NOT_FOUND', 'unknown plan');
     // only confirm a pending payment that belongs to THIS tenant
     const payment = await prisma.payment.findFirst({ where: { providerPaymentId: paymentId ?? '', tenantId: c.tenantId } });
     if (!payment) return fail('PAYMENT_NOT_FOUND', 'unknown payment');
     if (payment.status === 'succeeded') return ok({ ok: true, duplicate: true });
     await prisma.payment.update({ where: { id: payment.id }, data: { status: 'succeeded', paidAt: new Date() } });
-    await activateSubscription(c.tenantId, plan.code);
+    await activateSubscription(c.tenantId, plan.code, period === 'year' ? 'year' : 'month');
     return ok({ ok: true });
   });
 }

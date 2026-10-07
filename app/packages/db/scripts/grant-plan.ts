@@ -15,9 +15,10 @@ async function main() {
     console.error('usage: tsx scripts/grant-plan.ts <telegramUserId> [planCode=studio] [until=2036-01-01]');
     process.exit(1);
   }
-  const plan = await prisma.plan.findUnique({ where: { code: planCode } });
-  if (!plan) {
-    console.error(`план «${planCode}» не найден (есть: ${(await prisma.plan.findMany()).map((p) => p.code).join(', ')})`);
+  // тарифы — в коде (packages/shared/src/data/plans.ts, решение владельца 07.10.2026)
+  const CODES = ['start', 'pro10', 'pro25', 'pro50', 'studio', 'pro', 'self_pro'];
+  if (!CODES.includes(planCode)) {
+    console.error(`план «${planCode}» не найден (есть: ${CODES.join(', ')})`);
     process.exit(1);
   }
 
@@ -40,11 +41,11 @@ async function main() {
   await prisma.subscription.deleteMany({ where: { tenantId: membership.tenantId } });
   const sub = await prisma.subscription.create({
     data: {
-      tenantId: membership.tenantId, planCode: plan.code, status: 'active',
+      tenantId: membership.tenantId, planCode, status: 'active',
       provider: 'manual', currentPeriodStart: new Date(), currentPeriodEnd: end,
     },
   });
-  console.log(`✅ ${tgId} → тариф «${plan.name}» (${plan.code}) до ${end.toISOString().slice(0, 10)}, sub ${sub.id}`);
+  console.log(`✅ ${tgId} → тариф ${planCode} до ${end.toISOString().slice(0, 10)}, sub ${sub.id}`);
 }
 
 main().finally(() => prisma.$disconnect());

@@ -7,7 +7,7 @@ import { liftTrends, pluralRu, WEEK_PHASE_RU } from '@fit/domain';
 import { ok, fail, ctx } from './http.js';
 import { localDate } from './time.js';
 import { aiLive, coachChatAI } from './ai.js';
-import { checkAndCountUsage, refundUsage, usageThisMonth } from './entitlements.js';
+import { checkAndCountUsage, entitlement, refundUsage, usageThisMonth } from './entitlements.js';
 import { nutritionContext } from './nutrition.js';
 
 /**
@@ -37,6 +37,23 @@ async function isSelfTenant(tenantId: string) {
   const t = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { type: true } });
   return t?.type === SELF_TENANT;
 }
+
+/**
+ * Кому ИИ-тренер доступен и по какому счётчику (решение владельца 07.10.2026):
+ * занимающемуся сам — на весь аккаунт; клиенту тренера — если тариф тренера платный,
+ * до N вопросов на каждого клиента в месяц. null — недоступен.
+ */
+async function chatAccess(tenantId: string, clientId: string, role: string): Promise<{ metric: string; limitKey: string; withCoach: boolean } | null> {
+  if (await isSelfTenant(tenantId)) return { metric: METRIC, limitKey: LIMIT_KEY, withCoach: false };
+  // у клиента тренера это его личный помощник: тренер за него не спрашивает и его вопросы не читает
+  if (role !== 'client') return null;
+  const perClient = await entitlement(tenantId, 'client_ai_chat_monthly_limit', 0);
+  return perClient !== 0 ? { metric: `${METRIC}:${clientId}`, limitKey: 'client_ai_chat_monthly_limit', withCoach: true } : null;
+}
+
+/** У клиента живой тренер: ИИ подсказывает, но программу тренера не переделывает. */
+const WITH_COACH = `
+У человека есть живой тренер, и программу составляет он. Не меняй программу, веса и нагрузку тренера и не спорь с ним: если вопрос про изменение программы, замену упражнений надолго, боль или травму — коротко ответь и посоветуй обсудить с тренером в переписке приложения (вкладка «Чат»).`;
 
 /** Данные человека одним текстом — как ctxText() в «Роме», только из базы. */
 export async function buildCoachContext(tenantId: string, clientId: string): Promise<string> {
@@ -172,16 +189,25 @@ export async function buildCoachContext(tenantId: string, clientId: string): Pro
 }
 
 export function registerCoachChat(app: FastifyInstance) {
+  // доступен ли ИИ-тренер этому человеку — без ошибки (по нему приложение решает, показывать ли вход)
+  app.get('/clients/:id/coach-chat/access', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const access = await chatAccess(c.tenantId, id, c.role);
+    return ok({ available: Boolean(access) && aiLive, withCoach: access?.withCoach ?? false });
+  });
+
   // переписка, лимит и доступен ли тренер вообще
   app.get('/clients/:id/coach-chat', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    if (!(await isSelfTenant(c.tenantId))) return fail('FORBIDDEN', 'ИИ-тренер — для тех, кто занимается сам');
+    const access = await chatAccess(c.tenantId, id, c.role);
+    if (!access) return fail('FORBIDDEN', 'ИИ-тренер — у занимающихся сами и в платном тарифе тренера');
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const [rows, usage] = await Promise.all([
       prisma.coachChatMessage.findMany({ where: { tenantId: c.tenantId, clientId: id }, orderBy: { createdAt: 'desc' }, take: 60 }),
-      usageThisMonth(c.tenantId, METRIC, LIMIT_KEY),
+      usageThisMonth(c.tenantId, access.metric, access.limitKey),
     ]);
     return ok({
       available: aiLive,
@@ -196,12 +222,13 @@ export function registerCoachChat(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const body = z.object({ text: z.string().trim().min(1).max(1000) }).safeParse(req.body ?? {});
     if (!body.success) return fail('BAD_REQUEST', 'Напиши вопрос — до 1000 знаков');
-    if (!(await isSelfTenant(c.tenantId))) return fail('FORBIDDEN', 'ИИ-тренер — для тех, кто занимается сам');
+    const access = await chatAccess(c.tenantId, id, c.role);
+    if (!access) return fail('FORBIDDEN', 'ИИ-тренер — у занимающихся сами и в платном тарифе тренера');
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     if (!aiLive) return fail('AI_UNAVAILABLE', 'ИИ-тренер сейчас недоступен');
 
-    const usage = await checkAndCountUsage(c.tenantId, METRIC, LIMIT_KEY);
+    const usage = await checkAndCountUsage(c.tenantId, access.metric, access.limitKey);
     if (!usage.allowed) return fail('LIMIT_REACHED', `В этом месяце вопросы закончились (${usage.limit}). Новые — с 1-го числа.`);
 
     const history = (await prisma.coachChatMessage.findMany({
@@ -211,7 +238,7 @@ export function registerCoachChat(app: FastifyInstance) {
     try {
       const context = await buildCoachContext(c.tenantId, id);
       const res = await coachChatAI({
-        system: SYSTEM,
+        system: access.withCoach ? SYSTEM + WITH_COACH : SYSTEM,
         context,
         history: history.map((m) => ({ role: m.role === 'assistant' ? 'assistant' as const : 'user' as const, text: m.text })),
         question: body.data.text,
@@ -232,7 +259,7 @@ export function registerCoachChat(app: FastifyInstance) {
         messages: [q, a].map((m) => ({ id: m.id, role: m.role, text: m.text, at: m.createdAt.toISOString() })),
       });
     } catch (e) {
-      await refundUsage(c.tenantId, METRIC);
+      await refundUsage(c.tenantId, access.metric);
       await prisma.aiRequest.create({
         data: {
           tenantId: c.tenantId, userId: c.userId, clientId: id, type: 'coach_chat', status: 'error',
@@ -247,7 +274,7 @@ export function registerCoachChat(app: FastifyInstance) {
   app.delete('/clients/:id/coach-chat', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
-    if (!(await isSelfTenant(c.tenantId))) return fail('FORBIDDEN', 'ИИ-тренер — для тех, кто занимается сам');
+    if (!(await chatAccess(c.tenantId, id, c.role))) return fail('FORBIDDEN', 'ИИ-тренер — у занимающихся сами и в платном тарифе тренера');
     await prisma.coachChatMessage.deleteMany({ where: { tenantId: c.tenantId, clientId: id } });
     return ok({ ok: true });
   });

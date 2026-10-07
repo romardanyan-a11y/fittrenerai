@@ -53,7 +53,8 @@ export const SET_MEDIA_SOURCE = [
 ] as const;
 export type SetMediaSource = (typeof SET_MEDIA_SOURCE)[number];
 
-export const PLAN_CODES = ['start', 'pro', 'studio'] as const;
+/** self_free — занимающийся сам без Pro: тарифа в продаже нет, это «бесплатно» в ответе подписки */
+export const PLAN_CODES = ['start', 'pro10', 'pro25', 'pro50', 'studio', 'pro', 'self_free', 'self_pro'] as const;
 export type PlanCode = (typeof PLAN_CODES)[number];
 
 export const AI_REQUEST_TYPES = ['parse_text', 'generate_workout', 'recommend_load', 'report'] as const;
