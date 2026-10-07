@@ -82,7 +82,7 @@ export function WeeklyReportSheet() {
                     aria-label={`${s.label}: ${n} из 5`}
                     onClick={() => { haptics.selection(); setScales((v) => ({ ...v, [s.key]: n })); }}
                     style={{
-                      minHeight: 44, borderRadius: 12, fontWeight: 800, fontSize: 15,
+                      minHeight: 44, borderRadius: 999, fontWeight: 800, fontSize: 15,
                       border: `1px solid ${on ? 'var(--volt)' : 'var(--line)'}`,
                       background: on ? 'var(--volt)' : 'var(--surface-2)', color: on ? 'var(--volt-ink)' : 'var(--text)',
                     }}
