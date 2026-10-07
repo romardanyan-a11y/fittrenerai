@@ -26,6 +26,7 @@ const KEY = process.env.REMINDERS_KEY?.trim() || null;
 const LEAD_MINUTES = Number(process.env.REMINDERS_LEAD_MINUTES ?? 120);
 
 import { runFoodReminders, clientsFoodAttention } from './nutrition.js';
+import { runSubscriptionRenewals } from './billing.js';
 import { TZ, localDate, localHour, localDayRange, localTime, localWeekday } from './time.js';
 // обратная совместимость: эти помощники раньше жили здесь
 export { localDate, localHour, localDayRange, localTime };
@@ -445,6 +446,8 @@ async function runAllNotifications(now: Date, log?: (e: unknown) => void) {
     weeklyRecap: await safe(() => runWeeklyRecaps(now)),
     comeback: await safe(() => runComebackNudges(now)),
     food: await safe(() => runFoodReminders(now)),
+    // автопродление тарифов — только когда подключена ЮKassa
+    billing: await safe(() => runSubscriptionRenewals(now)),
   };
 }
 
