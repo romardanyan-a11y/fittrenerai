@@ -3628,3 +3628,16 @@ body::before {
 .consent-gate h2 { margin: 0 0 8px; font-size: 20px; font-weight: 800; line-height: 1.2; }
 .consent-gate p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--text-dim); }
 .consent-gate .consent-gate-small { font-size: 13px; margin-bottom: 16px; }
+
+/* ---------- «Лимит кончился — что даст Pro» (UpgradeNudge) ----------
+   Вставка на лунке: значок в белом круге, что даст Pro числами, белая таблетка «Тариф».
+   Не красная: главное действие экрана остаётся его собственным (Plate Meaning). */
+.upgrade-nudge { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 16px; background: var(--surface-2); }
+.upgrade-nudge-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; background: var(--surface); color: var(--text); }
+.upgrade-nudge-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.upgrade-nudge-text b { font-size: 14px; font-weight: 800; }
+.upgrade-nudge-text small { font-size: 12.5px; line-height: 1.35; color: var(--text-dim); }
+.upgrade-nudge-btn {
+  flex: none; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--surface); color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; font-weight: 800;
+}

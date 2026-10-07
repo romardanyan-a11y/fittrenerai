@@ -11,6 +11,7 @@ import { errorText } from '../../lib/errors.js';
 import { Panel } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { COACH_QUESTIONS } from '../../components/CoachAskCard.js';
+import { UpgradeNudge } from '../../components/UpgradeNudge.js';
 
 /**
  * ИИ-тренер в чате — вкладка «Тренер» из «Ромы». Только у занимающихся сами:
@@ -173,7 +174,7 @@ export function CoachChatPanel() {
         {/* поле ввода прилипает к низу панели; над ним — готовые вопросы. bottom −40 —
             нижний отступ ленты: липкий блок считается от него, и под полем торчал текст */}
         <div style={{ position: 'sticky', bottom: -40, margin: '12px 0 -40px', padding: '10px 0 calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 78%, transparent)' }}>
-          {!busy && (
+          {!busy && left !== 0 && (
             <div style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', margin: '0 0 8px', padding: '0 14px' }}>
               {COACH_QUESTIONS.map((q) => (
                 <button key={q} onClick={() => void send(q)} disabled={left === 0}
@@ -183,6 +184,7 @@ export function CoachChatPanel() {
               ))}
             </div>
           )}
+          {left === 0 && <div style={{ margin: "0 14px 10px" }}><UpgradeNudge kind="chat" /></div>}
           <form
             onSubmit={(e) => { e.preventDefault(); void send(text); }}
             style={{ display: 'flex', gap: 8, alignItems: 'flex-end', padding: '0 14px' }}
@@ -196,7 +198,7 @@ export function CoachChatPanel() {
                 if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); void send(text); }
               }}
               rows={1}
-              placeholder={left === 0 ? 'Вопросы на этот месяц закончились' : 'Вопрос тренеру'}
+              placeholder={left === 0 ? 'Новые вопросы — с 1-го числа' : 'Вопрос тренеру'}
               aria-label="Вопрос тренеру"
               disabled={left === 0}
               style={{

@@ -5,6 +5,7 @@ import { mealSlotAt, scaleFoodItem, sumFood } from '@fit/domain';
 import { api } from '../api/index.js';
 import { compressImage } from '../lib/image.js';
 import { errorText } from '../lib/errors.js';
+import { UpgradeNudge } from './UpgradeNudge.js';
 import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { Sheet, Button, Segmented, TextArea, Skeleton } from './ui.js';
@@ -76,6 +77,7 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
   const [note, setNote] = useState<string | null>(null);
   const [left, setLeft] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const [limitHit, setLimitHit] = useState(false);
   const [meal, setMeal] = useState<MealSlot>('lunch');
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
@@ -149,6 +151,7 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
     } catch (e) {
       if (id !== run.current) return;
       setError(foodError(e));
+      setLimitHit(e instanceof Error && e.message === 'LIMIT_REACHED');
       setPhase('error');
     }
   }
@@ -255,6 +258,7 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
             <Icon name="warning" size={18} />
             <span style={{ minWidth: 0 }}>{error}</span>
           </div>
+          {limitHit && <UpgradeNudge kind="food" onBeforeOpen={onClose} />}
           <div style={{ display: 'flex', gap: 8 }}>
             <Button variant="surface" full onClick={onClose}>Закрыть</Button>
             {shown && shown.kind !== 'text'

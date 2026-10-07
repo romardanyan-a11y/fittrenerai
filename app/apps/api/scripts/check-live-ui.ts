@@ -126,8 +126,8 @@ function clickByLabel(label: string): boolean {
   return true;
 }
 const screenText = (page: any): Promise<string> => page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ')).catch(() => '');
-async function click(page: any, label: string, { optional = false } = {}) {
-  for (let t = 0; t < 20; t++) {
+async function click(page: any, label: string, { optional = false, waitMs = 6000 } = {}) {
+  for (let t = 0; t < Math.ceil(waitMs / 300); t++) {
     if (await page.evaluate(clickByLabel, label)) { await page.waitForTimeout(700); return true; }
     await page.waitForTimeout(300);
   }
@@ -264,7 +264,8 @@ try {
   await click(tp, 'Составить на');
   await tp.waitForTimeout(3000);
   await noErrorsOnScreen(tp, 'черновик программы');
-  await click(tp, 'Сохранить клиенту');
+  // составление программы с ИИ бывает долгим (на занятой машине — больше 10 с): ждём кнопку дольше
+  await click(tp, 'Сохранить клиенту', { waitMs: 30000 });
   await tp.waitForTimeout(1500);
   const program = await prisma.clientProgram.findFirst({ where: { clientId }, select: { plan: true } });
   const weeks = Array.isArray(program?.plan) ? program!.plan.length : 0;
