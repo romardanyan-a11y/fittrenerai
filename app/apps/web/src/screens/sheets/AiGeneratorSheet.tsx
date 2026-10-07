@@ -650,7 +650,8 @@ function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (v: num
             aria-pressed={on}
             aria-label={`${d.label}${on ? ' — выбран' : ''}`}
             style={{
-              minWidth: 0, minHeight: 44, borderRadius: 12, fontSize: 13.5, fontWeight: 800,
+              // чип выбора — таблетка, как везде (DESIGN.md, Chips)
+              minWidth: 0, minHeight: 44, borderRadius: 999, fontSize: 13.5, fontWeight: 800,
               border: on ? '1.5px solid transparent' : '1px solid var(--line)',
               background: on ? 'var(--volt)' : 'var(--surface)', color: on ? 'var(--volt-ink)' : 'var(--text-dim)',
               opacity: full ? 0.45 : 1, transition: 'background .2s ease, color .2s ease',
@@ -754,7 +755,7 @@ function NumToggle({ value, active, onClick }: { value: number; active: boolean;
       aria-label={`${value} в неделю`}
       className="mono"
       style={{
-        minWidth: 0, minHeight: 44, borderRadius: 12, fontSize: 16, fontWeight: 800,
+        minWidth: 0, minHeight: 44, borderRadius: 999, fontSize: 16, fontWeight: 800,
         border: active ? '1.5px solid transparent' : '1px solid var(--line)',
         background: active ? 'var(--volt)' : 'var(--surface)', color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
         transition: 'background .22s ease, color .22s ease',
