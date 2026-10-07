@@ -187,10 +187,10 @@ export function CoachTodayScreen() {
               rows={[
                 {
                   label: 'Тренировки сегодня', value: day.todayDone, max: day.todayTotal,
-                  shown: day.todayTotal ? String(day.todayDone) : '—', unit: day.todayTotal ? `/${day.todayTotal}` : undefined, color: 'var(--rg1)',
+                  shown: day.todayTotal ? String(day.todayDone) : '—', unit: day.todayTotal ? `/${day.todayTotal}` : undefined, color: 'var(--plate-red)',
                 },
-                { label: 'Были на неделе', value: day.activeClients, max: day.clients, shown: String(day.activeClients), unit: `/${day.clients}`, color: 'var(--rg2)' },
-                { label: 'Ведут питание', value: day.foodTrackers, max: day.clients, shown: String(day.foodTrackers), unit: `/${day.clients}`, color: 'var(--rg3)' },
+                { label: 'Были на неделе', value: day.activeClients, max: day.clients, shown: String(day.activeClients), unit: `/${day.clients}`, color: 'var(--plate-green)' },
+                { label: 'Ведут питание', value: day.foodTrackers, max: day.clients, shown: String(day.foodTrackers), unit: `/${day.clients}`, color: 'var(--plate-yellow)' },
               ]}
             >
               <CoachWeekStrip day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} />

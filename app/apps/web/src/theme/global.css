@@ -2377,9 +2377,10 @@ h1.display,
   font-size: 11.5px;
   color: var(--text-mute);
 }
-.recipe-macros > div:first-child b {
-  color: var(--plate-red-text);
-}
+/* БЖУ — легенда цветов блинов, как в «Питании» (белки красным, жиры синим, углеводы жёлтым); калории — тушью */
+.recipe-macros > div:nth-child(2) b { color: var(--plate-red-text); }
+.recipe-macros > div:nth-child(3) b { color: var(--plate-blue-text); }
+.recipe-macros > div:nth-child(4) b { color: var(--plate-yellow-text); }
 .recipe-h {
   margin: 18px 0 8px;
   font-size: 16px;

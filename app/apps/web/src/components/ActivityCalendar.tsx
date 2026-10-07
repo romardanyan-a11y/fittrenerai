@@ -107,15 +107,16 @@ function Row({ d, cols, byDate, today }: { d: number; cols: string[][]; byDate: 
 function Cell({ count, today }: { count: number; today?: boolean }) {
   const bg = count < 0 ? 'transparent'
     : count === 0 ? 'var(--surface-2)'
-    // тушью, как неделя на главной: была тренировка — густо, две и больше — ещё гуще
-    : count === 1 ? 'color-mix(in srgb, var(--text) 55%, var(--surface-2))'
-    : 'var(--text)';
+    // зелёным блином, как сделанный день недели на главной: была тренировка — светлее, две и больше — густо
+    : count === 1 ? 'color-mix(in srgb, var(--plate-green) 55%, var(--surface-2))'
+    : 'var(--plate-green)';
   return (
     <span
       aria-hidden
       style={{
         display: 'block', width: '100%', aspectRatio: '1', minWidth: 8, maxWidth: 16, borderRadius: 3.5, background: bg,
-        boxShadow: today ? 'inset 0 0 0 1.5px var(--text)' : count < 0 ? 'inset 0 0 0 1px var(--surface-2)' : undefined,
+        // сегодня — красной рамкой, как «сегодня» в неделе на главной
+        boxShadow: today ? 'inset 0 0 0 1.5px var(--plate-red)' : count < 0 ? 'inset 0 0 0 1px var(--surface-2)' : undefined,
       }}
     />
   );

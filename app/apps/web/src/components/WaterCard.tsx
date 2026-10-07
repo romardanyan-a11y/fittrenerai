@@ -8,7 +8,8 @@ import { Card, Bump } from './ui.js';
 import { Icon } from './Icon.js';
 
 // выпитое — чернилами, пустое — контуром: в «Меле и грифе» цвет только у главного действия
-const WATER = 'var(--text)';
+// вода — синим блином: восстановление (вода ускоряет его, см. Body Recovery)
+const WATER = 'var(--plate-blue)';
 const liters = (glasses: number) => String(glasses / 4).replace('.', ',');
 
 /** Стакан: пустой — контур, выпитый — налит водой. Рисуем сами — иконки стакана в наборе нет. */

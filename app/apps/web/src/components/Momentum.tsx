@@ -120,10 +120,10 @@ export function MomentumCard({ m, habits, readiness, planned }: {
 }) {
   return (
     <RingsWeek rows={[
-      { label: 'Тренировки недели', value: m.week.done, max: m.week.goal, shown: String(m.week.done), unit: `/${m.week.goal}`, color: 'var(--rg1)' },
+      { label: 'Тренировки недели', value: m.week.done, max: m.week.goal, shown: String(m.week.done), unit: `/${m.week.goal}`, color: 'var(--plate-red)' },
       // как в «Роме»: второе кольцо — режим дня (привычки за сегодня)
-      { label: 'Режим дня', value: habits, max: 100, shown: habits == null ? '—' : String(habits), unit: habits == null ? undefined : '%', color: 'var(--rg2)' },
-      { label: 'Готовность мышц', value: readiness, max: 100, shown: readiness == null ? '—' : String(readiness), unit: readiness == null ? undefined : '%', color: 'var(--rg3)' },
+      { label: 'Режим дня', value: habits, max: 100, shown: habits == null ? '—' : String(habits), unit: habits == null ? undefined : '%', color: 'var(--plate-yellow)' },
+      { label: 'Готовность мышц', value: readiness, max: 100, shown: readiness == null ? '—' : String(readiness), unit: readiness == null ? undefined : '%', color: 'var(--plate-green)' },
     ]}>
       <WeekStrip m={m} planned={planned} />
     </RingsWeek>
