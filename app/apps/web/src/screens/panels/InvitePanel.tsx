@@ -127,6 +127,8 @@ function InviteTab() {
 /* ------------------------------- ручное добавление ------------------------------- */
 function ManualTab({ onDone }: { onDone: () => void }) {
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
+  const { show } = useOverlay();
   const qc = useQueryClient();
   const nav = useNavigate();
 
@@ -161,7 +163,11 @@ function ManualTab({ onDone }: { onDone: () => void }) {
       nav(`/clients/${c.id}`);
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
-      toast(code === 'LIMIT_REACHED' ? 'Достигнут лимит клиентов по тарифу' : 'Не удалось добавить клиента');
+      if (code === 'LIMIT_REACHED') {
+        // места кончились — сразу к тарифам, а не тупик «достигнут лимит»
+        const go = await confirm({ title: 'Места на тарифе заняты', message: 'Чтобы добавить ещё клиента, перейдите на тариф побольше.', confirmLabel: 'Тарифы', cancelLabel: 'Не сейчас', danger: false });
+        if (go) show('billing');
+      } else toast('Не удалось добавить клиента');
     } finally {
       setSaving(false);
     }

@@ -10,6 +10,7 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { useMyClient } from '../lib/me.js';
 import { todaysProgramSession, repsLabel, plainProgramSummary } from '../lib/program.js';
 import { errorText } from '../lib/errors.js';
+import { UpgradeNudge } from '../components/UpgradeNudge.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { Button, Card, Chip, Segmented } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
@@ -88,6 +89,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
   const [start, setStart] = useState(starts[0]!.value);
   const [program, setProgram] = useState<ClientProgram | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [limitHit, setLimitHit] = useState(false);
 
   function pickDays(n: number) {
     haptics.selection();
@@ -138,6 +140,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
       haptics.success();
       setStep('ready');
     } catch (e) {
+      setLimitHit(e instanceof Error && e.message === 'LIMIT_REACHED');
       setError(e instanceof Error && e.message === 'LIMIT_REACHED'
         ? 'Лимит составления программ на этот месяц исчерпан. Начни со свободной тренировки — программу можно будет составить позже.'
         : errorText(e, 'Не получилось составить программу — проверь соединение и попробуй ещё раз.'));
@@ -345,6 +348,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
         <div style={{ margin: 'auto 0', textAlign: 'center' }}>
           <div style={{ color: 'var(--partial)', display: 'grid', placeItems: 'center' }}><Icon name="warning" size={32} /></div>
           <div style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-dim)', margin: '12px 0 20px' }}>{error}</div>
+          {limitHit && <div style={{ marginBottom: 12, textAlign: 'left' }}><UpgradeNudge kind="program" /></div>}
           <Button full onClick={() => setStep('days')}>Попробовать ещё раз</Button>
           <button onClick={onDone} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
             {onboarding ? 'На главную' : 'Закрыть'}

@@ -23,7 +23,7 @@ import {
   reportRulesDraft, weekStartOf, strengthIndex, strengthIndexTrend, comparable, type Lift,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
-import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE } from '@fit/shared/data';
+import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE, PLAN_LIMITS } from '@fit/shared/data';
 
 /** В БД техника хранится строкой ExerciseTechniqueMedia — тут её нет, подставляем то же,
  *  чем сид наполняет прод, чтобы демо-режим не расходился с реальными данными. */
@@ -441,7 +441,8 @@ function demoChat(clientId: string): import('./types.js').ChatMessage[] {
   ];
 }
 const mockCoachChat: Record<string, import('./types.js').CoachChatMessage[]> = {};
-let mockCoachUsed = 3;
+/** демо: ?chatused=10 — вопросы ИИ-тренеру на этот месяц кончились (у бесплатного их 10) */
+let mockCoachUsed = Number(new URLSearchParams(window.location.search).get('chatused') ?? 3) || 3;
 function mockCoachReply(text: string): string {
   const t = text.toLowerCase();
   if (/болит|боль|плеч|колен|спин/.test(t)) {
@@ -1231,7 +1232,7 @@ export const mockApi: Api = {
   },
   async getCoachChat(clientId) {
     await delay(80);
-    return { available: true, used: mockCoachUsed, limit: 100, messages: [...(mockCoachChat[clientId] ?? [])] };
+    return { available: true, used: mockCoachUsed, limit: PLAN_LIMITS[subFor().planCode]?.ai_coach_chat_monthly_limit ?? 100, messages: [...(mockCoachChat[clientId] ?? [])] };
   },
   async askCoach(clientId, text) {
     await delay(900); // «думает»
@@ -1978,7 +1979,8 @@ export const mockApi: Api = {
       maxClients: plan?.maxClients ?? 1,
       currentPeriodEnd: mockSub.end,
       audience: self ? 'self' as const : 'coach' as const,
-      billingLive: false,
+      // демо: ?live=1 — как будто онлайн-оплата подключена
+      billingLive: new URLSearchParams(window.location.search).has('live'),
       trialEndsAt: mockSub.status === 'trialing' ? mockSub.end : null,
       discountPct: self ? 0 : 50,
       foundingLeft: self ? 0 : 37,
