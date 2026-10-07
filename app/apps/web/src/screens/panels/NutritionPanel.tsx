@@ -332,7 +332,8 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
 
         <Card style={{ marginTop: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <Ring value={day.consumedKcal} max={day.targetKcal || 1} size={116} stroke={10}>
+            {/* съедено к норме дня — зелёным, как полоса привычек (Plate Meaning: «сделано»); перебор — тоном «частично» */}
+            <Ring value={day.consumedKcal} max={day.targetKcal || 1} size={116} stroke={10} color={over > 0 ? 'var(--partial)' : 'var(--plate-green)'}>
               <div>
                 <div className="display" style={{ fontSize: 24, fontWeight: 800, lineHeight: 1 }}>{over > 0 ? `+${over}` : remaining}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 3 }}>{over > 0 ? 'сверх нормы' : 'осталось ккал'}</div>
@@ -361,9 +362,11 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
           {/* Б/Ж/У — тремя колонками под кольцом: рядом с ним на узком телефоне цифры налезали на подписи */}
           {hasMacros && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginTop: 14 }}>
-              <Macro label="Белки" cur={day.protein.current} target={day.protein.target} color="var(--text)" />
-              <Macro label="Жиры" cur={day.fat.current} target={day.fat.target} color="var(--text)" />
-              <Macro label="Углеводы" cur={day.carbs.current} target={day.carbs.target} color="var(--text)" />
+              {/* БЖУ — легендой из цветов блинов: белки красным (как «Мышцы»), углеводы жёлтым (как
+                  «Энергия»), жиры синим; одни и те же цвета везде, где есть БЖУ */}
+              <Macro label="Белки" cur={day.protein.current} target={day.protein.target} color={MACRO_COLOR.protein} />
+              <Macro label="Жиры" cur={day.fat.current} target={day.fat.target} color={MACRO_COLOR.fat} />
+              <Macro label="Углеводы" cur={day.carbs.current} target={day.carbs.target} color={MACRO_COLOR.carbs} />
             </div>
           )}
         </Card>
@@ -609,9 +612,9 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-mute)', marginBottom: 8 }}>составлен {fmtDateLong(saved.savedAt)}</div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <MacroPill label="Б" value={plan.protein} color="var(--text)" />
-                <MacroPill label="Ж" value={plan.fat} color="var(--text)" />
-                <MacroPill label="У" value={plan.carbs} color="var(--text)" />
+                <MacroPill label="Б" value={plan.protein} color={MACRO_TEXT.protein} />
+                <MacroPill label="Ж" value={plan.fat} color={MACRO_TEXT.fat} />
+                <MacroPill label="У" value={plan.carbs} color={MACRO_TEXT.carbs} />
               </div>
             </Card>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
@@ -816,8 +819,8 @@ function WeekStrip({ week, target, selected, today, onPick, onPrev, onNext }: {
           const on = d.date === selected;
           const dt = new Date(`${d.date}T12:00:00`);
           const share = target > 0 ? Math.min(1, d.kcal / target) : 0;
-          // столбики тушью, перебор больше 10% — тоном «частично»: видно без цифр
-          const color = d.kcal > target * 1.1 ? 'var(--partial)' : 'var(--text)';
+          // съедено к норме — зелёным («сделано»), перебор больше 10% — тоном «частично»: видно без цифр
+          const color = d.kcal > target * 1.1 ? 'var(--partial)' : 'var(--plate-green)';
           return (
             <button
               key={d.date}
@@ -876,10 +879,16 @@ function planToText(plan: NutritionPlan): string {
   return lines.join('\n');
 }
 
+/** Цвета БЖУ: полосы — заливкой блина, числа — его тоном для текста (держит контраст). */
+export const MACRO_COLOR = { protein: 'var(--plate-red)', fat: 'var(--plate-blue)', carbs: 'var(--plate-yellow)' } as const;
+export const MACRO_TEXT = { protein: 'var(--plate-red-text)', fat: 'var(--plate-blue-text)', carbs: 'var(--plate-yellow-text)' } as const;
+
 function Macro({ label, cur, target, color }: { label: string; cur: number; target: number; color: string }) {
   return (
     <div style={{ minWidth: 0 }}>
-      <div style={{ fontSize: 12.5, fontWeight: 600 }}>{label}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600 }}>
+        <i aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: color, flex: 'none' }} />{label}
+      </div>
       <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', margin: '2px 0 6px', whiteSpace: 'nowrap' }}>{cur} / {target} г</div>
       <ProgressBar value={cur} max={target} color={color} />
     </div>

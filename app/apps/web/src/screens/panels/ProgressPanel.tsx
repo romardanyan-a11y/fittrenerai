@@ -286,7 +286,8 @@ function LevelBar({ index, progress }: { index: number; progress: number }) {
         <span key={i} style={{ position: 'relative', height: 5, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
           <span
             style={{
-              position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'var(--text)', transformOrigin: '0 50%',
+              // сила — жёлтым блином («рекорды»), как индекс силы
+              position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'var(--plate-yellow)', transformOrigin: '0 50%',
               transform: `scaleX(${i < index ? 1 : i === index ? Math.max(0.06, progress) : 0})`,
               transition: 'transform .6s var(--ease-quick)',
             }}

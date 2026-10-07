@@ -11,6 +11,8 @@ import { photoUrl } from '../lib/media.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
 import { TRAIN_FORMAT_INFO } from '../lib/trainFormat.js';
 import { PAUSE_INFO, pauseUntil } from '../components/Pause.js';
+import { readinessColor } from '../components/MuscleMap.js';
+import { useApp } from '../store/app.js';
 
 type SortBy = 'attention' | 'recent' | 'name' | 'readiness';
 const SORT_OPTIONS: { key: SortBy; label: string }[] = [
@@ -71,7 +73,7 @@ function buildSignals(input: {
   return out;
 }
 
-/** Неделя клиента: семь точек пн…вс, закрашены дни с тренировкой, сегодня — в обводке. */
+/** Неделя клиента: семь точек пн…вс, дни с тренировкой — зелёным блином («сделано»), сегодня — в обводке. */
 function WeekDots({ days }: { days: number[] }) {
   const today = (new Date().getDay() + 6) % 7;
   return (
@@ -81,7 +83,7 @@ function WeekDots({ days }: { days: number[] }) {
           key={i}
           style={{
             width: 6, height: 6, borderRadius: 999,
-            background: d > 0 ? 'var(--text)' : i > today ? 'transparent' : 'var(--surface-2)',
+            background: d > 0 ? 'var(--plate-green)' : i > today ? 'transparent' : 'var(--surface-2)',
             boxShadow: i === today && !d ? 'inset 0 0 0 1px var(--text-mute)' : i > today && !d ? 'inset 0 0 0 1px var(--surface-2)' : undefined,
           }}
         />
@@ -123,6 +125,7 @@ const STATUS_DOT: Record<string, string> = {
 export function ClientsScreen() {
   const go = useTransitionNav();
   const show = useOverlay((s) => s.show);
+  const theme = useApp((s) => s.theme);
   const [search, setSearch] = useState('');
   // по умолчанию — «нужно внимание»: у тренера с 20 клиентами наверху те, кому он нужен
   // (разбор Impeccable 05.10); при равных — как отдаёт сервер, недавние сверху
@@ -271,8 +274,8 @@ export function ClientsScreen() {
                     value={c.avgReadiness ?? 0}
                     size={46}
                     stroke={4}
-                    // тушью, как в карточке клиента: величина, а не светофор
-                    color="var(--text)"
+                    // светофором, как готовность на главной клиента (решение владельца 06.10: «светофором»)
+                    color={readinessColor(c.avgReadiness, theme)}
                     track="var(--surface-2)"
                   >
                     <span

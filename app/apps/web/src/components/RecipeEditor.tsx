@@ -156,12 +156,12 @@ export function RecipeEditor({ recipe, onClose }: { recipe: CoachRecipe | null; 
         className="re-steps"
       />
 
-      {/* итог порции — как у встроенных рецептов: калории красным для текста */}
+      {/* итог порции — как у встроенных рецептов: калории тушью, БЖУ — цветами легенды «Питания» */}
       <div className="re-total">
-        <span><b style={{ color: 'var(--volt-text)' }}>{n.kcal}</b> ккал</span>
-        <span>Б <b>{n.protein}</b></span>
-        <span>Ж <b>{n.fat}</b></span>
-        <span>У <b>{n.carbs}</b></span>
+        <span><b>{n.kcal}</b> ккал</span>
+        <span>Б <b style={{ color: 'var(--plate-red-text)' }}>{n.protein}</b></span>
+        <span>Ж <b style={{ color: 'var(--plate-blue-text)' }}>{n.fat}</b></span>
+        <span>У <b style={{ color: 'var(--plate-yellow-text)' }}>{n.carbs}</b></span>
         <small>на порцию · {n.grams} г</small>
       </div>
 
