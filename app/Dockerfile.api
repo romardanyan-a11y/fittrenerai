@@ -15,7 +15,8 @@ COPY apps/web/package.json apps/web/
 COPY packages/db/package.json packages/db/
 COPY packages/domain/package.json packages/domain/
 COPY packages/shared/package.json packages/shared/
-RUN pnpm install --frozen-lockfile --filter @fit/api... --filter @fit/db...
+# web — тоже: сервер на Render раздаёт и сам сайт (WEB_DIST, apps/api/src/web-static.ts)
+RUN pnpm install --frozen-lockfile --filter @fit/api... --filter @fit/db... --filter @fit/web...
 
 # ---- app ----
 FROM deps AS app
@@ -23,6 +24,17 @@ COPY packages ./packages
 COPY apps/api ./apps/api
 # prisma client must be generated inside the image (binary targets)
 RUN pnpm --filter @fit/db exec prisma generate
+
+# Сам сайт: через workers.dev у российских провайдеров ответы больше ~16–19 КБ обрываются
+# (белый экран без VPN, 08.10.2026), а onrender.com отдаёт целиком — воркер уводит сюда
+# (NEW_ORIGIN в wrangler.jsonc). live-режим: бандл ходит на same-origin /api.
+COPY apps/web ./apps/web
+# кому показывать «Глазами клиента» — как в сборке Cloudflare (Telegram ID владельца)
+ARG VITE_PREVIEW_TG_IDS=826652615
+RUN VITE_API_MODE=live VITE_PREVIEW_TG_IDS=$VITE_PREVIEW_TG_IDS pnpm --filter @fit/web build
+ENV WEB_DIST=/repo/apps/web/dist
+# картинки техники (/exmedia/*) — с этого же сервера, с кэшем на диске (на Render — до перезапуска)
+ENV EXMEDIA_DIR=/tmp/exmedia
 
 ENV NODE_ENV=production
 EXPOSE 8787
