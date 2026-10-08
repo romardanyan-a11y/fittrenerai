@@ -1,13 +1,13 @@
-import { CARD, UI_FONT, BAND_H, loadPlate, loadCardFonts, drawBarBand, drawBandTitle } from './reportCard.js';
-import { APP_NAME } from '@fit/shared';
+import { CARD, UI_FONT, PAD, loadPlates, loadCardFonts, drawHeroCard, drawHeroText, whiteCard, iconBadge, roundRect, fit, finishCanvas } from './reportCard.js';
 
 /**
  * Картинка «Отчёт о прогрессе» для Telegram (Н3). Раньше экран просил тренера
  * «сделать скриншот карточки» — лишний шаг, обрезанные края и статус-бар телефона
  * на картинке. Теперь её рисует канвас, как открытку после тренировки
- * (lib/reportCard.ts), в том же облике: имя на грифе, цифры мелом на чёрном железе.
+ * (lib/reportCard.ts), в том же облике: имя на красной карточке с блинами, как
+ * тренировка дня на главной, ниже цифры тушью на белых карточках.
  *
- * Высота подстраивается под содержимое (не меньше квадрата): у кого-то только вес,
+ * Высота подстраивается под содержимое: у кого-то только вес,
  * у кого-то фото «до/после», пять рекордов и обхваты — в фиксированный кадр
  * это не влезает.
  */
@@ -25,23 +25,17 @@ export interface ProgressCardData {
 }
 
 const W = 1080;
-const MIN_H = 1080;
 const MAX_H = 2600;
-const PAD = 64;
+const IN = 56;
+const GAP = 24;
 const FONT = UI_FONT;
-const TEXT = CARD.chalk;
-const DIM = CARD.dim;
-const MUTE = CARD.mute;
-const GOOD = CARD.ready;
-const BAD = CARD.tired;
-const TILE = CARD.well;
 
 export async function renderProgressCard(d: ProgressCardData): Promise<Blob> {
   const [[before, after], plate] = await Promise.all([
     d.photos
       ? Promise.all([loadImage(d.photos.before), d.photos.after ? loadImage(d.photos.after) : Promise.resolve(null)])
       : Promise.resolve([null, null] as const),
-    loadPlate(),
+    loadPlates(),
     loadCardFonts(),
   ]);
   try {
@@ -66,9 +60,9 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLImageElement | null, plate: HTMLImageElement | null): Promise<Blob> {
-  // Содержимое рисуем на высоком прозрачном холсте, считая y, а потом переносим на
-  // холст точной высоты с фоном: заранее высоту не узнать — строки переносятся.
+function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLImageElement | null, plates: HTMLImageElement | null): Promise<Blob> {
+  // Рисуем на высоком холсте, считая y, а потом переносим на холст точной высоты:
+  // заранее высоту не узнать — строки переносятся.
   const content = document.createElement('canvas');
   content.width = W;
   content.height = MAX_H;
@@ -76,170 +70,119 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
   if (!ctx) return Promise.reject(new Error('canvas 2d context unavailable'));
   const inner = W - PAD * 2;
 
-  // шапка — полоса грифа (её рисуем на итоговом холсте, под этим): знак, подпись,
-  // имя сжатым начертанием прописными и цель · период под ним
-  ctx.fillStyle = TEXT;
-  ctx.font = `700 38px ${FONT}`;
-  ctx.fillText(APP_NAME, PAD, 104);
-  ctx.fillStyle = DIM;
-  ctx.font = `500 28px ${FONT}`;
-  ctx.fillText('Отчёт о прогрессе', PAD, 146);
-  drawBandTitle(ctx, d.name, PAD, d.subtitle ? BAND_H - 118 : BAND_H - 76, W * 0.72);
-  if (d.subtitle) {
-    ctx.fillStyle = DIM;
-    ctx.font = `500 30px ${FONT}`;
-    ctx.fillText(fit(ctx, d.subtitle, inner), PAD, BAND_H - 62);
-  }
-  let y = BAND_H + 100;
+  // шапка — красная карточка с блинами: «Отчёт о прогрессе», имя, цель · период
+  const heroH = 520;
+  drawHeroCard(ctx, plates, PAD, PAD, inner, heroH, CARD.heroRed);
+  drawHeroText(ctx, PAD, PAD, inner, heroH, { kicker: 'Отчёт о прогрессе', title: d.name, meta: d.subtitle });
+  let y = PAD + heroH + GAP;
 
-  // вес: разница крупно, «было → стало» рядом
-  if (d.weight && 'from' in d.weight) {
-    ctx.fillStyle = MUTE;
+  // вес: разница крупно (меньше — «готов», больше — «устал»), «было → стало» рядом
+  if (d.weight) {
+    const h = 'from' in d.weight ? 200 : 180;
+    whiteCard(ctx, PAD, y, inner, h);
+    ctx.fillStyle = CARD.ink2;
     ctx.font = `500 28px ${FONT}`;
-    ctx.fillText('Вес', PAD, y);
-    y += 92;
-    const delta = `${signed(d.weight.delta)} кг`;
-    ctx.fillStyle = d.weight.delta <= 0 ? GOOD : BAD;
-    ctx.font = `800 88px ${FONT}`;
-    ctx.fillText(delta, PAD, y);
-    const dw = ctx.measureText(delta).width;
-    ctx.fillStyle = DIM;
-    ctx.font = `500 36px ${FONT}`;
-    ctx.fillText(`${num(d.weight.from)} → ${num(d.weight.to)} кг`, PAD + dw + 28, y);
-    y += 70;
-  } else if (d.weight) {
-    ctx.fillStyle = MUTE;
-    ctx.font = `500 28px ${FONT}`;
-    ctx.fillText('Текущий вес', PAD, y);
-    y += 70;
-    ctx.fillStyle = TEXT;
-    ctx.font = `800 60px ${FONT}`;
-    ctx.fillText(`${num(d.weight.current)} кг`, PAD, y);
-    y += 96;
+    ctx.fillText('from' in d.weight ? 'Вес' : 'Текущий вес', PAD + IN, y + IN + 20);
+    if ('from' in d.weight) {
+      const delta = `${signed(d.weight.delta)} кг`;
+      ctx.fillStyle = d.weight.delta <= 0 ? CARD.good : CARD.tired;
+      ctx.font = `800 80px ${FONT}`;
+      ctx.fillText(delta, PAD + IN, y + h - IN + 8);
+      const dw = ctx.measureText(delta).width;
+      ctx.fillStyle = CARD.ink2;
+      ctx.font = `500 34px ${FONT}`;
+      ctx.fillText(`${num(d.weight.from)} → ${num(d.weight.to)} кг`, PAD + IN + dw + 28, y + h - IN + 8);
+    } else {
+      ctx.fillStyle = CARD.ink;
+      ctx.font = `800 64px ${FONT}`;
+      ctx.fillText(`${num(d.weight.current)} кг`, PAD + IN, y + h - IN + 4);
+    }
+    y += h + GAP;
   }
 
-  // обхваты — плашками, переносом на новую строку, если не влезли
+  // обхваты — белыми таблетками, переносом на новую строку, если не влезли
   if (d.circumferences.length > 0) {
-    const h = 64;
+    const h = 72;
     let x = PAD;
     ctx.font = `700 30px ${FONT}`;
     for (const c of d.circumferences) {
       const text = `${c.label} ${signed(c.delta)} см`;
-      const w = ctx.measureText(text).width + 48;
-      if (x > PAD && x + w > W - PAD) { x = PAD; y += h + 14; }
-      roundRect(ctx, x, y, w, h, 18);
-      ctx.fillStyle = TILE;
-      ctx.fill();
-      ctx.fillStyle = c.delta <= 0 ? GOOD : DIM;
-      ctx.fillText(text, x + 24, y + 43);
-      x += w + 14;
+      const w = ctx.measureText(text).width + 56;
+      if (x > PAD && x + w > W - PAD) { x = PAD; y += h + 16; }
+      whiteCard(ctx, x, y, w, h, h / 2);
+      ctx.fillStyle = c.delta <= 0 ? CARD.good : CARD.ink2;
+      ctx.font = `700 30px ${FONT}`;
+      ctx.fillText(text, x + 28, y + 47);
+      x += w + 16;
     }
-    y += h + 72;
+    y += h + GAP + 8;
   }
 
   // фото «до/после»
   if (before) {
-    const gap = 24;
-    const boxW = after ? (inner - gap) / 2 : inner;
-    const boxH = after ? 580 : 640;
+    const boxW = after ? (inner - GAP) / 2 : inner;
+    const boxH = after ? 600 : 660;
     drawCover(ctx, before, PAD, y, boxW, boxH, 'До');
-    if (after) drawCover(ctx, after, PAD + boxW + gap, y, boxW, boxH, 'После');
-    y += boxH + 60;
+    if (after) drawCover(ctx, after, PAD + boxW + GAP, y, boxW, boxH, 'После');
+    y += boxH + GAP;
   }
 
+  // рекорды — белой карточкой со значком кубка на жёлтом («рекорды»)
   if (d.records.length > 0) {
-    ctx.fillStyle = TEXT;
-    ctx.font = `700 32px ${FONT}`;
-    ctx.fillText('Личные рекорды', PAD, y);
-    y += 56;
-    for (const r of d.records.slice(0, 5)) {
-      ctx.font = `700 32px ${FONT}`;
+    const rows = d.records.slice(0, 5);
+    const h = IN + 64 + 20 + rows.length * 54 + IN - 14;
+    whiteCard(ctx, PAD, y, inner, h);
+    iconBadge(ctx, 'trophy', PAD + IN + 32, y + IN + 32, 64, CARD.tintYellow, CARD.yellowText);
+    ctx.fillStyle = CARD.ink;
+    ctx.font = `800 34px ${FONT}`;
+    ctx.fillText('Личные рекорды', PAD + IN + 88, y + IN + 44);
+    let ry = y + IN + 64 + 20 + 34;
+    for (const r of rows) {
+      ctx.font = `800 32px ${FONT}`;
       const vw = ctx.measureText(r.value).width;
-      ctx.fillStyle = TEXT;
+      ctx.fillStyle = CARD.ink;
       ctx.textAlign = 'right';
-      ctx.fillText(r.value, W - PAD, y);
+      ctx.fillText(r.value, W - PAD - IN, ry);
       ctx.textAlign = 'left';
-      ctx.fillStyle = DIM;
-      ctx.font = `400 30px ${FONT}`;
-      ctx.fillText(fit(ctx, r.label, inner - vw - 32), PAD, y);
-      y += 50;
+      ctx.fillStyle = CARD.ink2;
+      ctx.font = `500 30px ${FONT}`;
+      ctx.fillText(fit(ctx, r.label, inner - IN * 2 - vw - 32), PAD + IN, ry);
+      ry += 54;
     }
-    y += 20;
+    y += h + GAP;
   }
 
-  if (d.achievements > 0) {
-    ctx.fillStyle = MUTE;
-    ctx.font = `500 30px ${FONT}`;
-    ctx.fillText(`Открыто достижений: ${d.achievements}`, PAD, y);
-    y += 50;
-  }
+  // достижения и дата — строкой внизу
+  let foot = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (d.achievements > 0) foot = `Открыто достижений: ${d.achievements} · ${foot}`;
+  y += 16;
+  ctx.fillStyle = CARD.ink3;
+  ctx.font = `500 28px ${FONT}`;
+  ctx.fillText(foot, PAD + 8, y + 20);
+  y += 20 + PAD + 8;
 
-  const H = Math.min(MAX_H, Math.max(MIN_H, y + 110));
-  const out = document.createElement('canvas');
-  out.width = W;
-  out.height = H;
-  const o = out.getContext('2d');
-  if (!o) return Promise.reject(new Error('canvas 2d context unavailable'));
-  o.fillStyle = CARD.iron;
-  o.fillRect(0, 0, W, H);
-  drawBarBand(o, plate, W, BAND_H);
-  o.drawImage(content, 0, 0);
-
-  o.fillStyle = MUTE;
-  o.font = `400 24px ${FONT}`;
-  o.fillText(new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }), PAD, H - 60);
-
-  return new Promise((resolve, reject) => {
-    // toBlob бросает (а не зовёт колбэк), если холст «испачкан» чужой картинкой
-    try {
-      out.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('canvas toBlob failed'))), 'image/png');
-    } catch (e) {
-      reject(e);
-    }
-  });
+  return finishCanvas(content, Math.min(MAX_H, y));
 }
 
-/** Прямоугольник со скруглением — своим путём: ctx.roundRect нет в старых webview. */
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-/** Фото «обложкой» (обрезаем лишнее, не сплющиваем) в скруглённой рамке, с подписью. */
+/** Фото «обложкой» (обрезаем лишнее, не сплющиваем) со скруглением карточки, с подписью. */
 function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, label: string) {
   const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
   const sw = w / scale;
   const sh = h / scale;
   ctx.save();
-  roundRect(ctx, x, y, w, h, 24);
+  roundRect(ctx, x, y, w, h, 36);
   ctx.clip();
   ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
   ctx.restore();
 
   ctx.font = `700 28px ${FONT}`;
-  const lw = ctx.measureText(label).width + 32;
-  roundRect(ctx, x + 16, y + 16, lw, 48, 12);
-  ctx.fillStyle = 'rgba(0,0,0,.6)';
+  // подпись — белой таблеткой с тушью: читается на любом фото
+  const lw = ctx.measureText(label).width + 40;
+  roundRect(ctx, x + 20, y + 20, lw, 52, 26);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
   ctx.fill();
-  ctx.fillStyle = TEXT;
-  ctx.fillText(label, x + 32, y + 50);
-}
-
-/** Строка, обрезанная многоточием по ширине. */
-function fit(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  let t = text;
-  while (t.length > 1 && ctx.measureText(`${t}…`).width > maxWidth) t = t.slice(0, -1);
-  return `${t.trimEnd()}…`;
+  ctx.fillStyle = CARD.ink;
+  ctx.fillText(label, x + 40, y + 56);
 }
 
 /** Дробное — с запятой (DESIGN.md, The Comma Rule). */
