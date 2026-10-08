@@ -87,7 +87,7 @@ export function StrengthIndexCard({ clientId }: { clientId: string }) {
         </div>
       )}
       <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.4 }}>
-        Нормативы — с учётом веса тела и пола; считаются тренировки и цифры тренера, не оценки.
+        Нормативы — с учётом веса тела и пола; считаются записанные подходы и рабочие веса, а не оценки на глаз.
       </div>
     </Card>
   );

@@ -3,6 +3,13 @@ import { frameUrls, thumbUrl, isSimilarMedia, mediaKind, videoTechniqueUrl } fro
 import { Icon, type IconName } from './Icon.js';
 import { xdbGifUrl, xdbEnabled, XRAY_FILTER, XRAY_GROUND, XRAY_BLEND } from '../lib/exerciseArt.js';
 
+/** Будет ли у превью картинка (видео, анимация или кадр) — то же правило, что внутри TechniqueThumb. */
+export function hasTechniqueArt(mediaId: string | null | undefined, exerciseId?: string | null): boolean {
+  if (mediaKind(mediaId) === 'video') return true;
+  if (xdbGifUrl(mediaId, exerciseId)) return true;
+  return !xdbEnabled() && !!thumbUrl(mediaId);
+}
+
 /**
  * Превью техники упражнения. У рисунков 2 кадра (старт/финиш) —
  * чередуем их, получается «живое» превью техники. Graceful fallback на иконку.

@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { haptics } from '../platform/telegram.js';
 import { useWorkout } from '../store/workout.js';
-import { useStartToday } from '../store/startToday.js';
 import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { Icon, type IconName } from './Icon.js';
@@ -99,14 +98,11 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   const progress = sets.length ? sets.filter((st) => st.done).length / sets.length : 0;
 
   const pick = (fn: () => void) => () => { haptics.selection(); setMenu(false); fn(); };
-  // подписи — что человек сделает, а не названия разделов; главное — первым и красным
+  // подписи — что человек сделает, а не названия разделов; главное — первым и красным.
+  // У клиента «Тренировки дня» здесь нет: она повторяла карточку дня на главной, а меню было
+  // на шесть пунктов (разбор глазами клиента 08.10.2026) — тренировка начинается с карточки
   const items: AddItem[] = forClient
     ? [
-        {
-          key: 'today', icon: 'play', label: 'Тренировка дня', hint: 'по программе', main: true,
-          // тем же путём, что «Начать» на грифе (store/startToday): самочувствие → тренировка
-          run: () => { useStartToday.getState().request(); if (pathname !== '/me') go('/me', 'tab'); },
-        },
         { key: 'other', icon: 'dumbbell', label: 'Другая тренировка', hint: 'собрать, с ИИ или повторить', run: () => show('newWorkout', { clientId }) },
         { key: 'food', icon: 'utensils', label: 'Записать еду', hint: 'фото, словами или с этикетки', run: () => go('/me/nutrition?log=1', 'tab') },
         { key: 'weight', icon: 'scale', label: 'Вес и замеры', hint: 'взвешивание, талия, грудь', run: () => show('measure', { clientId }) },

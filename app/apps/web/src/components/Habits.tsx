@@ -37,12 +37,13 @@ export function habitItems(state: HabitsState | undefined, weightKg: number | nu
 }
 
 /** Доля отмеченных сегодня, 0–100 (для кольца «Режим дня» на главной). */
-export function habitsPercent(state: HabitsState | undefined): number | null {
+/** Сколько привычек отмечено сегодня из скольких — как «Режим дня 3/5»; null — привычек нет. */
+export function habitsCount(state: HabitsState | undefined): { done: number; total: number } | null {
   if (!state) return null;
   const items = activeHabits(state.config);
   if (!items.length) return null;
   const done = new Set(state.days[state.today] ?? []);
-  return Math.round((items.filter((i) => done.has(i.id)).length / items.length) * 100);
+  return { done: items.filter((i) => done.has(i.id)).length, total: items.length };
 }
 
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);

@@ -483,7 +483,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       body: (
         <>
           <RulerPicker label="Вес" min={35} max={180} step={0.5} major={10} value={weight} onChange={setWeight} unit="кг" />
-          <Why>От веса — стартовые рабочие веса, норма белка и воды. Видим его только ты{isSelf ? '' : ' и тренер'}.</Why>
+          <Why>От веса — стартовые рабочие веса, норма белка и воды. {isSelf ? 'Его видишь только ты.' : 'Его видят только ты и тренер.'}</Why>
         </>
       ),
     },

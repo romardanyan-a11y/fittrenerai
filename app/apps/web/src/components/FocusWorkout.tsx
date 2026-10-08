@@ -7,7 +7,7 @@ import { formatClock, platesFor, recommendLoad, warmupLadder, pluralRu } from '@
 import { EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout } from '../store/workout.js';
 import { burstAtPointer } from '../lib/fx.js';
-import { useApp } from '../store/app.js';
+import { useApp, useIsSelf } from '../store/app.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { playSound } from '../lib/sound.js';
 import { useBottomStack } from '../lib/bottomStack.js';
@@ -81,6 +81,8 @@ function isBarbell(ex: WorkoutExercise): boolean {
 export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing, onTech, onReplace, onComment, onWorkoutComment, onGymMode, gymLabel, onGyms }: Props) {
   const workout = useWorkout((s) => s.workout);
   const rest = useWorkout((s) => s.rest);
+  // занимается сам — тренера нет: комментарий «для себя», а не «тренер увидит»
+  const isSelf = useIsSelf();
   // нижняя полоса (главная кнопка и строка над ней) — на её высоту отступает содержимое
   // (lib/bottomStack): строка текущего подхода не прячется под ней
   const ctaRef = useRef<HTMLDivElement>(null);
@@ -306,7 +308,15 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               {title} · {done} из {allSets.length}
             </span>
           </div>
-          {/* «Завершить» — в «⋯» и в главной кнопке, когда всё сделано: в шапке была лишней целью */}
+          {/* «Завершить» на виду, как только сделан хоть один подход: в «⋯» его искали седьмым
+              пунктом из восьми и бросали тренировку незавершённой — без итога, серии и рекордов
+              (разбор глазами клиента 08.10.2026). Всё сделано — завершает главная кнопка внизу,
+              здесь её нет. Раньше времени — спросит «Сделано 6 из 11» (requestFinish). */}
+          {done > 0 && !allDone && (
+            <button onClick={onFinish} disabled={finishing} style={finishPill}>
+              <span style={{ display: 'grid', placeItems: 'center', height: 34, padding: '0 14px', borderRadius: 999, background: 'var(--surface-2)', boxShadow: 'inset 0 0 0 1px var(--line)' }}>{finishing ? 'Сохраняем…' : 'Завершить'}</span>
+            </button>
+          )}
           <button onClick={() => setMenu(true)} aria-label="Действия с тренировкой" title="Добавить упражнение, лёгкий день, завершить, выйти" style={iconBtn}>
             <Icon name="more" size={22} />
           </button>
@@ -530,7 +540,9 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           // кольцо и цифры отдыха — Alumni Sans 28 px: со скамьи на вытянутой руке 20 px не читались
           const clock = (
             <>
-              <svg width={36} height={36} viewBox="0 0 40 40" aria-hidden style={{ transform: 'rotate(-90deg)', flexShrink: 0 }}>
+              {/* отдых — синим («сон и отдых», Set Check в DESIGN.md), последние секунды и перебор —
+                  тоном «устал»; было тушью (разбор глазами клиента 08.10.2026) */}
+              <svg width={36} height={36} viewBox="0 0 40 40" aria-hidden style={{ transform: 'rotate(-90deg)', flexShrink: 0, color: overtime != null || rest.left <= 5 ? 'var(--fatigued)' : 'var(--plate-blue)' }}>
                 <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={4} />
                 <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round"
                   strokeDasharray={100.53} strokeDashoffset={100.53 * (1 - Math.max(0, rest.left) / Math.max(1, rest.total))}
@@ -672,7 +684,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             <Icon name="chat" size={18} />
             <span style={{ display: 'flex', flexDirection: 'column' }}>
               <span style={{ fontWeight: 600 }}>{workout?.note ? 'Комментарий к тренировке' : 'Написать комментарий'}</span>
-              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>{workout?.note ? 'написан — изменить или стереть' : 'новый зал, самочувствие — тренер увидит'}</span>
+              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>{workout?.note ? 'написан — изменить или стереть' : (isSelf ? 'новый зал, самочувствие — для себя' : 'новый зал, самочувствие — тренер увидит')}</span>
             </span>
           </ListRow>
           <ListRow onClick={() => { setMenu(false); onGyms(); }}>
@@ -913,6 +925,11 @@ const cell = (done: boolean): React.CSSProperties => ({
   background: 'var(--surface-2)', color: done ? 'var(--text-mute)' : 'var(--text)',
   font: 'inherit', fontSize: 17, fontWeight: 700, fontVariantNumeric: 'tabular-nums', padding: 0,
 });
+/** Видимая таблетка 34 px лункой внутри цели 44 px — второстепенное действие шапки. */
+const finishPill: React.CSSProperties = {
+  minHeight: 44, flexShrink: 0, padding: 0, border: 0, background: 'transparent', display: 'grid', placeItems: 'center',
+  color: 'var(--text)', fontSize: 13, fontWeight: 800,
+};
 const iconBtn: React.CSSProperties = { width: 44, height: 44, flexShrink: 0, border: 0, background: 'transparent', borderRadius: 12, display: 'grid', placeItems: 'center', color: 'var(--text)' };
 const card: React.CSSProperties = { background: 'var(--surface)', borderRadius: 22, padding: 16, boxShadow: 'var(--card-shadow)' };
 const linkBtn: React.CSSProperties = { border: 0, background: 'transparent', color: 'var(--c-blue)', fontWeight: 600, padding: 0 };

@@ -56,7 +56,7 @@ export function RoleChoiceScreen() {
     setBusy(true);
     try {
       setSession(await api.redeemInvite(code.trim()));
-      toast('Готово! Вы присоединились к тренеру ✓');
+      toast('Готово! Теперь ты с тренером ✓');
     } catch (e) {
       const c = e instanceof Error ? e.message : '';
       toast(c === 'INVALID_INVITE' ? 'Код приглашения не подошёл — попросите тренера прислать ссылку заново' : errorText(e, 'Не удалось присоединиться'));

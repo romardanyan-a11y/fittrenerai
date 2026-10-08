@@ -326,7 +326,8 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
             className="display"
             style={{
               position: 'relative', width: 46, height: 46, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 17,
-              background: done ? 'var(--plate-green)' : today ? 'var(--plate-red)' : 'var(--surface-2)',
+              // белая буква на зелёном блине — 3,4:1; заливка «Сегодня сделано» держит 4,5:1
+              background: done ? 'var(--hero-green)' : today ? 'var(--plate-red)' : 'var(--surface-2)',
               color: done || today ? '#fff' : 'var(--text)',
             }}
           >
@@ -464,7 +465,7 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick, onOpenDay }: {
                         aria-label={`Неделя ${w.week}, ${d.title}${isDone ? ' — сделана' : ''}: открыть`}
                         style={{
                           width: 36, height: 44, padding: 0, border: 0, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 13.5, fontWeight: 800,
-                          background: isDone ? 'var(--plate-green)' : 'var(--surface-2)', color: isDone ? '#fff' : 'var(--text-dim)',
+                          background: isDone ? 'var(--hero-green)' : 'var(--surface-2)', color: isDone ? '#fff' : 'var(--text-dim)',
                         }}
                       >
                         {dayLetter(di + 1)}

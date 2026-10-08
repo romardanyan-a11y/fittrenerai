@@ -14,10 +14,11 @@ import { UpgradeNudge } from '../components/UpgradeNudge.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { Button, Card, Chip, Segmented } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
-import { TechniqueThumb } from '../components/TechniqueThumb.js';
+import { TechniqueThumb, hasTechniqueArt } from '../components/TechniqueThumb.js';
 import { SwapExerciseSheet, type SwapTarget } from '../components/SwapExerciseSheet.js';
-import { WEEKDAYS, DEFAULT_DAYS, SHORT, startOptions } from '../components/ProgramScheduleCard.js';
+import { WEEKDAYS, SHORT, startOptions, daysFrom, firstSessionDate, effectiveStart } from '../components/ProgramScheduleCard.js';
 import { bySex } from '../lib/gender.js';
+import { rain } from '../lib/confetti.js';
 
 type Step = 'plan' | 'days' | 'thinking' | 'ready' | 'error';
 
@@ -74,9 +75,14 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
   const advice = suggestedDays(client.experienceLevel, draft.relapse);
   const [days, setDays] = useState(advice);
   const [minutes, setMinutes] = useState(60);
-  const [weekdays, setWeekdays] = useState<number[]>(DEFAULT_DAYS[advice] ?? [1, 3, 5]);
   // время — из анкеты («утром / днём / вечером»), без ответа — вечер, как раньше
-  const [time, setTime] = useState(draft.trainTime === 'morning' ? '08:00' : draft.trainTime === 'day' ? '12:00' : '19:00');
+  const initialTime = draft.trainTime === 'morning' ? '08:00' : draft.trainTime === 'day' ? '12:00' : '19:00';
+  const [time, setTime] = useState(initialTime);
+  const starts = startOptions();
+  const [start, setStart] = useState(starts[0]!.value);
+  const [weekdays, setWeekdays] = useState<number[]>(() => daysFrom(advice, effectiveStart(starts[0]!.value, initialTime)));
+  // дни выбраны руками — смена старта их не трогает
+  const [daysTouched, setDaysTouched] = useState(false);
   // плавающий график: без дней недели — на главной всегда следующая по порядку
   const [floatingMode, setFloatingMode] = useState(false);
   // дни, время и старт уже подобраны — показываем одной строкой, а 23 кнопки — по «Изменить»
@@ -85,8 +91,6 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
   // частота и длительность уже подобраны по анкете — одной строкой, а 12 вариантов — по
   // «Изменить» (разбор Impeccable 05.10: два решения и 12 кнопок на первом шаге)
   const [editPlan, setEditPlan] = useState(false);
-  const starts = startOptions();
-  const [start, setStart] = useState(starts[0]!.value);
   const [program, setProgram] = useState<ClientProgram | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [limitHit, setLimitHit] = useState(false);
@@ -94,12 +98,29 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
   function pickDays(n: number) {
     haptics.selection();
     setDays(n);
-    setWeekdays(DEFAULT_DAYS[n] ?? []);
+    setWeekdays(daysFrom(n, effectiveStart(start, time)));
+    setDaysTouched(false);
+  }
+  function pickStart(v: string) {
+    setStart(v);
+    if (!daysTouched) setWeekdays(daysFrom(days, effectiveStart(v, time)));
+  }
+  function pickTime(t: string) {
+    setTime(t);
+    if (!daysTouched) setWeekdays(daysFrom(days, effectiveStart(start, t)));
   }
   function toggleWeekday(d: number) {
     haptics.selection();
+    setDaysTouched(true);
     setWeekdays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
   }
+
+  // строка под днями — честная: «начинаем сегодня», только если сегодня и правда тренировка
+  const first = firstSessionDate(weekdays, start, time);
+  const startLabel = (starts.find((o) => o.value === start)?.label ?? '').toLowerCase();
+  const firstLine = !first ? `начинаем ${startLabel}`
+    : first.toDateString() === new Date(`${start}T12:00:00`).toDateString() ? `начинаем ${startLabel}`
+    : `первая — ${first.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })}`;
 
   /** Полная форма генератора: срок, акценты, силовые, оборудование. */
   function openFullForm() {
@@ -150,7 +171,9 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
 
   async function startFirst() {
     if (!program) return;
-    const booked = todaysProgramSession(program);
+    // сегодняшняя по расписанию, а если её нет — ближайшая из расписания раньше срока
+    // («Сделать первую сегодня»), как «Сделать сегодня» на синей карточке главной
+    const booked = todaysProgramSession(program) ?? program.upcoming?.[0] ?? null;
     try {
       if (booked) {
         const w = await api.startAssignedWorkout(booked.id);
@@ -287,7 +310,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
                 {WEEKDAYS.filter((d) => weekdays.includes(d.value)).map((d) => d.label).join(', ')} · {time}
               </div>
               <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 3 }}>
-                начинаем {(starts.find((o) => o.value === start)?.label ?? '').toLowerCase()} · через день, чтобы мышцы успевали восстановиться
+                {firstLine} · через день, чтобы мышцы успевали восстановиться
               </div>
               <Button variant="surface" full onClick={() => { haptics.selection(); setEditSchedule(true); }} style={{ marginTop: 12, minHeight: 44 }}>
                 Изменить дни и время
@@ -319,12 +342,12 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
 
           <Label>Время</Label>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {TIMES.map((t) => <Chip key={t} label={t} active={time === t} onClick={() => setTime(t)} />)}
+            {TIMES.map((t) => <Chip key={t} label={t} active={time === t} onClick={() => pickTime(t)} />)}
           </div>
 
           <Label>Начинаем</Label>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {starts.map((o) => <Chip key={o.value} label={o.label} active={start === o.value} onClick={() => setStart(o.value)} />)}
+            {starts.map((o) => <Chip key={o.value} label={o.label} active={start === o.value} onClick={() => pickStart(o.value)} />)}
           </div>
           </>
           )}
@@ -380,10 +403,15 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
   const firstDay = next ? program.weeks.find((w) => w.week === next.week)?.days[next.day - 1] : program.weeks[0]?.days[0];
   const today = !program.schedule || booked != null;
   const when = next ? `${SHORT[new Date(next.scheduledAt).getDay()]}, ${new Date(next.scheduledAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} в ${hhmm(next.scheduledAt)}` : null;
+  // пик первого входа празднуется, как «Итог» тренировки: зелёное «сделано» и конфетти
+  // (разбор глазами клиента 08.10.2026 — была чёрная плитка, как в любом мастере настройки)
+  useEffect(() => { haptics.success(); rain(90); }, []);
+  // у части упражнений нет анимации — тогда всем номера по порядку, а не серые заглушки-гантели
+  const allThumbs = !!firstDay && firstDay.exercises.slice(0, 6).every((ex) => hasTechniqueArt(ex.mediaId, ex.exerciseId));
   return (
     <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
       <div style={{ display: 'grid', placeItems: 'center', marginTop: 8 }}>
-        <span style={{ width: 64, height: 64, borderRadius: 20, display: 'grid', placeItems: 'center', background: 'var(--text)', color: 'var(--bg)', animation: 'check-pop .5s var(--ease-quick) both' }}>
+        <span style={{ width: 64, height: 64, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--plate-green)', color: '#fff', boxShadow: '0 0 0 6px var(--tint-green)', animation: 'check-pop .5s var(--ease-quick) both' }}>
           <Icon name="check" size={32} strokeWidth={2.6} />
         </span>
       </div>
@@ -403,7 +431,9 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
             {firstDay.exercises.slice(0, 6).map((ex, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <TechniqueThumb mediaId={ex.mediaId ?? null} size={36} radius={9} />
+                {allThumbs
+                  ? <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.exerciseId} size={36} radius={9} />
+                  : <span className="mono" aria-hidden style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 9, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)', fontSize: 14, fontWeight: 800 }}>{i + 1}</span>}
                 <span style={{ overflowWrap: 'break-word', flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600 }}>{ex.name}</span>
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', flexShrink: 0 }}>{ex.sets}×{repsLabel(ex)}</span>
                 <button
@@ -439,6 +469,8 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
       ) : (
         <>
           <Button full onClick={onHome} style={{ minHeight: 52 }}>{doneLabel}</Button>
+          {/* на пике мотивации не отсылать «ждать до пятницы»: первую можно сделать сразу */}
+          <Button variant="surface" full onClick={onStart} style={{ minHeight: 48, marginTop: 8 }}>Сделать первую сегодня</Button>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10, lineHeight: 1.5 }}>
             Утром в день тренировки бот напомнит, что сегодня по плану. Всё можно поменять во вкладке «План».
           </div>

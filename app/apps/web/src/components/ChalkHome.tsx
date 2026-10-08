@@ -130,7 +130,11 @@ export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать
       <HeroPlates />
       <div className="hc-hero-inner">
         <div className="hc-kicker">{rest ? 'Сегодня отдых' : 'Тренировка дня'}</div>
-        <h2 className="hc-title" style={titleScale < 1 ? ({ '--title-scale': titleScale.toFixed(3) } as CSSProperties) : undefined}>
+        {/* у «Ё» точки выше прописных: при межстрочном 0,84 они налезали на подпись сверху */}
+        <h2
+          className={/ё/i.test(title) ? 'hc-title yo' : 'hc-title'}
+          style={titleScale < 1 ? ({ '--title-scale': titleScale.toFixed(3) } as CSSProperties) : undefined}
+        >
           {title}
         </h2>
         {/* переносится только между частями и не заходит на блины справа */}
@@ -231,13 +235,17 @@ const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
  * Неделя цветом (макет главной из ChatGPT владельца, 06.10.2026): сделанный день — зелёный
  * круг с галочкой, сегодня — красный круг с днём, остальные — светлые. Ниже три счёта
  * плитками со своим цветом: тренировки — красный, привычки — жёлтый, готовность — зелёный.
+ * Числа — те же, что в блоках ниже: привычки «3/5», как «Режим дня», готовность мышц «73 %»,
+ * как в карточке «Восстановление» и в «Теле» (было «Привычки 60 %» и «Готовность 4/5» —
+ * самочувствие — рядом с «73 %»: разбор глазами клиента 08.10.2026, одно слово — разные числа).
+ * «Восстановление» в плитку на 320 px не влезает — плитка зовёт число его именем.
  */
-export function ChalkWeek({ m, habits, readiness5 }: {
+export function ChalkWeek({ m, habits, recovery }: {
   m: Momentum;
-  /** доля отмеченных сегодня привычек, 0…100; null — привычек нет */
-  habits: number | null;
-  /** готовность мышц, 1…5; null — данных ещё нет */
-  readiness5: number | null;
+  /** отмечено сегодня привычек из скольких; null — привычек нет */
+  habits: { done: number; total: number } | null;
+  /** средняя готовность мышц, 0…100; null — данных ещё нет */
+  recovery: number | null;
 }) {
   const start = new Date(`${m.week.start}T12:00:00`);
   const now = new Date();
@@ -280,14 +288,14 @@ export function ChalkWeek({ m, habits, readiness5 }: {
           <div className="hc-metric-label">Привычки</div>
           <div className="hc-metric-value">
             <span className="hc-metric-icon" aria-hidden><Icon name="target" size={17} strokeWidth={2.3} /></span>
-            {habits != null ? <span><CountUpText value={habits} />%</span> : '—'}
+            {habits != null ? <span><CountUpText value={habits.done} />/{habits.total}</span> : '—'}
           </div>
         </div>
         <div className="hc-metric green">
           <div className="hc-metric-label">Готовность</div>
           <div className="hc-metric-value">
             <span className="hc-metric-icon" aria-hidden><Icon name="bars" size={17} strokeWidth={2.3} /></span>
-            {readiness5 != null ? <span><CountUpText value={readiness5} />/5</span> : '—'}
+            {recovery != null ? <span><CountUpText value={recovery} />%</span> : '—'}
           </div>
         </div>
       </div>

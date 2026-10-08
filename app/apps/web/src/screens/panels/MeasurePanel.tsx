@@ -189,7 +189,7 @@ export function MeasurePanel({ clientId: ownId, embedded }: { clientId?: string;
                   <Stepper
                     value={form[z.key] ?? zoneDefault(z.key)}
                     onStep={(dir) => step(z.key, dir, z.step)}
-                    format={(v) => `${v} ${z.unit}`}
+                    format={(v) => `${String(v).replace('.', ',')} ${z.unit}`}
                     width={68}
                   />
                 </div>
@@ -310,7 +310,7 @@ function MeasureRow({ m, prev, zones, first, onDelete }: { m: BodyMeasurement; p
   // weight-loss feel: lower weight = green (−), higher = red (+)
   const down = delta != null && delta < 0;
   const deltaColor = delta == null ? 'var(--text-mute)' : down ? 'var(--ready)' : delta > 0 ? 'var(--fatigued)' : 'var(--text-mute)';
-  const deltaText = delta == null ? '—' : delta === 0 ? '0' : `${delta > 0 ? '+' : '−'}${Math.abs(delta)}`;
+  const deltaText = delta == null ? '—' : delta === 0 ? '0' : `${delta > 0 ? '+' : '−'}${String(Math.abs(delta)).replace('.', ',')}`;
 
   return (
     <SwipeToDelete onDelete={onDelete}>

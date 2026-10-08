@@ -26,6 +26,10 @@ const LEVEL_RU: Record<string, string> = { beginner: 'новичок', intermedi
  */
 const THEME_RU = { dark: 'Тёмная тема', light: 'Светлая тема', auto: 'Тема как в Telegram' } as const;
 
+/** «3 недели», «5 недель» — только слово, без числа (число — крупно в плитке). */
+const word = (n: number, one: string, few: string, many: string) =>
+  n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many;
+
 export function MyProfileScreen() {
   const isSelf = useIsSelf();
   const session = useApp((s) => s.session);
@@ -169,8 +173,8 @@ export function MyProfileScreen() {
         {/* три цифры за всё время — то, что накоплено и жалко бросать */}
         {game && game.workouts > 0 && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 16 }}>
-            <StatTile value={String(game.workouts)} label="тренировок" />
-            <StatTile value={String(game.streakWeeks)} label="недель подряд" />
+            <StatTile value={String(game.workouts)} label={word(game.workouts, 'тренировка', 'тренировки', 'тренировок')} />
+            <StatTile value={String(game.streakWeeks)} label={`${word(game.streakWeeks, 'неделя', 'недели', 'недель')} подряд`} />
             <StatTile value={String(Math.round(game.tonnage / 100) / 10).replace('.', ',')} label="тонн поднято" />
           </div>
         )}
