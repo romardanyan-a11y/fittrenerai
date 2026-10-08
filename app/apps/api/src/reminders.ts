@@ -2,12 +2,13 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { birthdayInfo, pluralRu, yearsRu } from '@fit/domain';
 import type { ProgramWeek } from '@fit/shared';
-import { tgCall, onBotCallback, closeButtons, openAppKeyboard, type BotCallbackQuery } from './telegram-bot.js';
+import { tgCall, onBotCallback, closeButtons, openAppKeyboard, appUrl, type BotCallbackQuery } from './telegram-bot.js';
 import { ok } from './http.js';
 import { runRenewalOffers } from './invoices.js';
 import { runWeeklyRecaps } from './recaps.js';
 import { runComebackNudges } from './comeback.js';
-import { NOT_SELF_PROGRAM } from './program-schedule.js';
+import { NOT_SELF_PROGRAM, holdUntilFirstWorkout, resolveMissed, type MissedAction } from './program-schedule.js';
+import { onWorkoutCompleted } from './features.js';
 
 /**
  * Уведомления бота по времени: напоминание клиенту за пару часов до тренировки,
@@ -27,7 +28,7 @@ const LEAD_MINUTES = Number(process.env.REMINDERS_LEAD_MINUTES ?? 120);
 
 import { runFoodReminders, clientsFoodAttention } from './nutrition.js';
 import { runSubscriptionRenewals } from './billing.js';
-import { TZ, localDate, localHour, localDayRange, localTime, localWeekday } from './time.js';
+import { TZ, localDate, localHour, localDayRange, localTime, localWeekday, addDays } from './time.js';
 // обратная совместимость: эти помощники раньше жили здесь
 export { localDate, localHour, localDayRange, localTime };
 
@@ -412,7 +413,13 @@ export async function runProgramTodayMessages(now = new Date()) {
     const res = (await tgCall('sendMessage', {
       chat_id: tgId,
       text,
-      reply_markup: openAppKeyboard('▶️ Начать', '/me'),
+      // не получается сегодня — перенести одним касанием, следующие сдвинутся (08.10.2026)
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '▶️ Начать', web_app: { url: appUrl('/me') } }],
+          [{ text: '📅 Перенести на завтра', callback_data: `mt:${w.id}` }],
+        ],
+      },
     }).catch(() => null)) as { ok?: boolean } | null;
     if (res?.ok) {
       // то же поле, что у «за 2 часа» — runReminders увидит reminderSentAt и не продублирует
@@ -421,6 +428,90 @@ export async function runProgramTodayMessages(now = new Date()) {
     }
   }
   return { sent };
+}
+
+/**
+ * Пропущенная вчера самостоятельная тренировка программы (владелец 08.10.2026): утром бот
+ * спрашивает «как было?» — «Сделал», «Пропустить», «На сегодня» (следующие сдвигаются) или
+ * другую дату в приложении. Человеку не нужно даже открывать приложение. Пока программа не
+ * начата, вчерашняя — не пропуск: расписание встаёт с сегодня (holdUntilFirstWorkout), и
+ * утреннее сообщение уже позовёт на первую тренировку. Окно — как у утреннего сообщения.
+ */
+export async function runMissedMessages(now = new Date()) {
+  const hour = localHour(now);
+  if (hour < PROGRAM_DAY_FROM || hour >= PROGRAM_DAY_TO) return { skipped: 'hour' as const, sent: 0 };
+  const yesterday = addDays(localDate(now), -1);
+  const rows = await prisma.workout.findMany({
+    where: {
+      status: 'planned', mode: 'online', programWeek: { not: null }, missedNoticeAt: null,
+      scheduledAt: localDayRange(yesterday),
+      client: { user: { telegramUserId: { not: null } } },
+    },
+    orderBy: { scheduledAt: 'asc' },
+    take: 300,
+    include: { client: { include: { user: true } } },
+  });
+  let sent = 0;
+  let held = 0;
+  const seen = new Set<string>();
+  for (const w of rows) {
+    if (!w.scheduledAt || localDate(w.scheduledAt) !== yesterday || seen.has(w.clientId)) continue;
+    seen.add(w.clientId);
+    if (await holdUntilFirstWorkout(w.tenantId, w.clientId, now)) { held += 1; continue; }
+    const tgId = w.client?.user?.telegramUserId;
+    if (!tgId) continue;
+    // помечаем до отправки и условно: второй проход это сообщение уже не пошлёт
+    const claimed = await prisma.workout.updateMany({ where: { id: w.id, missedNoticeAt: null }, data: { missedNoticeAt: now } });
+    if (!claimed.count) continue;
+    const first = (w.client?.fullName ?? '').split(' ')[0];
+    const title = (w.title?.trim() || 'Тренировка').split(' · ')[0];
+    await tgCall('sendMessage', {
+      chat_id: tgId,
+      text: `${first ? `${first}, в` : 'В'}чера тренировка «${title}» не отмечена. Как было?`,
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '✅ Сделал', callback_data: `ms:${w.id}:d` }, { text: '⏭ Пропустить', callback_data: `ms:${w.id}:s` }],
+          [{ text: `📅 Перенести на сегодня в ${localTime(w.scheduledAt)}`, callback_data: `ms:${w.id}:t` }],
+          [{ text: '🗓 Другая дата', web_app: { url: appUrl('/me') } }],
+        ],
+      },
+    }).then(() => { sent += 1; }).catch(() => undefined);
+  }
+  return { sent, held };
+}
+
+/**
+ * Кнопки про пропущенную или сегодняшнюю тренировку: ms — «Сделал» (d), «Пропустить» (s),
+ * «На сегодня» (t); mt — утреннее «Перенести на завтра». Нажать может только сам человек.
+ */
+export async function onMissedAnswer(q: BotCallbackQuery, payload: string, kind: 'ms' | 'mt') {
+  const [workoutId = '', a = ''] = payload.split(':');
+  const w = await prisma.workout.findUnique({ where: { id: workoutId }, include: { client: { include: { user: true } } } });
+  if (!w || !w.scheduledAt) {
+    await closeButtons(q, 'Эта тренировка уже неактуальна.');
+    return 'Неактуально';
+  }
+  if (w.client.user?.telegramUserId !== String(q.from.id)) return 'Эта кнопка не для вас';
+  if (w.status !== 'planned') {
+    await closeButtons(q, 'Эта тренировка уже отмечена.');
+    return 'Уже отмечена';
+  }
+  const today = localDate(new Date());
+  const action: MissedAction = kind === 'mt' ? { action: 'move', date: addDays(today, 1) }
+    : a === 'd' ? { action: 'done' } : a === 's' ? { action: 'skip' } : { action: 'move', date: today };
+  const r = await resolveMissed(w.tenantId, w.id, action);
+  if ('error' in r) {
+    await closeButtons(q, 'Не получилось — откройте приложение.');
+    return 'Не получилось';
+  }
+  if (action.action === 'done') await onWorkoutCompleted(w.tenantId, w.id).catch(() => null);
+  const more = 'shifted' in r && r.shifted && r.shifted > 1 ? ', следующие тоже сдвинуты' : '';
+  const time = localTime(w.scheduledAt);
+  const text = action.action === 'done' ? '✅ Отмечено: сделана. Молодец!'
+    : action.action === 'skip' ? '⏭ Пропущена — дальше по плану.'
+    : action.date === today ? `📅 Перенесена на сегодня в ${time}${more}.` : `📅 Перенесена на завтра в ${time}${more}.`;
+  await closeButtons(q, text);
+  return action.action === 'done' ? 'Отмечено' : action.action === 'skip' ? 'Пропущена' : 'Перенесена';
 }
 
 /**
@@ -436,6 +527,9 @@ async function runAllNotifications(now: Date, log?: (e: unknown) => void) {
     // утреннее окно, и в окно «за 2 часа» (LEAD_MINUTES), это сообщение должно
     // пометить reminderSentAt первым — иначе runReminders успеет прислать общее
     // «напоминаю» раньше, и наше утреннее с программой дня уже не уйдёт.
+    // раньше утреннего: не начатая программа здесь встаёт с сегодня, и утреннее сообщение
+    // позовёт на её первую тренировку
+    missed: await safe(() => runMissedMessages(now)),
     programToday: await safe(() => runProgramTodayMessages(now)),
     beforeStart: await safe(() => runReminders(now)),
     dayBefore: await safe(() => runDayBeforeReminders(now)),
@@ -480,6 +574,8 @@ let lastTickAt = 0;
 export function registerReminders(app: FastifyInstance) {
   onBotCallback('rc', (q, id) => onReminderAnswer(q, id, 'confirmed'));
   onBotCallback('rr', (q, id) => onReminderAnswer(q, id, 'reschedule'));
+  onBotCallback('ms', (q, payload) => onMissedAnswer(q, payload, 'ms'));
+  onBotCallback('mt', (q, payload) => onMissedAnswer(q, payload, 'mt'));
 
   app.post('/reminders/run', async (req, reply) => {
     // Секрет не задан → функции нет. Отвечаем 404, а не 401: наружу не видно,

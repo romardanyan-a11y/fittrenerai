@@ -479,6 +479,8 @@ model Workout {
   reminderSentAt DateTime?
   /// напоминание накануне (с кнопками «Приду / Перенести») — когда ушло
   dayBeforeSentAt   DateTime?
+  /// бот наутро спросил про пропущенную самостоятельную тренировку («Сделал / Пропустить / Перенести»)
+  missedNoticeAt  DateTime?
   /// ответ клиента на напоминание накануне: confirmed | reschedule
   clientResponse    String?
   clientRespondedAt DateTime?
