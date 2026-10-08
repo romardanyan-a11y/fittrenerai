@@ -757,7 +757,7 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
           {day.exercises.map((ex, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 8px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-              <TechniqueThumb mediaId={ex.mediaId} size={36} radius={9} animate={false} />
+              <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={36} radius={9} animate={false} />
               {/* название переносится, а не обрезается: «Тяга штанги в нак…» не прочитать */}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</div>

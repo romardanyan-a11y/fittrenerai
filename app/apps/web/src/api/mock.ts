@@ -109,6 +109,11 @@ const measurements: Record<string, BodyMeasurement[]> = JSON.parse(JSON.stringif
   anna.sort((x, y) => y.measuredAt.localeCompare(x.measuredAt));
 }
 const workouts: Record<string, Workout> = {};
+/* заметки к упражнениям прошлых тренировок в демо: у Анны к жиму — как в просьбе владельца */
+const mockExerciseNotes: Array<{ id: string; clientId: string; exerciseId: string; workoutId: string; date: string; text: string }> = [
+  { id: 'exn_demo1', clientId: 'cl_anna', exerciseId: 'ex_bench_press', workoutId: 'w_demo_past1', date: new Date(Date.now() - 5 * 86_400_000).toLocaleDateString('en-CA'), text: 'Ставила ноги на скамью — так спина не отрывается' },
+  { id: 'exn_demo2', clientId: 'cl_anna', exerciseId: 'ex_lat_pulldown', workoutId: 'w_demo_past1', date: new Date(Date.now() - 5 * 86_400_000).toLocaleDateString('en-CA'), text: 'Делала с зелёной резинкой, сиденье на 4' },
+];
 const workoutStartedAt: Record<string, number> = {};
 const favoriteExerciseIds = new Set<string>();
 
@@ -1592,6 +1597,12 @@ export const mockApi: Api = {
     workouts[workout.id] = workout;
     return workout;
   },
+  async deleteWorkout(workoutId) {
+    await delay(150);
+    delete workouts[workoutId];
+    for (const k of Object.keys(DEMO_RECENT)) DEMO_RECENT[k] = (DEMO_RECENT[k] ?? []).filter((x) => x.id !== workoutId);
+    return { ok: true as const, packageReturned: false };
+  },
   async cancelWorkout(workoutId) {
     await delay(120);
     const w = workouts[workoutId];
@@ -1805,6 +1816,25 @@ export const mockApi: Api = {
       items: [{ name: 'Греческий йогурт 2%', grams: 100, kcal: 66, protein: 8, fat: 2, carbs: 4 }],
       note: null, notFood: false, left: foodAiLeft, photoId: null, label: { packageGrams: 140 },
     };
+  },
+  async getExerciseNotes(clientId, exerciseIds, excludeWorkoutId) {
+    await delay(80);
+    const fromWorkouts = Object.values(workouts)
+      .filter((w) => w.clientId === clientId && w.status === 'completed' && w.id !== excludeWorkoutId)
+      .flatMap((w) => w.exercises.filter((e) => e.note?.trim()).map((e) => ({ id: e.id, clientId, exerciseId: e.exerciseId, workoutId: w.id, date: (w.completedAt ?? new Date().toISOString()).slice(0, 10), text: e.note!.trim() })));
+    const notes: Record<string, Array<{ id: string; workoutId: string; date: string; text: string }>> = {};
+    for (const n of [...fromWorkouts, ...mockExerciseNotes.filter((x) => x.clientId === clientId)].sort((a, b) => b.date.localeCompare(a.date))) {
+      if (!exerciseIds.includes(n.exerciseId)) continue;
+      (notes[n.exerciseId] ??= []).push({ id: n.id, workoutId: n.workoutId, date: n.date, text: n.text });
+    }
+    return { notes };
+  },
+  async deleteExerciseNote(noteId) {
+    await delay(80);
+    const i = mockExerciseNotes.findIndex((x) => x.id === noteId);
+    if (i >= 0) mockExerciseNotes.splice(i, 1);
+    for (const w of Object.values(workouts)) for (const e of w.exercises) if (e.id === noteId) e.note = null;
+    return { ok: true as const };
   },
   async getExerciseProgress(clientId) {
     await delay(140);

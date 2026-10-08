@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { pluralRu } from '@fit/domain';
 import { api } from '../../api/index.js';
@@ -10,6 +10,10 @@ import { useWorkoutComment } from '../../components/CoachFeed.js';
 import { useOverlay } from '../../store/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { GymSheet } from '../../components/GymSheet.js';
+import { useApp } from '../../store/app.js';
+import { useWorkout } from '../../store/workout.js';
+import { errorText } from '../../lib/errors.js';
+import { haptics } from '../../platform/telegram.js';
 
 const comma = (n: number) => String(n).replace('.', ',');
 
@@ -42,6 +46,43 @@ export function PastWorkoutSheet() {
   // зал тренировки: поправить, если она была в другом (веса тренажёров — не те)
   const ownerId = clientId ?? item?.clientId ?? full?.clientId ?? null;
   const [gymsOpen, setGymsOpen] = useState(false);
+  const qc = useQueryClient();
+  const confirm = useApp((s) => s.confirm);
+  const toast = useApp((s) => s.toast);
+  const [deleting, setDeleting] = useState(false);
+
+  /** правка — в экране тренировки; пока идёт другая, её бы заменило (а потом стёрло) */
+  function startEdit() {
+    if (!workout || !clientId) return;
+    const active = useWorkout.getState().workout;
+    if (active && active.id !== workout.id) { toast('Сначала завершите текущую тренировку'); return; }
+    close();
+    nav(`/clients/${clientId}/workout?edit=${workout.id}`);
+  }
+
+  /** удалить прошлую тренировку (владелец 09.10.2026); рекорды и прогресс пересчитаются сами */
+  async function remove() {
+    if (!workout || !clientId) return;
+    const ok = await confirm({
+      title: 'Удалить тренировку?',
+      message: 'Подходы пропадут из истории, рекордов и прогресса. Если за неё списали занятие из пакета — оно вернётся.',
+      confirmLabel: 'Удалить',
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      const r = await api.deleteWorkout(workout.id);
+      haptics.success();
+      toast(r.packageReturned ? 'Тренировка удалена, занятие вернулось в пакет' : 'Тренировка удалена');
+      close();
+      void qc.invalidateQueries();
+    } catch (e) {
+      toast(errorText(e, 'Не получилось удалить'));
+    } finally {
+      setDeleting(false);
+    }
+  }
   const { data: gyms } = useQuery({ queryKey: ['gyms', ownerId], queryFn: () => api.getGyms(ownerId!), enabled: !!ownerId, staleTime: 60_000 });
   const gymName = full?.gymId ? gyms?.gyms.find((g) => g.id === full.gymId)?.name ?? null : null;
 
@@ -103,7 +144,7 @@ export function PastWorkoutSheet() {
           return (
             <Card key={ex.id} style={{ padding: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <TechniqueThumb mediaId={ex.mediaId} size={42} />
+                <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={42} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{ex.name}</div>
                   <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>
@@ -147,17 +188,19 @@ export function PastWorkoutSheet() {
         </>
       ) : clientId && (
         <>
-          <Button
-            full
-            variant="surface"
-            style={{ marginTop: 14 }}
-            onClick={() => { close(); nav(`/clients/${clientId}/workout?edit=${workout.id}`); }}
-          >
-            <Icon name="edit" size={15} />
-            Редактировать тренировку
-          </Button>
+          {/* править и удалить — рядом: правка — шире (её делают чаще), удаление — тоном «устал» */}
+          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+            <Button full variant="surface" onClick={startEdit} disabled={deleting} style={{ minWidth: 0 }}>
+              <Icon name="edit" size={15} />
+              Редактировать
+            </Button>
+            <Button variant="surface" onClick={() => void remove()} disabled={deleting} aria-label="Удалить тренировку" style={{ flexShrink: 0, padding: '0 16px', color: 'var(--fatigued)' }}>
+              <Icon name="trash" size={15} />
+              Удалить
+            </Button>
+          </div>
           <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, textAlign: 'center' }}>
-            Можно поправить веса и повторы, если что-то записалось неверно.
+            Поправить веса и повторы, добавить или убрать упражнения — или удалить, если записалась лишняя.
           </div>
         </>
       )}

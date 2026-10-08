@@ -204,7 +204,7 @@ export function GroupWorkoutScreen() {
           {exercises.map((e) => (
             <Card key={e.id} style={{ padding: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                <TechniqueThumb mediaId={e.mediaId} size={40} />
+                <TechniqueThumb mediaId={e.mediaId} exerciseId={e.exerciseId} size={40} />
                 <div style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 14 }}>{e.name}</div>
                 <button
                   onClick={() => removeExercise(e.id)}
