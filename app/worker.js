@@ -25,8 +25,10 @@ export default {
    * дождётся (у cron-вызова лимит по времени — минуты, а не миллисекунды).
    */
   async scheduled(event, env, ctx) {
-    // переехали — у своего сервера свой будильник (cron в docker-compose.prod.yml)
-    if (newOrigin(env)) return;
+    // переехали на свой сервер — у него свой будильник (cron в docker-compose.prod.yml);
+    // переадресация на тот же Render (обход обрезки workers.dev) — будим, как раньше
+    const moved = newOrigin(env);
+    if (moved && moved !== API_ORIGIN) return;
     // раз в час (:07) — уведомления; остальные срабатывания (каждые 10 минут) —
     // просто не дать Render уснуть: GET /health без обращения к базе
     const hourly = event.cron === '7 * * * *';
