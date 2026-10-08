@@ -175,6 +175,16 @@ expect('карточка в архиве, доступ закрыт, будущ�
 const listed = (await call<Array<{ id: string }>>(coachToken, '/clients')).data ?? [];
 expect('в списке клиентов её нет', listed.some((c) => c.id === card.id), false);
 
+console.log('запись тренера с названием дня программы:');
+// «Сегодня» тренера показывает упражнения дня «B» — старт записи «B» даёт их же, а не пустую
+const booked = await prisma.workout.create({
+  data: { tenantId: selfTenant.id, clientId: me.id, coachId: selfCoach.id, status: 'planned', mode: 'inperson', title: 'B', scheduledAt: at(today) },
+});
+const startedB = await call<{ exercises: unknown[] }>(meToken, `/workouts/${booked.id}/start`, 'POST');
+const bookedAfter = await prisma.workout.findUnique({ where: { id: booked.id } });
+expect('упражнения дня «B», запись осталась своей (без дня программы)', [startedB.data?.exercises?.length, bookedAfter?.programWeek, bookedAfter?.title], [exIds.length, null, 'B']);
+await prisma.workout.delete({ where: { id: booked.id } });
+
 console.log('бот: вчерашний пропуск и «перенести на завтра»:');
 const tgSelf = String(980_000_000 + (Date.now() % 1_000_000));
 await prisma.user.update({ where: { id: selfUser.id }, data: { telegramUserId: tgSelf } });

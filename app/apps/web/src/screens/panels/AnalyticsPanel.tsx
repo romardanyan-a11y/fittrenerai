@@ -76,7 +76,8 @@ export function AnalyticsPanel() {
               <Card style={{ padding: 12, marginBottom: 4 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', marginBottom: digest.insights.length ? 10 : 0 }}>
                   <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                    Тренировок: <b>{digest.workouts}</b>
+                    {/* за 7 дней, а не «за неделю»: на «Сегодня» неделя — с понедельника */}
+                    Проведено за 7 дней: <b>{digest.workouts}</b>
                     {digest.workoutsPrev > 0 && (
                       <span style={{ color: digest.workouts >= digest.workoutsPrev ? 'var(--ready)' : 'var(--fatigued)' }}>
                         {' '}({digest.workouts >= digest.workoutsPrev ? '+' : ''}{digest.workouts - digest.workoutsPrev})

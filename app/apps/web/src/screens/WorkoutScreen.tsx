@@ -115,7 +115,8 @@ export function WorkoutScreen() {
   // сразу как режим зала»). Раньше «Показать списком» запоминался навсегда, и следующая
   // тренировка открывалась мелким листом. Теперь запоминается только КАКОЙ режим зала —
   // «по одному упражнению» (focus) или «по одному подходу» (gym), а список — на эту
-  // тренировку. Тренеру — режим по одному подходу: «по одному упражнению» сделан для клиента.
+  // тренировку. С 08.10.2026 (свежий разбор) у тренера и клиента один экран по умолчанию —
+  // «по одному упражнению», с теми же подписями; «по одному подходу» — по выбору у обоих.
   const [zoneMode, setZoneModeState] = useState<'focus' | 'gym'>(() => {
     const v = storageGet('fit.workout.mode');
     return v === 'focus' || v === 'gym' ? v : 'focus';
@@ -159,8 +160,8 @@ export function WorkoutScreen() {
   // «Зал: …» показываем, только когда тренировка не в основном зале: у кого один зал — тишина
   const gymNow = gymsState?.gyms.find((g) => g.id === (workout?.gymId ?? gymsState.currentGymId));
   const gymLabel = gymNow && !gymNow.home ? gymNow.name : null;
-  const showFocus = inZone && clientView && zoneMode === 'focus';
-  const showGym = inZone && (workout?.exercises.length ?? 0) > 0 && (!clientView || zoneMode === 'gym');
+  const showFocus = inZone && zoneMode === 'focus';
+  const showGym = inZone && (workout?.exercises.length ?? 0) > 0 && zoneMode === 'gym';
   const elapsedSec = useWorkout((s) => s.elapsedSec);
   const rest = useWorkout((s) => s.rest);
   const setWorkout = useWorkout((s) => s.setWorkout);
@@ -1119,7 +1120,7 @@ export function WorkoutScreen() {
           onEditReps={editReps}
           onTech={(ex) => show('tech', { exercise: ex, clientId: id })}
           onComment={(exId, setId) => setComment({ exId, setId })}
-          onFocusMode={clientView ? () => setZoneMode('focus') : undefined}
+          onFocusMode={() => setZoneMode('focus')}
           who={clientView ? null : client?.fullName ?? null}
           gymLabel={gymLabel}
           onGyms={() => setGymsOpen(true)}

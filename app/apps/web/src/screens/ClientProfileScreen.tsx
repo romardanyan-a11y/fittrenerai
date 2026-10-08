@@ -73,6 +73,7 @@ export function ClientProfileScreen() {
   const [pauseOpen, setPauseOpen] = useState(false);
   // «Формат», «Пауза», «Анкета» — настройки, нужны редко: свёрнуты в «Ещё о клиенте»
   const [moreOpen, setMoreOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
   /** Пункт из шторки: шторка уезжает, потом открывается панель — не поверх неё. */
   const fromSheet = (closeSheet: () => void, action: () => void) => { closeSheet(); setTimeout(action, 180); };
 
@@ -303,25 +304,11 @@ export function ClientProfileScreen() {
       <ClientConnectCard clientId={id} name={client.fullName} />
       {/* тренер видит и пропуски клиента: отметить, пропустить или перенести за него */}
       <MissedSessionCard clientId={id} program={program} />
-      {status.length > 0 && (
-        <>
-          <SectionTitle>Сегодня</SectionTitle>
-          <ListCard>
-            {status.map((r, i) => (
-              <ListRow key={i} first={i === 0} onClick={r.onClick}>
-                <span className="cp-icon" data-warn={r.warn && !r.tone ? '' : undefined} data-tone={r.tone}><Icon name={r.icon} size={17} /></span>
-                <span style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.4 }}>{r.text}</span>
-                {r.onClick && <Icon name="chevron" size={16} color="var(--text-mute)" />}
-              </ListRow>
-            ))}
-          </ListCard>
-        </>
-      )}
 
       {/* Главное действие — как «Тренировка дня» у клиента: следующая тренировка по его
           программе с весами, одна кнопка. Нет программы — совет, что тренировать сегодня. */}
       {next ? (
-        <div ref={setHeroEl} style={{ marginTop: 16 }}>
+        <div ref={setHeroEl} style={{ marginTop: 4 }}>
           <DayHero
             day={next.day}
             dayNumber={next.dayNumber}
@@ -342,7 +329,7 @@ export function ClientProfileScreen() {
 
       {/* что тренировать сегодня: по восстановлению и недобору объёма за неделю.
           Это и есть вход в ИИ-генератор; карточка ниже — запасной вариант, когда совета нет. */}
-      {!next && <div style={{ marginTop: 16 }}>
+      {!next && <div style={{ marginTop: 4 }}>
         <TodayAdvice
           clientId={id}
           onPick={(splitKey) => show('ai', { clientId: id, focusSplit: splitKey })}
@@ -357,6 +344,32 @@ export function ClientProfileScreen() {
           }
         />
       </div>}
+
+      {/* что знать перед тренировкой — под карточкой занятия, а не над ней (свежий разбор
+          08.10.2026: наверху стояли 4 тревоги тушью). Два первых повода, остальные — по касанию */}
+      {status.length > 0 && (
+        <>
+          <SectionTitle>Перед тренировкой</SectionTitle>
+          <ListCard>
+            {(statusOpen ? status : status.slice(0, 2)).map((r, i) => (
+              <ListRow key={i} first={i === 0} onClick={r.onClick}>
+                <span className="cp-icon" data-warn={r.warn && !r.tone ? '' : undefined} data-tone={r.tone}><Icon name={r.icon} size={17} /></span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.4 }}>{r.text}</span>
+                {r.onClick && <Icon name="chevron" size={16} color="var(--text-mute)" />}
+              </ListRow>
+            ))}
+            {!statusOpen && status.length > 2 && (
+              <ListRow onClick={() => setStatusOpen(true)}>
+                <span className="cp-icon"><Icon name="more" size={17} /></span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.4, color: 'var(--text-dim)' }}>
+                  Ещё {status.length - 2}
+                </span>
+                <Icon name="chevron" size={16} color="var(--text-mute)" />
+              </ListRow>
+            )}
+          </ListCard>
+        </>
+      )}
 
       {/* ведение клиента: каждая строка — что сейчас и куда нажать, чтобы поменять */}
       <SectionTitle>Ведение клиента</SectionTitle>

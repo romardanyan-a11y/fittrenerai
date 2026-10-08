@@ -8,7 +8,7 @@ import type { HabitsState } from '../api/types.js';
 import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { errorText } from '../lib/errors.js';
-import { Card, Sheet, ListCard, ListRow, Switch, textFieldStyle, Button, Bump } from './ui.js';
+import { Card, Sheet, ListCard, ListRow, Switch, textFieldStyle, Button } from './ui.js';
 import { Icon } from './Icon.js';
 import { habitIcon } from '../lib/habitIcons.js';
 import { burstAtPointer } from '../lib/fx.js';
@@ -125,16 +125,16 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
             <h3 style={{ margin: '0 0 2px', fontSize: 17 }}>Режим дня</h3>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--text-mute)' }}>Сон, белок и вода ускоряют восстановление</p>
           </div>
-          <span style={{ fontSize: 13, color: 'var(--text-mute)', whiteSpace: 'nowrap' }}>
-            <Bump value={n}><b className="display" style={{ fontSize: 20, color: 'var(--text)' }}>{n}</b></Bump>/{items.length}
-          </span>
+          {/* «3/5» — уже в плитке «Привычки» в «Неделе»; здесь — полоса ниже (разбор 08.10.2026) */}
         </div>
         {/* полоса «сколько из скольки» — зелёным, как отмеченные привычки (цвет — 06.10.2026) */}
-        <div style={{ height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden', margin: '-2px 0 12px' }}>
+        <div role="img" aria-label={`Отмечено ${n} из ${items.length}`} style={{ height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden', margin: '-2px 0 12px' }}>
           <i style={{ display: 'block', height: '100%', borderRadius: 3, width: '100%', background: 'var(--plate-green)', transform: `scaleX(${items.length ? n / items.length : 0})`, transformOrigin: '0 50%', transition: 'transform .6s var(--ease-out)' }} />
         </div>
         {/* пять пузырьков помещаются в строку на обычном телефоне; больше — ряд листается */}
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', margin: '0 -16px', padding: '6px 16px 4px' }}>
+        {/* пять пузырьков помещаются и на 320 px: пузырёк сжимается до 48 px (было — 58 px, и
+            «Без алкоголя» уезжало за край); шестой и дальше — ряд листается */}
+        <div style={{ display: 'flex', gap: 4, overflowX: 'auto', scrollbarWidth: 'none', margin: '0 -16px', padding: '6px 16px 4px' }}>
           {items.map((it) => {
             const on = done.has(it.id);
             return (
@@ -147,13 +147,13 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
                 onPointerLeave={endPress}
                 onContextMenu={(e) => e.preventDefault()}
                 onClick={() => { if (!press.current.fired) void toggle(it); }}
-                style={{ flex: '1 0 58px', maxWidth: 76, border: 0, background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: 0, userSelect: 'none', WebkitUserSelect: 'none' }}
+                style={{ flex: '1 0 48px', maxWidth: 76, border: 0, background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: 0, userSelect: 'none', WebkitUserSelect: 'none' }}
               >
                 {/* не отмечено — светлый круг, отмечено — зелёный круг с белым знаком и галочкой
                     (макет главной из ChatGPT владельца, 06.10.2026); без градиентов и ореола */}
                 <span
                   style={{
-                    position: 'relative', width: 56, height: 56, borderRadius: 999, display: 'grid', placeItems: 'center', fontSize: 24,
+                    position: 'relative', width: '100%', maxWidth: 56, aspectRatio: '1', borderRadius: 999, display: 'grid', placeItems: 'center', fontSize: 24,
                     // отмеченная — объёмный зелёный шар с кольцом и мягким свечением (как в «Роме»)
                     background: on ? 'radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--plate-green) 55%, #fff), var(--plate-green) 70%)' : 'var(--surface-2)',
                     boxShadow: on ? '0 0 0 3px var(--surface), 0 0 0 5px var(--plate-green), 0 8px 18px color-mix(in srgb, var(--plate-green) 38%, transparent)' : undefined,
@@ -174,7 +174,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
                     <Icon name="check" size={12} strokeWidth={3} />
                   </span>
                 </span>
-                <span style={{ fontSize: 12, fontWeight: 600, color: on ? 'var(--text)' : 'var(--text-mute)', textAlign: 'center', lineHeight: 1.2 }}>{it.short}</span>
+                <span style={{ fontSize: 11.5, fontWeight: 600, color: on ? 'var(--text)' : 'var(--text-mute)', textAlign: 'center', lineHeight: 1.2 }}>{it.short}</span>
               </button>
             );
           })}

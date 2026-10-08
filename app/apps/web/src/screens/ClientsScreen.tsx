@@ -232,6 +232,13 @@ export function ClientsScreen() {
             «63%», как на главной клиента и в «Теле», а неделя точками подписана для диктора */}
         {/* Единый список: одна поверхность, строки внутри — вместо стопки
             одинаковых карточек, из-за которой экран читался как набор блоков */}
+        {/* подпись столбца над кольцами — одно слово, как в таблице (свежий разбор 08.10.2026:
+            кольцо «63%» без подписи не читалось); диктор слышит «готовность» в каждой строке */}
+        {sortedClients.length > 0 && (
+          <div aria-hidden style={{ textAlign: 'right', fontSize: 11.5, fontWeight: 700, color: 'var(--text-mute)', padding: '0 6px 6px', letterSpacing: '0.02em' }}>
+            готовность
+          </div>
+        )}
         {(isLoading || sortedClients.length > 0) && (
         <ListCard className="stagger-in">
           {isLoading && clients.length === 0 && [1, 2, 3].map((i) => (

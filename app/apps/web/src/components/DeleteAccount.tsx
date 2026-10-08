@@ -76,7 +76,7 @@ export function DeleteAccountRow({ coach }: { coach?: boolean }) {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Удалить аккаунт и данные</div>
             <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
-              {coach ? 'по запросу: в кабинете данные клиентов' : 'всё о вас и отзыв согласия — сразу'}
+              {coach ? 'по запросу: в кабинете данные клиентов' : 'всё о тебе и отзыв согласия — сразу'}
             </div>
           </div>
           <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -87,8 +87,11 @@ export function DeleteAccountRow({ coach }: { coach?: boolean }) {
           <div role="alertdialog" aria-modal="true" aria-labelledby="deleted-title" className="consent-gate-card">
             <span className="consent-gate-icon"><Icon name="check" size={22} /></span>
             <h2 id="deleted-title">Данные удалены</h2>
-            <p>Аккаунт и всё, что о вас хранилось в Setly, стёрты. Сообщения и фото в вашем чате с ботом Telegram хранит у вас — их можно удалить в самом чате.</p>
-            <p className="consent-gate-small">Захотите вернуться — откройте Setly снова и начните с чистого листа.</p>
+            {/* клиенту — на «ты», как везде у клиента; тренеру — на «вы» */}
+            <p>{coach
+              ? 'Аккаунт и всё, что о вас хранилось в Setly, стёрты. Сообщения и фото в вашем чате с ботом Telegram хранятся у вас — их можно удалить в самом чате.'
+              : 'Аккаунт и всё, что о тебе хранилось в Setly, стёрты. Сообщения и фото в твоём чате с ботом Telegram хранятся у тебя — их можно удалить в самом чате.'}</p>
+            <p className="consent-gate-small">{coach ? 'Захотите вернуться — откройте Setly снова и начните с чистого листа.' : 'Захочешь вернуться — открой Setly снова и начни с чистого листа.'}</p>
             <Button full onClick={() => { if (isTelegram()) closeMiniApp(); else window.location.replace('/'); }}>
               {isTelegram() ? 'Закрыть' : 'На главную'}
             </Button>

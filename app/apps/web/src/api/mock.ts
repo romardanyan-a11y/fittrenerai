@@ -885,7 +885,15 @@ const CHALK_DEMO = (() => {
   if (asked) storageSet('fit-mock-demo', asked);
   return (asked ?? storageGet('fit-mock-demo')) === 'chalk';
 })();
-if (CHALK_DEMO) {
+/* Демо тренера: у Анны та же программа, что в «Мел и гриф», — иначе запись «Верх тела»
+   в расписании ссылалась на программу, которой в её карточке «не выбрана» (разбор 08.10.2026). */
+const MOCK_COACH_AT_LOAD = (() => {
+  if (typeof window === 'undefined') return false;
+  return (new URLSearchParams(window.location.search).get('mock') ?? storageGet('fit-mock-as') ?? 'coach') === 'coach';
+})();
+// кто занимается сам, тренера не имеет — и «Тренер: Хороший обед 👍» в «Питании» ему не пишут
+if (!MOCK_COACH_AT_LOAD) delete mealComments.cl_anna;
+if (CHALK_DEMO || MOCK_COACH_AT_LOAD) {
   const ex = (exerciseId: string, name: string, sets: number, reps: number, weightKg: number | null, scheme: ProgramExercise['scheme'] = 'hyper', restSeconds = 90): ProgramExercise =>
     ({ exerciseId, name, mediaId: null, scheme, sets, reps, weightKg, restSeconds });
   const week = (n: number, phase: ProgramWeek['phase'], k: number): ProgramWeek => ({
@@ -903,7 +911,7 @@ if (CHALK_DEMO) {
       ] },
       { title: 'Спина', focus: ['спина'], exercises: [
         ex('ex_lat_pulldown', 'Тяга верхнего блока', 4, 10, Math.round(40 * k * 2) / 2),
-        ex('ex_cable_row', 'Тяга блока к поясу', 4, 10, Math.round(35 * k * 2) / 2),
+        ex('ex_seated_row', 'Тяга блока к поясу', 4, 10, Math.round(35 * k * 2) / 2),
         ex('ex_db_row', 'Тяга гантели в наклоне', 3, 12, Math.round(16 * k * 2) / 2),
         ex('ex_face_pull', 'Тяга к лицу', 3, 15, Math.round(15 * k * 2) / 2),
         ex('ex_db_curl', 'Сгибания с гантелями', 3, 12, Math.round(8 * k)),
@@ -913,9 +921,9 @@ if (CHALK_DEMO) {
         // ниже — вес одной гантели (раньше «Жим гантелей 42,5» был весом пары и давал ложный рекорд)
         ex('ex_bench_press', 'Жим лёжа', 4, 8, Math.round(42.5 * k / 1.25) * 1.25, 'strength', 120),
         ex('ex_lat_pulldown', 'Тяга верхнего блока', 4, 10, Math.round(40 * k * 2) / 2),
-        ex('ex_db_ohp', 'Жим гантелей сидя', 3, 10, Math.round(10 * k)),
-        ex('ex_cable_row', 'Тяга блока к поясу', 3, 12, Math.round(35 * k * 2) / 2),
-        ex('ex_lateral_raise', 'Разведения гантелей', 3, 12, Math.max(3, Math.round(5 * k))),
+        ex('ex_db_shoulder_press', 'Жим гантелей сидя', 3, 10, Math.round(10 * k)),
+        ex('ex_seated_row', 'Тяга блока к поясу', 3, 12, Math.round(35 * k * 2) / 2),
+        ex('ex_lat_raise', 'Разведения гантелей', 3, 12, Math.max(3, Math.round(5 * k))),
         ex('ex_plank', 'Планка', 3, 45, null, 'core', 60),
       ] },
     ]),
@@ -933,8 +941,10 @@ if (CHALK_DEMO) {
     // пройденное до последней — как на сервере: первая неделя целиком и два дня второй
     doneDays: ['1:1', '1:2', '1:3', '2:1', '2:2'],
   } as ClientProgram;
-  checkIns.cl_anna = [{ date: todayKey(), sleepQuality: 4, soreness: 3, energy: 4, note: null }];
-  mockHabitDays.cl_anna = { [new Date().toISOString().slice(0, 10)]: ['sleep', 'protein', 'water'] };
+  if (CHALK_DEMO) {
+    checkIns.cl_anna = [{ date: todayKey(), sleepQuality: 4, soreness: 3, energy: 4, note: null }];
+    mockHabitDays.cl_anna = { [new Date().toISOString().slice(0, 10)]: ['sleep', 'protein', 'water'] };
+  }
 }
 /** Тренировки для полосы недели в демо: эта неделя — понедельник и среда (что уже прошло), раньше — по три. */
 function chalkDemoWorkouts(): MomentumWorkout[] {
@@ -980,6 +990,7 @@ export const mockApi: Api = {
     const anna = clients.find((c) => c.id === 'cl_anna');
     if (anna) { anna.primaryGoal = null; anna.experienceLevel = null; anna.environment = null; }
     delete programs.cl_anna;
+    delete mealComments.cl_anna;
     return SELF_SESSION;
   },
   async becomeCoach(): Promise<Session> {
@@ -1531,7 +1542,15 @@ export const mockApi: Api = {
     const booked = schedule.findIndex((x) => x.id === workoutId);
     if (booked >= 0) {
       const [sess] = schedule.splice(booked, 1);
-      const started = delay(150).then(() => this.startWorkout(sess!.clientId, {}));
+      // как на сервере: запись «Верх тела» — упражнения дня программы с тем же названием
+      const prog = programs[sess!.clientId];
+      // из нескольких «Верх тела» — первый после последнего сделанного (веса этой недели)
+      const same = (prog?.weeks ?? []).flatMap((w) => w.days.map((d, i) => ({ programWeek: w.week, programDay: i + 1, title: d.title.trim() })))
+        .filter((x) => x.title === sess!.title.trim());
+      const ld = prog?.lastDone;
+      const pick = same.find((x) => !ld || x.programWeek > ld.week || (x.programWeek === ld.week && x.programDay > ld.day)) ?? same[same.length - 1];
+      const at = pick ? { programWeek: pick.programWeek, programDay: pick.programDay } : {};
+      const started = delay(150).then(() => this.startWorkout(sess!.clientId, at));
       startedSessions.set(workoutId, started);
       return started;
     }
@@ -1649,8 +1668,10 @@ export const mockApi: Api = {
       prs,
       streakWeeks: 3, // demo streak
       firstOfWeek: true, // демо: показать веху серии
-      facts: ['Самый большой тоннаж за месяц'],
-      recovery: '🔄 Нагруженные мышцы (грудь, трицепс) восстановятся к четвергу — тогда и вернёмся сильнее!',
+      // «самый большой тоннаж» — только когда тоннаж настоящий (было и при 0,3 т)
+      facts: tonnage >= 3000 ? ['Самый большой тоннаж за месяц'] : [],
+      // день — через двое суток от сегодня (было всегда «к четвергу», и в четверг тоже)
+      recovery: `🔄 Нагруженные мышцы восстановятся ${['к воскресенью', 'к понедельнику', 'ко вторнику', 'к среде', 'к четвергу', 'к пятнице', 'к субботе'][(new Date().getDay() + 2) % 7]} — тогда и вернёмся сильнее!`,
       sentToTelegram: false, // mock: нет реального бота
       text: '',
     };
@@ -1835,12 +1856,15 @@ export const mockApi: Api = {
     const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
     const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const today = key(now);
-    // проведённые — выдуманные для прошедших дней недели, записанные — из расписания демо
+    // те же записи, что в «Расписании»: проведённые на прошедших днях и записанные с сегодня —
+    // раньше проведённые были выдуманы, и «Неделя» спорила с расписанием (18 против 13)
+    const doneList = demoDoneSince(key(monday));
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const week = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
       const date = key(d);
-      const planned = schedule.filter((s) => key(new Date(s.scheduledAt)) === date && new Date(s.scheduledAt) >= new Date(now.getTime() - 3600_000)).length;
-      const done = date < today ? [3, 2, 4, 1, 3, 2, 0][i]! : date === today ? 1 : 0;
+      const planned = schedule.filter((s) => key(new Date(s.scheduledAt)) === date && new Date(s.scheduledAt) >= startOfToday).length;
+      const done = doneList.filter((s) => key(new Date(s.scheduledAt)) === date).length;
       return { date, planned, done };
     });
     const t = week.find((d) => d.date === today)!;
@@ -3042,7 +3066,7 @@ export const mockApi: Api = {
     await delay(180);
     return {
       periodLabel: 'последние 7 дней',
-      workouts: 7, workoutsPrev: 5,
+      workouts: demoDoneSince(localDay(-7)).length, workoutsPrev: 5,
       tonnageKg: 21_450, tonnagePrevKg: 17_800, prCount: 3,
       insights: [
         { emoji: '🏆', icon: 'trophy', text: 'Рекорд недели: Михаил Орлов — Жим лёжа, ≈ 96 кг на раз', clientId: 'cl_mikhail' },

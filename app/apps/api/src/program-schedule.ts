@@ -238,14 +238,32 @@ export async function claimAndFillPlanned(tenantId: string, workoutId: string, n
       data: { status: 'in_progress', startedAt: now },
     });
     if (claimed.count === 0) return false;
-    const w = await tx.workout.findUnique({ where: { id: workoutId }, select: { clientId: true, programWeek: true, programDay: true } });
-    if (!w?.programWeek || !w.programDay) return true;
+    const w = await tx.workout.findUnique({ where: { id: workoutId }, select: { clientId: true, programWeek: true, programDay: true, title: true } });
+    if (!w) return true;
     if (await tx.workoutExercise.count({ where: { workoutId } })) return true;
     const prog = await tx.clientProgram.findFirst({ where: { tenantId, clientId: w.clientId } });
     const weeks = (prog?.plan ?? []) as ProgramWeek[];
-    const day = weeks.find((x) => x.week === w.programWeek)?.days[w.programDay - 1];
-    if (!day) return true;
-    await tx.workout.update({ where: { id: workoutId }, data: { title: programSessionTitle(weeks, w.programWeek, w.programDay) } });
+    // запись тренера «Верх тела» без дня программы: «Сегодня» показывает упражнения дня
+    // программы с тем же названием — их же и даём, а не пустую тренировку (разбор 08.10.2026).
+    // Из нескольких «Верх тела» — первый после последнего сделанного дня: веса этой недели.
+    let pos = w.programWeek && w.programDay ? { week: w.programWeek, day: w.programDay } : null;
+    const title = w.title?.trim();
+    if (!pos && title) {
+      const last = await tx.workout.findFirst({
+        where: { tenantId, clientId: w.clientId, status: 'completed', programWeek: { not: null } },
+        orderBy: { completedAt: 'desc' }, select: { programWeek: true, programDay: true },
+      });
+      const after = (x: { week: number; day: number }) => !last?.programWeek || x.week > last.programWeek || (x.week === last.programWeek && x.day > (last.programDay ?? 0));
+      const same = weeks.flatMap((x) => x.days.map((d, i) => ({ week: x.week, day: i + 1, title: d.title?.trim() }))).filter((x) => x.title === title);
+      pos = same.find(after) ?? same[same.length - 1] ?? null;
+    }
+    const day = pos ? weeks.find((x) => x.week === pos!.week)?.days[pos.day - 1] : undefined;
+    if (!pos || !day) return true;
+    // у дня программы — подпись «· нед. N»; запись тренера остаётся своей (без дня программы:
+    // иначе пересборка расписания программы считала бы её своей и могла удалить)
+    if (w.programWeek && w.programDay) {
+      await tx.workout.update({ where: { id: workoutId }, data: { title: programSessionTitle(weeks, pos.week, pos.day) } });
+    }
     const catalog = new Map((await tx.exercise.findMany({
       where: { id: { in: day.exercises.map((e) => e.exerciseId) } }, select: { id: true, nameRu: true, nameEn: true },
     })).map((e) => [e.id, e]));

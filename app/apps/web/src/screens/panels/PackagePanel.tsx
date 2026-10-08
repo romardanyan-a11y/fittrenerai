@@ -194,20 +194,24 @@ export function PackagePanel() {
             {/* «Отменить отметку» в половину ширины не помещалось и ломалось на две
                 строки. Отмена — редкое действие: ей хватает значка с коротким словом,
                 а ширину забирает то, что нажимают каждое занятие. */}
+            {/* «Снять» — понятнее «Отменить» (что отменить?); красная кнопка на экране одна —
+                продать или выставить счёт, отметка — светлой (свежий разбор 08.10.2026) */}
             <Button
               variant="surface"
               disabled={active.usedSessions <= 0}
               onClick={() => markSession(-1)}
-              style={{ minHeight: 40, fontSize: 'var(--t-sm)', padding: '0 12px', flexShrink: 0 }}
+              aria-label="Снять последнюю отметку"
+              style={{ minHeight: 44, fontSize: 'var(--t-sm)', padding: '0 12px', flexShrink: 0 }}
             >
               <Icon name="refresh" size={14} />
-              Отменить
+              Снять
             </Button>
             <Button
+              variant="surface"
               full
               disabled={active.usedSessions >= active.totalSessions}
               onClick={() => markSession(1)}
-              style={{ minHeight: 40, fontSize: 'var(--t-sm)', minWidth: 0 }}
+              style={{ minHeight: 44, fontSize: 'var(--t-sm)', minWidth: 0 }}
             >
               <Icon name="check" size={16} strokeWidth={2.4} />
               Отметить занятие
@@ -464,8 +468,8 @@ function InvoiceRow({ inv, first, onConfirm, onCancel }: { inv: PackageInvoice; 
       </div>
       {open && (
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button variant="ghost" onClick={onCancel} style={{ minHeight: 38, padding: '0 12px', fontSize: 12.5 }}>Отменить</Button>
-          <Button variant={claimed ? 'volt' : 'surface'} onClick={onConfirm} style={{ flex: 1, minWidth: 0, minHeight: 38, padding: '0 12px', fontSize: 12.5 }}>
+          <Button variant="ghost" onClick={onCancel} style={{ minHeight: 44, padding: '0 12px', fontSize: 12.5 }}>Отменить счёт</Button>
+          <Button variant={claimed ? 'volt' : 'surface'} onClick={onConfirm} style={{ flex: 1, minWidth: 0, minHeight: 44, padding: '0 12px', fontSize: 12.5 }}>
             <Icon name="check" size={14} strokeWidth={2.4} /> Подтвердить оплату
           </Button>
         </div>
@@ -508,9 +512,9 @@ function PeriodCard({ pkg, onMark }: { pkg: TrainingPackage; onMark: (dir: 1 | -
         </div>
       )}
       <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-        <Button variant="surface" disabled={pkg.usedSessions <= 0} onClick={() => onMark(-1)} style={{ minHeight: 44, fontSize: 'var(--t-sm)', padding: '0 12px', flexShrink: 0 }}>
+        <Button variant="surface" disabled={pkg.usedSessions <= 0} onClick={() => onMark(-1)} aria-label="Снять последнюю отметку" style={{ minHeight: 44, fontSize: 'var(--t-sm)', padding: '0 12px', flexShrink: 0 }}>
           <Icon name="refresh" size={14} />
-          Отменить
+          Снять
         </Button>
         <Button variant="surface" full onClick={() => onMark(1)} style={{ minHeight: 44, fontSize: 'var(--t-sm)', minWidth: 0 }}>
           <Icon name="check" size={16} strokeWidth={2.4} />

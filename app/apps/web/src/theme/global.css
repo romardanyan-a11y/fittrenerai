@@ -1163,6 +1163,34 @@ h1.display,
 .home-chalk > * {
   --cw: 1cqw;
 }
+/* шапка «Итога»: сделано всё или почти — зелёная плашка «сделано» (как карточка для отправки),
+   меньше трёх четвертей — без заливки (разбор 08.10.2026) */
+.report-head {
+  text-align: center;
+  padding: 10px 12px 4px;
+}
+.report-head h2 {
+  font-size: 24px;
+  font-weight: 700;
+  margin: 0;
+  text-wrap: balance;
+}
+.report-head p {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--text-mute);
+}
+.report-head.done {
+  background: var(--hero-green);
+  color: #fff;
+  border-radius: 22px;
+  padding: 18px 16px 16px;
+  margin-bottom: 8px;
+}
+.report-head.done p {
+  color: #fff;
+  font-weight: 600;
+}
 /* неделя мелом в «Итоге» тренировки — тот же блок, что на главной, в масштабе шторки */
 .report-week {
   container-type: inline-size;

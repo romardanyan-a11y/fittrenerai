@@ -15,6 +15,7 @@ import { useWorkout } from '../store/workout.js';
 import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { ResponseBadge } from './ResponseBadge.js';
+import { upcomingProgramDay } from '../lib/program.js';
 
 /*
  * День тренера: записи на сегодня и дни рождения. Жили вверху «Клиентов», теперь —
@@ -51,7 +52,10 @@ export function useTodaySessions() {
 function sessionDay(program: ClientProgram | null | undefined, s: ScheduledSession): ProgramDay {
   const slot = program?.upcoming?.find((u) => u.id === s.id);
   const byId = slot ? program?.weeks.find((w) => w.week === slot.week)?.days[slot.day - 1] : undefined;
-  const byTitle = byId ?? program?.weeks.flatMap((w) => w.days).find((d) => d.title === s.title);
+  // по названию — сначала следующий день программы (веса этой недели, как в карточке клиента
+  // и при старте), потом любой с тем же названием
+  const up = upcomingProgramDay(program);
+  const byTitle = byId ?? (up?.day.title === s.title ? up.day : program?.weeks.flatMap((w) => w.days).find((d) => d.title === s.title));
   return byTitle ?? ({ title: s.title, exercises: [] } as unknown as ProgramDay);
 }
 
@@ -147,14 +151,16 @@ export function CoachWeekCard({ day, onPick, onStats }: { day: CoachDay; onPick:
   const done = day.week.reduce((a, d) => a + d.done, 0);
   const tiles = [
     { tone: 'red', icon: 'dumbbell', label: 'Сегодня', value: day.todayDone, max: day.todayTotal, spoken: `сегодня проведено ${day.todayDone} из ${day.todayTotal}` },
-    { tone: 'green', icon: 'users', label: 'Клиенты', value: day.activeClients, max: day.clients, spoken: `на неделе были ${day.activeClients} из ${day.clients} клиентов` },
+    { tone: 'green', icon: 'users', label: 'Занимались', value: day.activeClients, max: day.clients, spoken: `на неделе были ${day.activeClients} из ${day.clients} клиентов` },
     { tone: 'yellow', icon: 'utensils', label: 'Питание', value: day.foodTrackers, max: day.clients, spoken: `ведут питание ${day.foodTrackers} из ${day.clients}` },
   ] as const;
   return (
     <section className="hc-card hc-week" aria-label="Неделя" data-tour="coach-rings">
       <div className="hc-card-head">
         <h2 className="hc-card-title">Неделя</h2>
-        <span className="hc-card-note">{total ? `проведено ${done} из ${total}` : 'записей нет'}</span>
+        <span className="hc-card-note">{/* те же записи, что в «Расписании»: «проведено 7 из 13 записей» (разбор 08.10.2026 —
+            «10 из 18» спорило с «13 записей на неделе») */}
+          {total ? `проведено ${done} из ${total} ${plural(total, 'записи', 'записей', 'записей')}` : 'записей нет'}</span>
       </div>
       <div className="hc-days">
         {day.week.map((d, i) => {

@@ -92,6 +92,8 @@ function ClientHomeInner() {
     queryFn: () => api.getReadiness(clientId),
   });
   const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
+  // серия недель — плиткой в «Неделе» (тот же запрос, что в «Я» и наградах)
+  const { data: game } = useQuery({ queryKey: ['gamification', clientId], queryFn: () => api.getGamification(clientId) });
   // «Новое в Setly» — в профиле; здесь только точка на аватарке (для тех, кто уже тренируется)
   const newsDot = whatsNewDot((momentum?.history ?? []).reduce((n, h) => n + h.count, 0) >= 3);
   const { data: habitsState } = useQuery({ queryKey: ['habits', clientId], queryFn: () => api.getHabits(clientId) });
@@ -469,6 +471,7 @@ function ClientHomeInner() {
             m={momentum}
             habits={habits}
             recovery={avg}
+            streak={game ? game.streakWeeks : null}
           />
         )}
 
