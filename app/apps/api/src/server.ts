@@ -49,6 +49,7 @@ import { adjustWorkoutForDay, setReadinessProvider, loadAdjustDto } from './day-
 import { registerImport } from './import.js';
 import { registerWeeklyReports } from './weekly-reports.js';
 import { registerExmedia } from './exmedia.js';
+import { registerWebStatic, rewriteRequestUrl } from './web-static.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 import { APP_NAME, isTimedExercise, timedSeconds } from '@fit/shared';
 
@@ -69,6 +70,9 @@ const app = Fastify({
   // одному прокси. Без этого все клиенты для лимита запросов — один адрес прокси, и общий
   // потолок 300/мин делился бы на всех сразу
   trustProxy: Number(process.env.TRUST_PROXY ?? 0) > 0 ? Number(process.env.TRUST_PROXY) : false,
+  // сайт и сервер на одном адресе (Render с WEB_DIST): /api/* — снимаем префикс, как воркер
+  // и Caddy; страницы сайта — в раздачу сайта (web-static.ts). Своих маршрутов на /api нет
+  rewriteUrl: (req) => rewriteRequestUrl(req.url ?? '/', req.method, req.headers.accept),
 });
 // Сжатое тело запроса (Content-Encoding: gzip). Из России соединение с Cloudflare рвётся на
 // больших загрузках (~20 КБ+): программа на 13 недель — 90 КБ JSON, сжатая — около 10 КБ.
@@ -1475,6 +1479,8 @@ registerFeatures(app);
 await registerMedia(app);
 // медиа упражнений с кэшем на диске — только на своём сервере (EXMEDIA_DIR); на Render это делает воркер
 registerExmedia(app);
+// сам сайт с этого же адреса — когда задан WEB_DIST (Render, пока нет своего сервера)
+registerWebStatic(app);
 registerReminders(app);
 registerInvoices(app);
 registerCalendar(app);
