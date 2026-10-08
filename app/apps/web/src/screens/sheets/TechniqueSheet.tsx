@@ -6,7 +6,7 @@ import { api } from '../../api/index.js';
 import type { Exercise, WorkoutExercise } from '@fit/shared';
 import { resolveMuscleSplit, MUSCLE_GROUPS } from '@fit/shared/data';
 import { frameUrls, videoUrl, mediaKind, videoTechniqueUrl, mediaCredit } from '../../lib/media.js';
-import { xdbGifUrl, xdbEnabled, XRAY_FILTER, XRAY_GROUND, XRAY_BLEND } from '../../lib/exerciseArt.js';
+import { xdbGifUrl, xdbEnabled, retryGif, XRAY_FILTER, XRAY_GROUND, XRAY_BLEND } from '../../lib/exerciseArt.js';
 import { Sheet, Card, Button, Pill, Skeleton } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
@@ -263,7 +263,7 @@ function TechniqueHero({ urls, alt, drawing, xdb = false, credit, onFail }: {
             key={u}
             src={u}
             alt={alt}
-            onError={() => i === 0 && onFail()}
+            onError={(e) => { if (i === 0 && !retryGif(e.currentTarget)) onFail(); }}
             className={drawing ? 'ek-art frame-fade' : 'frame-fade'}
             style={{
               position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%', boxSizing: 'border-box',

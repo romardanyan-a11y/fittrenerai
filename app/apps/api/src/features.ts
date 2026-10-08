@@ -11,7 +11,7 @@ import {
   computeMomentum, type MomentumWorkout, liftTrends, estimate1rm, exerciseTrend, comparable,
   refineMuscles, muscleShares,
 } from '@fit/domain';
-import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP, CURATED_PD_MEDIA } from '@fit/shared/data';
+import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP, CURATED_PD_MEDIA, CORE_XDB_MEDIA } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import { AnketaSchema, ANKETA_FOCUS, type Anketa, isTimedExercise, timedSeconds } from '@fit/shared';
 import {
@@ -97,6 +97,8 @@ const XDB_BY_PD = new Map(Object.entries(PD_MEDIA_MAP).map(([key, pd]) => [pd, k
 export function xdbKeyFor(exerciseId: string, media: MediaRow | null | undefined): string | null {
   const fromUrl = media?.externalUrl?.match(/\/media\/([A-Za-z0-9]+)\.gif/)?.[1];
   if (fromUrl) return fromUrl;
+  // ядро каталога без пары через кадры — подобрано вручную (shared/data/core-xdb-media.ts)
+  if (CORE_XDB_MEDIA[exerciseId]) return CORE_XDB_MEDIA[exerciseId]!;
   const pd = PD_EXERCISE_MAP[exerciseId] ?? CURATED_PD_MEDIA[exerciseId];
   return pd ? XDB_BY_PD.get(pd) ?? null : null;
 }
