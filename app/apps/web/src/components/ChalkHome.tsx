@@ -249,13 +249,17 @@ const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
  * как в карточке «Восстановление» и в «Теле» (было «Привычки 60 %» и «Готовность 4/5» —
  * самочувствие — рядом с «73 %»: разбор глазами клиента 08.10.2026, одно слово — разные числа).
  * «Восстановление» в плитку на 320 px не влезает — плитка зовёт число его именем.
+ * На главной (свежий разбор 08.10.2026) третья плитка — серия недель подряд: готовность
+ * там уже крупно в карточке с картой тела, а повода вернуться на главной не было.
  */
-export function ChalkWeek({ m, habits, recovery }: {
+export function ChalkWeek({ m, habits, recovery, streak }: {
   m: Momentum;
   /** отмечено сегодня привычек из скольких; null — привычек нет */
   habits: { done: number; total: number } | null;
   /** средняя готовность мышц, 0…100; null — данных ещё нет */
   recovery: number | null;
+  /** недель подряд с тренировками — вместо готовности (главная); undefined — плитка готовности */
+  streak?: number | null;
 }) {
   const start = new Date(`${m.week.start}T12:00:00`);
   const now = new Date();
@@ -301,13 +305,25 @@ export function ChalkWeek({ m, habits, recovery }: {
             {habits != null ? <span><CountUpText value={habits.done} />/{habits.total}</span> : '—'}
           </div>
         </div>
-        <div className="hc-metric green">
-          <div className="hc-metric-label">Готовность</div>
-          <div className="hc-metric-value">
-            <span className="hc-metric-icon" aria-hidden><Icon name="bars" size={17} strokeWidth={2.3} /></span>
-            {recovery != null ? <span><CountUpText value={recovery} />%</span> : '—'}
+        {streak !== undefined ? (
+          // серия — зелёным, как медали «недели подряд» в наградах
+          <div className="hc-metric green" aria-label={streak ? `Серия: ${pluralRu(streak, 'неделя', 'недели', 'недель')} подряд` : 'Серия: пока нет'}>
+            <div className="hc-metric-label" aria-hidden>Серия</div>
+            <div className="hc-metric-value" aria-hidden>
+              <span className="hc-metric-icon"><Icon name="flame" size={17} strokeWidth={2.3} /></span>
+              {/* «нед.» мелко и в строку с числом: на 390 px «3 нед.» переносилось */}
+              {streak ? <span style={{ whiteSpace: 'nowrap' }}><CountUpText value={streak} /><small style={{ fontSize: '0.5em', marginLeft: 3 }}>нед.</small></span> : '—'}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="hc-metric green">
+            <div className="hc-metric-label">Готовность</div>
+            <div className="hc-metric-value">
+              <span className="hc-metric-icon" aria-hidden><Icon name="bars" size={17} strokeWidth={2.3} /></span>
+              {recovery != null ? <span><CountUpText value={recovery} />%</span> : '—'}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

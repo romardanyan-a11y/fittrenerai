@@ -677,9 +677,10 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
                   onClick={() => { if (!full) toggleHabit(t.id); }}
                   aria-pressed={on}
                   style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 40, padding: '0 14px', borderRadius: 999, fontSize: 14.5, fontWeight: 600,
-                    border: 0, boxShadow: on ? 'inset 0 0 0 2px var(--text)' : undefined, background: on ? 'var(--surface-2)' : 'var(--surface)',
-                    color: 'var(--text)', opacity: full ? 0.45 : 1,
+                    // выбранный чип — тушью целиком, как выбранный фильтр (было — серым с рамкой)
+                    display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 14px', borderRadius: 999, fontSize: 14.5, fontWeight: 600,
+                    border: 0, background: on ? 'var(--text)' : 'var(--surface)',
+                    color: on ? 'var(--bg)' : 'var(--text)', opacity: full ? 0.45 : 1,
                   }}
                 >
                   {(() => { const ic = habitIcon(t.id, t.emoji); return ic ? <Icon name={ic} size={15} strokeWidth={1.9} /> : <span aria-hidden>{t.emoji}</span>; })()}{t.title}
@@ -858,11 +859,16 @@ function Options({ children }: { children: React.ReactNode }) {
 
 function Option({ on, label, sub, icon, onClick }: { on: boolean; label: string; sub?: string; icon?: IconName; onClick: () => void }) {
   return (
-    <button onClick={onClick} aria-pressed={on} style={{ ...optionBase, boxShadow: on ? 'inset 0 0 0 2px var(--text)' : undefined, background: on ? 'var(--surface-2)' : 'var(--surface)' }}>
-      {icon && <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--surface-2)', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name={icon} size={19} /></span>}
+    // выбранное видно сразу: значок — тушью на белом наоборот и галочка справа (свежий разбор
+    // 08.10.2026: серая заливка с рамкой почти не отличалась от невыбранного)
+    <button onClick={onClick} aria-pressed={on} style={{ ...optionBase, boxShadow: on ? 'inset 0 0 0 2px var(--text)' : undefined, background: 'var(--surface)' }}>
+      {icon && <span style={{ width: 40, height: 40, borderRadius: 12, background: on ? 'var(--text)' : 'var(--surface-2)', color: on ? 'var(--bg)' : 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0, transition: 'background .2s, color .2s' }}><Icon name={icon} size={19} /></span>}
       <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
         <b style={{ display: 'block', fontSize: 16.5 }}>{label}</b>
         {sub && <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2 }}>{sub}</span>}
+      </span>
+      <span aria-hidden style={{ width: 24, height: 24, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: on ? 'var(--text)' : 'transparent', boxShadow: on ? undefined : 'inset 0 0 0 1.5px var(--text-mute)', color: 'var(--bg)' }}>
+        {on && <Icon name="check" size={14} strokeWidth={3} />}
       </span>
     </button>
   );

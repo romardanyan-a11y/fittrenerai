@@ -273,6 +273,9 @@ const STREAK_MILESTONES = new Set([2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 52, 78, 1
 
 function ClientSummary({ report }: { report: WorkoutReport }) {
   const all = report.doneSets >= report.totalSets;
+  // заголовок по доле сделанного: «Почти всё» после 1 подхода из 11 обманывало (разбор 08.10.2026)
+  const share = report.totalSets ? report.doneSets / report.totalSets : 1;
+  const most = all || share >= 0.75;
   const milestone = report.firstOfWeek === true && STREAK_MILESTONES.has(report.streakWeeks);
   const fun = tonnageComparison(report.tonnageKg);
   const tons = Math.round(report.tonnageKg / 100) / 10;
@@ -288,8 +291,13 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
   const week = momentum ? withTodayDone(momentum) : null;
   return (
     <>
-      <div style={{ textAlign: 'center', padding: '6px 0 4px' }}>
-        <h2 className="display" style={{ fontSize: 24, fontWeight: 700, margin: 0 }}>{all ? 'Тренировка закончена' : 'Почти всё'}</h2>
+      {/* сделано всё или почти — зелёная плашка «сделано», как карточка «Тренировка сделана» для
+          отправки; меньше — честно и без заливки: начало положено */}
+      <div className={most ? 'report-head done' : 'report-head'}>
+        <h2 className="display">{all ? 'Тренировка закончена' : most ? 'Почти всё' : 'Начало положено'}</h2>
+        <p>{all ? `${report.doneSets} ${word(report.doneSets, 'подход', 'подхода', 'подходов')} — все по плану` : `${report.doneSets} из ${report.totalSets} ${word(report.totalSets, 'подхода', 'подходов', 'подходов')}${most ? '' : ' — остальное в следующий раз'}`}</p>
+      </div>
+      <div style={{ textAlign: 'center', padding: '0 0 4px' }}>
         {milestone ? (
           // веха серии — на первой тренировке недели (как у Hevy и Strava: 2–5 недель, потом 10, 15, 25…);
           // зелёным, как медали «недели подряд» в наградах (белый на заливке «Сегодня сделано» держит 4,5:1)

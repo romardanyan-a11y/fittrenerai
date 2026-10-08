@@ -30,7 +30,8 @@ import { haptics } from '../platform/telegram.js';
 
 /** Ширины колонок: одинаковые у всех строк, иначе числа не читаются столбиком. */
 const W_INDEX = 16;
-const W_RPE = 30;
+// 40, а не 30: цель касания была уже пальца (свежий разбор 08.10.2026)
+const W_RPE = 40;
 /** галочка — главный жест тренировки (20–30 раз): 44 px по ширине, как требуют нормы касания */
 const W_DONE = 44;
 
@@ -104,7 +105,8 @@ export function WorkoutSheet({
         <span style={{ flex: 1, textAlign: 'right' }}>Вес</span>
         <span style={{ width: 14, textAlign: 'center' }} />
         <span style={{ width: 42, textAlign: 'left' }}>Повт.</span>
-        <span style={{ width: W_RPE, textAlign: 'center' }}>RPE</span>
+        {/* «Тяж.» вместо RPE — слово человека, а не термин */}
+        <span style={{ width: W_RPE, textAlign: 'center' }}>Тяж.</span>
         <span style={{ width: W_DONE, flexShrink: 0 }} />
       </div>
 
@@ -541,7 +543,7 @@ function SheetSetRow({
         </button>
         <button
           onClick={() => onCycleRpe(ex.id, setId)}
-          aria-label="Тяжесть подхода (RPE)"
+          aria-label="Тяжесть подхода"
           className="mono"
           style={{
             width: W_RPE, minHeight: 44, background: 'none', border: 'none',

@@ -243,7 +243,8 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
                   <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 'var(--t-md)' }}>{LIFT_RU[l]}</span>
                   <span className="mono" style={{ fontSize: 'var(--t-lg)', fontWeight: 800, color: approx ? 'var(--text-mute)' : 'var(--text)' }}>
-                    {approx ? '≈' : ''}{fmt(r.kg)}
+                    {/* клиенту — словом «около», а не знаком ≈ (свежий разбор 08.10.2026: язык человека) */}
+                    {approx ? (forClient ? <span style={{ fontSize: 'var(--t-xs)', fontWeight: 700, marginRight: 4, fontFamily: 'var(--font-ui)' }}>около</span> : '≈') : ''}{fmt(r.kg)}
                   </span>
                   <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>кг</span>
                 </div>
@@ -251,7 +252,7 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
                   <>
                     <LevelBar index={level.index} progress={level.progress} />
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 4, fontSize: 'var(--t-xs)' }}>
-                      <span style={{ color: 'var(--text)', fontWeight: 700 }}>{level.label} · ×{fmt(level.ratio)} веса</span>
+                      <span style={{ color: 'var(--text)', fontWeight: 700 }}>{level.label} · {forClient ? `${Math.round(level.ratio * 100)}% твоего веса` : `×${fmt(level.ratio)} веса`}</span>
                       <span style={{ color: 'var(--text-mute)' }}>
                         {level.toNextKg != null ? `до уровня «${STRENGTH_LEVELS[level.index + 1]}» ${fmt(level.toNextKg)} кг` : 'вершина таблицы'}
                       </span>
@@ -270,7 +271,7 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
       {!editing && confirmed.length < LIFTS.length && (
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '8px 4px 0', lineHeight: 1.45 }}>
           {forClient
-            ? '≈ — оценка: по тренировкам цифры посчитаются сами, а если знаешь реальные — впиши, и появится уровень силы.'
+            ? '«Около» — оценка: по тренировкам цифры посчитаются сами, а если знаешь реальные — впиши, и появится уровень силы.'
             : '≈ — оценка: по тренировкам цифры посчитаются сами, а если знаете реальные — впишите, и появится уровень силы.'}
         </div>
       )}

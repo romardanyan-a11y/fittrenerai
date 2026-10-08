@@ -106,13 +106,14 @@ export function MiniRecoveryCard({ clientId, sex }: { clientId: string; sex: Sex
     .slice(0, 3);
   const boost = readiness[0]?.habitBoostPct ?? 0;
   return (
-    <button className="rec-mini" onClick={() => show('body', { clientId })} aria-label={`Восстановление ${avg}%. Открыть карту тела`}>
+    <button className="rec-mini" onClick={() => show('body', { clientId })} aria-label={`Готовность ${avg}%. Открыть карту тела`}>
       <span className="rec-mini-figs" aria-hidden>
         <MuscleFigure view="front" sex={sex ?? 'male'} scores={scores} theme={theme} height={118} />
         <MuscleFigure view="back" sex={sex ?? 'male'} scores={scores} theme={theme} height={118} />
       </span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span className="rec-mini-label">Восстановление</span>
+        {/* одно слово с плитками и «Телом» — «Готовность» (было «Восстановление 73%» рядом с «Готовность 73%») */}
+        <span className="rec-mini-label">Готовность</span>
         <span className="rec-mini-big" style={{ color: readinessColor(avg, theme) }}><CountUpText value={avg} />%</span>
         <span className="rec-mini-chips">
           {tired.length ? tired.map((r) => (
