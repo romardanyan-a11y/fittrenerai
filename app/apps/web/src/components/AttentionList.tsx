@@ -1,24 +1,40 @@
 import { useState } from 'react';
-import type { AttentionAct, AttentionRow } from '@fit/domain';
+import type { AttentionAct, AttentionKind, AttentionReason, AttentionRow } from '@fit/domain';
 import { Avatar, Button, ListCard, ListRow, SectionTitle } from './ui.js';
-import { Icon } from './Icon.js';
+import { Icon, type IconName } from './Icon.js';
 
 /*
  * «Нужно внимание» на «Сегодня» тренера (distill по Impeccable, выбор владельца 01.10.2026):
  * вместо четырёх разделов — один список, строка на клиента. Кто важнее и какая кнопка —
  * в domain (attentionRows). Точки поводов — смысловыми тонами «Мела и грифа» (срочно,
  * скоро, просто знать), а не красным блина: красный — только главное действие.
+ *
+ * Разбор экранов тренера (08.10.2026: «стена текста тушью — 3–4 повода на строку»): в строке —
+ * один главный повод, срочное — тоном «устал»; что за повод — значком у аватара цветом блина
+ * по смыслу (сон — синий, мышцы и тренировки — красный, энергия и праздник — жёлтый; у пакета,
+ * отчёта и еды смысла блина нет — тушь на лунке); остальное — «и ещё N». Сразу — три клиента.
  */
 
-const TONE = { red: 'var(--fatigued)', yellow: 'var(--partial)', blue: 'var(--text-mute)' } as const;
+const KIND: Record<AttentionKind, { icon: IconName; bg: string; fg: string }> = {
+  sleep: { icon: 'sleep', bg: 'var(--tint-blue)', fg: 'var(--plate-blue-text)' },
+  muscles: { icon: 'muscle', bg: 'var(--tint-red)', fg: 'var(--plate-red-text)' },
+  energy: { icon: 'bolt', bg: 'var(--tint-yellow)', fg: 'var(--plate-yellow-text)' },
+  absent: { icon: 'dumbbell', bg: 'var(--tint-red)', fg: 'var(--plate-red-text)' },
+  program: { icon: 'calendar', bg: 'var(--tint-red)', fg: 'var(--plate-red-text)' },
+  birthday: { icon: 'gift', bg: 'var(--tint-yellow)', fg: 'var(--plate-yellow-text)' },
+  report: { icon: 'doc', bg: 'var(--surface-2)', fg: 'var(--text-dim)' },
+  package: { icon: 'ticket', bg: 'var(--surface-2)', fg: 'var(--text-dim)' },
+  food: { icon: 'utensils', bg: 'var(--surface-2)', fg: 'var(--text-dim)' },
+};
+/** жалоба на самочувствие — сразу что с ней делать (было отдельной подсказкой под списком) */
+const reasonText = (x: AttentionReason) =>
+  x.kind === 'sleep' || x.kind === 'muscles' || x.kind === 'energy' ? `${x.text} — сегодня легче` : x.text;
 /** глагол и предмет — что сделает кнопка (разбор Impeccable: «Следующая» была без объекта) */
 const ACT_LABEL: Record<AttentionAct, string> = {
   nudge: 'Напомнить', package: 'Продлить пакет', program: 'Новая программа', congratulate: 'Поздравить', report: 'Прочитать отчёт',
 };
-/** не больше четырёх строк сразу («меньше кнопок», 04.10.2026): остальные — по «Показать все» */
-const SHOWN = 4;
-/** поводов в строке — самые срочные; кнопка всегда среди них (у поводов выше неё кнопки нет только у жалобы) */
-const REASONS = 3;
+/** три клиента сразу (разбор 08.10.2026; было четыре): остальные — по «Показать все» */
+const SHOWN = 3;
 
 export function AttentionList({ rows, done, onOpen, onAct }: {
   rows: AttentionRow[];
@@ -40,47 +56,56 @@ export function AttentionList({ rows, done, onOpen, onAct }: {
         {shown.map((r, i) => {
           const next = r.acts.find((a) => !done.has(`${r.clientId}:${a}`)) ?? null;
           const sent = !next && done.has(`${r.clientId}:nudge`);
+          const main = r.reasons[0] ?? null;
+          const kind = main?.kind ?? null;
+          // кнопка — по другому поводу (сон плохой, а кнопка «Новая программа»): он второй строкой,
+          // иначе кнопка выглядела не к месту
+          const forAct = next ? r.reasons.find((x) => x.act === next && x !== main) ?? null : null;
+          const more = r.reasons.length - 1 - (forAct ? 1 : 0);
           return (
             <ListRow key={r.clientId} first={i === 0} onClick={() => onOpen(r.clientId)} openLabel={`Карточка: ${r.clientName}`} style={{ alignItems: 'flex-start' }}>
-              {/* на 320px аватар уступает место имени и кнопке */}
-              <div className="hide-narrow" style={{ flexShrink: 0 }}>
-                <Avatar name={r.clientName} size={38} />
-              </div>
+              {/* аватар — кто; значок в углу — что случилось, цветом блина по смыслу */}
+              {/* рамка 46 px с запасом под значок: он не торчит за её край */}
+              <span style={{ position: 'relative', display: 'block', flexShrink: 0, width: 46, height: 46 }}>
+                <Avatar name={r.clientName} size={42} />
+                {kind && (
+                  <span aria-hidden style={{ position: 'absolute', right: 0, bottom: 0, width: 24, height: 24, borderRadius: 999, display: 'grid', placeItems: 'center', background: KIND[kind].bg, color: KIND[kind].fg, boxShadow: '0 0 0 2px var(--surface)' }}>
+                    <Icon name={KIND[kind].icon} size={13} strokeWidth={2.3} />
+                  </span>
+                )}
+              </span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                {/* кнопка — справа на уровне имени и обтекается текстом: поводы под ней идут
-                    во всю ширину строки, а не узкой колонкой рядом (на 390px повод рвался на три строки) */}
+                <div style={{ fontWeight: 800, fontSize: 'var(--t-md)', overflowWrap: 'anywhere', lineHeight: 1.3 }}>{r.clientName}</div>
+                {main && (
+                  <div style={{ marginTop: 2, fontSize: 'var(--t-sm)', fontWeight: 600, lineHeight: 1.35, overflowWrap: 'anywhere', color: main.tone === 'red' ? 'var(--fatigued)' : 'var(--text-dim)' }}>
+                    {reasonText(main)}
+                  </div>
+                )}
+                {forAct && (
+                  <div style={{ marginTop: 2, fontSize: 'var(--t-sm)', fontWeight: 600, lineHeight: 1.35, overflowWrap: 'anywhere', color: 'var(--text-dim)' }}>
+                    {reasonText(forAct)}
+                  </div>
+                )}
+                {more > 0 && (
+                  <div style={{ marginTop: 2, fontSize: 'var(--t-xs)', fontWeight: 600, color: 'var(--text-mute)' }}>
+                    и ещё {more} — в карточке
+                  </div>
+                )}
+                {r.note && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.4, overflowWrap: 'anywhere' }}>«{r.note}»</div>}
+                {/* кнопка — под поводом, а не справа: справа она съедала полстроки, и повод
+                    рвался на три строки */}
                 {(next || sent) && (
                   <Button
                     variant="surface"
                     disabled={sent}
                     onClick={(e) => { e?.stopPropagation(); if (next) onAct(r, next); }}
-                    style={{ float: 'right', minHeight: 44, padding: '0 14px', marginLeft: 10, marginBottom: 2, fontSize: 13 }}
+                    style={{ minHeight: 44, marginTop: 8, padding: '0 16px', fontSize: 13, borderRadius: 999 }}
                   >
                     {next ? ACT_LABEL[next] : 'Отправлено'}
                   </Button>
                 )}
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere', lineHeight: 1.3, paddingTop: next || sent ? 2 : 0 }}>{r.clientName}</div>
-                {/* поводы — строками с цветной точкой, а не «таблетками»; не больше трёх самых
-                    срочных — остальное в карточке клиента */}
-                <div style={{ marginTop: 4 }}>
-                  {r.reasons.slice(0, REASONS).map((x, j) => (
-                    <div
-                      key={`${x.text}-${j}`}
-                      style={{ position: 'relative', paddingLeft: 12, marginTop: j ? 3 : 0, fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-dim)', lineHeight: 1.35, overflowWrap: 'anywhere' }}
-                    >
-                      <span aria-hidden style={{ position: 'absolute', left: 0, top: '0.5em', width: 6, height: 6, borderRadius: 999, background: TONE[x.tone] }} />
-                      {x.text}
-                    </div>
-                  ))}
-                  {r.reasons.length > REASONS && (
-                    <div style={{ paddingLeft: 12, marginTop: 3, fontSize: 'var(--t-xs)', fontWeight: 600, color: 'var(--text-mute)' }}>
-                      и ещё {r.reasons.length - REASONS} — в карточке
-                    </div>
-                  )}
-                </div>
-                {r.note && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5, lineHeight: 1.4, overflowWrap: 'anywhere' }}>«{r.note}»</div>}
               </div>
-              {!next && !sent && <Icon name="chevron" size={16} color="var(--text-mute)" style={{ flexShrink: 0, alignSelf: 'center' }} />}
+              {!next && !sent && <Icon name="chevron" size={16} color="var(--text-mute)" style={{ flexShrink: 0 }} />}
             </ListRow>
           );
         })}
@@ -89,11 +114,6 @@ export function AttentionList({ rows, done, onOpen, onAct }: {
         <button onClick={() => setAll(true)} style={{ display: 'block', minHeight: 44, margin: '4px auto 0', padding: '0 14px', border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 13, fontWeight: 700 }}>
           Показать все · {rows.length}
         </button>
-      )}
-      {rows.some((r) => r.badFeel) && (
-        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '6px 2px 0', lineHeight: 1.45 }}>
-          Сон, мышцы или энергия на 1–2 из 5 — такому клиенту сегодня легче вес или меньше подходов.
-        </div>
       )}
     </>
   );

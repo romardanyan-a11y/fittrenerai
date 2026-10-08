@@ -2035,6 +2035,8 @@ export function registerFeatures(app: FastifyInstance) {
     // список тогда пустой, а не ложная тревога всем сразу первого числа.
     const dayOfMonth = now.getUTCDate();
     const attendance = dayOfMonth < 14 ? [] : clients
+      // на паузе (болеет, отпуск) — меньше занятий и должно быть, как и в «риске ухода»
+      .filter((cl) => !activePause(pausesOf(cl.pauses), todayAt))
       .map((cl) => {
         const thisMonth = cl.workouts.filter((w) => w.completedAt && w.completedAt >= monthStart).length;
         const prevMonth = cl.workouts.filter((w) => w.completedAt && w.completedAt < monthStart).length;

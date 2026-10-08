@@ -52,6 +52,8 @@ type Props = {
   /** зал: «Зал: Новый» (не основной) — тап открывает шторку залов */
   gymLabel?: string | null;
   onGyms: () => void;
+  /** тренер ведёт клиента — чья тренировка: «Анна · Верх тела» (разбор 08.10.2026 — имени не было нигде) */
+  who?: string | null;
 };
 
 const byOrder = (a: WorkoutExercise, b: WorkoutExercise) => a.orderIndex - b.orderIndex;
@@ -78,7 +80,7 @@ function isBarbell(ex: WorkoutExercise): boolean {
   return /штанг/i.test(ex.name);
 }
 
-export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing, onTech, onReplace, onComment, onWorkoutComment, onGymMode, gymLabel, onGyms }: Props) {
+export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing, onTech, onReplace, onComment, onWorkoutComment, onGymMode, gymLabel, onGyms, who }: Props) {
   const workout = useWorkout((s) => s.workout);
   const rest = useWorkout((s) => s.rest);
   // занимается сам — тренера нет: комментарий «для себя», а не «тренер увидит»
@@ -305,7 +307,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <div style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}>
             <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formatClock(elapsed)}</b>
             <span style={{ overflowWrap: 'break-word', display: 'block', fontSize: 12, color: 'var(--text-mute)' }}>
-              {title} · {done} из {allSets.length}
+              {who ? <b style={{ color: 'var(--text)' }}>{who} · </b> : null}{title} · {done} из {allSets.length}
             </span>
           </div>
           {/* «Завершить» на виду, как только сделан хоть один подход: в «⋯» его искали седьмым

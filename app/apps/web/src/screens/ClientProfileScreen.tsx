@@ -69,6 +69,8 @@ export function ClientProfileScreen() {
   const [formatOpen, setFormatOpen] = useState(false);
   const [anketaOpen, setAnketaOpen] = useState(false);
   const [pauseOpen, setPauseOpen] = useState(false);
+  // «Формат», «Пауза», «Анкета» — настройки, нужны редко: свёрнуты в «Ещё о клиенте»
+  const [moreOpen, setMoreOpen] = useState(false);
   /** Пункт из шторки: шторка уезжает, потом открывается панель — не поверх неё. */
   const fromSheet = (closeSheet: () => void, action: () => void) => { closeSheet(); setTimeout(action, 180); };
 
@@ -235,15 +237,17 @@ export function ClientProfileScreen() {
   // «Сегодня» — что важно знать перед тренировкой: только факты. Действия — ниже, строками
   // «Ведение клиента». Разбор Impeccable (01.10): в шапке статусы были вперемешку с кнопками.
   const lowFeel = todayCheckin != null && Math.min(todayCheckin.sleepQuality, todayCheckin.soreness, todayCheckin.energy) <= 2;
-  const status: Array<{ icon: IconName; text: string; warn?: boolean; onClick?: () => void }> = [
+  const status: Array<{ icon: IconName; text: string; warn?: boolean; tone?: 'blue' | 'red' | 'yellow'; onClick?: () => void }> = [
     ...(todayCheckin ? [{
       icon: 'sleep' as IconName,
+      tone: 'blue' as const,
       text: `Самочувствие: сон ${todayCheckin.sleepQuality}, мышцы ${todayCheckin.soreness}, энергия ${todayCheckin.energy} из 5${lowFeel ? ' — веса на старте будут легче' : ''}`,
       warn: lowFeel,
     }] : []),
     ...constraints.map((c) => ({ icon: 'warning' as IconName, text: c.description, warn: true })),
     ...(fatigued?.score != null && fatigued.score < 50 ? [{
       icon: 'muscle' as IconName,
+      tone: 'red' as const,
       text: `${muscleName(fatigued.muscle)} ещё восстанавливается — готовность ${fatigued.score}`,
       onClick: () => selectTab('progress'),
     }] : []),
@@ -270,7 +274,7 @@ export function ClientProfileScreen() {
           <ListCard>
             {status.map((r, i) => (
               <ListRow key={i} first={i === 0} onClick={r.onClick}>
-                <span className="cp-icon" data-warn={r.warn ? '' : undefined}><Icon name={r.icon} size={17} /></span>
+                <span className="cp-icon" data-warn={r.warn && !r.tone ? '' : undefined} data-tone={r.tone}><Icon name={r.icon} size={17} /></span>
                 <span style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.4 }}>{r.text}</span>
                 {r.onClick && <Icon name="chevron" size={16} color="var(--text-mute)" />}
               </ListRow>
@@ -342,24 +346,41 @@ export function ClientProfileScreen() {
           value={next?.session ? `следующая запись — ${fmtSession(next.session.scheduledAt)}` : 'записать на тренировку'}
           onClick={() => show('schedule', { clientId: id })}
         />
-        <ManageRow
-          icon={format ? TRAIN_FORMAT_INFO[format].icon : 'pin'}
-          title="Формат занятий"
-          value={format ? TRAIN_FORMAT_INFO[format].label : 'не указан'}
-          onClick={() => setFormatOpen(true)}
-        />
-        <ManageRow
-          icon="sleep"
-          title="Пауза"
-          value={client.pause ? `${PAUSE_INFO[client.pause.reason].short} ${pauseUntil(client.pause.until)}` : 'не на паузе'}
-          onClick={() => setPauseOpen(true)}
-        />
-        <ManageRow
-          icon="doc"
-          title="Анкета"
-          value={hasAnketaAnswers(client) ? 'заполнена' : 'не заполнена'}
-          onClick={() => setAnketaOpen(true)}
-        />
+        {/* настройки, которые нужны редко, — за одной строкой (разбор экранов тренера 08.10.2026:
+            в «Обзоре» было 13 целей). Клиент на паузе — пауза видна и без раскрытия */}
+        {moreOpen ? (
+          <>
+            <ManageRow
+              icon={format ? TRAIN_FORMAT_INFO[format].icon : 'pin'}
+              title="Формат занятий"
+              value={format ? TRAIN_FORMAT_INFO[format].label : 'не указан'}
+              onClick={() => setFormatOpen(true)}
+            />
+            <ManageRow
+              icon="sleep"
+              title="Пауза"
+              value={client.pause ? `${PAUSE_INFO[client.pause.reason].short} ${pauseUntil(client.pause.until)}` : 'не на паузе'}
+              onClick={() => setPauseOpen(true)}
+            />
+            <ManageRow
+              icon="doc"
+              title="Анкета"
+              value={hasAnketaAnswers(client) ? 'заполнена' : 'не заполнена'}
+              onClick={() => setAnketaOpen(true)}
+            />
+          </>
+        ) : (
+          <ManageRow
+            icon="more"
+            title="Ещё о клиенте"
+            value={[
+              format ? TRAIN_FORMAT_INFO[format].label.toLowerCase() : null,
+              client.pause ? `пауза ${pauseUntil(client.pause.until)}` : null,
+              hasAnketaAnswers(client) ? 'анкета заполнена' : 'анкета не заполнена',
+            ].filter(Boolean).join(' · ')}
+            onClick={() => { haptics.selection(); setMoreOpen(true); }}
+          />
+        )}
       </ListCard>
 
       {/* назначено клиенту: он выполняет сам, тренеру таймер не нужен */}

@@ -41,6 +41,8 @@ type Props = {
   /** зал: «Зал: Новый» (не основной) — тап открывает шторку залов */
   gymLabel?: string | null;
   onGyms: () => void;
+  /** тренер ведёт клиента — чья тренировка: имя в шапке (разбор 08.10.2026 — его не было нигде) */
+  who?: string | null;
 };
 
 const byOrder = (a: WorkoutExercise, b: WorkoutExercise) => a.orderIndex - b.orderIndex;
@@ -50,7 +52,7 @@ function muscleName(slug: string): string {
   return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
 }
 
-export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps, onTech, onComment, onFocusMode, gymLabel, onGyms }: Props) {
+export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps, onTech, onComment, onFocusMode, gymLabel, onGyms, who }: Props) {
   const [menu, setMenu] = useState(false);
   const workout = useWorkout((s) => s.workout);
   const rest = useWorkout((s) => s.rest);
@@ -163,7 +165,8 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
         <button onClick={onExit} aria-label="Выйти из режима зала" style={roundBtn(44)}>
           <Icon name="close" size={18} strokeWidth={2.2} />
         </button>
-        <div style={{ flex: 1, textAlign: 'center' }}>
+        <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
+          {who && <div style={{ fontSize: 'var(--t-sm)', fontWeight: 800, overflowWrap: 'anywhere', marginBottom: 1 }}>{who}</div>}
           <div className="num" style={{ fontSize: 22, fontWeight: 800 }}>{formatClock(elapsed)}</div>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
             подходов {doneCount} из {allSets.length}{exs.length > 1 && exIndex >= 0 ? ` · упражнение ${exIndex + 1} из ${exs.length}` : ''}

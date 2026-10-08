@@ -18,8 +18,16 @@ import { yearsRu } from './birthdays.js';
 import type { FoodFlag } from './food.js';
 
 export type AttentionAct = 'nudge' | 'package' | 'program' | 'congratulate' | 'report';
+/**
+ * Что за повод — по нему значок у аватара в «Нужно внимание» (08.10.2026, разбор экранов
+ * тренера: «стена текста тушью»). Цвет значка — по смыслу блина: сон — синий, мышцы и
+ * тренировки — красный, энергия и праздник — жёлтый; у пакета, программы, отчёта и еды
+ * своего цвета блина нет — значок тушью на лунке.
+ */
+export type AttentionKind = 'sleep' | 'muscles' | 'energy' | 'absent' | 'birthday' | 'report' | 'package' | 'program' | 'food';
 export interface AttentionReason {
   text: string;
+  kind?: AttentionKind;
   /** красное — здоровье и посещения, жёлтое — пакет и программа, синее — повод порадоваться */
   tone: 'red' | 'yellow' | 'blue';
   /**
@@ -86,18 +94,22 @@ export function attentionRows(input: AttentionInput): AttentionRow[] {
     if (!low.length && !note) continue;
     const r = row(f.clientId, f.clientName);
     if (low.length) {
-      r.reasons.push({ text: low.map(([label, v]) => `${label} ${v}/5`).join(' · '), tone: 'red', priority: 5 });
+      const first = low[0]![0];
+      r.reasons.push({
+        text: low.map(([label, v]) => `${label} ${v}/5`).join(' · '), tone: 'red', priority: 5,
+        kind: first === 'сон' ? 'sleep' : first === 'мышцы' ? 'muscles' : 'energy',
+      });
       r.badFeel = true;
     }
     r.note = note;
   }
   for (const b of input.birthdays ?? []) {
-    row(b.clientId, b.clientName).reasons.push({ text: `день рождения сегодня · ${yearsRu(b.turns)}`, tone: 'blue', priority: 4.5, act: 'congratulate' });
+    row(b.clientId, b.clientName).reasons.push({ text: `день рождения сегодня · ${yearsRu(b.turns)}`, tone: 'blue', priority: 4.5, act: 'congratulate', kind: 'birthday' });
   }
   for (const b of input.birthdaysSoon ?? []) {
     if (b.daysUntil < 1 || b.daysUntil > 3) continue;
     row(b.clientId, b.clientName).reasons.push({
-      text: `день рождения ${b.daysUntil === 1 ? 'завтра' : `через ${pluralRu(b.daysUntil, 'день', 'дня', 'дней')}`}`, tone: 'blue', priority: 0.5,
+      text: `день рождения ${b.daysUntil === 1 ? 'завтра' : `через ${pluralRu(b.daysUntil, 'день', 'дня', 'дней')}`}`, tone: 'blue', priority: 0.5, kind: 'birthday',
     });
   }
   for (const x of input.reports ?? []) {
@@ -105,27 +117,27 @@ export function attentionRows(input: AttentionInput): AttentionRow[] {
     // несколько отчётов без ответа — один повод, кнопка открывает самый свежий
     if (r.reportId) continue;
     r.reportId = x.reportId;
-    r.reasons.push({ text: x.summary ? `отчёт за неделю: ${x.summary}` : 'отчёт за неделю ждёт ответа', tone: 'blue', priority: 3.5, act: 'report' });
+    r.reasons.push({ text: x.summary ? `отчёт за неделю: ${x.summary}` : 'отчёт за неделю ждёт ответа', tone: 'blue', priority: 3.5, act: 'report', kind: 'report' });
   }
   for (const f of input.food ?? []) {
     const reason = FOOD_REASON[f.flag]?.(f);
-    if (reason) row(f.clientId, f.clientName).reasons.push(reason);
+    if (reason) row(f.clientId, f.clientName).reasons.push({ ...reason, kind: 'food' });
   }
   for (const x of input.atRisk ?? []) {
     row(x.clientId, x.clientName).reasons.push({
-      text: `${pluralRu(x.daysSinceVisit, 'день', 'дня', 'дней')} без тренировок`, tone: 'red', priority: 4, act: 'nudge',
+      text: `${pluralRu(x.daysSinceVisit, 'день', 'дня', 'дней')} без тренировок`, tone: 'red', priority: 4, act: 'nudge', kind: 'absent',
     });
   }
   for (const p of input.expiring ?? []) {
     row(p.clientId, p.clientName).reasons.push({
       text: p.left <= 0 ? 'пакет закончился' : `пакет: осталось ${p.left} из ${p.total}`,
-      tone: 'yellow', priority: p.left <= 0 ? 3 : 2, act: 'package',
+      tone: 'yellow', priority: p.left <= 0 ? 3 : 2, act: 'package', kind: 'package',
     });
   }
   for (const p of input.ending ?? []) {
     row(p.clientId, p.clientName).reasons.push({
       text: p.left <= 0 ? 'программа пройдена' : `программа: осталось ${pluralRu(p.left, 'тренировка', 'тренировки', 'тренировок')}`,
-      tone: 'yellow', priority: p.left <= 0 ? 3 : 2, act: 'program',
+      tone: 'yellow', priority: p.left <= 0 ? 3 : 2, act: 'program', kind: 'program',
     });
   }
   const rank = (x: AttentionReason) => (x.act === 'package' ? 0 : 1);
