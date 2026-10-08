@@ -612,7 +612,8 @@ export function WorkoutScreen() {
 
   return (
     <>
-      <Header back />
+      {/* у тренера — чья тренировка: имени клиента не было нигде (разбор 08.10.2026) */}
+      <Header back title={!clientView && client ? `${client.fullName} · ${workout.title ?? 'Тренировка'}` : undefined} />
       <div ref={listRef} className="screen" style={{ paddingBottom: 'calc(var(--bottom-stack, 96px) + 16px)' }}>
         {/* Session bar */}
         <Card style={{ padding: '14px 14px 12px', marginBottom: 14 }}>
@@ -1101,6 +1102,7 @@ export function WorkoutScreen() {
           onWorkoutComment={() => setComment({ level: 'workout' })}
           gymLabel={gymLabel}
           onGyms={() => setGymsOpen(true)}
+          who={clientView ? null : client?.fullName.split(' ')[0] ?? null}
         />
       )}
 
@@ -1118,6 +1120,7 @@ export function WorkoutScreen() {
           onTech={(ex) => show('tech', { exercise: ex, clientId: id })}
           onComment={(exId, setId) => setComment({ exId, setId })}
           onFocusMode={clientView ? () => setZoneMode('focus') : undefined}
+          who={clientView ? null : client?.fullName ?? null}
           gymLabel={gymLabel}
           onGyms={() => setGymsOpen(true)}
         />

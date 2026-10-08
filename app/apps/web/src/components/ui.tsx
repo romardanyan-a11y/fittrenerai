@@ -833,7 +833,8 @@ export function Panel({
         <button
           onClick={onClose}
           aria-label="Закрыть"
-          style={{ color: 'var(--text)', width: 32, height: 32, display: 'grid', placeItems: 'center' }}
+          // цель 44 px (видимый крестик — тот же), поля съедает отрицательный отступ
+          style={{ color: 'var(--text)', width: 44, height: 44, margin: -6, display: 'grid', placeItems: 'center' }}
         >
           <Icon name={closeIcon} size={22} strokeWidth={2} />
         </button>

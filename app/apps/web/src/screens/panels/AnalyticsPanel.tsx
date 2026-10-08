@@ -13,6 +13,10 @@ const INSIGHT_ICONS = new Set<IconName>(['trophy', 'chart', 'refresh', 'up', 'do
 function insightIcon(key: string | undefined): IconName {
   return key && INSIGHT_ICONS.has(key as IconName) ? (key as IconName) : 'sparkles';
 }
+/** цвет значка по смыслу (08.10.2026: кубок рекорда был серым): рекорд — жёлтый блин, рост — «готов», спад — «устал» */
+const INSIGHT_TONE: Partial<Record<IconName, string>> = {
+  trophy: 'var(--plate-yellow-text)', up: 'var(--c-green-text)', down: 'var(--fatigued)',
+};
 
 export function AnalyticsPanel() {
   const { close, show } = useOverlay();
@@ -101,7 +105,7 @@ export function AnalyticsPanel() {
                     }}
                   >
                     {/* icon приходит с API; на старом бэкенде поля ещё нет — тогда общий значок */}
-                    <Icon name={insightIcon(ins.icon)} size={15} style={{ marginTop: 2, flexShrink: 0, color: 'var(--text-dim)' }} />
+                    <Icon name={insightIcon(ins.icon)} size={15} style={{ marginTop: 2, flexShrink: 0, color: INSIGHT_TONE[insightIcon(ins.icon)] ?? 'var(--text-dim)' }} />
                     <span style={{ fontSize: 13, lineHeight: 1.45 }}>{ins.text}</span>
                   </div>
                 ))}
@@ -126,7 +130,7 @@ export function AnalyticsPanel() {
                 </div>
                 <Button
                   onClick={() => { close(); nav(`/clients/${p.clientId}`); setTimeout(() => show('package', { clientId: p.clientId }), 50); }}
-                  style={{ minHeight: 38, padding: '0 14px', fontSize: 13 }}
+                  style={{ minHeight: 44, padding: '0 14px', fontSize: 13 }}
                 >
                   Продлить
                 </Button>
@@ -150,7 +154,7 @@ export function AnalyticsPanel() {
                   variant="surface"
                   disabled={nudged.has(c.clientId)}
                   onClick={() => nudge(c.clientId, c.clientName)}
-                  style={{ minHeight: 38, padding: '0 14px', fontSize: 13 }}
+                  style={{ minHeight: 44, padding: '0 14px', fontSize: 13 }}
                 >
                   {nudged.has(c.clientId) ? 'Отправлено' : 'Напомнить'}
                 </Button>
@@ -165,7 +169,7 @@ export function AnalyticsPanel() {
           {a.overtrainingRisk && a.overtrainingRisk.length > 0 && (
             <>
               <SectionTitle icon="flame">Недовосстановление</SectionTitle>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)', margin: '0 2px 8px', lineHeight: 1.5 }}>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', margin: '0 2px 8px', lineHeight: 1.5 }}>
                 Мышцы всё ещё утомлены спустя время после сессии — стоит добавить отдых или снизить объём.
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -204,7 +208,7 @@ export function AnalyticsPanel() {
                       variant="surface"
                       disabled={nudged.has(c.clientId)}
                       onClick={() => nudge(c.clientId, c.clientName)}
-                      style={{ minHeight: 38, padding: '0 14px', fontSize: 13 }}
+                      style={{ minHeight: 44, padding: '0 14px', fontSize: 13 }}
                     >
                       {nudged.has(c.clientId) ? 'Отправлено' : 'Напомнить'}
                     </Button>

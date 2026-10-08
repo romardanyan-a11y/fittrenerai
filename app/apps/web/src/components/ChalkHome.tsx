@@ -26,8 +26,10 @@ const fmtKg = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 const kgSpoken = (n: number) => (Number.isInteger(n) ? pluralRu(n, 'килограмм', 'килограмма', 'килограммов') : `${fmtKg(n)} килограмма`);
 
 /** Дата сверху, крупное приветствие, аватар справа — вход в профиль. */
-export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat }: {
+export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat, greet = 'Привет' }: {
   date: string;
+  /** «Привет» у клиента, «Добрый день» у тренера (по часам телефона) */
+  greet?: string;
   name: string;
   avatarSrc: string | null;
   newsDot: boolean;
@@ -40,7 +42,7 @@ export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat }: {
     <div className="hc-head">
       <div style={{ minWidth: 0 }}>
         <div className="hc-date">{date}</div>
-        <h1 className="hc-greet">Привет, {first}</h1>
+        <h1 className="hc-greet">{greet}, {first}</h1>
       </div>
       <div className="hc-head-actions">
         {chat && (
@@ -82,7 +84,8 @@ export function heroMeta(day: ProgramDay, minutes: number | null | undefined, we
 /** Блины на прозрачном фоне — правая часть цветной карточки тренировки дня. */
 function HeroPlates() {
   return (
-    <picture>
+    // украшение, которое намеренно уходит за край карточки (обрезает .hc-hero) — диктору не нужно
+    <picture aria-hidden="true">
       <source srcSet={heroPlatesWebp} type="image/webp" />
       <img className="hc-hero-plates" src={heroPlatesPng} alt="" draggable={false} />
     </picture>
@@ -95,9 +98,15 @@ function HeroPlates() {
  * и белая кнопка. Сегодня отдых — синяя, ближайшая тренировка и «Сделать сегодня» контуром.
  * Тап по карточке (мимо кнопки) — «Тренировка дня» целиком: упражнения, замена, «Начать».
  */
-export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать тренировку', rest = false }: {
+export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать тренировку', rest = false, kicker, heading, openLabel }: {
   day: ProgramDay;
   meta: string;
+  /** подпись над названием; по умолчанию «Тренировка дня» / «Сегодня отдых» */
+  kicker?: string;
+  /** крупное название; по умолчанию — название дня программы (у тренера — имя клиента) */
+  heading?: string;
+  /** что откроет касание по карточке — для клавиатуры и диктора */
+  openLabel?: string;
   onStart: () => void;
   onOpen: () => void;
   startLabel?: string;
@@ -105,11 +114,12 @@ export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать
    *  не главным действием (разбор Impeccable 04.10: в день отдыха тренировки на главной не было) */
   rest?: boolean;
 }) {
-  const title = day.title.split(':')[0]!.trim();
+  const title = heading ?? day.title.split(':')[0]!.trim();
   const first = day.exercises[0];
   // длинное название («Ноги и ягодицы») — мельче, чтобы самое длинное слово влезало
   const longest = Math.max(...title.split(/\s+/).map((w) => w.length));
-  const titleScale = longest > 8 ? Math.max(0.62, 8 / longest) : 1;
+  // с 7 букв, а не с 8: восемь прописных («СОКОЛОВА» у тренера) вылезали за 66 % карточки
+  const titleScale = longest > 7 ? Math.max(0.62, 7 / longest) : 1;
   const timed = !!first && isTimedExercise(first.name);
   const firstWeight = first?.weightKg && !timed ? first.weightKg : null;
   const value = first ? (firstWeight ? fmtKg(firstWeight) : String(first.reps)) : null;
@@ -119,17 +129,17 @@ export function BarHero({ day, meta, onStart, onOpen, startLabel = 'Начать
   return (
     <section
       className={rest ? 'hc-hero rest' : 'hc-hero'}
-      aria-label={rest ? 'Сегодня отдых — ближайшая тренировка' : 'Тренировка на сегодня'}
+      aria-label={kicker ?? (rest ? 'Сегодня отдых — ближайшая тренировка' : 'Тренировка на сегодня')}
       onClick={onOpen}
       // блины и крупное название могут касаться края карточки — так задумано
       data-clip-ok
     >
       {/* касание по карточке открывает тренировку целиком; клавиатуре и диктору — отдельной
           кнопкой (раньше просмотр дня с главной был им недоступен, разбор Impeccable 05.10) */}
-      <button type="button" className="row-open" aria-label="Посмотреть тренировку целиком" onClick={(e) => { e.stopPropagation(); onOpen(); }} />
+      <button type="button" className="row-open" aria-label={openLabel ?? 'Посмотреть тренировку целиком'} onClick={(e) => { e.stopPropagation(); onOpen(); }} />
       <HeroPlates />
       <div className="hc-hero-inner">
-        <div className="hc-kicker">{rest ? 'Сегодня отдых' : 'Тренировка дня'}</div>
+        <div className="hc-kicker">{kicker ?? (rest ? 'Сегодня отдых' : 'Тренировка дня')}</div>
         {/* у «Ё» точки выше прописных: при межстрочном 0,84 они налезали на подпись сверху */}
         <h2
           className={/ё/i.test(title) ? 'hc-title yo' : 'hc-title'}

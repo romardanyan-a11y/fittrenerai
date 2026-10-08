@@ -225,6 +225,8 @@ try {
     await noErrorsOnScreen(tp, `вкладка «${tab}»`);
   }
   await click(tp, 'Обзор');
+  // формат, пауза и анкета — за «Ещё о клиенте» (разбор экранов тренера 08.10.2026)
+  await click(tp, 'Ещё о клиенте');
   await click(tp, 'Формат занятий');
   await click(tp, 'Гибрид');
   await tp.waitForTimeout(600);

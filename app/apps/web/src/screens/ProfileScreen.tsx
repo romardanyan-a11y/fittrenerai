@@ -180,13 +180,10 @@ export function ProfileScreen() {
 
         {/* три цифры — как у клиента в «Я»: клиенты, тренировки за месяц, выручка */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 16 }}>
-          <StatTile value={sub ? String(sub.currentClients) : '—'} label={sub ? `из ${sub.maxClients} ${ofClients(sub.maxClients)}` : 'клиентов'} onClick={() => go('/clients', 'tab')} />
-          <StatTile value={analytics ? String(analytics.sessionsThisMonth) : '—'} label={`${analytics ? word(analytics.sessionsThisMonth, 'тренировка', 'тренировки', 'тренировок') : 'тренировок'} в месяце`} onClick={() => show('analytics')} />
-          <StatTile value={analytics ? rubShort(analytics.revenueRub) : '—'} label="выручка, ₽" onClick={() => show('analytics')} />
+          <StatTile icon="users" tone="green" value={sub ? String(sub.currentClients) : '—'} label={sub ? `из ${sub.maxClients} ${ofClients(sub.maxClients)}` : 'клиентов'} onClick={() => go('/clients', 'tab')} />
+          <StatTile icon="dumbbell" tone="red" value={analytics ? String(analytics.sessionsThisMonth) : '—'} label={`${analytics ? word(analytics.sessionsThisMonth, 'тренировка', 'тренировки', 'тренировок') : 'тренировок'} в месяце`} onClick={() => show('analytics')} />
+          <StatTile icon="chart" value={analytics ? rubShort(analytics.revenueRub) : '—'} label="выручка, ₽" onClick={() => show('analytics')} />
         </div>
-
-        {/* что нового после обновления — переехало сюда с «Сегодня» (там — точка на аватарке) */}
-        {sub && <WhatsNewCard role="coach" eligible={sub.currentClients > 0} />}
 
         {/* Меню было стопкой из семи отдельных карточек с семью зелёными значками —
             ёлка, на которой ничего не выделено. Это список разделов: одна
@@ -195,6 +192,10 @@ export function ProfileScreen() {
         {menu(work)}
         <SectionTitle>Бизнес</SectionTitle>
         {menu(business)}
+
+        {/* что нового после обновления — под меню: экран «Я» начинался с неё (разбор 08.10.2026);
+            о новом и так говорит точка на аватарке на «Сегодня» */}
+        {sub && <div style={{ marginTop: 14 }}><WhatsNewCard role="coach" eligible={sub.currentClients > 0} /></div>}
 
         {templates.length > 0 && (
           <>
@@ -350,8 +351,17 @@ export function ProfileScreen() {
   );
 }
 
-/** Плитка-цифра — та же, что у клиента в «Я». */
-function StatTile({ value, label, onClick }: { value: string; label: string; onClick?: () => void }) {
+const TILE_TONE = {
+  red: { bg: 'var(--tint-red)', fg: 'var(--plate-red)' },
+  green: { bg: 'var(--tint-green)', fg: 'var(--plate-green-text)' },
+} as const;
+
+/**
+ * Плитка-цифра — та же, что у клиента в «Я», со значком в круге подложки, как плитки
+ * «Недели» (08.10.2026: «Я» тренера был серым целиком): клиенты — зелёным, как «Клиенты»
+ * на «Сегодня», тренировки — красным; у выручки смысла блина нет — значок тушью на лунке.
+ */
+function StatTile({ value, label, onClick, icon, tone }: { value: string; label: string; onClick?: () => void; icon: IconName; tone?: keyof typeof TILE_TONE }) {
   return (
     <button
       onClick={onClick}
@@ -360,7 +370,10 @@ function StatTile({ value, label, onClick }: { value: string; label: string; onC
         padding: '13px 9px 12px 11px', boxShadow: 'var(--card-shadow)', minWidth: 0,
       }}
     >
-      <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+      <span aria-hidden style={{ display: 'grid', placeItems: 'center', width: 30, height: 30, borderRadius: 999, marginBottom: 8, background: tone ? TILE_TONE[tone].bg : 'var(--surface-2)', color: tone ? TILE_TONE[tone].fg : 'var(--text-dim)' }}>
+        <Icon name={icon} size={16} strokeWidth={2.3} />
+      </span>
+      <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 800, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
       <span style={{ display: 'block', fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
     </button>
   );

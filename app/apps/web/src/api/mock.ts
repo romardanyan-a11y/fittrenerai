@@ -3022,13 +3022,15 @@ export const mockApi: Api = {
           total: p.totalSessions,
         })),
       atRiskClients: clients
-        .filter((c) => c.id === 'cl_dmitry') // demo: Дмитрий давно не был
+        // demo: Дмитрий давно не был; на паузе (отпуск) — не «риск ухода», как на сервере
+        .filter((c) => c.id === 'cl_dmitry' && !(c.pause && c.pause.until >= new Date().toISOString().slice(0, 10)))
         .map((c) => ({ clientId: c.id, clientName: c.fullName, daysSinceVisit: 16 })),
       overtrainingRisk: clients
         .filter((c) => c.id === 'cl_mikhail') // demo: Михаил недовосстановлен
         .map((c) => ({ clientId: c.id, clientName: c.fullName, readiness: 34 })),
       attendanceDrops: clients
-        .filter((c) => c.id === 'cl_dmitry') // demo: у Дмитрия и посещаемость просела
+        // demo: у Дмитрия и посещаемость просела — но не пока он на паузе
+        .filter((c) => c.id === 'cl_dmitry' && !(c.pause && c.pause.until >= new Date().toISOString().slice(0, 10)))
         .map((c) => ({ clientId: c.id, clientName: c.fullName, sessionsThisMonth: 1, sessionsPrevMonth: 5 })),
       // демо: у Михаила программа на исходе — пора готовить следующую
       endingPrograms: clients
