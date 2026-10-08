@@ -447,7 +447,8 @@ export type Subscription = z.infer<typeof SubscriptionSchema>;
 export const TrainingPackageSchema = z.object({
   id: z.string(),
   clientId: z.string(),
-  totalSessions: z.number().int().min(1),
+  /** у абонемента на срок — 0: занятия не списываются, usedSessions считает посещения */
+  totalSessions: z.number().int().min(0),
   usedSessions: z.number().int().min(0),
   priceRub: z.number().min(0),
   status: z.enum(['active', 'exhausted', 'archived']),
@@ -455,11 +456,19 @@ export const TrainingPackageSchema = z.object({
   autoDeduct: z.boolean(),
   purchasedAt: z.string(),
   note: z.string().nullable().optional(),
+  /** абонемент на срок (08.10.2026): месяцами или днями, действует до endsAt (YYYY-MM-DD) */
+  periodMonths: z.number().int().nullable().optional(),
+  periodDays: z.number().int().nullable().optional(),
+  endsAt: z.string().nullable().optional(),
 });
 export type TrainingPackage = z.infer<typeof TrainingPackageSchema>;
 
 export const CreatePackageSchema = z.object({
-  totalSessions: z.number().int().min(1).max(200),
+  /** занятий в пакете; у абонемента на срок — не нужно (0) */
+  totalSessions: z.number().int().min(0).max(200),
+  /** абонемент на срок: месяцев (1–24) или дней (1–730) — тогда занятия не считаются */
+  periodMonths: z.number().int().min(1).max(24).optional(),
+  periodDays: z.number().int().min(1).max(730).optional(),
   priceRub: z.number().min(0).max(1_000_000),
   /** По умолчанию списываем сами — так работало раньше и так удобнее большинству. */
   autoDeduct: z.boolean().optional(),
@@ -671,6 +680,12 @@ export const ClientProgramSchema = z.object({
   /** пройденные дни программы «неделя:день» — для отметок во вкладке «Программа» */
   doneDays: z.array(z.string()).optional(),
   /**
+   * Пропущенные: день тренировки по расписанию прошёл, а она не начата (владелец 08.10.2026:
+   * «отметить выполненной, пропустить или перенести»). Пока программа не начата, пропусков
+   * нет — расписание ждёт первую тренировку. Старые первыми.
+   */
+  missed: z.array(ProgramSessionSchema).optional(),
+  /**
    * Доли подхода по мышцам у упражнений программы (основная 1, помогающая 0,5) — из
    * каталога при чтении: «Объём по мышцам» считается на экране из текущих дней.
    */
@@ -783,6 +798,8 @@ export const CoachAnalyticsSchema = z.object({
   /** клиенты с заканчивающимся пакетом (осталось ≤2) — тёплый повод продлить */
   expiringPackages: z.array(z.object({
     clientId: z.string(), clientName: z.string(), left: z.number(), total: z.number(),
+    /** абонемент на срок: дней до конца (≤5; 0 и меньше — закончился) — тогда left/total не про занятия */
+    daysLeft: z.number().nullable().optional(),
   })),
   /** клиенты без тренировок ≥14 дней — риск ухода */
   atRiskClients: z.array(z.object({

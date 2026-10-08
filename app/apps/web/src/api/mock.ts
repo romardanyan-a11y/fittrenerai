@@ -21,6 +21,7 @@ import {
   type ImportParsed, type ImportProgramDay,
   checkinAdjust, roundToPlate,
   reportRulesDraft, weekStartOf, strengthIndex, strengthIndexTrend, comparable, type Lift,
+  isPeriod, periodEnd,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
 import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE, PLAN_LIMITS } from '@fit/shared/data';
@@ -123,6 +124,8 @@ const programs: Record<string, ClientProgram> = {};
 const workoutProgramDay: Record<string, { week: number; day: number }> = {};
 /** тренировки программы в расписании (мок): как Workout planned + programWeek/programDay в live */
 const programSessions: Record<string, (ProgramSession & { title: string })[]> = {};
+/** демо пропущенной тренировки (?missed=1) — добавлена этому клиенту */
+const mockMissedSeeded = new Set<string>();
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
@@ -987,6 +990,12 @@ export const mockApi: Api = {
       tenant: { id: 't_demo', name: 'Илья · Персональный тренинг', type: 'solo_coach' },
       role: 'owner', sessionToken: 'demo-token',
     };
+  },
+  async removeClient(clientId) {
+    await delay(200);
+    const i = clients.findIndex((c) => c.id === clientId);
+    if (i < 0) throw new Error('CLIENT_NOT_FOUND');
+    clients.splice(i, 1);
   },
   async leaveCoach(): Promise<Session> {
     await delay(150);
@@ -2072,10 +2081,13 @@ export const mockApi: Api = {
   async addPackage(clientId, input) {
     await delay(150);
     for (const p of packages) if (p.clientId === clientId && p.status === 'active') p.status = 'archived';
+    const period = { months: input.periodMonths ?? null, days: input.periodDays ?? null };
     const pkg: TrainingPackage = {
-      id: uid('pkg'), clientId, totalSessions: input.totalSessions, usedSessions: 0,
-      priceRub: input.priceRub, status: 'active', autoDeduct: input.autoDeduct ?? true,
+      id: uid('pkg'), clientId, totalSessions: isPeriod(period) ? 0 : input.totalSessions, usedSessions: 0,
+      priceRub: input.priceRub, status: 'active', autoDeduct: isPeriod(period) ? false : input.autoDeduct ?? true,
       purchasedAt: new Date().toISOString().slice(0, 10), note: input.note ?? null,
+      periodMonths: period.months, periodDays: period.days,
+      endsAt: isPeriod(period) ? periodEnd(new Date(), period).toISOString().slice(0, 10) : null,
     };
     packages.unshift(pkg);
     return pkg;
@@ -2085,7 +2097,7 @@ export const mockApi: Api = {
     const pkg = packages.find((p) => p.id === packageId);
     if (!pkg) throw new Error('PACKAGE_NOT_FOUND');
     if (pkg.status === 'archived') throw new Error('PACKAGE_ARCHIVED');
-    pkg.usedSessions = Math.max(0, Math.min(pkg.totalSessions, pkg.usedSessions + dir));
+    pkg.usedSessions = pkg.endsAt ? Math.max(0, pkg.usedSessions + dir) : Math.max(0, Math.min(pkg.totalSessions, pkg.usedSessions + dir));
     pkg.status = pkg.usedSessions >= pkg.totalSessions ? 'exhausted' : 'active';
     return pkg;
   },
@@ -2101,6 +2113,7 @@ export const mockApi: Api = {
     if (!coachSettings.paymentDetails) throw new Error('NO_PAYMENT_DETAILS');
     const inv: import('./types.js').PackageInvoice = {
       id: uid('inv'), clientId, totalSessions: input.totalSessions, priceRub: input.priceRub,
+      periodMonths: input.periodMonths ?? null, periodDays: input.periodDays ?? null,
       note: input.note ?? null, status: 'sent', createdAt: new Date().toISOString(), claimedAt: null, paidAt: null,
     };
     invoices.unshift(inv);
@@ -2115,7 +2128,10 @@ export const mockApi: Api = {
     if (!inv) throw new Error('INVOICE_NOT_FOUND');
     if (inv.status === 'cancelled') throw new Error('INVOICE_CANCELLED');
     if (inv.status !== 'paid') {
-      await mockApi.addPackage(inv.clientId, { totalSessions: inv.totalSessions, priceRub: inv.priceRub, note: inv.note ?? 'оплачен по счёту' });
+      await mockApi.addPackage(inv.clientId, {
+        totalSessions: inv.totalSessions, priceRub: inv.priceRub, note: inv.note ?? 'оплачен по счёту',
+        periodMonths: inv.periodMonths ?? undefined, periodDays: inv.periodDays ?? undefined,
+      });
       inv.status = 'paid';
       inv.paidAt = new Date().toISOString();
     }
@@ -2450,6 +2466,20 @@ export const mockApi: Api = {
     const p = programs[clientId];
     if (!p) return null;
     const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+    // демо пропущенной: ?missed=1 — вчерашняя тренировка программы не отмечена
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('missed') === '1' && !mockMissedSeeded.has(clientId)) {
+      mockMissedSeeded.add(clientId);
+      const y = new Date(startOfToday.getTime() - 86_400_000 + 19 * 3_600_000);
+      const day = p.weeks[0]?.days[1] ?? p.weeks[0]?.days[0];
+      (programSessions[clientId] ??= []).push({ id: `ms_${clientId}`, week: 1, day: 2, scheduledAt: y.toISOString(), mode: 'online', title: day?.title ?? 'Тренировка' });
+      if (!p.schedule) p.schedule = { weekdays: [1, 3, 5], time: '19:00', mode: 'self', startDate: y.toISOString().slice(0, 10), tz: 'Europe/Moscow' };
+    }
+    // пропущенные: день прошёл, тренировка не начата (только когда программа уже начата)
+    const started = !!p.lastDone || (p.doneDays?.length ?? 0) > 0 || mockMissedSeeded.has(clientId);
+    const missed = started ? (programSessions[clientId] ?? [])
+      .filter((s) => Date.parse(s.scheduledAt) < startOfToday.getTime())
+      .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
+      .map(({ title: _t, ...s }) => s) : [];
     const upcoming = (programSessions[clientId] ?? [])
       .filter((s) => Date.parse(s.scheduledAt) >= startOfToday.getTime())
       .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
@@ -2463,7 +2493,29 @@ export const mockApi: Api = {
         exercises: d.exercises.map((e) => (isTimedExercise(e.name) ? { ...e, reps: timedSeconds(e.reps, null), repsMin: undefined, repsMax: undefined } : e)),
       })),
     }));
-    return { ...p, weeks, upcoming: p.schedule ? upcoming : [], muscles: mockShares(weeks) };
+    return { ...p, weeks, upcoming: p.schedule ? upcoming : [], missed: p.schedule ? missed : [], muscles: mockShares(weeks) };
+  },
+  async resolveMissed(workoutId, input) {
+    await delay(200);
+    const clientId = Object.keys(programSessions).find((k) => programSessions[k]!.some((s) => s.id === workoutId));
+    const list = clientId ? programSessions[clientId]! : [];
+    const s = list.find((x) => x.id === workoutId);
+    if (!clientId || !s) throw new Error('SESSION_NOT_FOUND');
+    if (input.action === 'move') {
+      const from = new Date(s.scheduledAt); from.setHours(0, 0, 0, 0);
+      const to = new Date(`${input.date}T00:00:00`);
+      const shift = Math.round((to.getTime() - from.getTime()) / 86_400_000);
+      const after = list.filter((x) => x.scheduledAt >= s.scheduledAt);
+      for (const x of after) x.scheduledAt = new Date(Date.parse(x.scheduledAt) + shift * 86_400_000).toISOString();
+      return { ok: true as const, shifted: after.length };
+    }
+    programSessions[clientId] = list.filter((x) => x.id !== workoutId);
+    const p = programs[clientId];
+    if (input.action === 'done' && p) {
+      p.doneDays = [...new Set([...(p.doneDays ?? []), `${s.week}:${s.day}`])];
+      p.lastDone = { week: s.week, day: s.day, at: s.scheduledAt };
+    }
+    return { ok: true as const };
   },
   async createProgram(clientId, templateKey) {
     await delay(400); // «генерация»

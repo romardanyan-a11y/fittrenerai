@@ -18,6 +18,7 @@ import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
 import { DayPreview } from '../components/DayPreview.js';
 import { useCheckInGate } from '../components/CheckIn.js';
+import { MissedSessionCard } from '../components/MissedSession.js';
 import { PlanHero, WeekMuscles, WorkoutHistory, dayGroups } from '../components/PlanParts.js';
 
 /**
@@ -92,6 +93,8 @@ export function MyProgramScreen() {
             </button>
           )}
         />
+
+        <MissedSessionCard clientId={clientId} program={program} mineOnly={!isSelf} />
 
         {isLoading ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

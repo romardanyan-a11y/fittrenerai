@@ -204,6 +204,9 @@ export interface PackageInvoice {
   id: string;
   clientId: string;
   totalSessions: number;
+  /** абонемент на срок (08.10.2026) */
+  periodMonths?: number | null;
+  periodDays?: number | null;
   priceRub: number;
   note: string | null;
   /** sent — у клиента; claimed — клиент нажал «Я оплатил»; paid — тренер подтвердил; cancelled */
@@ -225,6 +228,8 @@ export interface Api {
   redeemInvite(code: string): Promise<Session>;
   /** Открепиться от тренера: история остаётся у него, человек переходит в «занимаюсь сам». */
   leaveCoach(): Promise<Session>;
+  /** тренер убирает клиента у себя: карточка в архив, доступ клиента закрыт */
+  removeClient(clientId: string): Promise<void>;
 
   /* clients */
   listClients(search?: string): Promise<Client[]>;
@@ -275,7 +280,7 @@ export interface Api {
 
   /* счёт клиенту в Telegram → «Я оплатил» → тренер подтверждает → пакет */
   getInvoices(clientId: string): Promise<PackageInvoice[]>;
-  createInvoice(clientId: string, input: { totalSessions: number; priceRub: number; note?: string }): Promise<PackageInvoice>;
+  createInvoice(clientId: string, input: { totalSessions: number; priceRub: number; note?: string; periodMonths?: number; periodDays?: number }): Promise<PackageInvoice>;
   confirmInvoice(invoiceId: string): Promise<PackageInvoice>;
   cancelInvoice(invoiceId: string): Promise<PackageInvoice>;
 
@@ -354,6 +359,8 @@ export interface Api {
   scheduleSession(clientId: string, input: { scheduledAt: string; title?: string }): Promise<ScheduledSession>;
   rescheduleSession(workoutId: string, input: { scheduledAt?: string; title?: string }): Promise<ScheduledSession>;
   cancelScheduled(workoutId: string): Promise<void>;
+  /** пропущенная тренировка программы: сделал / пропустить / перенести на дату (следующие сдвигаются) */
+  resolveMissed(workoutId: string, input: { action: 'done' } | { action: 'skip' } | { action: 'move'; date: string }): Promise<{ ok: true; shifted?: number }>;
 
   /* массовая рассылка сообщения клиентам через Telegram */
   broadcast(clientIds: string[], text: string): Promise<{ sent: number; total: number; noTelegram: number }>;

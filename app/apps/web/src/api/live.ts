@@ -204,6 +204,9 @@ export const liveApi: Api = {
     setToken(s.sessionToken);
     return s;
   },
+  async removeClient(clientId) {
+    await req(`/clients/${clientId}/remove`, { method: 'POST' });
+  },
   async leaveCoach() {
     const s = await req<import('@fit/shared').Session>('/me/leave-coach', { method: 'POST' });
     setToken(s.sessionToken);
@@ -459,6 +462,7 @@ export const liveApi: Api = {
   scheduleSession: (clientId, input) => req(`/clients/${clientId}/schedule`, { method: 'POST', body: JSON.stringify(input) }),
   rescheduleSession: (workoutId, input) => req(`/schedule/${workoutId}`, { method: 'PATCH', body: JSON.stringify(input) }),
   cancelScheduled: async (workoutId) => { await req(`/schedule/${workoutId}`, { method: 'DELETE' }); },
+  resolveMissed: (workoutId, input) => req(`/schedule/${workoutId}/missed`, { method: 'POST', body: JSON.stringify(input) }),
 
   broadcast: (clientIds, text) => req('/clients/broadcast', { method: 'POST', body: JSON.stringify({ clientIds, text }) }),
   getBroadcastTemplates: () => req('/broadcast-templates'),

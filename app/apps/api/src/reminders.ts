@@ -304,6 +304,8 @@ export async function runMorningPlans(now = new Date()) {
       prisma.clientPackage.findMany({
         where: {
           tenantId: coach.tenantId, status: { in: ['active', 'exhausted'] },
+          // абонементы на срок — без счёта занятий: о них напоминает продление по дате
+          endsAt: null,
           updatedAt: { gte: new Date(now.getTime() - DAY_MS) },
           client: { coachId: coach.id, status: 'active' },
         },

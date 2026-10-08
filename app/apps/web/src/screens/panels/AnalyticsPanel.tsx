@@ -114,7 +114,7 @@ export function AnalyticsPanel() {
           )}
 
           {/* expiring packages — тёплые продления */}
-          <SectionTitle icon="money">Пора продлить пакет</SectionTitle>
+          <SectionTitle icon="money">Пора продлить</SectionTitle>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {a.expiringPackages.map((p) => (
               /* Рамка была акцентной — и вместе с зелёной кнопкой «Продлить» внутри
@@ -124,8 +124,10 @@ export function AnalyticsPanel() {
               <Card key={p.clientId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 700, fontSize: 14 }}>{p.clientName}</div>
-                  <div style={{ fontSize: 12, color: p.left === 0 ? 'var(--fatigued)' : 'var(--text-dim)' }}>
-                    {p.left === 0 ? 'пакет закончился' : `осталось ${p.left} из ${p.total}`}
+                  <div style={{ fontSize: 12, color: (p.daysLeft != null ? p.daysLeft <= 0 : p.left === 0) ? 'var(--fatigued)' : 'var(--text-dim)' }}>
+                    {p.daysLeft != null
+                      ? p.daysLeft <= 0 ? 'абонемент закончился' : `абонемент: осталось ${p.daysLeft} дн.`
+                      : p.left === 0 ? 'пакет закончился' : `осталось ${p.left} из ${p.total}`}
                   </div>
                 </div>
                 <Button
