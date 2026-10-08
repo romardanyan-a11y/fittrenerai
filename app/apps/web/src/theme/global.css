@@ -4134,3 +4134,317 @@ body::before {
     animation: none;
   }
 }
+
+/* ---------- «Итоги месяца» (09.10.2026): карточка-приглашение и сторис на весь экран ----------
+   Карточка — графит с блинами за краем (под красной карточкой дня); сторис — слайд на цифру цветом
+   блина по смыслу: тренировки — красный, тонны — жёлтый (рекорды), выросло — зелёный (сделано),
+   финал — тушь. Цифры — Fira Sans Condensed 900 огромными, как табло в зале. */
+.mr-card {
+  position: relative;
+  margin-top: 12px;
+}
+.mr-card-open {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 150px;
+  padding: 18px 20px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 24px;
+  /* графит, а не красный: под красной карточкой дня вторая красная спорила бы с главным действием */
+  background: #171819;
+  /* в тёмной теме графит сливался с фоном — тонкий светлый контур держит край */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  color: #fff;
+  text-align: left;
+}
+.mr-card-kicker {
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.92;
+}
+.mr-card-title {
+  position: relative;
+  z-index: 1;
+  max-width: 62%;
+  font-family: var(--font-title);
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 0.95;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.mr-card-meta {
+  position: relative;
+  z-index: 1;
+  max-width: 62%;
+  margin-top: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.mr-card-cta {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  min-height: 40px;
+  padding: 0 16px 0 18px;
+  border-radius: 999px;
+  background: #fff;
+  color: #171819;
+  font-size: 14.5px;
+  font-weight: 800;
+}
+.mr-card-plates,
+.mr-plates {
+  position: absolute;
+  right: -70px;
+  bottom: -26px;
+  height: 150px;
+  width: auto;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(-6px 6px 12px rgba(40, 0, 0, 0.45));
+}
+.mr-card-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.mr-story {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 22px calc(28px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  color: #fff;
+  background: var(--hero-red);
+  transition: background 0.45s var(--ease-out), color 0.45s var(--ease-out);
+}
+.mr-story.yellow {
+  background: var(--plate-yellow);
+  color: #2a1d00;
+}
+.mr-story.green {
+  background: var(--hero-green);
+}
+.mr-story.ink {
+  background: #171819;
+}
+.mr-bars {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  margin-right: 52px;
+}
+.mr-bars span {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 30%, transparent);
+}
+.mr-bars i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 2px;
+  background: currentColor;
+}
+.mr-bars i.full {
+  width: 100%;
+}
+.mr-bars i.run {
+  animation: mr-bar linear forwards;
+}
+@keyframes mr-bar {
+  to {
+    width: 100%;
+  }
+}
+.mr-x {
+  position: absolute;
+  top: calc(2px + env(safe-area-inset-top, 0px));
+  right: 8px;
+  z-index: 4;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  display: grid;
+  place-items: center;
+}
+.mr-tap {
+  position: absolute;
+  inset: 60px 0 0;
+  z-index: 1;
+}
+.mr-slide {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 520px;
+  width: 100%;
+  margin: 0 auto;
+  animation: mr-in 0.5s var(--ease-out);
+}
+@keyframes mr-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+.mr-kicker {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.mr-big {
+  font-family: var(--font-title);
+  font-size: clamp(120px, 42vw, 220px);
+  font-weight: 900;
+  line-height: 0.82;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.mr-word {
+  font-family: var(--font-title);
+  font-size: 34px;
+  font-weight: 900;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.mr-title {
+  font-family: var(--font-title);
+  font-size: clamp(32px, 10vw, 48px);
+  font-weight: 900;
+  line-height: 0.98;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.mr-line {
+  margin-top: 10px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.mr-line.small {
+  font-size: 15px;
+  font-weight: 600;
+}
+.mr-chip {
+  margin-top: 14px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.mr-gains {
+  list-style: none;
+  width: 100%;
+  margin: 18px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mr-gains li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 16px;
+  font-weight: 700;
+  animation: mr-in 0.5s var(--ease-out) both;
+}
+.mr-gains li:nth-child(2) { animation-delay: 0.08s; }
+.mr-gains li:nth-child(3) { animation-delay: 0.16s; }
+.mr-gains li:nth-child(4) { animation-delay: 0.24s; }
+.mr-gains li span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mr-gains b {
+  font-family: var(--font-title);
+  font-size: 26px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.mr-gains small {
+  font-size: 14px;
+}
+.mr-plates {
+  right: -110px;
+  bottom: -150px;
+  height: 300px;
+  position: absolute;
+}
+.mr-actions {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 28px;
+}
+.mr-share {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--hero-red);
+  color: #fff;
+  font-size: 16.5px;
+  font-weight: 800;
+}
+.mr-done {
+  min-height: 52px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mr-story,
+  .mr-slide,
+  .mr-gains li {
+    animation: none;
+    transition: none;
+  }
+}

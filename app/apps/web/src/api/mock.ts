@@ -892,6 +892,8 @@ const CHALK_DEMO = (() => {
 })();
 /* Демо тренера: у Анны та же программа, что в «Мел и гриф», — иначе запись «Верх тела»
    в расписании ссылалась на программу, которой в её карточке «не выбрана» (разбор 08.10.2026). */
+/** ?recap=1 — «Итоги месяца» в демо в любой день; читается при загрузке (адрес потом меняется) */
+const RECAP_DEMO = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('recap') === '1';
 const MOCK_COACH_AT_LOAD = (() => {
   if (typeof window === 'undefined') return false;
   return (new URLSearchParams(window.location.search).get('mock') ?? storageGet('fit-mock-as') ?? 'coach') === 'coach';
@@ -1304,7 +1306,20 @@ export const mockApi: Api = {
       ...doneNow,
     ];
     const goal = programs[clientId]?.weeks[0]?.days.length ?? 3;
-    return computeMomentum(CHALK_DEMO && clientId === 'cl_anna' ? [...chalkDemoWorkouts(), ...doneNow] : list, today, goal);
+    const m = computeMomentum(CHALK_DEMO && clientId === 'cl_anna' ? [...chalkDemoWorkouts(), ...doneNow] : list, today, goal);
+    // ?recap=1 — «Итоги месяца» в демо в любой день (по-настоящему — первые 7 дней месяца)
+    if (!m.month && RECAP_DEMO) {
+      const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
+      m.month = {
+        month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, workouts: 13, prevWorkouts: 10, tonnageKg: 18_640, prevTonnageKg: 15_200,
+        gains: [
+          { exerciseId: 'ex_bench_press', name: 'Жим лёжа', gainKg: 5 },
+          { exerciseId: 'ex_squat', name: 'Приседания со штангой', gainKg: 7.5 },
+          { exerciseId: 'ex_lat_pulldown', name: 'Тяга верхнего блока', gainKg: 2.5 },
+        ],
+      };
+    }
+    return m;
   },
   async getSleepInsight(clientId) {
     await delay(90);
