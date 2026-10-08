@@ -422,10 +422,15 @@ function DayCard({ day, sessions, isToday, past, loading, onBook, onOpen }: {
   const wd = WEEKDAY_SHORT_RU[d.getDay()]!;
   // обычными словами, без ЗАГЛАВНЫХ; сегодня — красной подписью (активное состояние)
   const label = isToday ? `Сегодня, ${d.getDate()}` : `${wd[0]!.toUpperCase()}${wd.slice(1)} ${d.getDate()}`;
+  // число дня кругом, как «Неделя» на «Сегодня» (08.10.2026): сегодня — красный, все записи
+  // проведены — зелёный (сделано), впереди с записями — лунка, без записей — бледно
+  const allDone = sessions.length > 0 && sessions.every((s) => s.status === 'done');
+  const dot = allDone ? 'done' : isToday ? 'today' : sessions.length ? 'booked' : 'empty';
   return (
     <div className="sch-day" data-past={past ? '' : undefined} data-today={isToday ? '' : undefined}>
       <div className="sch-day-head">
-        <span className="sch-day-label">{label}</span>
+        <span className="sch-day-num" data-state={dot} aria-hidden>{d.getDate()}</span>
+        <span className="sch-day-label" aria-label={label}>{isToday ? 'Сегодня' : `${wd[0]!.toUpperCase()}${wd.slice(1)}`}</span>
         {!past && (
           <button className="sch-add" onClick={onBook} aria-label={`Записать на ${label}`}>
             <span><Icon name="plus" size={15} strokeWidth={2.4} /></span>

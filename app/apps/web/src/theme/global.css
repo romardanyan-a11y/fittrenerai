@@ -1338,9 +1338,51 @@ h1.display,
 .sch-day-head {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  padding: 0 0 0 12px;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 0 0 10px;
+}
+/* число дня кругом — как «Неделя» (Color Week): сегодня — красный блин, всё проведено —
+   зелёный (сделано), впереди с записями — лунка, без записей — бледно (08.10.2026) */
+.sch-day-num {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.sch-day-num[data-state='today'] {
+  background: var(--plate-red);
+  color: #fff;
+  box-shadow: 0 0 0 3px var(--tint-red);
+}
+.sch-day-num[data-state='done'] {
+  background: var(--hero-green);
+  color: #fff;
+}
+.sch-day-num[data-state='empty'] {
+  color: var(--text-mute);
+}
+/* совсем узкая колонка (телефон 320 px): круг, «Сегодня» и «+» 44 px не помещались */
+@container sch-day (max-width: 150px) {
+  .sch-day-head {
+    gap: 5px;
+    padding-left: 7px;
+  }
+  .sch-day-num {
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+  }
+  .sch-day-label {
+    font-size: 13px;
+  }
 }
 .sch-day-label {
   flex: 1;
@@ -1416,15 +1458,20 @@ h1.display,
 .sch-row[data-done] .sch-name {
   color: var(--text-dim);
 }
-/* узкая колонка (телефон 320 px): время — над именем, а не в строку, иначе имя рвалось
-   посреди слова («Дмитри / й К.») */
-@container sch-day (max-width: 165px) {
+/* узкая колонка (телефон до ~400 px): время — над именем, а не в строку, иначе имя рвалось
+   посреди слова («Дмитри / й К.», на 390 px — «Михаил / О.»); остаток пакета и отметка — справа
+   от времени */
+@container sch-day (max-width: 190px) {
   .sch-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'time mark' 'name name';
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'time pack mark' 'name name name';
+    column-gap: 6px;
     row-gap: 1px;
     padding: 6px 12px;
+  }
+  .sch-pack {
+    grid-area: pack;
   }
   .sch-time {
     grid-area: time;

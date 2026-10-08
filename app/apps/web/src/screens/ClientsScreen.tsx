@@ -228,13 +228,8 @@ export function ClientsScreen() {
           </ScrollRow>
         )}
 
-        {/* что значат число и точки справа в строке — одной строкой над списком: без подписи
-            «73» и семь точек были немыми (разбор Impeccable 05.10) */}
-        {!isLoading && sortedClients.length > 0 && (
-          <p style={{ margin: '0 4px 8px', fontSize: 'var(--t-sm)', color: 'var(--text-mute)', lineHeight: 1.4 }}>
-            Справа — готовность мышц из 100, под ней — тренировки на этой неделе
-          </p>
-        )}
+        {/* пояснение «Справа — готовность мышц из 100…» ушло (08.10.2026): готовность в кольце —
+            «63%», как на главной клиента и в «Теле», а неделя точками подписана для диктора */}
         {/* Единый список: одна поверхность, строки внутри — вместо стопки
             одинаковых карточек, из-за которой экран читался как набор блоков */}
         {(isLoading || sortedClients.length > 0) && (
@@ -286,9 +281,10 @@ export function ClientsScreen() {
                   >
                     <span
                       className="num"
-                      style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}
+                      aria-label={c.avgReadiness != null ? `готовность ${c.avgReadiness}%` : 'готовность: нет данных'}
+                      style={{ fontSize: (c.avgReadiness ?? 0) >= 100 ? 12 : 14, fontWeight: 800, color: 'var(--text)' }}
                     >
-                      {c.avgReadiness != null ? <CountUp value={c.avgReadiness} /> : '—'}
+                      {c.avgReadiness != null ? <><CountUp value={c.avgReadiness} /><span style={{ fontSize: '0.72em' }}>%</span></> : '—'}
                     </span>
                   </Ring>
                 </div>
