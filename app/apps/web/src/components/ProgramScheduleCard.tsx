@@ -29,6 +29,42 @@ export const DEFAULT_DAYS: Record<number, number[]> = {
   1: [3], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [1, 2, 3, 4, 5, 6], 7: [0, 1, 2, 3, 4, 5, 6],
 };
 
+/**
+ * Дни «через день», но от дня старта: «начинаем сегодня» в четверг давало Пн, Ср, Пт — и в
+ * первый же день на главной «Сегодня отдых» (разбор глазами клиента 08.10.2026). Теперь
+ * первый день узора — день старта: в четверг — Чт, Сб, Пн.
+ */
+export function daysFrom(n: number, startIso: string): number[] {
+  const base = DEFAULT_DAYS[n] ?? [];
+  const dow = new Date(`${startIso}T12:00:00`).getDay();
+  if (!base.length || base.length >= 7 || base.includes(dow) || Number.isNaN(dow)) return base;
+  const shift = dow - base[0]!;
+  return base.map((d) => (d + shift + 7) % 7).sort((a, b) => a - b);
+}
+
+/**
+ * С какого дня на деле пойдут тренировки: старт сегодня, а время уже прошло — сервер
+ * (layoutProgram) ставит первую на следующую подходящую дату, значит и узор — от завтра.
+ */
+export function effectiveStart(startIso: string, time: string, now = new Date()): string {
+  if (startIso !== ymd(now)) return startIso;
+  const [h, m] = time.split(':').map(Number);
+  if (now.getHours() * 60 + now.getMinutes() < (h ?? 0) * 60 + (m ?? 0)) return startIso;
+  const t = new Date(now); t.setDate(now.getDate() + 1);
+  return ymd(t);
+}
+
+/** Первая дата тренировки с даты старта по дням недели (0 — вс), с учётом прошедшего времени. */
+export function firstSessionDate(weekdays: number[], startIso: string, time: string): Date | null {
+  const d = new Date(`${effectiveStart(startIso, time)}T12:00:00`);
+  if (Number.isNaN(d.getTime()) || !weekdays.length) return null;
+  for (let i = 0; i < 7; i++) {
+    if (weekdays.includes(d.getDay())) return d;
+    d.setDate(d.getDate() + 1);
+  }
+  return null;
+}
+
 const p2 = (n: number) => String(n).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const ddmm = (iso: string) => { const d = new Date(iso); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)}`; };

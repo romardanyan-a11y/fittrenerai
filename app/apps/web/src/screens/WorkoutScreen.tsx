@@ -749,7 +749,7 @@ export function WorkoutScreen() {
           const rows = [
             nextUp && !everyDone && !sendFailed && !editWorkoutId && { icon: 'check' as const, title: 'Завершить тренировку', hint: 'сохранить сделанное — про остальное спросим', onClick: () => { setSheet(null); setTimeout(() => requestFinish(), 180); } },
             !editWorkoutId && { icon: 'pin' as const, title: gymLabel ? `Зал: ${gymLabel}` : 'Я в другом зале', hint: 'у тренажёров в каждом зале свои веса', onClick: () => fromMenu(() => setGymsOpen(true)) },
-            !editWorkoutId && { icon: 'chat' as const, title: workout.note ? 'Комментарий к тренировке' : 'Написать комментарий', hint: workout.note ? 'написан — изменить или стереть' : 'новый зал, самочувствие — тренер увидит', onClick: () => fromMenu(() => setComment({ level: 'workout' })) },
+            !editWorkoutId && { icon: 'chat' as const, title: workout.note ? 'Комментарий к тренировке' : 'Написать комментарий', hint: workout.note ? 'написан — изменить или стереть' : (isSelf ? 'новый зал, самочувствие — для себя' : 'новый зал, самочувствие — тренер увидит'), onClick: () => fromMenu(() => setComment({ level: 'workout' })) },
             has && { icon: 'flame' as const, title: 'Карта нагрузки', hint: 'какие мышцы уже нагружены сегодня и за неделю', onClick: () => setSheet('heat') },
             has && { icon: 'sparkles' as const, title: 'Разобрать тренировку', hint: 'что получилось и что поправить', onClick: () => fromMenu(openAnalysis) },
             has && { icon: 'copy' as const, title: 'Скопировать таблицей', hint: 'для гугл-таблицы или переписки', onClick: () => fromMenu(copyAsTable) },

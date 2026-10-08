@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
-import { useStartToday } from '../store/startToday.js';
 import { averageReadiness } from '@fit/domain';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp, useIsSelf } from '../store/app.js';
@@ -12,9 +11,9 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { fmtRelativeDay } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
-import { Card, Avatar, ProgressBar, SectionTitle, Button, EmptyState } from '../components/ui.js';
+import { Card, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Sheet } from '../components/ui.js';
 import { PHASE_PLAIN } from '../components/Momentum.js';
-import { HabitsCard, habitsPercent } from '../components/Habits.js';
+import { HabitsCard, habitsCount } from '../components/Habits.js';
 import { CoachAskCard } from '../components/CoachAskCard.js';
 import { DayPreview } from '../components/DayPreview.js';
 import { StaleWorkoutBanner } from '../components/CoachDay.js';
@@ -24,7 +23,7 @@ import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScree
 import { FirstProgramScreen } from './FirstProgramScreen.js';
 import { programProgress, todaysProgramSession, nextProgramDay } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
-import { CheckInScale, NEUTRAL_CHECKIN, useCheckInGate } from '../components/CheckIn.js';
+import { CheckInScale, CHECKIN_FIELDS, NEUTRAL_CHECKIN, useCheckInGate } from '../components/CheckIn.js';
 import { PauseBanner } from '../components/Pause.js';
 import { FirstStepsCard } from '../components/FirstSteps.js';
 import { BotMoveCard } from '../components/BotMoveCard.js';
@@ -207,24 +206,10 @@ function ClientHomeInner() {
     }
   }
 
-  // красная кнопка дока — тренировка дня тем же путём, что «Начать» на грифе
-  const startAt = useStartToday((s) => s.at);
-  useEffect(() => {
-    if (!startAt || !programReady || !me) return;
-    // с другой вкладки сюда ведёт переход — второй переход посреди первого терялся
-    const t = window.setTimeout(() => {
-      useStartToday.getState().clear();
-      if (todayDay) startToday();
-      else show('newWorkout', { clientId });
-    }, 380);
-    return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startAt, programReady, me]);
-
   // null — данных о нагрузке ещё нет (новичок): карточки готовности тогда нет вовсе
   const avg = averageReadiness(readiness.map((r) => r.score));
   // кольцо «Режим дня» — доля привычек, отмеченных сегодня (тот же запрос, что в карточке ниже)
-  const habitsPct = habitsPercent(habitsState);
+  const habits = habitsCount(habitsState);
 
 
   return (
@@ -314,7 +299,7 @@ function ClientHomeInner() {
         ) : restHero ? (
           <BarHero
             day={restHero.day}
-            meta={`сегодня отдых · следующая ${new Date(restHero.session.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })} в ${new Date(restHero.session.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`}
+            meta={`следующая — ${new Date(restHero.session.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })} в ${new Date(restHero.session.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`}
             rest
             startLabel="Сделать сегодня"
             onStart={() => void startPlanned(restHero.session.id)}
@@ -479,8 +464,8 @@ function ClientHomeInner() {
         {momentum && (
           <ChalkWeek
             m={momentum}
-            habits={habitsPct}
-            readiness5={avg != null ? Math.max(1, Math.min(5, Math.round(avg / 20))) : null}
+            habits={habits}
+            recovery={avg}
           />
         )}
 
@@ -577,12 +562,8 @@ function ClientHomeInner() {
 
 
 /**
- * Самочувствие дня (сон / мышцы / энергия).
- *
- * Было: три ряда по пять крупных серых эмодзи-плиток плюс три пустых кольца «—»
- * над ними — полэкрана тяжёлых кнопок, которые выглядели выключенными. Стало:
- * одна строка на вопрос, выбор — лицо в цветной подложке, остальные варианты
- * тихие. Кольца показываем только когда есть что показать — после отметки.
+ * Самочувствие дня (сон / мышцы / энергия) — строкой на главной, шкалы — в шторке.
+ * Отмечено — та же строка с итогом «сон 4/5 · мышцы 3/5 · энергия 4/5».
  */
 function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }) {
   const toast = useApp((s) => s.toast);
@@ -594,8 +575,8 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<DailyCheckIn>(NEUTRAL_CHECKIN);
   const [saving, setSaving] = useState(false);
-  // «Самочувствие» из меню красной кнопки ведёт сюда с ?checkin=1 — карточка сразу в правке
-  // и под пальцем; параметр одноразовый
+  // «Самочувствие» из меню красной кнопки ведёт сюда с ?checkin=1 — сразу шторка со шкалами;
+  // параметр одноразовый
   const [params, setParams] = useSearchParams();
   const cardRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -603,7 +584,6 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
     setDraft(existing ?? NEUTRAL_CHECKIN);
     setEditing(true);
     setParams({}, { replace: true });
-    window.setTimeout(() => cardRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200);
   }, [isLoading, existing, params, setParams]);
 
   async function submit() {
@@ -622,43 +602,43 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
 
   if (isLoading) return null;
 
-  if (existing && !editing) {
-    return (
+  const open = () => { haptics.selection(); setDraft(existing ?? NEUTRAL_CHECKIN); setEditing(true); };
+  // Одна строка вместо трёх шкал по пять блоков и кнопки: на главной до тренировки было 15
+  // целей, а заранее закрашенные «нормально» блоки выглядели уже отмеченными (разбор глазами
+  // клиента 08.10.2026, решение владельца — «самочувствие одной строкой»). Шкалы — в шторке.
+  return (
+    <>
       <section
         ref={cardRef}
-        className="hc-card hc-checkin"
+        className="hc-card hc-checkin-row"
         role="button"
         tabIndex={0}
-        aria-label="Самочувствие сегодня — изменить"
-        onClick={() => { setDraft(existing); setEditing(true); }}
-        onKeyDown={(e) => { if (e.key === 'Enter') { setDraft(existing); setEditing(true); } }}
+        aria-label={existing ? 'Самочувствие сегодня — изменить' : 'Как ты сегодня? Отметить сон, мышцы и энергию'}
+        onClick={open}
+        onKeyDown={(e) => { if (e.key === 'Enter') open(); }}
       >
-        {/* «изменить» — видно, что отмеченное можно поправить касанием (разбор Impeccable 05.10) */}
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-          <h2 className="hc-card-title">Как ты сегодня?</h2>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>
-            <Icon name="edit" size={12} /> изменить
+        <span className="hc-checkin-icons" aria-hidden>
+          {CHECKIN_FIELDS.map((f) => (
+            <span key={f.key} className={`checkin-row ${f.tone}`}><span className="checkin-icon"><Icon name={f.icon} size={15} strokeWidth={2.2} /></span></span>
+          ))}
+        </span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span className="hc-checkin-title">{existing ? 'Самочувствие' : 'Как ты сегодня?'}</span>
+          <span className="hc-checkin-sub">
+            {existing
+              ? CHECKIN_FIELDS.map((f) => `${f.label.toLowerCase()} ${existing[f.key]}/5`).join(' · ')
+              : isSelf ? 'три касания — веса подстроятся' : 'три касания — тренер увидит'}
           </span>
-        </div>
-        <CheckInScale value={existing} readOnly />
+        </span>
+        <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
       </section>
-    );
-  }
-
-  return (
-    <section ref={cardRef} className="hc-card hc-checkin">
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-        <h2 className="hc-card-title">Как ты сегодня?</h2>
-        <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>{isSelf ? 'поправит веса' : 'тренер увидит'}</span>
-      </div>
-      <CheckInScale value={draft} onChange={setDraft} />
-      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-        {existing && (
-          <Button variant="surface" full disabled={saving} onClick={() => setEditing(false)}>Отмена</Button>
-        )}
-        {/* не акцентная: главная кнопка экрана — «Начать тренировку» на грифе */}
-        <Button variant="surface" full disabled={saving} onClick={submit}>{saving ? 'Сохраняю…' : 'Отметить'}</Button>
-      </div>
-    </section>
+      <Sheet local open={editing} onClose={() => setEditing(false)} title="Как ты сегодня?">
+        <p style={{ margin: '-4px 0 14px', fontSize: 13.5, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+          {isSelf ? 'Веса на сегодня подстроятся под самочувствие.' : 'Веса на сегодня подстроятся под самочувствие, а тренер увидит отметку.'}
+        </p>
+        <CheckInScale value={draft} onChange={setDraft} />
+        <Button full disabled={saving} onClick={submit} style={{ marginTop: 16 }}>{saving ? 'Сохраняю…' : 'Отметить'}</Button>
+      </Sheet>
+    </>
   );
 }

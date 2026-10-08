@@ -1481,11 +1481,23 @@ h1.display,
   right: calc(var(--cw) * -24);
   bottom: calc(var(--cw) * -7);
   height: 82%;
+  /* карточка выше макета (строка деталей в три строки) — блины не растут за ней и не
+     заходят на подписи: на макете 512 px это те же 82 % от 56 cw */
+  max-height: calc(var(--cw) * 48);
   width: auto;
   max-width: none;
   user-select: none;
   pointer-events: none;
   filter: drop-shadow(calc(var(--cw) * -2) calc(var(--cw) * 2) calc(var(--cw) * 4) rgba(40, 0, 0, 0.45));
+}
+/* узкий телефон: подписи держат нижний предел 12,5 px и становятся шире своей доли, а блины
+   сжимаются вместе с карточкой — белый текст ложился на жёлтый блин (разбор 08.10.2026).
+   Блины — ниже и правее, за край уходит больше */
+@media (max-width: 359px) {
+  .hc-hero-plates {
+    right: calc(var(--cw) * -40);
+    height: 74%;
+  }
 }
 .hc-hero.rest .hc-hero-plates,
 .hc-hero.done .hc-hero-plates {
@@ -1517,6 +1529,9 @@ h1.display,
   text-transform: uppercase;
   color: #fff;
   text-wrap: balance;
+}
+.hc-title.yo {
+  margin-top: calc(var(--cw) * 2.2);
 }
 .hc-meta {
   /* строка кончается до блинов: на узком экране переносится между частями */
@@ -1764,8 +1779,47 @@ h1.display,
 .hc-dash {
   width: calc(var(--cw, 3.9px) * 3.6);
 }
-.hc-checkin .hc-card-title {
-  margin-bottom: calc(var(--cw) * 0.4);
+/* подсказки в полях — бледной тушью (держит 4,5:1 и на лунке): своего цвета не было, и
+   браузер ставил серый #757575 — на лунке 4,0:1 (разбор 08.10.2026) */
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-mute);
+  opacity: 1;
+}
+
+/* «Как ты сегодня?» на главной — одной строкой-кнопкой (08.10.2026): три значка цветов
+   строк шкалы внахлёст, заголовок и подсказка или итог отметки, шеврон. Шкалы — в шторке. */
+.hc-checkin-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  cursor: pointer;
+}
+.hc-checkin-icons {
+  display: flex;
+  flex: none;
+}
+.hc-checkin-icons .checkin-icon {
+  width: 30px;
+  height: 30px;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.hc-checkin-icons > * + * {
+  margin-left: -8px;
+}
+.hc-checkin-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.hc-checkin-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--t-sm);
+  line-height: 1.35;
+  color: var(--text-mute);
 }
 
 /* самочувствие — пять полосок на вопрос (и на главной, и в окне перед стартом) */

@@ -15,7 +15,7 @@ import { APP_NAME } from '@fit/shared';
 import { pluralRu, tonnageComparison, averageReadiness, type Momentum } from '@fit/domain';
 import { useQuery } from '@tanstack/react-query';
 import { ChalkWeek } from '../../components/ChalkHome.js';
-import { habitsPercent } from '../../components/Habits.js';
+import { habitsCount } from '../../components/Habits.js';
 import { useMyClient } from '../../lib/me.js';
 import { Confetti } from '../../components/Confetti.js';
 import { NewAchievements, useFreshAchievements } from '../../components/Medals.js';
@@ -311,7 +311,7 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
       </div>
       {week && (
         <div className="report-week">
-          <ChalkWeek m={week} habits={habitsPercent(habitsState)} readiness5={avg != null ? Math.max(1, Math.min(5, Math.round(avg / 20))) : null} />
+          <ChalkWeek m={week} habits={habitsCount(habitsState)} recovery={avg} />
         </div>
       )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, margin: '12px 0' }}>

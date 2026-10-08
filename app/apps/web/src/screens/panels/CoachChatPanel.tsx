@@ -198,8 +198,8 @@ export function CoachChatPanel() {
                 if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); void send(text); }
               }}
               rows={1}
-              placeholder={left === 0 ? 'Новые вопросы — с 1-го числа' : 'Вопрос тренеру'}
-              aria-label="Вопрос тренеру"
+              placeholder={left === 0 ? 'Новые вопросы — с 1-го числа' : 'Вопрос ИИ-тренеру'}
+              aria-label="Вопрос ИИ-тренеру"
               disabled={left === 0}
               style={{
                 flex: 1, minWidth: 0, resize: 'none', border: 0, borderRadius: 24, padding: '13px 16px', minHeight: 48,

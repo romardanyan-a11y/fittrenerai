@@ -87,7 +87,7 @@ export function TrendChart({
       >
         <Icon name="chart" size={20} style={{ opacity: 0.6 }} />
         {points.length === 1
-          ? `${points[0]!.value}${unit} — график появится со второго замера`
+          ? `${fmt(points[0]!.value)}${unit} — график появится со второго замера`
           : 'Пока нет данных'}
       </div>
     );
@@ -125,7 +125,7 @@ export function TrendChart({
           className={headline ? 'display' : undefined}
           style={{ fontSize: headline ? 26 : 15, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}
         >
-          {shown ? shown.value : last}
+          {fmt(shown ? shown.value : last)}
           {unit}
         </span>
         <span
@@ -136,8 +136,8 @@ export function TrendChart({
           ) : (
             <>
               {delta !== 0 && <Icon name={delta > 0 ? 'up' : 'down'} size={12} strokeWidth={2.4} />}
-              {delta > 0 ? '+' : ''}
-              {delta}
+              {delta > 0 ? '+' : delta < 0 ? '−' : ''}
+              {fmt(Math.abs(delta))}
               {unit}
               {headline ? ` (${deltaPct > 0 ? '+' : ''}${deltaPct}%)` : ' за период'}
             </>
