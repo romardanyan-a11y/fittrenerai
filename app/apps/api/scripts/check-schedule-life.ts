@@ -19,11 +19,16 @@ process.env.PORT = String(PORT);
 process.env.TELEGRAM_BOT_TOKEN = 'local-fake-token';
 delete process.env.MEDIA_CHAT_ID;
 const realFetch = globalThis.fetch;
-globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestInit) => (String(url).startsWith('https://api.telegram.org/')
-  ? new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { headers: { 'content-type': 'application/json' } })
-  : realFetch(url, init))) as typeof fetch;
+// сообщения бота не уходят наружу, а копятся здесь — проверяем текст и кнопки
+const botSent: Array<{ chat_id?: string; text?: string; reply_markup?: { inline_keyboard?: Array<Array<{ callback_data?: string }>> } }> = [];
+globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestInit) => {
+  if (!String(url).startsWith('https://api.telegram.org/')) return realFetch(url, init);
+  if (String(url).endsWith('/sendMessage') && typeof init?.body === 'string') botSent.push(JSON.parse(init.body));
+  return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { headers: { 'content-type': 'application/json' } });
+}) as typeof fetch;
 
 const { issueToken } = await import('../src/auth.js');
+const { runMissedMessages, onMissedAnswer } = await import('../src/reminders.js');
 const { localDate, localDayRange, localInstant, addDays } = await import('../src/time.js');
 await import('../src/server.js');
 await new Promise((r) => setTimeout(r, 1500));
@@ -169,6 +174,28 @@ const [cardAfter, mAfter, futureAfter] = await Promise.all([
 expect('карточка в архиве, доступ закрыт, будущая запись снята', [cardAfter?.status, mAfter?.status, futureAfter], ['archived', 'left', null]);
 const listed = (await call<Array<{ id: string }>>(coachToken, '/clients')).data ?? [];
 expect('в списке клиентов её нет', listed.some((c) => c.id === card.id), false);
+
+console.log('бот: вчерашний пропуск и «перенести на завтра»:');
+const tgSelf = String(980_000_000 + (Date.now() % 1_000_000));
+await prisma.user.update({ where: { id: selfUser.id }, data: { telegramUserId: tgSelf } });
+await prisma.workout.deleteMany({ where: { clientId: me.id, status: 'planned' } });
+const yest = await planned(-1, 2, 3);
+const later = await planned(3, 3, 1).catch(() => null);
+const morning = localInstant(today, '08:00');
+botSent.length = 0;
+const run = await runMissedMessages(morning);
+const msg = botSent.find((m) => m.chat_id === tgSelf);
+const buttons = (msg?.reply_markup?.inline_keyboard ?? []).flat().map((b) => b.callback_data).filter(Boolean);
+expect('утром — «вчера не отмечена» с кнопками', [run && 'sent' in run ? run.sent : null, /не отмечена/.test(msg?.text ?? ''), buttons], [1, true, [`ms:${yest.id}:d`, `ms:${yest.id}:s`, `ms:${yest.id}:t`]]);
+expect('второй проход не шлёт повторно', ((await runMissedMessages(morning)) as { sent: number }).sent, 0);
+const fakeQ = { id: 'q', from: { id: Number(tgSelf) }, data: '' } as unknown as Parameters<typeof onMissedAnswer>[0];
+await onMissedAnswer(fakeQ, `${yest.id}:t`, 'ms');
+const yAfter = await prisma.workout.findUnique({ where: { id: yest.id } });
+expect('«на сегодня» — сегодня в то же время', [localDate(yAfter!.scheduledAt!), yAfter!.scheduledAt!.getTime() === at(today).getTime()], [today, true]);
+await onMissedAnswer(fakeQ, yest.id, 'mt');
+expect('«перенести на завтра» — завтра', localDate((await prisma.workout.findUnique({ where: { id: yest.id } }))!.scheduledAt!), addDays(today, 1));
+expect('чужое нажатие не работает', await onMissedAnswer({ ...fakeQ, from: { id: 1 } } as typeof fakeQ, `${yest.id}:s`, 'ms'), 'Эта кнопка не для вас');
+if (later) await prisma.workout.delete({ where: { id: later.id } }).catch(() => undefined);
 
 await prisma.tenant.deleteMany({ where: { id: { in: created.tenants } } });
 await prisma.user.deleteMany({ where: { id: { in: created.users } } });
