@@ -34,6 +34,7 @@ import { HomeHead, BarHero, DoneHero, ChalkWeek, heroMeta } from '../components/
 import { useAchievementsBaseline } from '../components/Medals.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
 import { MiniRecoveryCard } from '../components/BodyRecovery.js';
+import { MonthRecapCard } from '../components/MonthRecap.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -462,6 +463,9 @@ function ClientHomeInner() {
         )}
 
         </div>
+
+        {/* итоги прошлого месяца — первые 7 дней нового: красная карточка, касание — сторис */}
+        {momentum?.month && <div className="hc-flow"><MonthRecapCard clientId={clientId} recap={momentum.month} style={{ marginTop: 12 }} /></div>}
 
         {/* неделя и самочувствие — парой: на телефоне друг под другом, на широком экране рядом */}
         <div className="hc-pair">
