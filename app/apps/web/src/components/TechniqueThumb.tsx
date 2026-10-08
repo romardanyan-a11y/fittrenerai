@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { frameUrls, thumbUrl, isSimilarMedia, mediaKind, videoTechniqueUrl } from '../lib/media.js';
 import { Icon, type IconName } from './Icon.js';
-import { xdbGifUrl, xdbEnabled, XRAY_FILTER, XRAY_GROUND, XRAY_BLEND } from '../lib/exerciseArt.js';
+import { xdbGifUrl, xdbEnabled, retryGif, XRAY_FILTER, XRAY_GROUND, XRAY_BLEND } from '../lib/exerciseArt.js';
 
 /** Будет ли у превью картинка (видео, анимация или кадр) — то же правило, что внутри TechniqueThumb. */
 export function hasTechniqueArt(mediaId: string | null | undefined, exerciseId?: string | null): boolean {
@@ -115,7 +115,7 @@ export function TechniqueThumb({
               alt=""
               loading="lazy"
               onLoad={() => i === 0 && setLoaded(true)}
-              onError={() => i === 0 && setFailed(true)}
+              onError={(e) => { if (i === 0 && !retryGif(e.currentTarget)) setFailed(true); }}
               className={gif ? 'frame-fade' : drawing ? 'ek-art frame-fade' : 'frame-fade'}
               style={{
                 position: 'absolute',
