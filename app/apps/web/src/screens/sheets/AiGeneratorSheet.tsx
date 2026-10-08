@@ -928,7 +928,7 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {day.exercises.map((ex, i) => (
           <div key={`${ex.exerciseId}_${i}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <TechniqueThumb mediaId={ex.mediaId} size={40} radius={10} />
+            <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={40} radius={10} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 {ex.role === 'main' && <span aria-label="основное" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--text)', flexShrink: 0 }} />}
@@ -1128,7 +1128,7 @@ function WorkoutSwapSheet({ clientId, target, exclude, onClose, onPick }: {
               background: a.sameLift ? 'var(--volt-soft)' : 'var(--surface-2)', color: 'var(--text)',
             }}
           >
-            <TechniqueThumb mediaId={a.mediaId} size={48} radius={11} animate={false} />
+            <TechniqueThumb mediaId={a.mediaId} exerciseId={a.exerciseId} size={48} radius={11} animate={false} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-md)' }}>{a.name}</div>
               <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>

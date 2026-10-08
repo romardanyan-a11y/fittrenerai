@@ -166,7 +166,7 @@ export function WorkoutBuilderPanel() {
         {exercises.map((e, i) => (
           <Card key={`${e.exerciseId}-${i}`} style={{ padding: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <TechniqueThumb mediaId={e.mediaId} size={40} />
+              <TechniqueThumb mediaId={e.mediaId} exerciseId={e.exerciseId} size={40} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 14 }}>
                   {e.name}

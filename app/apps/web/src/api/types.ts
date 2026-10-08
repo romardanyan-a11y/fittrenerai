@@ -217,6 +217,9 @@ export interface PackageInvoice {
 }
 
 /** Single contract for the data layer. `mock` (in-browser) and `live` (Fastify) both implement it. */
+/** заметка к упражнению прошлой тренировки: id — упражнение в той тренировке */
+export interface ExerciseNote { id: string; workoutId: string; date: string; text: string }
+
 export interface Api {
   /* auth */
   authenticate(): Promise<Session>;
@@ -271,6 +274,8 @@ export interface Api {
   completeWorkout(workoutId: string, opts?: { carryOver?: boolean }): Promise<{ ok: true; report?: WorkoutReport | null; carryOverId?: string | null }>;
   /** Выйти, не завершая, и отменить: из расписания — вернётся в расписание, разовая — отменена. */
   cancelWorkout(workoutId: string): Promise<{ status: 'planned' | 'cancelled' }>;
+  /** удалить проведённую тренировку; занятие из пакета возвращается */
+  deleteWorkout(workoutId: string): Promise<{ ok: true; packageReturned: boolean }>;
 
   /* training packages («осталось N из M») */
   getPackages(clientId: string): Promise<TrainingPackage[]>;
@@ -493,6 +498,10 @@ export interface Api {
   ensureSelfClient(): Promise<{ id: string; created: boolean }>;
   /** Прогресс по каждому упражнению из истории (1ПМ / повторы / секунды по тренировкам). */
   getExerciseProgress(clientId: string): Promise<{ exercises: ExerciseProgressItem[] }>;
+  /** заметки к упражнениям из прошлых тренировок клиента: по id упражнения, новые сверху */
+  getExerciseNotes(clientId: string, exerciseIds: string[], excludeWorkoutId?: string): Promise<{ notes: Record<string, ExerciseNote[]> }>;
+  /** стереть заметку прошлой тренировки */
+  deleteExerciseNote(noteId: string): Promise<{ ok: true }>;
   /** Кольца и неделя для «Сегодня» тренера. */
   getCoachDay(): Promise<CoachDay>;
   getNutritionAnalytics(): Promise<Array<{

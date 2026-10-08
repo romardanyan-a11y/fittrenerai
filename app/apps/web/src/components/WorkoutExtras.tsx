@@ -1,0 +1,236 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { estimate1rm } from '@fit/domain';
+import { isTimedExercise, fmtSeconds } from '@fit/shared';
+import type { WorkoutExercise } from '@fit/shared';
+import { api } from '../api/index.js';
+import type { ExerciseNote } from '../api/types.js';
+import { Icon } from './Icon.js';
+import { useApp } from '../store/app.js';
+import { haptics } from '../platform/telegram.js';
+import { errorText } from '../lib/errors.js';
+
+/*
+ * Три вещи в экране тренировки, о которых попросил владелец 09.10.2026:
+ *   ExerciseNotes — прошлые заметки к этому упражнению («делал с зелёной резинкой»): видно
+ *     прямо в тренировке, можно стереть и написать новую;
+ *   TechniqueInline — «Как выполнять» раскрывается под анимацией, без ухода в шторку;
+ *   ExerciseDoneProgress — упражнение сделано: сегодня против прошлого раза и линия роста,
+ *     которая дорисовывается на глазах (прогресс «прям во время или после упражнения»).
+ */
+
+const fmt = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+const dayLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
+
+/** Заметки по упражнению из прошлых тренировок: две последних, остальные — по касанию. */
+export function ExerciseNotes({ clientId, workoutId, exerciseIds, ex, onAdd }: {
+  clientId: string;
+  workoutId: string;
+  /** все упражнения тренировки — одним запросом на всю тренировку */
+  exerciseIds: string[];
+  ex: WorkoutExercise;
+  /** написать заметку к упражнению в этой тренировке */
+  onAdd: () => void;
+}) {
+  const qc = useQueryClient();
+  const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
+  const [all, setAll] = useState(false);
+  const key = ['exercise-notes', clientId, workoutId, exerciseIds.join(',')];
+  const { data } = useQuery({
+    queryKey: key,
+    queryFn: () => api.getExerciseNotes(clientId, exerciseIds, workoutId),
+    staleTime: 5 * 60_000,
+    enabled: exerciseIds.length > 0,
+  });
+  const list = data?.notes[ex.exerciseId] ?? [];
+  const shown = all ? list : list.slice(0, 2);
+  const hasOwn = !!ex.note?.trim();
+
+  async function remove(n: ExerciseNote) {
+    const ok = await confirm({ title: 'Стереть заметку?', message: `«${n.text}»`, confirmLabel: 'Стереть', danger: true });
+    if (!ok) return;
+    qc.setQueryData<{ notes: Record<string, ExerciseNote[]> }>(key, (old) => old ? { notes: { ...old.notes, [ex.exerciseId]: (old.notes[ex.exerciseId] ?? []).filter((x) => x.id !== n.id) } } : old);
+    try {
+      await api.deleteExerciseNote(n.id);
+      haptics.success();
+    } catch (e) {
+      toast(errorText(e, 'Не получилось стереть'));
+      void qc.invalidateQueries({ queryKey: key });
+    }
+  }
+
+  if (!list.length && hasOwn) return null;
+  return (
+    <section className="wx-notes" aria-label="Заметки к упражнению">
+      {list.length > 0 && (
+        <ul>
+          {shown.map((n) => (
+            <li key={n.id}>
+              <Icon name="note" size={15} style={{ flexShrink: 0, marginTop: 2, color: 'var(--plate-yellow-text)' }} />
+              <span className="wx-note-text">
+                {n.text}
+                <small>{dayLabel(n.date)}</small>
+              </span>
+              <button type="button" className="wx-note-del" onClick={() => void remove(n)} aria-label={`Стереть заметку от ${dayLabel(n.date)}`}>
+                <Icon name="close" size={14} strokeWidth={2.4} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="wx-notes-actions">
+        {list.length > 2 && !all && (
+          <button type="button" onClick={() => setAll(true)}>Ещё {list.length - 2}</button>
+        )}
+        {!hasOwn && (
+          <button type="button" onClick={onAdd}>
+            <Icon name="plus" size={14} strokeWidth={2.4} />
+            {list.length ? 'Новая заметка' : 'Заметка к упражнению'}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** «Как выполнять» — раскрывается под анимацией: шаги, частые ошибки. */
+export function TechniqueInline({ exerciseId }: { exerciseId: string }) {
+  const [open, setOpen] = useState(false);
+  // тот же ключ, что у шторки техники: открытое здесь не грузится там второй раз
+  const { data: ex, isLoading } = useQuery({ queryKey: ['exercise', exerciseId], queryFn: () => api.getExercise(exerciseId), enabled: open, staleTime: 30 * 60_000 });
+  const steps = ex?.techniqueJson?.steps ?? (ex?.techniqueRu ? [ex.techniqueRu] : []);
+  const mistakes = ex?.techniqueJson?.mistakes ?? [];
+  return (
+    <div className={open ? 'wx-tech open' : 'wx-tech'}>
+      <button type="button" className="wx-tech-toggle" aria-expanded={open} onClick={() => { haptics.selection(); setOpen(!open); }}>
+        <Icon name="book" size={15} />
+        <span style={{ flex: 1 }}>Как выполнять</span>
+        <Icon name="chevron" size={15} style={{ transform: open ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .2s var(--ease-out)' }} />
+      </button>
+      {open && (
+        <div className="wx-tech-body">
+          {isLoading ? (
+            <p className="wx-mute">Загружаю…</p>
+          ) : steps.length ? (
+            <>
+              <ol>{steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+              {mistakes.length > 0 && (
+                <>
+                  <div className="wx-tech-warn">Частые ошибки</div>
+                  <ul>{mistakes.map((m, i) => <li key={i}>{m}</li>)}</ul>
+                </>
+              )}
+            </>
+          ) : (
+            <p className="wx-mute">Описания техники пока нет — смотри анимацию и спроси тренера.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Лучшее за сегодня по упражнению: вес — 1ПМ по формуле, без веса — повторы, на время — секунды. */
+function todayValue(ex: WorkoutExercise): { value: number; kind: 'weight' | 'reps' | 'time' } | null {
+  const done = ex.sets.filter((s) => s.done && s.reps > 0);
+  if (!done.length) return null;
+  if (isTimedExercise(ex.name)) return { value: Math.max(...done.map((s) => s.reps)), kind: 'time' };
+  const weighted = done.filter((s) => s.weight > 0);
+  if (weighted.length) {
+    const v = Math.max(...weighted.map((s) => estimate1rm(s.weight, s.reps, s.rpe != null ? Math.min(4, Math.max(0, 10 - s.rpe)) : 0)));
+    return { value: Math.round(v * 10) / 10, kind: 'weight' };
+  }
+  return { value: Math.max(...done.map((s) => s.reps)), kind: 'reps' };
+}
+
+/**
+ * Упражнение сделано — сразу видно, как растёт: сегодня крупно, рядом прошлый раз и разница,
+ * ниже — линия по тренировкам (сегодняшняя точка последней), дорисовывается мелом.
+ * Новый лучший — жёлтая плашка «рекорд» (жёлтый — рекорды).
+ */
+export function ExerciseDoneProgress({ clientId, ex }: { clientId: string; ex: WorkoutExercise }) {
+  const { data } = useQuery({ queryKey: ['exercise-progress', clientId], queryFn: () => api.getExerciseProgress(clientId), staleTime: 5 * 60_000 });
+  const today = todayValue(ex);
+  if (!today) return null;
+  const item = data?.exercises.find((x) => x.exerciseId === ex.exerciseId && x.kind === today.kind);
+  const history = item?.sessions.map((s) => s.value) ?? [];
+  const last = history.length ? history[history.length - 1]! : null;
+  const best = history.length ? Math.max(...history) : null;
+  const record = best != null && today.value > best;
+  const diff = last != null ? today.value - last : null;
+  const pct = last ? Math.round(((today.value - last) / last) * 1000) / 10 : null;
+  const show = (v: number) => (today.kind === 'time' ? fmtSeconds(v) : today.kind === 'reps' ? `${v} повт.` : `${fmt(v)} кг`);
+  const values = [...history.slice(-7), today.value];
+  return (
+    <section className={record ? 'wx-prog record' : 'wx-prog'} aria-label="Прогресс по упражнению">
+      <div className="wx-prog-head">
+        <span className="wx-prog-kicker">
+          {record ? <><Icon name="trophy" size={14} /> Рекорд</> : <><Icon name="chart" size={14} /> Прогресс</>}
+        </span>
+        {pct != null && (
+          <span className={pct > 0.4 ? 'wx-prog-pct up' : pct < -0.4 ? 'wx-prog-pct down' : 'wx-prog-pct'}>
+            {pct > 0.4 ? '▲' : pct < -0.4 ? '▼' : '='} {pct > 0 ? '+' : ''}{fmt(pct)}%
+          </span>
+        )}
+      </div>
+      <div className="wx-prog-main">
+        <div>
+          {/* крупно — только число, единица мелко; «около» словом, а не знаком ≈ */}
+          <b className="wx-prog-value">
+            {today.kind === 'time' ? fmtSeconds(today.value) : fmt(today.value)}
+            {today.kind !== 'time' && <small>{today.kind === 'weight' ? 'кг' : 'повт.'}</small>}
+          </b>
+          <span className="wx-prog-sub">
+            {today.kind === 'weight' ? 'около стольких на один раз' : 'лучший подход сегодня'}
+            {last != null ? ` · в прошлый раз ${show(last)}${diff != null && Math.abs(diff) >= 0.1 ? ` (${diff > 0 ? '+' : '−'}${show(Math.abs(diff))})` : ''}` : ' · первый раз — это точка отсчёта'}
+          </span>
+        </div>
+        <ChalkLine values={values} />
+      </div>
+    </section>
+  );
+}
+
+/** Линия по тренировкам: штрих дорисовывается (stroke-dashoffset), последняя точка — сегодня. */
+function ChalkLine({ values }: { values: number[] }) {
+  const w = 120;
+  const h = 48;
+  if (values.length < 2) {
+    return (
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="wx-line">
+        <circle cx={w - 6} cy={h / 2} r={5} className="wx-line-dot" />
+      </svg>
+    );
+  }
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * (w - 12) + 6, h - 6 - ((v - min) / span) * (h - 12)] as const);
+  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const last = pts[pts.length - 1]!;
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="wx-line">
+      <path d={d} pathLength={1} className="wx-line-path" />
+      <circle cx={last[0]} cy={last[1]} r={5} className="wx-line-dot" />
+    </svg>
+  );
+}
+
+/** Режим зала (по одному подходу): последняя заметка к упражнению — одной строкой. */
+export function LatestExerciseNote({ clientId, workoutId, exerciseIds, exerciseId }: { clientId: string; workoutId: string; exerciseIds: string[]; exerciseId: string }) {
+  const { data } = useQuery({
+    queryKey: ['exercise-notes', clientId, workoutId, exerciseIds.join(',')],
+    queryFn: () => api.getExerciseNotes(clientId, exerciseIds, workoutId),
+    staleTime: 5 * 60_000,
+    enabled: exerciseIds.length > 0,
+  });
+  const n = data?.notes[exerciseId]?.[0];
+  if (!n) return null;
+  return (
+    <div className="wx-note-line">
+      <Icon name="note" size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+      <span>{n.text} <small>· {dayLabel(n.date)}</small></span>
+    </div>
+  );
+}

@@ -56,8 +56,9 @@ export function Sparkline({ values, width = 64, height = 26 }: { values: number[
   const last = pts[pts.length - 1]!;
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden style={{ flexShrink: 0 }}>
-      <polyline points={pts.map(([x, y]) => `${x},${y}`).join(' ')} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={last[0]} cy={last[1]} r={2.6} fill={color} />
+      {/* линия дорисовывается мелом при появлении (Strava Year in Sport: линия = усилие) */}
+      <polyline className="spark-draw" pathLength={1} points={pts.map(([x, y]) => `${x},${y}`).join(' ')} fill="none" stroke={color} strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round" />
+      <circle className="spark-dot" cx={last[0]} cy={last[1]} r={2.8} fill={color} />
     </svg>
   );
 }

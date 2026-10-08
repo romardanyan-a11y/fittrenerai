@@ -744,6 +744,92 @@ export function registerFeatures(app: FastifyInstance) {
     })).max(40),
   });
 
+  /**
+   * Заметки к упражнению из прошлых тренировок клиента (владелец 09.10.2026: «написал „делал с
+   * зелёной резинкой“ — когда по плану выпадает то же упражнение, во время тренировки видит
+   * комментарии; можно удалять и писать новые»). Заметка живёт в упражнении своей тренировки
+   * (WorkoutExercise.notes): новая пишется в текущей, старые — отсюда, удалить — стереть её.
+   */
+  app.get('/clients/:id/exercise-notes', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const q = req.query as { ids?: string; exclude?: string };
+    if (!(await canAccessClient(c, id))) return fail('FORBIDDEN', 'нет доступа к другому клиенту');
+    const ids = (q.ids ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 60);
+    if (!ids.length) return ok({ notes: {} });
+    const rows = await prisma.workoutExercise.findMany({
+      where: {
+        tenantId: c.tenantId, exerciseId: { in: ids }, notes: { not: null },
+        workout: { clientId: id, status: 'completed', ...(q.exclude ? { id: { not: q.exclude } } : {}) },
+      },
+      select: { id: true, exerciseId: true, notes: true, workoutId: true, workout: { select: { completedAt: true } } },
+      orderBy: { workout: { completedAt: 'desc' } },
+      take: 400,
+    });
+    const notes: Record<string, Array<{ id: string; workoutId: string; date: string; text: string }>> = {};
+    for (const r of rows) {
+      const text = r.notes?.trim();
+      if (!text) continue;
+      const list = (notes[r.exerciseId] ??= []);
+      if (list.length < 10) list.push({ id: r.id, workoutId: r.workoutId, date: localDate(r.workout.completedAt ?? new Date()), text });
+    }
+    return ok({ notes });
+  });
+
+  /** Стереть заметку к упражнению прошлой тренировки (подходы не трогаем). */
+  app.delete('/exercise-notes/:id', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const we = await prisma.workoutExercise.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true, workout: { select: { clientId: true } } } });
+    if (!we) return fail('NOTE_NOT_FOUND', 'not found');
+    if (!(await canAccessClient(c, we.workout.clientId))) return fail('FORBIDDEN', 'нельзя менять чужую заметку');
+    await prisma.workoutExercise.update({ where: { id }, data: { notes: null } });
+    return ok({ ok: true as const });
+  });
+
+  /**
+   * Удалить прошлую тренировку (владелец 09.10.2026: «нужно добавить возможность удалять и
+   * редактировать прошлые тренировки»). Рекорды, прогресс, серия, награды и программа
+   * считаются по тренировкам на лету — пересчитаются сами. Занятие, списанное за неё из
+   * пакета, возвращается; у абонемента на срок — минус посещение. Клиент тренера удаляет
+   * только то, что делал сам (онлайн); очную — тренер.
+   */
+  app.delete('/workouts/:id', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const w = await prisma.workout.findFirst({
+      where: { id, tenantId: c.tenantId },
+      select: { id: true, clientId: true, status: true, mode: true, source: true, completedAt: true, exercises: { select: { sets: { where: { completed: true }, select: { id: true }, take: 1 } } } },
+    });
+    if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
+    if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя удалить чужую тренировку');
+    if (w.status !== 'completed') return fail('NOT_COMPLETED', 'удалить можно только проведённую тренировку');
+    if (c.role === 'client' && w.mode !== 'online') return fail('FORBIDDEN', 'очную тренировку удаляет тренер');
+    const counted = w.source !== 'carryover' && w.exercises.some((e) => e.sets.length > 0);
+    let returned = false;
+    await prisma.$transaction(async (tx) => {
+      if (counted && w.completedAt) {
+        // тот же пакет, что списал занятие при завершении: действующий, купленный до тренировки
+        const pkg = await tx.clientPackage.findFirst({
+          where: { tenantId: c.tenantId, clientId: w.clientId, status: { in: ['active', 'exhausted'] }, usedSessions: { gt: 0 }, purchasedAt: { lte: w.completedAt } },
+          orderBy: { purchasedAt: 'desc' },
+        });
+        if (pkg && (pkg.endsAt || pkg.autoDeduct)) {
+          const used = pkg.usedSessions - 1;
+          await tx.clientPackage.update({
+            where: { id: pkg.id },
+            data: pkg.endsAt ? { usedSessions: used } : { usedSessions: used, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
+          });
+          returned = !pkg.endsAt;
+        }
+      }
+      // подходы, упражнения и видео к подходам уходят каскадом
+      await tx.workout.delete({ where: { id: w.id } });
+    });
+    invalidateReadiness(c.tenantId, w.clientId);
+    return ok({ ok: true as const, packageReturned: returned });
+  });
+
   // Full-state save: reconciles exercise/set rows with the payload snapshot (update-in-place
   // for known ids, create for new, delete for removed). ВАЖНО: раньше это было
   // deleteMany+createMany на каждый save — все WorkoutSet id менялись, что каскадно
@@ -1144,12 +1230,14 @@ export function registerFeatures(app: FastifyInstance) {
       where: { tenantId: c.tenantId, completed: true, workoutExercise: { workout: { clientId: id, status: 'completed' } } },
       select: {
         actualWeightKg: true, actualReps: true, rpe: true,
-        workoutExercise: { select: { exerciseId: true, workoutId: true, exercise: { select: { nameRu: true, nameEn: true, equipment: true } }, workout: { select: { completedAt: true, gymId: true } } } },
+        // медиа — ради анимации: без строки медиа у упражнений ExerciseDB вместо гифки был значок
+        // гантели (владелец 09.10.2026: «так и не отображаются многие упражнения»)
+        workoutExercise: { select: { exerciseId: true, workoutId: true, exercise: { select: { nameRu: true, nameEn: true, equipment: true, media: { take: 1, select: { externalUrl: true, storageProvider: true, storageKey: true } } } }, workout: { select: { completedAt: true, gymId: true } } } },
       },
       orderBy: { createdAt: 'desc' }, take: 6000,
     }), prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { homeGymId: true } })]);
     type Sess = { at: number; value: number; weightKg: number; reps: number };
-    const byEx = new Map<string, { name: string; nameEn: string | null; weighted: boolean; sessions: Map<string, Sess> }>();
+    const byEx = new Map<string, { name: string; nameEn: string | null; media: MediaRow | null; weighted: boolean; sessions: Map<string, Sess> }>();
     for (const st of sets) {
       const we = st.workoutExercise;
       // тренажёры другого зала — не в прогресс: там свои стеки, «60» там ≠ «60» здесь
@@ -1157,7 +1245,7 @@ export function registerFeatures(app: FastifyInstance) {
       const kg = Number(st.actualWeightKg ?? 0);
       const reps = st.actualReps ?? 0;
       if (reps <= 0) continue;
-      const entry = byEx.get(we.exerciseId) ?? { name: we.exercise.nameRu, nameEn: we.exercise.nameEn, weighted: false, sessions: new Map<string, Sess>() };
+      const entry = byEx.get(we.exerciseId) ?? { name: we.exercise.nameRu, nameEn: we.exercise.nameEn, media: we.exercise.media[0] ?? null, weighted: false, sessions: new Map<string, Sess>() };
       if (kg > 0) entry.weighted = true;
       const rir = st.rpe != null ? Math.min(4, Math.max(0, 10 - Number(st.rpe))) : 0;
       const at = (we.workout.completedAt ?? new Date()).getTime();
@@ -1176,7 +1264,7 @@ export function registerFeatures(app: FastifyInstance) {
         .map((x) => ({ ...x, value: kind === 'weight' ? Math.round(x.value * 10) / 10 : x.reps }));
       const trend = exerciseTrend(sessions.map((x) => ({ at: x.at, value: x.value })));
       return {
-        exerciseId, name: e.name, mediaId: mediaIdFor(exerciseId, null), kind,
+        exerciseId, name: e.name, mediaId: mediaIdFor(exerciseId, e.media), kind,
         sessions: sessions.map((x) => ({ date: localDate(new Date(x.at)), value: x.value, weightKg: x.weightKg, reps: x.reps })),
         first: trend?.first ?? 0, best: trend?.best ?? 0, last: trend?.last ?? 0,
         changePct: trend?.changePct ?? null, monthPct: trend?.monthPct ?? null,

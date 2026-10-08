@@ -15,6 +15,7 @@ import { Icon } from './Icon.js';
 import { Ring, pressHandlers, Sheet, ListCard, ListRow } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { gymHint } from '../lib/gymHint.js';
+import { LatestExerciseNote } from './WorkoutExtras.js';
 
 /**
  * Режим зала — вся тренировка по одному подходу на экран.
@@ -271,6 +272,8 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                     {!timed && perHandLabel(ex.name) ? ` · ${perHandLabel(ex.name)}` : ''}
                   </div>
                 )}
+                {/* последняя заметка к упражнению из прошлых тренировок («с зелёной резинкой») */}
+                {workout && <LatestExerciseNote clientId={workout.clientId} workoutId={workout.id} exerciseIds={exs.map((e) => e.exerciseId)} exerciseId={ex.exerciseId} />}
               </div>
               {/* планке вес не нужен — показываем, только если он есть (планка с блином) */}
               {(!timed || set.weight > 0) && (

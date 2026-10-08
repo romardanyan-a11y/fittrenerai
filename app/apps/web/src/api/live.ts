@@ -259,6 +259,7 @@ export const liveApi: Api = {
   saveWorkout: (w) => req(`/workouts/${w.id}`, { method: 'PATCH', body: JSON.stringify(w) }),
   completeWorkout: (id, opts) => req(`/workouts/${id}/complete`, { method: 'POST', ...(opts?.carryOver ? { body: JSON.stringify({ carryOver: true }) } : {}) }),
   cancelWorkout: (id) => req(`/workouts/${id}/cancel`, { method: 'POST' }),
+  deleteWorkout: (id) => req(`/workouts/${id}`, { method: 'DELETE' }),
 
   getMeasurements: (id) => req(`/clients/${id}/measurements`),
   getMeasurementZones: (id) => req(`/clients/${id}/measurement-zones`),
@@ -275,6 +276,8 @@ export const liveApi: Api = {
   getCoachDay: () => req(`/analytics/coach-day?tz=${encodeURIComponent(deviceTz())}`),
   ensureSelfClient: () => req('/me/self-client', { method: 'POST' }),
   getExerciseProgress: (clientId) => req(`/clients/${clientId}/exercise-progress`),
+  getExerciseNotes: (clientId, ids, exclude) => req(`/clients/${clientId}/exercise-notes?ids=${encodeURIComponent(ids.join(','))}${exclude ? `&exclude=${encodeURIComponent(exclude)}` : ''}`),
+  deleteExerciseNote: (id) => req(`/exercise-notes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   recognizeFoodText: (id, text) => req(`/clients/${id}/nutrition/recognize/text`, { method: 'POST', body: JSON.stringify({ text }) }),
   commentMeal: async (id, input) => { await req(`/clients/${id}/nutrition/comment`, { method: 'PUT', body: JSON.stringify(input) }); },
   setWater: (id, glasses, date) => req(`/clients/${id}/water`, { method: 'PUT', body: JSON.stringify({ glasses, date }) }),

@@ -188,7 +188,14 @@ export function WorkoutScreen() {
   // On mount: start a workout if none is active (из шаблона / дня программы / повтора),
   // ЛИБО загрузить уже завершённую для правки (?edit=<id>) — без пересоздания.
   useEffect(() => {
-    if (useWorkout.getState().workout) return;
+    const active = useWorkout.getState().workout;
+    // правка прошлой при идущей другой: не подменяем идущую (её бы сохранило и стёрло) — назад
+    if (editWorkoutId && active && active.id !== editWorkoutId) {
+      toast('Сначала завершите текущую тренировку');
+      nav(-1);
+      return;
+    }
+    if (active) return;
     let cancelled = false;
     const load = editWorkoutId
       ? api.getWorkout(editWorkoutId)

@@ -18,6 +18,7 @@ import { TechniqueThumb } from './TechniqueThumb.js';
 import { xdbGifUrl, XRAY_GROUND } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
 import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
+import { ExerciseNotes, TechniqueInline, ExerciseDoneProgress } from './WorkoutExtras.js';
 
 /**
  * Тренировка клиента по одному упражнению. Человеку в зале нужно одно: что делать прямо
@@ -390,11 +391,11 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             // «Негатив» ExerciseDB — на грифеле мира, а не в чёрной коробке (lib/exerciseArt.ts)
             // без анимации — низкая полоса со значком, а не пустая плашка на 200 px (разбор Impeccable 05.10)
             style={{
-              position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: xdbGifUrl(ex.mediaId, ex.exerciseId) ? 200 : 88, padding: 0, border: 0, borderRadius: 16, overflow: 'hidden',
+              position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: xdbGifUrl(ex.mediaId, ex.exerciseId) ? 248 : 88, padding: 0, border: 0, borderRadius: 16, overflow: 'hidden',
               background: xdbGifUrl(ex.mediaId, ex.exerciseId) ? XRAY_GROUND : 'var(--raised)',
             }}
           >
-            <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={xdbGifUrl(ex.mediaId, ex.exerciseId) ? 200 : 64} radius={0} bordered={false} animate icon="dumbbell" label="техника" />
+            <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={xdbGifUrl(ex.mediaId, ex.exerciseId) ? 248 : 64} radius={0} bordered={false} animate icon="dumbbell" label="техника" />
             <span style={{ position: 'absolute', left: 12, top: 12, padding: '4px 10px', borderRadius: 999, background: 'var(--bg)', color: 'var(--text-mute)', fontSize: 12, fontWeight: 600 }}>
               {ex.supersetGroup ? 'Суперсет · ' : ''}{idx + 1} из {exs.length}
             </span>
@@ -433,6 +434,18 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               <span>{[note, setNote ? `подход: ${setNote}` : null].filter(Boolean).join(' · ')}</span>
             </button>
           )}
+          {/* заметки из прошлых тренировок к этому упражнению и «Как выполнять» — прямо здесь
+              (владелец 09.10.2026: «резинка зелёная», техника без ухода с экрана) */}
+          {workout && (
+            <ExerciseNotes
+              clientId={workout.clientId}
+              workoutId={workout.id}
+              exerciseIds={exs.map((e) => e.exerciseId)}
+              ex={ex}
+              onAdd={() => onComment(ex.id, null)}
+            />
+          )}
+          <TechniqueInline exerciseId={ex.exerciseId} />
 
           {/* упражнение на время: «Засечь время» — его главное действие; остальное — в «⋯» */}
           {timed && cur && (
@@ -497,6 +510,9 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           >
             <Icon name="plus" size={16} /> Добавить подход
           </button>
+
+          {/* все подходы упражнения сделаны — сразу видно, как растёт (владелец 09.10.2026) */}
+          {workout && doneOfEx > 0 && doneOfEx === ex.sets.length && <ExerciseDoneProgress clientId={workout.clientId} ex={ex} />}
 
           {/* блины на грифе и разминка — компактно под таблицей */}
           {!allDone && (plates?.perSide.length || warm.length > 0) ? (
@@ -605,10 +621,13 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             );
           }
           if (fb) {
+            // рекорд — жёлтой плашкой с хлопком прямо в момент подхода (как живой PR у Hevy;
+            // жёлтый — «рекорды»): награда в момент усилия, а не потом в «Итоге»
+            const pr = fb.fb.kind === 'record';
             return (
-              <div style={infoBox}>
+              <div style={pr ? { ...infoBox, background: 'var(--tint-yellow)', boxShadow: 'inset 0 0 0 2px var(--plate-yellow)', animation: 'badge-pop .6s var(--ease-quick)' } : infoBox}>
                 {timerBtn ?? (
-                  <span style={{ width: 34, height: 34, borderRadius: 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: FEEDBACK_LOOK[fb.fb.kind].color }}>
+                  <span style={{ width: 34, height: 34, borderRadius: pr ? 999 : 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: pr ? 'var(--plate-yellow)' : 'var(--surface-2)', color: pr ? '#3a2600' : FEEDBACK_LOOK[fb.fb.kind].color }}>
                     <Icon name={FEEDBACK_LOOK[fb.fb.kind].icon} size={18} strokeWidth={2.2} />
                   </span>
                 )}
