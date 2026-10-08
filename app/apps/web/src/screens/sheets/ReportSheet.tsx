@@ -291,11 +291,12 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
       <div style={{ textAlign: 'center', padding: '6px 0 4px' }}>
         <h2 className="display" style={{ fontSize: 24, fontWeight: 700, margin: 0 }}>{all ? 'Тренировка закончена' : 'Почти всё'}</h2>
         {milestone ? (
-          // веха серии — на первой тренировке недели (как у Hevy и Strava: 2–5 недель, потом 10, 15, 25…)
+          // веха серии — на первой тренировке недели (как у Hevy и Strava: 2–5 недель, потом 10, 15, 25…);
+          // зелёным, как медали «недели подряд» в наградах (белый на заливке «Сегодня сделано» держит 4,5:1)
           <div
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 8, margin: '10px 0 0', padding: '8px 14px', borderRadius: 999,
-              fontWeight: 800, fontSize: 14.5, color: 'var(--chalk)', background: 'var(--slate)',
+              fontWeight: 800, fontSize: 14.5, color: '#fff', background: 'var(--hero-green)',
               animation: 'badge-pop .6s var(--ease-quick) .5s both',
             }}
           >
