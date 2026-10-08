@@ -305,6 +305,12 @@ model ClientPackage {
   renewalOfferedAt DateTime?
   /// клиент нажал «Продлить» — счёт выставлен; условная отметка против двойного тапа
   renewalAcceptedAt DateTime?
+  /// Абонемент на срок, а не на занятия (владелец 08.10.2026: «человек платит за месяц, год или
+  /// другой промежуток»): срок месяцами или днями, действует до endsAt. У такого totalSessions = 0,
+  /// а usedSessions считает посещения — без списания.
+  periodMonths  Int?
+  periodDays    Int?
+  endsAt        DateTime?
 
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
@@ -796,6 +802,9 @@ model PackageInvoice {
   packageId     String?
   /// продление: остаток текущего пакета переносится в новый (клиент за него уже заплатил)
   carryOver     Boolean   @default(false)
+  /// абонемент на срок (см. ClientPackage.periodMonths / periodDays)
+  periodMonths  Int?
+  periodDays    Int?
   createdAt     DateTime  @default(now())
   claimedAt     DateTime?
   paidAt        DateTime?

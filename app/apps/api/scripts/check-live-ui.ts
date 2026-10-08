@@ -181,17 +181,12 @@ try {
   for (const l of ['Начать', 'Здоровье', 'Опытный', 'Зал', 'Дальше', 'Женщина', 'Дальше', 'Дальше', 'Дальше', 'Ничего, всё в порядке', 'Дальше']) {
     if (!(await click(cp, l))) break;
   }
-  await expectText(cp, /Готово, Вера[\s\S]*Рассказать подробнее/, 'короткая анкета — итог после 10 вопросов');
-  for (const l of ['Рассказать подробнее — ещё пара вопросов', 'Дальше', 'Нет', 'На ногах',
-    'Ягодицы', 'Дальше', 'Выпады', 'Дальше', 'Вечером', 'Да, по фото', 'Без лактозы', 'Дальше', 'Итоги недели', 'Дальше']) {
-    if (!(await click(cp, l))) break;
-  }
-  await expectText(cp, /Какие привычки/, 'шаг привычек');
-  // одна привычка из списка и один готовый шаблон
+  // привычки — в основной анкете (08.10.2026): обычные уже отмечены, добавляем готовый шаблон
+  await expectText(cp, /Какие привычки/, 'шаг привычек в основной анкете');
   const picked: string[] = await cp.evaluate(() => {
     const out: string[] = [];
     const water = [...document.querySelectorAll('button')].find((b) => /Вода/.test(b.textContent ?? '') && b.getBoundingClientRect().height > 0);
-    if (water) { water.click(); out.push('Вода'); }
+    if (water?.getAttribute('aria-pressed') !== 'false') out.push('Вода');
     const head = [...document.querySelectorAll('div')].find((d) => d.textContent?.trim() === 'Ещё — из готовых');
     const chip = head?.nextElementSibling?.querySelector('button');
     if (chip) { chip.click(); out.push((chip.textContent ?? '').trim()); }
@@ -200,6 +195,11 @@ try {
   await cp.waitForTimeout(500);
   await shot(cp, '02-habits');
   await click(cp, 'Дальше');
+  await expectText(cp, /Готово, Вера[\s\S]*Рассказать подробнее/, 'короткая анкета — итог после 11 вопросов');
+  for (const l of ['Рассказать подробнее — ещё пара вопросов', 'Дальше', 'Нет', 'На ногах',
+    'Ягодицы', 'Дальше', 'Выпады', 'Дальше', 'Вечером', 'Да, по фото', 'Без лактозы', 'Дальше', 'Итоги недели', 'Дальше']) {
+    if (!(await click(cp, l))) break;
+  }
   await click(cp, 'Готово');
   await cp.waitForTimeout(2000);
   await expectText(cp, /Привет, Вера/, 'главная клиента после анкеты');

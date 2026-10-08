@@ -32,6 +32,7 @@ import { WeeklyReportCard } from '../components/WeeklyReport.js';
 import { whatsNewDot } from '../components/WhatsNew.js';
 import { HomeHead, BarHero, DoneHero, ChalkWeek, heroMeta } from '../components/ChalkHome.js';
 import { useAchievementsBaseline } from '../components/Medals.js';
+import { MissedSessionCard } from '../components/MissedSession.js';
 import { MiniRecoveryCard } from '../components/BodyRecovery.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
@@ -230,6 +231,8 @@ function ClientHomeInner() {
         {/* начатая и забытая тренировка (таймер тикает часами) — спросить, что с ней */}
         <BotMoveCard />
         <StaleWorkoutBanner />
+        {/* пропущенная тренировка программы: сделал / пропустить / перенести */}
+        <MissedSessionCard clientId={clientId} program={program} mineOnly={!isSelf} />
 
         {/* Идёт тренировка — самое важное, что сейчас можно показать, поэтому
             в самом верху. Появляется сама, без действий клиента. */}

@@ -4,7 +4,7 @@ import type { Client, TrainFormat } from '@fit/shared';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
 import {
-  readinessLabel, averageReadiness,
+  readinessLabel, averageReadiness, pluralRu, periodDaysLeft,
 } from '@fit/domain';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import type { MuscleReadiness } from '@fit/shared';
@@ -32,6 +32,7 @@ import { TRAIN_FORMAT_INFO, TRAIN_FORMAT_ORDER } from '../lib/trainFormat.js';
 import { PauseSheet, PAUSE_INFO, pauseUntil } from '../components/Pause.js';
 import { reportSummary } from '../components/WeeklyReport.js';
 import { ChatThread } from '../components/ChatThread.js';
+import { MissedSessionCard } from '../components/MissedSession.js';
 import { JournalExport } from '../components/JournalExport.js';
 
 // Разделы карточки — вкладками прямо в ней, а не отдельными панелями поверх:
@@ -58,6 +59,7 @@ export function ClientProfileScreen() {
   const nav = useNavigate();
   const theme = useApp((s) => s.theme);
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
   const show = useOverlay((s) => s.show);
   // ползунок времени на карте тела: часов вперёд (как в «Роме» владельца, 06.10.2026)
   const [previewHours, setPreviewHours] = useState(0);
@@ -169,7 +171,10 @@ export function ClientProfileScreen() {
   const [barEl, setBarEl] = useState<HTMLDivElement | null>(null);
   useEffect(() => { if (barEl) barEl.inert = startVisible; }, [barEl, startVisible]);
   const activePkg = packages.find((p) => p.status === 'active');
-  const pkgLeft = activePkg ? activePkg.totalSessions - activePkg.usedSessions : null;
+  // абонемент на срок: «осталось N дней» вместо занятий; пакет занятий — как было
+  const pkgDays = activePkg?.endsAt ? periodDaysLeft(`${activePkg.endsAt}T23:59:59`) - 1 : null;
+  const pkgLeft = activePkg && pkgDays == null ? activePkg.totalSessions - activePkg.usedSessions : null;
+  const pkgEnds = activePkg?.endsAt ? new Date(`${activePkg.endsAt}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : null;
 
   if (!client) {
     return (
@@ -189,6 +194,28 @@ export function ClientProfileScreen() {
     if (!to) return;
     // без записи в расписании — день программы по номеру, веса подставит экран тренировки
     go(!next.session && to === `/clients/${id}/workout` ? `${to}?pw=${next.week}&pd=${next.dayNumber}` : to);
+  }
+
+  async function removeClient() {
+    if (!client) return;
+    const first = client.fullName.split(' ')[0] ?? client.fullName;
+    const ok = await confirm({
+      title: `Удалить ${first} из клиентов?`,
+      message: `${first} пропадёт из вашего списка и расписания, место на тарифе освободится. История тренировок останется у вас; если клиент в Setly, бот скажет, что можно заниматься самому. Вернуть — пригласить снова по ссылке.`,
+      confirmLabel: 'Удалить',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.removeClient(id);
+      haptics.success();
+      toast(`${first} — больше не ваш клиент`);
+      await qc.invalidateQueries({ queryKey: ['clients'] });
+      void qc.invalidateQueries({ queryKey: ['schedule'] });
+      nav('/clients', { replace: true });
+    } catch (e) {
+      toast(errorText(e, 'Не получилось удалить'));
+    }
   }
 
   const format = client.anketa?.trainFormat ?? null;
@@ -262,12 +289,20 @@ export function ClientProfileScreen() {
       warn: true,
       onClick: () => show('package', { clientId: id }),
     }] : []),
+    ...(activePkg && pkgDays != null && pkgDays <= 5 ? [{
+      icon: 'ticket' as IconName,
+      text: pkgDays < 0 ? 'Абонемент закончился — предложите продление' : pkgDays === 0 ? 'Сегодня последний день абонемента — предложите продление' : `Абонемент до ${pkgEnds} — осталось ${pluralRu(pkgDays, 'день', 'дня', 'дней')}, предложите продление`,
+      warn: true,
+      onClick: () => show('package', { clientId: id }),
+    }] : []),
   ];
 
   const overview = (
     <>
       {/* заведён вручную и ещё не в Setly — ссылка на эту же карточку (без дубля) */}
       <ClientConnectCard clientId={id} name={client.fullName} />
+      {/* тренер видит и пропуски клиента: отметить, пропустить или перенести за него */}
+      <MissedSessionCard clientId={id} program={program} />
       {status.length > 0 && (
         <>
           <SectionTitle>Сегодня</SectionTitle>
@@ -335,9 +370,9 @@ export function ClientProfileScreen() {
         />
         <ManageRow
           icon="ticket"
-          title="Пакет занятий"
-          value={activePkg ? `осталось ${pkgLeft} из ${activePkg.totalSessions}` : 'не продан'}
-          warn={pkgLeft != null && pkgLeft <= 2}
+          title={pkgDays != null ? 'Абонемент' : 'Пакет занятий'}
+          value={!activePkg ? 'не продан' : pkgDays != null ? `до ${pkgEnds} · осталось ${pluralRu(Math.max(0, pkgDays), 'день', 'дня', 'дней')}` : `осталось ${pkgLeft} из ${activePkg.totalSessions}`}
+          warn={(pkgLeft != null && pkgLeft <= 2) || (pkgDays != null && pkgDays <= 5)}
           onClick={() => show('package', { clientId: id })}
         />
         <ManageRow
@@ -367,6 +402,14 @@ export function ClientProfileScreen() {
               title="Анкета"
               value={hasAnketaAnswers(client) ? 'заполнена' : 'не заполнена'}
               onClick={() => setAnketaOpen(true)}
+            />
+            {/* убрать клиента у себя (владелец 08.10.2026): карточка в архив, история остаётся */}
+            <ManageRow
+              icon="trash"
+              title="Удалить клиента"
+              value="отвязать от себя — история тренировок останется у вас"
+              warn
+              onClick={() => void removeClient()}
             />
           </>
         ) : (

@@ -4,6 +4,7 @@ import { prisma, type Prisma } from '@fit/db';
 import { ok, fail, ctx, type Ctx } from './http.js';
 import { tgCall, onBotCallback, closeButtons, openAppKeyboard, appUrl, type BotCallbackQuery } from './telegram-bot.js';
 import { APP_NAME } from '@fit/shared';
+import { isPeriod, periodEnd, periodLabel } from '@fit/domain';
 
 /**
  * Счёт клиенту за пакет занятий — прямо в Telegram.
@@ -24,8 +25,14 @@ const rub = (n: number) => `${new Intl.NumberFormat('ru-RU').format(n)} ₽`;
 const sessionsWord = (n: number) =>
   n % 10 === 1 && n % 100 !== 11 ? 'занятие'
     : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'занятия' : 'занятий';
-const packageLabel = (inv: { totalSessions: number; priceRub: number }) =>
-  `${inv.totalSessions} ${sessionsWord(inv.totalSessions)} — ${rub(inv.priceRub)}`;
+type PeriodFields = { periodMonths?: number | null; periodDays?: number | null };
+const periodOf = (x: PeriodFields) => ({ months: x.periodMonths ?? null, days: x.periodDays ?? null });
+/** «10 занятий — 15 000 ₽» или «абонемент на 1 месяц — 5 000 ₽» (срок, а не занятия — 08.10.2026) */
+const packageLabel = (inv: { totalSessions: number; priceRub: number } & PeriodFields) =>
+  isPeriod(periodOf(inv))
+    ? `абонемент на ${periodLabel(periodOf(inv))} — ${rub(inv.priceRub)}`
+    : `${inv.totalSessions} ${sessionsWord(inv.totalSessions)} — ${rub(inv.priceRub)}`;
+const dayMonth = (d: Date) => d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' });
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -40,8 +47,25 @@ export async function sellPackage(
   db: Db,
   tenantId: string,
   clientId: string,
-  input: { totalSessions: number; priceRub: number; note?: string | null; autoDeduct?: boolean; carryOver?: boolean },
+  input: { totalSessions: number; priceRub: number; note?: string | null; autoDeduct?: boolean; carryOver?: boolean } & PeriodFields,
 ) {
+  // абонемент на срок: занятия не считаются; продление — с конца текущего срока, а не с
+  // сегодня (оплаченные дни не теряются)
+  if (isPeriod(periodOf(input))) {
+    const now = new Date();
+    const cur = input.carryOver
+      ? await db.clientPackage.findFirst({ where: { tenantId, clientId, status: 'active', endsAt: { gt: now } }, orderBy: { endsAt: 'desc' }, select: { endsAt: true } })
+      : null;
+    const start = cur?.endsAt && cur.endsAt > now ? cur.endsAt : now;
+    await db.clientPackage.updateMany({ where: { tenantId, clientId, status: 'active' }, data: { status: 'archived' } });
+    return db.clientPackage.create({
+      data: {
+        tenantId, clientId, totalSessions: 0, priceRub: Math.round(input.priceRub), note: input.note?.trim() || null,
+        autoDeduct: false, periodMonths: input.periodMonths ?? null, periodDays: input.periodDays ?? null,
+        endsAt: periodEnd(start, periodOf(input)),
+      },
+    });
+  }
   let carried = 0;
   if (input.carryOver) {
     const active = await db.clientPackage.findMany({ where: { tenantId, clientId, status: 'active' }, select: { totalSessions: true, usedSessions: true } });
@@ -64,9 +88,10 @@ export async function sellPackage(
 function invoiceDto(i: {
   id: string; clientId: string; totalSessions: number; priceRub: number; note: string | null;
   status: string; createdAt: Date; claimedAt: Date | null; paidAt: Date | null;
-}) {
+} & PeriodFields) {
   return {
     id: i.id, clientId: i.clientId, totalSessions: i.totalSessions, priceRub: i.priceRub, note: i.note,
+    periodMonths: i.periodMonths ?? null, periodDays: i.periodDays ?? null,
     status: i.status as 'sent' | 'claimed' | 'paid' | 'cancelled',
     createdAt: i.createdAt.toISOString(),
     claimedAt: i.claimedAt?.toISOString() ?? null,
@@ -109,6 +134,7 @@ export async function confirmInvoice(invoiceId: string, tenantId: string) {
     if (flipped.count === 0) return { invoice: inv, fresh: false, pkg: null };
     const pkg = await sellPackage(tx, tenantId, inv.clientId, {
       totalSessions: inv.totalSessions, priceRub: inv.priceRub, note: inv.note ?? 'оплачен по счёту', carryOver: inv.carryOver,
+      periodMonths: inv.periodMonths, periodDays: inv.periodDays,
     });
     const updated = await tx.packageInvoice.update({ where: { id: inv.id }, data: { packageId: pkg.id } });
     return { invoice: updated, fresh: true, pkg };
@@ -121,7 +147,7 @@ export async function confirmInvoice(invoiceId: string, tenantId: string) {
     if (tgId) {
       await tgCall('sendMessage', {
         chat_id: tgId,
-        text: `✅ Оплата подтверждена! Пакет активен: ${packageLabel(result.invoice)}.`
+        text: `✅ Оплата подтверждена! ${result.pkg?.endsAt ? `Абонемент активен до ${dayMonth(result.pkg.endsAt)}` : `Пакет активен: ${packageLabel(result.invoice)}`}.`
           + (result.pkg && result.pkg.totalSessions > result.invoice.totalSessions
             ? `\nВместе с остатком прошлого — ${result.pkg.totalSessions} ${sessionsWord(result.pkg.totalSessions)}.` : '')
           + '\nДо встречи на тренировке 💪',
@@ -192,10 +218,13 @@ async function onCoachConfirm(q: BotCallbackQuery, invoiceId: string) {
 }
 
 const CreateInvoiceSchema = z.object({
-  totalSessions: z.number().int().min(1).max(200),
+  totalSessions: z.number().int().min(0).max(200),
   priceRub: z.number().min(1).max(1_000_000),
   note: z.string().max(200).optional(),
-});
+  // абонемент на срок — месяцами или днями; тогда занятий нет
+  periodMonths: z.number().int().min(1).max(24).optional(),
+  periodDays: z.number().int().min(1).max(730).optional(),
+}).refine((x) => x.totalSessions > 0 || x.periodMonths || x.periodDays, { message: 'занятия или срок' });
 
 const SettingsSchema = z.object({
   morningPlan: z.boolean().optional(),
@@ -220,14 +249,14 @@ async function sendInvoice(input: {
   priceRub: number;
   note?: string | null;
   carryOver?: boolean;
-}): Promise<{ invoice: Prisma.PackageInvoiceGetPayload<object> } | { error: 'NO_PAYMENT_DETAILS' | 'SEND_FAILED' }> {
+} & PeriodFields): Promise<{ invoice: Prisma.PackageInvoiceGetPayload<object> } | { error: 'NO_PAYMENT_DETAILS' | 'SEND_FAILED' }> {
   const details = input.coach.profile?.paymentDetails?.trim();
   if (!details) return { error: 'NO_PAYMENT_DETAILS' };
   const inv = await prisma.packageInvoice.create({
     data: {
       tenantId: input.tenantId, clientId: input.clientId,
       totalSessions: input.totalSessions, priceRub: Math.round(input.priceRub), note: input.note?.trim() || null,
-      carryOver: input.carryOver ?? false,
+      carryOver: input.carryOver ?? false, periodMonths: input.periodMonths ?? null, periodDays: input.periodDays ?? null,
     },
   });
   const text = [
@@ -279,14 +308,25 @@ export async function runRenewalOffers(now = new Date()) {
       AND "updatedAt" >= ${since}
     ORDER BY "updatedAt" ASC
     LIMIT 500`;
-  const candidates = ids.length
-    ? await prisma.clientPackage.findMany({ where: { id: { in: ids.map((r) => r.id) } }, orderBy: { updatedAt: 'asc' } })
+  const sessionPkgs = ids.length
+    ? await prisma.clientPackage.findMany({ where: { id: { in: ids.map((r) => r.id) }, endsAt: null }, orderBy: { updatedAt: 'asc' } })
     : [];
+  // абонементы на срок: до конца ≤3 дней (или закончился в последние 2 дня)
+  const periodPkgs = await prisma.clientPackage.findMany({
+    where: {
+      renewalOfferedAt: null, status: { in: ['active', 'exhausted'] },
+      endsAt: { gte: new Date(now.getTime() - 2 * 86_400_000), lte: new Date(now.getTime() + 3 * 86_400_000) },
+    },
+    orderBy: { endsAt: 'asc' },
+    take: 500,
+  });
+  const candidates = [...sessionPkgs, ...periodPkgs];
   let offered = 0;
   let coachNotified = 0;
   for (const pkg of candidates) {
-    const left = pkg.totalSessions - pkg.usedSessions;
-    if (left > 2) continue;
+    const period = !!pkg.endsAt;
+    const left = period ? 0 : pkg.totalSessions - pkg.usedSessions;
+    if (!period && left > 2) continue;
     // продали новый пакет или счёт уже выставлен — предлагать нечего
     const newer = await hasNewerPackageOrOpenInvoice(pkg);
     const client = await prisma.client.findFirst({
@@ -301,7 +341,9 @@ export async function runRenewalOffers(now = new Date()) {
     });
     if (claimed.count === 0 || newer || !client || !coach || coach.profile?.renewalOffers === false) continue;
 
-    const leftText = left <= 0 ? 'Пакет занятий закончился' : `Осталось ${left} ${sessionsWord(left)} из ${pkg.totalSessions}`;
+    const leftText = pkg.endsAt
+      ? pkg.endsAt <= now ? 'Абонемент закончился' : `Абонемент заканчивается ${dayMonth(pkg.endsAt)}`
+      : left <= 0 ? 'Пакет занятий закончился' : `Осталось ${left} ${sessionsWord(left)} из ${pkg.totalSessions}`;
     const canInvoice = Boolean(coach.profile?.paymentDetails?.trim()) && pkg.priceRub > 0;
     const clientTg = client.user?.telegramUserId;
     if (canInvoice && clientTg) {
@@ -310,8 +352,10 @@ export async function runRenewalOffers(now = new Date()) {
         text: [
           `🔔 ${leftText}.`,
           '',
-          `Продлим? Такой же пакет: ${packageLabel(pkg)}.`,
-          left > 0
+          `Продлим? Такой же ${period ? 'абонемент' : 'пакет'}: ${packageLabel(pkg)}.`,
+          period
+            ? `Нажмите «Продлить» — придёт счёт с реквизитами тренера. Новый срок начнётся с конца текущего.`
+            : left > 0
             ? `Нажмите «Продлить» — придёт счёт с реквизитами тренера. Оставшиеся ${left} ${sessionsWord(left)} перейдут в новый пакет.`
             : 'Нажмите «Продлить» — придёт счёт с реквизитами тренера.',
         ].join('\n'),
@@ -380,7 +424,8 @@ async function onRenewAccept(q: BotCallbackQuery, packageId: string) {
   const coach = await coachOf(pkg.tenantId, { coachProfileId: client.coachId });
   const sent = await sendInvoice({
     tenantId: pkg.tenantId, clientId: client.id, clientTelegramId: client.user.telegramUserId!, coach,
-    totalSessions: pkg.totalSessions, priceRub: pkg.priceRub, note: 'продление пакета', carryOver: true,
+    totalSessions: pkg.totalSessions, priceRub: pkg.priceRub, note: pkg.endsAt ? 'продление абонемента' : 'продление пакета', carryOver: true,
+    periodMonths: pkg.periodMonths, periodDays: pkg.periodDays,
   });
   if ('error' in sent) {
     await closeButtons(q, 'Не получилось выставить счёт — тренер свяжется с вами.');
@@ -486,6 +531,7 @@ export function registerInvoices(app: FastifyInstance) {
     const sent = await sendInvoice({
       tenantId: c.tenantId, clientId: id, clientTelegramId: tgId, coach,
       totalSessions: body.totalSessions, priceRub: body.priceRub, note: body.note,
+      periodMonths: body.periodMonths, periodDays: body.periodDays,
     });
     if ('error' in sent) {
       return sent.error === 'NO_PAYMENT_DETAILS'

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
-import { SELF_TENANT } from '@fit/shared';
+import { APP_NAME, SELF_TENANT } from '@fit/shared';
 import { ok, fail, ctx } from './http.js';
 import { issueToken, revokeUserTenantSessions } from './auth.js';
 import { tgCall } from './telegram-bot.js';
@@ -68,6 +68,32 @@ export async function leaveCoachTenant(userId: string, tenantId: string, reason:
 }
 
 /**
+ * Тренер убирает клиента у себя (владелец 08.10.2026: «нужно дать возможность удалить клиента
+ * — отвязать от себя»). Карточка — в архив (история тренировок остаётся у тренера, место в
+ * тарифе освобождается), будущие записи снимаются; если клиент в Setly — его доступ к тренеру
+ * закрыт, а бот говорит ему, что можно заниматься самому. Пригласить снова — та же ссылка:
+ * карточка вернётся со всей историей.
+ */
+export async function removeClientByCoach(tenantId: string, clientId: string, coachName: string): Promise<boolean> {
+  const card = await prisma.client.findFirst({ where: { id: clientId, tenantId, status: 'active' } });
+  if (!card) return false;
+  await prisma.client.update({ where: { id: card.id }, data: { status: 'archived' } });
+  await prisma.workout.deleteMany({ where: { tenantId, clientId, status: 'planned', scheduledAt: { gte: new Date() } } });
+  if (!card.userId) return true;
+  const m = await prisma.tenantMembership.findFirst({ where: { userId: card.userId, tenantId, role: 'client', status: 'active' } });
+  if (m) await prisma.tenantMembership.update({ where: { id: m.id }, data: { status: 'left' } });
+  await revokeUserTenantSessions(card.userId, tenantId);
+  const user = await prisma.user.findUnique({ where: { id: card.userId }, select: { telegramUserId: true } });
+  if (user?.telegramUserId) {
+    await tgCall('sendMessage', {
+      chat_id: user.telegramUserId,
+      text: `Работа с тренером ${coachName} в ${APP_NAME} завершена. Анкета и привычки сохранятся: откройте ${APP_NAME} и выберите «Занимаюсь сам» — ИИ составит программу, и можно продолжать.`,
+    }).catch(() => undefined);
+  }
+  return true;
+}
+
+/**
  * Пришёл к новому тренеру по ссылке или коду: от прежних тренеров открепляем (вход не
  * должен открывать случайного из двух), анкету переносим в новую карточку.
  */
@@ -121,6 +147,16 @@ export function registerCoachLink(app: FastifyInstance) {
     return ok({ id: client.id, created: true });
   });
 
+
+  // тренер убирает клиента у себя: карточка в архив, доступ клиента закрыт (removeClientByCoach)
+  app.post('/clients/:id/remove', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role !== 'owner' && c.role !== 'coach') return fail('FORBIDDEN', 'только для тренера');
+    const { id } = req.params as { id: string };
+    const me = await prisma.user.findUnique({ where: { id: c.userId }, select: { displayName: true } });
+    if (!(await removeClientByCoach(c.tenantId, id, me?.displayName ?? 'Тренер'))) return fail('CLIENT_NOT_FOUND', 'клиент не найден');
+    return ok({ removed: true });
+  });
 
   // открепиться от тренера → «занимаюсь сам» (своё пространство найдётся или появится)
   app.post('/me/leave-coach', async (req) => {

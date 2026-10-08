@@ -204,7 +204,8 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   const [diet, setDiet] = useState<string[]>(saved?.diet ?? []);
   const [motivation, setMotivation] = useState<string[]>(saved?.motivation ?? []);
   // привычки, которые человек сам берёт в работу — а не «по умолчанию все пять»
-  const [habitsPick, setHabitsPick] = useState<string[]>([]);
+  // обычные привычки уже отмечены — лишние человек снимет (пустой «Режим дня» не помогает)
+  const [habitsPick, setHabitsPick] = useState<string[]>(() => HABITS.filter((h) => h.defaultOn).map((h) => h.id));
   const toggleHabit = (id: string) => { haptics.selection(); setHabitsPick((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id])); };
   const [saving, setSaving] = useState(false);
   const autoTimer = useRef<number | null>(null);
@@ -246,12 +247,10 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           motivation,
         },
       });
-      // «Режим дня» — ровно те привычки, что выбрал (ни одной — пустой, добавит потом).
-      // Не дошёл до вопроса (короткая анкета) — остаются привычки по умолчанию
-      if (more) {
-        await api.setHabitsConfig(client.id, habitsConfigFromPick(habitsPick)).catch(() => undefined);
-        void qc.invalidateQueries({ queryKey: ['habits', client.id] });
-      }
+      // «Режим дня» — ровно те привычки, что выбрал (ни одной — пустой, добавит потом);
+      // вопрос о привычках теперь в основной анкете — сохраняем всегда
+      await api.setHabitsConfig(client.id, habitsConfigFromPick(habitsPick)).catch(() => undefined);
+      void qc.invalidateQueries({ queryKey: ['habits', client.id] });
       // занимающемуся сам — его же настройки напоминаний: включаем то, что выбрал;
       // без вопроса о мотивации напоминания остаются включёнными, как по умолчанию
       if (isSelf && more) {
@@ -653,9 +652,10 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         </div>
       ),
     },
+    // привычки — в основной анкете, а не за «Рассказать подробнее» (владелец 08.10.2026:
+    // «в самом начале можно предложить выбрать свои привычки или которые хочется внедрить»)
     {
       key: 'habits',
-      extra: true,
       title: 'Какие привычки берёшь в работу?',
       cta: habitsPick.length ? 'Дальше' : 'Пока без привычек',
       body: (

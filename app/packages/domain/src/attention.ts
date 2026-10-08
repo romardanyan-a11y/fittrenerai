@@ -59,7 +59,8 @@ export interface AttentionRow {
 export interface AttentionInput {
   feel?: Array<{ clientId: string; clientName: string; sleep: number; soreness: number; energy: number; note?: string | null }>;
   atRisk?: Array<{ clientId: string; clientName: string; daysSinceVisit: number }>;
-  expiring?: Array<{ clientId: string; clientName: string; left: number; total: number }>;
+  /** daysLeft — абонемент на срок: дней до конца (≤0 — закончился); тогда left/total не про занятия */
+  expiring?: Array<{ clientId: string; clientName: string; left: number; total: number; daysLeft?: number | null }>;
   ending?: Array<{ clientId: string; clientName: string; left: number }>;
   /** дни рождения сегодня — поздравить одним касанием (раньше — отдельной карточкой над списком) */
   birthdays?: Array<{ clientId: string; clientName: string; turns: number }>;
@@ -129,9 +130,13 @@ export function attentionRows(input: AttentionInput): AttentionRow[] {
     });
   }
   for (const p of input.expiring ?? []) {
+    const period = p.daysLeft != null;
+    const over = period ? p.daysLeft! <= 0 : p.left <= 0;
     row(p.clientId, p.clientName).reasons.push({
-      text: p.left <= 0 ? 'пакет закончился' : `пакет: осталось ${p.left} из ${p.total}`,
-      tone: 'yellow', priority: p.left <= 0 ? 3 : 2, act: 'package', kind: 'package',
+      text: period
+        ? over ? 'абонемент закончился' : `абонемент: ${p.daysLeft === 1 ? 'остался 1 день' : `осталось ${pluralRu(p.daysLeft!, 'день', 'дня', 'дней')}`}`
+        : over ? 'пакет закончился' : `пакет: осталось ${p.left} из ${p.total}`,
+      tone: 'yellow', priority: over ? 3 : 2, act: 'package', kind: 'package',
     });
   }
   for (const p of input.ending ?? []) {

@@ -24,7 +24,7 @@ import { sendCoachChatMessage } from './chat.js';
 import { gymOf, gymWhere, gymHints, countsForProgress } from './gyms.js';
 import { sellPackage } from './invoices.js';
 import { localDate, localDayRange, addDays, dateWeekday } from './time.js';
-import { NOT_SELF_PROGRAM, validTimeZone, carryScheduleToNewProgram, claimAndFillPlanned, syncSessionTitles, unscheduleProgram, upcomingSessions } from './program-schedule.js';
+import { NOT_SELF_PROGRAM, validTimeZone, carryScheduleToNewProgram, claimAndFillPlanned, syncSessionTitles, unscheduleProgram, upcomingSessions, holdUntilFirstWorkout, missedSessions, resolveMissed } from './program-schedule.js';
 import { analyzeWorkoutAI } from './ai.js';
 import { recordError } from './errors.js';
 import { invalidateReadiness } from './readiness-cache.js';
@@ -32,7 +32,7 @@ import { checkAndCountUsage } from './entitlements.js';
 import type { ResolvedStrength } from './programs.js';
 import { adjustWorkoutForDay, toggleLoadAdjust, loadAdjustDto } from './day-adjust.js';
 import { activePause, pausesOf } from './pauses.js';
-import { workoutFacts, pluralRu, isGymDependent } from '@fit/domain';
+import { workoutFacts, pluralRu, isGymDependent, periodDaysLeft } from '@fit/domain';
 
 /**
  * Growth features (LAUNCH_PLAN §4): training packages, program templates,
@@ -923,7 +923,8 @@ export function registerFeatures(app: FastifyInstance) {
     if (!ownClientId) {
       const ids = [...new Set([...list, ...done].map((w) => w.clientId))];
       const packages = ids.length
-        ? await prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, clientId: { in: ids }, status: 'active' }, select: { clientId: true, totalSessions: true, usedSessions: true } })
+        // абонементы на срок — без счёта занятий: в расписании им нечего показывать
+        ? await prisma.clientPackage.findMany({ where: { tenantId: c.tenantId, clientId: { in: ids }, status: 'active', endsAt: null }, select: { clientId: true, totalSessions: true, usedSessions: true } })
         : [];
       for (const p of packages) {
         const cur = pack.get(p.clientId) ?? { left: 0, total: 0 };
@@ -1004,6 +1005,34 @@ export function registerFeatures(app: FastifyInstance) {
       title: w.title ?? 'Тренировка', scheduledAt: w.scheduledAt?.toISOString() ?? null,
       clientResponse: w.clientResponse ?? null,
     });
+  });
+
+  /**
+   * Пропущенная тренировка программы (владелец 08.10.2026): «сделал» — отметить выполненной,
+   * «пропустить» — просто пропустить, «перенести» — на дату, и следующие сдвигаются за ней.
+   * Клиент решает только за свои самостоятельные (online); очные — тренер.
+   */
+  app.post('/schedule/:workoutId/missed', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { workoutId } = req.params as { workoutId: string };
+    const body = parse(z.discriminatedUnion('action', [
+      z.object({ action: z.literal('done') }),
+      z.object({ action: z.literal('skip') }),
+      z.object({ action: z.literal('move'), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+    ]), req.body);
+    if (!body) return BAD();
+    const w = await prisma.workout.findFirst({ where: { id: workoutId, tenantId: c.tenantId, status: 'planned', programWeek: { not: null } }, select: { clientId: true, mode: true } });
+    if (!w) return fail('SESSION_NOT_FOUND', 'тренировка не найдена или уже начата');
+    if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'чужая тренировка');
+    if (c.role === 'client' && w.mode !== 'online') return fail('FORBIDDEN', 'очную тренировку переносит тренер');
+    const r = await resolveMissed(c.tenantId, workoutId, body);
+    if ('error' in r) return fail(r.error, r.error === 'BAD_DATE' ? 'дата — сегодня или позже' : 'тренировка не найдена');
+    if (body.action === 'done') {
+      invalidateReadiness(c.tenantId, w.clientId);
+      // как у обычной: пакет, отчёт тренеру, «живая программа» (best-effort)
+      await onWorkoutCompleted(c.tenantId, workoutId).catch(() => null);
+    }
+    return ok(r);
   });
 
   app.delete('/schedule/:workoutId', async (req) => {
@@ -1255,6 +1284,8 @@ export function registerFeatures(app: FastifyInstance) {
   app.get('/clients/:id/packages', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
+    // абонемент на срок кончается по дате — отмечаем при чтении (как «exhausted» у пакета занятий)
+    await prisma.clientPackage.updateMany({ where: { tenantId: c.tenantId, clientId: id, status: 'active', endsAt: { lt: new Date() } }, data: { status: 'exhausted' } });
     const list = await prisma.clientPackage.findMany({
       where: { tenantId: c.tenantId, clientId: id }, orderBy: { purchasedAt: 'desc' }, take: 20,
     });
@@ -1265,7 +1296,7 @@ export function registerFeatures(app: FastifyInstance) {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
     const body = parse(CreatePackageSchema, req.body);
-    if (!body) return BAD();
+    if (!body || (!body.totalSessions && !body.periodMonths && !body.periodDays)) return BAD();
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     // new sale archives the previous active package (remaining sessions do not stack — простота учёта);
@@ -1287,10 +1318,11 @@ export function registerFeatures(app: FastifyInstance) {
     const pkg = await prisma.clientPackage.findFirst({ where: { id: packageId, tenantId: c.tenantId } });
     if (!pkg) return fail('PACKAGE_NOT_FOUND', 'not found');
     if (pkg.status === 'archived') return fail('PACKAGE_ARCHIVED', 'пакет заменён более новым — отметки недоступны');
-    const used = Math.max(0, Math.min(pkg.totalSessions, pkg.usedSessions + body.dir));
+    // абонемент на срок: отметка — посещение, без потолка и без «закончился»
+    const used = pkg.endsAt ? Math.max(0, pkg.usedSessions + body.dir) : Math.max(0, Math.min(pkg.totalSessions, pkg.usedSessions + body.dir));
     const p = await prisma.clientPackage.update({
       where: { id: packageId },
-      data: { usedSessions: used, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
+      data: pkg.endsAt ? { usedSessions: used } : { usedSessions: used, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
     });
     return ok(packageDto(p));
   });
@@ -1598,6 +1630,8 @@ export function registerFeatures(app: FastifyInstance) {
   app.get('/clients/:id/program', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
+    // программа ждёт первую тренировку: пока её не было, прошедшие даты переезжают на сегодня
+    await holdUntilFirstWorkout(c.tenantId, id).catch(() => false);
     // программа, пройденные дни, ближайшие записи и картинки — разом: по очереди это были
     // три-четыре обмена с далёкой базой (~150 мс каждый) на одном из главных экранов
     const [p, doneAll, upcoming] = await Promise.all([
@@ -1618,9 +1652,11 @@ export function registerFeatures(app: FastifyInstance) {
     // привязанные к дням при переносе — тоже, хоть и старше программы (их делали по ней же)
     const done = doneAll.filter((w) => w.completedAt && (w.completedAt >= p.createdAt || w.source === 'import'));
     const last = done[0];
+    const missed = p.schedule ? await missedSessions(c.tenantId, id, p.schedule as ProgramSchedule) : [];
     return ok({
       ...programDto(p),
       upcoming: p.schedule ? upcoming : [],
+      missed,
       lastDone: last ? { week: last.programWeek!, day: last.programDay!, at: last.completedAt!.toISOString() } : null,
       doneDays: [...new Set(done.map((w) => `${w.programWeek}:${w.programDay}`))],
     });
@@ -2011,11 +2047,13 @@ export function registerFeatures(app: FastifyInstance) {
       return left <= 3 ? [{ clientId: p.clientId, clientName: name, left }] : [];
     }).sort((a, b) => a.left - b.left);
 
+    // пакет занятий — осталось ≤2; абонемент на срок — до конца ≤5 дней (или уже кончился)
     const expiring = activePkgs
-      .filter((p) => p.totalSessions - p.usedSessions <= 2)
+      .filter((p) => (p.endsAt ? periodDaysLeft(p.endsAt, now) <= 5 : p.totalSessions - p.usedSessions <= 2))
       .map((p) => ({
         clientId: p.clientId, clientName: p.client.fullName,
         left: p.totalSessions - p.usedSessions, total: p.totalSessions,
+        daysLeft: p.endsAt ? periodDaysLeft(p.endsAt, now) : null,
       }));
 
     const todayAt = localDate(now);
@@ -2306,12 +2344,15 @@ export function withTimedSeconds(weeks: ProgramWeek[], level: string | null): Pr
 function packageDto(p: {
   id: string; clientId: string; totalSessions: number; usedSessions: number;
   priceRub: number; status: string; autoDeduct: boolean; purchasedAt: Date; note: string | null;
+  periodMonths?: number | null; periodDays?: number | null; endsAt?: Date | null;
 }) {
   return {
     id: p.id, clientId: p.clientId, totalSessions: p.totalSessions, usedSessions: p.usedSessions,
     priceRub: p.priceRub, status: p.status, autoDeduct: p.autoDeduct,
     purchasedAt: p.purchasedAt.toISOString().slice(0, 10),
     note: p.note,
+    periodMonths: p.periodMonths ?? null, periodDays: p.periodDays ?? null,
+    endsAt: p.endsAt ? localDate(p.endsAt) : null,
   };
 }
 
@@ -2374,6 +2415,13 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       await prisma.clientPackage.update({
         where: { id: pkg.id },
         data: { usedSessions: used, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
+      });
+    }
+    // абонемент на срок (autoDeduct выключен) — посещения считаем, ничего не списываем
+    if (!pkg && w.source !== 'carryover' && !nothingDone) {
+      await prisma.clientPackage.updateMany({
+        where: { tenantId, clientId: w.clientId, status: 'active', endsAt: { not: null } },
+        data: { usedSessions: { increment: 1 } },
       });
     }
 
