@@ -4448,3 +4448,222 @@ body::before {
     transition: none;
   }
 }
+
+/* «Держи, чтобы подтвердить» (09.10.2026): заливка темнее красного бежит слева направо за
+   время удержания; отпустил раньше — откатывается, подпись «Держи, чтобы завершить» */
+.hold-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.hold-fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(0, 0, 0, 0.22);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.25s var(--ease-out);
+}
+.hold-btn.holding .hold-fill {
+  transform: scaleX(1);
+  transition: transform var(--hold-ms, 700ms) linear;
+}
+.hold-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.hold-btn.nudge .hold-label {
+  animation: hold-nudge 0.4s var(--ease-out);
+}
+@keyframes hold-nudge {
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hold-btn.nudge .hold-label {
+    animation: none;
+  }
+}
+
+/* три мини-блина под именем клиента (09.10.2026): тренировки — красный, сон — синий,
+   еда — жёлтый; блин — круг с отверстием, текст тушью; нет данных — бледно */
+.cg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+.cg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-dim);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cg-item.off {
+  color: var(--text-mute);
+  font-weight: 600;
+}
+.cg-plate {
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: radial-gradient(circle, var(--surface) 0 2px, transparent 2.5px), var(--cg, var(--text-mute));
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.12);
+}
+.cg-plate.red { --cg: var(--plate-red); }
+.cg-plate.blue { --cg: var(--plate-blue); }
+.cg-plate.yellow { --cg: var(--plate-yellow); }
+.cg-item.off .cg-plate {
+  --cg: var(--surface-2);
+  box-shadow: inset 0 0 0 1.5px var(--text-mute);
+}
+
+/* «Коридор нагрузки» (09.10.2026): белая карточка, зелёный коридор обычной нагрузки,
+   линия подходов тушью дорисовывается, точка недели — цветом вывода */
+.lc-card {
+  margin-top: 12px;
+  padding: 14px 16px 12px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.lc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lc-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+}
+.lc-sets {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.lc-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.lc-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.lc-sub {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+.lc-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 10px;
+  overflow: visible;
+}
+.lc-band {
+  fill: var(--tint-green);
+  stroke: var(--plate-green);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  stroke-opacity: 0.6;
+}
+.lc-line {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lc-line:not(.now) {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: wx-draw 0.9s var(--ease-out) 0.1s forwards;
+}
+.lc-line.now {
+  stroke-dasharray: 4 4;
+  stroke-opacity: 0.6;
+}
+.lc-pt {
+  fill: var(--text);
+}
+.lc-pt.focus {
+  stroke: var(--surface);
+  stroke-width: 2.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: badge-pop 0.5s var(--ease-quick) 0.9s both;
+}
+.lc-tick {
+  font-size: 11px;
+  fill: var(--text-mute);
+  font-family: var(--font-ui);
+}
+.lc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-mute);
+}
+.lc-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lc-legend-band {
+  width: 16px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--tint-green);
+  box-shadow: inset 0 0 0 1px var(--plate-green);
+}
+.lc-legend-line {
+  width: 16px;
+  height: 2.4px;
+  border-radius: 2px;
+  background: var(--text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-line:not(.now) {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .lc-pt.focus {
+    animation: none;
+  }
+}
+/* просело — подпись тоном «устал»; блин остаётся своего цвета */
+.cg-item.warn {
+  color: var(--fatigued);
+}

@@ -498,6 +498,8 @@ export interface Api {
   ensureSelfClient(): Promise<{ id: string; created: boolean }>;
   /** Прогресс по каждому упражнению из истории (1ПМ / повторы / секунды по тренировкам). */
   getExerciseProgress(clientId: string): Promise<{ exercises: ExerciseProgressItem[] }>;
+  /** сделанные подходы и тоннаж по неделям (10 недель, текущая последней) — «коридор нагрузки» */
+  getLoadWeeks(clientId: string): Promise<{ today: string; weeks: Array<{ start: string; sets: number; tonnageKg: number }> }>;
   /** заметки к упражнениям из прошлых тренировок клиента: по id упражнения, новые сверху */
   getExerciseNotes(clientId: string, exerciseIds: string[], excludeWorkoutId?: string): Promise<{ notes: Record<string, ExerciseNote[]> }>;
   /** стереть заметку прошлой тренировки */

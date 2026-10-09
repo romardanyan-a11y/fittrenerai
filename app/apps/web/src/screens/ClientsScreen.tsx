@@ -79,20 +79,31 @@ function buildSignals(input: {
   return out;
 }
 
-/** Неделя клиента: семь точек пн…вс, дни с тренировкой — зелёным блином («сделано»), сегодня — в обводке. */
-function WeekDots({ days }: { days: number[] }) {
-  const today = (new Date().getDay() + 6) % 7;
+
+/**
+ * Три мини-блина под именем (референс — три шкалы на главной WHOOP; 09.10.2026): тренировки
+ * за неделю — красный, сон сегодня — синий, еда — жёлтый. Весь список читается за секунду:
+ * у кого что просело. Нет данных — блин бледный и «—», место не пляшет. Блин — круг с
+ * отверстием, как настоящий диск; текст — тушью (Quiet Status), цвет — только у блина.
+ */
+function ClientGauges({ week, sleep, food }: {
+  week: number | null;
+  sleep: number | null;
+  food: { flag: string; daysSinceLast: number } | null;
+}) {
+  const foodText = !food ? 'еда —' : food.flag === 'silent' ? `еда: ${food.daysSinceLast} дн. нет` : food.flag === 'lowProtein' ? 'мало белка' : 'еда ✓';
+  const items = [
+    { tone: 'red', on: week != null && week > 0, warn: false, text: week != null ? `${week} трен.` : 'трен. —', spoken: week != null ? `тренировок на неделе: ${week}` : 'тренировок нет данных' },
+    { tone: 'blue', on: sleep != null, warn: sleep != null && sleep <= 2, text: sleep != null ? `сон ${sleep}/5` : 'сон —', spoken: sleep != null ? `сон сегодня ${sleep} из 5` : 'самочувствие сегодня не отмечено' },
+    { tone: 'yellow', on: !!food && food.flag !== 'silent', warn: food?.flag === 'silent', text: foodText, spoken: food ? `питание: ${foodText.replace('✓', 'ведёт')}` : 'питание не ведёт' },
+  ];
   return (
-    <span role="img" aria-label={`На этой неделе тренировок: ${days.reduce((a, b) => a + b, 0)}`} style={{ display: 'inline-flex', gap: 2 }}>
-      {days.slice(0, 7).map((d, i) => (
-        <span
-          key={i}
-          style={{
-            width: 6, height: 6, borderRadius: 999,
-            background: d > 0 ? 'var(--plate-green)' : i > today ? 'transparent' : 'var(--surface-2)',
-            boxShadow: i === today && !d ? 'inset 0 0 0 1px var(--text-mute)' : i > today && !d ? 'inset 0 0 0 1px var(--surface-2)' : undefined,
-          }}
-        />
+    <span className="cg" role="img" aria-label={items.map((i) => i.spoken).join(', ')}>
+      {items.map((i) => (
+        <span key={i.tone} className={`cg-item${i.on ? '' : ' off'}${i.warn ? ' warn' : ''}`} aria-hidden>
+          <i className={`cg-plate ${i.tone}`} />
+          {i.text}
+        </span>
       ))}
     </span>
   );
@@ -268,11 +279,17 @@ export function ClientsScreen() {
                   <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>
                     {[c.anketa?.trainFormat ? TRAIN_FORMAT_INFO[c.anketa.trainFormat].label.toLowerCase() : null, c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                   </div>
+                  <ClientGauges
+                    week={c.weekDays ? c.weekDays.reduce((a, b) => a + b, 0) : null}
+                    sleep={feel.find((f) => f.clientId === c.id)?.sleep ?? null}
+                    food={food.find((f) => f.clientId === c.id) ?? null}
+                  />
                   <SignalLines list={c.pause
                     // на паузе (болеет, отпуск) — не «пропал»: вместо тревог — причина и срок
                     ? [{ text: `пауза: ${PAUSE_INFO[c.pause.reason].short} ${pauseUntil(c.pause.until)}`, tone: 'var(--c-blue)', priority: 1 },
                       ...(signals.get(c.id) ?? []).filter((x) => !/без тренировок|еду не пишет|сегодня в/.test(x.text))]
-                    : signals.get(c.id) ?? []} />
+                    // сон и еда уже в мини-блинах выше — повод строкой не повторяем
+                    : (signals.get(c.id) ?? []).filter((x) => !/плохой сон сегодня|еду не пишет|мало белка/.test(x.text))} />
                 </div>
                 {/* готовность кольцом: цифра одна и та же, но видно «сколько до полной»;
                     под ним — неделя точками Пн–Вс (как активность за 7 дней у Hevy Coach) */}
@@ -295,7 +312,6 @@ export function ClientsScreen() {
                     </span>
                   </Ring>
                 </div>
-                {c.weekDays && <WeekDots days={c.weekDays} />}
                 </div>
               </ListRow>
             );

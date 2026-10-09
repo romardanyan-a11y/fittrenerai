@@ -1832,6 +1832,17 @@ export const mockApi: Api = {
       note: null, notFood: false, left: foodAiLeft, photoId: null, label: { packageGrams: 140 },
     };
   },
+  async getLoadWeeks(clientId) {
+    await delay(90);
+    const now = new Date();
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12);
+    // демо: ровно, потом неделя с перебором — видно и коридор, и выход за него
+    const sets = clientId === 'cl_anna' ? [32, 36, 34, 38, 40, 38, 42, 61, 44, 18] : [0, 0, 20, 24, 22, 26, 25, 27, 24, 9];
+    return {
+      today: now.toLocaleDateString('en-CA'),
+      weeks: sets.map((s, i) => ({ start: new Date(monday.getTime() + (i - 9) * 7 * 86_400_000).toLocaleDateString('en-CA'), sets: s, tonnageKg: s * 410 })),
+    };
+  },
   async getExerciseNotes(clientId, exerciseIds, excludeWorkoutId) {
     await delay(80);
     const fromWorkouts = Object.values(workouts)

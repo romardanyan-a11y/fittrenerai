@@ -276,6 +276,7 @@ export const liveApi: Api = {
   getCoachDay: () => req(`/analytics/coach-day?tz=${encodeURIComponent(deviceTz())}`),
   ensureSelfClient: () => req('/me/self-client', { method: 'POST' }),
   getExerciseProgress: (clientId) => req(`/clients/${clientId}/exercise-progress`),
+  getLoadWeeks: (clientId) => req(`/clients/${clientId}/load-weeks`),
   getExerciseNotes: (clientId, ids, exclude) => req(`/clients/${clientId}/exercise-notes?ids=${encodeURIComponent(ids.join(','))}${exclude ? `&exclude=${encodeURIComponent(exclude)}` : ''}`),
   deleteExerciseNote: (id) => req(`/exercise-notes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   recognizeFoodText: (id, text) => req(`/clients/${id}/nutrition/recognize/text`, { method: 'POST', body: JSON.stringify({ text }) }),

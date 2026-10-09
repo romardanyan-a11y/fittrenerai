@@ -41,3 +41,4 @@ export * from './xlsx.js';
 export * from './journal.js';
 export * from './swap.js';
 export * from './gyms.js';
+export * from './load-corridor.js';

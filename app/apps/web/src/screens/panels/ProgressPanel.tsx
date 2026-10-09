@@ -22,6 +22,7 @@ import { StrengthIndexCard } from '../../components/StrengthIndexCard.js';
 import { RewardsSection } from '../../components/Rewards.js';
 import { BodyRecoveryView } from '../../components/BodyRecovery.js';
 import { ProgressMomentumCard } from '../../components/Momentum.js';
+import { LoadCorridorCard } from '../../components/LoadCorridor.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
 
@@ -91,6 +92,8 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
                 постоянство → графики и нормы → инструменты в самом конце. */}
             {/* прирост в весах за месяц — то, чего не видно в зеркале (раньше — на главной клиента) */}
             {asTab && momentum && <ProgressMomentumCard m={momentum} />}
+            {/* коридор нагрузки — ровно, перебор или недобор одной картинкой (09.10.2026) */}
+            <LoadCorridorCard clientId={clientId} forClient={asTab || !isCoach} />
             <SectionTitle icon="chart">Упражнения</SectionTitle>
             <ExerciseProgressList clientId={clientId} />
             {/* индекс силы и баланс мышц — главный ответ на «а я сильный?» (как у Caliber) */}

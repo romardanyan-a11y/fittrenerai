@@ -1222,6 +1222,38 @@ export function registerFeatures(app: FastifyInstance) {
    * запаса по RPE: «8 с запасом 2» — как 10 до отказа); у упражнений без веса — лучшие
    * повторы, у упражнений на время — секунды. Так «80 × 8» и «85 × 6» сравнимы.
    */
+  /**
+   * Нагрузка по неделям — для «коридора нагрузки» (как Activity Path у Gentler Streak; владелец
+   * 09.10.2026, референсы): сделанные подходы и тоннаж за 10 недель, с понедельника, текущая —
+   * последней. Коридор (обычная нагрузка ±) считает интерфейс.
+   */
+  app.get('/clients/:id/load-weeks', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    if (!(await canAccessClient(c, id))) return fail('FORBIDDEN', 'нет доступа к другому клиенту');
+    const now = new Date();
+    const today = localDate(now);
+    const monday = addDays(today, -((dateWeekday(today) + 6) % 7));
+    const starts = Array.from({ length: 10 }, (_, i) => addDays(monday, (i - 9) * 7));
+    const from = localDayRange(starts[0]!).gte;
+    const sets = await prisma.workoutSet.findMany({
+      where: { tenantId: c.tenantId, completed: true, workoutExercise: { workout: { clientId: id, status: 'completed', completedAt: { gte: from } } } },
+      select: { actualWeightKg: true, actualReps: true, workoutExercise: { select: { workout: { select: { completedAt: true } } } } },
+      take: 20000,
+    });
+    const weeks = starts.map((start) => ({ start, sets: 0, tonnageKg: 0 }));
+    for (const st of sets) {
+      const at = st.workoutExercise.workout.completedAt;
+      if (!at) continue;
+      const d = localDate(at);
+      const i = weeks.findIndex((w, k) => d >= w.start && (k === weeks.length - 1 || d < weeks[k + 1]!.start));
+      if (i < 0) continue;
+      weeks[i]!.sets += 1;
+      weeks[i]!.tonnageKg += Number(st.actualWeightKg ?? 0) * (st.actualReps ?? 0);
+    }
+    return ok({ today, weeks: weeks.map((w) => ({ ...w, tonnageKg: Math.round(w.tonnageKg) })) });
+  });
+
   app.get('/clients/:id/exercise-progress', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
