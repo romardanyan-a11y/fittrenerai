@@ -325,6 +325,12 @@ export function ClientProfileScreen() {
               ? `По расписанию — ${fmtSession(next.session.scheduledAt)}.`
               : 'Это следующая тренировка программы: дни у клиента не закреплены.'}
           />
+          {/* любой другой день программы — неделя и день на выбор (владелец 09.10.2026) */}
+          <button type="button" className="cp-other-day" onClick={() => show('program', { clientId: id })}>
+            <Icon name="blocks" size={16} />
+            Начать другую тренировку из программы
+            <Icon name="chevron" size={15} />
+          </button>
         </div>
       ) : null}
 

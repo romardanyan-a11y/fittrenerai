@@ -42,3 +42,16 @@ export function formatClock(totalSec: number): string {
 }
 
 export { clamp };
+
+/**
+ * Тяжесть подхода одним словом — для узкой ячейки в списке тренировки (владелец 09.10.2026:
+ * «где отметка тяжести?» — цифры 6…10 ничего не говорили): ≤7 «легко», 8 «норм»,
+ * 9 «тяжело», 10 «отказ»; не отмечено — «—».
+ */
+export function rpeWord(rpe: number | null | undefined): string {
+  if (rpe == null) return '—';
+  if (rpe >= 10) return 'отказ';
+  if (rpe >= 9) return 'тяжело';
+  if (rpe >= 8) return 'норм';
+  return 'легко';
+}

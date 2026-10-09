@@ -746,10 +746,12 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
           onClick={(e) => { e.stopPropagation(); onStart(); }}
           aria-label={`Начать день «${day.title}»`}
           // справа без отрицательного поля: оно выводило кнопку на 4 px за край карточки
-          style={{ width: 44, height: 44, margin: '-4px -4px -4px -4px', marginRight: 0, padding: 0, border: 0, background: 'none', display: 'grid', placeItems: 'center', flexShrink: 0 }}
+          style={{ height: 44, margin: '-4px 0 -4px -4px', padding: 0, border: 0, background: 'none', display: 'grid', placeItems: 'center', flexShrink: 0 }}
         >
-          <span style={{ width: 36, height: 36, borderRadius: 10, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text)' }}>
-            <Icon name="play" size={15} strokeWidth={2.4} />
+          {/* подписью, а не голым ▶: тренер не догадывался, что любой день можно начать (09.10.2026) */}
+          <span style={{ height: 36, padding: '0 12px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 5, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 13, fontWeight: 800 }}>
+            <Icon name="play" size={12} strokeWidth={2.6} />
+            Начать
           </span>
         </button>
       </div>

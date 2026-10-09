@@ -16,6 +16,8 @@ import { Ring, pressHandlers, Sheet, ListCard, ListRow } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { gymHint } from '../lib/gymHint.js';
 import { LatestExerciseNote } from './WorkoutExtras.js';
+import { WorkoutModeSwitch } from './WorkoutModeSwitch.js';
+import { ActionGrid } from './ActionGrid.js';
 
 /**
  * Режим зала — вся тренировка по одному подходу на экран.
@@ -56,6 +58,8 @@ function muscleName(slug: string): string {
 export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps, onTech, onComment, onFocusMode, gymLabel, onGyms, who }: Props) {
   const [menu, setMenu] = useState(false);
   const workout = useWorkout((s) => s.workout);
+  const lightDayOn = useWorkout((s) => s.lightDay);
+  const dayLighter = !!workout?.loadAdjust?.applied || lightDayOn;
   const rest = useWorkout((s) => s.rest);
   // нижний ряд — опора для подсказки после подхода: она встаёт ровно над ним
   const bottomRow = useRef<HTMLDivElement>(null);
@@ -178,6 +182,10 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
           <Icon name="more" size={20} />
         </button>
       </div>
+      {/* вид тренировки — одним касанием (владелец 09.10.2026) */}
+      <div style={{ marginTop: 10 }}>
+        <WorkoutModeSwitch value="gym" onChange={(v) => (v === 'list' ? onExit() : v === 'focus' ? onFocusMode?.() : undefined)} />
+      </div>
       {gymLabel && (
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}>
           <button type="button" className="gym-chip" onClick={onGyms}><Icon name="pin" size={14} />Зал: {gymLabel}</button>
@@ -268,7 +276,8 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                 {ex.prev && (
                   <div style={{ fontWeight: 500, marginTop: 4 }}>
                     в прошлый раз {timed ? fmtSeconds(ex.prev.reps) : `${String(ex.prev.weight).replace('.', ',')}×${ex.prev.reps}`}
-                    {!timed && roundToPlate(ex.prev.weight * 1.025) > ex.prev.weight ? ` · попробуй ${String(roundToPlate(ex.prev.weight * 1.025)).replace('.', ',')} кг` : ''}
+                    {/* веса сегодня снижены по восстановлению — «попробуй больше» не предлагаем */}
+                    {!timed && !dayLighter && roundToPlate(ex.prev.weight * 1.025) > ex.prev.weight ? ` · попробуй ${String(roundToPlate(ex.prev.weight * 1.025)).replace('.', ',')} кг` : ''}
                     {!timed && perHandLabel(ex.name) ? ` · ${perHandLabel(ex.name)}` : ''}
                   </div>
                 )}
@@ -392,38 +401,15 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
       )}
 
       <Sheet local open={menu} onClose={() => setMenu(false)} title="Тренировка">
-        <ListCard style={{ background: 'var(--surface-2)' }}>
-          <ListRow first onClick={() => { setMenu(false); if (ex) onComment(ex.id, set?.id ?? null); }}>
-            <Icon name="chat" size={18} />
-            <span style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontWeight: 600 }}>Комментарий</span>
-              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>к подходу, упражнению или тренировке</span>
-            </span>
-          </ListRow>
-          <ListRow onClick={() => { setMenu(false); onGyms(); }}>
-            <Icon name="pin" size={18} />
-            <span style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontWeight: 600 }}>{gymLabel ? `Зал: ${gymLabel}` : 'Я в другом зале'}</span>
-              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>у тренажёров в каждом зале свои веса</span>
-            </span>
-          </ListRow>
-          {onFocusMode && (
-            <ListRow onClick={() => { setMenu(false); onFocusMode(); }}>
-              <Icon name="expand" size={18} />
-              <span style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontWeight: 600 }}>По одному упражнению</span>
-                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>все подходы упражнения таблицей</span>
-              </span>
-            </ListRow>
-          )}
-          <ListRow onClick={() => { setMenu(false); onExit(); }}>
-            <Icon name="doc" size={18} />
-            <span style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontWeight: 600 }}>Показать списком</span>
-              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>только в этой тренировке</span>
-            </span>
-          </ListRow>
-        </ListCard>
+        {/* плитками по смыслу; вид тренировки — переключателем вверху (владелец 09.10.2026) */}
+        <ActionGrid
+          onDone={() => setMenu(false)}
+          groups={[{ items: [
+            { icon: 'book', label: 'Техника', sub: 'как выполнять и прошлые подходы', tone: 'red', onClick: () => { if (ex) onTech(ex); }, hidden: !ex },
+            { icon: 'note', label: 'Заметка', sub: 'к подходу или упражнению — останется на будущее', tone: 'yellow', onClick: () => { if (ex) onComment(ex.id, set?.id ?? null); } },
+            { icon: 'pin', label: gymLabel ? `Зал: ${gymLabel}` : 'Другой зал', sub: 'у тренажёров в каждом зале свои веса', tone: 'ink', onClick: onGyms, wide: true },
+          ] }]}
+        />
       </Sheet>
     </div>
   );

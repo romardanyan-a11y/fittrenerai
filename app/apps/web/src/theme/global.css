@@ -1472,7 +1472,12 @@ h1.display,
   font-size: 14px;
   font-weight: 650;
   line-height: 1.2;
-  overflow-wrap: anywhere;
+  /* слово не рвём посередине («Александ/р», владелец 09.10.2026): переносим по словам,
+     а не влезшее имя — многоточием */
+  overflow-wrap: normal;
+  word-break: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* остаток оплаченных тренировок: билетик и число, тоном по срочности */
 .sch-pack {
@@ -1490,7 +1495,9 @@ h1.display,
 /* узкая колонка (телефон до ~400 px): время — над именем, а не в строку, иначе имя рвалось
    посреди слова («Дмитри / й К.», на 390 px — «Михаил / О.»); остаток пакета и отметка — справа
    от времени */
-@container sch-day (max-width: 190px) {
+/* до 240 px (было 190): в колонке 200–240 px имя в строку со временем получало ~60 px и
+   рвалось «Александ/р» — время теперь над именем, и имя занимает всю ширину */
+@container sch-day (max-width: 240px) {
   .sch-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -4720,4 +4727,273 @@ body::before {
 }
 .urgent-more {
   color: var(--text-mute);
+}
+
+/* заметки значком у названия упражнения (09.10.2026): 44 px; есть заметки — жёлтая подложка
+   и число; шторка — список с датой и «стереть» */
+.wx-note-btn {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-mute);
+  display: grid;
+  place-items: center;
+}
+.wx-note-btn.has {
+  color: var(--plate-yellow-text);
+}
+.wx-note-btn.has::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 999px;
+  background: var(--tint-yellow);
+  z-index: -1;
+}
+.wx-note-btn {
+  isolation: isolate;
+}
+.wx-note-badge {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--plate-yellow);
+  color: #3a2600;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 18px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.wx-note-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wx-note-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 4px 8px 14px;
+  border-radius: 16px;
+  background: var(--tint-yellow);
+}
+.wx-note-act {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin: -6px 0;
+  border: 0;
+  background: none;
+  color: var(--text-mute);
+  display: grid;
+  place-items: center;
+}
+.wx-note-new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+/* добавить упражнение — кружок с плюсом в конце ленты упражнений */
+.fw-add-ex {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--line-2);
+  color: var(--text-dim);
+  display: grid;
+  place-items: center;
+}
+
+/* вид тренировки одним касанием (09.10.2026): три таблетки на лунке, выбранная — белая */
+.wms {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.wms-opt {
+  /* по содержимому: «Упражнение» длиннее «Подхода» — на 320 px равные трети его резали */
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-mute);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+.wms-opt.on {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(23, 24, 25, 0.12);
+}
+
+/* меню «⋯» плитками (09.10.2026): группы с подписью, плитки 2 в ряд на лунке, значок в
+   круге цветом смысла, название и «что будет»; опасное — тоном «устал» */
+.ag {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ag-title {
+  margin: 0 2px 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+}
+.ag-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ag-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 108px;
+  padding: 14px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  transition: transform 0.15s var(--ease-out);
+}
+.ag-tile:active {
+  transform: scale(0.97);
+}
+.ag-tile.wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  min-height: 64px;
+}
+.ag-ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.ag-ico.red { background: var(--tint-red); color: var(--plate-red-text); }
+.ag-ico.blue { background: var(--tint-blue); color: var(--plate-blue-text); }
+.ag-ico.yellow { background: var(--tint-yellow); color: var(--plate-yellow-text); }
+.ag-ico.green { background: var(--tint-green); color: var(--c-green-text); }
+.ag-ico.ink { background: var(--surface); color: var(--text); }
+.ag-ico.danger { background: var(--surface); color: var(--fatigued); }
+.ag-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.ag-text b {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.ag-text small {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text-mute);
+}
+.ag-tile.danger .ag-text b {
+  color: var(--fatigued);
+}
+
+/* карточка клиента: «Начать другую тренировку из программы» под карточкой дня (09.10.2026) */
+.cp-other-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font-size: 14px;
+  font-weight: 700;
+}
+/* узкий экран (320): подписи без значков — «Упражнение» иначе не помещалось в треть */
+@media (max-width: 360px) {
+  .wms-opt svg {
+    display: none;
+  }
+  .wms-opt {
+    font-size: 12.5px;
+    padding: 0 4px;
+  }
+}
+
+/* обложки «Полезного» (09.10.2026): фото серии «мел и гриф»; подпись раздела — белой
+   таблеткой поверх светлой обложки */
+.mat-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 70% 50%;
+}
+.mat-cover-tag {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgba(23, 24, 25, 0.12);
+}
+.mat-thumb {
+  flex-shrink: 0;
+  border-radius: 14px;
+  object-fit: cover;
+  object-position: 80% 50%;
+}
+.mat-read-cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  max-height: 220px;
+  margin: 0 0 14px;
+  border-radius: 20px;
+  object-fit: cover;
+  object-position: 70% 50%;
 }

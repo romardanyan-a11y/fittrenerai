@@ -3,7 +3,7 @@ import { perHandLabel } from '../lib/perHand.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
-import { computeDelta, caloriesBurned, formatClock, rpeColor, workoutToTsv, workoutTotals, roundToPlate, pluralRu } from '@fit/domain';
+import { computeDelta, caloriesBurned, formatClock, rpeColor, rpeWord, workoutToTsv, workoutTotals, roundToPlate, pluralRu } from '@fit/domain';
 import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
@@ -27,6 +27,8 @@ import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwipeToDelete } from '../components/SwipeToDelete.js';
 import { GymMode } from '../components/GymMode.js';
 import { FocusWorkout } from '../components/FocusWorkout.js';
+import { WorkoutModeSwitch } from '../components/WorkoutModeSwitch.js';
+import { ActionGrid, type ActionGroup } from '../components/ActionGrid.js';
 import { CommentSheet, type CommentTarget } from '../components/CommentSheet.js';
 import { GymSheet } from '../components/GymSheet.js';
 import { WorkoutSwapSheet } from '../components/WorkoutSwapSheet.js';
@@ -637,11 +639,11 @@ export function WorkoutScreen() {
               <ProgressBar value={doneSets} max={totalSets} />
             </div>
           )}
+          {/* вид тренировки — те же три таблетки, что в режиме зала (владелец 09.10.2026) */}
           {workout.exercises.length > 0 && !editWorkoutId && (
-            <Button variant="surface" full onClick={() => { setZoneClosed(false); backToZone(); }} style={{ marginTop: 12, minHeight: 42, fontSize: 'var(--t-sm)' }}>
-              <Icon name="expand" size={16} />
-              Режим зала — крупно, под палец
-            </Button>
+            <div style={{ marginTop: 12 }}>
+              <WorkoutModeSwitch value="list" onChange={(v) => { setZoneClosed(false); if (v === 'focus' || v === 'gym') setZoneMode(v); }} />
+            </div>
           )}
         </Card>
 
@@ -755,25 +757,26 @@ export function WorkoutScreen() {
           const has = workout.exercises.length > 0;
           // Клиенту с тренером — ни шаблонов (они падали в библиотеку тренера), ни журнала
           // тренера (он личный). Занимающемуся сам — свои шаблоны и свои заметки.
-          const rows = [
-            nextUp && !everyDone && !sendFailed && !editWorkoutId && { icon: 'check' as const, title: 'Завершить тренировку', hint: 'сохранить сделанное — про остальное спросим', onClick: () => { setSheet(null); setTimeout(() => requestFinish(), 180); } },
-            !editWorkoutId && { icon: 'pin' as const, title: gymLabel ? `Зал: ${gymLabel}` : 'Я в другом зале', hint: 'у тренажёров в каждом зале свои веса', onClick: () => fromMenu(() => setGymsOpen(true)) },
-            !editWorkoutId && { icon: 'chat' as const, title: workout.note ? 'Комментарий к тренировке' : 'Написать комментарий', hint: workout.note ? 'написан — изменить или стереть' : (isSelf ? 'новый зал, самочувствие — для себя' : 'новый зал, самочувствие — тренер увидит'), onClick: () => fromMenu(() => setComment({ level: 'workout' })) },
-            has && { icon: 'flame' as const, title: 'Карта нагрузки', hint: 'какие мышцы уже нагружены сегодня и за неделю', onClick: () => setSheet('heat') },
-            has && { icon: 'sparkles' as const, title: 'Разобрать тренировку', hint: 'что получилось и что поправить', onClick: () => fromMenu(openAnalysis) },
-            has && { icon: 'copy' as const, title: 'Скопировать таблицей', hint: 'для гугл-таблицы или переписки', onClick: () => fromMenu(copyAsTable) },
-            !coachedClient && { icon: 'blocks' as const, title: 'Сохранить как шаблон', hint: 'запустить такую же в один тап', onClick: () => fromMenu(() => void saveAsTemplate()) },
-            !editWorkoutId && { icon: 'back' as const, title: 'Выйти, не завершая', hint: 'продолжить позже или отменить', onClick: () => setSheet('exit') },
-            !coachedClient && (isSelf
-              ? { icon: 'note' as const, title: 'Мои заметки', hint: 'самочувствие, травмы, мысли', onClick: () => fromMenu(() => show('notes', { clientId: id })) }
-              : { icon: 'note' as const, title: 'Заметки о клиенте', hint: 'для себя или сообщение клиенту', onClick: () => fromMenu(() => show('notes', { clientId: id })) }),
-          ].filter((r) => !!r);
-          if (!rows.length) return <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>Добавь упражнение — здесь появятся разбор и карта нагрузки.</div>;
-          return (
-            <ListCard style={{ background: 'var(--surface-2)' }}>
-              {rows.map((r, i) => <MenuRow key={r.title} first={i === 0} icon={r.icon} title={r.title} hint={r.hint} onClick={r.onClick} />)}
-            </ListCard>
-          );
+          // Плитками по смыслу, опасное — отдельной строкой (владелец 09.10.2026).
+          const groups: ActionGroup[] = [
+            { title: 'По ходу', items: [
+              { icon: 'chat', label: workout.note ? 'Комментарий' : 'Написать комментарий', sub: workout.note ? 'написан — изменить или стереть' : (isSelf ? 'самочувствие, зал — для себя' : 'самочувствие, зал — тренер увидит'), tone: 'yellow', onClick: () => fromMenu(() => setComment({ level: 'workout' })), hidden: !!editWorkoutId },
+              { icon: 'pin', label: gymLabel ? `Зал: ${gymLabel}` : 'Другой зал', sub: 'у тренажёров в каждом зале свои веса', tone: 'ink', onClick: () => fromMenu(() => setGymsOpen(true)), hidden: !!editWorkoutId },
+            ] },
+            { title: 'Разбор', items: [
+              { icon: 'flame', label: 'Карта нагрузки', sub: 'какие мышцы нагружены сегодня и за неделю', tone: 'red', onClick: () => setSheet('heat'), hidden: !has },
+              { icon: 'sparkles', label: 'Разобрать', sub: 'что получилось и что поправить', tone: 'yellow', onClick: () => fromMenu(openAnalysis), hidden: !has },
+              { icon: 'copy', label: 'Скопировать', sub: 'таблицей — для гугл-таблицы или чата', tone: 'ink', onClick: () => fromMenu(copyAsTable), hidden: !has },
+              { icon: 'blocks', label: 'В шаблоны', sub: 'запустить такую же в один тап', tone: 'blue', onClick: () => fromMenu(() => void saveAsTemplate()), hidden: coachedClient },
+              { icon: 'note', label: isSelf ? 'Мои заметки' : 'Заметки о клиенте', sub: isSelf ? 'самочувствие, травмы, мысли' : 'для себя или сообщение клиенту', tone: 'yellow', onClick: () => fromMenu(() => show('notes', { clientId: id })), hidden: coachedClient },
+            ] },
+            { title: 'Закончить', items: [
+              { icon: 'check', label: 'Завершить тренировку', sub: 'сохранить сделанное — про остальное спросим', tone: 'green', wide: true, onClick: () => { setSheet(null); setTimeout(() => requestFinish(), 180); }, hidden: !(nextUp && !everyDone && !sendFailed && !editWorkoutId) },
+              { icon: 'back', label: 'Выйти, не завершая', sub: 'продолжить позже или отменить', wide: true, danger: true, onClick: () => setSheet('exit'), hidden: !!editWorkoutId },
+            ] },
+          ];
+          if (!groups.some((g) => g.items.some((i) => !i.hidden))) return <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>Добавь упражнение — здесь появятся разбор и карта нагрузки.</div>;
+          return <ActionGrid groups={groups} onDone={() => undefined} />;
         })()}
       </Sheet>
 
@@ -1140,26 +1143,6 @@ export function WorkoutScreen() {
   );
 }
 
-/* ------------------------------- Строка меню «Ещё» ------------------------------- */
-function MenuRow({ icon, title, hint, onClick, first }: { icon: IconName; title: string; hint: string; onClick: () => void; first?: boolean }) {
-  return (
-    <ListRow first={first} onClick={onClick}>
-      <span
-        style={{
-          width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
-          background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-dim)',
-        }}
-      >
-        <Icon name={icon} size={17} />
-      </span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
-        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{hint}</div>
-      </div>
-      <Icon name="chevron" size={16} color="var(--text-mute)" />
-    </ListRow>
-  );
-}
 
 /* ------------------------------- Session-bar stat ------------------------------- */
 function Stat({ icon, label, value, pop }: { icon: IconName; label: string; value: string; pop?: boolean }) {
@@ -1384,15 +1367,14 @@ function ExerciseCard({
                     />
                     <button
                       onClick={() => onCycleRpe(setId)}
-                      title="Тяжесть подхода (RPE)"
+                      aria-label={`Тяжесть подхода: ${s.rpe == null ? 'не отмечена' : rpeWord(s.rpe)}. Нажмите, чтобы изменить`}
                       style={{
-                        width: 32, height: 44, borderRadius: 10,
+                        width: 56, height: 44, borderRadius: 10, padding: 0,
                         border: '1px solid var(--line)', background: 'var(--surface)',
-                        color: rpeColor(s.rpe), fontWeight: 700, fontSize: 14, flexShrink: 0,
+                        color: rpeColor(s.rpe), fontWeight: 700, fontSize: 12, flexShrink: 0, whiteSpace: 'nowrap',
                       }}
-                      className="mono"
                     >
-                      {s.rpe ?? '—'}
+                      {rpeWord(s.rpe)}
                     </button>
                   </>
                 ) : (
@@ -1423,7 +1405,7 @@ function ExerciseCard({
                       className="mono"
                       style={{ minHeight: 40, padding: '0 6px', fontSize: 13, fontWeight: 700, color: rpeColor(s.rpe), background: 'none' }}
                     >
-                      {s.rpe ?? ''}
+                      {rpeWord(s.rpe)}
                     </button>
                   </>
                 )}

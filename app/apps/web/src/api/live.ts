@@ -289,7 +289,7 @@ export const liveApi: Api = {
   saveNutritionPlan: (id, plan, opts) => req(`/clients/${id}/nutrition/plan`, { method: 'PUT', body: JSON.stringify({ plan, ...(opts?.applyTargets !== undefined ? { applyTargets: opts.applyTargets } : {}) }) }),
   setNutritionTargets: async (id, targets) => { await req(`/clients/${id}/nutrition/targets`, { method: 'PUT', body: JSON.stringify({ targets }) }); },
   sendNutritionPlan: (id) => req(`/clients/${id}/nutrition/plan/send`, { method: 'POST' }),
-  sendArticle: (id, articleId) => req(`/clients/${id}/articles/send`, { method: 'POST', body: JSON.stringify({ articleId }) }),
+  sendArticle: (id, articleId, asPdf) => req(`/clients/${id}/articles/send`, { method: 'POST', body: JSON.stringify({ articleId, asPdf: !!asPdf }) }),
   getProgress: (id) => req(`/clients/${id}/progress`),
 
   parseWorkoutText: (clientId, text) =>

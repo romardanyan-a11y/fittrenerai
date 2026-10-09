@@ -1,12 +1,16 @@
 import { useState } from 'react';
-import { ARTICLES, ARTICLE_CATEGORIES, type Article } from '@fit/shared/data';
+import { MATERIALS, ARTICLE_CATEGORIES, type Article } from '@fit/shared/data';
 import { api } from '../../api/index.js';
 import { errorText } from '../../lib/errors.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Chip, ScrollRow, Sheet, Button, EmptyState } from '../../components/ui.js';
+import { Panel, Card, Chip, ScrollRow, Sheet, Button, EmptyState, Segmented } from '../../components/ui.js';
 import { ClientPickList } from '../../components/ClientPicker.js';
 import { Icon, type IconName } from '../../components/Icon.js';
+import coverTraining from '../../assets/covers/training.webp';
+import coverNutrition from '../../assets/covers/nutrition.webp';
+import coverRecovery from '../../assets/covers/recovery.webp';
+import coverMotivation from '../../assets/covers/motivation.webp';
 
 /** Свой цвет на тему: одинаковые плашки превращали список в однотонную ленту. */
 const CATEGORY_COLOR: Record<string, string> = {
@@ -25,13 +29,27 @@ const CATEGORY_ICON: Record<string, IconName> = {
 const categoryIcon = (c: string): IconName => CATEGORY_ICON[c] ?? 'book';
 
 /** Плитка темы: цветной слой под иконкой — прозрачностью, без color-mix (старые webview). */
-function TopicTile({ category, size = 44 }: { category: string; size?: number }) {
-  return (
-    <span style={{ position: 'relative', width: size, height: size, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', overflow: 'hidden', color: categoryTint(category) }}>
-      <span aria-hidden style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'currentColor', opacity: 0.14 }} />
-      <Icon name={categoryIcon(category)} size={Math.round(size * 0.46)} strokeWidth={2} />
-    </span>
-  );
+/* обложки разделов — серия «мел и гриф» (сгенерированы в ChatGPT владельца, 09.10.2026):
+   меловой фон, магнезия, блин цветом смысла раздела; предмет справа, слева — место под текст */
+const COVER: Record<string, string> = {
+  'Тренировки': coverTraining,
+  'Питание': coverNutrition,
+  'Восстановление': coverRecovery,
+  'Мотивация': coverMotivation,
+};
+
+function TopicTile({ category, size = 56 }: { category: string; size?: number }) {
+  const src = COVER[category];
+  if (!src) {
+    return (
+      <span style={{ position: 'relative', width: size, height: size, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', overflow: 'hidden', color: categoryTint(category) }}>
+        <span aria-hidden style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'currentColor', opacity: 0.14 }} />
+        <Icon name={categoryIcon(category)} size={Math.round(size * 0.46)} strokeWidth={2} />
+      </span>
+    );
+  }
+  // миниатюра — правая часть обложки, где сам предмет
+  return <img src={src} alt="" aria-hidden width={size} height={size} className="mat-thumb" style={{ width: size, height: size }} />;
 }
 
 /**
@@ -48,7 +66,7 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
   const [category, setCategory] = useState<string>('');
   const [picking, setPicking] = useState(false);
 
-  const article = openId ? ARTICLES.find((a) => a.id === openId) ?? null : null;
+  const article = openId ? MATERIALS.find((a) => a.id === openId) ?? null : null;
   if (article) {
     return (
       <Panel
@@ -83,7 +101,9 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
     );
   }
 
-  const list = category ? ARTICLES.filter((a) => a.category === category) : ARTICLES;
+  // «Протоколы» — пошаговые инструкции (разминка, сон, белок, разгрузка), их чаще шлют файлом
+  const list = category === 'protocol' ? MATERIALS.filter((a) => a.kind === 'protocol')
+    : category ? MATERIALS.filter((a) => a.category === category) : MATERIALS;
   return (
     <Panel
       open
@@ -94,6 +114,7 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
     >
       <ScrollRow style={{ marginBottom: 12 }}>
         <Chip label="Все" active={category === ''} onClick={() => setCategory('')} />
+        <Chip label="Протоколы" active={category === 'protocol'} onClick={() => setCategory('protocol')} />
         {ARTICLE_CATEGORIES.map((c) => (
           <Chip key={c} label={c} active={category === c} onClick={() => setCategory(c)} />
         ))}
@@ -105,13 +126,14 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
       <div key={category} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {list.map((a, i) => i === 0 ? (
           <Card key={a.id} onClick={() => setOpenId(a.id)} style={{ padding: 0, overflow: 'hidden' }}>
-            <div style={{ position: 'relative', height: 108, color: categoryTint(a.category), overflow: 'hidden' }}>
-              <span aria-hidden style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'currentColor', opacity: 0.12 }} />
-              <span aria-hidden className="float-soft" style={{ position: 'absolute', right: 16, top: 14, opacity: 0.9 }}>
-                <Icon name={categoryIcon(a.category)} size={64} strokeWidth={1.4} />
-              </span>
-              <span style={{ position: 'absolute', left: 14, bottom: 12, fontSize: 'var(--t-xs)', fontWeight: 800 }}>
-                {a.category} · {a.minutes} мин
+            <div className="mat-cover" style={{ position: 'relative', height: 148, color: categoryTint(a.category), overflow: 'hidden' }}>
+              {COVER[a.category] ? (
+                <img src={COVER[a.category]} alt="" aria-hidden className="mat-cover-img" />
+              ) : (
+                <span aria-hidden style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'currentColor', opacity: 0.12 }} />
+              )}
+              <span className="mat-cover-tag" style={{ position: 'absolute', left: 14, bottom: 12, fontSize: 'var(--t-xs)', fontWeight: 800 }}>
+                {a.kind === 'protocol' ? 'Протокол · ' : ''}{a.category} · {a.minutes} мин
               </span>
             </div>
             <div style={{ padding: 14 }}>
@@ -135,7 +157,7 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
                 {a.lead}
               </div>
               <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5 }}>
-                <span style={{ color: categoryTint(a.category), fontWeight: 700 }}>{a.category}</span> · {a.minutes} мин
+                <span style={{ color: categoryTint(a.category), fontWeight: 700 }}>{a.kind === 'protocol' ? 'Протокол · ' : ''}{a.category}</span> · {a.minutes} мин
               </div>
             </div>
           </Card>
@@ -154,14 +176,16 @@ function SendArticleSheet({ open, article, onClose }: { open: boolean; article: 
   const toast = useApp((s) => s.toast);
   const [sent, setSent] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  // файлом PDF — по умолчанию (владелец 09.10.2026: «красивые pdf… прям в чат в телеге»)
+  const [asPdf, setAsPdf] = useState(true);
 
   async function send(clientId: string) {
     if (busy || sent[clientId]) return;
     setBusy(clientId);
     try {
-      await api.sendArticle(clientId, article.id);
+      await api.sendArticle(clientId, article.id, asPdf);
       setSent((s) => ({ ...s, [clientId]: true }));
-      toast('Статья отправлена клиенту в Telegram ✓');
+      toast(asPdf ? 'PDF отправлен клиенту в Telegram ✓' : 'Статья отправлена клиенту в Telegram ✓');
     } catch (e) {
       toast(errorText(e, 'Не удалось отправить'));
     } finally {
@@ -171,8 +195,15 @@ function SendArticleSheet({ open, article, onClose }: { open: boolean; article: 
 
   return (
     <Sheet local open={open} onClose={onClose} title="Кому отправить?">
-      <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.45, margin: '-4px 0 12px' }}>
-        «{article.title}» придёт клиенту в Telegram — по кнопке статья откроется в приложении.
+      <Segmented
+        value={asPdf ? 'pdf' : 'link'}
+        onChange={(v) => setAsPdf(v === 'pdf')}
+        options={[{ value: 'pdf', label: 'Файлом PDF' }, { value: 'link', label: 'Ссылкой' }]}
+      />
+      <div style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.45, margin: '10px 0 12px' }}>
+        {asPdf
+          ? `«${article.title}» придёт в чат с ботом свёрстанным PDF — с вашим именем; клиент сохранит и откроет без интернета.`
+          : `«${article.title}» придёт клиенту в Telegram — по кнопке откроется в приложении.`}
       </div>
       <ClientPickList
         onPick={(id) => void send(id)}
@@ -208,6 +239,9 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
           {aside}
         </div>
       )}
+      {COVER[article.category] && (
+        <img src={COVER[article.category]} alt="" aria-hidden className="mat-read-cover" />
+      )}
       <h1
         className="display"
         style={{ fontSize: 23, fontWeight: 800, lineHeight: 1.22, letterSpacing: '-0.02em', margin: '0 0 10px' }}
@@ -236,6 +270,19 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
                 </li>
               ))}
             </ul>
+          );
+        }
+        // шаги протокола — номерами в красных кругах, как в PDF
+        if (b.type === 'steps') {
+          return (
+            <ol key={i} style={{ margin: '4px 0 12px', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {(b.items ?? []).map((it, j) => (
+                <li key={j} style={{ display: 'flex', gap: 10, fontSize: 14, lineHeight: 1.5 }}>
+                  <span aria-hidden style={{ width: 24, height: 24, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--plate-red)', color: '#fff', fontSize: 12.5, fontWeight: 800 }}>{j + 1}</span>
+                  <span style={{ color: 'var(--text-dim)', paddingTop: 2 }}>{it}</span>
+                </li>
+              ))}
+            </ol>
           );
         }
         if (b.type === 'quote') {
