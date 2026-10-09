@@ -655,6 +655,24 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               </div>
             );
           }
+          // всё отмечено — новое состояние словами, а не только сменившаяся кнопка (разбор Codex
+          // 09.10.2026); снять отметку — галочкой у подхода в таблице
+          if (allDone) {
+            const total = exs.reduce((n, e) => n + e.sets.length, 0);
+            return (
+              <div role="status" style={{ ...infoBox, gap: 12 }}>
+                <span style={{ width: 34, height: 34, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--hero-green)', color: '#fff' }}>
+                  <Icon name="check" size={18} strokeWidth={3} />
+                </span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>Все подходы записаны · {total} из {total}</span>
+                  <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, marginTop: 1 }}>
+                    {who ? 'Ошиблись — снимите галочку у подхода' : 'Ошибся — сними галочку у подхода'}
+                  </span>
+                </span>
+              </div>
+            );
+          }
           if (!resting) return null;
           // только отдых — вся строка одна кнопка: тап — прибавить, убавить или закончить отдых
           return (

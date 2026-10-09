@@ -7,7 +7,7 @@ import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
 import { Button, Card, EmptyState, Skeleton } from '../components/ui.js';
-import { useTodaySessions, NextSessionHero, NoSessionsCard, RestSessions, CoachWeekCard, StaleWorkoutBanner, localToday } from '../components/CoachDay.js';
+import { useTodaySessions, NextSessionHero, UrgentLine, NoSessionsCard, RestSessions, CoachWeekCard, StaleWorkoutBanner, localToday } from '../components/CoachDay.js';
 import { HomeHead } from '../components/ChalkHome.js';
 import { photoUrl } from '../lib/media.js';
 import { haptics } from '../platform/telegram.js';
@@ -87,6 +87,11 @@ export function CoachTodayScreen() {
     feel, atRisk: a?.atRiskClients, expiring: a?.expiringPackages, ending: a?.endingPrograms, birthdays, birthdaysSoon, food,
     reports: reports.map((r) => ({ clientId: r.clientId, clientName: r.clientName ?? 'Клиент', reportId: r.id, summary: reportSummary(r.answers) })),
   });
+  // срочное: жалоба (5), день рождения сегодня (4,5), пропал (4), отчёт ждёт ответа (3,5) —
+  // первая такая строка, если её дело ещё не сделано
+  const isUrgent = (r: AttentionRow) => (r.reasons[0]?.priority ?? 0) >= 3.5 && !(r.act && done.has(`${r.clientId}:${r.act}`));
+  const urgent = attention.find(isUrgent) ?? null;
+  const urgentMore = urgent ? attention.filter(isUrgent).length - 1 : 0;
   const congratulate = (c: { id: string; fullName: string }) => show('broadcast', {
     clientIds: [c.id],
     text: `${c.fullName.split(' ')[0]}, с днём рождения! 🎉 Здоровья, сил и новых рекордов — рад, что тренируемся вместе 💪`,
@@ -179,6 +184,19 @@ export function CoachTodayScreen() {
           <div className="hc-flow"><NoSessionsCard onPlan={() => go('/schedule?book=1', 'tab')} /></div>
         ) : null}
 
+        {/* срочное — одной строкой сразу под тренировкой, до «Недели» (выбор владельца 09.10.2026) */}
+        {urgent && (
+          <div className="hc-flow">
+            <UrgentLine
+              name={urgent.clientName}
+              text={urgent.reasons[0]!.text}
+              tone={urgent.reasons[0]!.tone}
+              more={urgentMore}
+              onClick={() => (urgent.act === 'report' ? act(urgent, 'report') : go(`/clients/${urgent.clientId}`))}
+            />
+          </div>
+        )}
+
         {/* день и неделя одним взглядом — сразу под карточкой (тап по дню — расписание, по плиткам — «Мой бизнес») */}
         {day && <CoachWeekCard day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} onStats={() => show('analytics')} />}
 
@@ -187,7 +205,7 @@ export function CoachTodayScreen() {
 
         {/* кому нужно внимание — выше ленты: здесь то, что надо сделать сегодня */}
         <AttentionList
-          rows={attention}
+          rows={urgent ? attention.filter((r) => r !== urgent) : attention}
           done={done}
           onOpen={(clientId) => go(`/clients/${clientId}`)}
           onAct={act}

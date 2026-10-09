@@ -272,3 +272,22 @@ export function localToday(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/**
+ * Срочное — одной строкой между ближайшей тренировкой и «Неделей» (разбор Codex 09.10.2026,
+ * выбор владельца «срочное одной строкой выше»): жалоба на самочувствие, день рождения
+ * сегодня, пропал, отчёт ждёт ответа. Остальное — в «Нужно внимание» ниже, как было.
+ */
+export function UrgentLine({ name, text, tone, more, onClick }: { name: string; text: string; tone: 'red' | 'yellow' | 'blue'; more: number; onClick: () => void }) {
+  const color = tone === 'red' ? 'var(--fatigued)' : tone === 'yellow' ? 'var(--plate-yellow)' : 'var(--plate-blue)';
+  return (
+    <button type="button" className="urgent-line" onClick={() => { haptics.selection(); onClick(); }}>
+      <span className="urgent-dot" style={{ background: color }} aria-hidden />
+      <span className="urgent-text">
+        <b>{name.split(' ')[0]}</b> · {text}
+        {more > 0 && <span className="urgent-more"> · ещё {more} ниже</span>}
+      </span>
+      <Icon name="chevron" size={16} color="var(--text-mute)" />
+    </button>
+  );
+}

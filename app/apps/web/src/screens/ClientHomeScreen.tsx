@@ -35,6 +35,7 @@ import { useAchievementsBaseline } from '../components/Medals.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
 import { MiniRecoveryCard } from '../components/BodyRecovery.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
+import { Notices } from '../components/Notices.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -231,11 +232,6 @@ function ClientHomeInner() {
         />
 
         <div className="hc-flow">
-        {/* начатая и забытая тренировка (таймер тикает часами) — спросить, что с ней */}
-        <BotMoveCard />
-        <StaleWorkoutBanner />
-        {/* пропущенная тренировка программы: сделал / пропустить / перенести */}
-        <MissedSessionCard clientId={clientId} program={program} mineOnly={!isSelf} />
 
         {/* Идёт тренировка — самое важное, что сейчас можно показать, поэтому
             в самом верху. Появляется сама, без действий клиента. */}
@@ -269,8 +265,15 @@ function ClientHomeInner() {
           </Card>
         )}
 
-        {/* пауза (болею, травма, отпуск): серия не сгорает; вернуться раньше — отсюда */}
-        {me?.pause && <PauseBanner clientId={clientId} pause={me.pause} />}
+        {/* Одно дело за раз (разбор Codex 09.10.2026): идущая тренировка — выше, потом одно
+            самое важное, остальные — «Ещё 2 дела». Порядок — по важности: забытая тренировка,
+            пропущенная, пауза, переезд бота. */}
+        <Notices>
+          <StaleWorkoutBanner />
+          <MissedSessionCard clientId={clientId} program={program} mineOnly={!isSelf} />
+          {me?.pause && <PauseBanner clientId={clientId} pause={me.pause} />}
+          <BotMoveCard />
+        </Notices>
         </div>
 
         {/* тренировка дня — на грифе: название, вес первого подхода клеймом, «Начать».
@@ -484,14 +487,18 @@ function ClientHomeInner() {
         </div>
 
         <div className="hc-flow">
-        {/* иконка на экран телефона — после первой тренировки, когда ясно, что приложение нужно */}
-        {!activeWorkout && (momentum?.history ?? []).reduce((n, h) => n + h.count, 0) > 0 && (
-          <HomeScreenHint style={{ marginTop: 12 }} />
-        )}
-        {/* сайт в браузере — поставить значком (в Telegram карточка не появляется) */}
-        <InstallAppHint style={{ marginTop: 12 }} />
-        {/* отчёт за неделю — клиенту тренера, с пятницы по понедельник */}
-        {!isSelf && <WeeklyReportCard clientId={clientId} />}
+        {/* напоминания — по одному: отчёт за неделю (ждёт тренер) первым, установка значка —
+            потом; остальные — «Ещё 1 напоминание» (разбор Codex 09.10.2026) */}
+        <Notices label={['напоминание', 'напоминания', 'напоминаний']}>
+          {/* отчёт за неделю — клиенту тренера, с пятницы по понедельник */}
+          {!isSelf && <WeeklyReportCard clientId={clientId} />}
+          {/* иконка на экран телефона — после первой тренировки, когда ясно, что приложение нужно */}
+          {!activeWorkout && (momentum?.history ?? []).reduce((n, h) => n + h.count, 0) > 0 && (
+            <HomeScreenHint style={{ marginTop: 12 }} />
+          )}
+          {/* сайт в браузере — поставить значком (в Telegram карточка не появляется) */}
+          <InstallAppHint style={{ marginTop: 12 }} />
+        </Notices>
         {checkInSheet}
 
         {/* последнее сообщение тренера — только если оно есть: пустая карточка
