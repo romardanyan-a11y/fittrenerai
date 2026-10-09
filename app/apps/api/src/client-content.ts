@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { prisma } from '@fit/db';
 import { NutritionPlanSchema, NutritionPlanInputSchema, NutritionTargetsInputSchema, type NutritionPlan, type NutritionTargetsInput, type SavedNutritionPlan } from '@fit/shared';
 import { clientTargets } from './nutrition.js';
-import { ARTICLES } from '@fit/shared/data';
+import { MATERIALS } from '@fit/shared/data';
+import { articlePdf } from './pdf.js';
 import { ok, fail, ctx } from './http.js';
-import { tgCall, openAppKeyboard } from './telegram-bot.js';
+import { tgCall, openAppKeyboard, tgSendDocument } from './telegram-bot.js';
 
 /**
  * Что тренер отдаёт клиенту из приложения: сохранённый AI-план питания и статьи
@@ -142,18 +143,42 @@ export function registerClientContent(app: FastifyInstance) {
     );
   });
 
+  // PDF материала — посмотреть перед отправкой или сохранить себе (тренер и клиент)
+  app.get('/materials/:id/pdf', async (req, reply) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    const article = MATERIALS.find((a) => a.id === id);
+    if (!article) return fail('ARTICLE_NOT_FOUND', 'материал не найден');
+    const name = c.role === 'client' ? null : await coachName(c.userId);
+    const bytes = await articlePdf(article, { coachName: name });
+    return reply
+      .header('content-type', 'application/pdf')
+      .header('content-disposition', `inline; filename="setly-${article.id}.pdf"`)
+      .send(Buffer.from(bytes));
+  });
+
   // Н4: статья из «Полезного» — заголовок, анонс и кнопка, открывающая её в приложении
   app.post('/clients/:id/articles/send', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { id } = req.params as { id: string };
-    const body = z.object({ articleId: z.string().min(1).max(80) }).safeParse(req.body ?? {});
+    const body = z.object({ articleId: z.string().min(1).max(80), asPdf: z.boolean().optional() }).safeParse(req.body ?? {});
     if (!body.success) return fail('BAD_REQUEST', 'Некорректные данные запроса');
-    const article = ARTICLES.find((a) => a.id === body.data.articleId);
+    const article = MATERIALS.find((a) => a.id === body.data.articleId);
     if (!article) return fail('ARTICLE_NOT_FOUND', 'материал не найден');
     const to = await recipient(c.tenantId, id);
     if ('error' in to) return to.error;
     const name = await coachName(c.userId);
+    // файлом PDF (владелец 09.10.2026): красиво свёрстанный материал прямо в чат с ботом
+    if (body.data.asPdf) {
+      const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { fullName: true } });
+      const bytes = await articlePdf(article, { coachName: name, clientName: client?.fullName.split(' ')[0] ?? null });
+      const caption = `${article.kind === 'protocol' ? '📋' : '📖'} ${name ? `Тренер ${name} прислал` : 'Тренер прислал'} ${article.kind === 'protocol' ? 'протокол' : 'материал'}: «${article.title}»`;
+      const r = await tgSendDocument(to.tgId, { name: `Setly — ${article.title.replace(/[\\/:*?"<>|]/g, '').slice(0, 80)}.pdf`, bytes, type: 'application/pdf' }, caption);
+      if (r.skipped) return ok({ sent: false });
+      if (!r.ok) return fail('TELEGRAM_FAILED', r.description ?? 'не удалось отправить');
+      return ok({ sent: true });
+    }
     const lead = article.lead.length > 400 ? `${article.lead.slice(0, 400).trimEnd()}…` : article.lead;
     const text = [
       name ? `📖 Тренер ${name} советует прочитать:` : '📖 Тренер советует прочитать:',

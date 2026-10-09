@@ -105,6 +105,14 @@ await call(clientToken, `/exercise-notes/${w1.exercises[0]!.id}`, 'DELETE');
 notes = await call<Notes>(clientToken, `/clients/${client.id}/exercise-notes?ids=${xdb.id}`);
 expect('стёртая пропала, подходы целы', [notes.data?.notes[xdb.id]?.map((n) => n.text), await prisma.workoutSet.count({ where: { workoutExerciseId: w1.exercises[0]!.id } })], [['Сиденье на 4'], 1]);
 
+console.log('материалы файлом PDF:');
+await prisma.user.update({ where: { id: clientUser.id }, data: { telegramUserId: String(970_000_000 + (Date.now() % 1_000_000)) } });
+const sentPdf = await call<{ sent: boolean }>(coachToken, `/clients/${client.id}/articles/send`, 'POST', { articleId: 'protocol-sleep', asPdf: true });
+const pdfRes = await fetch(`${base}/materials/protocol-warmup/pdf`, { headers: { authorization: `Bearer ${coachToken}` } });
+const pdfHead = new TextDecoder().decode(new Uint8Array(await pdfRes.arrayBuffer()).slice(0, 5));
+expect('протокол ушёл клиенту файлом, PDF открывается', [sentPdf.data?.sent, pdfRes.headers.get('content-type'), pdfHead], [true, 'application/pdf', '%PDF-']);
+expect('клиент материал файлом не шлёт', (await call(clientToken, `/clients/${client.id}/articles/send`, 'POST', { articleId: 'protocol-sleep', asPdf: true })).error?.code, 'FORBIDDEN');
+
 console.log('удалить проведённую тренировку:');
 expect('клиент тренера очную не удаляет', (await call(clientToken, `/workouts/${w1.id}`, 'DELETE')).error?.code, 'FORBIDDEN');
 expect('идущую удалить нельзя', (await call(coachToken, `/workouts/${current.id}`, 'DELETE')).error?.code, 'NOT_COMPLETED');

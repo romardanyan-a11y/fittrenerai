@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { estimate1rm } from '@fit/domain';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
@@ -6,6 +7,7 @@ import type { WorkoutExercise } from '@fit/shared';
 import { api } from '../api/index.js';
 import type { ExerciseNote } from '../api/types.js';
 import { Icon } from './Icon.js';
+import { Sheet } from './ui.js';
 import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { errorText } from '../lib/errors.js';
@@ -22,20 +24,26 @@ import { errorText } from '../lib/errors.js';
 const fmt = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 const dayLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
 
-/** Заметки по упражнению из прошлых тренировок: две последних, остальные — по касанию. */
-export function ExerciseNotes({ clientId, workoutId, exerciseIds, ex, onAdd }: {
+/**
+ * Заметки по упражнению — значком у названия, а не текстом на экране (владелец 09.10.2026:
+ * «заметки лучше иконку поставить, чем прям текстом писать»). На значке — сколько заметок
+ * (жёлтым, «записи»); касание — шторка: сегодняшняя (изменить), прошлые с датой (стереть),
+ * «Новая заметка».
+ */
+export function ExerciseNotesButton({ clientId, workoutId, exerciseIds, ex, onAdd, forCoach }: {
   clientId: string;
   workoutId: string;
   /** все упражнения тренировки — одним запросом на всю тренировку */
   exerciseIds: string[];
   ex: WorkoutExercise;
-  /** написать заметку к упражнению в этой тренировке */
+  /** написать или изменить заметку к упражнению в этой тренировке */
   onAdd: () => void;
+  forCoach?: boolean;
 }) {
   const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
-  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState(false);
   const key = ['exercise-notes', clientId, workoutId, exerciseIds.join(',')];
   const { data } = useQuery({
     queryKey: key,
@@ -44,8 +52,8 @@ export function ExerciseNotes({ clientId, workoutId, exerciseIds, ex, onAdd }: {
     enabled: exerciseIds.length > 0,
   });
   const list = data?.notes[ex.exerciseId] ?? [];
-  const shown = all ? list : list.slice(0, 2);
-  const hasOwn = !!ex.note?.trim();
+  const own = ex.note?.trim() || null;
+  const count = list.length + (own ? 1 : 0);
 
   async function remove(n: ExerciseNote) {
     const ok = await confirm({ title: 'Стереть заметку?', message: `«${n.text}»`, confirmLabel: 'Стереть', danger: true });
@@ -60,37 +68,49 @@ export function ExerciseNotes({ clientId, workoutId, exerciseIds, ex, onAdd }: {
     }
   }
 
-  if (!list.length && hasOwn) return null;
   return (
-    <section className="wx-notes" aria-label="Заметки к упражнению">
-      {list.length > 0 && (
-        <ul>
-          {shown.map((n) => (
-            <li key={n.id}>
-              <Icon name="note" size={15} style={{ flexShrink: 0, marginTop: 2, color: 'var(--plate-yellow-text)' }} />
-              <span className="wx-note-text">
-                {n.text}
-                <small>{dayLabel(n.date)}</small>
-              </span>
-              <button type="button" className="wx-note-del" onClick={() => void remove(n)} aria-label={`Стереть заметку от ${dayLabel(n.date)}`}>
-                <Icon name="close" size={14} strokeWidth={2.4} />
-              </button>
-            </li>
-          ))}
-        </ul>
+    <>
+      <button
+        type="button"
+        className={count ? 'wx-note-btn has' : 'wx-note-btn'}
+        onClick={() => { haptics.selection(); if (count) setOpen(true); else onAdd(); }}
+        aria-label={count ? `Заметки к упражнению: ${count}` : 'Написать заметку к упражнению'}
+      >
+        <Icon name="note" size={21} />
+        {count > 0 && <span className="wx-note-badge" aria-hidden>{count}</span>}
+      </button>
+      {createPortal(
+        <Sheet local open={open} onClose={() => setOpen(false)} title={`Заметки · ${ex.name}`}>
+          <ul className="wx-note-list">
+            {own && (
+              <li>
+                <span className="wx-note-text">{own}<small>сегодня</small></span>
+                <button type="button" className="wx-note-act" onClick={() => { setOpen(false); onAdd(); }} aria-label="Изменить сегодняшнюю заметку">
+                  <Icon name="edit" size={15} />
+                </button>
+              </li>
+            )}
+            {list.map((n) => (
+              <li key={n.id}>
+                <span className="wx-note-text">{n.text}<small>{dayLabel(n.date)}</small></span>
+                <button type="button" className="wx-note-act" onClick={() => void remove(n)} aria-label={`Стереть заметку от ${dayLabel(n.date)}`}>
+                  <Icon name="trash" size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!own && (
+            <button type="button" className="wx-note-new" onClick={() => { setOpen(false); onAdd(); }}>
+              <Icon name="plus" size={16} strokeWidth={2.4} /> Новая заметка
+            </button>
+          )}
+          <p className="wx-mute" style={{ marginTop: 10 }}>
+            {forCoach ? 'Заметки видны и клиенту — в каждой тренировке с этим упражнением.' : 'Заметки видны в каждой тренировке с этим упражнением — резинка, сиденье, хват.'}
+          </p>
+        </Sheet>,
+        document.body,
       )}
-      <div className="wx-notes-actions">
-        {list.length > 2 && !all && (
-          <button type="button" onClick={() => setAll(true)}>Ещё {list.length - 2}</button>
-        )}
-        {!hasOwn && (
-          <button type="button" onClick={onAdd}>
-            <Icon name="plus" size={14} strokeWidth={2.4} />
-            {list.length ? 'Новая заметка' : 'Заметка к упражнению'}
-          </button>
-        )}
-      </div>
-    </section>
+    </>
   );
 }
 

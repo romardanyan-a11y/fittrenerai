@@ -534,7 +534,8 @@ export interface Api {
   /** Сохранённый план — клиенту в Telegram. Только тренер. */
   sendNutritionPlan(clientId: string): Promise<{ sent: boolean }>;
   /** Статья из «Полезного» — клиенту в Telegram с кнопкой, открывающей её. Только тренер. */
-  sendArticle(clientId: string, articleId: string): Promise<{ sent: boolean }>;
+  /** материал клиенту в Telegram: asPdf — файлом PDF, иначе анонс и кнопка «Читать» */
+  sendArticle(clientId: string, articleId: string, asPdf?: boolean): Promise<{ sent: boolean }>;
   getProgress(clientId: string): Promise<ProgressSeries[]>;
   /** «Режим дня»: отметки привычек за 4 недели и выбор привычек */
   getHabits(clientId: string): Promise<HabitsState>;

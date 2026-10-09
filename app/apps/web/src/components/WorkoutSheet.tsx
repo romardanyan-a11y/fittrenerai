@@ -5,13 +5,14 @@ import { useQuery } from '@tanstack/react-query';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { api } from '../api/index.js';
-import { rpeColor } from '@fit/domain';
+import { rpeColor, rpeWord } from '@fit/domain';
 import { Icon, type IconName } from './Icon.js';
 import { Sheet, ListCard, ListRow } from './ui.js';
 import { SwipeToDelete } from './SwipeToDelete.js';
 import { useLongPress } from '../lib/longPress.js';
 import { useRisingEdge } from '../lib/motion.js';
 import { haptics } from '../platform/telegram.js';
+import { ActionGrid } from './ActionGrid.js';
 
 /**
  * «Лист» — вся тренировка одной таблицей.
@@ -31,7 +32,7 @@ import { haptics } from '../platform/telegram.js';
 /** Ширины колонок: одинаковые у всех строк, иначе числа не читаются столбиком. */
 const W_INDEX = 16;
 // 40, а не 30: цель касания была уже пальца (свежий разбор 08.10.2026)
-const W_RPE = 40;
+const W_RPE = 52;
 /** галочка — главный жест тренировки (20–30 раз): 44 px по ширине, как требуют нормы касания */
 const W_DONE = 44;
 
@@ -106,7 +107,7 @@ export function WorkoutSheet({
         <span style={{ width: 14, textAlign: 'center' }} />
         <span style={{ width: 42, textAlign: 'left' }}>Повт.</span>
         {/* «Тяж.» вместо RPE — слово человека, а не термин */}
-        <span style={{ width: W_RPE, textAlign: 'center' }}>Тяж.</span>
+        <span style={{ width: W_RPE, textAlign: 'center' }}>Тяжесть</span>
         <span style={{ width: W_DONE, flexShrink: 0 }} />
       </div>
 
@@ -417,45 +418,36 @@ function ExerciseMenu({
   return createPortal(
     <Sheet local open={exId != null && ex != null} onClose={onClose} title={ex?.name}>
       {ex && (
-        <ListCard style={{ background: 'var(--surface-2)' }}>
-          <ActionRow first icon="refresh" title="Заменить" hint="другое упражнение, подходы и вес сохранятся" onClick={() => run(onReplace)} />
-          <ActionRow icon="video" title="Видео к подходу" hint="снять технику, прикрепится к последнему подходу" onClick={() => run(onAttach)} />
-          {prev && (
-            <ActionRow
-              icon="chain"
-              title={linked ? 'Разорвать суперсет' : 'Суперсет с предыдущим'}
-              hint={linked ? `снова отдельно от «${prev.name}», с отдыхом` : `подряд с «${prev.name}», без отдыха между`}
-              // связка меняется прямо в листе — показывать нечего, шторку просто закрываем
-              onClick={() => { onToggleSuperset(ex); onClose(); }}
-            />
-          )}
-          <ActionRow icon="play" title="Техника" hint="как выполнять и прошлые подходы" onClick={() => run(onTech)} />
-          <ActionRow icon="trash" title="Убрать упражнение" hint="вместе с его подходами — спросим ещё раз" onClick={() => run((e) => onRemove(e.id))} />
-        </ListCard>
+        // плитками по смыслу, опасное — отдельной строкой внизу (владелец 09.10.2026)
+        <ActionGrid
+          onDone={() => undefined}
+          groups={[
+            { items: [
+              { icon: 'book', label: 'Техника', sub: 'как выполнять и прошлые подходы', tone: 'red', onClick: () => run(onTech) },
+              { icon: 'refresh', label: 'Заменить', sub: 'другое упражнение, подходы сохранятся', tone: 'ink', onClick: () => run(onReplace) },
+              { icon: 'video', label: 'Видео к подходу', sub: 'снять технику — к последнему подходу', tone: 'blue', onClick: () => run(onAttach) },
+              {
+                icon: 'chain',
+                label: linked ? 'Разорвать суперсет' : 'Суперсет',
+                sub: prev ? (linked ? `снова отдельно от «${prev.name}»` : `подряд с «${prev.name}», без отдыха`) : '',
+                tone: 'yellow',
+                // связка меняется прямо в листе — показывать нечего, шторку просто закрываем
+                onClick: () => { onToggleSuperset(ex); onClose(); },
+                hidden: !prev,
+              },
+            ] },
+            { items: [
+              { icon: 'trash', label: 'Убрать упражнение', sub: 'вместе с подходами — спросим ещё раз', onClick: () => run((e) => onRemove(e.id)), wide: true, danger: true },
+            ] },
+          ]}
+        />
       )}
     </Sheet>,
     document.body,
   );
 }
 
-function ActionRow({ icon, title, hint, onClick, first }: { icon: IconName; title: string; hint: string; onClick: () => void; first?: boolean }) {
-  return (
-    <ListRow first={first} onClick={onClick}>
-      <span
-        style={{
-          width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
-          background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-dim)',
-        }}
-      >
-        <Icon name={icon} size={17} />
-      </span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
-        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1, overflowWrap: 'anywhere' }}>{hint}</div>
-      </div>
-    </ListRow>
-  );
-}
+
 
 function SheetSetRow({
   ex,
@@ -543,14 +535,14 @@ function SheetSetRow({
         </button>
         <button
           onClick={() => onCycleRpe(ex.id, setId)}
-          aria-label="Тяжесть подхода"
-          className="mono"
+          aria-label={`Тяжесть подхода: ${s.rpe == null ? 'не отмечена' : rpeWord(s.rpe)}. Нажмите, чтобы изменить`}
           style={{
-            width: W_RPE, minHeight: 44, background: 'none', border: 'none',
-            fontSize: 13, fontWeight: 700, color: rpeColor(s.rpe),
+            // словом, а не цифрой RPE (владелец 09.10.2026): легко → норм → тяжело → отказ
+            width: W_RPE, minHeight: 44, background: 'none', border: 'none', padding: 0,
+            fontSize: 12, fontWeight: 700, color: rpeColor(s.rpe), whiteSpace: 'nowrap',
           }}
         >
-          {s.rpe ?? '—'}
+          {rpeWord(s.rpe)}
         </button>
         <button
           key={`done-${celebrate}`}

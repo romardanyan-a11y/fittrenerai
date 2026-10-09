@@ -18,8 +18,10 @@ import { TechniqueThumb } from './TechniqueThumb.js';
 import { xdbGifUrl, XRAY_GROUND } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
 import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
-import { ExerciseNotes, TechniqueInline, ExerciseDoneProgress } from './WorkoutExtras.js';
+import { ExerciseNotesButton, TechniqueInline, ExerciseDoneProgress } from './WorkoutExtras.js';
 import { HoldButton } from './HoldButton.js';
+import { WorkoutModeSwitch } from './WorkoutModeSwitch.js';
+import { ActionGrid } from './ActionGrid.js';
 
 /**
  * Тренировка клиента по одному упражнению. Человеку в зале нужно одно: что делать прямо
@@ -267,7 +269,11 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   }
   // вес на сегодня — строкой до первого подхода, только если он другой и не дальше 25 % от
   // поставленного: иначе это, скорее всего, другой снаряд (гантель против пары), а не прогрессия
-  const showRec = !!ex && !!cur && doneOfEx === 0 && recWeight != null && cur.weight > 0
+  // веса на сегодня уже снижены (восстановление, самочувствие, «лёгкий день») — подсказку по
+  // прошлому разу не показываем: она этого не знает, и выходило «легче — не восстановился»,
+  // а ниже «Сегодня — 35 кг» при 32 в подходах (владелец 09.10.2026)
+  const dayLighter = !!workout?.loadAdjust?.applied || lightDay;
+  const showRec = !!ex && !!cur && !dayLighter && doneOfEx === 0 && recWeight != null && cur.weight > 0
     && recWeight !== cur.weight && Math.abs(recWeight - cur.weight) / cur.weight <= 0.25;
 
   // совет после подхода («вес лёгкий» / «тяжеловат») — кнопкой, если впереди есть подход с весом
@@ -328,6 +334,10 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
         <div style={{ height: 3, background: 'var(--line)', margin: '0 16px', borderRadius: 2, overflow: 'hidden' }}>
           <i style={{ display: 'block', height: '100%', background: 'var(--plate-green)', transformOrigin: 'left', transform: `scaleX(${allSets.length ? done / allSets.length : 0})`, transition: 'transform .6s var(--ease-out)' }} />
         </div>
+        {/* вид тренировки — одним касанием, всегда на виду (владелец 09.10.2026) */}
+        <div style={{ padding: '10px 16px 0' }}>
+          <WorkoutModeSwitch value="focus" onChange={(v) => (v === 'gym' ? onGymMode() : v === 'list' ? onList() : undefined)} />
+        </div>
         {/* лента упражнений кружками: текущее — в обводке, сделанные — с галочкой */}
         <div role="tablist" aria-label="Упражнения" style={{ display: 'flex', gap: 10, overflowX: 'auto', scrollbarWidth: 'none', padding: '12px 16px 10px' }}>
           {exs.map((e, i) => {
@@ -357,6 +367,15 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               </button>
             );
           })}
+          {/* добавить упражнение — кружком с плюсом в конце ленты (владелец 09.10.2026) */}
+          <button
+            type="button"
+            onClick={() => { haptics.selection(); onAdd(); }}
+            aria-label="Добавить упражнение"
+            className="fw-add-ex"
+          >
+            <Icon name="plus" size={24} strokeWidth={2.4} />
+          </button>
         </div>
       </div>
 
@@ -404,6 +423,17 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
 
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4, margin: '12px 0 4px' }}>
             <h2 className="display" style={{ flex: 1, minWidth: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.2, margin: '8px 0 0', overflowWrap: 'anywhere' }}>{ex.name}</h2>
+            {/* заметки — значком с числом, шторка по касанию (владелец 09.10.2026) */}
+            {workout && (
+              <ExerciseNotesButton
+                clientId={workout.clientId}
+                workoutId={workout.id}
+                exerciseIds={exs.map((e) => e.exerciseId)}
+                ex={ex}
+                onAdd={() => onComment(ex.id, null)}
+                forCoach={!!who}
+              />
+            )}
             <button onClick={() => setExMenu(true)} aria-label={`${ex.name}: техника, замена, заметка, отдых`} style={{ ...iconBtn, marginRight: -10 }}>
               <Icon name="more" size={22} />
             </button>
@@ -424,7 +454,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           {gymHint(ex) && (
             <div className={ex.gym?.newHere ? 'gym-hint new' : 'gym-hint'}><Icon name="pin" size={15} style={{ flexShrink: 0, marginTop: 2 }} /><span>{gymHint(ex)}</span></div>
           )}
-          {(note || setNote) && (
+          {/* заметка к упражнению — в значке у названия; здесь — только заметка подхода */}
+          {setNote && (
             <button
               type="button"
               onClick={() => ex && onComment(ex.id, noteTarget?.id ?? null)}
@@ -432,20 +463,10 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               style={{ display: 'flex', gap: 6, margin: '6px 0 0', padding: 0, border: 0, background: 'none', textAlign: 'left', color: 'var(--text-dim)', fontSize: 13.5, lineHeight: 1.4, overflowWrap: 'anywhere' }}
             >
               <Icon name="chat" size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>{[note, setNote ? `подход: ${setNote}` : null].filter(Boolean).join(' · ')}</span>
+              <span>подход: {setNote}</span>
             </button>
           )}
-          {/* заметки из прошлых тренировок к этому упражнению и «Как выполнять» — прямо здесь
-              (владелец 09.10.2026: «резинка зелёная», техника без ухода с экрана) */}
-          {workout && (
-            <ExerciseNotes
-              clientId={workout.clientId}
-              workoutId={workout.id}
-              exerciseIds={exs.map((e) => e.exerciseId)}
-              ex={ex}
-              onAdd={() => onComment(ex.id, null)}
-            />
-          )}
+          {/* «Как выполнять» — прямо здесь, без ухода с экрана */}
           <TechniqueInline exerciseId={ex.exerciseId} />
 
           {/* упражнение на время: «Засечь время» — его главное действие; остальное — в «⋯» */}
@@ -723,82 +744,36 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
       </div>
 
       <Sheet local open={menu} onClose={() => setMenu(false)} title="Тренировка">
-        <ListCard style={{ background: 'var(--surface-2)' }}>
-          <ListRow first onClick={() => { setMenu(false); onAdd(); }}>
-            <Icon name="plus" size={18} /> <span style={{ fontWeight: 600 }}>Добавить упражнение</span>
-          </ListRow>
-          <ListRow onClick={() => { setMenu(false); onWorkoutComment(); }}>
-            <Icon name="chat" size={18} />
-            <span style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontWeight: 600 }}>{workout?.note ? 'Комментарий к тренировке' : 'Написать комментарий'}</span>
-              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>{workout?.note ? 'написан — изменить или стереть' : (isSelf ? 'новый зал, самочувствие — для себя' : 'новый зал, самочувствие — тренер увидит')}</span>
-            </span>
-          </ListRow>
-          <ListRow onClick={() => { setMenu(false); onGyms(); }}>
-            <Icon name="pin" size={18} />
-            <span style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontWeight: 600 }}>{gymLabel ? `Зал: ${gymLabel}` : 'Я в другом зале'}</span>
-              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>у тренажёров в каждом зале свои веса</span>
-            </span>
-          </ListRow>
-          <ListRow onClick={() => { setMenu(false); onGymMode(); }}>
-            <Icon name="expand" size={18} />
-            <span style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontWeight: 600 }}>По одному подходу</span>
-              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>вес и повторы крупно, на весь экран</span>
-            </span>
-          </ListRow>
-          <ListRow onClick={() => { setMenu(false); onList(); }}>
-            <Icon name="doc" size={18} />
-            <span style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontWeight: 600 }}>Показать списком</span>
-              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>только в этой тренировке</span>
-            </span>
-          </ListRow>
-          {/* тяжело сегодня — веса оставшихся подходов −10 % (как Go Gentler в Gentler Streak) */}
-          {!lightDay && !workout?.loadAdjust?.applied && (
-            <ListRow onClick={() => { setMenu(false); lightenDay(); }}>
-              <Icon name="moon" size={18} />
-              <span style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontWeight: 600 }}>Лёгкий день</span>
-                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>веса оставшихся подходов −10 %</span>
-              </span>
-            </ListRow>
-          )}
-          <ListRow onClick={() => { setMenu(false); onFinish(); }}>
-            <Icon name="check" size={18} /> <span style={{ fontWeight: 600 }}>{finishing ? 'Сохраняем…' : 'Завершить тренировку'}</span>
-          </ListRow>
-          <ListRow onClick={() => { setMenu(false); setTimeout(onExit, 180); }}>
-            <Icon name="back" size={18} /> <span style={{ fontWeight: 600 }}>Выйти, не завершая</span>
-          </ListRow>
-        </ListCard>
+        {/* плитками по смыслу (владелец 09.10.2026); вид тренировки — переключателем вверху */}
+        <ActionGrid
+          onDone={() => setMenu(false)}
+          groups={[
+            { title: 'По ходу', items: [
+              { icon: 'plus', label: 'Добавить упражнение', sub: 'из базы — в конец тренировки', tone: 'red', onClick: onAdd },
+              { icon: 'moon', label: 'Лёгкий день', sub: 'оставшиеся подходы на 10 % легче', tone: 'blue', onClick: lightenDay, hidden: !!lightDay || !!workout?.loadAdjust?.applied },
+              { icon: 'chat', label: workout?.note ? 'Комментарий' : 'Написать комментарий', sub: workout?.note ? 'написан — изменить или стереть' : (isSelf ? 'самочувствие, зал — для себя' : 'самочувствие, зал — тренер увидит'), tone: 'yellow', onClick: onWorkoutComment },
+              { icon: 'pin', label: gymLabel ? `Зал: ${gymLabel}` : 'Другой зал', sub: 'у тренажёров в каждом зале свои веса', tone: 'ink', onClick: onGyms },
+            ] },
+            { title: 'Закончить', items: [
+              { icon: 'check', label: finishing ? 'Сохраняем…' : 'Завершить тренировку', sub: 'итог, рекорды и серия', tone: 'green', onClick: onFinish, wide: true },
+              { icon: 'back', label: 'Выйти, не завершая', sub: 'тренировка останется открытой', onClick: () => setTimeout(onExit, 180), wide: true, danger: true },
+            ] },
+          ]}
+        />
       </Sheet>
 
       {/* действия упражнения — одной шторкой вместо четырёх таблеток */}
       <Sheet local open={exMenu && !!ex} onClose={() => setExMenu(false)} title={ex?.name ?? 'Упражнение'}>
         {ex && (
-          <ListCard style={{ background: 'var(--surface-2)' }}>
-            <ListRow first onClick={() => { setExMenu(false); onTech(ex); }}>
-              <Icon name="play" size={18} /> <span style={{ fontWeight: 600 }}>Техника</span>
-            </ListRow>
-            <ListRow onClick={() => { setExMenu(false); onReplace(ex); }}>
-              <Icon name="refresh" size={18} /> <span style={{ fontWeight: 600 }}>Заменить упражнение</span>
-            </ListRow>
-            <ListRow onClick={() => { setExMenu(false); onComment(ex.id, noteTarget?.id ?? null); }}>
-              <Icon name="chat" size={18} />
-              <span style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontWeight: 600 }}>{note || setNote ? 'Изменить комментарий' : 'Комментарий'}</span>
-                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>к подходу, упражнению или тренировке</span>
-              </span>
-            </ListRow>
-            <ListRow onClick={() => { setExMenu(false); setRestSheet(true); }}>
-              <Icon name="timer" size={18} />
-              <span style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontWeight: 600 }}>Отдых между подходами</span>
-                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>{restTxt(restSec)}</span>
-              </span>
-            </ListRow>
-          </ListCard>
+          <ActionGrid
+            onDone={() => setExMenu(false)}
+            groups={[{ items: [
+              { icon: 'book', label: 'Техника', sub: 'как выполнять, видео и прошлые подходы', tone: 'red', onClick: () => onTech(ex) },
+              { icon: 'refresh', label: 'Заменить', sub: 'другое упражнение, подходы сохранятся', tone: 'ink', onClick: () => onReplace(ex) },
+              { icon: 'note', label: note || setNote ? 'Изменить заметку' : 'Заметка', sub: 'к подходу или упражнению — останется на будущее', tone: 'yellow', onClick: () => onComment(ex.id, noteTarget?.id ?? null) },
+              { icon: 'timer', label: 'Отдых', sub: `между подходами · ${restTxt(restSec)}`, tone: 'blue', onClick: () => setRestSheet(true) },
+            ] }]}
+          />
         )}
       </Sheet>
 
