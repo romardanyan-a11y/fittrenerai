@@ -266,6 +266,12 @@ export function ClientProfileScreen() {
   // «Ведение клиента». Разбор Impeccable (01.10): в шапке статусы были вперемешку с кнопками.
   const lowFeel = todayCheckin != null && Math.min(todayCheckin.sleepQuality, todayCheckin.soreness, todayCheckin.energy) <= 2;
   const status: Array<{ icon: IconName; text: string; warn?: boolean; tone?: 'blue' | 'red' | 'yellow'; onClick?: () => void }> = [
+    // отчёт ждёт ответа — первым: это действие тренера, а не справка (под «Ещё N» его не видно)
+    ...(pendingReport ? [{
+      icon: 'note' as IconName,
+      text: `Отчёт за неделю ждёт ответа: ${reportSummary(pendingReport.answers)}`,
+      onClick: () => show('weekly-review', { clientId: id, reportId: pendingReport.id }),
+    }] : []),
     ...(todayCheckin ? [{
       icon: 'sleep' as IconName,
       tone: 'blue' as const,
@@ -278,11 +284,6 @@ export function ClientProfileScreen() {
       tone: 'red' as const,
       text: `${muscleName(fatigued.muscle)} ещё восстанавливается — готовность ${fatigued.score}`,
       onClick: () => selectTab('progress'),
-    }] : []),
-    ...(pendingReport ? [{
-      icon: 'note' as IconName,
-      text: `Отчёт за неделю ждёт ответа: ${reportSummary(pendingReport.answers)}`,
-      onClick: () => show('weekly-review', { clientId: id, reportId: pendingReport.id }),
     }] : []),
     ...(activePkg && pkgLeft != null && pkgLeft <= 2 ? [{
       icon: 'ticket' as IconName,

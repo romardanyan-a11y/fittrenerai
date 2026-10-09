@@ -81,6 +81,10 @@ const w2 = await done(3, 'online', 'Сиденье на 4');
 const prog = await call<{ exercises: Array<{ exerciseId: string; mediaId: string | null }> }>(coachToken, `/clients/${client.id}/exercise-progress`);
 expect('mediaId — гифка (g:…), а не пусто', prog.data?.exercises.find((x) => x.exerciseId === xdb.id)?.mediaId?.startsWith('g:'), true);
 
+console.log('нагрузка по неделям (коридор):');
+const lw = await call<{ weeks: Array<{ start: string; sets: number }> }>(clientToken, `/clients/${client.id}/load-weeks`);
+expect('10 недель, обе тренировки посчитаны, последняя — эта неделя', [lw.data?.weeks.length, lw.data?.weeks.reduce((a, x) => a + x.sets, 0), (lw.data?.weeks.at(-1)?.start ?? '') <= new Date().toLocaleDateString('en-CA')], [10, 2, true]);
+
 console.log('заметки к упражнению из прошлых тренировок:');
 const current = await prisma.workout.create({
   data: { tenantId: tenant.id, clientId: client.id, coachId: coach.id, status: 'in_progress', mode: 'online', title: 'сегодня', startedAt: new Date() },
@@ -94,6 +98,8 @@ const strangerTenant = await prisma.tenant.create({ data: { name: 'Чужой', 
 created.tenants.push(strangerTenant.id);
 await prisma.tenantMembership.create({ data: { tenantId: strangerTenant.id, userId: stranger.id, role: 'owner', status: 'active' } });
 const strangerToken = await issueToken({ userId: stranger.id, tenantId: strangerTenant.id, role: 'owner' });
+// тренер другого пространства: запрос идёт в его тенант — подходов чужого клиента там нет
+expect('нагрузку чужого клиента не видно (пустые недели)', (await call<{ weeks: Array<{ sets: number }> }>(strangerToken, `/clients/${client.id}/load-weeks`)).data?.weeks.reduce((a, x) => a + x.sets, 0), 0);
 expect('чужой не стирает', (await call(strangerToken, `/exercise-notes/${w1.exercises[0]!.id}`, 'DELETE')).error?.code, 'NOTE_NOT_FOUND');
 await call(clientToken, `/exercise-notes/${w1.exercises[0]!.id}`, 'DELETE');
 notes = await call<Notes>(clientToken, `/clients/${client.id}/exercise-notes?ids=${xdb.id}`);

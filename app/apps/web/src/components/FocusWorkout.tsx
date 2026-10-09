@@ -19,6 +19,7 @@ import { xdbGifUrl, XRAY_GROUND } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
 import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
 import { ExerciseNotes, TechniqueInline, ExerciseDoneProgress } from './WorkoutExtras.js';
+import { HoldButton } from './HoldButton.js';
 
 /**
  * Тренировка клиента по одному упражнению. Человеку в зале нужно одно: что делать прямо
@@ -676,10 +677,17 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           );
         })()}
         {allDone ? (
-          <button onClick={onFinish} disabled={finishing} style={cta}>
+          // удержанием: «Подход 4 из 4 готов» под тем же пальцем становится «Завершить» —
+          // двойное касание больше не завершает тренировку случайно
+          <HoldButton onConfirm={onFinish} disabled={finishing} style={cta} hint={who ? 'Удерживайте кнопку' : 'Удерживай кнопку'}>
             <Icon name="check" size={20} strokeWidth={2.6} />
-            {finishing ? 'Сохраняем…' : 'Завершить тренировку'}
-          </button>
+            {finishing ? 'Сохраняем…' : (
+              <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.1 }}>
+                Завершить тренировку
+                <small style={{ fontSize: 12.5, fontWeight: 700 }}>{who ? 'удерживайте' : 'удерживай'}</small>
+              </span>
+            )}
+          </HoldButton>
         ) : cur ? (
           <button onClick={markDone} style={cta}>
             <Icon name="check" size={20} strokeWidth={2.6} />
