@@ -798,9 +798,13 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         >
           <Icon name="back" size={18} strokeWidth={2.2} />
         </button>
-        <div style={{ flex: 1, height: 8, borderRadius: 999, background: 'var(--surface)', overflow: 'hidden' }}>
+        <div role="progressbar" aria-valuemin={1} aria-valuemax={shown.length} aria-valuenow={idx + 1} aria-label="Анкета" style={{ flex: 1, height: 8, borderRadius: 999, background: 'var(--surface)', overflow: 'hidden' }}>
           <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${(idx + 1) / shown.length})`, transition: 'transform .35s var(--ease-out)' }} />
         </div>
+        {/* «3 из 6» словами рядом с полосой — сколько осталось (разбор Codex 09.10.2026) */}
+        <span aria-hidden style={{ flexShrink: 0, minWidth: 44, textAlign: 'right', fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
+          {idx + 1} из {shown.length}
+        </span>
       </div>
 
       <div key={cur.key} style={{ flex: 1, animation: 'rise-in .3s var(--ease-out)' }}>

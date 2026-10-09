@@ -459,8 +459,9 @@ h1.display,
   background: none;
   /* почти белые, как на макете: на 62 % подписи вкладок терялись на чёрном железе */
   color: rgba(242, 242, 240, 0.88);
-  /* 11 px — нижний порог читаемой подписи (макет давал 10,5) */
-  font-size: 11px;
+  /* 12 px (было 11 — нижний порог; разбор Codex 09.10.2026): подпись вкладки читается с
+     вытянутой руки; на 320 px «Расписание» и «Прогресс» помещаются — проверено check-layout */
+  font-size: 12px;
   /* подписи обычным начертанием, как на макете; жирнее — только активная */
   font-weight: 500;
   transition: background 0.2s ease, color 0.2s ease;
@@ -1603,7 +1604,9 @@ h1.display,
   font-family: var(--font-title);
   font-size: calc(var(--cw) * 12.2 * var(--title-scale, 1));
   font-weight: 900;
-  line-height: 0.84;
+  /* 0,9 (было 0,84): две строки длинного названия не слипаются, «Й» и «Ё» не налезают
+     на строку выше (разбор Codex 09.10.2026) */
+  line-height: 0.9;
   letter-spacing: 0.01em;
   text-transform: uppercase;
   color: #fff;
@@ -4666,4 +4669,55 @@ body::before {
 /* просело — подпись тоном «устал»; блин остаётся своего цвета */
 .cg-item.warn {
   color: var(--fatigued);
+}
+
+/* одно дело за раз (09.10.2026): видна первая карточка, остальные — строкой «Ещё 2 дела» */
+.notices.collapsed > * + * {
+  display: none;
+}
+.notices-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: -4px 0 4px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* срочное одной строкой у тренера (09.10.2026): белая строка 52 px, точка тона повода */
+.urgent-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  color: var(--text);
+  text-align: left;
+}
+.urgent-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.urgent-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.urgent-more {
+  color: var(--text-mute);
 }
