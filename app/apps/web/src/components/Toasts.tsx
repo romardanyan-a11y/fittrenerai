@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useApp } from '../store/app.js';
 import { Icon } from './Icon.js';
 
@@ -11,11 +12,38 @@ function parts(text: string): { text: string; ok: boolean } {
   return { text: text.slice(0, m.index).trimEnd(), ok: /[\u2713\u2705]/.test(m[0]) };
 }
 
+/** Телефон без сети: пока так — держим табличку, чтобы пустые экраны не выглядели поломкой.
+ *  Когда сеть вернулась, запросы повторяются сами (React Query), а мы говорим об этом. */
+function useOffline(): boolean {
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  useEffect(() => {
+    const off = () => setOffline(true);
+    const on = () => {
+      setOffline(false);
+      useApp.getState().toast('Связь вернулась ✓');
+    };
+    window.addEventListener('offline', off);
+    window.addEventListener('online', on);
+    return () => {
+      window.removeEventListener('offline', off);
+      window.removeEventListener('online', on);
+    };
+  }, []);
+  return offline;
+}
+
 export function Toasts() {
   const toasts = useApp((s) => s.toasts);
+  const offline = useOffline();
   return (
     // role=status — экранный диктор зачитывает сообщение, не прерывая человека
     <div className="toast-wrap" role="status" aria-live="polite">
+      {offline && (
+        <div className="offline-pill">
+          <Icon name="warning" size={15} strokeWidth={2.4} />
+          <span>Нет интернета</span>
+        </div>
+      )}
       {toasts.map((t) => {
         const p = parts(t.text);
         return (
@@ -31,7 +59,7 @@ export function Toasts() {
               boxShadow: '0 10px 30px rgba(0, 0, 0, 0.3)',
               padding: '10px 18px 10px 14px',
               borderRadius: 999,
-              fontSize: 14.5,
+              fontSize: 14,
               fontWeight: 700,
               animation: t.leaving ? 'toast-out .2s var(--ease-in) forwards' : 'toast-in .5s var(--ease-spring)',
             }}

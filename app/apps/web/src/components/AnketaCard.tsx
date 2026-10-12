@@ -110,7 +110,7 @@ export function AnketaRows({ client }: { client: Client }) {
             <div key={r.label} style={{ display: 'grid', gridTemplateColumns: '18px 92px minmax(0, 1fr)', gap: 8, alignItems: 'start' }}>
               <span style={{ color: 'var(--text-mute)', display: 'grid', placeItems: 'center', paddingTop: 1 }}><Icon name={r.icon} size={15} /></span>
               <span style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.35 }}>{r.label}</span>
-              <span style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.35, overflowWrap: 'anywhere' }}>{r.value}</span>
+              <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.35, overflowWrap: 'anywhere' }}>{r.value}</span>
             </div>
           ))}
         </div>

@@ -117,7 +117,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
             >
               <TechniqueThumb mediaId={item.mediaId} exerciseId={item.exerciseId} size={46} radius={12} bordered={false} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 14.5, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{item.name}</div>
+                <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{item.name}</div>
                 <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 3 }}>
                   {item.kind === 'weight' && lastSess ? `${kg(lastSess.weightKg).replace(' кг', '')} × ${lastSess.reps} · ${progressValue(item, item.last)}` : progressValue(item, item.last)}
                 </div>
@@ -129,7 +129,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
             </button>
           );
         })}
-        {!list.length && <div style={{ fontSize: 13.5, color: 'var(--text-mute)', padding: '6px 2px' }}>Ничего не нашлось</div>}
+        {!list.length && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '6px 2px' }}>Ничего не нашлось</div>}
         {/* прятать одно-два упражнения за кнопкой нет смысла — сворачиваем от восьми */}
         {!expanded && !q.trim() && list.length > SHOWN + 2 && (
           <Button variant="surface" full onClick={() => { haptics.selection(); setExpanded(true); }}>
@@ -202,7 +202,7 @@ function RepRecords({ sessions }: { sessions: ExerciseProgressItem['sessions'] }
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 6, marginBottom: 14 }}>
         {rows.map(([reps, r]) => (
           <div key={reps} style={{ padding: '8px 10px', borderRadius: 12, background: 'var(--surface-2)' }}>
-            <div style={{ fontSize: 11.5, color: 'var(--text-mute)' }}>на {reps} {plural(reps, 'повтор', 'повтора', 'повторов')}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>на {reps} {plural(reps, 'повтор', 'повтора', 'повторов')}</div>
             <b className="mono" style={{ fontSize: 15 }}>{kg(r.kg)}</b>
             <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 1 }}>{r.date.split('-').reverse().slice(0, 2).join('.')}</div>
           </div>
@@ -216,7 +216,7 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
   return (
     <div style={{ background: 'var(--surface-2)', borderRadius: 14, padding: '10px 10px 9px', minWidth: 0 }}>
       <div className="display" style={{ fontSize: 16, fontWeight: 700, color: accent ? 'var(--text)' : 'var(--text-dim)', overflowWrap: 'anywhere' }}>{value}</div>
-      <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: 2 }}>{label}</div>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>{label}</div>
     </div>
   );
 }
@@ -277,7 +277,7 @@ export function RepMaxCalculator({ weight: w0 = 60, reps: r0 = 8 }: { weight?: n
             background: 'var(--surface-2)', boxShadow: row.reps === reps ? 'inset 0 0 0 1.5px var(--text)' : undefined,
           }}>
             <div className="mono" style={{ fontSize: 15, fontWeight: 800 }}>{kg(row.weightKg).replace(' кг', '')}</div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-mute)' }}>× {row.reps}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>× {row.reps}</div>
           </div>
         ))}
       </div>

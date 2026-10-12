@@ -36,7 +36,7 @@ export function StrengthIndexCard({ clientId }: { clientId: string }) {
     <Card style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
         <span style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Индекс силы</span>
-        <span style={{ fontSize: 11.5, color: 'var(--text-mute)', flexShrink: 0 }}>по {data.basedOn} из 5 движений</span>
+        <span style={{ fontSize: 12, color: 'var(--text-mute)', flexShrink: 0 }}>по {data.basedOn} из 5 движений</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
         <span className="mono" style={{ fontSize: 40, fontWeight: 800, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{idx}</span>

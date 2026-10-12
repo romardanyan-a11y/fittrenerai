@@ -105,6 +105,7 @@ export function WorkoutScreen() {
   // Во время тренировки на экране только подходы. Всё, что нужно раз за сессию
   // (вид, разбор, копия таблицей, шаблон, заметки, карта нагрузки), — в «Ещё».
   const [sheet, setSheet] = useState<'more' | 'text' | 'heat' | 'exit' | 'finish' | null>(null);
+  const [rareOpen, setRareOpen] = useState(false);
   // что сделать перед завершением из шторки «Завершить?» (режим зала закрывается только тогда);
   // хук — здесь, наверху: ниже есть ранний выход, и хук после него ломал порядок хуков React
   const beforeFinish = useRef<(() => void) | null>(null);
@@ -387,6 +388,7 @@ export function WorkoutScreen() {
   const allSets = workout.exercises.flatMap((e) => e.sets);
   const doneSets = allSets.filter((s) => s.done).length;
   const totalSets = allSets.length;
+  const anySetDone = doneSets > 0;
   const kcal = caloriesBurned({ bodyKg, elapsedSec, doneSets });
 
   // метки суперсетов: буква на группу (A, B…), номер участника внутри группы (A1, A2…)
@@ -569,7 +571,10 @@ export function WorkoutScreen() {
   async function cancelWorkout() {
     const current = useWorkout.getState().workout;
     if (!current || cancelling) return;
-    const ok = await confirm({
+    // ни одного подхода не отмечено — терять нечего, второй вопрос не нужен
+    // (случайно начатая тренировка закрывается в два касания, а не в три)
+    const nothingDone = !current.exercises.some((e) => e.sets.some((st) => st.done));
+    const ok = nothingDone || await confirm({
       title: 'Отменить тренировку?',
       message: 'Отметки подходов не сохранятся. Если тренировка была в расписании — она вернётся туда.',
       confirmLabel: 'Отменить тренировку',
@@ -764,9 +769,13 @@ export function WorkoutScreen() {
             { title: 'Разбор', items: [
               { icon: 'flame', label: 'Карта нагрузки', sub: 'какие мышцы нагружены сегодня и за неделю', tone: 'red', onClick: () => setSheet('heat'), hidden: !has },
               { icon: 'sparkles', label: 'Разобрать', sub: 'что получилось и что поправить', tone: 'yellow', onClick: () => fromMenu(openAnalysis), hidden: !has },
-              { icon: 'copy', label: 'Скопировать', sub: 'таблицей — для гугл-таблицы или чата', tone: 'ink', onClick: () => fromMenu(copyAsTable), hidden: !has },
-              { icon: 'blocks', label: 'В шаблоны', sub: 'запустить такую же в один тап', tone: 'blue', onClick: () => fromMenu(() => void saveAsTemplate()), hidden: coachedClient },
-              { icon: 'note', label: isSelf ? 'Мои заметки' : 'Заметки о клиенте', sub: isSelf ? 'самочувствие, травмы, мысли' : 'для себя или сообщение клиенту', tone: 'yellow', onClick: () => fromMenu(() => show('notes', { clientId: id })), hidden: coachedClient },
+            ] },
+            // редкое — за «Ещё реже»: в меню было девять плиток, половину открывают раз в месяц
+            // (разбор 12.10.2026, «минимализм»)
+            { title: rareOpen ? 'Редко нужно' : undefined, items: [
+              { icon: 'copy', label: 'Скопировать', sub: 'таблицей — для гугл-таблицы или чата', tone: 'ink', onClick: () => fromMenu(copyAsTable), hidden: !has || !rareOpen },
+              { icon: 'blocks', label: 'В шаблоны', sub: 'запустить такую же в один тап', tone: 'blue', onClick: () => fromMenu(() => void saveAsTemplate()), hidden: coachedClient || !rareOpen },
+              { icon: 'note', label: isSelf ? 'Мои заметки' : 'Заметки о клиенте', sub: isSelf ? 'самочувствие, травмы, мысли' : 'для себя или сообщение клиенту', tone: 'yellow', onClick: () => fromMenu(() => show('notes', { clientId: id })), hidden: coachedClient || !rareOpen },
             ] },
             { title: 'Закончить', items: [
               { icon: 'check', label: 'Завершить тренировку', sub: 'сохранить сделанное — про остальное спросим', tone: 'green', wide: true, onClick: () => { setSheet(null); setTimeout(() => requestFinish(), 180); }, hidden: !(nextUp && !everyDone && !sendFailed && !editWorkoutId) },
@@ -774,7 +783,16 @@ export function WorkoutScreen() {
             ] },
           ];
           if (!groups.some((g) => g.items.some((i) => !i.hidden))) return <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>Добавь упражнение — здесь появятся разбор и карта нагрузки.</div>;
-          return <ActionGrid groups={groups} onDone={() => undefined} />;
+          return (
+            <>
+              <ActionGrid groups={groups} onDone={() => undefined} />
+              {!rareOpen && (
+                <button type="button" onClick={() => setRareOpen(true)} style={{ display: 'block', width: '100%', minHeight: 44, marginTop: 8, border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 14, fontWeight: 700 }}>
+                  Редко нужно: скопировать, в шаблоны, заметки
+                </button>
+              )}
+            </>
+          );
         })()}
       </Sheet>
 
@@ -792,7 +810,7 @@ export function WorkoutScreen() {
         const all = workout.exercises.flatMap((e) => e.sets);
         const done = all.filter((st) => st.done).length;
         const left = all.length - done;
-        const note = { fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 14px' } as const;
+        const note = { fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 14px' } as const;
         return (
           <Sheet local open={sheet === 'finish'} onClose={() => setSheet(null)} title={done === 0 ? 'Подходов пока нет' : `Сделано ${done} из ${all.length}`}>
             {done === 0 ? (
@@ -835,11 +853,19 @@ export function WorkoutScreen() {
       })()}
 
       {/* выйти, не завершая: продолжить позже или отменить совсем */}
-      <Sheet local open={sheet === 'exit'} onClose={() => setSheet(null)} title="Выйти из тренировки?">
-        <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 14px' }}>
-          Сделано подходов: {workout.exercises.reduce((t, e) => t + e.sets.filter((st) => st.done).length, 0)} из {workout.exercises.reduce((t, e) => t + e.sets.length, 0)}.
+      <Sheet local open={sheet === 'exit'} onClose={() => setSheet(null)} title={anySetDone ? 'Выйти из тренировки?' : 'Подходов пока нет'}>
+        <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 14px' }}>
+          {anySetDone
+            ? <>Сделано подходов: {workout.exercises.reduce((t, e) => t + e.sets.filter((st) => st.done).length, 0)} из {workout.exercises.reduce((t, e) => t + e.sets.length, 0)}.</>
+            : 'Начали случайно? Отмена ничего не сотрёт: тренировка из расписания вернётся на своё место.'}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {!anySetDone && !editWorkoutId && (
+            <Button full disabled={cancelling} onClick={() => void cancelWorkout()}>
+              <Icon name="close" size={16} strokeWidth={2.4} />
+              {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
+            </Button>
+          )}
           {/* сделал часть — сохранить сделанное, а остальное добить в другой день
               (просьба владельца: «сегодня что-то сделал, завтра приду — доделаю») */}
           {(() => {
@@ -858,17 +884,19 @@ export function WorkoutScreen() {
               </>
             );
           })()}
-          <Button full variant={workout.exercises.some((e) => e.sets.some((st) => st.done)) ? 'surface' : 'volt'} onClick={() => void leaveForLater()}>
+          <Button full variant="surface" onClick={() => void leaveForLater()}>
             <Icon name="timer" size={16} />
             Продолжить позже
           </Button>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px' }}>
             тренировка останется открытой — кнопка с таймером справа внизу вернёт в неё
           </div>
-          <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--fatigued)' }}>
-            <Icon name="close" size={16} />
-            {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
-          </Button>
+          {anySetDone && (
+            <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--fatigued)' }}>
+              <Icon name="close" size={16} />
+              {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
+            </Button>
+          )}
           <Button full variant="surface" onClick={() => setSheet(null)}>Остаться</Button>
         </div>
       </Sheet>
@@ -916,6 +944,14 @@ export function WorkoutScreen() {
             }}
           >
             <div role="timer" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {/* то же синее кольцо отдыха, что в «Упражнении» и «Подходе» (разбор 12.10.2026:
+                  три вида — три разных таймера); последние секунды — тоном «устал» */}
+              <svg width={36} height={36} viewBox="0 0 40 40" aria-hidden style={{ transform: 'rotate(-90deg)', flexShrink: 0, color: rest.left <= 5 ? 'var(--fatigued)' : 'var(--plate-blue)' }}>
+                <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={4} />
+                <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round"
+                  strokeDasharray={100.53} strokeDashoffset={100.53 * (1 - Math.max(0, rest.left) / Math.max(1, rest.total))}
+                  style={{ transition: 'stroke-dashoffset .3s linear' }} />
+              </svg>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div
                   className="display"
@@ -943,7 +979,7 @@ export function WorkoutScreen() {
               <div
                 style={{
                   height: '100%', borderRadius: 999, transformOrigin: 'left',
-                  background: rest.left <= 5 ? 'var(--fatigued)' : 'var(--text)',
+                  background: rest.left <= 5 ? 'var(--fatigued)' : 'var(--plate-blue)',
                   transform: `scaleX(${Math.max(0, Math.min(1, rest.left / Math.max(1, rest.total)))})`,
                   transition: 'transform 1s linear',
                 }}

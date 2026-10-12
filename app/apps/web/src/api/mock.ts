@@ -2827,7 +2827,7 @@ export const mockApi: Api = {
     const focusTitle = (req.focus ?? []).length ? (() => { const t = (req.focus ?? []).slice(0, 2).map((f) => f.toLowerCase()).reverse().join(' и '); return t[0]!.toUpperCase() + t.slice(1); })() : null;
     const draft: ProgramDraft = {
       templateKey: 'rules_v3',
-      title: focusTitle ? `${focusTitle} · ${req.daysPerWeek}×/нед` : `${req.daysPerWeek}×/нед · ${splitRu}`,
+      title: focusTitle ? `${focusTitle} · ${req.daysPerWeek} ${req.daysPerWeek >= 2 && req.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю` : `${req.daysPerWeek} ${req.daysPerWeek >= 2 && req.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю · ${splitRu}`,
       weeks,
       meta: {
         weeks: req.weeks, daysPerWeek: req.daysPerWeek, minutesPerSession: req.minutesPerSession, split,

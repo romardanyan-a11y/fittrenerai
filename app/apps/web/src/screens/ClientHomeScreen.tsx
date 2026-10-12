@@ -11,7 +11,7 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { fmtRelativeDay } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
-import { Card, Avatar, ProgressBar, SectionTitle, Button, EmptyState, Sheet } from '../components/ui.js';
+import { Card, Avatar, ProgressBar, SectionTitle, Button, EmptyState, LoadError, Sheet } from '../components/ui.js';
 import { PHASE_PLAIN } from '../components/Momentum.js';
 import { HabitsCard, habitsCount } from '../components/Habits.js';
 import { CoachAskCard } from '../components/CoachAskCard.js';
@@ -56,9 +56,20 @@ export function ClientHomeScreen() {
   // анкета → (занимается сам) своя программа → главная
   const [stage, setStage] = useState<'auto' | 'firstProgram' | 'done'>('auto');
   const isSelf = useIsSelf();
-  const { data: me, isLoading } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
+  const { data: me, isLoading, isError, error, refetch } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
   // пока карточка грузится — ничего не мигаем (иначе мелькнёт домашний экран перед опеннингом)
   if (isLoading) return null;
+  // карточка не пришла — честный экран с «Повторить», а не пустая главная без данных
+  if (isError && me === undefined) {
+    return (
+      <>
+        <Header />
+        <div className="screen" style={{ paddingTop: 24 }}>
+          <LoadError error={error} what="ваши тренировки" onRetry={() => void refetch()} />
+        </div>
+      </>
+    );
+  }
   // реальный клиент (me != null) с незаполненным ключевым — опеннинг. В превью тренера me == null.
   if (stage === 'auto' && me != null && needsOnboarding(me)) {
     return <ClientOnboardingScreen client={me} onDone={() => setStage(isSelf ? 'firstProgram' : 'done')} />;
@@ -650,7 +661,7 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
         <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
       </section>
       <Sheet local open={editing} onClose={() => setEditing(false)} title="Как ты сегодня?">
-        <p style={{ margin: '-4px 0 14px', fontSize: 13.5, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+        <p style={{ margin: '-4px 0 14px', fontSize: 13, lineHeight: 1.45, color: 'var(--text-dim)' }}>
           {isSelf ? 'Веса на сегодня подстроятся под самочувствие.' : 'Веса на сегодня подстроятся под самочувствие, а тренер увидит отметку.'}
         </p>
         <CheckInScale value={draft} onChange={setDraft} />

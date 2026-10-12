@@ -6,7 +6,7 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
-import { Button, Card, EmptyState, Skeleton } from '../components/ui.js';
+import { Button, Card, EmptyState, LoadError, Skeleton } from '../components/ui.js';
 import { useTodaySessions, NextSessionHero, UrgentLine, NoSessionsCard, RestSessions, CoachWeekCard, StaleWorkoutBanner, localToday } from '../components/CoachDay.js';
 import { HomeHead } from '../components/ChalkHome.js';
 import { photoUrl } from '../lib/media.js';
@@ -56,7 +56,7 @@ export function CoachTodayScreen() {
   const show = useOverlay((s) => s.show);
   const toast = useApp((s) => s.toast);
   const session = useApp((s) => s.session);
-  const { data: clients = [], isLoading } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients('') });
+  const { data: clients = [], isLoading, isError, error, refetch } = useQuery({ queryKey: ['clients', ''], queryFn: () => api.listClients('') });
   const { data: day } = useQuery({ queryKey: ['coach-day'], queryFn: () => api.getCoachDay(), enabled: clients.length > 0 });
   // «Новое в Setly» — в профиле; здесь только точка на аватарке
   const newsDot = whatsNewDot(clients.length > 0);
@@ -133,6 +133,20 @@ export function CoachTodayScreen() {
     if (to) go(to);
   };
 
+  // сервер не ответил — это не «клиентов нет»: тренеру с базой нельзя показывать «начни с первого»
+  if (isError && clients.length === 0) {
+    return (
+      <>
+        <Header />
+        <div className="screen home-chalk">
+          {hello}
+          <div className="hc-flow">
+            <LoadError error={error} what="ваш день" onRetry={() => void refetch()} />
+          </div>
+        </div>
+      </>
+    );
+  }
   if (!isLoading && clients.length === 0) {
     return (
       <>

@@ -651,7 +651,7 @@ function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (v: num
             aria-label={`${d.label}${on ? ' — выбран' : ''}`}
             style={{
               // чип выбора — таблетка, как везде (DESIGN.md, Chips)
-              minWidth: 0, minHeight: 44, borderRadius: 999, fontSize: 13.5, fontWeight: 800,
+              minWidth: 0, minHeight: 44, borderRadius: 999, fontSize: 13, fontWeight: 800,
               border: on ? '1.5px solid transparent' : '1px solid var(--line)',
               background: on ? 'var(--volt)' : 'var(--surface)', color: on ? 'var(--volt-ink)' : 'var(--text-dim)',
               opacity: full ? 0.45 : 1, transition: 'background .2s ease, color .2s ease',
@@ -832,7 +832,7 @@ export function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: T
           </Pill>
         </div>
         <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 3 }}>
-          {meta.weeks} {weeksWord(meta.weeks)} · {meta.daysPerWeek}×/нед{meta.minutesPerSession ? ` · ${meta.minutesPerSession} мин` : ''}
+          {meta.weeks} {weeksWord(meta.weeks)} · {meta.daysPerWeek} {meta.daysPerWeek >= 2 && meta.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю{meta.minutesPerSession ? ` · ${meta.minutesPerSession} мин` : ''}
         </div>
         {meta.explanation && <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.5 }}>{meta.explanation}</div>}
       </div>

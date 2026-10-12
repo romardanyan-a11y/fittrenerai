@@ -482,10 +482,10 @@ export async function buildProgramDraft(
   const every = deloadEvery(level);
   // «масса / сила / тонус» в названии — ровно тот миф, от которого ушли
   const aiTitle = ai?.title?.trim();
-  // без названия от модели — по акценту («Ягодицы и ноги · 4×/нед»), иначе по схеме
+  // без названия от модели — по акценту («Ягодицы и ноги · 4 раза в неделю»), иначе по схеме
   const focusTitle = req.focus.length ? (() => { const t = req.focus.slice(0, 2).map((f) => f.toLowerCase()).reverse().join(' и '); return t[0]!.toUpperCase() + t.slice(1); })() : null;
   const title = aiTitle && !/(^|[^а-яё])(масс[аыуеой]?|сил[аыуеой]?|тонус[а-яё]*)(?![а-яё])/iu.test(aiTitle) ? aiTitle
-    : focusTitle ? `${focusTitle} · ${req.daysPerWeek}×/нед` : `${req.daysPerWeek}×/нед · ${splitRu}`;
+    : focusTitle ? `${focusTitle} · ${req.daysPerWeek} ${req.daysPerWeek >= 2 && req.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю` : `${req.daysPerWeek} ${req.daysPerWeek >= 2 && req.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю · ${splitRu}`;
   const focusText = req.focus.map((f) => f.toLowerCase()).join(', ');
   const biasText = bias === 'lower'
     ? `Акцент — ${focusText}: из ${req.daysPerWeek} дн. ${req.daysPerWeek >= 3 ? `${micro.filter((d) => /ягод|квадр|задн|ноги/i.test(d.title)).length} строятся вокруг низа` : 'оба — с упором на низ'}, верх — поддерживающим объёмом.`

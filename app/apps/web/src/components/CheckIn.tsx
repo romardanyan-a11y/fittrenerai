@@ -138,7 +138,7 @@ export function useCheckInGate(clientId: string, isSelf: boolean) {
   const low = CHECKIN_FIELDS.some((f) => draft[f.key] <= 2);
   const sheet = (
     <Sheet local open={pending != null} onClose={() => setPending(null)} title="Как ты сегодня?">
-      <p style={{ margin: '-4px 0 14px', fontSize: 13.5, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+      <p style={{ margin: '-4px 0 14px', fontSize: 13, lineHeight: 1.45, color: 'var(--text-dim)' }}>
         {isSelf ? 'Веса на сегодня подстроятся под самочувствие.' : 'Веса на сегодня подстроятся под самочувствие, а тренер увидит отметку.'}
       </p>
       <CheckInScale value={draft} onChange={setDraft} />

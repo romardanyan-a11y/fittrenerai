@@ -239,7 +239,7 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
               </>
             )}
             {phase === 'error' && shown?.kind === 'text' && (
-              <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.4, overflowWrap: 'anywhere' }}>«{text.trim()}»</div>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.4, overflowWrap: 'anywhere' }}>«{text.trim()}»</div>
             )}
           </div>
         </div>

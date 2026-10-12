@@ -9,6 +9,7 @@ import { frameUrls, videoUrl, mediaKind, videoTechniqueUrl, mediaCredit } from '
 import { xdbGifUrl, xdbEnabled, retryGif, XRAY_FILTER, XRAY_GROUND, XRAY_BLEND } from '../../lib/exerciseArt.js';
 import { Sheet, Card, Button, Pill, Skeleton } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
+import { toInformal } from '@fit/domain';
 
 /** A6 — Техника. Эталонный GIF + история клиента по упражнению. */
 export function TechniqueSheet() {
@@ -16,6 +17,8 @@ export function TechniqueSheet() {
   // права — по роли в сессии (занимающийся сам формально владелец и видео грузит),
   // а тексты — по тому, чьими глазами смотрят: клиенту и себе-тренеру на «ты»
   const forClient = useApp((st) => st.viewRole === 'client');
+  // клиенту — на «ты», как всё приложение: тексты каталога написаны на «вы» (разбор 12.10.2026)
+  const say = (t: string) => (forClient ? toInformal(t) : t);
   const { ctx, close } = useOverlay();
   const toast = useApp((s) => s.toast);
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : null;
@@ -116,7 +119,7 @@ export function TechniqueSheet() {
           </div>
           <ol style={{ margin: 0, padding: '0 0 0 18px', display: 'flex', flexDirection: 'column', gap: 6 }}>
             {exercise.techniqueJson.steps.map((step, i) => (
-              <li key={i} style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>{step}</li>
+              <li key={i} style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(step)}</li>
             ))}
           </ol>
           {exercise.techniqueJson.mistakes && exercise.techniqueJson.mistakes.length > 0 && (
@@ -124,7 +127,7 @@ export function TechniqueSheet() {
               <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--fatigued)', marginBottom: 5 }}>Частые ошибки</div>
               <ul style={{ margin: 0, padding: '0 0 0 18px', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {exercise.techniqueJson.mistakes.map((m, i) => (
-                  <li key={i} style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{m}</li>
+                  <li key={i} style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(m)}</li>
                 ))}
               </ul>
             </div>
@@ -132,7 +135,7 @@ export function TechniqueSheet() {
           {exercise.techniqueJson.tips && exercise.techniqueJson.tips.length > 0 && (
             <div style={{ marginTop: 10, display: 'flex', gap: 6, alignItems: 'flex-start' }}>
               <Icon name="sparkles" size={14} strokeWidth={1.9} style={{ color: 'var(--text-dim)', marginTop: 1, flexShrink: 0 }} />
-              <span style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{exercise.techniqueJson.tips.join(' ')}</span>
+              <span style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(exercise.techniqueJson.tips.join(' '))}</span>
             </div>
           )}
         </Card>
@@ -142,7 +145,7 @@ export function TechniqueSheet() {
                 <Icon name="book" size={15} />
                 Как выполнять
               </div>
-          <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>{exercise.techniqueRu}</div>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>{say(exercise.techniqueRu)}</div>
         </Card>
       )}
 
@@ -220,7 +223,7 @@ function MuscleLoadCard({ exercise }: { exercise: Exercise }) {
             <span style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
               <span style={{ display: 'block', height: '100%', width: `${Math.round(share * 100)}%`, background: 'var(--text)' }} />
             </span>
-            <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-mute)', minWidth: 32, textAlign: 'right' }}>
+            <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', minWidth: 32, textAlign: 'right' }}>
               {Math.round(share * 100)}%
             </span>
           </div>

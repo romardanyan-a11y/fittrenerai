@@ -65,7 +65,7 @@ export function WeeklyReportCard({ clientId }: { clientId: string }) {
     <Card style={{ marginTop: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
         <span style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Отчёт за неделю</span>
-        <span style={{ fontSize: 11.5, color: 'var(--text-mute)', flexShrink: 0 }}>{fmtReportWeek(win.weekStart)}</span>
+        <span style={{ fontSize: 12, color: 'var(--text-mute)', flexShrink: 0 }}>{fmtReportWeek(win.weekStart)}</span>
       </div>
       <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45, margin: '4px 0 12px' }}>
         Минута: сон, энергия, питание и пара слов — тренер увидит, как прошла неделя, и ответит.

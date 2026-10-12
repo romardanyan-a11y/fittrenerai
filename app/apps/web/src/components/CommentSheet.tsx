@@ -88,7 +88,7 @@ export function CommentSheet({ target, onClose }: { target: CommentTarget | null
         style={{
           width: '100%', resize: 'none', minHeight: 104, padding: '12px 14px', borderRadius: 14,
           border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)',
-          font: 'inherit', fontSize: 15.5, lineHeight: 1.45,
+          font: 'inherit', fontSize: 15, lineHeight: 1.45,
         }}
       />
       <div style={{ fontSize: 12, color: 'var(--text-mute)', margin: '6px 2px 0', lineHeight: 1.4 }}>

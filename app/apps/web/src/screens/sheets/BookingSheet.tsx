@@ -4,7 +4,7 @@ import { api } from '../../api/index.js';
 import { useApp } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
 import { errorText } from '../../lib/errors.js';
-import { Sheet, Button, Chip, ScrollRow, Skeleton } from '../../components/ui.js';
+import { Sheet, Button, Chip, LoadError, ScrollRow, Skeleton } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 
 /**
@@ -34,7 +34,7 @@ export function BookingSheet() {
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
   const qc = useQueryClient();
-  const { data, isLoading, isError } = useQuery({ queryKey: ['booking-slots'], queryFn: () => api.getBookingSlots() });
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['booking-slots'], queryFn: () => api.getBookingSlots() });
   const [day, setDay] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,7 +79,7 @@ export function BookingSheet() {
           <Skeleton height={140} radius={14} />
         </div>
       )}
-      {isError && <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>Не удалось загрузить окна — проверьте соединение.</div>}
+      {isError && <LoadError compact error={error} what="свободные окна" onRetry={() => void refetch()} />}
 
       {data && data.mine.length > 0 && (
         <div style={{ marginBottom: 14 }}>

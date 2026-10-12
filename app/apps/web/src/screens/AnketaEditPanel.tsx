@@ -177,7 +177,7 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
             </span>
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 14.5 }}>{avatarBusy ? 'Загружаю…' : avatarId ? 'Твоё фото' : 'Добавь фото'}</div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>{avatarBusy ? 'Загружаю…' : avatarId ? 'Твоё фото' : 'Добавь фото'}</div>
             <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Тренер видит его в списке клиентов</div>
             {avatarId && !avatarBusy && (
               <button onClick={() => void removeAvatar()} style={{ marginTop: 4, padding: 0, minHeight: 28, border: 0, background: 'none', color: 'var(--fatigued)', fontSize: 12.5, fontWeight: 700 }}>

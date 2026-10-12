@@ -304,7 +304,7 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
           <div
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 8, margin: '10px 0 0', padding: '8px 14px', borderRadius: 999,
-              fontWeight: 800, fontSize: 14.5, color: '#fff', background: 'var(--hero-green)',
+              fontWeight: 800, fontSize: 14, color: '#fff', background: 'var(--hero-green)',
               animation: 'badge-pop .6s var(--ease-quick) .5s both',
             }}
           >
@@ -332,7 +332,7 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
       {/* тоннаж понятным сравнением (как шуточные сравнения в итогах Hevy) — «6,2 т» не впечатляют,
           «2 легковушки» — да; словами, без эмодзи-картинки (эмодзи у мира иконками не служат) */}
       {fun && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '10px 14px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 14.5, fontWeight: 600, lineHeight: 1.35, animation: 'rise-in .5s var(--ease-out) .6s both' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '10px 14px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 14, fontWeight: 600, lineHeight: 1.35, animation: 'rise-in .5s var(--ease-out) .6s both' }}>
           <Icon name="dumbbell" size={18} style={{ flexShrink: 0, color: 'var(--text-dim)' }} />
           <span>За тренировку поднято больше, чем {fun.text}</span>
         </div>
@@ -341,7 +341,7 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
       {(report.facts ?? []).length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 12px' }}>
           {(report.facts ?? []).map((f, i) => (
-            <span key={f} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 999, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 13.5, fontWeight: 700, animation: `rise-in .5s var(--ease-out) ${0.7 + i * 0.12}s both` }}>
+            <span key={f} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 999, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 13, fontWeight: 700, animation: `rise-in .5s var(--ease-out) ${0.7 + i * 0.12}s both` }}>
               <Icon name="check" size={14} style={{ color: 'var(--text-dim)' }} />
               {f}
             </span>
@@ -353,7 +353,7 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
           <h3 style={{ margin: '0 0 8px', fontSize: 17 }}>Новые рекорды</h3>
           {report.prs.map((p, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0' }}>
-              <span style={{ flex: 1, fontSize: 14.5, fontWeight: 600 }}>{p.exercise}</span>
+              <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{p.exercise}</span>
               <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
                 {p.prevE1rm != null ? `+${String(Math.round((p.e1rm - p.prevE1rm) * 2) / 2).replace('.', ',')} кг` : `${String(p.e1rm).replace('.', ',')} кг`}
               </span>
@@ -377,7 +377,7 @@ function Count({ value }: { value: number }) {
 function Tile({ value, label }: { value: React.ReactNode; label: string }) {
   return (
     <div style={{ background: 'var(--surface)', borderRadius: 18, padding: '13px 12px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}>
-      <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+      <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
       <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
     </div>
   );

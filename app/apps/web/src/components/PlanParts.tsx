@@ -167,7 +167,7 @@ export function WorkoutHistory({ clientId }: { clientId: string }) {
         {list.length > 0 && <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-mute)' }}>последние {list.length}</span>}
       </div>
       {list.length === 0 ? (
-        <p style={{ margin: '8px 0 0', fontSize: 13.5, lineHeight: 1.45, color: 'var(--text-mute)' }}>
+        <p style={{ margin: '8px 0 0', fontSize: 13, lineHeight: 1.45, color: 'var(--text-mute)' }}>
           Здесь появятся сделанные тренировки. Есть старый дневник — перенеси его: «Прогресс» → «Перенести прошлые тренировки».
         </p>
       ) : (

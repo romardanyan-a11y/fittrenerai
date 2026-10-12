@@ -8,7 +8,7 @@ import type { ClientProgram, ProgramDay, ProgramExercise } from '@fit/shared';
 import { errorText } from '../../lib/errors.js';
 import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Pill, SectionTitle, ListCard, ListRow, Segmented, Sheet, Skeleton } from '../../components/ui.js';
+import { Panel, Card, Button, LoadError, Pill, SectionTitle, ListCard, ListRow, Segmented, Sheet, Skeleton } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { PhaseChart } from '../../components/PhaseChart.js';
@@ -129,7 +129,7 @@ export function ProgramPanel() {
       toast(errorText(e, 'Не удалось удалить'));
     }
   }
-  const { data: program, isLoading, isError } = useQuery({
+  const { data: program, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['program', clientId],
     queryFn: () => api.getProgram(clientId),
   });
@@ -226,12 +226,7 @@ export function ProgramPanel() {
   if (isError && !picking) {
     return (
       <Panel open onClose={close} title="Программа" subtitle="прогрессия по неделям">
-        <Card style={{ textAlign: 'center', padding: 24, color: 'var(--text-mute)' }}>
-          <div style={{ display: 'grid', placeItems: 'center', marginBottom: 8, color: 'var(--partial)' }}>
-            <Icon name="warning" size={28} />
-          </div>
-          <div style={{ fontSize: 13, lineHeight: 1.5 }}>Не удалось загрузить программу. Проверьте соединение и откройте панель ещё раз.</div>
-        </Card>
+        <LoadError error={error} what="программу" onRetry={() => void refetch()} />
       </Panel>
     );
   }
@@ -261,7 +256,7 @@ export function ProgramPanel() {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{t.title}</div>
                     <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
-                      {busyTpl === t.id ? 'считаем веса под клиента…' : `${t.weeks} нед · ${t.daysPerWeek}×/нед · сохранена ${t.createdAt.slice(8, 10)}.${t.createdAt.slice(5, 7)}`}
+                      {busyTpl === t.id ? 'считаем веса под клиента…' : `${t.weeks} нед · ${t.daysPerWeek} ${t.daysPerWeek >= 2 && t.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю · сохранена ${t.createdAt.slice(8, 10)}.${t.createdAt.slice(5, 7)}`}
                     </div>
                   </div>
                   <button
@@ -370,7 +365,7 @@ export function ProgramPanel() {
                   {t.description}
                 </div>
                 <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 4 }}>
-                  {t.daysPerWeek}×/нед · {t.goal} · {envRu(t.environment)}
+                  {t.daysPerWeek} {t.daysPerWeek >= 2 && t.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю · {t.goal} · {envRu(t.environment)}
                 </div>
               </div>
               <span style={{ flexShrink: 0, color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700, marginTop: 9 }}>
@@ -389,7 +384,7 @@ export function ProgramPanel() {
       open
       onClose={close}
       title={program ? program.title : 'Программа'}
-      subtitle={program ? `${program.weeks.length} нед · ${program.weeks[0]?.days.length ?? 0}×/нед · с ${program.createdAt.split('-').reverse().join('.')}` : 'прогрессия по неделям'}
+      subtitle={program ? `${program.weeks.length} нед · ${program.weeks[0]?.days.length ?? 0} ${(program.weeks[0]?.days.length ?? 0) >= 2 && (program.weeks[0]?.days.length ?? 0) <= 4 ? 'раза' : 'раз'} в неделю · с ${program.createdAt.split('-').reverse().join('.')}` : 'прогрессия по неделям'}
     >
       {isLoading && (
         <div style={{ display: 'grid', gap: 12 }} aria-busy="true"><Skeleton height={120} radius={16} /><Skeleton height={88} radius={16} /><Skeleton height={88} radius={16} /></div>

@@ -90,7 +90,7 @@ export function GymSheet({ clientId, workoutId, open, onClose }: {
 
   return (
     <Sheet local open={open} onClose={onClose} title="Залы">
-      <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-2px 2px 12px' }}>
+      <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-2px 2px 12px' }}>
         На тренажёрах и блоках в каждом зале свои веса — их статистика не смешивается. Штанга, гантели и гири — общие.
       </div>
       {gyms.length > 0 && (

@@ -86,7 +86,7 @@ export function MyProgramScreen() {
           right={(
             <button
               onClick={() => show('db')}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 13.5, fontWeight: 600, boxShadow: 'var(--card-shadow)', flexShrink: 0 }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 13, fontWeight: 600, boxShadow: 'var(--card-shadow)', flexShrink: 0 }}
             >
               <Icon name="dumbbell" size={16} />
               Упражнения
@@ -432,7 +432,7 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick, onOpenDay }: {
         <section key={gi} style={{ background: 'var(--surface)', borderRadius: 22, overflow: 'hidden', boxShadow: 'var(--card-shadow)' }}>
           <div style={{ position: 'relative', padding: '15px 16px 10px' }}>
             {/* фаза — точкой смыслового тона у заголовка, а не цветной полосой сбоку (DESIGN.md) */}
-            <h3 style={{ margin: 0, fontSize: 16.5, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
               <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, flexShrink: 0, background: PHASE_COLOR[g.phase] ?? 'var(--text-dim)' }} />
               {PHASE_TITLE[g.phase] ?? g.phase}
             </h3>
@@ -449,7 +449,7 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick, onOpenDay }: {
                 <button
                   onClick={() => onPick(w.week)}
                   aria-label={`Неделя ${w.week}${now ? ', сейчас' : ''}: показать дни`}
-                  style={{ flex: 1, minWidth: 0, minHeight: 44, padding: 0, border: 0, background: 'none', color: 'var(--text)', textAlign: 'left', fontSize: 14.5, lineHeight: 1.25, fontWeight: now ? 700 : 500 }}
+                  style={{ flex: 1, minWidth: 0, minHeight: 44, padding: 0, border: 0, background: 'none', color: 'var(--text)', textAlign: 'left', fontSize: 14, lineHeight: 1.25, fontWeight: now ? 700 : 500 }}
                 >
                   Неделя {w.week}
                   <small style={{ display: 'block', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 500 }}>
@@ -467,7 +467,7 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick, onOpenDay }: {
                         onClick={() => onOpenDay(w.week, di + 1)}
                         aria-label={`Неделя ${w.week}, ${d.title}${isDone ? ' — сделана' : ''}: открыть`}
                         style={{
-                          width: 36, height: 44, padding: 0, border: 0, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 13.5, fontWeight: 800,
+                          width: 36, height: 44, padding: 0, border: 0, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 800,
                           background: isDone ? 'var(--hero-green)' : 'var(--surface-2)', color: isDone ? '#fff' : 'var(--text-dim)',
                         }}
                       >

@@ -64,6 +64,8 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
   const hasWeekSets = !!muscleWeek && Object.values(muscleWeek.sets).some((v) => v > 0.05);
 
   const [metric, setMetric] = useState<string>('');
+  // «Подробнее» во вкладке «Сила»: раскрыл — остаётся раскрытым, пока панель открыта
+  const [moreStrength, setMoreStrength] = useState(false);
   const active = series.find((s) => s.metric === metric) ?? series[0];
   // Сила · Тело · Фото — всё про прогресс в одном месте: замеры и фото раньше были
   // отдельными кнопками рядом с «Прогрессом», и человек терялся, куда нажать
@@ -91,11 +93,25 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
                 победы тонули): что выросло за месяц → свои упражнения → «а я сильный?» →
                 постоянство → графики и нормы → инструменты в самом конце. */}
             {/* прирост в весах за месяц — то, чего не видно в зеркале (раньше — на главной клиента) */}
+            {/* Три главных блока — что выросло, свои упражнения, нагрузка по неделям; остальное
+                (индекс силы, календарь, силовые, графики, инструменты) — за «Подробнее»: вкладка
+                была на 8 блоков и два с лишним экрана (разбор 12.10.2026, «минимализм») */}
             {asTab && momentum && <ProgressMomentumCard m={momentum} />}
-            {/* коридор нагрузки — ровно, перебор или недобор одной картинкой (09.10.2026) */}
-            <LoadCorridorCard clientId={clientId} forClient={asTab || !isCoach} />
             <SectionTitle icon="chart">Упражнения</SectionTitle>
             <ExerciseProgressList clientId={clientId} />
+            {/* коридор нагрузки — ровно, перебор или недобор одной картинкой (09.10.2026) */}
+            <LoadCorridorCard clientId={clientId} forClient={asTab || !isCoach} />
+            {!moreStrength && (
+              <button type="button" className="more-toggle" onClick={() => setMoreStrength(true)} aria-expanded={false}>
+                <span>
+                  <b>Подробнее</b>
+                  <small>индекс силы, календарь, графики, калькулятор</small>
+                </span>
+                <Icon name="chevron" size={18} style={{ transform: 'rotate(90deg)' }} />
+              </button>
+            )}
+            {moreStrength && (
+            <>
             {/* индекс силы и баланс мышц — главный ответ на «а я сильный?» (как у Caliber) */}
             <div style={{ marginTop: 12 }}><StrengthIndexCard clientId={clientId} /></div>
             {/* своя вкладка «Прогресс» (клиент и занимающийся сам) — подпись без упрёка, как клиенту;
@@ -145,6 +161,8 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
                 <Icon name="chevron" size={16} color="var(--text-mute)" />
               </ListRow>
             </ListCard>
+            </>
+            )}
             {!isLoading && series.length === 0 && null}
           </>
         )}

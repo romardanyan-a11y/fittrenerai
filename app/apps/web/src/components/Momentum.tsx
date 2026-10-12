@@ -66,7 +66,7 @@ function Rings({ rows, size = 86, stroke = 9 }: { rows: RingRow[]; size?: number
             <i style={{ width: 8, height: 8, borderRadius: 999, background: r.color }} />
             <span style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.2 }}>{r.label}</span>
             <b className="display" style={{ fontSize: 16, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-              {r.shown}{r.unit && <small style={{ fontFamily: 'var(--font-ui)', fontSize: 11.5, color: 'var(--text-mute)', fontWeight: 600 }}>{r.unit}</small>}
+              {r.shown}{r.unit && <small style={{ fontFamily: 'var(--font-ui)', fontSize: 12, color: 'var(--text-mute)', fontWeight: 600 }}>{r.unit}</small>}
             </b>
           </div>
         ))}
@@ -203,10 +203,13 @@ export function WeekDays({ start, days, today, selected, onPick, diameter = 38, 
             style={{
               width: diameter, height: diameter, maxWidth: '100%', borderRadius: 999, display: 'grid', placeItems: 'center',
               fontWeight: 700, fontSize: diameter < 38 ? 14 : 15, fontVariantNumeric: 'tabular-nums',
-              // закрытый день — галочкой тушью на лунке, а не зелёным кругом
-              background: picked ? 'var(--text)' : day.done ? 'var(--surface-2)' : 'transparent',
-              color: picked ? 'var(--bg)' : day.done ? 'var(--text)' : day.dim ? 'var(--text-mute)' : 'var(--text)',
-              boxShadow: isToday && !day.done && !picked ? 'inset 0 0 0 2px var(--text)' : undefined,
+              // закрытый день — галочкой тушью на лунке, а не зелёным кругом.
+              // «Сегодня» — красным кругом, как на главной и в сетке расписания (разбор 12.10.2026:
+              // было три способа — красный круг, обводка тушью и чёрная плашка); выбранный
+              // другой день — тушью
+              background: isToday && !day.done ? 'var(--plate-red)' : picked ? 'var(--text)' : day.done ? 'var(--surface-2)' : 'transparent',
+              color: isToday && !day.done ? '#fff' : picked ? 'var(--bg)' : day.done ? 'var(--text)' : day.dim ? 'var(--text-mute)' : 'var(--text)',
+              boxShadow: isToday && !day.done ? (picked ? '0 0 0 4px var(--tint-red)' : undefined) : isToday && picked ? '0 0 0 4px var(--tint-green)' : undefined,
               transition: 'background .2s ease, color .2s ease',
             }}
           >
@@ -215,7 +218,7 @@ export function WeekDays({ start, days, today, selected, onPick, diameter = 38, 
         );
         const body = (
           <>
-            <span style={{ fontSize: 12, color: 'var(--text-mute)', fontWeight: 500 }}>{d}</span>
+            <span style={{ fontSize: 12, color: isToday ? 'var(--plate-red-text)' : 'var(--text-mute)', fontWeight: isToday ? 700 : 500 }}>{d}</span>
             {circle}
             {below && (
               <span style={{ fontSize: 11, fontWeight: 700, color: picked ? 'var(--text)' : 'var(--text-mute)', height: 14, display: 'grid', placeItems: 'center' }}>
@@ -356,13 +359,13 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
               <circle cx={25} cy={25} r={21} fill="none" stroke="#fff" strokeWidth={4.5} strokeLinecap="round"
                 strokeDasharray={2 * Math.PI * 21} strokeDashoffset={2 * Math.PI * 21 * (1 - readiness / 100)} />
             </svg>
-            <b style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 13.5, fontWeight: 800 }}>{readiness}</b>
+            <b style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 800 }}>{readiness}</b>
           </span>
         )}
       </div>
       <div style={{ position: 'relative', marginTop: 14, borderTop: '1px solid rgba(255,255,255,.22)', paddingTop: 8 }}>
         {shown.map((e, i) => (
-          <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14.5, padding: '3px 0' }}>
+          <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14, padding: '3px 0' }}>
             <span style={{ overflowWrap: 'break-word', fontWeight: 500, minWidth: 0 }}>{e.name}</span>
             <b style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
               {isTimedExercise(e.name)
@@ -371,7 +374,7 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
             </b>
           </div>
         ))}
-        {more > 0 && <div style={{ fontSize: 14.5, opacity: 0.8, padding: '3px 0' }}>и ещё {more}</div>}
+        {more > 0 && <div style={{ fontSize: 14, opacity: 0.8, padding: '3px 0' }}>и ещё {more}</div>}
       </div>
       <button
         // по этой метке карточка клиента понимает, видна ли кнопка, и прячет нижнюю

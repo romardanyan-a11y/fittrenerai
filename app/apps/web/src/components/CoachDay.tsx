@@ -273,7 +273,7 @@ export function StaleWorkoutBanner() {
         <Button variant="surface" disabled={busy} onClick={() => go(`/clients/${w.clientId}/workout?finish=1`)}>Завершить</Button>
         <Button variant="surface" disabled={busy} onClick={() => go(`/clients/${w.clientId}/workout`)}>Продолжить</Button>
       </div>
-      <button type="button" disabled={busy} onClick={() => void cancel()} style={{ display: 'block', width: '100%', minHeight: 44, marginTop: 4, border: 0, background: 'none', color: 'var(--fatigued)', fontSize: 13.5, fontWeight: 700 }}>
+      <button type="button" disabled={busy} onClick={() => void cancel()} style={{ display: 'block', width: '100%', minHeight: 44, marginTop: 4, border: 0, background: 'none', color: 'var(--fatigued)', fontSize: 13, fontWeight: 700 }}>
         Отменить тренировку
       </button>
     </Card>

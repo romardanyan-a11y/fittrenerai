@@ -113,6 +113,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const [focus, setFocus] = useState(() => Math.max(0, firstOpen));
   const [menu, setMenu] = useState(false);
   const [exMenu, setExMenu] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
   const [restSheet, setRestSheet] = useState(false);
   // о тяжести спрашиваем один раз на упражнение — после первого подхода
   const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set());
@@ -173,6 +174,8 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   // лента упражнений докручивается к текущему: шестое упражнение пряталось за краем,
   // а красное кольцо оставалось где-то слева (разбор 12.10.2026)
   const stripRef = useRef<HTMLDivElement | null>(null);
+  // шаги техники — про это упражнение: перешёл к следующему — свёрнуты
+  useEffect(() => { setHowOpen(false); }, [idx]);
   useEffect(() => {
     stripRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   }, [idx]);
@@ -321,7 +324,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             <Icon name="chevron" size={22} strokeWidth={2} style={{ transform: 'rotate(90deg)' }} />
           </button>
           <div style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}>
-            <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+            <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
               {formatClock(elapsed)}
               {/* 30 минут без подходов — секундомер стоит: отметишь подход, пойдёт дальше */}
               {idlePaused && <span style={{ marginLeft: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>пауза</span>}
@@ -351,7 +354,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <WorkoutModeSwitch value="focus" onChange={(v) => (v === 'gym' ? onGymMode() : v === 'list' ? onList() : undefined)} />
         </div>
         {/* лента упражнений кружками: текущее — в обводке, сделанные — с галочкой */}
-        <div ref={stripRef} role="tablist" aria-label="Упражнения" style={{ display: 'flex', gap: 10, overflowX: 'auto', scrollbarWidth: 'none', padding: '12px 16px 10px' }}>
+        <div ref={stripRef} role="tablist" aria-label="Упражнения" style={{ display: 'flex', gap: 10, overflowX: 'auto', scrollbarWidth: 'none', padding: '10px 16px 8px' }}>
           {exs.map((e, i) => {
             const eDone = e.sets.length > 0 && e.sets.every((s) => s.done);
             const act = i === idx;
@@ -363,14 +366,14 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                 aria-label={`${i + 1}. ${e.name}${eDone ? ' — сделано' : ''}`}
                 onClick={() => goTo(i)}
                 style={{
-                  position: 'relative', flex: '0 0 auto', width: 64, height: 64, padding: 0, border: 0, borderRadius: 999,
+                  position: 'relative', flex: '0 0 auto', width: 52, height: 52, padding: 0, border: 0, borderRadius: 999,
                   background: 'var(--surface)', opacity: eDone && !act ? 0.55 : 1,
                   // текущее упражнение — красным кольцом (активное), сделанное — зелёным значком
                   boxShadow: act ? '0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--plate-red)' : 'inset 0 0 0 1px var(--line-2)',
                   transition: 'box-shadow .25s, opacity .25s',
                 }}
               >
-                <TechniqueThumb mediaId={e.mediaId} exerciseId={e.exerciseId} size={64} radius={999} bordered={false} icon="dumbbell" />
+                <TechniqueThumb mediaId={e.mediaId} exerciseId={e.exerciseId} size={52} radius={999} bordered={false} icon="dumbbell" />
                 {eDone && (
                   <span aria-hidden style={{ position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 999, background: 'var(--plate-green)', color: '#fff', display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--bg)' }}>
                     <Icon name="check" size={12} strokeWidth={3} />
@@ -402,7 +405,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
         <div style={{ padding: '4px 16px 8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 14, background: 'color-mix(in srgb, var(--c-blue) 12%, var(--surface))', border: '1px solid color-mix(in srgb, var(--c-blue) 35%, transparent)' }}>
             <Icon name="moon" size={17} style={{ color: 'var(--c-blue)', flexShrink: 0 }} />
-            <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 700, lineHeight: 1.3 }}>Лёгкий день: веса −10 %</span>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, lineHeight: 1.3 }}>Лёгкий день: веса −10 %</span>
             <button onClick={undoLightDay} style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 13, fontWeight: 700 }}>Как в плане</button>
           </div>
         </div>
@@ -415,7 +418,10 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
         </div>
       ) : (
         <article key={ex.id} style={{ padding: '4px 16px 0', animation: 'gym-in .28s var(--ease-out)' }}>
-          {/* большая картинка техники; тап — техника целиком */}
+          {/* большая картинка техники; тап — техника целиком. «Как выполнять» — таблеткой на
+              самой анимации (было отдельной строкой 48 px под названием: первый подход уезжал
+              за край экрана — разбор 12.10.2026, «минимализм») */}
+          <div style={{ position: 'relative' }}>
           <button
             onClick={() => onTech(ex)}
             aria-label={`Техника: ${ex.name}`}
@@ -432,6 +438,16 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               {ex.supersetGroup ? 'Суперсет · ' : ''}{idx + 1} из {exs.length}
             </span>
           </button>
+          <button
+            type="button"
+            className="fw-how"
+            aria-expanded={howOpen}
+            onClick={() => { haptics.selection(); setHowOpen(!howOpen); }}
+          >
+            <Icon name="book" size={14} />
+            {howOpen ? 'Скрыть' : 'Как выполнять'}
+          </button>
+          </div>
 
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4, margin: '12px 0 4px' }}>
             <h2 className="display" style={{ flex: 1, minWidth: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.2, margin: '8px 0 0', overflowWrap: 'anywhere' }}>{ex.name}</h2>
@@ -450,7 +466,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               <Icon name="more" size={22} />
             </button>
           </div>
-          <p style={{ margin: 0, fontSize: 14.5, color: 'var(--text-mute)', lineHeight: 1.4 }}>
+          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.4 }}>
             <b style={{ color: 'var(--text)' }}>{ex.sets.length} × {timed ? fmtSeconds(plannedReps) : plannedReps}</b>
             {ex.muscles.length ? ` · ${ex.muscles.map(muscleName).join(', ')}` : ''}
             {ex.prev ? ` · в прошлый раз ${timed ? fmtSeconds(ex.prev.reps) : `${fmt(ex.prev.weight)}×${ex.prev.reps}`}` : ''}
@@ -461,7 +477,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           {/* темп — словами («вниз за 3 с, пауза 1 с»), без кода «3-1-1-0»: в зале его не расшифровывают */}
           {(() => {
             const how = timed ? '' : [rirPlain(ex.targetRpe ?? null), tempoWords(ex.tempo)].filter(Boolean).join(' · ');
-            return how ? <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>{how}</p> : null;
+            return how ? <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.4 }}>{how}</p> : null;
           })()}
           {gymHint(ex) && (
             <div className={ex.gym?.newHere ? 'gym-hint new' : 'gym-hint'}><Icon name="pin" size={15} style={{ flexShrink: 0, marginTop: 2 }} /><span>{gymHint(ex)}</span></div>
@@ -472,14 +488,14 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               type="button"
               onClick={() => ex && onComment(ex.id, noteTarget?.id ?? null)}
               aria-label="Изменить комментарий"
-              style={{ display: 'flex', gap: 6, margin: '6px 0 0', padding: 0, border: 0, background: 'none', textAlign: 'left', color: 'var(--text-dim)', fontSize: 13.5, lineHeight: 1.4, overflowWrap: 'anywhere' }}
+              style={{ display: 'flex', gap: 6, margin: '6px 0 0', padding: 0, border: 0, background: 'none', textAlign: 'left', color: 'var(--text-dim)', fontSize: 13, lineHeight: 1.4, overflowWrap: 'anywhere' }}
             >
               <Icon name="chat" size={15} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>подход: {setNote}</span>
             </button>
           )}
-          {/* «Как выполнять» — прямо здесь, без ухода с экрана */}
-          <TechniqueInline exerciseId={ex.exerciseId} />
+          {/* шаги «Как выполнять» — раскрываются под названием, без ухода с экрана */}
+          <TechniqueInline exerciseId={ex.exerciseId} open={howOpen} bare />
 
           {/* упражнение на время: «Засечь время» — его главное действие; остальное — в «⋯» */}
           {timed && cur && (
@@ -498,7 +514,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           {/* вес на сегодня по прошлому разу — одной строкой, пока подходы не начаты */}
           {showRec && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, padding: '10px 10px 10px 14px', borderRadius: 16, background: 'var(--surface-2)' }}>
-              <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.4, color: 'var(--text-dim)' }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.4, color: 'var(--text-dim)' }}>
                 <b style={{ color: 'var(--text)' }}>Сегодня — {fmt(recWeight!)} кг.</b> {recWhy}
               </span>
               <button onClick={applySuggestion} style={{ flexShrink: 0, minHeight: 44, padding: '0 16px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}>
@@ -945,7 +961,7 @@ function Pill({ icon, label, onClick, active }: { icon: IconName; label: string;
       onClick={onClick}
       style={{
         flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 7, height: 44, padding: '0 16px', borderRadius: 999, border: 0,
-        background: active ? 'var(--text)' : 'var(--surface)', color: active ? 'var(--bg)' : 'var(--text)', fontSize: 14.5, fontWeight: 600,
+        background: active ? 'var(--text)' : 'var(--surface)', color: active ? 'var(--bg)' : 'var(--text)', fontSize: 14, fontWeight: 600,
         fontVariantNumeric: 'tabular-nums',
       }}
     >

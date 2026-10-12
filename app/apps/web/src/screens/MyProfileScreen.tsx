@@ -145,7 +145,7 @@ export function MyProfileScreen() {
         {/* шапка как в «Роме»: подпись сверху, крупное имя, аватар справа */}
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
           <div style={{ minWidth: 0 }}>
-            <p style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
+            <p style={{ margin: '0 0 4px', fontSize: 13, color: 'var(--text-mute)', fontWeight: 500 }}>
               {/* уровень — когда есть опыт, как и на главной: «Уровень 1» с нулём XP ни о чём */}
               {game && game.xp > 0 ? `Уровень ${game.level} · ${game.title}` : isSelf ? 'Занимаюсь сам' : coach?.name ? `Тренер: ${coach.name}` : 'Профиль'}
             </p>
@@ -362,7 +362,7 @@ function StatTile({ value, label }: { value: string; label: string }) {
   return (
     // поля поуже: на 320px «тренировок» не влезало в плитку
     <div style={{ background: 'var(--surface)', borderRadius: 18, padding: '13px 9px 12px 11px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}>
-      <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+      <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
       <span style={{ display: 'block', fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
     </div>
   );
