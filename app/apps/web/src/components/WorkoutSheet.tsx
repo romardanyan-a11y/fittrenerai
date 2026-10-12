@@ -236,7 +236,7 @@ function SheetExercise({
       >
         <button
           onClick={() => onOpenExercise(ex)}
-          style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none', padding: 0 }}
+          style={{ flex: 1, minWidth: 0, minHeight: 44, textAlign: 'left', background: 'none', border: 'none', padding: 0 }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--t-md)', fontWeight: 700, letterSpacing: 'var(--tr-snug)' }}>
             {/* метка суперсета, как в карточках: без неё связку, собранную
@@ -343,7 +343,7 @@ function SheetExercise({
         <button
           onClick={() => onAddSet(ex.id)}
           style={{
-            display: 'flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '0 10px 0 2px',
+            display: 'flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 10px 0 2px',
             background: 'none', border: 'none',
             color: 'var(--text-mute)', fontSize: 'var(--t-sm)', fontWeight: 700,
           }}
@@ -360,7 +360,7 @@ function SheetExercise({
               if (last) onRemoveSet(ex.id, last.id ?? '');
             }}
             style={{
-              display: 'flex', alignItems: 'center', gap: 6, marginLeft: 4, minHeight: 36, padding: '0 10px',
+              display: 'flex', alignItems: 'center', gap: 6, marginLeft: 4, minHeight: 44, padding: '0 10px',
               background: 'none', border: 'none',
               color: 'var(--text-mute)', fontSize: 'var(--t-sm)', fontWeight: 700,
             }}
@@ -527,7 +527,7 @@ function SheetSetRow({
           className="mono"
           aria-label={timed ? 'Время подхода, секунды' : 'Повторы'}
           style={{
-            width: 42, textAlign: 'left', minHeight: 44, padding: '0 2px', background: 'none', border: 'none', whiteSpace: 'nowrap',
+            width: 44, textAlign: 'left', minHeight: 44, padding: '0 2px', background: 'none', border: 'none', whiteSpace: 'nowrap',
             fontSize: timed ? 13.5 : 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
           }}
         >
@@ -550,11 +550,13 @@ function SheetSetRow({
           aria-label={s.done ? 'Отменить подход' : 'Отметить подход'}
           style={{
             position: 'relative',
-            width: W_DONE, height: 40, flexShrink: 0, borderRadius: 11, marginLeft: 2,
+            width: W_DONE, height: 44, flexShrink: 0, borderRadius: 12, marginLeft: 2,
             display: 'grid', placeItems: 'center',
-            border: `1px solid ${s.done ? 'var(--text)' : 'var(--line-2)'}`,
-            background: s.done ? 'var(--text)' : 'var(--surface-2)',
-            color: s.done ? 'var(--bg)' : 'var(--text-mute)',
+            // сделано — зелёным с белой галочкой, как в «Упражнении» и «Подходе» (было тушью:
+            // три вида тренировки отмечали подход тремя способами — разбор 12.10.2026)
+            border: `1px solid ${s.done ? 'transparent' : 'var(--line-2)'}`,
+            background: s.done ? 'var(--plate-green)' : 'var(--surface-2)',
+            color: s.done ? '#fff' : 'var(--text-mute)',
             transition: 'background .2s ease, border-color .2s ease, color .2s ease',
             animation: s.done && celebrate > 0 ? 'check-pop .4s var(--ease-quick), done-ring .6s ease-out' : undefined,
           }}

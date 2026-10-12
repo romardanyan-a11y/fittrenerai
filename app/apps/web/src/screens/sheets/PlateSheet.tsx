@@ -111,7 +111,7 @@ export function PlateSheet() {
   }
 
   return (
-    <Sheet open onClose={close} title={`Штанга · ${target} кг`}>
+    <Sheet open onClose={close} title={`Штанга · ${fmt(target)} кг`}>
       {tabs}
       {/* визуализация: гриф с блинами на одну сторону */}
       <Card style={{ padding: '18px 14px' }}>
@@ -123,7 +123,7 @@ export function PlateSheet() {
           {setup.perSide.map((p, i) => (
             <div
               key={`${p}-${i}`}
-              title={`${p} кг`}
+              title={`${fmt(p)} кг`}
               style={{
                 width: p >= 20 ? 15 : p >= 10 ? 12 : 9,
                 height: p >= 20 ? 72 : p >= 10 ? 56 : p >= 5 ? 42 : 30,
@@ -147,9 +147,9 @@ export function PlateSheet() {
 
         {setup.approximate && (
           <Card style={{ marginTop: 12, padding: 12 }}>
-            <div style={{ fontSize: 13, fontWeight: 700 }}>{target} кг блинами не набирается</div>
+            <div style={{ fontSize: 13, fontWeight: 700 }}>{fmt(target)} кг блинами не набирается</div>
             <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
-              Ближайшие достижимые: {near.down} кг или {near.up} кг.
+              Ближайшие достижимые: {fmt(near.down)} кг или {fmt(near.up)} кг.
             </div>
           </Card>
         )}
@@ -159,14 +159,14 @@ export function PlateSheet() {
       {delta && (delta.add.length > 0 || delta.remove.length > 0) && (
         <Card style={{ marginTop: 10, padding: 12 }}>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 6 }}>
-            Относительно прошлого подхода ({prevWeight} кг)
+            Относительно прошлого подхода ({fmt(prevWeight ?? 0)} кг)
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {delta.add.map((p, i) => (
-              <Pill key={`a${i}`} color="var(--ready)" bg="var(--volt-soft)">+ {p} кг на сторону</Pill>
+              <Pill key={`a${i}`} color="var(--ready)" bg="var(--volt-soft)">+ {fmt(p)} кг на сторону</Pill>
             ))}
             {delta.remove.map((p, i) => (
-              <Pill key={`r${i}`} color="var(--fatigued)">− {p} кг на сторону</Pill>
+              <Pill key={`r${i}`} color="var(--fatigued)">− {fmt(p)} кг на сторону</Pill>
             ))}
           </div>
         </Card>
@@ -186,7 +186,7 @@ export function PlateSheet() {
               color: bar === b ? 'var(--text)' : 'var(--text-dim)',
             }}
           >
-            {b === 0 ? 'без' : `${b} кг`}
+            {b === 0 ? 'без' : `${fmt(b)} кг`}
           </button>
         ))}
       </div>
@@ -195,7 +195,7 @@ export function PlateSheet() {
       {ladder.length > 0 && (
         <>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', margin: '18px 0 8px' }}>
-            Разминка до {target} кг
+            Разминка до {fmt(target)} кг
           </div>
           <Card style={{ padding: 12 }}>
             {ladder.map((wset, i) => (

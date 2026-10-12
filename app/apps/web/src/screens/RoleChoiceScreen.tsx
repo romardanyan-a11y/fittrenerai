@@ -17,6 +17,7 @@ export function RoleChoiceScreen() {
   const [mode, setMode] = useState<'choice' | 'invite'>('choice');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
 
   async function becomeCoach() {
     // роль тренера потом не сменить на «занимаюсь сам» — одно случайное касание первого экрана
@@ -52,14 +53,17 @@ export function RoleChoiceScreen() {
   }
 
   async function redeem() {
-    if (!code.trim()) { toast('Вставьте ссылку или код приглашения'); return; }
+    // ошибка — под полем и остаётся, пока не исправят: тост внизу исчезал раньше, чем его
+    // успевали прочитать, и был далеко от поля (разбор 12.10.2026)
+    if (!code.trim()) { setCodeError('Вставь ссылку от тренера или код из 6 символов'); return; }
+    setCodeError(null);
     setBusy(true);
     try {
       setSession(await api.redeemInvite(code.trim()));
       toast('Готово! Теперь ты с тренером ✓');
     } catch (e) {
       const c = e instanceof Error ? e.message : '';
-      toast(c === 'INVALID_INVITE' ? 'Код приглашения не подошёл — попросите тренера прислать ссылку заново' : errorText(e, 'Не удалось присоединиться'));
+      setCodeError(c === 'INVALID_INVITE' ? 'Код не подошёл — попроси тренера прислать ссылку заново' : errorText(e, 'Не удалось присоединиться — попробуй ещё раз'));
     } finally {
       setBusy(false);
     }
@@ -121,19 +125,31 @@ export function RoleChoiceScreen() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 360, width: '100%', margin: '0 auto' }}>
           <input
             value={code}
-            onChange={(e) => setCode(e.target.value)}
+            onChange={(e) => { setCode(e.target.value); if (codeError) setCodeError(null); }}
             placeholder="Ссылка от тренера или код из 6 символов"
+            aria-label="Ссылка или код приглашения"
+            aria-invalid={!!codeError}
+            aria-describedby={codeError ? 'invite-error' : undefined}
             style={{
-              width: '100%', padding: '12px 14px', borderRadius: 12, border: '1px solid var(--line)',
+              width: '100%', minHeight: 48, padding: '12px 14px', borderRadius: 12, border: `1px solid ${codeError ? 'var(--fatigued)' : 'var(--line)'}`,
               background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontFamily: 'inherit',
             }}
           />
+          {codeError && (
+            <div id="invite-error" role="alert" style={{ display: 'flex', gap: 6, alignItems: 'flex-start', marginTop: -4, fontSize: 13, lineHeight: 1.4, color: 'var(--fatigued)', fontWeight: 600 }}>
+              <Icon name="warning" size={15} strokeWidth={2.2} style={{ flexShrink: 0, marginTop: 1 }} />
+              {codeError}
+            </div>
+          )}
           <button onClick={redeem} disabled={busy} style={{ ...primaryBtn, opacity: busy ? 0.6 : 1 }}>
             {busy ? 'Проверяю…' : 'Присоединиться'}
           </button>
-          <button onClick={() => setMode('choice')} disabled={busy} style={ghostBtn}>← Назад</button>
+          <button onClick={() => { setCodeError(null); setMode('choice'); }} disabled={busy} style={{ ...ghostBtn, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <Icon name="back" size={16} strokeWidth={2.2} />
+            Назад
+          </button>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, textAlign: 'center', marginTop: 4 }}>
-            Обычно достаточно просто открыть ссылку от тренера. Если что-то не сработало — вставьте её сюда.
+            Обычно достаточно просто открыть ссылку от тренера. Если что-то не сработало — вставь её сюда.
           </div>
         </div>
       )}
@@ -153,10 +169,10 @@ const pressCard = {
   onPointerLeave: (e: React.PointerEvent<HTMLButtonElement>) => (e.currentTarget.style.transform = 'scale(1)'),
 };
 const primaryBtn: React.CSSProperties = {
-  padding: '13px 16px', borderRadius: 999, border: 'none', background: 'var(--volt)',
+  minHeight: 48, padding: '13px 16px', borderRadius: 999, border: 'none', background: 'var(--volt)',
   color: 'var(--volt-ink)', fontWeight: 700, fontSize: 15, cursor: 'pointer',
 };
 const ghostBtn: React.CSSProperties = {
-  padding: '11px 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'transparent',
+  minHeight: 44, padding: '11px 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'transparent',
   color: 'var(--text-dim)', fontWeight: 600, fontSize: 14, cursor: 'pointer',
 };

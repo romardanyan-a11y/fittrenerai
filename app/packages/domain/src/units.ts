@@ -25,11 +25,12 @@ export function cycleRpe(current: number | null): number | null {
   return next ?? null;
 }
 
-/** RPE colour: >=9 coral, >=8 amber, else green (README §Interactions). */
+/** Цвет тяжести: 9+ — «устал», 8 («норм», как и задумано) — спокойной тушью, легче — «готов».
+ *  «Норм» раньше был жёлтым предупреждением, хотя это попадание в план (разбор 12.10.2026). */
 export function rpeColor(rpe: number | null): string {
   if (rpe == null) return 'var(--text-mute)';
   if (rpe >= 9) return 'var(--fatigued)';
-  if (rpe >= 8) return 'var(--partial)';
+  if (rpe >= 8) return 'var(--text-dim)';
   return 'var(--ready)';
 }
 

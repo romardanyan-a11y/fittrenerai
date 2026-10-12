@@ -769,6 +769,9 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   ];
   const shown = ordered.filter((s) => more || !s.extra);
   const idx = Math.min(step, shown.length - 1);
+  // занимающемуся самому после анкеты ещё два вопроса о программе — считаем их сразу:
+  // «11 из 11», за которым шли новые шаги, было обманом (разбор 12.10.2026)
+  const totalSteps = shown.length + (isSelf ? 2 : 0);
   const cur = shown[idx]!;
   const isLast = idx === shown.length - 1;
   const ready = cur.ready ?? true;
@@ -805,12 +808,12 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         >
           <Icon name="back" size={18} strokeWidth={2.2} />
         </button>
-        <div role="progressbar" aria-valuemin={1} aria-valuemax={shown.length} aria-valuenow={idx + 1} aria-label="Анкета" style={{ flex: 1, height: 8, borderRadius: 999, background: 'var(--surface)', overflow: 'hidden' }}>
-          <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${(idx + 1) / shown.length})`, transition: 'transform .35s var(--ease-out)' }} />
+        <div role="progressbar" aria-valuemin={1} aria-valuemax={totalSteps} aria-valuenow={idx + 1} aria-label="Анкета" style={{ flex: 1, height: 8, borderRadius: 999, background: 'var(--surface)', overflow: 'hidden' }}>
+          <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${(idx + 1) / totalSteps})`, transition: 'transform .35s var(--ease-out)' }} />
         </div>
         {/* «3 из 6» словами рядом с полосой — сколько осталось (разбор Codex 09.10.2026) */}
         <span aria-hidden style={{ flexShrink: 0, minWidth: 44, textAlign: 'right', fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
-          {idx + 1} из {shown.length}
+          {idx + 1} из {totalSteps}
         </span>
       </div>
 

@@ -647,7 +647,16 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   {timerBtn}
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    {fb && <div style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.3, marginBottom: 2 }}>{fb.fb.title}</div>}
+                    {/* рекорд не прячем серой подписью над вопросом: жёлтая таблетка с кубком — это
+                        награда момента (разбор 12.10.2026: рекорд был мельче, чем «Отменить») */}
+                    {fb && (fb.fb.kind === 'record' ? (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px 4px 6px', borderRadius: 999, background: 'var(--plate-yellow)', color: 'var(--yellow-ink)', fontSize: 13, fontWeight: 800, lineHeight: 1.25, marginBottom: 4, animation: 'badge-pop .6s var(--ease-quick)' }}>
+                        <Icon name="trophy" size={15} strokeWidth={2.2} />
+                        {fb.fb.title}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.3, marginBottom: 2 }}>{fb.fb.title}</div>
+                    ))}
                     <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.3 }}>Как первый подход?</div>
                   </div>
                 </div>

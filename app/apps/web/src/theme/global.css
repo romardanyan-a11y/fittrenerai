@@ -356,6 +356,49 @@ a:focus-visible,
   pointer-events: none;
 }
 
+/* легенда отметок под сеткой расписания */
+.sch-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  margin: 8px 4px 0;
+  font-size: 12px;
+  color: var(--text-mute);
+}
+.sch-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.sch-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--text-mute);
+}
+.sch-legend i.on {
+  border: 0;
+  background: var(--text);
+}
+
+/* запись клиента: занятый час — пунктирная рамка и имя под временем */
+.slot-busy {
+  display: grid;
+  place-items: center;
+  gap: 0;
+  padding: 4px 2px;
+  border-style: dashed !important;
+  line-height: 1.15;
+}
+.slot-busy small {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
 /* нет сети: спокойная жёлтая табличка в стопке уведомлений — висит, пока сеть не вернётся */
 .offline-pill {
   display: flex;
@@ -370,6 +413,13 @@ a:focus-visible,
   font-weight: 700;
   line-height: 1.25;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+/* открыта шторка — уведомление уходит наверх: внизу оно ложилось на её кнопки
+   («Продолжить позже» под «Следующий подход — 40 кг…», разбор 12.10.2026) */
+body:has(.sheet-scrim) .toast-wrap {
+  bottom: auto;
+  top: calc(12px + env(safe-area-inset-top, 0px));
 }
 
 /* ── Типографика: крупные заголовки с плотным трекингом, как в спортивных трекерах ── */
@@ -4877,7 +4927,7 @@ body::before {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 6px;
   border: 0;
   border-radius: 999px;

@@ -277,7 +277,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           <div style={{ position: 'sticky', bottom: 0, margin: '0 -24px', padding: '12px 24px 0', background: 'var(--bg)' }}>
             <Button full onClick={() => setStep('days')} style={{ minHeight: 52 }}>Дальше</Button>
             <button onClick={onDone} style={{ display: 'block', width: '100%', marginTop: 6, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
-              {onboarding ? 'Пропустить — составлю позже' : 'Отмена'}
+              {onboarding ? 'Пропустить — составить позже' : 'Отмена'}
             </button>
           </div>
         </div>

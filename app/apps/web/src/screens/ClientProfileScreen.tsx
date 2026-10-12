@@ -779,7 +779,8 @@ export function ClientProfileScreen() {
             onClick={() => (next ? void startNext() : go(`/clients/${id}/workout`))}
           >
             <Icon name="play" size={15} strokeWidth={2.2} />
-            Начать тренировку
+            {/* без программы кнопка открывает пустую тренировку — так и называется */}
+            {next ? 'Начать тренировку' : 'Свободная тренировка'}
           </Button>
         </div>
       )}
