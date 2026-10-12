@@ -694,6 +694,8 @@ export function Sheet({
   const sheet = (
     <div
       onClick={onClose}
+      // метка открытой шторки: пока она есть, уведомления поднимаются наверх (см. .toast-wrap)
+      className="sheet-scrim"
       style={{
         position: 'fixed',
         top: 0, right: 0, bottom: 0, left: 0,

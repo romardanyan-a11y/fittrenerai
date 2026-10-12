@@ -186,7 +186,7 @@ describe('units / steppers', () => {
   });
   it('rpe colour bands', () => {
     expect(rpeColor(9)).toBe('var(--fatigued)');
-    expect(rpeColor(8)).toBe('var(--partial)');
+    expect(rpeColor(8)).toBe('var(--text-dim)');
     expect(rpeColor(7)).toBe('var(--ready)');
   });
   it('clock format', () => {

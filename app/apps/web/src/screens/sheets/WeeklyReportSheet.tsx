@@ -99,7 +99,7 @@ export function WeeklyReportSheet() {
           </div>
         ))}
         <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontWeight: 800, fontSize: 'var(--t-sm)', flex: 1 }}>Вес, кг <span style={{ fontWeight: 500, color: 'var(--text-mute)' }}>— если взвешивались</span></span>
+          <span style={{ fontWeight: 800, fontSize: 'var(--t-sm)', flex: 1 }}>Вес, кг <span style={{ fontWeight: 500, color: 'var(--text-mute)' }}>— по желанию</span></span>
           <TextField inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="—" aria-label="Вес, кг" style={{ width: 96, textAlign: 'center' }} />
         </label>
         <TextArea value={wins} onChange={(e) => setWins(e.target.value)} maxLength={500} rows={2} placeholder="Что получилось на этой неделе" aria-label="Что получилось" />

@@ -18,7 +18,25 @@ import { sessionRoute } from '../../lib/startSession.js';
 
 
 /** Слоты времени под реальный график тренера: утро, день, вечер. */
-const TIME_SLOTS = ['08:00', '09:00', '10:00', '11:00', '12:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00'];
+// каждый час с 7 до 22: раньше в сетке не было 13:00 и 14:00 — «дневные» записи шли через ручной ввод
+const TIME_SLOTS = Array.from({ length: 16 }, (_, i) => `${String(i + 7).padStart(2, '0')}:00`);
+
+/** Часы дня, занятые записями: «18:00» → имя клиента. Проведённые и отменённые не мешают. */
+function busyHours(sessions: ScheduledSession[], day: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const sn of sessions) {
+    if (sn.status && sn.status !== 'planned') continue;
+    const d = new Date(sn.scheduledAt);
+    if (dayKey(d) !== day) continue;
+    out.set(`${String(d.getHours()).padStart(2, '0')}:00`, shortName(sn.clientName));
+  }
+  return out;
+}
+
+/** Час уже прошёл (для сегодняшнего дня): записывать «на утро» вечером — почти всегда ошибка. */
+function slotPassed(day: string, slot: string): boolean {
+  return day === todayStr() && new Date(`${day}T${slot}`).getTime() <= Date.now();
+}
 
 const WEEKDAY_SHORT_RU = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 
@@ -209,6 +227,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
       </Button>
 
       {mode === 'grid' ? (
+        <>
         <WeekGrid
           week={week}
           byDay={byDay}
@@ -221,6 +240,16 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
             if (s.status === 'done') { if (!asTab) close(); nav(`/clients/${s.clientId}`); } else setOpened(s);
           }}
         />
+        {/* что значат отметки в сетке — раньше их надо было помнить (разбор 12.10.2026) */}
+        {sessions.length > 0 && (
+          <div className="sch-legend" aria-hidden>
+            <span><i className="on" />придёт</span>
+            <span><i />ждём ответа</span>
+            <span><Icon name="check" size={13} strokeWidth={2.6} color="var(--plate-green-text)" />проведена</span>
+            <span><Icon name="refresh" size={12} strokeWidth={2.6} color="var(--partial)" />просит перенести</span>
+          </div>
+        )}
+        </>
       ) : mode === 'list' ? (
         // неделя целиком: каждый день заголовком, под ним записи; пустые будущие дни —
         // строкой с «записать», прошедшие без записей — не показываем
@@ -356,6 +385,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
       <BookingSheet
         open={!!booking}
         initial={booking}
+        sessions={sessions}
         onClose={() => { setBooking(null); if (!asTab && presetClient) close(); }}
         onBooked={(date) => { setSelected(date); setBooking(null); if (!asTab && presetClient) close(); }}
       />
@@ -521,9 +551,11 @@ function SessionMark({ session }: { session: ScheduledSession }) {
 }
 
 /** Запись клиента на тренировку: день и время — тапом, без возни с полями даты. */
-function BookingSheet({ open, initial, onClose, onBooked }: {
+function BookingSheet({ open, initial, sessions, onClose, onBooked }: {
   open: boolean;
   initial: { date: string; clientId: string } | null;
+  /** записи тренера — чтобы занятые часы были видны до нажатия, а не после */
+  sessions: ScheduledSession[];
   onClose: () => void;
   onBooked: (date: string) => void;
 }) {
@@ -533,6 +565,7 @@ function BookingSheet({ open, initial, onClose, onBooked }: {
   const [clientId, setClientId] = useState('');
   const [date, setDate] = useState(todayStr());
   const [time, setTime] = useState('12:00');
+  const [timeTouched, setTimeTouched] = useState(false);
   const [title, setTitle] = useState('');
   const [saving, setSaving] = useState(false);
   // каждое открытие — с того дня и клиента, откуда открыли
@@ -541,12 +574,24 @@ function BookingSheet({ open, initial, onClose, onBooked }: {
     setClientId(initial.clientId);
     setDate(initial.date);
     setTitle('');
+    setTimeTouched(false);
   }, [initial]);
+
+  const busy = busyHours(sessions, date);
+  // время по умолчанию — ближайший свободный час, который ещё не прошёл (было всегда 12:00,
+  // даже в шесть вечера); выбранное руками не трогаем
+  const firstFree = TIME_SLOTS.find((t) => !slotPassed(date, t) && !busy.has(t)) ?? '';
+  useEffect(() => {
+    if (open && !timeTouched) setTime(firstFree);
+  }, [open, timeTouched, firstFree]);
+  const pickTime = (t: string) => { setTimeTouched(true); setTime(t); };
 
   async function add() {
     if (!clientId) { toast('Выберите клиента'); return; }
-    const local = new Date(`${date}T${time || '12:00'}`);
+    if (!time) { toast('Выберите время'); return; }
+    const local = new Date(`${date}T${time}`);
     if (Number.isNaN(local.getTime())) { toast('Проверьте дату и время'); return; }
+    if (local.getTime() < Date.now() - 60_000) { toast('Это время уже прошло — выберите другое'); return; }
     setSaving(true);
     try {
       await api.scheduleSession(clientId, { scheduledAt: local.toISOString(), title: title.trim() || undefined });
@@ -572,44 +617,57 @@ function BookingSheet({ open, initial, onClose, onBooked }: {
 
       <ScrollRow gap={6} style={{ marginTop: 10 }}>
         {(days.some((d) => d.value === date) ? days : [{ value: date, label: pickedDayLabel(date) }, ...days]).map((d) => (
-          <Chip key={d.value} label={d.label} active={date === d.value} onClick={() => setDate(d.value)} />
+          <Chip key={d.value} label={d.label} active={date === d.value} onClick={() => { setDate(d.value); setTimeTouched(false); }} />
         ))}
       </ScrollRow>
 
       {/* auto-fill вместо жёстких 4 колонок: на узких экранах ряд сам
           перестраивается в 3 колонки, а не вылезает за шторку */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(68px, 1fr))', gap: 6, marginTop: 10 }}>
-        {TIME_SLOTS.map((t) => (
-          <button
-            key={t}
-            onClick={() => setTime(t)}
-            aria-pressed={time === t}
-            style={{
-              minHeight: 44, borderRadius: 999, fontSize: 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums',
-              border: '1px solid', borderColor: time === t ? 'transparent' : 'var(--line)',
-              background: time === t ? 'var(--volt)' : 'var(--surface-2)',
-              color: time === t ? 'var(--volt-ink)' : 'var(--text-dim)',
-            }}
-          >
-            {t}
-          </button>
-        ))}
+        {TIME_SLOTS.filter((t) => !slotPassed(date, t)).map((t) => {
+          const who = busy.get(t);
+          return (
+            <button
+              key={t}
+              // занятый час не выбирается кнопкой: вторую запись на то же время (пара, группа)
+              // тренер ставит осознанно — через «Другое время» ниже
+              onClick={() => (who ? toast(`В ${t} уже ${who} — выберите другое время`) : pickTime(t))}
+              aria-pressed={time === t}
+              aria-label={who ? `${t} — занято: ${who}` : t}
+              className={who ? 'slot-busy' : undefined}
+              style={{
+                minHeight: 44, borderRadius: who ? 14 : 999, fontSize: 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums',
+                border: '1px solid', borderColor: time === t ? 'transparent' : 'var(--line)',
+                background: time === t ? 'var(--volt)' : who ? 'transparent' : 'var(--surface-2)',
+                color: time === t ? 'var(--volt-ink)' : who ? 'var(--text-mute)' : 'var(--text-dim)',
+              }}
+            >
+              {t}
+              {who && time !== t && <small>{who}</small>}
+            </button>
+          );
+        })}
       </div>
+      {!firstFree && !time && (
+        <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
+          На этот день свободных часов не осталось — выберите другой день или впишите время ниже.
+        </div>
+      )}
 
       <details style={{ marginTop: 10 }}>
         <summary style={{ fontSize: 12.5, color: 'var(--text-mute)', cursor: 'pointer', minHeight: 32, display: 'flex', alignItems: 'center' }}>Другое время или название</summary>
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <input type="date" value={date} min={todayStr()} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ ...inputStyle, width: 104, flexShrink: 0 }} />
+          <input type="date" value={date} min={todayStr()} onChange={(e) => { setDate(e.target.value); setTimeTouched(false); }} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
+          <input type="time" value={time} onChange={(e) => pickTime(e.target.value)} style={{ ...inputStyle, width: 104, flexShrink: 0 }} />
         </div>
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название (необязательно)" style={{ ...inputStyle, marginTop: 8 }} />
       </details>
 
-      <Button full style={{ marginTop: 12, minHeight: 52, fontSize: 15 }} disabled={saving || !clientId} onClick={add}>
+      <Button full style={{ marginTop: 12, minHeight: 52, fontSize: 15 }} disabled={saving || !clientId || !time} onClick={add}>
         {saving ? 'Записываю…' : (
           <>
             <Icon name="calendar" size={16} strokeWidth={2} />
-            {`Записать · ${pickedDayLabel(date)} ${time}`}
+            {time ? `Записать · ${pickedDayLabel(date)} ${time}` : 'Выберите время'}
           </>
         )}
       </Button>

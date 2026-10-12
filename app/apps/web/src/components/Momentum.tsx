@@ -389,7 +389,8 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
         Начать тренировку
         <Icon name="chevron" size={18} strokeWidth={2.4} />
       </button>
-      {note && <div style={{ position: 'relative', fontSize: 12.5, opacity: 0.85, marginTop: 10, lineHeight: 1.4 }}>{note}</div>}
+      {/* не шире левой половины: справа блины, текст на них не читался (разбор 12.10.2026) */}
+      {note && <div style={{ position: 'relative', maxWidth: '46%', fontSize: 12.5, opacity: 0.9, marginTop: 10, lineHeight: 1.4 }}>{note}</div>}
     </div>
   );
 }

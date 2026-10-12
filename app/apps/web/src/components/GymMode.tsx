@@ -32,6 +32,8 @@ import { ActionGrid } from './ActionGrid.js';
 
 type Props = {
   onExit: () => void;
+  /** кнопка в углу и «назад» Telegram — шторка выхода, как в «Упражнении» (раньше уводили в список) */
+  onLeave?: () => void;
   onFinish: () => void;
   finishing: boolean;
   onEditWeight: (exId: string, setId: string, current: number) => void;
@@ -55,7 +57,7 @@ function muscleName(slug: string): string {
   return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
 }
 
-export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps, onTech, onComment, onFocusMode, gymLabel, onGyms, who }: Props) {
+export function GymMode({ onExit, onLeave, onFinish, finishing, onEditWeight, onEditReps, onTech, onComment, onFocusMode, gymLabel, onGyms, who }: Props) {
   const [menu, setMenu] = useState(false);
   const workout = useWorkout((s) => s.workout);
   const lightDayOn = useWorkout((s) => s.lightDay);
@@ -79,11 +81,11 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
   const [lastDone, setLastDone] = useState<{ exId: string; setId: string } | null>(null);
   const ex = exs.find((e) => e.id === focusId) ?? exs[0];
 
-  // Нативная «назад» Telegram выходит из режима зала, а не из тренировки
+  // Нативная «назад» Telegram — та же шторка выхода, что у кнопки в углу (как в «Упражнении»)
   useEffect(() => {
-    backButton.show(onExit);
+    backButton.show(onLeave ?? onExit);
     return () => backButton.hide();
-  }, [onExit]);
+  }, [onExit, onLeave]);
 
   // Экран не гаснет между подходами (где браузер это умеет)
   useEffect(() => {
@@ -162,14 +164,17 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
       style={{
         position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 850, maxWidth: 'var(--frame-w)', margin: '0 auto',
         background: 'var(--bg-grad), var(--bg)', display: 'flex', flexDirection: 'column',
+        // на низком экране (320×568) содержимое выше окна — прокручивается, а нижний ряд прилипает
+        overflowY: 'auto',
         padding: 'calc(10px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px))',
         animation: 'gym-open .34s var(--ease-out)',
       }}
     >
       {/* шапка: выход, время, общий прогресс */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <button onClick={onExit} aria-label="Выйти из режима зала" style={roundBtn(44)}>
-          <Icon name="close" size={18} strokeWidth={2.2} />
+        {/* тот же значок, что в «Упражнении»: тренировка сворачивается вниз, а не закрывается крестом */}
+        <button onClick={onLeave ?? onExit} aria-label="Выйти из тренировки" style={roundBtn(44)}>
+          <Icon name="chevron" size={20} strokeWidth={2.2} style={{ transform: 'rotate(90deg)' }} />
         </button>
         <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
           {who && <div style={{ fontSize: 'var(--t-sm)', fontWeight: 800, overflowWrap: 'anywhere', marginBottom: 1 }}>{who}</div>}
@@ -359,7 +364,15 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
 
           {/* низ: предыдущее / главная кнопка / следующее. В отдых на месте главной кнопки —
               «+15 с» и «Пропустить»: под большим пальцем, а не посреди экрана (разбор Impeccable) */}
-          <div ref={bottomRow} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div
+            ref={bottomRow}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0,
+              // главная кнопка всегда под пальцем: на 320×568 она уезжала под край экрана
+              position: 'sticky', bottom: 'calc(env(safe-area-inset-bottom, 0px))', zIndex: 2,
+              paddingTop: 8, background: 'var(--bg)', boxShadow: '0 28px 0 var(--bg)',
+            }}
+          >
             <button onClick={() => go(-1)} aria-label="Предыдущее упражнение" disabled={exs.length < 2} style={roundBtn(52)}>
               <Icon name="back" size={20} strokeWidth={2} />
             </button>

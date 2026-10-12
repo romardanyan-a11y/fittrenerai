@@ -312,7 +312,7 @@ export function ChalkWeek({ m, habits, recovery, streak }: {
             <div className="hc-metric-value" aria-hidden>
               <span className="hc-metric-icon"><Icon name="flame" size={17} strokeWidth={2.3} /></span>
               {/* «нед.» мелко и в строку с числом: на 390 px «3 нед.» переносилось */}
-              {streak ? <span style={{ whiteSpace: 'nowrap' }}><CountUpText value={streak} /><small style={{ fontSize: '0.5em', marginLeft: 3 }}>нед.</small></span> : '—'}
+              {streak ? <span style={{ whiteSpace: 'nowrap' }}><CountUpText value={streak} /><small style={{ fontSize: 'max(11px, 0.5em)', marginLeft: 3 }}>нед.</small></span> : '—'}
             </div>
           </div>
         ) : (

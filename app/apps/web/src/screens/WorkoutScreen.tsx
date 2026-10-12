@@ -857,11 +857,12 @@ export function WorkoutScreen() {
         <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 14px' }}>
           {anySetDone
             ? <>Сделано подходов: {workout.exercises.reduce((t, e) => t + e.sets.filter((st) => st.done).length, 0)} из {workout.exercises.reduce((t, e) => t + e.sets.length, 0)}.</>
-            : 'Начали случайно? Отмена ничего не сотрёт: тренировка из расписания вернётся на своё место.'}
+            : 'Открылась случайно? Отмена ничего не сотрёт: тренировка из расписания вернётся на своё место.'}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {!anySetDone && !editWorkoutId && (
-            <Button full disabled={cancelling} onClick={() => void cancelWorkout()}>
+            // отмена — тушью, не красным: красная кнопка в приложении значит «вперёд», а не «стереть»
+            <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ background: 'var(--text)', color: 'var(--bg)', borderColor: 'transparent', fontWeight: 800 }}>
               <Icon name="close" size={16} strokeWidth={2.4} />
               {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
             </Button>
@@ -879,7 +880,7 @@ export function WorkoutScreen() {
                   Сохранить сделанное, остальное — потом
                 </Button>
                 <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px', lineHeight: 1.4 }}>
-                  {all.length - done} {all.length - done === 1 ? 'подход уйдёт' : 'подходов уйдут'} в тренировку «Добить» — начнёте её в любой день
+                  {all.length - done} {all.length - done === 1 ? 'подход уйдёт' : 'подходов уйдут'} в тренировку «Добить» — {clientView ? 'начнёшь' : 'начнёте'} её в любой день
                 </div>
               </>
             );
@@ -1156,6 +1157,7 @@ export function WorkoutScreen() {
       {showGym && (
         <GymMode
           onExit={() => showList(workout.id)}
+          onLeave={() => setSheet('exit')}
           // закрываем только на экране, выбор не сбрасываем: следующая тренировка
           // снова откроется в режиме зала (а баннер «нет связи» не спрячется под ним)
           onFinish={() => requestFinish(() => setZoneClosed(true))}

@@ -111,12 +111,13 @@ function ClientGauges({ week, sleep, food }: {
 
 /**
  * Поводы под именем — строками с точкой смыслового тона, как в «Нужно внимание», а не
- * таблетками (DESIGN.md, Lists → Reasons): таблетки читались кнопками. Два самых срочных,
- * остальное — числом.
+ * таблетками (DESIGN.md, Lists → Reasons): таблетки читались кнопками. Один самый срочный,
+ * остальное — числом: с двумя строка клиента занимала треть экрана, и на 15 клиентов список
+ * превращался в пять экранов расшифровки (разбор 12.10.2026). Остальные — в карточке клиента.
  */
 function SignalLines({ list }: { list: Signal[] }) {
   if (!list.length) return null;
-  const shown = list.slice(0, 2);
+  const shown = list.slice(0, 1);
   return (
     <div style={{ marginTop: 4 }}>
       {shown.map((sig, j) => (
@@ -126,7 +127,7 @@ function SignalLines({ list }: { list: Signal[] }) {
         >
           <span aria-hidden style={{ position: 'absolute', left: 0, top: '0.5em', width: 6, height: 6, borderRadius: 999, background: sig.tone }} />
           {sig.text}
-          {j === shown.length - 1 && list.length > 2 && <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}> · и ещё {pluralRu(list.length - 2, 'повод', 'повода', 'поводов')}</span>}
+          {j === shown.length - 1 && list.length > 1 && <span style={{ color: 'var(--text-mute)', fontWeight: 500, whiteSpace: 'nowrap' }}> · и ещё {pluralRu(list.length - 1, 'повод', 'повода', 'поводов')}</span>}
         </div>
       ))}
     </div>
@@ -265,7 +266,8 @@ export function ClientsScreen() {
             const st = readinessStatus(c.avgReadiness);
             return (
               <ListRow key={c.id} first={i === 0} onClick={() => openClient(c.id)}>
-                <Avatar name={c.fullName} src={c.avatarFileId ? photoUrl(c.avatarFileId) : null} dot={st ? STATUS_DOT[st] : 'var(--idle)'} />
+                {/* точки состояния у аватара нет: готовность уже в кольце справа — два знака об одном */}
+                <Avatar name={c.fullName} src={c.avatarFileId ? photoUrl(c.avatarFileId) : null} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   {/* имя и кольцо перелетают в шапку профиля (lib/transitions.ts) */}
                   <div data-vt-name={c.id} style={{ fontSize: 'var(--t-lg)', fontWeight: 700, letterSpacing: 'var(--tr-snug)', viewTransitionName: c.id === flownClientId ? vtName('name', c.id) : undefined, width: 'fit-content', maxWidth: '100%' }}>
@@ -308,7 +310,7 @@ export function ClientsScreen() {
                       aria-label={c.avgReadiness != null ? `готовность ${c.avgReadiness}%` : 'готовность: нет данных'}
                       style={{ fontSize: (c.avgReadiness ?? 0) >= 100 ? 12 : 14, fontWeight: 800, color: 'var(--text)' }}
                     >
-                      {c.avgReadiness != null ? <><CountUp value={c.avgReadiness} /><span style={{ fontSize: '0.72em' }}>%</span></> : '—'}
+                      {c.avgReadiness != null ? <><CountUp value={c.avgReadiness} /><span style={{ fontSize: 'max(11px, 0.72em)' }}>%</span></> : '—'}
                     </span>
                   </Ring>
                 </div>
