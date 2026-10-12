@@ -11,7 +11,7 @@ import { CountUpText } from '../lib/fx.js';
 import { fmtTime } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { useTransitionNav } from '../lib/transitions.js';
-import { useWorkout } from '../store/workout.js';
+import { useWorkout, workoutClock } from '../store/workout.js';
 import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { ResponseBadge } from './ResponseBadge.js';
@@ -201,21 +201,31 @@ export function CoachWeekCard({ day, onPick, onStats }: { day: CoachDay; onPick:
 }
 
 /**
- * Тренировку начали и забыли закончить: таймер в центре меню показывал «617:29», и
- * непонятно было, что с этим делать. Через 4 часа спрашиваем прямо: завершить или отменить.
+ * Тренировку начали и забыли закончить. Раньше таймер копил часы («617:29»), а завершённая
+ * на следующий день тренировка записывалась этим днём и длиной в сутки (владелец 12.10.2026).
+ * Теперь через 30 минут без подходов секундомер встаёт на паузу, а здесь — прямой вопрос:
+ * завершить временем последнего подхода (в тот день и с той длительностью), продолжить или
+ * отменить. Черновик из старой версии (без отметки времени) — по-старому, через 4 часа.
  */
 export function StaleWorkoutBanner() {
   const workout = useWorkout((s) => s.workout);
   const startedAtMs = useWorkout((s) => s.startedAtMs);
+  const lastActiveAtMs = useWorkout((s) => s.lastActiveAtMs);
+  // секундомер тикает раз в секунду — карточка сама появится, когда пройдёт 30 минут тишины
+  useWorkout((s) => s.elapsedSec);
   const go = useTransitionNav();
   const confirm = useApp((s) => s.confirm);
   const toast = useApp((s) => s.toast);
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   if (!workout || !startedAtMs) return null;
+  const clock = workoutClock({ startedAtMs, lastActiveAtMs, elapsedSec: 0 });
   const hours = Math.floor((Date.now() - startedAtMs) / 3_600_000);
-  if (hours < STALE_HOURS) return null;
+  if (!clock.paused && !(lastActiveAtMs == null && hours >= STALE_HOURS)) return null;
   const w = workout;
+  const doneSets = w.exercises.flatMap((e) => e.sets).filter((x) => x.done).length;
+  const mins = Math.max(1, Math.round(clock.activeSec / 60));
+  const lasted = mins >= 60 ? `${Math.floor(mins / 60)} ч${mins % 60 ? ` ${mins % 60} мин` : ''}` : `${mins} мин`;
 
   async function cancel() {
     const ok = await confirm({
@@ -247,18 +257,36 @@ export function StaleWorkoutBanner() {
           <Icon name="timer" size={19} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 15 }}>Тренировка идёт уже {hoursRu(hours)}</div>
+          <div style={{ fontWeight: 800, fontSize: 15 }}>Тренировка не завершена</div>
           <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
-            {w.title ? `«${w.title}» — ` : ''}похоже, её забыли завершить
+            {w.title ? `«${w.title}» · ` : ''}
+            {clock.paused
+              ? `последний подход ${whenRu(clock.endMs)}, шла ${lasted}${doneSets ? ` · подходов ${doneSets}` : ''}`
+              : `идёт уже ${hoursRu(hours)} — похоже, её забыли завершить`}
           </div>
         </div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: 12 }}>
-        <Button variant="surface" disabled={busy} onClick={() => go(`/clients/${w.clientId}/workout`)}>Завершить</Button>
-        <Button variant="surface" disabled={busy} onClick={() => void cancel()} style={{ color: 'var(--fatigued)' }}>Отменить</Button>
+        {/* завершить — тем временем, когда был последний подход: в тот день и без часов простоя */}
+        <Button variant="surface" disabled={busy} onClick={() => go(`/clients/${w.clientId}/workout?finish=1`)}>Завершить</Button>
+        <Button variant="surface" disabled={busy} onClick={() => go(`/clients/${w.clientId}/workout`)}>Продолжить</Button>
       </div>
+      <button type="button" disabled={busy} onClick={() => void cancel()} style={{ display: 'block', width: '100%', minHeight: 44, marginTop: 4, border: 0, background: 'none', color: 'var(--fatigued)', fontSize: 13.5, fontWeight: 700 }}>
+        Отменить тренировку
+      </button>
     </Card>
   );
+}
+
+/** «сегодня в 19:42» / «вчера в 19:42» / «9 окт в 19:42». */
+function whenRu(ms: number): string {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const day0 = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day0(new Date()) - day0(d)) / 86_400_000);
+  if (diff === 0) return `сегодня в ${time}`;
+  if (diff === 1) return `вчера в ${time}`;
+  return `${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '')} в ${time}`;
 }
 
 const STALE_HOURS = 4;

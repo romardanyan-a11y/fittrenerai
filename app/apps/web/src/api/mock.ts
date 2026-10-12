@@ -109,6 +109,8 @@ const measurements: Record<string, BodyMeasurement[]> = JSON.parse(JSON.stringif
   anna.sort((x, y) => y.measuredAt.localeCompare(x.measuredAt));
 }
 const workouts: Record<string, Workout> = {};
+/** сколько шла тренировка без простоя — прислал экран при завершении */
+const mockActiveSec: Record<string, number> = {};
 /* заметки к упражнениям прошлых тренировок в демо: у Анны к жиму — как в просьбе владельца */
 const mockExerciseNotes: Array<{ id: string; clientId: string; exerciseId: string; workoutId: string; date: string; text: string }> = [
   { id: 'exn_demo1', clientId: 'cl_anna', exerciseId: 'ex_bench_press', workoutId: 'w_demo_past1', date: new Date(Date.now() - 5 * 86_400_000).toLocaleDateString('en-CA'), text: 'Ставила ноги на скамью — так спина не отрывается' },
@@ -1629,7 +1631,9 @@ export const mockApi: Api = {
     const w = workouts[workoutId];
     if (!w) return { ok: true as const, report: null };
     w.status = 'completed';
-    w.completedAt = new Date().toISOString();
+    // как на сервере: забытую завершаем временем последнего подхода, а не «сейчас»
+    w.completedAt = opts?.endedAt ?? new Date().toISOString();
+    if (opts?.activeSec != null) mockActiveSec[w.id] = opts.activeSec;
     // «добить потом»: несделанные подходы — в отдельную тренировку «Добить: …» (как на сервере)
     let carryOverId: string | null = null;
     if (opts?.carryOver) {
@@ -1667,7 +1671,7 @@ export const mockApi: Api = {
     const doneSets = w.exercises.flatMap((e) => e.sets).filter((s) => s.done);
     const totalSets = w.exercises.reduce((t, e) => t + e.sets.length, 0);
     const tonnage = doneSets.reduce((t, s) => t + s.weight * s.reps, 0);
-    const durationMin = Math.max(1, Math.round((Date.now() - (workoutStartedAt[w.id] ?? Date.now())) / 60000));
+    const durationMin = Math.max(1, Math.round(mockActiveSec[w.id] != null ? mockActiveSec[w.id]! / 60 : (Date.now() - (workoutStartedAt[w.id] ?? Date.now())) / 60000));
     const calories = client?.currentWeightKg
       ? caloriesBurned({ bodyKg: client.currentWeightKg, elapsedSec: durationMin * 60, doneSets: doneSets.length })
       : null;

@@ -1251,7 +1251,27 @@ app.post('/workouts/:id/complete', async (req) => {
   if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
   // клиент завершает только свою: чужое завершение списало бы занятие из пакета соседа
   if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя завершить чужую тренировку');
-  await prisma.workout.update({ where: { id }, data: { status: 'completed', completedAt: new Date() } });
+  // Забытая тренировка (владелец 12.10.2026: «забыл завершить — в следующий раз там куча часов»):
+  // приложение присылает, когда был последний подход (endedAt) и сколько шла без простоя
+  // (activeSec) — пишем этим временем и в тот день, а не «сейчас». Время проверяем: не раньше
+  // начала и не в будущем; старые версии ничего не шлют — для них, как раньше, «сейчас».
+  const timing = parseBody(z.object({ endedAt: z.string().datetime().optional(), activeSec: z.number().int().min(0).max(24 * 3600).optional() }).passthrough(), req.body ?? {});
+  const nowAt = new Date();
+  let completedAt = nowAt;
+  let startedAt = w.startedAt;
+  if (w.status !== 'completed' && timing?.endedAt) {
+    const end = new Date(timing.endedAt);
+    const floor = w.startedAt ?? new Date(nowAt.getTime() - 24 * 3600_000);
+    if (end.getTime() <= nowAt.getTime() + 60_000 && end.getTime() >= floor.getTime()) {
+      completedAt = end.getTime() > nowAt.getTime() ? nowAt : end;
+      // простой внутри тренировки (ушёл и вернулся) — не в длительность: начало сдвигаем к концу
+      if (timing.activeSec != null && startedAt) {
+        const span = Math.round((completedAt.getTime() - startedAt.getTime()) / 1000);
+        if (span - timing.activeSec > 60) startedAt = new Date(completedAt.getTime() - timing.activeSec * 1000);
+      }
+    }
+  }
+  await prisma.workout.update({ where: { id }, data: { status: 'completed', completedAt, ...(startedAt && startedAt !== w.startedAt ? { startedAt } : {}) } });
   invalidateReadiness(c.tenantId, w.clientId);
 
   // «Сохранить сделанное, остальное добить потом» (просьба владельца: «сегодня что-то
