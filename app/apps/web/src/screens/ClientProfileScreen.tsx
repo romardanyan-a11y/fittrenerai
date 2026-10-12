@@ -326,7 +326,7 @@ export function ClientProfileScreen() {
               : 'Это следующая тренировка программы: дни у клиента не закреплены.'}
           />
           {/* любой другой день программы — неделя и день на выбор (владелец 09.10.2026) */}
-          <button type="button" className="cp-other-day" onClick={() => show('program', { clientId: id })}>
+          <button type="button" className="cp-other-day" onClick={() => setOtherOpen(true)}>
             <Icon name="blocks" size={16} />
             Начать другую тренировку из программы
             <Icon name="chevron" size={15} />
@@ -704,6 +704,31 @@ export function ClientProfileScreen() {
         <PauseSheet open={pauseOpen} onClose={() => setPauseOpen(false)} clientId={id} pause={client.pause} forClient={false} />
 
         <Sheet local open={otherOpen} onClose={() => setOtherOpen(false)} title="Другая тренировка">
+          {/* дни текущей недели программы — начать любой одним касанием (разбор 12.10.2026:
+              раньше ссылка открывала весь редактор программы) */}
+          {program && next && (() => {
+            const week = program.weeks.find((w) => w.week === next.week) ?? program.weeks[0];
+            if (!week) return null;
+            return (
+              <>
+                <SectionTitle>Из программы · неделя {week.week}</SectionTitle>
+                <ListCard style={{ background: 'var(--surface-2)' }}>
+                  {week.days.map((d, i) => (
+                    <MoreRow
+                      key={`${week.week}-${i}`}
+                      first={i === 0}
+                      icon="play"
+                      title={d.title}
+                      hint={`${pluralRu(d.exercises.length, 'упражнение', 'упражнения', 'упражнений')}${i + 1 === next.dayNumber ? ' · следующая по плану' : ''}`}
+                      onClick={() => fromSheet(() => setOtherOpen(false), () => { void sessionRoute(id).then((to) => { if (to) go(to === `/clients/${id}/workout` ? `${to}?pw=${week.week}&pd=${i + 1}` : to); }); })}
+                    />
+                  ))}
+                  <MoreRow icon="blocks" title="Вся программа" hint="другая неделя, правка дней и весов" onClick={() => fromSheet(() => setOtherOpen(false), () => show('program', { clientId: id }))} />
+                </ListCard>
+                <SectionTitle>Не из программы</SectionTitle>
+              </>
+            );
+          })()}
           <ListCard style={{ background: 'var(--surface-2)' }}>
             <MoreRow first icon="sparkles" title="Сгенерировать ИИ" hint="под восстановление мышц и цель" onClick={() => fromSheet(() => setOtherOpen(false), () => show('ai', { clientId: id }))} />
             <MoreRow icon="blocks" title="Собрать свою" hint="упражнения вручную — начать или отправить клиенту" onClick={() => fromSheet(() => setOtherOpen(false), () => { useBuilder.getState().start({ clientId: id }); show('builder'); })} />

@@ -38,6 +38,7 @@ import type { ClientProgram, ProgramWeek, ProgramExercise, ClientNote, Measureme
 import { ProgramRequestSchema, isTimedExercise, timedSeconds } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES, SELF_TENANT } from '@fit/shared';
 import { storageGet, storageSet, storageRemove } from '../lib/storage.js';
+import { guardedParts, riskyForParts } from '@fit/domain';
 
 /** Назначенные клиенту тренировки в мок-режиме (в памяти). */
 const assigned: Record<string, import('@fit/shared').AssignedWorkout[]> = {};
@@ -2784,9 +2785,12 @@ export const mockApi: Api = {
     const strength = resolveMockStrength(clientId, req.baselines, req.note);
     const avoid = new Set(req.avoidExerciseIds);
     const home = cl?.environment === 'home';
+    // как на сервере: беречь суставы — правилом (отметил «Колени» — без приседаний и выпадов)
+    const guarded = guardedParts((constraints[clientId] ?? []).filter((x) => x.active !== false && x.type !== 'avoid_exercise').flatMap((x) => [x.bodyPart, x.description]));
     const available = (id: string) => {
       const ex = exerciseById(id);
       if (!ex || avoid.has(id)) return false;
+      if (riskyForParts(ex, guarded)) return false;
       return !home || ex.equipment.every((q) => HOME_OK.has(q));
     };
     const draftMicro = buildMicrocycle({ daysPerWeek: req.daysPerWeek, minutes: req.minutesPerSession, level, split: req.split, bias, available });

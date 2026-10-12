@@ -172,7 +172,7 @@ export function WorkoutBuilderPanel() {
                   {e.name}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
-                  {e.sets} × {e.reps}{e.weightKg ? ` · ${e.weightKg} кг` : ''}
+                  {e.sets} × {e.reps}{e.weightKg ? ` · ${String(e.weightKg).replace(".", ",")} кг` : ''}
                 </div>
               </div>
               <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Выше" style={{ ...arrowStyle(i === 0), display: 'grid', placeItems: 'center' }}>

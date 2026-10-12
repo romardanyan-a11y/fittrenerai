@@ -380,7 +380,7 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
         style={{
           position: 'relative', marginTop: 16, width: '100%', height: 52, borderRadius: 999, border: 0,
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-          background: 'rgba(255,255,255,.96)', color: '#121416', fontWeight: 700, fontSize: 16,
+          background: 'rgba(255,255,255,.96)', color: '#171819', fontWeight: 700, fontSize: 16,
         }}
       >
         Начать тренировку

@@ -500,6 +500,10 @@ h1.display,
    скруглённый прямоугольник: подпись помещается целиком, шрифт 11 px и кнопка
    тренировки 64 px не уменьшаются. */
 @media (max-width: 359px) {
+  /* 320 px: у тренера «Расписание» при 12 px почти касалось соседей (зазор ~1 px) */
+  .dock-tab {
+    font-size: 11.5px;
+  }
   .dock {
     padding-left: 10px;
     padding-right: 10px;
@@ -1687,7 +1691,7 @@ h1.display,
   border: 0;
   border-radius: 999px;
   background: #fff;
-  color: #111213;
+  color: #171819;
   font-size: max(16px, calc(var(--cw) * 3.7));
   font-weight: 800;
   box-shadow: 0 8px 22px rgba(60, 0, 0, 0.28);
@@ -3809,7 +3813,7 @@ body::before {
 }
 .consent-mark {
   flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-top: 1px;
-  border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--text-mute);
+  border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--text-mute);
   color: var(--bg); transition: background .15s ease, box-shadow .15s ease;
 }
 .consent-box.on .consent-mark { background: var(--text); box-shadow: none; }
@@ -3975,6 +3979,8 @@ body::before {
 /* прогресс упражнения после последнего подхода: белая карточка, сегодня крупно, линия
    дорисовывается мелом; новый лучший — жёлтая плашка «Рекорд» с хлопком */
 .wx-prog {
+  /* подвозится в видимую часть над нижней полосой с кнопкой */
+  scroll-margin-bottom: calc(var(--bottom-stack, 120px) + 12px);
   margin-top: 12px;
   padding: 14px 16px 12px;
   border-radius: 20px;
@@ -4252,7 +4258,7 @@ body::before {
 }
 .mr-story.yellow {
   background: var(--plate-yellow);
-  color: #2a1d00;
+  color: var(--yellow-ink);
 }
 .mr-story.green {
   background: var(--hero-green);
@@ -4766,7 +4772,7 @@ body::before {
   padding: 0 5px;
   border-radius: 999px;
   background: var(--plate-yellow);
-  color: #3a2600;
+  color: var(--yellow-ink);
   font-size: 11.5px;
   font-weight: 800;
   line-height: 18px;

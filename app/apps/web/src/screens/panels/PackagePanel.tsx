@@ -184,9 +184,13 @@ export function PackagePanel() {
                 куплен {fmtDateShort(active.purchasedAt)} · {active.priceRub.toLocaleString('ru-RU')} ₽
               </div>
             </div>
-            <div className="display" style={{ fontSize: 'var(--t-xl)', fontWeight: 800, flexShrink: 0 }}>
-              {active.totalSessions - active.usedSessions}
-              <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 600 }}> из {active.totalSessions}</span>
+            {/* «осталось» словом: голое «2 из 10» читалось и как «проведено 2» (разбор 12.10.2026) */}
+            <div style={{ flexShrink: 0, textAlign: 'right' }}>
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>осталось</div>
+              <div className="display" style={{ fontSize: 'var(--t-xl)', fontWeight: 800 }}>
+                {active.totalSessions - active.usedSessions}
+                <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 600 }}> из {active.totalSessions}</span>
+              </div>
             </div>
           </div>
           <ProgressBar used={active.usedSessions} total={active.totalSessions} />

@@ -79,6 +79,8 @@
   --plate-blue-text: #8db2ff;
   --plate-yellow: #f0b429;
   --plate-yellow-text: #f5c95c;
+  /* тушь на жёлтом блине: белый на жёлтом не держит контраст (медали, рекорд, слайд итогов) */
+  --yellow-ink: #3a2600;
   --plate-green: #2e9e5b;
   --plate-green-text: #4cc483;
   --tint-red: rgba(217, 40, 39, 0.2);
@@ -227,6 +229,8 @@
   --plate-blue-text: #2556c4;
   --plate-yellow: #f0b429;
   --plate-yellow-text: #8a5b00;
+  /* тушь на жёлтом блине: белый на жёлтом не держит контраст (медали, рекорд, слайд итогов) */
+  --yellow-ink: #3a2600;
   --plate-green: #2e9e5b;
   --plate-green-text: #1e6e31;
   --tint-red: #fdeceb;

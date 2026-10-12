@@ -178,7 +178,9 @@ export function CoachWeekCard({ day, onPick, onStats }: { day: CoachDay; onPick:
               aria-label={`${WD[i]}, ${date.getDate()}: ${n ? `${plural(n, 'тренировка', 'тренировки', 'тренировок')} ${n}${allDone ? ', всё проведено' : ''}` : 'записей нет'}${today ? ', сегодня' : ''}`}
             >
               <span className={today && allDone ? `${cls} now` : cls}>
-                {allDone ? <Icon name="check" size={18} strokeWidth={3} /> : today ? date.getDate() : n ? n : <i />}
+                {/* во всех кругах — число записей, и сегодня тоже: число месяца («12») среди
+                    «2 · 1 · 3» читалось как 12 тренировок (разбор 12.10.2026); сегодня — цветом */}
+                {allDone ? <Icon name="check" size={18} strokeWidth={3} /> : n ? n : <i />}
               </span>
               <span className={today ? 'hc-day-label today' : 'hc-day-label'}>{WD[i]}</span>
             </button>
@@ -313,7 +315,7 @@ export function UrgentLine({ name, text, tone, more, onClick }: { name: string; 
       <span className="urgent-dot" style={{ background: color }} aria-hidden />
       <span className="urgent-text">
         <b>{name.split(' ')[0]}</b> · {text}
-        {more > 0 && <span className="urgent-more"> · ещё {more} ниже</span>}
+        {more > 0 && <span className="urgent-more"> · срочных ещё {more}</span>}
       </span>
       <Icon name="chevron" size={16} color="var(--text-mute)" />
     </button>

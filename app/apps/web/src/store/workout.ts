@@ -338,7 +338,10 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
       // минута после пресса) или тот, что человек выбрал в таймере в прошлый раз.
       // Раньше всегда было 2 минуты, а назначенный программой отдых терялся.
       const dur = cur?.restSeconds ?? REST_DEFAULT;
-      set(hasNextInGroup
+      // последний подход тренировки — отдыхать уже не перед чем: таймер не запускаем
+      // (он ложился поверх «Все подходы записаны» и карточки прогресса — разбор 12.10.2026)
+      const allDoneNow = next.exercises.every((e) => e.sets.every((x) => x.done));
+      set(hasNextInGroup || allDoneNow
         ? { rest: { active: false, left: 0, total: dur }, restEndsAtMs: null, restExId: null, restDoneAtMs: null }
         : {
             rest: { active: true, left: dur, total: dur },

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { estimate1rm } from '@fit/domain';
@@ -152,38 +152,49 @@ export function TechniqueInline({ exerciseId }: { exerciseId: string }) {
 }
 
 /** Лучшее за сегодня по упражнению: вес — 1ПМ по формуле, без веса — повторы, на время — секунды. */
-function todayValue(ex: WorkoutExercise): { value: number; kind: 'weight' | 'reps' | 'time' } | null {
+function todayValue(ex: WorkoutExercise): { value: number; kind: 'weight' | 'reps' | 'time'; set: { weight: number; reps: number } } | null {
   const done = ex.sets.filter((s) => s.done && s.reps > 0);
   if (!done.length) return null;
-  if (isTimedExercise(ex.name)) return { value: Math.max(...done.map((s) => s.reps)), kind: 'time' };
+  const top = (list: typeof done, score: (s: (typeof done)[number]) => number) => list.reduce((a, b) => (score(b) > score(a) ? b : a));
+  if (isTimedExercise(ex.name)) { const b = top(done, (s) => s.reps); return { value: b.reps, kind: 'time', set: b }; }
   const weighted = done.filter((s) => s.weight > 0);
   if (weighted.length) {
-    const v = Math.max(...weighted.map((s) => estimate1rm(s.weight, s.reps, s.rpe != null ? Math.min(4, Math.max(0, 10 - s.rpe)) : 0)));
-    return { value: Math.round(v * 10) / 10, kind: 'weight' };
+    // сила подхода — расчётный максимум без поправки на «тяжесть»: так же считают «лучше
+    // прошлого раза» и «+6 %» в остальных местах экрана (один ответ, а не три — разбор 12.10.2026)
+    const b = top(weighted, (s) => estimate1rm(s.weight, s.reps));
+    return { value: Math.round(estimate1rm(b.weight, b.reps) * 10) / 10, kind: 'weight', set: b };
   }
-  return { value: Math.max(...done.map((s) => s.reps)), kind: 'reps' };
+  const b = top(done, (s) => s.reps);
+  return { value: b.reps, kind: 'reps', set: b };
 }
 
 /**
- * Упражнение сделано — сразу видно, как растёт: сегодня крупно, рядом прошлый раз и разница,
- * ниже — линия по тренировкам (сегодняшняя точка последней), дорисовывается мелом.
- * Новый лучший — жёлтая плашка «рекорд» (жёлтый — рекорды).
+ * Упражнение сделано — сразу видно, как растёт: лучший подход сегодня крупно («42,5 кг × 8»),
+ * рядом прошлый раз теми же словами («в прошлый раз 40 × 8») и разница в процентах; ниже —
+ * линия по тренировкам, сегодняшняя точка последней. «Прошлый раз» — тот же, что в подсказках
+ * экрана (ex.prev), а не из отдельного запроса: раньше карточка говорила «−5,1 %», а подсказка
+ * рядом — «Лучше прошлого раза» (разбор 12.10.2026). Лучший за всё время — жёлтая «Рекорд».
  */
 export function ExerciseDoneProgress({ clientId, ex }: { clientId: string; ex: WorkoutExercise }) {
   const { data } = useQuery({ queryKey: ['exercise-progress', clientId], queryFn: () => api.getExerciseProgress(clientId), staleTime: 5 * 60_000 });
+  const ref = useRef<HTMLElement>(null);
+  // карточка появляется под нижней полосой — подвозим её в видимую часть
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, []);
   const today = todayValue(ex);
   if (!today) return null;
   const item = data?.exercises.find((x) => x.exerciseId === ex.exerciseId && x.kind === today.kind);
   const history = item?.sessions.map((s) => s.value) ?? [];
-  const last = history.length ? history[history.length - 1]! : null;
-  const best = history.length ? Math.max(...history) : null;
-  const record = best != null && today.value > best;
-  const diff = last != null ? today.value - last : null;
-  const pct = last ? Math.round(((today.value - last) / last) * 1000) / 10 : null;
-  const show = (v: number) => (today.kind === 'time' ? fmtSeconds(v) : today.kind === 'reps' ? `${v} повт.` : `${fmt(v)} кг`);
-  const values = [...history.slice(-7), today.value];
+  const prev = ex.prev ?? null;
+  const prevValue = prev
+    ? (today.kind === 'weight' ? (prev.weight > 0 ? Math.round(estimate1rm(prev.weight, prev.reps) * 10) / 10 : null) : prev.reps)
+    : (history.length ? history[history.length - 1]! : null);
+  const best = Math.max(...history, prevValue ?? 0);
+  const record = best > 0 && today.value > best;
+  const pct = prevValue ? Math.round(((today.value - prevValue) / prevValue) * 1000) / 10 : null;
+  const setTxt = (x: { weight: number; reps: number }) => (today.kind === 'time' ? fmtSeconds(x.reps) : today.kind === 'reps' ? `${x.reps} повт.` : `${fmt(x.weight)} × ${x.reps}`);
+  const values = prev && prevValue != null ? [...history.slice(-7, -1), prevValue, today.value] : [...history.slice(-7), today.value];
   return (
-    <section className={record ? 'wx-prog record' : 'wx-prog'} aria-label="Прогресс по упражнению">
+    <section ref={ref} className={record ? 'wx-prog record' : 'wx-prog'} aria-label="Прогресс по упражнению">
       <div className="wx-prog-head">
         <span className="wx-prog-kicker">
           {record ? <><Icon name="trophy" size={14} /> Рекорд</> : <><Icon name="chart" size={14} /> Прогресс</>}
@@ -196,14 +207,15 @@ export function ExerciseDoneProgress({ clientId, ex }: { clientId: string; ex: W
       </div>
       <div className="wx-prog-main">
         <div>
-          {/* крупно — только число, единица мелко; «около» словом, а не знаком ≈ */}
+          {/* крупно — лучший подход сегодня как есть: вес и повторы, без расчётных «≈ кг на раз» */}
           <b className="wx-prog-value">
-            {today.kind === 'time' ? fmtSeconds(today.value) : fmt(today.value)}
-            {today.kind !== 'time' && <small>{today.kind === 'weight' ? 'кг' : 'повт.'}</small>}
+            {today.kind === 'time' ? fmtSeconds(today.set.reps) : today.kind === 'reps' ? today.set.reps : fmt(today.set.weight)}
+            {today.kind === 'weight' && <small>кг × {today.set.reps}</small>}
+            {today.kind === 'reps' && <small>повт.</small>}
           </b>
           <span className="wx-prog-sub">
-            {today.kind === 'weight' ? 'около стольких на один раз' : 'лучший подход сегодня'}
-            {last != null ? ` · в прошлый раз ${show(last)}${diff != null && Math.abs(diff) >= 0.1 ? ` (${diff > 0 ? '+' : '−'}${show(Math.abs(diff))})` : ''}` : ' · первый раз — это точка отсчёта'}
+            лучший подход сегодня
+            {prev ? ` · в прошлый раз ${setTxt(prev)}` : prevValue != null ? '' : ' · первый раз — это точка отсчёта'}
           </span>
         </div>
         <ChalkLine values={values} />

@@ -170,6 +170,13 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
     return () => window.clearTimeout(t);
   }, [ex?.id, curIdx]);
 
+  // лента упражнений докручивается к текущему: шестое упражнение пряталось за краем,
+  // а красное кольцо оставалось где-то слева (разбор 12.10.2026)
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    stripRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  }, [idx]);
+
   // двойной тап по «Подход N из M готов» отмечал два подхода: кнопка тут же становится «N+1»
   // на том же месте, а лишний подход уходил в историю и сдвигал подбор весов. Как в режиме
   // зала — второе касание в течение 0,8 с не считаем (разбор Impeccable 05.10)
@@ -344,7 +351,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <WorkoutModeSwitch value="focus" onChange={(v) => (v === 'gym' ? onGymMode() : v === 'list' ? onList() : undefined)} />
         </div>
         {/* лента упражнений кружками: текущее — в обводке, сделанные — с галочкой */}
-        <div role="tablist" aria-label="Упражнения" style={{ display: 'flex', gap: 10, overflowX: 'auto', scrollbarWidth: 'none', padding: '12px 16px 10px' }}>
+        <div ref={stripRef} role="tablist" aria-label="Упражнения" style={{ display: 'flex', gap: 10, overflowX: 'auto', scrollbarWidth: 'none', padding: '12px 16px 10px' }}>
           {exs.map((e, i) => {
             const eDone = e.sets.length > 0 && e.sets.every((s) => s.done);
             const act = i === idx;
@@ -439,7 +446,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
                 forCoach={!!who}
               />
             )}
-            <button onClick={() => setExMenu(true)} aria-label={`${ex.name}: техника, замена, заметка, отдых`} style={{ ...iconBtn, marginRight: -10 }}>
+            <button onClick={() => setExMenu(true)} aria-label={`${ex.name}: заменить, отдых, заметка к подходу`} style={{ ...iconBtn, marginRight: -10 }}>
               <Icon name="more" size={22} />
             </button>
           </div>
@@ -654,7 +661,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             return (
               <div style={pr ? { ...infoBox, background: 'var(--tint-yellow)', boxShadow: 'inset 0 0 0 2px var(--plate-yellow)', animation: 'badge-pop .6s var(--ease-quick)' } : infoBox}>
                 {timerBtn ?? (
-                  <span style={{ width: 34, height: 34, borderRadius: pr ? 999 : 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: pr ? 'var(--plate-yellow)' : 'var(--surface-2)', color: pr ? '#3a2600' : FEEDBACK_LOOK[fb.fb.kind].color }}>
+                  <span style={{ width: 34, height: 34, borderRadius: pr ? 999 : 11, flexShrink: 0, display: 'grid', placeItems: 'center', background: pr ? 'var(--plate-yellow)' : 'var(--surface-2)', color: pr ? 'var(--yellow-ink)' : FEEDBACK_LOOK[fb.fb.kind].color }}>
                     <Icon name={FEEDBACK_LOOK[fb.fb.kind].icon} size={18} strokeWidth={2.2} />
                   </span>
                 )}
@@ -773,10 +780,12 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <ActionGrid
             onDone={() => setExMenu(false)}
             groups={[{ items: [
-              { icon: 'book', label: 'Техника', sub: 'как выполнять, видео и прошлые подходы', tone: 'red', onClick: () => onTech(ex) },
+              // техника и заметка к упражнению — уже на экране (анимация, «Как выполнять», значок
+              // заметки): здесь только то, чего на экране нет (разбор 12.10.2026)
               { icon: 'refresh', label: 'Заменить', sub: 'другое упражнение, подходы сохранятся', tone: 'ink', onClick: () => onReplace(ex) },
-              { icon: 'note', label: note || setNote ? 'Изменить заметку' : 'Заметка', sub: 'к подходу или упражнению — останется на будущее', tone: 'yellow', onClick: () => onComment(ex.id, noteTarget?.id ?? null) },
               { icon: 'timer', label: 'Отдых', sub: `между подходами · ${restTxt(restSec)}`, tone: 'blue', onClick: () => setRestSheet(true) },
+              { icon: 'note', label: setNote ? 'Изменить заметку подхода' : 'Заметка к подходу', sub: 'к этому подходу: «последний в раскачку»', tone: 'yellow', onClick: () => onComment(ex.id, noteTarget?.id ?? null), wide: true },
+              { icon: 'video', label: 'Техника целиком', sub: 'видео тренера, мышцы и прошлые подходы', tone: 'red', onClick: () => onTech(ex), wide: true },
             ] }]}
           />
         )}

@@ -149,12 +149,9 @@ export function WorkoutScreen() {
   // карточки остаются для тех, кому важнее крупные кнопки и фото техники.
   // через lib/storage, а не localStorage напрямую: в Telegram Web (чужой iframe)
   // бросает само обращение к localStorage — экран тренировки падал бы целиком
-  const [view, setView] = useState<'sheet' | 'cards'>(() =>
-    (storageGet('fit.workout.view') === 'cards' ? 'cards' : 'sheet'));
-  const changeView = (v: 'sheet' | 'cards') => {
-    setView(v);
-    storageSet('fit.workout.view', v);
-  };
+  // Вид списка — один, «лист». «Карточки» были четвёртым видом тренировки, спрятанным в
+  // «Ещё» (разбор 12.10.2026): видов три — «Упражнение · Подход · Список», и хватит.
+  const view = 'sheet' as 'sheet' | 'cards';
 
   const workout = useWorkout((s) => s.workout);
   // «Завершить» с карточки забытой тренировки на главной (?finish=1): сразу спрашиваем про
@@ -567,7 +564,7 @@ export function WorkoutScreen() {
     // сохранить прогресс на сервер — чтобы и с другого устройства было видно, где остановились
     if (current) await api.saveWorkout(current).catch(() => undefined);
     nav(homeRoute);
-    toast('Тренировка на паузе — вернуться можно кнопкой в центре меню');
+    toast('Тренировка на паузе — вернуться можно кнопкой с таймером справа внизу');
   }
   async function cancelWorkout() {
     const current = useWorkout.getState().workout;
@@ -747,26 +744,13 @@ export function WorkoutScreen() {
           </Button>
           <Button variant="ghost" style={{ flex: 1, minWidth: 0 }} onClick={() => setSheet('text')}>
             <Icon name="mic" size={15} />
-            Текстом
+            Голосом
           </Button>
         </div>
       </div>
 
       {/* «Ещё»: всё, что нужно раз за тренировку, а не на каждый подход */}
       <Sheet local open={sheet === 'more'} onClose={() => setSheet(null)} title="Ещё">
-        {workout.exercises.length > 0 && (
-          <div style={{ marginBottom: 12 }}>
-            {/* Лист плотнее и держит историю рядом с числами, карточки крупнее и
-                показывают фото техники — выбор за тренером, запоминается. */}
-            {/* обычными словами: мелких прописных подписей в мире нет (DESIGN.md, Sentence-Case Rule) */}
-            <div style={{ fontSize: 13, color: 'var(--text-mute)', fontWeight: 700, margin: '0 2px 8px' }}>Вид тренировки</div>
-            <Segmented
-              options={[{ value: 'sheet', label: 'Лист' }, { value: 'cards', label: 'Карточки' }]}
-              value={view}
-              onChange={changeView}
-            />
-          </div>
-        )}
         {(() => {
           const has = workout.exercises.length > 0;
           // Клиенту с тренером — ни шаблонов (они падали в библиотеку тренера), ни журнала
@@ -879,7 +863,7 @@ export function WorkoutScreen() {
             Продолжить позже
           </Button>
           <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px' }}>
-            тренировка останется открытой — кнопка в центре меню вернёт в неё
+            тренировка останется открытой — кнопка с таймером справа внизу вернёт в неё
           </div>
           <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--fatigued)' }}>
             <Icon name="close" size={16} />

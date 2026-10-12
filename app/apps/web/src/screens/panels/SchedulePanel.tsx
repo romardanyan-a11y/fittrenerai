@@ -14,6 +14,7 @@ import { WeekDays, DotsLegend } from '../../components/Momentum.js';
 import { Icon } from '../../components/Icon.js';
 import { ResponseBadge } from '../../components/ResponseBadge.js';
 import { storageGet, storageSet } from '../../lib/storage.js';
+import { sessionRoute } from '../../lib/startSession.js';
 
 
 /** Слоты времени под реальный график тренера: утро, день, вечер. */
@@ -325,10 +326,24 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
               onCancel={async () => { await cancel(opened.id); setOpened(null); }}
               onReschedule={async (iso, t) => { await reschedule(opened.id, iso, t); setOpened(null); }}
             />
+            {/* начать прямо из записи (разбор 12.10.2026: отсюда вела только «Карточка клиента») */}
+            <Button
+              full
+              style={{ marginTop: 10 }}
+              onClick={() => {
+                const s = opened;
+                setOpened(null);
+                if (!asTab) close();
+                void sessionRoute(s.clientId, s.id).then((to) => { if (to) setTimeout(() => nav(to), 180); });
+              }}
+            >
+              <Icon name="play" size={15} strokeWidth={2.4} />
+              Начать тренировку
+            </Button>
             <Button
               variant="surface"
               full
-              style={{ marginTop: 10 }}
+              style={{ marginTop: 8 }}
               onClick={() => { const id = opened.clientId; setOpened(null); if (!asTab) close(); setTimeout(() => nav(`/clients/${id}`), 180); }}
             >
               <Icon name="user" size={15} />

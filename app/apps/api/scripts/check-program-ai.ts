@@ -19,6 +19,10 @@ import { prisma } from '@fit/db';
 
 delete process.env.ANTHROPIC_API_KEY;
 process.env.NODE_ENV ||= 'development';
+// оплата «подключена» (те же проверочные значения, что в check-billing): без неё действует
+// льгота «пока платить некуда — всё открыто», и лимиты тарифа «Старт» не проверить
+process.env.YOOKASSA_SHOP_ID = 'check-shop';
+process.env.YOOKASSA_SECRET_KEY = 'check-secret';
 const PORT = 8797;
 process.env.PORT = String(PORT);
 
@@ -397,15 +401,32 @@ if (tEx) {
   expect('шаблон: замена с весом и ростом к 3-й неделе', tPick.weightKg == null || (w1 > 0 && w3 >= w1), true);
 }
 
-/* ---------- «Старт»: ИИ-составлений 0 ---------- */
-// раньше мастер из пяти шагов заканчивался ошибкой «лимит» — теперь программа по правилам
-console.log('тариф «Старт» (ИИ-составлений 0):');
+/* ---------- «Старт»: ИИ-составления на месяц закончились ---------- */
+// раньше мастер из пяти шагов заканчивался ошибкой «лимит» — теперь программа по правилам.
+// С 07.10.2026 на «Старте» 5 ИИ-составлений в месяц (было 0): исчерпываем счётчик месяца.
+console.log('тариф «Старт» (ИИ-составления на месяц закончились):');
 await prisma.subscription.updateMany({ where: { tenantId: tenant.id }, data: { status: 'canceled' } });
+const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+await prisma.usageCounter.upsert({
+  where: { tenantId_periodStart_metric: { tenantId: tenant.id, periodStart: monthStart, metric: 'ai_workout_gen_count' } },
+  update: { value: 999 },
+  create: { tenantId: tenant.id, periodStart: monthStart, periodEnd: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)), metric: 'ai_workout_gen_count', value: 999 },
+});
 const start = await call('POST', `/clients/${home.id}/program/ai`, coachToken, { weeks: 8, daysPerWeek: 3, minutesPerSession: 60, focus: ['Ягодицы'] });
 expect('программа без ошибки, по правилам', [start.json?.error ?? null, start.json?.data?.meta?.source, start.json?.data?.weeks?.length], [null, 'rules', 8]);
-expect('  первой фразой — почему без ИИ', String(start.json?.data?.meta?.explanation ?? '').startsWith('Составлено по правилам, без ИИ: на тарифе «Старт»'), true);
+expect('  первой фразой — почему без ИИ', String(start.json?.data?.meta?.explanation ?? '').startsWith('Составлено по правилам, без ИИ: ИИ-составления на этот месяц'), true);
 const startOne = await call('POST', '/ai/generate-workout', coachToken, { clientId: home.id, mode: 'single', durationMinutes: 45 });
 expect('  тренировка тоже собирается, с пометкой', [startOne.json?.error ?? null, String(startOne.json?.data?.coachNotes ?? '').startsWith('Собрано по правилам, без ИИ')], [null, true]);
+
+/* ---------- беречь суставы: «Колени» из анкеты ---------- */
+console.log('беречь колени — правилом, а не только словами для ИИ:');
+await prisma.clientConstraint.create({ data: { tenantId: tenant.id, clientId: home.id, type: 'injury', description: 'Беречь: колени.', active: true } });
+const kneeCall = () => call('POST', `/clients/${home.id}/program/ai`, coachToken, { weeks: 4, daysPerWeek: 3, minutesPerSession: 60, focus: ['Ноги'] });
+let knee = await kneeCall();
+// скрипт выше вызывает генератор много раз подряд — упираемся в лимит частоты; ждём окно и повторяем
+if (/Too Many Requests/i.test(JSON.stringify(knee.json ?? {}))) { await new Promise((r) => setTimeout(r, 62_000)); knee = await kneeCall(); }
+const kneeNames: string[] = (knee.json?.data?.weeks ?? []).flatMap((w: any) => w.days.flatMap((d: any) => d.exercises.map((e: any) => String(e.name))));
+expect('программа есть, приседаний, выпадов и разгибаний ног в ней нет', [knee.json?.error ?? null, kneeNames.length > 0, kneeNames.filter((n) => /присед|выпад|разгибани\S* ног/i.test(n))], [null, true, []]);
 
 /* ---------- уборка ---------- */
 await prisma.clientProgram.deleteMany({ where: { tenantId: tenant.id } });
