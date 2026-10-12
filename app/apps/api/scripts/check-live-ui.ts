@@ -318,7 +318,7 @@ try {
   await click(cp, 'Отметить подход 1');
   await expectText(cp, /вес тяжеловат/, 'подсказка «вес тяжеловат» после недобора');
   await click(cp, 'Тяжело');
-  await expectText(cp, /Следующий подход — [\d,]+ кг: запас 0/, 'пересчёт по запасу «0»');
+  await expectText(cp, /Следующий подход — [\d,]+ кг: было тяжело — сделал легче/, 'пересчёт по запасу «0»');
   await cp.waitForTimeout(300);
   const after = await cp.inputValue('[aria-label="Подход 2: вес, кг"]').catch(() => '');
   const num = (v: string) => Number(v.replace(',', '.'));
