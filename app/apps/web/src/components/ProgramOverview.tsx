@@ -33,7 +33,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
   });
   const stick: React.CSSProperties = {
     position: 'sticky', left: 0, zIndex: 1, background: 'var(--surface)', textAlign: 'left',
-    padding: '6px 8px 6px 0', fontWeight: 600, color: 'var(--text-mute)', fontSize: 11.5, minWidth: 92, maxWidth: 112,
+    padding: '6px 8px 6px 0', fontWeight: 600, color: 'var(--text-mute)', fontSize: 12, minWidth: 92, maxWidth: 112,
     lineHeight: 1.25, overflowWrap: 'anywhere',
   };
   const cell: React.CSSProperties = { padding: '6px 4px', textAlign: 'center', minWidth: 44, verticalAlign: 'top' };
@@ -43,7 +43,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
       {blocks.length > 1 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
           {blocks.map((b) => (
-            <span key={b.index} style={{ padding: '4px 9px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 11.5, fontWeight: 700, color: 'var(--text-dim)' }}>
+            <span key={b.index} style={{ padding: '4px 9px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>
               Блок {b.index + 1} · нед. {b.from}–{b.to}{b.emphasis && b.emphasis !== 'base' ? ` · ${MESO_EMPHASIS_RU[b.emphasis].label.toLowerCase()}` : ''}
             </span>
           ))}
@@ -170,7 +170,7 @@ export function ProgramVolumeCard({ meta, days, shares, week, deload, edited, le
   return (
     <Card style={{ padding: 12, marginBottom: 10 }}>
       <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>Объём по мышцам</div>
-      <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
         Рабочих подходов в неделю ({shownWeek}-я неделя{edited ? ', с правкой — ещё не сохранено' : ''}). Полоса — норма{meta?.focus?.length ? ': у акцента выше, у остальных — поддержка' : ''}.
         {deload ? ' Неделя разгрузочная — объём ниже нормы специально.' : ''}
       </div>
@@ -245,13 +245,13 @@ export function ProgramVolumeCard({ meta, days, shares, week, deload, edited, le
       {live && (() => {
         const low = rows.filter((r) => !deload && r.min > 0 && r.sets < r.min - 1);
         return low.length > 0 ? (
-          <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.45 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.45 }}>
             Ниже нормы: {low.map((r) => r.label).join(', ')} — нажмите на мышцу: видно, откуда подходы, и можно добавить упражнение.
           </div>
         ) : null;
       })()}
       {/* как считаем — одной строкой: тренер спросил, почему в жиме лёжа считается только грудь */}
-      <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.45 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.45 }}>
         Главная мышца упражнения получает целый подход, помогающая — половину: в жиме лёжа грудь — 1, трицепс и передняя дельта — по 0,5.
       </div>
     </Card>

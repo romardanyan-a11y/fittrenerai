@@ -100,10 +100,10 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
                 <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.exerciseId} size={60} radius={999} bordered={false} icon="dumbbell" />
               </button>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>
+                <div style={{ fontSize: 13, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>
                   {ex.sets} × {repsLabel(ex)}{ex.weightKg ? ` · ${fmt(ex.weightKg)} кг` : ''}
                 </div>
-                <div style={{ fontSize: 16.5, fontWeight: 600, lineHeight: 1.25, marginTop: 2, overflowWrap: 'anywhere' }}>{ex.name}</div>
+                <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.25, marginTop: 2, overflowWrap: 'anywhere' }}>{ex.name}</div>
               </div>
               {canSwap && (
                 <button

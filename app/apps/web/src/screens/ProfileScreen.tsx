@@ -147,8 +147,9 @@ export function ProfileScreen() {
             Тап по аватару — сменить фото */}
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
           <div style={{ minWidth: 0 }}>
-            <p style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
-              {sub ? `Тариф ${sub.planCode.toUpperCase()}${periodEnd ? ` · до ${periodEnd}` : ''}` : 'Тренер'}
+            <p style={{ margin: '0 0 4px', fontSize: 13, color: 'var(--text-mute)', fontWeight: 500 }}>
+              {/* название тарифа словами («Pro 25»), а не код «PRO25»; пока оплата не подключена — «всё открыто» */}
+              {sub ? `${sub.status === 'grace' ? 'Тренер · всё открыто' : `Тариф ${sub.status === 'trialing' ? 'пробный ' : ''}${planByCode(sub.planCode)?.name ?? 'Бесплатный'}`}${periodEnd ? ` · до ${periodEnd}` : ''}` : 'Тренер'}
             </p>
             <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0, overflowWrap: 'anywhere' }}>
               {session?.user.displayName ?? 'Тренер'}
@@ -373,7 +374,7 @@ function StatTile({ value, label, onClick, icon, tone }: { value: string; label:
       <span aria-hidden style={{ display: 'grid', placeItems: 'center', width: 30, height: 30, borderRadius: 999, marginBottom: 8, background: tone ? TILE_TONE[tone].bg : 'var(--surface-2)', color: tone ? TILE_TONE[tone].fg : 'var(--text-dim)' }}>
         <Icon name={icon} size={16} strokeWidth={2.3} />
       </span>
-      <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 800, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+      <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 800, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
       <span style={{ display: 'block', fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
     </button>
   );

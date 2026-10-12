@@ -11,6 +11,7 @@ import coverTraining from '../../assets/covers/training.webp';
 import coverNutrition from '../../assets/covers/nutrition.webp';
 import coverRecovery from '../../assets/covers/recovery.webp';
 import coverMotivation from '../../assets/covers/motivation.webp';
+import { toInformal, pluralRu } from '@fit/domain';
 
 /** Свой цвет на тему: одинаковые плашки превращали список в однотонную ленту. */
 const CATEGORY_COLOR: Record<string, string> = {
@@ -175,22 +176,34 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
 function SendArticleSheet({ open, article, onClose }: { open: boolean; article: Article; onClose: () => void }) {
   const toast = useApp((s) => s.toast);
   const [sent, setSent] = useState<Record<string, boolean>>({});
-  const [busy, setBusy] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
   // файлом PDF — по умолчанию (владелец 09.10.2026: «красивые pdf… прям в чат в телеге»)
   const [asPdf, setAsPdf] = useState(true);
 
-  async function send(clientId: string) {
-    if (busy || sent[clientId]) return;
-    setBusy(clientId);
-    try {
-      await api.sendArticle(clientId, article.id, asPdf);
-      setSent((s) => ({ ...s, [clientId]: true }));
-      toast(asPdf ? 'PDF отправлен клиенту в Telegram ✓' : 'Статья отправлена клиенту в Telegram ✓');
-    } catch (e) {
-      toast(errorText(e, 'Не удалось отправить'));
-    } finally {
-      setBusy(null);
+  // Отметил, кому, — и одной кнопкой отправил. Раньше материал уходил сразу по касанию
+  // строки: промах пальцем — и чужому клиенту в Telegram уже ничего не вернуть, а нескольким
+  // сразу было не отправить (разбор 12.10.2026, «контроль и свобода»).
+  const toggle = (id: string) => { if (!busy && !sent[id]) setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); };
+
+  async function sendAll() {
+    if (busy || !picked.length) return;
+    setBusy(true);
+    let ok = 0;
+    let lastError: unknown = null;
+    for (const id of picked) {
+      try {
+        await api.sendArticle(id, article.id, asPdf);
+        setSent((x) => ({ ...x, [id]: true }));
+        ok += 1;
+      } catch (e) {
+        lastError = e;
+      }
     }
+    setPicked([]);
+    setBusy(false);
+    if (ok) toast(`${asPdf ? 'PDF отправлен' : 'Ссылка отправлена'}: ${pluralRu(ok, 'клиенту', 'клиентам', 'клиентам')} ✓`);
+    if (lastError) toast(errorText(lastError, 'Не всем удалось отправить'));
   }
 
   return (
@@ -206,21 +219,32 @@ function SendArticleSheet({ open, article, onClose }: { open: boolean; article: 
           : `«${article.title}» придёт клиенту в Telegram — по кнопке откроется в приложении.`}
       </div>
       <ClientPickList
-        onPick={(id) => void send(id)}
+        onPick={toggle}
         trailing={(id) => (sent[id]
-          ? <Icon name="check" size={16} color="var(--ready)" strokeWidth={2.4} />
-          : busy === id
-            ? <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>…</span>
-            : <Icon name="send" size={16} color="var(--text-dim)" />)}
+          ? <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--c-green-text)' }}>отправлено</span>
+          : (
+            // круг выбора: отмечен — тушью с галочкой (Ink Mark Rule)
+            <span aria-hidden style={{ width: 24, height: 24, borderRadius: 999, display: 'grid', placeItems: 'center', background: picked.includes(id) ? 'var(--text)' : 'transparent', boxShadow: picked.includes(id) ? undefined : 'inset 0 0 0 1.5px var(--text-mute)', color: 'var(--bg)' }}>
+              {picked.includes(id) && <Icon name="check" size={14} strokeWidth={3} />}
+            </span>
+          ))}
         empty={<EmptyState icon="users" title="Пока нет клиентов" description="Пригласите клиента — и материалы можно будет отправлять ему прямо в Telegram." />}
       />
-      <Button variant="surface" full style={{ marginTop: 12 }} onClick={onClose}>Готово</Button>
+      <Button full style={{ marginTop: 12 }} disabled={busy || !picked.length} onClick={() => void sendAll()}>
+        <Icon name="send" size={16} />
+        {busy ? 'Отправляю…' : picked.length ? `Отправить · ${pluralRu(picked.length, 'клиенту', 'клиентам', 'клиентам')}` : 'Отметьте, кому отправить'}
+      </Button>
+      <Button variant="surface" full style={{ marginTop: 8 }} onClick={onClose}>Готово</Button>
     </Sheet>
   );
 }
 
 /** Тело статьи: заголовки, абзацы, списки и врезки. */
 export function ArticleBody({ article, onBack, aside }: { article: Article; onBack?: () => void; aside?: React.ReactNode }) {
+  // клиенту и занимающемуся сам — на «ты», как всё приложение; тренер читает как есть (на «вы»
+  // материал и уйдёт клиенту файлом PDF — письмо от тренера)
+  const forClient = useApp((s) => s.viewRole === 'client');
+  const say = (t: string) => (forClient ? toInformal(t) : t);
   return (
     <>
       {(onBack || aside) && (
@@ -244,11 +268,11 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
       )}
       <h1
         className="display"
-        style={{ fontSize: 23, fontWeight: 800, lineHeight: 1.22, letterSpacing: '-0.02em', margin: '0 0 10px' }}
+        style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.22, letterSpacing: '-0.02em', margin: '0 0 10px' }}
       >
         {article.title}
       </h1>
-      <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.55, marginBottom: 18 }}>{article.lead}</div>
+      <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.55, marginBottom: 18 }}>{say(article.lead)}</div>
 
       {article.body.map((b, i) => {
         if (b.type === 'h') {
@@ -266,7 +290,7 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
                   <span style={{ color: 'var(--text-mute)', flexShrink: 0, marginTop: 6 }}>
                     <span style={{ display: 'block', width: 5, height: 5, borderRadius: 3, background: 'currentColor' }} />
                   </span>
-                  <span style={{ color: 'var(--text-dim)' }}>{it}</span>
+                  <span style={{ color: 'var(--text-dim)' }}>{say(it)}</span>
                 </li>
               ))}
             </ul>
@@ -279,7 +303,7 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
               {(b.items ?? []).map((it, j) => (
                 <li key={j} style={{ display: 'flex', gap: 10, fontSize: 14, lineHeight: 1.5 }}>
                   <span aria-hidden style={{ width: 24, height: 24, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--plate-red)', color: '#fff', fontSize: 12.5, fontWeight: 800 }}>{j + 1}</span>
-                  <span style={{ color: 'var(--text-dim)', paddingTop: 2 }}>{it}</span>
+                  <span style={{ color: 'var(--text-dim)', paddingTop: 2 }}>{say(it)}</span>
                 </li>
               ))}
             </ol>
@@ -288,13 +312,13 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
         if (b.type === 'quote') {
           return (
             <Card key={i} style={{ margin: '14px 0', padding: '13px 14px' }}>
-              <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.45 }}>{b.text}</div>
+              <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.45 }}>{say(b.text ?? '')}</div>
             </Card>
           );
         }
         return (
           <p key={i} style={{ fontSize: 14, lineHeight: 1.62, color: 'var(--text-dim)', margin: '0 0 12px' }}>
-            {b.text}
+            {say(b.text ?? '')}
           </p>
         );
       })}

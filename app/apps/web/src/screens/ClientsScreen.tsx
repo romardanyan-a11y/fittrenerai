@@ -6,7 +6,7 @@ import { pluralRu, readinessStatus } from '@fit/domain';
 import { useOverlay } from '../store/ui.js';
 import { Header } from '../components/Header.js';
 import { Icon } from '../components/Icon.js';
-import { Avatar, Chip, Ring, SearchField, ScrollRow, EmptyState, ListCard, ListRow, Button, CountUp } from '../components/ui.js';
+import { Avatar, Chip, Ring, SearchField, ScrollRow, EmptyState, LoadError, ListCard, ListRow, Button, CountUp } from '../components/ui.js';
 import { photoUrl } from '../lib/media.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
 import { TRAIN_FORMAT_INFO } from '../lib/trainFormat.js';
@@ -148,7 +148,7 @@ export function ClientsScreen() {
   // (разбор Impeccable 05.10); при равных — как отдаёт сервер, недавние сверху
   const [sortBy, setSortBy] = useState<SortBy>('attention');
 
-  const { data: clients = [], isLoading } = useQuery({
+  const { data: clients = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ['clients', search],
     queryFn: () => api.listClients(search),
   });
@@ -212,7 +212,7 @@ export function ClientsScreen() {
             (DESIGN.md: «+» без подписи главным действием не бывает). Пока клиентов мало, главная —
             красная «Добавить клиента» под списком, и вторая наверху не нужна. */}
         {/* подпись — своей строкой: рядом с «Добавить» на 320px она рвалась на две */}
-        <p style={{ margin: '10px 0 4px', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
+        <p style={{ margin: '10px 0 4px', fontSize: 13, color: 'var(--text-mute)', fontWeight: 500 }}>
           {isLoading && !search ? '\u00a0' : `${activeCount} ${plural(activeCount, 'активный', 'активных', 'активных')}${day ? ` · ${day.activeClients} ${plural(day.activeClients, 'был', 'были', 'были')} на неделе` : ''}`}
         </p>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
@@ -246,7 +246,7 @@ export function ClientsScreen() {
         {/* подпись столбца над кольцами — одно слово, как в таблице (свежий разбор 08.10.2026:
             кольцо «63%» без подписи не читалось); диктор слышит «готовность» в каждой строке */}
         {sortedClients.length > 0 && (
-          <div aria-hidden style={{ textAlign: 'right', fontSize: 11.5, fontWeight: 700, color: 'var(--text-mute)', padding: '0 6px 6px', letterSpacing: '0.02em' }}>
+          <div aria-hidden style={{ textAlign: 'right', fontSize: 12, fontWeight: 700, color: 'var(--text-mute)', padding: '0 6px 6px', letterSpacing: '0.02em' }}>
             готовность
           </div>
         )}
@@ -271,7 +271,7 @@ export function ClientsScreen() {
                   <div data-vt-name={c.id} style={{ fontSize: 'var(--t-lg)', fontWeight: 700, letterSpacing: 'var(--tr-snug)', viewTransitionName: c.id === flownClientId ? vtName('name', c.id) : undefined, width: 'fit-content', maxWidth: '100%' }}>
                     {c.fullName}
                     {c.self && (
-                      <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 11.5, fontWeight: 700, verticalAlign: 'middle' }}>
+                      <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 12, fontWeight: 700, verticalAlign: 'middle' }}>
                         это вы
                       </span>
                     )}
@@ -319,7 +319,8 @@ export function ClientsScreen() {
         </ListCard>
         )}
 
-        {!isLoading && clients.length === 0 && (
+        {isError && clients.length === 0 && <LoadError error={error} what="клиентов" onRetry={() => void refetch()} />}
+        {!isLoading && !isError && clients.length === 0 && (
           <EmptyState
             icon={search ? 'search' : 'users'}
             title={search ? 'Никого не нашлось' : 'Пока нет клиентов'}

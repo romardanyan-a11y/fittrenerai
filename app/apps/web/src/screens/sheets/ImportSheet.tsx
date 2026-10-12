@@ -499,12 +499,12 @@ function ExerciseRow({ raw, pick, detail, confidence, onFix }: { raw: string; pi
         </span>
         {/* схема — справа; под названием — только то, что надо проверить */}
         {note && (
-          <span style={{ display: 'block', fontSize: 11.5, color: missing ? 'var(--partial)' : 'var(--text-mute)', marginTop: 1, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+          <span style={{ display: 'block', fontSize: 12, color: missing ? 'var(--partial)' : 'var(--text-mute)', marginTop: 1, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
             {note}
           </span>
         )}
       </span>
-      {!missing && !removed && <span className="mono" style={{ flexShrink: 0, fontSize: 11.5, fontWeight: 700, color: 'var(--text-dim)' }}>{detail}</span>}
+      {!missing && !removed && <span className="mono" style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>{detail}</span>}
     </button>
   );
 }
@@ -544,7 +544,7 @@ function FixSheet({ raw, suggestions, current, onPick, onClose }: {
             }}
           >
             <TechniqueThumb mediaId={s.mediaId} exerciseId={s.exerciseId} size={40} radius={10} animate={false} />
-            <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{s.name}</span>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{s.name}</span>
           </button>
         ))}
         <button

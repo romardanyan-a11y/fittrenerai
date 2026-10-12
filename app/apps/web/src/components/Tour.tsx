@@ -134,8 +134,8 @@ export function Tour({ kind, steps, onDone }: { kind: string; steps: TourStep[];
         }}
       >
         <div style={{ fontSize: 12, color: 'var(--text-mute)', fontWeight: 600 }}>{i + 1} из {list.length}</div>
-        <div className="display" style={{ fontSize: 19, fontWeight: 700, margin: '4px 0 6px' }}>{step.title}</div>
-        <div style={{ fontSize: 14.5, lineHeight: 1.45, color: 'var(--text-dim)' }}>{step.text}</div>
+        <div className="display" style={{ fontSize: 18, fontWeight: 700, margin: '4px 0 6px' }}>{step.title}</div>
+        <div style={{ fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>{step.text}</div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, gap: 10 }}>
           {!last ? (
             <button onClick={finish} style={{ minHeight: 44, padding: '0 6px', border: 0, background: 'none', color: 'var(--text-mute)', fontSize: 14, fontWeight: 600 }}>

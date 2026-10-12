@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { estimate1rm } from '@fit/domain';
+import { estimate1rm, toInformal } from '@fit/domain';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import type { WorkoutExercise } from '@fit/shared';
 import { api } from '../api/index.js';
@@ -115,19 +115,25 @@ export function ExerciseNotesButton({ clientId, workoutId, exerciseIds, ex, onAd
 }
 
 /** «Как выполнять» — раскрывается под анимацией: шаги, частые ошибки. */
-export function TechniqueInline({ exerciseId }: { exerciseId: string }) {
-  const [open, setOpen] = useState(false);
+export function TechniqueInline({ exerciseId, open: openProp, bare }: { exerciseId: string; /** управляется снаружи (кнопка на анимации) */ open?: boolean; /** без своей строки-кнопки */ bare?: boolean }) {
+  const [openOwn, setOpen] = useState(false);
+  const open = openProp ?? openOwn;
   // тот же ключ, что у шторки техники: открытое здесь не грузится там второй раз
   const { data: ex, isLoading } = useQuery({ queryKey: ['exercise', exerciseId], queryFn: () => api.getExercise(exerciseId), enabled: open, staleTime: 30 * 60_000 });
-  const steps = ex?.techniqueJson?.steps ?? (ex?.techniqueRu ? [ex.techniqueRu] : []);
-  const mistakes = ex?.techniqueJson?.mistakes ?? [];
+  // клиенту — на «ты», как всё приложение (тексты каталога написаны на «вы»); тренеру — как есть
+  const forClient = useApp((s) => s.viewRole === 'client');
+  const say = (t: string) => (forClient ? toInformal(t) : t);
+  const steps = (ex?.techniqueJson?.steps ?? (ex?.techniqueRu ? [ex.techniqueRu] : [])).map(say);
+  const mistakes = (ex?.techniqueJson?.mistakes ?? []).map(say);
   return (
-    <div className={open ? 'wx-tech open' : 'wx-tech'}>
+    <div className={open ? 'wx-tech open' : 'wx-tech'} hidden={bare && !open}>
+      {!bare && (
       <button type="button" className="wx-tech-toggle" aria-expanded={open} onClick={() => { haptics.selection(); setOpen(!open); }}>
         <Icon name="book" size={15} />
         <span style={{ flex: 1 }}>Как выполнять</span>
         <Icon name="chevron" size={15} style={{ transform: open ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .2s var(--ease-out)' }} />
       </button>
+      )}
       {open && (
         <div className="wx-tech-body">
           {isLoading ? (

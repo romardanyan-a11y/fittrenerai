@@ -283,7 +283,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
             ))}
           </div>
         ) : past ? (
-          <Card style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+          <Card style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>
             День прошёл. Проведённые тренировки — в карточках клиентов.
           </Card>
         ) : (
@@ -446,11 +446,8 @@ function DayCard({ day, sessions, isToday, past, loading, onBook, onOpen }: {
       <div className="sch-day-head">
         <span className="sch-day-num" data-state={dot} aria-hidden>{d.getDate()}</span>
         <span className="sch-day-label" aria-label={label}>{isToday ? 'Сегодня' : `${wd[0]!.toUpperCase()}${wd.slice(1)}`}</span>
-        {!past && (
-          <button className="sch-add" onClick={onBook} aria-label={`Записать на ${label}`}>
-            <span><Icon name="plus" size={15} strokeWidth={2.4} /></span>
-          </button>
-        )}
+        {/* «+» у каждого дня убран (разбор 12.10.2026: семь кнопок повторяли общую «Записать
+            клиента», на первом экране было 28 целей). Свободный день — касание по «свободно». */}
       </div>
       {sessions.length > 0 ? (
         sessions.map((s) => {
@@ -472,7 +469,9 @@ function DayCard({ day, sessions, isToday, past, loading, onBook, onOpen }: {
           );
         })
       ) : (
-        <div className="sch-empty">{loading ? '…' : past ? '—' : 'свободно'}</div>
+        loading || past
+          ? <div className="sch-empty">{loading ? '…' : '—'}</div>
+          : <button type="button" className="sch-empty sch-empty-btn" onClick={onBook} aria-label={`Свободно. Записать на ${label}`}>свободно</button>
       )}
     </div>
   );

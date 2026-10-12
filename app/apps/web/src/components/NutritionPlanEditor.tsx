@@ -122,7 +122,7 @@ export function NutritionPlanEditor({ initial, auto, coachTargets, saving, onCan
         </div>
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Эти нормы — в дневник клиента</div>
+            <div style={{ fontWeight: 700, fontSize: 13 }}>Эти нормы — в дневник клиента</div>
             <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>
               {apply ? 'клиент будет считать калории от них' : 'в дневнике — расчёт по анкете (вес, цель, активность)'}
             </div>
@@ -179,12 +179,12 @@ export function NutritionPlanEditor({ initial, auto, coachTargets, saving, onCan
             full
             disabled={meals.length >= 8}
             onClick={() => { haptics.selection(); setMeals((xs) => [...xs, { name: 'Перекус', time: '', kcal: '0', protein: '0', fat: '0', carbs: '0', items: '' }]); }}
-            style={{ fontSize: 13.5 }}
+            style={{ fontSize: 13 }}
           >
             <Icon name="plus" size={15} strokeWidth={2.2} />
             Приём пищи
           </Button>
-          <Button variant="surface" full onClick={spread} style={{ fontSize: 13.5 }}>
+          <Button variant="surface" full onClick={spread} style={{ fontSize: 13 }}>
             <Icon name="blocks" size={15} />
             Разложить нормы
           </Button>

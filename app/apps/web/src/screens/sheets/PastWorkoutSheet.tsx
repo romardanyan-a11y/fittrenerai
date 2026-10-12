@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { pluralRu } from '@fit/domain';
 import { api } from '../../api/index.js';
 import type { WorkoutSummary } from '@fit/shared';
-import { Sheet, Card, Button, Skeleton } from '../../components/ui.js';
+import { Sheet, Card, Button, LoadError, Skeleton } from '../../components/ui.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { useWorkoutComment } from '../../components/CoachFeed.js';
 import { useOverlay } from '../../store/ui.js';
@@ -33,7 +33,7 @@ export function PastWorkoutSheet() {
   const clientId = (ctx.clientId ?? null) as string | null;
   const feedId = (ctx.feedId ?? null) as string | null;
 
-  const { data: full, isLoading, isError } = useQuery({
+  const { data: full, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['workout', workout?.id],
     queryFn: () => api.getWorkout(workout!.id),
     enabled: workout != null,
@@ -110,7 +110,7 @@ export function PastWorkoutSheet() {
         <div style={{ display: 'grid', gap: 10 }} aria-busy="true"><Skeleton height={64} radius={16} /><Skeleton height={64} radius={16} /><Skeleton height={64} radius={16} /></div>
       )}
       {isError && (
-        <div style={{ fontSize: 13, color: 'var(--text-mute)', textAlign: 'center', padding: 12 }}>Не удалось загрузить подходы.</div>
+        <LoadError compact error={error} what="подходы" onRetry={() => void refetch()} />
       )}
 
       {ownerId && full && (

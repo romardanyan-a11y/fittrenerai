@@ -232,7 +232,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
               <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={56} />
             </button>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="display" style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.15, overflowWrap: 'anywhere' }}>{ex.name}</div>
+              <div className="display" style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.15, overflowWrap: 'anywhere' }}>{ex.name}</div>
               <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 4 }}>
                 {ex.supersetGroup ? 'суперсет · ' : ''}{ex.muscles.map(muscleName).join(' · ') || ' '}
               </div>

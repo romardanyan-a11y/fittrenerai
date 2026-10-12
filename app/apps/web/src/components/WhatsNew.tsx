@@ -91,7 +91,7 @@ export function WhatsNewCard({ role, eligible }: {
       </div>
       <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {items.map((it) => (
-          <li key={it.text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13.5, lineHeight: 1.4 }}>
+          <li key={it.text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13, lineHeight: 1.4 }}>
             <span aria-hidden style={{ width: 22, flexShrink: 0, display: 'grid', placeItems: 'center', color: 'var(--text-dim)' }}><Icon name={it.icon} size={16} /></span>
             <span style={{ flex: 1, minWidth: 0, color: 'var(--text-dim)' }}>{it.text}</span>
           </li>

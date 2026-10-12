@@ -137,9 +137,9 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
           {[0, 1, 2].map((i) => <Skeleton key={i} height={68} radius={14} />)}
         </div>
       )}
-      {isError && <div style={{ fontSize: 13.5, color: 'var(--text-dim)', padding: '8px 2px' }}>Не удалось подобрать замену — выбери в базе.</div>}
+      {isError && <div style={{ fontSize: 13, color: 'var(--text-dim)', padding: '8px 2px' }}>Не удалось подобрать замену — выбери в базе.</div>}
       {!isLoading && !isError && list.length === 0 && (
-        <div style={{ fontSize: 13.5, color: 'var(--text-dim)', padding: '8px 2px' }}>Похожих упражнений не нашлось — выбери в базе.</div>
+        <div style={{ fontSize: 13, color: 'var(--text-dim)', padding: '8px 2px' }}>Похожих упражнений не нашлось — выбери в базе.</div>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {list.slice(0, 8).map((alt) => (
@@ -154,7 +154,7 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
           >
             <TechniqueThumb mediaId={alt.mediaId} exerciseId={alt.exerciseId} size={56} radius={12} bordered={false} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 14.5, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{alt.name}</div>
+              <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{alt.name}</div>
               <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 3 }}>
                 {[alt.sameLift ? 'то же движение' : null, equipmentRu(alt.equipment) || null].filter(Boolean).join(' · ')}
               </div>

@@ -41,7 +41,7 @@ function LiftTile({ l }: { l: LiftTrend }) {
       <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, minHeight: 32, overflowWrap: 'break-word' }}>
         {l.name}
       </div>
-      <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, lineHeight: 1.15, marginTop: 4, color: tone, fontVariantNumeric: 'tabular-nums' }}>
+      <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, lineHeight: 1.15, marginTop: 4, color: tone, fontVariantNumeric: 'tabular-nums' }}>
         {sign}{fmt(Math.abs(l.changePct))}%
       </b>
       <div style={{ fontSize: 12.5, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>{l.start} → {l.now} кг</div>

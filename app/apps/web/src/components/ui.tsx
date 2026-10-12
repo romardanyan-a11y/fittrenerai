@@ -3,6 +3,7 @@ import { haptics, backButton, isTelegram } from '../platform/telegram.js';
 import { useOverlay } from '../store/ui.js';
 import { useCountUp, useMountedFlag } from '../lib/motion.js';
 import { Icon, type IconName } from './Icon.js';
+import { errorText, isNetworkError } from '../lib/errors.js';
 import { createPortal } from 'react-dom';
 
 /* ------------------------------- Нажатие ------------------------------- */
@@ -974,6 +975,76 @@ export function EmptyState({
       {description && <div style={{ fontSize: 13, lineHeight: 1.5 }}>{description}</div>}
       {action && <div style={{ marginTop: 14 }}>{action}</div>}
     </Card>
+  );
+}
+
+/* ------------------------------- LoadError ------------------------------- */
+/**
+ * Данные не загрузились. Это не «пусто»: человеку нельзя показывать «Пока нет клиентов»
+ * или «Программы ещё нет», когда на самом деле не ответил сервер. Говорим, что случилось,
+ * и даём «Повторить» — одна и та же карточка на всех экранах.
+ */
+export function LoadError({
+  error,
+  what,
+  onRetry,
+  compact,
+}: {
+  error?: unknown;
+  /** что не загрузилось, в винительном падеже: «клиентов», «программу» */
+  what: string;
+  onRetry?: () => void;
+  /** внутри шторки: без карточки и круга, одной строкой с кнопкой */
+  compact?: boolean;
+}) {
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const network = offline || isNetworkError(error);
+  const title = offline ? 'Нет интернета' : network ? 'Сервер не отвечает' : `Не удалось загрузить ${what}`;
+  const description = offline
+    ? 'Проверьте сеть или включите VPN — и нажмите «Повторить».'
+    : network
+      ? 'Так бывает при слабой сети. Ничего не потерялось — повторите через несколько секунд.'
+      : errorText(error, 'Попробуйте ещё раз. Если не поможет — закройте и откройте приложение заново.');
+  const retry = onRetry && (
+    <Button variant="surface" onClick={onRetry} style={compact ? { minHeight: 40, padding: '8px 16px', flexShrink: 0 } : undefined}>
+      <Icon name="refresh" size={16} />
+      Повторить
+    </Button>
+  );
+  if (compact) {
+    return (
+      <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 2px' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>{title}</div>
+          <div style={{ fontSize: 13, lineHeight: 1.45, color: 'var(--text-mute)', marginTop: 2 }}>{description}</div>
+        </div>
+        {retry}
+      </div>
+    );
+  }
+  return (
+    <div role="alert">
+      <Card style={{ textAlign: 'center', padding: 28, color: 'var(--text-mute)' }}>
+        <div
+          style={{
+            width: 52,
+            height: 52,
+            margin: '0 auto 12px',
+            borderRadius: 999,
+            display: 'grid',
+            placeItems: 'center',
+            background: 'var(--surface-2)',
+            border: '1px solid var(--line)',
+            color: 'var(--partial)',
+          }}
+        >
+          <Icon name="warning" size={24} />
+        </div>
+        <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>{title}</div>
+        <div style={{ fontSize: 13, lineHeight: 1.5 }}>{description}</div>
+        {retry && <div style={{ marginTop: 14 }}>{retry}</div>}
+      </Card>
+    </div>
   );
 }
 

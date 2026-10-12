@@ -228,7 +228,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
               <div style={{ fontWeight: 800, fontSize: 16 }}>
                 {days} {days < 5 ? 'раза' : 'раз'} в неделю · {minutes} минут
               </div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
                 {days <= 3 ? 'каждая тренировка — на всё тело' : days === 4 ? 'верх и низ тела по очереди' : 'каждая мышца — дважды в неделю'} · подобрано по анкете
               </div>
               <Button variant="surface" full onClick={() => { haptics.selection(); setEditPlan(true); }} style={{ marginTop: 12, minHeight: 44 }}>
@@ -309,7 +309,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
               <div style={{ fontWeight: 800, fontSize: 16 }}>
                 {WEEKDAYS.filter((d) => weekdays.includes(d.value)).map((d) => d.label).join(', ')} · {time}
               </div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 3 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3 }}>
                 {firstLine} · через день, чтобы мышцы успевали восстановиться
               </div>
               <Button variant="surface" full onClick={() => { haptics.selection(); setEditSchedule(true); }} style={{ marginTop: 12, minHeight: 44 }}>

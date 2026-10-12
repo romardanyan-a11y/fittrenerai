@@ -146,7 +146,7 @@ export function WeeklyReviewSheet() {
               style={{ fontSize: 14, lineHeight: 1.45 }}
             />
             {via && (
-              <div style={{ fontSize: 11.5, color: 'var(--text-mute)', marginTop: -6 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: -6 }}>
                 {via === 'ai' ? 'Черновик от ИИ по данным недели — поправьте под себя.' : 'Черновик по данным недели — допишите своими словами.'}
               </div>
             )}

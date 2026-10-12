@@ -76,7 +76,7 @@ export function LoadHeatmap({
               key={m}
               onClick={() => setMode(m)}
               style={{
-                minHeight: 30, padding: '0 10px', borderRadius: 9, fontSize: 11.5, fontWeight: 700,
+                minHeight: 30, padding: '0 10px', borderRadius: 9, fontSize: 12, fontWeight: 700,
                 border: `1px solid ${mode === m ? 'var(--text)' : 'var(--line)'}`,
                 background: mode === m ? 'var(--volt-soft)' : 'transparent',
                 color: mode === m ? 'var(--text)' : 'var(--text-mute)',

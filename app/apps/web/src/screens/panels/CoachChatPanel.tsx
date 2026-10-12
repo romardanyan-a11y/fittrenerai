@@ -139,7 +139,7 @@ export function CoachChatPanel() {
           ввода и ряда вопросов вылезали за край блока — проверка вёрстки ловит это на 320px */}
       <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100%', margin: '0 -14px' }}>
         {!isLoading && messages.length === 0 && !busy && (
-          <div style={{ background: 'var(--surface)', borderRadius: 20, padding: 16, margin: '0 14px', boxShadow: 'var(--card-shadow)', color: 'var(--text-dim)', fontSize: 14.5, lineHeight: 1.5 }}>
+          <div style={{ background: 'var(--surface)', borderRadius: 20, padding: 16, margin: '0 14px', boxShadow: 'var(--card-shadow)', color: 'var(--text-dim)', fontSize: 14, lineHeight: 1.5 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, color: 'var(--text)' }}>
               <span style={{ width: 36, height: 36, borderRadius: 12, background: 'var(--surface-2)', display: 'grid', placeItems: 'center' }}>
                 <Icon name="sparkles" size={19} />
@@ -178,7 +178,7 @@ export function CoachChatPanel() {
             <div style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', margin: '0 0 8px', padding: '0 14px' }}>
               {COACH_QUESTIONS.map((q) => (
                 <button key={q} onClick={() => void send(q)} disabled={left === 0}
-                  style={{ flex: '0 0 auto', border: 0, borderRadius: 999, padding: '8px 13px', fontSize: 13.5, fontWeight: 500, background: 'var(--surface)', color: 'var(--text)', boxShadow: 'var(--card-shadow)' }}>
+                  style={{ flex: '0 0 auto', border: 0, borderRadius: 999, padding: '8px 13px', fontSize: 13, fontWeight: 500, background: 'var(--surface)', color: 'var(--text)', boxShadow: 'var(--card-shadow)' }}>
                   {q}
                 </button>
               ))}
@@ -203,7 +203,7 @@ export function CoachChatPanel() {
               disabled={left === 0}
               style={{
                 flex: 1, minWidth: 0, resize: 'none', border: 0, borderRadius: 24, padding: '13px 16px', minHeight: 48,
-                background: 'var(--surface)', color: 'var(--text)', font: 'inherit', fontSize: 15.5, lineHeight: 1.4,
+                background: 'var(--surface)', color: 'var(--text)', font: 'inherit', fontSize: 15, lineHeight: 1.4,
                 boxShadow: 'inset 0 0 0 1px var(--line-2)',
               }}
             />

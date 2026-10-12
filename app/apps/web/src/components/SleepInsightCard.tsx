@@ -24,7 +24,7 @@ export function SleepInsightCard({ clientId }: { clientId: string }) {
               <Tile value={`${data.good!.pct}%`} label="после хорошего сна" sub={workouts(data.good!.workouts)} />
               <Tile value={`${data.poor!.pct}%`} label="после недосыпа" sub={workouts(data.poor!.workouts)} />
             </div>
-            <p style={{ margin: '10px 2px 0', fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            <p style={{ margin: '10px 2px 0', fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>
               {data.diff! >= 5
                 ? `Выспавшись, план выполняется на ${pluralRu(data.diff!, 'пункт', 'пункта', 'пунктов')} лучше — сон работает на результат.`
                 : data.diff! <= -5

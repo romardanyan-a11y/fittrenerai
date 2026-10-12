@@ -142,7 +142,8 @@ export function applyRirAnswer(exId: string, setId: string, rir: number) {
     return;
   }
   ws.retargetExercise(ex.id, next.weight, r.weightKg);
-  useApp.getState().toast(`Следующий подход — ${kgText(r.weightKg)} кг: запас ${rir >= 4 ? '4+' : rir}, по плану ${targetRir}`);
+  // простыми словами, без «запас 0, по плану 2» (разбор 12.10.2026)
+  useApp.getState().toast(`Следующий подход — ${kgText(r.weightKg)} кг: ${r.delta > 0 ? 'было легко — прибавил' : 'было тяжело — сделал легче'}`);
 }
 
 /**

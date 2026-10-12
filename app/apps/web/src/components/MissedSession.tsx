@@ -103,7 +103,7 @@ function MoveSheet({ open, busy, session, title, onClose, onPick }: {
   const max = ymd(new Date(today.getTime() + 120 * 86_400_000));
   return (
     <Sheet local open={open} onClose={onClose} title="Перенести тренировку">
-      <p style={{ margin: '-4px 0 14px', fontSize: 13.5, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+      <p style={{ margin: '-4px 0 14px', fontSize: 13, lineHeight: 1.45, color: 'var(--text-dim)' }}>
         «{title}» встанет на выбранный день в то же время ({whenRu(session.scheduledAt).split(' в ')[1]}), а все следующие тренировки сдвинутся на столько же дней.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

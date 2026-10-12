@@ -482,8 +482,8 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
             {comment && (
               <div style={{ display: 'flex', gap: 10, marginTop: 8, padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)' }}>
                 <Icon name="note" size={16} />
-                <div style={{ minWidth: 0, fontSize: 13.5, lineHeight: 1.45 }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 2 }}>{forClient ? 'Тренер' : 'Ваш комментарий'}</div>
+                <div style={{ minWidth: 0, fontSize: 13, lineHeight: 1.45 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 2 }}>{forClient ? 'Тренер' : 'Ваш комментарий'}</div>
                   <div style={{ overflowWrap: 'anywhere' }}>{comment.text}</div>
                 </div>
               </div>

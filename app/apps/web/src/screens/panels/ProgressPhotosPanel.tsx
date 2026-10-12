@@ -343,7 +343,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
  */
 function SliderCompare({ before, after, beforeLabel, afterLabel }: { before: string; after: string; beforeLabel: string; afterLabel: string }) {
   const [pos, setPos] = useState(50);
-  const tag: React.CSSProperties = { position: 'absolute', top: 8, padding: '3px 8px', borderRadius: 999, background: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 11.5, fontWeight: 700 };
+  const tag: React.CSSProperties = { position: 'absolute', top: 8, padding: '3px 8px', borderRadius: 999, background: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 12, fontWeight: 700 };
   return (
     <div style={{ position: 'relative', width: '100%', aspectRatio: '3/4', borderRadius: 12, overflow: 'hidden', background: 'var(--surface)' }}>
       <img src={before} alt="До" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
