@@ -257,7 +257,7 @@ export const liveApi: Api = {
   addExerciseToWorkout: (workoutId, exerciseId) =>
     req(`/workouts/${workoutId}/exercises`, { method: 'POST', body: JSON.stringify({ exerciseId }) }),
   saveWorkout: (w) => req(`/workouts/${w.id}`, { method: 'PATCH', body: JSON.stringify(w) }),
-  completeWorkout: (id, opts) => req(`/workouts/${id}/complete`, { method: 'POST', ...(opts?.carryOver ? { body: JSON.stringify({ carryOver: true }) } : {}) }),
+  completeWorkout: (id, opts) => req(`/workouts/${id}/complete`, { method: 'POST', ...(opts && (opts.carryOver || opts.endedAt) ? { body: JSON.stringify({ ...(opts.carryOver ? { carryOver: true } : {}), ...(opts.endedAt ? { endedAt: opts.endedAt, activeSec: opts.activeSec } : {}) }) } : {}) }),
   cancelWorkout: (id) => req(`/workouts/${id}/cancel`, { method: 'POST' }),
   deleteWorkout: (id) => req(`/workouts/${id}`, { method: 'DELETE' }),
 

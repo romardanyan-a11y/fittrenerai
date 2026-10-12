@@ -8,6 +8,7 @@ import { useApp } from './app.js';
 import { api } from '../api/index.js';
 import { storageGet, storageSet, storageRemove } from '../lib/storage.js';
 import { playSound } from '../lib/sound.js';
+import { workoutClock as domainClock, resumeAfterIdle } from '@fit/domain';
 
 interface RestTimer {
   active: boolean;
@@ -20,6 +21,15 @@ interface WorkoutState {
   elapsedSec: number;
   /** метка старта тренировки — источник правды для секундомера */
   startedAtMs: number | null;
+  /**
+   * Когда в тренировке последний раз что-то делали (отметили подход, поменяли вес, добавили
+   * упражнение). 30 минут тишины — тренировка на паузе: секундомер стоит на этом времени
+   * (владелец 12.10.2026: «забыл завершить — в следующий раз там куча часов»).
+   * null — черновик из старой версии: паузы нет, пока в нём что-нибудь не сделают.
+   */
+  lastActiveAtMs: number | null;
+  /** секундомер стоит: давно ничего не отмечали */
+  idlePaused: boolean;
   /** момент окончания отдыха — источник правды для таймера отдыха */
   restEndsAtMs: number | null;
   /** когда отдых начался — чтобы смена пресета меняла длительность, а не сбрасывала отсчёт */
@@ -153,6 +163,8 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   workout: null,
   elapsedSec: 0,
   startedAtMs: null,
+  lastActiveAtMs: null,
+  idlePaused: false,
   restEndsAtMs: null,
   restStartedAtMs: null,
   restExId: null,
@@ -164,7 +176,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   restNotifyEnabled: false,
 
   setWorkout: (w) => set({
-    workout: w, elapsedSec: 0, startedAtMs: Date.now(),
+    workout: w, elapsedSec: 0, startedAtMs: Date.now(), lastActiveAtMs: Date.now(), idlePaused: false,
     rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: null, lightDay: null,
   }),
   mergeLoadAdjust: (fresh) => {
@@ -183,7 +195,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     });
   },
   clear: () => set({
-    workout: null, elapsedSec: 0, startedAtMs: null, restEndsAtMs: null, restStartedAtMs: null,
+    workout: null, elapsedSec: 0, startedAtMs: null, lastActiveAtMs: null, idlePaused: false, restEndsAtMs: null, restStartedAtMs: null,
     rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {}, restDoneAtMs: null, lightDay: null,
   }),
 
@@ -445,8 +457,11 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     const st = get();
     if (!st.workout) return;
     const now = Date.now();
+    // на паузе секундомер стоит на времени последнего подхода, а не копит часы
+    const clock = workoutClock(st, now);
     const patch: Partial<WorkoutState> = {
-      elapsedSec: st.startedAtMs ? Math.max(0, Math.round((now - st.startedAtMs) / 1000)) : st.elapsedSec + 1,
+      elapsedSec: st.startedAtMs ? clock.activeSec : st.elapsedSec + 1,
+      idlePaused: clock.paused,
     };
     if (st.rest.active && st.restEndsAtMs) {
       const left = Math.ceil((st.restEndsAtMs - now) / 1000);
@@ -606,6 +621,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     workout: st.workout,
     elapsedSec: st.elapsedSec,
     startedAtMs: st.startedAtMs,
+    lastActiveAtMs: st.lastActiveAtMs,
     restEndsAtMs: st.restEndsAtMs,
     restStartedAtMs: st.restStartedAtMs,
     restExId: st.restExId,
@@ -615,3 +631,22 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     restNotifyEnabled: st.restNotifyEnabled,
   }),
 }));
+
+/** Часы тренировки — расчёт в @fit/domain (workout-clock.ts, с тестами). */
+export function workoutClock(st: Pick<WorkoutState, 'startedAtMs' | 'lastActiveAtMs' | 'elapsedSec'>, now = Date.now()) {
+  return domainClock(st, now);
+}
+
+/** Что считаем действием: число упражнений и подходов, отметки и цифры сделанных подходов. */
+function activitySig(w: Workout): string {
+  return `${w.exercises.length}|${w.exercises.map((e) => `${e.sets.length}:${e.sets.map((x) => (x.done ? `${x.weight}x${x.reps}` : '-')).join(',')}`).join('|')}`;
+}
+
+// Любое действие в той же тренировке — отметка времени. После паузы секундомер идёт дальше
+// с того же места: простой вычитается сдвигом начала. Загрузка черновика из памяти телефона
+// и новая тренировка сюда не попадают (до них тренировки в хранилище не было).
+useWorkout.subscribe((st, prev) => {
+  if (!st.workout || !prev.workout || st.workout === prev.workout || st.workout.id !== prev.workout.id) return;
+  if (activitySig(st.workout) === activitySig(prev.workout)) return;
+  useWorkout.setState({ ...resumeAfterIdle({ startedAtMs: st.startedAtMs, lastActiveAtMs: prev.lastActiveAtMs, elapsedSec: st.elapsedSec }, Date.now()), idlePaused: false });
+});

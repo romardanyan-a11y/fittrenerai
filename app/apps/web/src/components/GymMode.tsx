@@ -59,6 +59,7 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
   const [menu, setMenu] = useState(false);
   const workout = useWorkout((s) => s.workout);
   const lightDayOn = useWorkout((s) => s.lightDay);
+  const idlePaused = useWorkout((s) => s.idlePaused);
   const dayLighter = !!workout?.loadAdjust?.applied || lightDayOn;
   const rest = useWorkout((s) => s.rest);
   // нижний ряд — опора для подсказки после подхода: она встаёт ровно над ним
@@ -172,7 +173,10 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
         </button>
         <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
           {who && <div style={{ fontSize: 'var(--t-sm)', fontWeight: 800, overflowWrap: 'anywhere', marginBottom: 1 }}>{who}</div>}
-          <div className="num" style={{ fontSize: 22, fontWeight: 800 }}>{formatClock(elapsed)}</div>
+          <div className="num" style={{ fontSize: 22, fontWeight: 800 }}>
+            {formatClock(elapsed)}
+            {idlePaused && <span style={{ marginLeft: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>пауза</span>}
+          </div>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
             подходов {doneCount} из {allSets.length}{exs.length > 1 && exIndex >= 0 ? ` · упражнение ${exIndex + 1} из ${exs.length}` : ''}
           </div>

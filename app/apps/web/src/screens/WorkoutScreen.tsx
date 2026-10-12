@@ -11,7 +11,7 @@ import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { useApp, useIsSelf } from '../store/app.js';
 import { burstAtPointer } from '../lib/fx.js';
 import { useOverlay } from '../store/ui.js';
-import { useWorkout } from '../store/workout.js';
+import { useWorkout, workoutClock } from '../store/workout.js';
 import { haptics, setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
 import { copyText } from '../lib/clipboard.js';
 import { storageGet, storageSet } from '../lib/storage.js';
@@ -157,6 +157,17 @@ export function WorkoutScreen() {
   };
 
   const workout = useWorkout((s) => s.workout);
+  // «Завершить» с карточки забытой тренировки на главной (?finish=1): сразу спрашиваем про
+  // завершение — недоделанное покажет шторку «Сделано 6 из 11», сделанное завершится само
+  const wantFinish = params.get('finish') === '1';
+  const askedFinish = useRef(false);
+  useEffect(() => {
+    if (!wantFinish || !workout || askedFinish.current || editWorkoutId) return;
+    askedFinish.current = true;
+    requestFinish();
+    // requestFinish — функция этого рендера; запускаем один раз, когда тренировка в хранилище
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantFinish, workout?.id]);
   const inZone = Boolean(workout) && !editWorkoutId && !zoneClosed && listFor !== workout?.id;
   const { data: gymsState } = useQuery({ queryKey: ['gyms', id], queryFn: () => api.getGyms(id), enabled: !!id, staleTime: 60_000 });
   // «Зал: …» показываем, только когда тренировка не в основном зале: у кого один зал — тишина
@@ -270,7 +281,10 @@ export function WorkoutScreen() {
         workoutId = fresh.id;
         await api.saveWorkout({ ...current, id: fresh.id });
       }
-      const res = await api.completeWorkout(workoutId, opts);
+      // забытая тренировка: завершаем временем последнего подхода и без часов простоя
+      const clock = workoutClock(useWorkout.getState());
+      const timing = useWorkout.getState().startedAtMs ? { endedAt: new Date(clock.endMs).toISOString(), activeSec: clock.activeSec } : {};
+      const res = await api.completeWorkout(workoutId, { ...opts, ...timing });
       setSendFailed(null);
       useWorkout.getState().clear();
       // тренировка сделана — праздник: аккорд и конфетти

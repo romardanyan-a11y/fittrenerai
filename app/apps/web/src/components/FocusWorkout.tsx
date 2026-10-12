@@ -94,6 +94,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const ctaRef = useRef<HTMLDivElement>(null);
   useBottomStack(ctaRef);
   const elapsed = useWorkout((s) => s.elapsedSec);
+  const idlePaused = useWorkout((s) => s.idlePaused);
   const toggleSetDone = useWorkout((s) => s.toggleSetDone);
   const setSetWeight = useWorkout((s) => s.setSetWeight);
   const stepSetWeight = useWorkout((s) => s.stepSetWeight);
@@ -313,7 +314,11 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
             <Icon name="chevron" size={22} strokeWidth={2} style={{ transform: 'rotate(90deg)' }} />
           </button>
           <div style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}>
-            <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formatClock(elapsed)}</b>
+            <b className="display" style={{ display: 'block', fontSize: 21, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+              {formatClock(elapsed)}
+              {/* 30 минут без подходов — секундомер стоит: отметишь подход, пойдёт дальше */}
+              {idlePaused && <span style={{ marginLeft: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>пауза</span>}
+            </b>
             <span style={{ overflowWrap: 'break-word', display: 'block', fontSize: 12, color: 'var(--text-mute)' }}>
               {who ? <b style={{ color: 'var(--text)' }}>{who} · </b> : null}{title} · {done} из {allSets.length}
             </span>

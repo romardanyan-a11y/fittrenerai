@@ -42,3 +42,4 @@ export * from './journal.js';
 export * from './swap.js';
 export * from './gyms.js';
 export * from './load-corridor.js';
+export * from './workout-clock.js';

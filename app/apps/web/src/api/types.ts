@@ -271,7 +271,8 @@ export interface Api {
   addExerciseToWorkout(workoutId: string, exerciseId: string): Promise<Workout>;
   saveWorkout(workout: Workout): Promise<Workout>;
   /** carryOver — сохранить сделанное, а несделанные подходы — в тренировку «Добить: …» */
-  completeWorkout(workoutId: string, opts?: { carryOver?: boolean }): Promise<{ ok: true; report?: WorkoutReport | null; carryOverId?: string | null }>;
+  /** endedAt — когда был последний подход (тренировку забыли завершить), activeSec — сколько шла без простоя */
+  completeWorkout(workoutId: string, opts?: { carryOver?: boolean; endedAt?: string; activeSec?: number }): Promise<{ ok: true; report?: WorkoutReport | null; carryOverId?: string | null }>;
   /** Выйти, не завершая, и отменить: из расписания — вернётся в расписание, разовая — отменена. */
   cancelWorkout(workoutId: string): Promise<{ status: 'planned' | 'cancelled' }>;
   /** удалить проведённую тренировку; занятие из пакета возвращается */

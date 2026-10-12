@@ -113,6 +113,34 @@ const pdfHead = new TextDecoder().decode(new Uint8Array(await pdfRes.arrayBuffer
 expect('протокол ушёл клиенту файлом, PDF открывается', [sentPdf.data?.sent, pdfRes.headers.get('content-type'), pdfHead], [true, 'application/pdf', '%PDF-']);
 expect('клиент материал файлом не шлёт', (await call(clientToken, `/clients/${client.id}/articles/send`, 'POST', { articleId: 'protocol-sleep', asPdf: true })).error?.code, 'FORBIDDEN');
 
+console.log('забытая тренировка — завершается временем последнего подхода:');
+const forgotStart = new Date(Date.now() - 20 * 3600_000);
+const mkForgot = () => prisma.workout.create({
+  data: {
+    tenantId: tenant.id, clientId: client.id, coachId: coach.id, status: 'in_progress', mode: 'online', title: 'забытая', startedAt: forgotStart,
+    exercises: { create: [{ tenantId: tenant.id, exerciseId: other.id, orderIndex: 1, sets: { create: [{ tenantId: tenant.id, setIndex: 1, actualWeightKg: 30, actualReps: 10, completed: true }] } }] },
+  },
+});
+const forgot = await mkForgot();
+const lastSet = new Date(forgotStart.getTime() + 65 * 60_000);
+await call(clientToken, `/workouts/${forgot.id}/complete`, 'POST', { endedAt: lastSet.toISOString(), activeSec: 65 * 60 });
+const f1 = await prisma.workout.findUnique({ where: { id: forgot.id } });
+expect('записана вчерашним временем, длительность 65 мин, а не 20 часов', [f1?.status, f1?.completedAt?.getTime() === lastSet.getTime(), Math.round((f1!.completedAt!.getTime() - f1!.startedAt!.getTime()) / 60_000)], ['completed', true, 65]);
+// ушёл на час и вернулся: простой не в длительность — 50 минут работы из 2 часов
+const paused = await mkForgot();
+const end2 = new Date(forgotStart.getTime() + 120 * 60_000);
+await call(clientToken, `/workouts/${paused.id}/complete`, 'POST', { endedAt: end2.toISOString(), activeSec: 50 * 60 });
+const f2 = await prisma.workout.findUnique({ where: { id: paused.id } });
+expect('простой внутри тренировки не в счёт: 50 мин', Math.round((f2!.completedAt!.getTime() - f2!.startedAt!.getTime()) / 60_000), 50);
+// время из будущего или раньше старта — не верим, пишем «сейчас»
+const bad = await mkForgot();
+await call(clientToken, `/workouts/${bad.id}/complete`, 'POST', { endedAt: new Date(forgotStart.getTime() - 3600_000).toISOString(), activeSec: 10 });
+const f3 = await prisma.workout.findUnique({ where: { id: bad.id } });
+expect('время раньше старта не принимается — «сейчас»', Math.abs(f3!.completedAt!.getTime() - Date.now()) < 15_000, true);
+await prisma.workout.deleteMany({ where: { id: { in: [forgot.id, paused.id, bad.id] } } });
+// три завершения выше списали три занятия — возвращаем счётчик пакета к исходному для проверки удаления
+await prisma.clientPackage.update({ where: { id: pkg.id }, data: { usedSessions: 3, status: 'active' } });
+
 console.log('удалить проведённую тренировку:');
 expect('клиент тренера очную не удаляет', (await call(clientToken, `/workouts/${w1.id}`, 'DELETE')).error?.code, 'FORBIDDEN');
 expect('идущую удалить нельзя', (await call(coachToken, `/workouts/${current.id}`, 'DELETE')).error?.code, 'NOT_COMPLETED');
