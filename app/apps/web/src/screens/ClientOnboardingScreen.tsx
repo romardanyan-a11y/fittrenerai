@@ -206,6 +206,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   // привычки, которые человек сам берёт в работу — а не «по умолчанию все пять»
   // обычные привычки уже отмечены — лишние человек снимет (пустой «Режим дня» не помогает)
   const [habitsPick, setHabitsPick] = useState<string[]>(() => HABITS.filter((h) => h.defaultOn).map((h) => h.id));
+  const [allTpl, setAllTpl] = useState(false);
   const toggleHabit = (id: string) => { haptics.selection(); setHabitsPick((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id])); };
   const [saving, setSaving] = useState(false);
   const autoTimer = useRef<number | null>(null);
@@ -668,7 +669,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           </Options>
           <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-dim)', margin: '18px 2px 8px' }}>Ещё — из готовых</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {HABIT_TEMPLATES.map((t) => {
+            {(allTpl ? HABIT_TEMPLATES : HABIT_TEMPLATES.filter((t, i) => i < 6 || habitsPick.includes(t.id))).map((t) => {
               const on = habitsPick.includes(t.id);
               const full = !on && habitsPick.filter((x) => x.startsWith('custom_')).length >= 8;
               return (
@@ -688,6 +689,12 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
               );
             })}
           </div>
+          {/* шесть готовых сразу, остальные — по касанию: 19 вариантов на шаге было слишком */}
+          {!allTpl && HABIT_TEMPLATES.length > 6 && (
+            <button type="button" onClick={() => setAllTpl(true)} style={{ minHeight: 44, marginTop: 6, padding: '0 4px', border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 14, fontWeight: 700 }}>
+              Ещё {HABIT_TEMPLATES.length - HABIT_TEMPLATES.filter((t, i) => i < 6 || habitsPick.includes(t.id)).length}
+            </button>
+          )}
           <Why>Бери то, что правда {bySex(sex, 'готов', 'готова')} соблюдать: отмечать будешь каждый день в «Режиме дня». Добавить ещё — в любой момент, там же.</Why>
         </div>
       ),
@@ -813,15 +820,19 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       </div>
 
       {(!cur.hideCta || (cur.answered && !advancing)) && (
-        <button
-          disabled={saving || !ready}
-          onClick={() => void next()}
-          // главная кнопка — того же вида, что везде: красная таблетка (One Plate). Была плашкой
-          // тушью — человек видел главное действие трёх видов (разбор Impeccable 04.10)
-          style={{ marginTop: 20, width: '100%', height: 56, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 800, opacity: saving || !ready ? 0.4 : 1, transition: 'opacity .2s' }}
-        >
-          {cur.cta ?? 'Дальше'}
-        </button>
+        // кнопка прилипает к низу экрана: на длинном шаге (привычки) «Дальше» уезжало на
+        // полэкрана вниз, и шаг выглядел тупиком (разбор 12.10.2026)
+        <div style={{ position: 'sticky', bottom: 0, zIndex: 2, margin: '8px -4px 0', padding: '14px 4px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)' }}>
+          <button
+            disabled={saving || !ready}
+            onClick={() => void next()}
+            // главная кнопка — того же вида, что везде: красная таблетка (One Plate). Была плашкой
+            // тушью — человек видел главное действие трёх видов (разбор Impeccable 04.10)
+            style={{ width: '100%', height: 56, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 800, opacity: saving || !ready ? 0.4 : 1, transition: 'opacity .2s' }}
+          >
+            {cur.cta ?? 'Дальше'}
+          </button>
+        </div>
       )}
       {/* на итоге — необязательное «подробнее»: акцент, питание, привычки, рабочие веса */}
       {isLast && !more && (

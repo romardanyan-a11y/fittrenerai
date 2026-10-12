@@ -387,7 +387,8 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
                   <span>Стоп · {fmtSeconds(watchSec)}</span>
                 ) : (
                   <>
-                    <span className="hide-narrow">Подход выполнен</span>
+                    {/* та же подпись, что в «Упражнении» (было «Подход выполнен» — разбор 12.10.2026) */}
+                    <span className="hide-narrow">Подход {setIdx + 1} из {ex.sets.length} готов</span>
                     <span className="show-narrow">Готово</span>
                   </>
                 )}
@@ -412,6 +413,9 @@ export function GymMode({ onExit, onFinish, finishing, onEditWeight, onEditReps,
             { icon: 'book', label: 'Техника', sub: 'как выполнять и прошлые подходы', tone: 'red', onClick: () => { if (ex) onTech(ex); }, hidden: !ex },
             { icon: 'note', label: 'Заметка', sub: 'к подходу или упражнению — останется на будущее', tone: 'yellow', onClick: () => { if (ex) onComment(ex.id, set?.id ?? null); } },
             { icon: 'pin', label: gymLabel ? `Зал: ${gymLabel}` : 'Другой зал', sub: 'у тренажёров в каждом зале свои веса', tone: 'ink', onClick: onGyms, wide: true },
+          ] }, { title: 'Закончить', items: [
+            // «Завершить» есть и в этом виде: раньше из «Подхода» завершить было нельзя, пока не сделано всё
+            { icon: 'check', label: finishing ? 'Сохраняем…' : 'Завершить тренировку', sub: 'итог, рекорды и серия — про несделанное спросим', tone: 'green', onClick: onFinish, wide: true },
           ] }]}
         />
       </Sheet>

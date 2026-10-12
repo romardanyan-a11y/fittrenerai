@@ -213,7 +213,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
                   {p ? (
                     <>
                       <img src={photoUrl(p.fileId)} alt="" style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', borderRadius: 10 }} />
-                      <div style={{ fontSize: 11, marginTop: 4 }}>{fmtDateShort(p.takenAt)}{p.weightKg != null ? ` · ${p.weightKg} кг` : ''}</div>
+                      <div style={{ fontSize: 11, marginTop: 4 }}>{fmtDateShort(p.takenAt)}{p.weightKg != null ? ` · ${String(p.weightKg).replace(".", ",")} кг` : ''}</div>
                     </>
                   ) : (
                     <div style={{ width: '100%', aspectRatio: '3/4', borderRadius: 10, border: '1px dashed var(--line)', display: 'grid', placeItems: 'center', color: 'var(--text-mute)', fontSize: 12 }}>—</div>
@@ -303,7 +303,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
           ) : (
             <>
               <div style={{ color: '#fff', marginTop: 12, fontSize: 14, textAlign: 'center' }}>
-                {fmtDateShort(viewer.takenAt)}{viewer.weightKg != null ? ` · ${viewer.weightKg} кг` : ''}
+                {fmtDateShort(viewer.takenAt)}{viewer.weightKg != null ? ` · ${String(viewer.weightKg).replace(".", ",")} кг` : ''}
                 {viewer.note ? <div style={{ fontSize: 12, opacity: 0.8, marginTop: 4 }}>{viewer.note}</div> : null}
               </div>
               <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>

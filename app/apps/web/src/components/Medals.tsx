@@ -16,8 +16,8 @@ import { Icon, ACHIEVEMENT_ICON } from './Icon.js';
 const FAMILY_TONE: Record<AchievementFamily, { bg: string; ink: string; tint: string }> = {
   workouts: { bg: 'var(--plate-red)', ink: '#fff', tint: 'var(--tint-red)' },
   sets: { bg: 'var(--plate-red)', ink: '#fff', tint: 'var(--tint-red)' },
-  tonnage: { bg: 'var(--plate-yellow)', ink: '#3a2600', tint: 'var(--tint-yellow)' },
-  records: { bg: 'var(--plate-yellow)', ink: '#3a2600', tint: 'var(--tint-yellow)' },
+  tonnage: { bg: 'var(--plate-yellow)', ink: 'var(--yellow-ink)', tint: 'var(--tint-yellow)' },
+  records: { bg: 'var(--plate-yellow)', ink: 'var(--yellow-ink)', tint: 'var(--tint-yellow)' },
   streak: { bg: 'var(--plate-green)', ink: '#fff', tint: 'var(--tint-green)' },
   special: { bg: 'var(--plate-blue)', ink: '#fff', tint: 'var(--tint-blue)' },
 };
@@ -54,7 +54,7 @@ export function Medal({ achievement, size = 56, locked = false, pop = false }: {
  */
 const LEVEL_PLATES = [
   { kg: 10, bg: 'var(--plate-green)', ink: '#fff', name: 'зелёный блин' },
-  { kg: 15, bg: 'var(--plate-yellow)', ink: '#3a2600', name: 'жёлтый блин' },
+  { kg: 15, bg: 'var(--plate-yellow)', ink: 'var(--yellow-ink)', name: 'жёлтый блин' },
   { kg: 20, bg: 'var(--plate-blue)', ink: '#fff', name: 'синий блин' },
   { kg: 25, bg: 'var(--plate-red)', ink: '#fff', name: 'красный блин' },
 ] as const;

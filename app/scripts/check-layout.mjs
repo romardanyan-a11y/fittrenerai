@@ -129,7 +129,7 @@ const SCREENS = [
   // редкие способы начать (ИИ, своя, шаблон) — шторкой «Другая тренировка» у кнопки старта
   ['/clients/cl_anna', 'Другая тренировка'],
   ['/clients/cl_anna/workout', 'Ещё'],
-  ['/clients/cl_anna/workout', 'Текстом'],
+  ['/clients/cl_anna/workout', 'Голосом'],
   // самочувствие дня: у Михаила в демо «плохо спал» — веса снижены, плашка с «Как в плане»
   ['!/clients/cl_mikhail/workout?tpl=tpl_upper', null],
   ['!/clients/cl_mikhail/workout?tpl=tpl_upper', 'Как в плане'],

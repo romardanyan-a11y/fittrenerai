@@ -320,14 +320,15 @@ function MeasureRow({ m, prev, zones, first, onDelete }: { m: BodyMeasurement; p
         <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
           {zones
             .filter((z) => z.key !== 'weightKg')
-            .map((z) => { const v = valueOf(m, z.key); return v == null ? null : `${z.label.toLowerCase()} ${v}`; })
+            .map((z) => { const v = valueOf(m, z.key); return v == null ? null : `${z.label.toLowerCase()} ${String(v).replace('.', ',')}`; })
             .filter(Boolean)
             .join(' · ') || '—'}
         </div>
       </div>
       <div style={{ textAlign: 'right' }}>
         <div className="mono display" style={{ fontSize: 17, fontWeight: 800 }}>
-          {w != null ? `${w}` : '—'}
+          {/* дробные — с запятой (Comma Rule): было «61.5 кг» */}
+          {w != null ? String(w).replace('.', ',') : '—'}
           <span style={{ fontSize: 11, color: 'var(--text-mute)', fontWeight: 600 }}> кг</span>
         </div>
         <div className="mono" style={{ fontSize: 12, fontWeight: 700, color: deltaColor }}>{deltaText} кг</div>

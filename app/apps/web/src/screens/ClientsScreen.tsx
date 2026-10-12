@@ -126,7 +126,7 @@ function SignalLines({ list }: { list: Signal[] }) {
         >
           <span aria-hidden style={{ position: 'absolute', left: 0, top: '0.5em', width: 6, height: 6, borderRadius: 999, background: sig.tone }} />
           {sig.text}
-          {j === shown.length - 1 && list.length > 2 && <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}> · ещё {list.length - 2}</span>}
+          {j === shown.length - 1 && list.length > 2 && <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}> · и ещё {pluralRu(list.length - 2, 'повод', 'повода', 'поводов')}</span>}
         </div>
       ))}
     </div>

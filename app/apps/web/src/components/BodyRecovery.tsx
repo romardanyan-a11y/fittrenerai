@@ -61,7 +61,7 @@ export function RecoverySlider({ hours, onChange }: { hours: number; onChange: (
     <div className="rec-slider">
       <div className="rec-slider-head">
         <b>{whenLabel(hours)}</b>
-        <span>{hours === 0 ? 'двигай — покажу, как восстановятся мышцы' : `через ${hours} ч, если не тренироваться`}</span>
+        <span>{hours === 0 ? 'ползунок покажет, как восстановятся мышцы' : `через ${hours} ч, если не тренироваться`}</span>
       </div>
       <input
         type="range"

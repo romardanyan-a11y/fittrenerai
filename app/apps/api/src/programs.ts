@@ -27,6 +27,7 @@ import { localDate } from './time.js';
 import { countsForProgress } from './gyms.js';
 import { scheduleProgram, unscheduleProgram, carryScheduleToNewProgram, scheduledProgramWeek } from './program-schedule.js';
 import { generateMicrocycleAI, type AiCallMeta, type GenerateContext, type MicrocycleCandidate } from './ai.js';
+import { guardedParts, riskyForParts, GUARD_PART_RU } from '@fit/domain';
 
 /**
  * ИИ-генератор v2: программа на любой срок от силовых клиента.
@@ -285,6 +286,10 @@ async function candidatePool(opts: PoolOpts): Promise<{ all: ProgramCandidate[];
   const avoidTerms = constraints.filter((x) => x.type === 'avoid_exercise').map((x) => x.description.toLowerCase().trim()).filter(Boolean);
   const constraintTexts = constraints.map((x) => `${x.type === 'injury' ? 'травма' : x.type === 'avoid_exercise' ? 'не делать' : 'ограничение'}${x.bodyPart ? ` (${x.bodyPart})` : ''}: ${x.description}`);
   const avoidIds = new Set(opts.avoidExerciseIds ?? []);
+  // беречь суставы — правилом, а не только словами для модели: человек отметил «Колени» —
+  // приседаний, выпадов и разгибаний ног в наборе нет вовсе (разбор 12.10.2026)
+  const guarded = guardedParts(constraints.filter((x) => x.type !== 'avoid_exercise').flatMap((x) => [x.bodyPart, x.description]));
+  if (guarded.length) constraintTexts.push(`беречь ${guarded.map((g) => GUARD_PART_RU[g]).join(', ')}: упражнения, которые прямо грузят эти суставы, из набора убраны — не предлагай их и похожие`);
 
   const chips = (opts.equipment ?? []).filter((e) => EQUIPMENT_CHIPS[e]);
   const allowed = chips.length
@@ -296,6 +301,7 @@ async function candidatePool(opts: PoolOpts): Promise<{ all: ProgramCandidate[];
   for (const e of exs) {
     const n = e.nameRu.toLowerCase();
     if (avoidIds.has(e.id) || avoidTerms.some((t) => n.includes(t) || t.includes(n))) continue;
+    if (riskyForParts(e, guarded)) continue;
     // растяжка, МФР, кардио, плиометрика, тяжёлая атлетика и стронгмен — не для силовой программы
     if (NOT_FOR_PROGRAMS.has(e.movementType ?? '') || /stretch|растяжк/i.test(`${e.nameEn} ${e.nameRu}`) || e.equipment.includes('cardio_machine')) continue;
     if (allowed && !e.equipment.every((q) => allowed.has(q))) continue;
