@@ -9,7 +9,7 @@ import { useOverlay } from '../store/ui.js';
 import { errorText } from '../lib/errors.js';
 import { photoUrl } from '../lib/media.js';
 import { haptics } from '../platform/telegram.js';
-import { Avatar, ListCard, ListRow, SectionTitle } from './ui.js';
+import { Avatar, ListCard, ListRow, SectionTitle, MoreButton } from './ui.js';
 import { Icon } from './Icon.js';
 
 const DAY = 86_400_000;
@@ -195,9 +195,7 @@ export function CoachFeed() {
         ))}
       </ListCard>
       {recent.length > 3 && !all && (
-        <button onClick={() => setAll(true)} style={{ display: 'block', margin: '8px auto 0', padding: '6px 12px', border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 13, fontWeight: 700 }}>
-          Показать все · {recent.length}
-        </button>
+        <MoreButton onClick={() => setAll(true)}>Показать все · {recent.length}</MoreButton>
       )}
     </>
   );

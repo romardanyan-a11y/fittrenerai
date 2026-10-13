@@ -32,6 +32,7 @@ import {
   recommendLoad,
   computeReadiness,
   rpeFactor,
+  effortFactor,
   volumeFactor,
   xpTotal,
   levelFromXp,
@@ -239,25 +240,88 @@ describe('fatigue engine', () => {
     expect(fresh.chest!).toBeLessThan(old.chest!);
     expect(old.chest!).toBeLessThanOrEqual(100);
   });
-  it('big muscle groups recover slower than small ones for identical stress', () => {
-    const r = computeReadiness([
-      { contributions: { back: 1 }, rpe: 9, daysSince: 2 },
-      { contributions: { biceps: 1 }, rpe: 9, daysSince: 2 },
-    ]);
-    expect(r.back!).toBeLessThan(r.biceps!);
+  it('legs recover a bit slower than arms for identical stress — percent, not double', () => {
+    const sets = (m: string) => Array.from({ length: 8 }, () => ({ contributions: { [m]: 1 }, rpe: 9, daysSince: 1.5 }));
+    const quads = computeReadiness(sets('quads')).quads!;
+    const triceps = computeReadiness(sets('triceps')).triceps!;
+    expect(quads).toBeLessThan(triceps);
+    expect(decayConstant('triceps') / decayConstant('quads')).toBeLessThan(1.2);
   });
-  it('decayConstant is larger (faster decay) for small muscles than big ones', () => {
-    expect(decayConstant('biceps')).toBeGreaterThan(decayConstant('back'));
-    expect(decayConstant('unknown_slug')).toBeCloseTo(Math.LN2 / 2.6, 5);
+  it('half-life is about 23 hours for a typical muscle; arms are not faster than chest', () => {
+    expect(decayConstant('chest')).toBeCloseTo(Math.LN2 / 0.95, 5);
+    expect(decayConstant('unknown_slug')).toBeCloseTo(Math.LN2 / 0.95, 5);
+    expect(decayConstant('biceps')).toBe(decayConstant('chest'));
+    expect(decayConstant('abs')).toBeGreaterThan(decayConstant('quads'));
   });
-  it('subjectively hard but light-load session stays fatigued next day (RPE leads, not weight)', () => {
+  it('effort by reps in reserve: far from failure costs little, failure costs most', () => {
+    expect(effortFactor(5)).toBe(0.25);
+    expect(effortFactor(8)).toBe(1);
+    expect(effortFactor(10)).toBe(1.25);
+    expect(effortFactor(null)).toBe(0.9);
+    // шесть подходов с запасом 5 легче трёх до отказа (Morán-Navarro 2017)
+    const easy = computeReadiness(Array.from({ length: 6 }, () => ({ contributions: { chest: 1 }, rpe: 5, reps: 5, daysSince: 0 }))).chest!;
+    const hard = computeReadiness(Array.from({ length: 3 }, () => ({ contributions: { chest: 1 }, rpe: 10, reps: 10, daysSince: 0 }))).chest!;
+    expect(easy).toBeGreaterThan(hard);
+  });
+  it('subjectively hard but light-load session is still not fresh the same evening (RPE leads, not weight)', () => {
     // лёгкий вес → низкий intensityFactor, но высокий RPE: усилие должно вести
-    const sets = Array.from({ length: 4 }, () => ({
-      contributions: { biceps: 1 }, rpe: 9, setType: 'working', daysSince: 1, intensityFactor: 0.5,
+    const sets = Array.from({ length: 6 }, () => ({
+      contributions: { biceps: 1 }, rpe: 9, setType: 'working', daysSince: 0.25, intensityFactor: 0.5,
     }));
-    const r = computeReadiness(sets);
-    // спустя день после тяжёлой (по ощущениям) сессии мышца НЕ должна быть полностью зелёной
-    expect(r.biceps!).toBeLessThan(75);
+    expect(computeReadiness(sets).biceps!).toBeLessThan(75);
+  });
+  /* --- калибровка по исследованиям (docs/RECOVERY_SCIENCE.md): сколько часов до «готова» --- */
+  const hoursToReady = (n: number, rpe: number | null, mult = 1) => {
+    const now = computeReadiness(Array.from({ length: n }, () => ({ contributions: { chest: 1 }, rpe, reps: 10, daysSince: 0 })), mult).chest!;
+    return { now, hours: (daysUntilReadiness('chest', now, 75, mult) ?? 0) * 24 };
+  };
+  it('light dose (3 easy sets): muscle stays ready', () => {
+    expect(hoursToReady(3, 7).now).toBeGreaterThanOrEqual(75);
+  });
+  it('moderate dose (6 working sets): ready again in about a day', () => {
+    const r = hoursToReady(6, 8);
+    expect(r.now).toBeGreaterThanOrEqual(35);
+    expect(r.now).toBeLessThan(75);
+    expect(r.hours).toBeGreaterThan(12);
+    expect(r.hours).toBeLessThan(36);
+  });
+  it('hard dose (10 sets near failure): ready in two to three days', () => {
+    const r = hoursToReady(10, 9);
+    expect(r.now).toBeLessThan(30);
+    expect(r.hours).toBeGreaterThan(36);
+    expect(r.hours).toBeLessThan(72);
+  });
+  it('from zero: about half after a day, ~77 % after two, ~89 % after three (was 50 % by day 3)', () => {
+    expect(projectReadiness('chest', 0, 1)).toBeGreaterThan(45);
+    expect(projectReadiness('chest', 0, 1)).toBeLessThan(60);
+    expect(projectReadiness('chest', 0, 2)).toBeGreaterThan(70);
+    expect(projectReadiness('chest', 0, 3)).toBeGreaterThanOrEqual(85);
+  });
+  it('a brand-new beginner from zero is still below 75 % after two days', () => {
+    const mult = recoveryMultiplier({ level: 'beginner', workoutsDone: 2 });
+    expect(mult).toBeCloseTo(1.6, 5);
+    expect(projectReadiness('chest', 0, 2, mult)).toBeLessThan(75);
+    expect(recoveryMultiplier({ level: 'beginner', workoutsDone: 40 })).toBeCloseTo(1.25, 5);
+  });
+  it('beginner needs clearly longer than an advanced lifter after the same session', () => {
+    const beginner = hoursToReady(10, 9, recoveryMultiplier({ level: 'beginner' }));
+    const advanced = hoursToReady(10, 9, recoveryMultiplier({ level: 'advanced' }));
+    expect(beginner.hours / advanced.hours).toBeGreaterThan(1.35);
+  });
+  it('fatigue is capped: an absurd session does not leave hidden debt below zero', () => {
+    const sane = computeReadiness(Array.from({ length: 16 }, () => ({ contributions: { chest: 1 }, rpe: 10, daysSince: 2 })));
+    const absurd = computeReadiness(Array.from({ length: 60 }, () => ({ contributions: { chest: 1 }, rpe: 10, daysSince: 2 })));
+    expect(absurd.chest).toBe(sane.chest);
+    expect(absurd.chest!).toBeGreaterThan(70);
+  });
+  it('yesterday\'s session partly fades before today\'s adds to it', () => {
+    const one = computeReadiness([{ contributions: { chest: 1 }, rpe: 8, daysSince: 0 }]).chest!;
+    const two = computeReadiness([
+      { contributions: { chest: 1 }, rpe: 8, daysSince: 0 },
+      { contributions: { chest: 1 }, rpe: 8, daysSince: 2 },
+    ]).chest!;
+    expect(two).toBeLessThan(one);
+    expect(one - two).toBeLessThan(100 - one);
   });
   it('intensity factor scales stress: heavier relative effort -> lower readiness', () => {
     const light = computeReadiness([
@@ -304,9 +368,9 @@ describe('fatigue engine', () => {
     const projected = computeReadiness([{ contributions: { chest: 1 }, rpe: 10, daysSince: 0 }]);
     void projected;
     const k = decayConstant('chest');
-    const remainingNow = (100 - 40) / 10;
+    const remainingNow = 100 - 40;
     const remainingAtDays = remainingNow * Math.exp(-k * days!);
-    expect(100 - remainingAtDays * 10).toBeCloseTo(75, 5);
+    expect(100 - remainingAtDays).toBeCloseTo(75, 5);
   });
   it('projectReadiness is the inverse of daysUntilReadiness (round trip lands on target)', () => {
     const days = daysUntilReadiness('back', 30, 75)!;
@@ -344,9 +408,11 @@ describe('personalised recovery', () => {
     expect(recoveryMultiplier({ age: 25, level: 'intermediate' })).toBeCloseTo(1.0, 5);
     expect(recoveryMultiplier({})).toBeCloseTo(1.0, 5);
   });
-  it('age above 30 and beginner level slow recovery (multiplier > 1)', () => {
-    expect(recoveryMultiplier({ age: 50, level: 'intermediate' })).toBeGreaterThan(1);
-    expect(recoveryMultiplier({ age: 25, level: 'beginner' })).toBeGreaterThan(1);
+  it('age above 40 and beginner level slow recovery (multiplier > 1); experience weighs more than age', () => {
+    expect(recoveryMultiplier({ age: 35, level: 'intermediate' })).toBeCloseTo(1.0, 5);
+    expect(recoveryMultiplier({ age: 45, level: 'intermediate' })).toBeCloseTo(1.07, 5);
+    expect(recoveryMultiplier({ age: 60, level: 'intermediate' })).toBeGreaterThan(1);
+    expect(recoveryMultiplier({ age: 25, level: 'beginner' })).toBeGreaterThan(recoveryMultiplier({ age: 60, level: 'intermediate' }));
   });
   it('advanced level and fresh check-ins speed recovery (multiplier < 1)', () => {
     expect(recoveryMultiplier({ age: 25, level: 'advanced', avgSoreness: 5 })).toBeLessThan(1);
@@ -356,8 +422,8 @@ describe('personalised recovery', () => {
     const fresh = recoveryMultiplier({ age: 30, level: 'intermediate', avgSoreness: 5 });
     expect(sore).toBeGreaterThan(fresh);
   });
-  it('multiplier is clamped to a safe 0.8..1.6 band', () => {
-    expect(recoveryMultiplier({ age: 90, level: 'beginner', avgSoreness: 1 })).toBeLessThanOrEqual(1.6);
+  it('multiplier is clamped to a safe 0.8..2 band', () => {
+    expect(recoveryMultiplier({ age: 90, level: 'beginner', workoutsDone: 1, avgSoreness: 1 })).toBeLessThanOrEqual(2);
     expect(recoveryMultiplier({ age: 20, level: 'advanced', avgSoreness: 5 })).toBeGreaterThanOrEqual(0.8);
   });
   it('slower-recovering client stays more fatigued at the same days-since', () => {

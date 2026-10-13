@@ -356,6 +356,131 @@ a:focus-visible,
   pointer-events: none;
 }
 
+/* «Показать все», «Ещё 3», «Свернуть» — видимая кнопка: белая таблетка с контуром и стрелкой
+   (владелец 13.10.2026: серый текст не читался как кнопка) */
+.btn-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 10px auto 0;
+  padding: 8px 14px 8px 18px;
+  border: 1px solid var(--line-2, var(--line));
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+.btn-more.full {
+  width: 100%;
+}
+.btn-more:active {
+  transform: scale(0.97);
+  background: var(--surface-2);
+}
+
+/* «Динамика»: выбор упражнения над графиком */
+.dyn-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.dyn-pick > span {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+.dyn-pick .select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+/* список с отметками: «какие упражнения показывать» */
+.pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.pick-row b {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pick-row small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-mute);
+}
+.pick-row i {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1.5px solid var(--text-mute);
+  color: var(--bg);
+}
+.pick-row.on {
+  border-color: var(--text);
+  background: var(--surface);
+}
+.pick-row.on i {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+/* «Как это считается» в «Теле» */
+.rec-how {
+  margin-top: 10px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.rec-how p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+.rec-how p + p {
+  margin-top: 10px;
+}
+.rec-how b {
+  color: var(--text);
+  font-weight: 800;
+}
+.rec-how .rec-how-note {
+  font-size: 13px;
+  color: var(--text-mute);
+}
+
 /* легенда отметок под сеткой расписания */
 .sch-legend {
   display: flex;
@@ -1422,8 +1547,16 @@ h1.display,
 .sch-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 8px;
   margin-top: 12px;
+}
+/* колонка дневника: дни друг под другом, каждый — по своей высоте */
+.sch-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 .sch-day {
   display: flex;

@@ -20,7 +20,7 @@ import { Header } from '../components/Header.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { TodayAdvice } from '../components/TodayAdvice.js';
 import { haptics } from '../platform/telegram.js';
-import { Card, Button, Pill, Segmented, SectionTitle, ListCard, ListRow, Sheet, Skeleton } from '../components/ui.js';
+import { Card, Button, Pill, Segmented, SectionTitle, ListCard, ListRow, Sheet, Skeleton, MoreButton } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend, readinessColor } from '../components/MuscleMap.js';
 import { ClientConnectCard } from '../components/ClientConnect.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
@@ -542,14 +542,7 @@ export function ClientProfileScreen() {
           <MuscleMap readiness={previewReadiness} sex={client.sex} theme={theme} />
         </div>
         <ReadinessLegend theme={theme} />
-        <button
-          onClick={() => setGridOpen((v) => !v)}
-          aria-expanded={gridOpen}
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 44, marginTop: 8, border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
-        >
-          {gridOpen ? 'Скрыть цифры' : 'Цифрами по мышцам'}
-          <span style={{ display: 'grid', transform: gridOpen ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .18s ease' }}><Icon name="chevron" size={14} strokeWidth={2.2} /></span>
-        </button>
+        <MoreButton open={gridOpen} onClick={() => setGridOpen((v) => !v)}>{gridOpen ? 'Скрыть цифры' : 'Цифрами по мышцам'}</MoreButton>
         {gridOpen && <div style={{ marginTop: 6 }}><ReadinessGrid readiness={previewReadiness} theme={theme} /></div>}
       </Card>
 

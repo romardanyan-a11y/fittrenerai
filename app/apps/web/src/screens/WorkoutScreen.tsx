@@ -22,7 +22,7 @@ import { useBottomStack } from '../lib/bottomStack.js';
 import { LoadHeatmap } from '../components/LoadHeatmap.js';
 import { WorkoutSheet } from '../components/WorkoutSheet.js';
 import { Icon, type IconName } from '../components/Icon.js';
-import { Card, Button, Pill, Stepper, Ring, Skeleton, EmptyState, ProgressBar, Segmented, Sheet, ListCard, ListRow } from '../components/ui.js';
+import { Card, Button, Pill, Stepper, Ring, Skeleton, EmptyState, ProgressBar, Segmented, Sheet, ListCard, ListRow, MoreButton } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { SwipeToDelete } from '../components/SwipeToDelete.js';
 import { GymMode } from '../components/GymMode.js';
@@ -792,9 +792,7 @@ export function WorkoutScreen() {
             <>
               <ActionGrid groups={groups} onDone={() => undefined} />
               {!rareOpen && (
-                <button type="button" onClick={() => setRareOpen(true)} style={{ display: 'block', width: '100%', minHeight: 44, marginTop: 8, border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 14, fontWeight: 700 }}>
-                  Редко нужно: скопировать, в шаблоны, заметки
-                </button>
+                <MoreButton full onClick={() => setRareOpen(true)}>Редко нужно: скопировать, в шаблоны, заметки</MoreButton>
               )}
             </>
           );

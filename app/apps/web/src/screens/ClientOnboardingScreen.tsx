@@ -9,7 +9,7 @@ import { useApp, useIsSelf } from '../store/app.js';
 import { useOnboardingDraft } from '../store/onboarding.js';
 import { haptics } from '../platform/telegram.js';
 import { errorText } from '../lib/errors.js';
-import { TextField } from '../components/ui.js';
+import { TextField, MoreButton } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { RulerPicker } from '../components/RulerPicker.js';
 import { HABITS, HABIT_TEMPLATES, habitTitle, habitsConfigFromPick } from '@fit/shared/data';
@@ -691,9 +691,9 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           </div>
           {/* шесть готовых сразу, остальные — по касанию: 19 вариантов на шаге было слишком */}
           {!allTpl && HABIT_TEMPLATES.length > 6 && (
-            <button type="button" onClick={() => setAllTpl(true)} style={{ minHeight: 44, marginTop: 6, padding: '0 4px', border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 14, fontWeight: 700 }}>
+            <MoreButton onClick={() => setAllTpl(true)} style={{ marginInline: 0 }}>
               Ещё {HABIT_TEMPLATES.length - HABIT_TEMPLATES.filter((t, i) => i < 6 || habitsPick.includes(t.id)).length}
-            </button>
+            </MoreButton>
           )}
           <Why>Бери то, что правда {bySex(sex, 'готов', 'готова')} соблюдать: отмечать будешь каждый день в «Режиме дня». Добавить ещё — в любой момент, там же.</Why>
         </div>

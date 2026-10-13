@@ -8,7 +8,7 @@ import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { errorText } from '../lib/errors.js';
 import { equipmentRu, muscleRu } from '../lib/exerciseLabels.js';
-import { Sheet, Segmented, Skeleton, SearchField, ScrollRow, Chip } from './ui.js';
+import { Sheet, Segmented, Skeleton, SearchField, ScrollRow, Chip, MoreButton } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { Icon } from './Icon.js';
 
@@ -198,9 +198,7 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
         })}
       </div>
       {list.length > limit && (
-        <button onClick={() => setLimit((l) => l + PAGE)} style={{ display: 'block', margin: '10px auto 0', padding: '6px 12px', border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 13, fontWeight: 700 }}>
-          Показать ещё · {list.length - limit}
-        </button>
+        <MoreButton onClick={() => setLimit((l) => l + PAGE)}>Показать ещё · {list.length - limit}</MoreButton>
       )}
     </Sheet>,
     document.body,
