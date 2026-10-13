@@ -465,7 +465,7 @@ async function liveReadinessMany(tenantId: string, clientIds: string[]): Promise
   const since = new Date(now - READINESS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
   // привычки сегодня и вчера ускоряют восстановление (habitRecoveryFactor)
   const habitSince = localDate(new Date(now - 86_400_000));
-  const [workouts, clients, checkins, habitDays] = await Promise.all([
+  const [workouts, clients, checkins, habitDays, doneCounts] = await Promise.all([
     prisma.workout.findMany({
       where: { tenantId, clientId: { in: missing }, status: 'completed', completedAt: { gte: since } },
       include: {
@@ -486,6 +486,9 @@ async function liveReadinessMany(tenantId: string, clientIds: string[]): Promise
       where: { tenantId, clientId: { in: missing }, date: { gte: habitSince } },
       select: { clientId: true, done: true },
     }),
+    // сколько тренировок уже сделано — новичку от этого зависит срок восстановления
+    // (первые тренировки — непривычная нагрузка, см. recoveryMultiplier)
+    prisma.workout.groupBy({ by: ['clientId'], where: { tenantId, clientId: { in: missing }, status: 'completed' }, _count: { _all: true } }),
   ]);
 
   for (const clientId of missing) {
@@ -494,7 +497,8 @@ async function liveReadinessMany(tenantId: string, clientIds: string[]): Promise
     const age = client?.birthDate ? Math.floor((now - client.birthDate.getTime()) / (365.25 * 86_400_000)) : null;
     const avgSoreness = soreness.length ? soreness.reduce((a, b) => a + b, 0) / soreness.length : null;
     const habitFactor = habitRecoveryFactor(habitDays.filter((h) => h.clientId === clientId).flatMap((h) => h.done));
-    const recoveryMult = recoveryMultiplier({ age, level: client?.experienceLevel ?? null, avgSoreness }) * habitFactor;
+    const workoutsDone = doneCounts.find((d) => d.clientId === clientId)?._count._all ?? 0;
+    const recoveryMult = recoveryMultiplier({ age, level: client?.experienceLevel ?? null, avgSoreness, workoutsDone }) * habitFactor;
     const habitBoost = habitBoostPct(habitFactor);
     const mine = workouts.filter((w) => w.clientId === clientId);
     let value: LiveReadiness;

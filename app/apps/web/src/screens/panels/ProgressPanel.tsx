@@ -10,7 +10,6 @@ import { ExerciseProgressList, RepMaxCalculator } from '../../components/Exercis
 import { MeasurePanel } from './MeasurePanel.js';
 import { ProgressPhotosPanel } from './ProgressPhotosPanel.js';
 import { haptics } from '../../platform/telegram.js';
-import { TrendChart } from '../../components/TrendChart.js';
 import { StrengthEditor } from '../../components/StrengthEditor.js';
 import { BodyWeightCard } from '../../components/BodyWeightCard.js';
 import { SleepInsightCard } from '../../components/SleepInsightCard.js';
@@ -64,10 +63,8 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
   const { data: muscleWeek } = useQuery({ queryKey: ['muscle-week', clientId], queryFn: () => api.getMuscleWeek(clientId) });
   const hasWeekSets = !!muscleWeek && Object.values(muscleWeek.sets).some((v) => v > 0.05);
 
-  const [metric, setMetric] = useState<string>('');
   // «Подробнее» во вкладке «Сила»: раскрыл — остаётся раскрытым, пока панель открыта
   const [moreStrength, setMoreStrength] = useState(false);
-  const active = series.find((s) => s.metric === metric) ?? series[0];
   // Сила · Тело · Фото — всё про прогресс в одном месте: замеры и фото раньше были
   // отдельными кнопками рядом с «Прогрессом», и человек терялся, куда нажать
   // «Награды» (уровень, лига, достижения) — у самого клиента: переехали сюда с главной.

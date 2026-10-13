@@ -8,6 +8,7 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { haptics } from '../platform/telegram.js';
 import { Icon } from './Icon.js';
+import { MoreButton } from './ui.js';
 import { CountUpText } from '../lib/fx.js';
 import { MuscleFigure, ReadinessLegend, readinessColor } from './MuscleMap.js';
 
@@ -136,6 +137,7 @@ export function BodyRecoveryView({ clientId, sex }: { clientId: string; sex: Sex
   const theme = useApp((s) => s.theme);
   const readiness = useReadiness(clientId);
   const [hours, setHours] = useState(0);
+  const [how, setHow] = useState(false);
   const [view, setView] = useState<'front' | 'back'>('front');
   const [flip, setFlip] = useState(0);
   const [selected, setSelected] = useState<MuscleSlug | null>(null);
@@ -208,6 +210,18 @@ export function BodyRecoveryView({ clientId, sex }: { clientId: string; sex: Sex
           </div>
           <div className="rec-bar big"><i style={{ width: `${sel.score ?? 0}%`, background: readinessColor(sel.score, theme) }} /></div>
           <span className="rec-sel-note">{sel.score == null ? 'нет данных — эта мышца пока не работала' : STATUS_RU[readinessStatus(sel.score) ?? ''] ?? ''}</span>
+        </section>
+      )}
+
+      {/* откуда цифры: владелец 13.10.2026 — «действительно ли так восстанавливается?» */}
+      <MoreButton open={how} onClick={() => setHow((v) => !v)}>Как это считается</MoreButton>
+      {how && (
+        <section className="rec-how">
+          <p><b>По подходам.</b> Чем больше подходов на мышцу, чем ближе они к отказу и чем тяжелее вес — тем ниже готовность.</p>
+          <p><b>Сколько нужно времени.</b> По исследованиям силы и скорости штанги: после подходов с запасом мышца готова уже к вечеру или назавтра, после обычной тяжёлой тренировки — через сутки-двое, после предельной до отказа — через три-четыре дня.</p>
+          <p><b>Опыт.</b> Новичку в первые недели нужно раза в полтора больше: нагрузка непривычная. Со стажем срок почти не меняется.</p>
+          <p><b>Режим.</b> Сон, белок и вода немного ускоряют; если мышцы болят — считаем медленнее.</p>
+          <p className="rec-how-note">Это оценка, а не анализ: если по ощущениям мышца ещё болит или слабее обычного — верь ощущениям.</p>
         </section>
       )}
 

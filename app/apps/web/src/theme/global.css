@@ -455,6 +455,32 @@ a:focus-visible,
   background: var(--text);
 }
 
+/* «Как это считается» в «Теле» */
+.rec-how {
+  margin-top: 10px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.rec-how p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+.rec-how p + p {
+  margin-top: 10px;
+}
+.rec-how b {
+  color: var(--text);
+  font-weight: 800;
+}
+.rec-how .rec-how-note {
+  font-size: 13px;
+  color: var(--text-mute);
+}
+
 /* легенда отметок под сеткой расписания */
 .sch-legend {
   display: flex;
