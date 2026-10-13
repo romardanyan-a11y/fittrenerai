@@ -11,6 +11,7 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { Header } from '../components/Header.js';
 import { WhatsNewCard } from '../components/WhatsNew.js';
 import { Pill, SectionTitle, ListCard, ListRow, Avatar, Button, Switch } from '../components/ui.js';
+import { CoachMeA, CoachMeB } from '../components/ProfileVariants.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { errorText } from '../lib/errors.js';
 import { photoUrl } from '../lib/media.js';
@@ -139,10 +140,36 @@ export function ProfileScreen() {
     ? new Date(`${sub.currentPeriodEnd.slice(0, 10)}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
     : null;
 
+  // варианты оформления (13.10.2026): ?me=a — «железная карточка» и плитки, ?me=b — фото-плитки
+  const variant = new URLSearchParams(window.location.search).get('me');
+  const planLine = sub ? `${sub.status === 'grace' ? 'Тренер · всё открыто' : `Тариф ${sub.status === 'trialing' ? 'пробный ' : ''}${planByCode(sub.planCode)?.name ?? 'Бесплатный'}`}${periodEnd ? ` · до ${periodEnd}` : ''}` : 'Тренер';
+  const meStats = [
+    { value: sub ? String(sub.currentClients) : '—', label: sub ? `из ${sub.maxClients} ${ofClients(sub.maxClients)}` : 'клиентов', onClick: () => go('/clients', 'tab') },
+    { value: analytics ? String(analytics.sessionsThisMonth) : '—', label: 'тренировок в месяце', onClick: () => show('analytics') },
+    { value: analytics ? rubShort(analytics.revenueRub) : '—', label: 'выручка, ₽', onClick: () => show('analytics') },
+  ];
+  const avatarBtn = (size: number, ring?: boolean) => (
+    <button
+      onClick={() => avatarInputRef.current?.click()}
+      disabled={avatarBusy}
+      aria-label={session?.user.avatarFileId ? 'Сменить фото' : 'Добавить фото'}
+      style={{ position: 'relative', padding: 0, border: 0, background: 'none', flexShrink: 0, opacity: avatarBusy ? 0.5 : 1, borderRadius: 999, boxShadow: ring ? '0 0 0 3px rgba(255,255,255,.16)' : undefined }}
+    >
+      <Avatar name={session?.user.displayName ?? 'Тренер'} size={size} src={session?.user.avatarFileId ? photoUrl(session.user.avatarFileId) : session?.user.telegramPhotoUrl ?? null} />
+      <span aria-hidden style={{ position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 999, display: 'grid', placeItems: 'center', background: ring ? '#fff' : 'var(--text)', color: ring ? '#171819' : 'var(--bg)', border: `2px solid ${ring ? '#171819' : 'var(--bg)'}` }}>
+        <Icon name="camera" size={12} strokeWidth={2.2} />
+      </span>
+    </button>
+  );
+
   return (
     <>
       <Header />
       <div className="screen">
+        {variant === 'a' && <CoachMeA name={session?.user.displayName ?? 'Тренер'} planLine={planLine} avatar={avatarBtn(60, true)} stats={meStats} work={work} business={business} />}
+        {variant === 'b' && <CoachMeB name={session?.user.displayName ?? 'Тренер'} planLine={planLine} avatar={avatarBtn(72)} stats={meStats} work={work} business={business} />}
+        {variant && <input ref={avatarInputRef} type="file" accept="image/*" onChange={onPickAvatar} style={{ display: 'none' }} />}
+        {!variant && (<>
         {/* шапка как у клиента в «Я» («Рома»): подпись сверху, крупное имя, аватар справа.
             Тап по аватару — сменить фото */}
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
@@ -193,6 +220,7 @@ export function ProfileScreen() {
         {menu(work)}
         <SectionTitle>Бизнес</SectionTitle>
         {menu(business)}
+        </>)}
 
         {/* что нового после обновления — под меню: экран «Я» начинался с неё (разбор 08.10.2026);
             о новом и так говорит точка на аватарке на «Сегодня» */}
