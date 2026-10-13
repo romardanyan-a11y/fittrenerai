@@ -19,6 +19,7 @@ import { xdbGifUrl, XRAY_GROUND } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
 import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
 import { ExerciseNotesButton, TechniqueInline, ExerciseDoneProgress } from './WorkoutExtras.js';
+import { PunktirFace } from './Punktir.js';
 import { HoldButton } from './HoldButton.js';
 import { WorkoutModeSwitch } from './WorkoutModeSwitch.js';
 import { ActionGrid } from './ActionGrid.js';
@@ -469,7 +470,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           <p style={{ margin: 0, fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.4 }}>
             <b style={{ color: 'var(--text)' }}>{ex.sets.length} × {timed ? fmtSeconds(plannedReps) : plannedReps}</b>
             {ex.muscles.length ? ` · ${ex.muscles.map(muscleName).join(', ')}` : ''}
-            {ex.prev ? ` · в прошлый раз ${timed ? fmtSeconds(ex.prev.reps) : `${fmt(ex.prev.weight)}×${ex.prev.reps}`}` : ''}
+            {ex.prev && <> · <PunktirFace size={18} /> в прошлый раз {timed ? fmtSeconds(ex.prev.reps) : `${fmt(ex.prev.weight)}×${ex.prev.reps}`}</>}
             {/* гантели — вес одной: так считает генератор, так пишем и мы (без этого пара против одной давала ложный рекорд) */}
             {!timed && perHandLabel(ex.name) ? ` · ${perHandLabel(ex.name)}` : ''}
           </p>

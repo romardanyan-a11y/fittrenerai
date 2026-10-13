@@ -3,7 +3,7 @@ import { perHandLabel } from '../lib/perHand.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
-import { computeDelta, caloriesBurned, formatClock, rpeColor, rpeWord, workoutToTsv, workoutTotals, roundToPlate, pluralRu } from '@fit/domain';
+import { computeDelta, caloriesBurned, formatClock, rpeColor, rpeWord, workoutToTsv, workoutTotals, roundToPlate, pluralRu, duelScore } from '@fit/domain';
 import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
@@ -28,6 +28,7 @@ import { SwipeToDelete } from '../components/SwipeToDelete.js';
 import { GymMode } from '../components/GymMode.js';
 import { FocusWorkout } from '../components/FocusWorkout.js';
 import { WorkoutModeSwitch } from '../components/WorkoutModeSwitch.js';
+import { exerciseDuel } from '../components/WorkoutExtras.js';
 import { ActionGrid, type ActionGroup } from '../components/ActionGrid.js';
 import { CommentSheet, type CommentTarget } from '../components/CommentSheet.js';
 import { GymSheet } from '../components/GymSheet.js';
@@ -284,6 +285,11 @@ export function WorkoutScreen() {
       // забытая тренировка: завершаем временем последнего подхода и без часов простоя
       const clock = workoutClock(useWorkout.getState());
       const timing = useWorkout.getState().startedAtMs ? { endedAt: new Date(clock.endMs).toISOString(), activeSec: clock.activeSec } : {};
+      // счёт забега с Пунктиром («ты в прошлый раз») — пока тренировка ещё в памяти
+      const live = useWorkout.getState().workout;
+      const duel = live && !editWorkoutId
+        ? duelScore(live.exercises.map((e) => exerciseDuel(e)?.verdict).filter((v): v is NonNullable<typeof v> => v != null))
+        : null;
       const res = await api.completeWorkout(workoutId, { ...opts, ...timing });
       setSendFailed(null);
       useWorkout.getState().clear();
@@ -296,7 +302,7 @@ export function WorkoutScreen() {
       void qc.invalidateQueries();
       nav(homeRoute, { replace: true });
       if (res.report) {
-        show('report', { report: res.report });
+        show('report', { report: res.report, duel });
       } else {
         toast('Тренировка сохранена 💪');
       }
