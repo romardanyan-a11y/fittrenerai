@@ -45,3 +45,4 @@ export * from './load-corridor.js';
 export * from './workout-clock.js';
 export * from './injury-guard.js';
 export * from './informal.js';
+export * from './duel.js';

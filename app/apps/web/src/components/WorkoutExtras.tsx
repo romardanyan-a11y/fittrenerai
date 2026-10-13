@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { estimate1rm, toInformal } from '@fit/domain';
+import { estimate1rm, toInformal, duelVerdict, type Duel } from '@fit/domain';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import type { WorkoutExercise } from '@fit/shared';
 import { api } from '../api/index.js';
 import type { ExerciseNote } from '../api/types.js';
 import { Icon } from './Icon.js';
 import { Sheet } from './ui.js';
+import { PunktirScene, sceneOf, duelWords } from './Punktir.js';
 import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { errorText } from '../lib/errors.js';
@@ -158,7 +159,7 @@ export function TechniqueInline({ exerciseId, open: openProp, bare }: { exercise
 }
 
 /** Лучшее за сегодня по упражнению: вес — 1ПМ по формуле, без веса — повторы, на время — секунды. */
-function todayValue(ex: WorkoutExercise): { value: number; kind: 'weight' | 'reps' | 'time'; set: { weight: number; reps: number } } | null {
+export function todayValue(ex: WorkoutExercise): { value: number; kind: 'weight' | 'reps' | 'time'; set: { weight: number; reps: number } } | null {
   const done = ex.sets.filter((s) => s.done && s.reps > 0);
   if (!done.length) return null;
   const top = (list: typeof done, score: (s: (typeof done)[number]) => number) => list.reduce((a, b) => (score(b) > score(a) ? b : a));
@@ -175,6 +176,20 @@ function todayValue(ex: WorkoutExercise): { value: number; kind: 'weight' | 'rep
 }
 
 /**
+ * Забег с Пунктиром по одному упражнению: лучший подход сегодня против прошлого раза (ex.prev —
+ * тот же, что в подсказках экрана). null — подходов ещё нет; 'first' — сравнивать не с чем.
+ */
+export function exerciseDuel(ex: WorkoutExercise): { verdict: Duel | 'first'; today: NonNullable<ReturnType<typeof todayValue>>; prevValue: number | null } | null {
+  const today = todayValue(ex);
+  if (!today) return null;
+  const prev = ex.prev ?? null;
+  const prevValue = prev
+    ? (today.kind === 'weight' ? (prev.weight > 0 ? Math.round(estimate1rm(prev.weight, prev.reps) * 10) / 10 : null) : prev.reps)
+    : null;
+  return { verdict: prevValue != null && prevValue > 0 ? duelVerdict(today.value, prevValue) : 'first', today, prevValue };
+}
+
+/**
  * Упражнение сделано — сразу видно, как растёт: лучший подход сегодня крупно («42,5 кг × 8»),
  * рядом прошлый раз теми же словами («в прошлый раз 40 × 8») и разница в процентах; ниже —
  * линия по тренировкам, сегодняшняя точка последней. «Прошлый раз» — тот же, что в подсказках
@@ -183,24 +198,26 @@ function todayValue(ex: WorkoutExercise): { value: number; kind: 'weight' | 'rep
  */
 export function ExerciseDoneProgress({ clientId, ex }: { clientId: string; ex: WorkoutExercise }) {
   const { data } = useQuery({ queryKey: ['exercise-progress', clientId], queryFn: () => api.getExerciseProgress(clientId), staleTime: 5 * 60_000 });
+  const forClient = useApp((st) => st.viewRole === 'client');
   const ref = useRef<HTMLElement>(null);
   // карточка появляется под нижней полосой — подвозим её в видимую часть
   useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, []);
-  const today = todayValue(ex);
-  if (!today) return null;
+  const duel = exerciseDuel(ex);
+  if (!duel) return null;
+  const { today } = duel;
   const item = data?.exercises.find((x) => x.exerciseId === ex.exerciseId && x.kind === today.kind);
   const history = item?.sessions.map((s) => s.value) ?? [];
   const prev = ex.prev ?? null;
-  const prevValue = prev
-    ? (today.kind === 'weight' ? (prev.weight > 0 ? Math.round(estimate1rm(prev.weight, prev.reps) * 10) / 10 : null) : prev.reps)
-    : (history.length ? history[history.length - 1]! : null);
+  // прошлого раза в тренировке нет, а в истории есть — сравниваем с последней записью
+  const prevValue = duel.prevValue ?? (history.length ? history[history.length - 1]! : null);
+  const verdict: Duel | 'first' = duel.verdict !== 'first' ? duel.verdict : prevValue ? duelVerdict(today.value, prevValue) : 'first';
   const best = Math.max(...history, prevValue ?? 0);
   const record = best > 0 && today.value > best;
   const pct = prevValue ? Math.round(((today.value - prevValue) / prevValue) * 1000) / 10 : null;
   const setTxt = (x: { weight: number; reps: number }) => (today.kind === 'time' ? fmtSeconds(x.reps) : today.kind === 'reps' ? `${x.reps} повт.` : `${fmt(x.weight)} × ${x.reps}`);
-  const values = prev && prevValue != null ? [...history.slice(-7, -1), prevValue, today.value] : [...history.slice(-7), today.value];
+  const words = duelWords(verdict, record, forClient, prev ? setTxt(prev) : null);
   return (
-    <section ref={ref} className={record ? 'wx-prog record' : 'wx-prog'} aria-label="Прогресс по упражнению">
+    <section ref={ref} className={record ? 'wx-prog record' : 'wx-prog'} aria-label="Сегодня против прошлого раза">
       <div className="wx-prog-head">
         <span className="wx-prog-kicker">
           {record ? <><Icon name="trophy" size={14} /> Рекорд</> : <><Icon name="chart" size={14} /> Прогресс</>}
@@ -219,39 +236,14 @@ export function ExerciseDoneProgress({ clientId, ex }: { clientId: string; ex: W
             {today.kind === 'weight' && <small>кг × {today.set.reps}</small>}
             {today.kind === 'reps' && <small>повт.</small>}
           </b>
-          <span className="wx-prog-sub">
-            лучший подход сегодня
-            {prev ? ` · в прошлый раз ${setTxt(prev)}` : prevValue != null ? '' : ' · первый раз — это точка отсчёта'}
-          </span>
+          {/* исход забега с Пунктиром — словами: «Пунктир позади», «Вровень», «Сегодня он впереди» */}
+          <span className="wx-prog-title">{words.title}</span>
+          <span className="wx-prog-sub">{words.sub}</span>
         </div>
-        <ChalkLine values={values} />
+        {/* сцена вместо линии графика: рост по тренировкам — во вкладке «Прогресс» */}
+        <PunktirScene kind={sceneOf(verdict, record)} size={112} pop />
       </div>
     </section>
-  );
-}
-
-/** Линия по тренировкам: штрих дорисовывается (stroke-dashoffset), последняя точка — сегодня. */
-function ChalkLine({ values }: { values: number[] }) {
-  const w = 120;
-  const h = 48;
-  if (values.length < 2) {
-    return (
-      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="wx-line">
-        <circle cx={w - 6} cy={h / 2} r={5} className="wx-line-dot" />
-      </svg>
-    );
-  }
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const pts = values.map((v, i) => [(i / (values.length - 1)) * (w - 12) + 6, h - 6 - ((v - min) / span) * (h - 12)] as const);
-  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  const last = pts[pts.length - 1]!;
-  return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="wx-line">
-      <path d={d} pathLength={1} className="wx-line-path" />
-      <circle cx={last[0]} cy={last[1]} r={5} className="wx-line-dot" />
-    </svg>
   );
 }
 

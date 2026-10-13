@@ -12,7 +12,8 @@ import { api } from '../../api/index.js';
 import { renderReportCard } from '../../lib/reportCard.js';
 import { useCountUp } from '../../lib/motion.js';
 import { APP_NAME } from '@fit/shared';
-import { pluralRu, tonnageComparison, averageReadiness, type Momentum } from '@fit/domain';
+import { pluralRu, tonnageComparison, averageReadiness, type Momentum, type DuelScore } from '@fit/domain';
+import { PunktirSummary } from '../../components/Punktir.js';
 import { useQuery } from '@tanstack/react-query';
 import { ChalkWeek } from '../../components/ChalkHome.js';
 import { habitsCount } from '../../components/Habits.js';
@@ -31,6 +32,7 @@ export function ReportSheet() {
   const bot = useBotUsername();
   const { ctx, close } = useOverlay();
   const report = ctx.report as WorkoutReport | undefined;
+  const duel = (ctx.duel as DuelScore | null | undefined) ?? null;
   if (!report) return null;
   const rep: WorkoutReport = report;
   const theme = useApp((st) => st.theme);
@@ -116,7 +118,7 @@ export function ReportSheet() {
       {/* новое достижение — первым: самый «дофаминовый» момент тренировки (владелец 06.10.2026) */}
       {forClient && <NewAchievements list={freshAch} />}
       {/* клиенту — как в «Роме»: большая галочка, три плитки, рекорды зелёной карточкой */}
-      {forClient && <ClientSummary report={rep} />}
+      {forClient && <ClientSummary report={rep} duel={duel} />}
       {/* KPI row */}
       {!forClient && <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         <Kpi value={`${report.doneSets}/${report.totalSets}`} label="подходы" />
@@ -124,6 +126,8 @@ export function ReportSheet() {
         {report.durationMinutes != null && <CountUpKpi target={report.durationMinutes} label="минут" />}
         {report.calories != null && <CountUpKpi target={report.calories} label="ккал" prefix="~" />}
       </div>}
+      {/* тренеру — тот же счёт обычными словами: сегодня против прошлого раза */}
+      {!forClient && duel && duel.win + duel.tie + duel.loss > 0 && <PunktirSummary score={duel} forClient={false} />}
 
       {/* PRs */}
       {!forClient && report.prs.length > 0 && (
@@ -271,7 +275,7 @@ function withTodayDone(m: Momentum): Momentum {
 /** Вехи серии недель: первые недели празднуем каждую, дальше — круглые (Strava: 2–5, 10, 15, 25…). */
 const STREAK_MILESTONES = new Set([2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 52, 78, 104, 156]);
 
-function ClientSummary({ report }: { report: WorkoutReport }) {
+function ClientSummary({ report, duel }: { report: WorkoutReport; duel: DuelScore | null }) {
   const all = report.doneSets >= report.totalSets;
   // заголовок по доле сделанного: «Почти всё» после 1 подхода из 11 обманывало (разбор 08.10.2026)
   const share = report.totalSets ? report.doneSets / report.totalSets : 1;
@@ -317,6 +321,8 @@ function ClientSummary({ report }: { report: WorkoutReport }) {
           </p>
         )}
       </div>
+      {/* забег с Пунктиром: в скольких упражнениях сегодня впереди себя прошлого */}
+      {duel && duel.win + duel.tie + duel.loss + duel.first > 0 && <PunktirSummary score={duel} forClient />}
       {week && (
         <div className="report-week">
           <ChalkWeek m={week} habits={habitsCount(habitsState)} recovery={avg} />

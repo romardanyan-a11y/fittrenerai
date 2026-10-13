@@ -4262,7 +4262,7 @@ body::before {
 }
 .wx-prog-main {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-top: 6px;
@@ -4287,9 +4287,16 @@ body::before {
   font-weight: 700;
   color: var(--text-mute);
 }
+.wx-prog-title {
+  display: block;
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+}
 .wx-prog-sub {
   display: block;
-  margin-top: 4px;
+  margin-top: 2px;
   font-size: 13px;
   line-height: 1.35;
   color: var(--text-mute);
@@ -5285,4 +5292,74 @@ body::before {
   font-size: 13px;
   font-weight: 700;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+/* ── Пунктир — маскот: ты в прошлый раз (13.10.2026) ──
+   Пунктир нарисован тёмным, поэтому сцена всегда на светлой меловой плитке — и в тёмной теме. */
+.pk-tile {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border-radius: 20px;
+  background: #f7f7f6;
+  box-shadow: inset 0 0 0 1px rgba(23, 24, 25, 0.06);
+}
+.pk-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.pk-tile.pop img {
+  animation: badge-pop 0.6s var(--ease-quick) 0.15s both;
+}
+.wx-prog.record .pk-tile {
+  background: #fffaf0;
+}
+/* лицо Пунктира — значком в строке «в прошлый раз» */
+.pk-face {
+  display: inline-block;
+  overflow: hidden;
+  margin: 0 1px -4px 0;
+  border-radius: 999px;
+  background: #f7f7f6;
+  box-shadow: inset 0 0 0 1px rgba(23, 24, 25, 0.1);
+}
+.pk-face img {
+  width: 170%;
+  height: 170%;
+  margin: -6% 0 0 -16%;
+  object-fit: contain;
+}
+/* итог тренировки: сцена и счёт по упражнениям */
+.pk-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 12px 0;
+  padding: 12px 14px 12px 12px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  animation: rise-in 0.5s var(--ease-out) 0.35s both;
+}
+.pk-summary b {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.pk-summary span > span,
+.pk-summary div > span {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-mute);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-tile.pop img,
+  .pk-summary {
+    animation: none;
+  }
 }
