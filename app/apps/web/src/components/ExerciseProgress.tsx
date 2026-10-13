@@ -5,7 +5,7 @@ import { fmtSeconds } from '@fit/shared';
 import { api } from '../api/index.js';
 import type { ExerciseProgressItem } from '../api/types.js';
 import { haptics } from '../platform/telegram.js';
-import { Button, Card, Sheet, Skeleton, SearchField, Stepper, EmptyState } from './ui.js';
+import { Button, Card, Sheet, Skeleton, SearchField, Stepper, EmptyState, MoreButton } from './ui.js';
 import { TrendChart } from './TrendChart.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { Icon } from './Icon.js';
@@ -132,9 +132,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
         {!list.length && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '6px 2px' }}>Ничего не нашлось</div>}
         {/* прятать одно-два упражнения за кнопкой нет смысла — сворачиваем от восьми */}
         {!expanded && !q.trim() && list.length > SHOWN + 2 && (
-          <Button variant="surface" full onClick={() => { haptics.selection(); setExpanded(true); }}>
-            Показать все {list.length}
-          </Button>
+          <MoreButton full onClick={() => setExpanded(true)}>Показать все · {list.length}</MoreButton>
         )}
       </div>
       <ExerciseProgressSheet item={open} onClose={() => setOpen(null)} />

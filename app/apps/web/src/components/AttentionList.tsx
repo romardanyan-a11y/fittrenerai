@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AttentionAct, AttentionKind, AttentionReason, AttentionRow } from '@fit/domain';
-import { Avatar, Button, ListCard, ListRow, SectionTitle } from './ui.js';
+import { Avatar, Button, ListCard, ListRow, SectionTitle, MoreButton } from './ui.js';
 import { Icon, type IconName } from './Icon.js';
 
 /*
@@ -111,9 +111,7 @@ export function AttentionList({ rows, done, onOpen, onAct }: {
         })}
       </ListCard>
       {rows.length > SHOWN && !all && (
-        <button onClick={() => setAll(true)} style={{ display: 'block', minHeight: 44, margin: '4px auto 0', padding: '0 14px', border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 13, fontWeight: 700 }}>
-          Показать все · {rows.length}
-        </button>
+        <MoreButton onClick={() => setAll(true)}>Показать все · {rows.length}</MoreButton>
       )}
     </>
   );

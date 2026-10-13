@@ -440,9 +440,15 @@ function WeekGrid({ week, byDay, today, loading, onBook, onOpen }: {
   const anyPack = week.some((k) => (byDay.get(k) ?? []).some((s) => s.packageTotal));
   return (
     <>
+      {/* как в школьном дневнике (владелец 13.10.2026): слева Пн–Ср, справа Чт–Вс. Было «Пн Вт /
+          Ср Чт / …» рядами — дни шли зигзагом, и неделю приходилось читать поперёк */}
       <div className="sch-grid">
-        {week.map((k) => (
-          <DayCard key={k} day={k} sessions={byDay.get(k) ?? []} isToday={k === today} past={k < today} loading={loading} onBook={() => onBook(k)} onOpen={onOpen} />
+        {[week.slice(0, 3), week.slice(3)].map((col, ci) => (
+          <div key={ci} className="sch-col">
+            {col.map((k) => (
+              <DayCard key={k} day={k} sessions={byDay.get(k) ?? []} isToday={k === today} past={k < today} loading={loading} onBook={() => onBook(k)} onOpen={onOpen} />
+            ))}
+          </div>
         ))}
       </div>
       {anyPack && (

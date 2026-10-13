@@ -1,3 +1,4 @@
+import { MoreButton } from './ui.js';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ClientProgram, ProgramDay, MuscleSlug, Sex, WorkoutSummary } from '@fit/shared';
@@ -187,9 +188,7 @@ export function WorkoutHistory({ clientId }: { clientId: string }) {
             </button>
           ))}
           {list.length > 5 && (
-            <button className="plan-history-more" onClick={() => setAll((v) => !v)}>
-              {all ? 'Свернуть' : `Показать все ${list.length}`}
-            </button>
+            <MoreButton open={all} onClick={() => setAll((v) => !v)}>{all ? 'Свернуть' : `Показать все · ${list.length}`}</MoreButton>
           )}
           {/* весь журнал файлом Excel — как «Копия журнала» в «Роме» владельца */}
           <JournalExport clientId={clientId} />

@@ -23,6 +23,7 @@ import { RewardsSection } from '../../components/Rewards.js';
 import { BodyRecoveryView } from '../../components/BodyRecovery.js';
 import { ProgressMomentumCard } from '../../components/Momentum.js';
 import { LoadCorridorCard } from '../../components/LoadCorridor.js';
+import { DynamicsCard, ExtraLifts } from '../../components/ProgressPickers.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
 
@@ -118,15 +119,8 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
                 занимающийся сам формально владелец, и раньше видел тренерскую «5 из 18 недель» */}
             {momentum?.history && <div style={{ marginBottom: 12 }}><ActivityCalendar history={momentum.history} forClient={asTab || !isCoach} /></div>}
             {strength && <StrengthCard clientId={clientId} info={strength} />}
-            {active && active.points.length > 1 && (
-              <>
-                <SectionTitle icon="chart">Динамика · 8 недель</SectionTitle>
-                {series.length > 1 && <Segmented value={active.metric} onChange={setMetric} options={series.map((s) => ({ value: s.metric, label: s.metric }))} />}
-                <Card style={{ marginTop: 10 }}>
-                  <TrendChart points={active.points.map((p) => ({ label: p.label, value: p.value }))} height={150} headline />
-                </Card>
-              </>
-            )}
+            {/* график: максимум любого упражнения, объём по неделям или вес тела — на выбор */}
+            <DynamicsCard clientId={clientId} series={series} />
             {hasWeekSets && (
               <>
                 <SectionTitle icon="muscle">Подходы на мышцы · 7 дней</SectionTitle>
@@ -289,6 +283,8 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
           })}
         </Card>
       )}
+      {/* к базовым движениям — любые свои (владелец 13.10.2026) */}
+      {!editing && <ExtraLifts clientId={clientId} forClient={forClient} />}
       {!editing && confirmed.length < LIFTS.length && (
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '8px 4px 0', lineHeight: 1.45 }}>
           {forClient

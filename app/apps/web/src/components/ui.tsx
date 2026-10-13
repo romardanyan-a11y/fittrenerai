@@ -980,6 +980,37 @@ export function EmptyState({
   );
 }
 
+/* ------------------------------ MoreButton ------------------------------- */
+/**
+ * «Показать все», «Ещё 3», «Свернуть» — одной формой: белая таблетка с контуром и стрелкой.
+ * Раньше это был серый текст без рамки, и он не читался как кнопка (владелец 13.10.2026:
+ * «не выглядит как кнопка, на которую нажать можно… так с любыми кнопками»).
+ * open — для сворачиваемых блоков: стрелка смотрит вверх, когда раскрыто.
+ */
+export function MoreButton({ children, onClick, open, full, style, 'aria-label': ariaLabel }: {
+  children: React.ReactNode;
+  onClick: () => void;
+  open?: boolean;
+  /** во всю ширину блока (в шторках и панелях) */
+  full?: boolean;
+  style?: React.CSSProperties;
+  'aria-label'?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={full ? 'btn-more full' : 'btn-more'}
+      aria-expanded={open}
+      aria-label={ariaLabel}
+      onClick={() => { haptics.selection(); onClick(); }}
+      style={style}
+    >
+      {children}
+      <Icon name="chevron" size={15} strokeWidth={2.4} style={{ transform: open ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .18s ease' }} />
+    </button>
+  );
+}
+
 /* ------------------------------- LoadError ------------------------------- */
 /**
  * Данные не загрузились. Это не «пусто»: человеку нельзя показывать «Пока нет клиентов»

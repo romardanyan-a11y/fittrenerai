@@ -1,3 +1,4 @@
+import { MoreButton } from './ui.js';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { pluralRu } from '@fit/domain';
@@ -28,10 +29,7 @@ export function Notices({ children, label = ['дело', 'дела', 'дел'] }
     <>
       <div ref={ref} className={open ? 'notices' : 'notices collapsed'}>{children}</div>
       {more > 0 && (
-        <button type="button" className="notices-more" aria-expanded={open} onClick={() => { haptics.selection(); setOpen(!open); }}>
-          {open ? 'Свернуть' : `Ещё ${pluralRu(more, ...label)}`}
-          <Icon name="chevron" size={15} style={{ transform: open ? 'rotate(-90deg)' : 'rotate(90deg)' }} />
-        </button>
+        <MoreButton open={open} onClick={() => setOpen(!open)}>{open ? 'Свернуть' : `Ещё ${pluralRu(more, ...label)}`}</MoreButton>
       )}
     </>
   );
