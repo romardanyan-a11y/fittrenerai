@@ -176,6 +176,8 @@ export function WorkoutScreen() {
   const elapsedSec = useWorkout((s) => s.elapsedSec);
   const rest = useWorkout((s) => s.rest);
   const setWorkout = useWorkout((s) => s.setWorkout);
+  const lightDay = useWorkout((s) => s.lightDay);
+  const lightenDay = useWorkout((s) => s.lightenDay);
   const stepSetWeight = useWorkout((s) => s.stepSetWeight);
   const stepSetReps = useWorkout((s) => s.stepSetReps);
   const setSetWeight = useWorkout((s) => s.setSetWeight);
@@ -467,7 +469,7 @@ export function WorkoutScreen() {
     }
   }
 
-  /** Пункт меню «Ещё»: сначала шторка уезжает, потом действие — иначе новая
+  /** Пункт меню тренировки: сначала шторка уезжает, потом действие — иначе новая
    *  панель открывалась бы поверх уходящей шторки. */
   function fromMenu(action: () => void) {
     setSheet(null);
@@ -754,8 +756,10 @@ export function WorkoutScreen() {
         </div>
       </div>
 
-      {/* «Ещё»: всё, что нужно раз за тренировку, а не на каждый подход */}
-      <Sheet local open={sheet === 'more'} onClose={() => setSheet(null)} title="Ещё">
+      {/* Меню тренировки — одно на все три вида («Упражнение», «Подход», «Список»): те же пункты
+          в том же порядке. Раньше у каждого вида было своё — «Тренировка» и «Ещё» с разным
+          составом, и при смене вида меню приходилось учить заново (разбор 12.10.2026). */}
+      <Sheet local open={sheet === 'more'} onClose={() => setSheet(null)} title="Тренировка">
         {(() => {
           const has = workout.exercises.length > 0;
           // Клиенту с тренером — ни шаблонов (они падали в библиотеку тренера), ни журнала
@@ -763,6 +767,8 @@ export function WorkoutScreen() {
           // Плитками по смыслу, опасное — отдельной строкой (владелец 09.10.2026).
           const groups: ActionGroup[] = [
             { title: 'По ходу', items: [
+              { icon: 'plus', label: 'Добавить упражнение', sub: 'из базы — в конец тренировки', tone: 'red', onClick: () => fromMenu(() => show('db', { mode: 'add', workoutId: workout.id })) },
+              { icon: 'moon', label: 'Лёгкий день', sub: 'оставшиеся подходы на 10 % легче', tone: 'blue', onClick: () => { setSheet(null); lightenDay(); }, hidden: !has || !!lightDay || !!workout.loadAdjust?.applied || !!editWorkoutId },
               { icon: 'chat', label: workout.note ? 'Комментарий' : 'Написать комментарий', sub: workout.note ? 'написан — изменить или стереть' : (isSelf ? 'самочувствие, зал — для себя' : 'самочувствие, зал — тренер увидит'), tone: 'yellow', onClick: () => fromMenu(() => setComment({ level: 'workout' })), hidden: !!editWorkoutId },
               { icon: 'pin', label: gymLabel ? `Зал: ${gymLabel}` : 'Другой зал', sub: 'у тренажёров в каждом зале свои веса', tone: 'ink', onClick: () => fromMenu(() => setGymsOpen(true)), hidden: !!editWorkoutId },
             ] },
@@ -778,11 +784,10 @@ export function WorkoutScreen() {
               { icon: 'note', label: isSelf ? 'Мои заметки' : 'Заметки о клиенте', sub: isSelf ? 'самочувствие, травмы, мысли' : 'для себя или сообщение клиенту', tone: 'yellow', onClick: () => fromMenu(() => show('notes', { clientId: id })), hidden: coachedClient || !rareOpen },
             ] },
             { title: 'Закончить', items: [
-              { icon: 'check', label: 'Завершить тренировку', sub: 'сохранить сделанное — про остальное спросим', tone: 'green', wide: true, onClick: () => { setSheet(null); setTimeout(() => requestFinish(), 180); }, hidden: !(nextUp && !everyDone && !sendFailed && !editWorkoutId) },
+              { icon: 'check', label: completing ? 'Сохраняем…' : 'Завершить тренировку', sub: 'итог, рекорды и серия — про несделанное спросим', tone: 'green', wide: true, onClick: () => { setSheet(null); setTimeout(() => requestFinish(showGym ? () => setZoneClosed(true) : undefined), 180); }, hidden: !has || !!sendFailed || !!editWorkoutId },
               { icon: 'back', label: 'Выйти, не завершая', sub: 'продолжить позже или отменить', wide: true, danger: true, onClick: () => setSheet('exit'), hidden: !!editWorkoutId },
             ] },
           ];
-          if (!groups.some((g) => g.items.some((i) => !i.hidden))) return <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>Добавь упражнение — здесь появятся разбор и карта нагрузки.</div>;
           return (
             <>
               <ActionGrid groups={groups} onDone={() => undefined} />
@@ -804,103 +809,90 @@ export function WorkoutScreen() {
         <LoadHeatmap workout={workout} weekLoad={weekLoad} />
       </Sheet>
 
-      {/* «Завершить» при недоделанном: пустую — не завершаем (не спишется занятие, не уйдёт отчёт),
-          частичную — сохранить сделанное или оставить остальное на «Добить» */}
+      {/* Одна шторка на «Завершить» и «Выйти»: раньше их было две с пересекающимся выбором в
+          разном порядке (разбор 12.10.2026). Что показать — решает число отмеченных подходов:
+          ноль — «открылась случайно?»; часть — сохранить сделанное / остальное потом / позже;
+          всё — завершить. «Отменить» — текстом внизу, не кнопкой в общем ряду. */}
       {(() => {
         const all = workout.exercises.flatMap((e) => e.sets);
         const done = all.filter((st) => st.done).length;
         const left = all.length - done;
         const note = { fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 14px' } as const;
-        return (
-          <Sheet local open={sheet === 'finish'} onClose={() => setSheet(null)} title={done === 0 ? 'Подходов пока нет' : `Сделано ${done} из ${all.length}`}>
-            {done === 0 ? (
-              <>
-                <div style={note}>
-                  {clientView ? 'Отметь хотя бы один подход — тогда будет что сохранить.' : 'Завершать нечего: занятие из пакета не спишется, клиенту ничего не уйдёт.'}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <Button full onClick={() => setSheet(null)}>Продолжить тренировку</Button>
-                  <Button full variant="surface" onClick={() => void leaveForLater()}>
-                    <Icon name="timer" size={16} />
-                    Продолжить позже
-                  </Button>
-                  <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--fatigued)' }}>
-                    <Icon name="close" size={16} />
+        const hint = { fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px', lineHeight: 1.4 } as const;
+        const link = { minHeight: 44, padding: '0 6px', border: 0, background: 'none', fontSize: 14, fontWeight: 700 } as const;
+        const finish = (opts?: { carryOver?: boolean }) => {
+          // из «Подхода» итог открывается на экране под ним — вид закрываем, как при «Завершить» там же
+          if (showGym && !beforeFinish.current) beforeFinish.current = () => setZoneClosed(true);
+          finishFromSheet(opts);
+        };
+        const later = (
+          <>
+            <Button full variant="surface" onClick={() => void leaveForLater()}>
+              <Icon name="timer" size={16} />
+              Продолжить позже
+            </Button>
+            <div style={hint}>тренировка останется открытой — кнопка с таймером справа внизу вернёт в неё</div>
+          </>
+        );
+        const open = sheet === 'finish' || sheet === 'exit';
+        const onClose = () => { beforeFinish.current = null; setSheet(null); };
+        if (done === 0) {
+          return (
+            <Sheet local open={open} onClose={onClose} title="Подходов пока нет">
+              <div style={note}>
+                {editWorkoutId
+                  ? 'В этой тренировке не отмечено ни одного подхода.'
+                  : 'Открылась случайно? Отмена ничего не сотрёт: тренировка из расписания вернётся на своё место.'}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {!editWorkoutId && (
+                  // отмена — тушью, не красным: красная кнопка в приложении значит «вперёд», а не «стереть»
+                  <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ background: 'var(--text)', color: 'var(--bg)', borderColor: 'transparent', fontWeight: 800 }}>
+                    <Icon name="close" size={16} strokeWidth={2.4} />
                     {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
                   </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={note}>Осталось {pluralRu(left, 'подход', 'подхода', 'подходов')}.</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <Button full disabled={completing} onClick={() => finishFromSheet()}>
-                    <Icon name="check" size={16} strokeWidth={2.4} />
-                    Завершить — сохранить сделанное
+                )}
+                {later}
+                <Button full variant="surface" onClick={onClose}>Остаться</Button>
+              </div>
+            </Sheet>
+          );
+        }
+        return (
+          <Sheet local open={open} onClose={onClose} title={`Сделано ${done} из ${all.length}`}>
+            <div style={note}>
+              {left > 0 ? `Осталось ${pluralRu(left, 'подход', 'подхода', 'подходов')}.` : 'Все подходы отмечены — можно завершать.'}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <Button full disabled={completing} onClick={() => finish()}>
+                <Icon name="check" size={16} strokeWidth={2.4} />
+                {left > 0 ? 'Завершить — сохранить сделанное' : 'Завершить тренировку'}
+              </Button>
+              {/* сделал часть — остальное добить в другой день (просьба владельца:
+                  «сегодня что-то сделал, завтра приду — доделаю») */}
+              {left > 0 && !editWorkoutId && (
+                <>
+                  <Button full variant="surface" disabled={completing} onClick={() => finish({ carryOver: true })}>
+                    Сохранить сделанное, остальное — потом
                   </Button>
-                  <Button full variant="surface" disabled={completing} onClick={() => finishFromSheet({ carryOver: true })}>
-                    Сохранить, остальное — потом
-                  </Button>
-                  <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px', lineHeight: 1.4 }}>
-                    {pluralRu(left, 'подход уйдёт', 'подхода уйдут', 'подходов уйдут')} в тренировку «Добить» — начать её можно в любой день
+                  <div style={hint}>
+                    {pluralRu(left, 'подход уйдёт', 'подхода уйдут', 'подходов уйдут')} в тренировку «Добить» — {clientView ? 'начнёшь' : 'начнёте'} её в любой день
                   </div>
-                  <Button full variant="surface" onClick={() => setSheet(null)}>Продолжить тренировку</Button>
-                </div>
-              </>
-            )}
+                </>
+              )}
+              {!editWorkoutId && later}
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <button type="button" onClick={onClose} style={{ ...link, color: 'var(--text)' }}>Вернуться к тренировке</button>
+                {!editWorkoutId && (
+                  <button type="button" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ ...link, color: 'var(--fatigued)' }}>
+                    {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
+                  </button>
+                )}
+              </div>
+            </div>
           </Sheet>
         );
       })()}
-
-      {/* выйти, не завершая: продолжить позже или отменить совсем */}
-      <Sheet local open={sheet === 'exit'} onClose={() => setSheet(null)} title={anySetDone ? 'Выйти из тренировки?' : 'Подходов пока нет'}>
-        <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 14px' }}>
-          {anySetDone
-            ? <>Сделано подходов: {workout.exercises.reduce((t, e) => t + e.sets.filter((st) => st.done).length, 0)} из {workout.exercises.reduce((t, e) => t + e.sets.length, 0)}.</>
-            : 'Открылась случайно? Отмена ничего не сотрёт: тренировка из расписания вернётся на своё место.'}
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {!anySetDone && !editWorkoutId && (
-            // отмена — тушью, не красным: красная кнопка в приложении значит «вперёд», а не «стереть»
-            <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ background: 'var(--text)', color: 'var(--bg)', borderColor: 'transparent', fontWeight: 800 }}>
-              <Icon name="close" size={16} strokeWidth={2.4} />
-              {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
-            </Button>
-          )}
-          {/* сделал часть — сохранить сделанное, а остальное добить в другой день
-              (просьба владельца: «сегодня что-то сделал, завтра приду — доделаю») */}
-          {(() => {
-            const all = workout.exercises.flatMap((e) => e.sets);
-            const done = all.filter((st) => st.done).length;
-            if (!done || done === all.length || editWorkoutId) return null;
-            return (
-              <>
-                <Button full disabled={completing} onClick={() => { setSheet(null); void finishOrSave({ carryOver: true }); }}>
-                  <Icon name="check" size={16} strokeWidth={2.4} />
-                  Сохранить сделанное, остальное — потом
-                </Button>
-                <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px', lineHeight: 1.4 }}>
-                  {all.length - done} {all.length - done === 1 ? 'подход уйдёт' : 'подходов уйдут'} в тренировку «Добить» — {clientView ? 'начнёшь' : 'начнёте'} её в любой день
-                </div>
-              </>
-            );
-          })()}
-          <Button full variant="surface" onClick={() => void leaveForLater()}>
-            <Icon name="timer" size={16} />
-            Продолжить позже
-          </Button>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px' }}>
-            тренировка останется открытой — кнопка с таймером справа внизу вернёт в неё
-          </div>
-          {anySetDone && (
-            <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ color: 'var(--fatigued)' }}>
-              <Icon name="close" size={16} />
-              {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
-            </Button>
-          )}
-          <Button full variant="surface" onClick={() => setSheet(null)}>Остаться</Button>
-        </div>
-      </Sheet>
 
       <WorkoutSwapSheet
         clientId={id}
@@ -1054,7 +1046,7 @@ export function WorkoutScreen() {
       >
         <button
           onClick={() => setSheet('more')}
-          aria-label="Ещё"
+          aria-label="Действия с тренировкой"
           style={{
             width: 52,
             minHeight: 52,
@@ -1071,7 +1063,7 @@ export function WorkoutScreen() {
         </button>
         {/* Пока есть несделанные подходы, главная кнопка отмечает следующий: самой крупной
             кнопкой под пальцем раньше было необратимое «Завершить» (разбор Impeccable). Всё
-            сделано, повтор отправки или правка готовой — как было. «Завершить» — в «Ещё». */}
+            сделано, повтор отправки или правка готовой — как было. «Завершить» — в меню тренировки. */}
         {nextUp && !everyDone && !sendFailed && !editWorkoutId ? (
           <Button
             full
@@ -1140,6 +1132,7 @@ export function WorkoutScreen() {
           // «по одному подходу» — второй режим зала (крупный вес и повторы на весь экран)
           onGymMode={() => setZoneMode('gym')}
           onAdd={() => show('db', { mode: 'add', workoutId: workout.id })}
+          onMenu={() => setSheet('more')}
           onFinish={() => requestFinish()}
           finishing={completing}
           onTech={(ex) => show('tech', { exercise: ex, clientId: id })}
@@ -1158,6 +1151,7 @@ export function WorkoutScreen() {
         <GymMode
           onExit={() => showList(workout.id)}
           onLeave={() => setSheet('exit')}
+          onMenu={() => setSheet('more')}
           // закрываем только на экране, выбор не сбрасываем: следующая тренировка
           // снова откроется в режиме зала (а баннер «нет связи» не спрячется под ним)
           onFinish={() => requestFinish(() => setZoneClosed(true))}
