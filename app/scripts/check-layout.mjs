@@ -132,7 +132,7 @@ const SCREENS = [
   ['/clients/cl_anna', 'Другая тренировка'],
   // случайно начатая тренировка: шторка выхода «Подходов пока нет» с красной «Отменить»
   ['!/clients/cl_anna/workout', 'Выйти из тренировки'],
-  ['/clients/cl_anna/workout', 'Ещё'],
+  ['/clients/cl_anna/workout', 'Действия с тренировкой'],
   ['/clients/cl_anna/workout', 'Голосом'],
   // самочувствие дня: у Михаила в демо «плохо спал» — веса снижены, плашка с «Как в плане»
   ['!/clients/cl_mikhail/workout?tpl=tpl_upper', null],

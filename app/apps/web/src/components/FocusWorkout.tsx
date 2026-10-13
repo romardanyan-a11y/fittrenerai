@@ -42,6 +42,8 @@ import { ActionGrid } from './ActionGrid.js';
 type Props = {
   title: string;
   onExit: () => void;
+  /** меню тренировки — одно на все три вида, живёт на экране тренировки */
+  onMenu: () => void;
   onList: () => void;
   onAdd: () => void;
   onFinish: () => void;
@@ -84,7 +86,7 @@ function isBarbell(ex: WorkoutExercise): boolean {
   return /штанг/i.test(ex.name);
 }
 
-export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing, onTech, onReplace, onComment, onWorkoutComment, onGymMode, gymLabel, onGyms, who }: Props) {
+export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, finishing, onTech, onReplace, onComment, onWorkoutComment, onGymMode, gymLabel, onGyms, who }: Props) {
   const workout = useWorkout((s) => s.workout);
   const rest = useWorkout((s) => s.rest);
   // занимается сам — тренера нет: комментарий «для себя», а не «тренер увидит»
@@ -104,14 +106,12 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
   const skipRest = useWorkout((s) => s.skipRest);
   const restDoneAtMs = useWorkout((s) => s.restDoneAtMs);
   const lightDay = useWorkout((s) => s.lightDay);
-  const lightenDay = useWorkout((s) => s.lightenDay);
   const undoLightDay = useWorkout((s) => s.undoLightDay);
   const dismissRestDone = useWorkout((s) => s.dismissRestDone);
 
   const exs = useMemo(() => [...(workout?.exercises ?? [])].sort(byOrder), [workout?.exercises]);
   const firstOpen = exs.findIndex((e) => e.sets.some((s) => !s.done));
   const [focus, setFocus] = useState(() => Math.max(0, firstOpen));
-  const [menu, setMenu] = useState(false);
   const [exMenu, setExMenu] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
   const [restSheet, setRestSheet] = useState(false);
@@ -342,7 +342,7 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
               <span style={{ display: 'grid', placeItems: 'center', height: 34, padding: '0 14px', borderRadius: 999, background: 'var(--surface-2)', boxShadow: 'inset 0 0 0 1px var(--line)' }}>{finishing ? 'Сохраняем…' : 'Завершить'}</span>
             </button>
           )}
-          <button onClick={() => setMenu(true)} aria-label="Действия с тренировкой" title="Добавить упражнение, лёгкий день, завершить, выйти" style={iconBtn}>
+          <button onClick={onMenu} aria-label="Действия с тренировкой" title="Добавить упражнение, лёгкий день, завершить, выйти" style={iconBtn}>
             <Icon name="more" size={22} />
           </button>
         </div>
@@ -779,25 +779,6 @@ export function FocusWorkout({ title, onExit, onList, onAdd, onFinish, finishing
           <button onClick={onAdd} style={cta}>Добавить упражнение</button>
         )}
       </div>
-
-      <Sheet local open={menu} onClose={() => setMenu(false)} title="Тренировка">
-        {/* плитками по смыслу (владелец 09.10.2026); вид тренировки — переключателем вверху */}
-        <ActionGrid
-          onDone={() => setMenu(false)}
-          groups={[
-            { title: 'По ходу', items: [
-              { icon: 'plus', label: 'Добавить упражнение', sub: 'из базы — в конец тренировки', tone: 'red', onClick: onAdd },
-              { icon: 'moon', label: 'Лёгкий день', sub: 'оставшиеся подходы на 10 % легче', tone: 'blue', onClick: lightenDay, hidden: !!lightDay || !!workout?.loadAdjust?.applied },
-              { icon: 'chat', label: workout?.note ? 'Комментарий' : 'Написать комментарий', sub: workout?.note ? 'написан — изменить или стереть' : (isSelf ? 'самочувствие, зал — для себя' : 'самочувствие, зал — тренер увидит'), tone: 'yellow', onClick: onWorkoutComment },
-              { icon: 'pin', label: gymLabel ? `Зал: ${gymLabel}` : 'Другой зал', sub: 'у тренажёров в каждом зале свои веса', tone: 'ink', onClick: onGyms },
-            ] },
-            { title: 'Закончить', items: [
-              { icon: 'check', label: finishing ? 'Сохраняем…' : 'Завершить тренировку', sub: 'итог, рекорды и серия', tone: 'green', onClick: onFinish, wide: true },
-              { icon: 'back', label: 'Выйти, не завершая', sub: 'тренировка останется открытой', onClick: () => setTimeout(onExit, 180), wide: true, danger: true },
-            ] },
-          ]}
-        />
-      </Sheet>
 
       {/* действия упражнения — одной шторкой вместо четырёх таблеток */}
       <Sheet local open={exMenu && !!ex} onClose={() => setExMenu(false)} title={ex?.name ?? 'Упражнение'}>

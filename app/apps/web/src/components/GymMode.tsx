@@ -17,7 +17,6 @@ import { TechniqueThumb } from './TechniqueThumb.js';
 import { gymHint } from '../lib/gymHint.js';
 import { LatestExerciseNote } from './WorkoutExtras.js';
 import { WorkoutModeSwitch } from './WorkoutModeSwitch.js';
-import { ActionGrid } from './ActionGrid.js';
 
 /**
  * Режим зала — вся тренировка по одному подходу на экран.
@@ -34,6 +33,8 @@ type Props = {
   onExit: () => void;
   /** кнопка в углу и «назад» Telegram — шторка выхода, как в «Упражнении» (раньше уводили в список) */
   onLeave?: () => void;
+  /** меню тренировки — одно на все три вида, живёт на экране тренировки */
+  onMenu: () => void;
   onFinish: () => void;
   finishing: boolean;
   onEditWeight: (exId: string, setId: string, current: number) => void;
@@ -57,8 +58,7 @@ function muscleName(slug: string): string {
   return MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
 }
 
-export function GymMode({ onExit, onLeave, onFinish, finishing, onEditWeight, onEditReps, onTech, onComment, onFocusMode, gymLabel, onGyms, who }: Props) {
-  const [menu, setMenu] = useState(false);
+export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWeight, onEditReps, onTech, onComment, onFocusMode, gymLabel, onGyms, who }: Props) {
   const workout = useWorkout((s) => s.workout);
   const lightDayOn = useWorkout((s) => s.lightDay);
   const idlePaused = useWorkout((s) => s.idlePaused);
@@ -187,7 +187,7 @@ export function GymMode({ onExit, onLeave, onFinish, finishing, onEditWeight, on
           </div>
         </div>
         {/* меню: комментарий к тренировке, другой вид — вместо счётчика (он ушёл в подпись) */}
-        <button onClick={() => { haptics.selection(); setMenu(true); }} aria-label="Меню тренировки" style={roundBtn(44)}>
+        <button onClick={() => { haptics.selection(); onMenu(); }} aria-label="Действия с тренировкой" style={roundBtn(44)}>
           <Icon name="more" size={20} />
         </button>
       </div>
@@ -418,20 +418,6 @@ export function GymMode({ onExit, onLeave, onFinish, finishing, onEditWeight, on
         </>
       )}
 
-      <Sheet local open={menu} onClose={() => setMenu(false)} title="Тренировка">
-        {/* плитками по смыслу; вид тренировки — переключателем вверху (владелец 09.10.2026) */}
-        <ActionGrid
-          onDone={() => setMenu(false)}
-          groups={[{ items: [
-            { icon: 'book', label: 'Техника', sub: 'как выполнять и прошлые подходы', tone: 'red', onClick: () => { if (ex) onTech(ex); }, hidden: !ex },
-            { icon: 'note', label: 'Заметка', sub: 'к подходу или упражнению — останется на будущее', tone: 'yellow', onClick: () => { if (ex) onComment(ex.id, set?.id ?? null); } },
-            { icon: 'pin', label: gymLabel ? `Зал: ${gymLabel}` : 'Другой зал', sub: 'у тренажёров в каждом зале свои веса', tone: 'ink', onClick: onGyms, wide: true },
-          ] }, { title: 'Закончить', items: [
-            // «Завершить» есть и в этом виде: раньше из «Подхода» завершить было нельзя, пока не сделано всё
-            { icon: 'check', label: finishing ? 'Сохраняем…' : 'Завершить тренировку', sub: 'итог, рекорды и серия — про несделанное спросим', tone: 'green', onClick: onFinish, wide: true },
-          ] }]}
-        />
-      </Sheet>
     </div>
   );
 }

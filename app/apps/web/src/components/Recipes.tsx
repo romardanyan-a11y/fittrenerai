@@ -95,7 +95,6 @@ export function RecipesSection({ clientId, kcalLeft, proteinLeft, goal, canLog, 
   const [editing, setEditing] = useState<CoachRecipe | 'new' | null>(null);
   const pool = useRecipePool();
   const meal = mealSlotAt(new Date().getHours()) as RecipeMeal;
-  const counts = useMemo(() => Object.fromEntries(MEALS.map((m) => [m, pool.all.filter((r) => r.meals.includes(m)).length])) as Record<RecipeMeal, number>, [pool]);
   const suggest = useMemo(() => suggestRecipes({ meal, kcalLeft, proteinLeft, goal, list: pool.all }), [meal, kcalLeft, proteinLeft, goal, pool]);
   return (
     <section className="recipes" aria-label="Рецепты">
@@ -103,47 +102,13 @@ export function RecipesSection({ clientId, kcalLeft, proteinLeft, goal, canLog, 
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Рецепты</h2>
         <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-mute)' }}>{pluralRu(pool.all.length, 'рецепт', 'рецепта', 'рецептов')}</span>
       </div>
-      {/* рецепты тренера — первыми: их советует свой человек, а не каталог */}
-      {(pool.coach.length > 0 || pool.canEdit) && (
-        <div className="recipe-coach">
-          <div className="recipe-suggest-head" style={{ marginTop: 0 }}>
-            <b>{pool.label}</b>
-            <span>{pool.coach.length ? pluralRu(pool.coach.length, 'рецепт', 'рецепта', 'рецептов') : 'пока нет — добавь свой, клиенты увидят его здесь'}</span>
-          </div>
-          {pool.coach.length > 0 && (
-            <div className="recipe-list">
-              {pool.coach.slice(0, 3).map((r, i) => <RecipeRow key={r.id} r={r} first={i === 0} onOpen={() => setOpen(r)} />)}
-              {pool.coach.length > 3 && (
-                <button className="recipe-more" onClick={() => setBrowse({ meal: null, focus: false, coachOnly: true })}>Все {pool.coach.length}</button>
-              )}
-            </div>
-          )}
-          {pool.canEdit && (
-            <Button full variant="surface" onClick={() => setEditing('new')} style={{ marginTop: 8 }}>
-              <Icon name="plus" size={16} />
-              Свой рецепт
-            </Button>
-          )}
-        </div>
-      )}
-      <button className="recipe-search" onClick={() => setBrowse({ meal: null, focus: true })}>
-        <Icon name="search" size={18} />
-        Найти: курица, творог, сырники…
-      </button>
-      <div className="recipe-cats">
-        {MEALS.map((m) => (
-          <button key={m} className="recipe-cat" onClick={() => setBrowse({ meal: m, focus: false })}>
-            <MealTile meal={m} size={34} />
-            <span style={{ minWidth: 0 }}>
-              <span className="recipe-cat-title">{MEAL_LOOK[m].plural}</span>
-              <span className="recipe-cat-count">{counts[m]}</span>
-            </span>
-          </button>
-        ))}
-      </div>
+      {/* Сначала ответ на «что съесть сейчас», потом рецепты своего тренера, каталог — одной
+          строкой. Раньше блок был каталогом на пол-экрана: поиск, четыре плитки разделов, свои
+          рецепты и подсказки — «Питание» выходило в десять разделов (разбор 12.10.2026).
+          Разделы и поиск — внутри каталога. */}
       {isToday && suggest.length > 0 && (
         <>
-          <div className="recipe-suggest-head">
+          <div className="recipe-suggest-head" style={{ marginTop: 10 }}>
             <b>Что съесть сейчас</b>
             <span>
               {kcalLeft <= 0
@@ -155,6 +120,32 @@ export function RecipesSection({ clientId, kcalLeft, proteinLeft, goal, canLog, 
             {suggest.map((r, i) => <RecipeRow key={r.id} r={r} meal={meal} first={i === 0} mine={pool.ids.has(r.id) ? pool.label.toLowerCase() : null} onOpen={() => setOpen(r)} />)}
           </div>
         </>
+      )}
+      {/* рецепты тренера — их советует свой человек, а не каталог */}
+      {pool.coach.length > 0 && (
+        <div className="recipe-coach">
+          <div className="recipe-suggest-head" style={{ marginTop: 0 }}>
+            <b>{pool.label}</b>
+            <span>{pluralRu(pool.coach.length, 'рецепт', 'рецепта', 'рецептов')}</span>
+          </div>
+          <div className="recipe-list">
+            {pool.coach.slice(0, 2).map((r, i) => <RecipeRow key={r.id} r={r} first={i === 0} onOpen={() => setOpen(r)} />)}
+            {pool.coach.length > 2 && (
+              <button className="recipe-more" onClick={() => setBrowse({ meal: null, focus: false, coachOnly: true })}>Все {pool.coach.length}</button>
+            )}
+          </div>
+        </div>
+      )}
+      <button className="recipe-search" onClick={() => setBrowse({ meal: null, focus: false })}>
+        <Icon name="search" size={18} />
+        <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>Все рецепты: завтраки, обеды, ужины, перекусы</span>
+        <Icon name="chevron" size={16} />
+      </button>
+      {pool.canEdit && (
+        <button type="button" className="recipe-own" onClick={() => setEditing('new')}>
+          <Icon name="plus" size={16} />
+          Свой рецепт
+        </button>
       )}
       {browse && createPortal(
         <RecipesBrowser initialMeal={browse.meal} autoFocus={browse.focus} goal={goal} coachOnly={browse.coachOnly} onClose={() => setBrowse(null)} onOpen={setOpen} />,
