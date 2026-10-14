@@ -1,3 +1,4 @@
+import heroAfterWorkout from '../assets/hero/after-workout.webp';
 import type React from 'react';
 import { habitIcon } from '../lib/habitIcons.js';
 import { useEffect, useRef, useState } from 'react';
@@ -313,8 +314,12 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       cta: 'Начать',
       ready: !needConsent || agreed,
       body: (
-        <div style={{ paddingTop: 24 }}>
-          <div className="display" style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.1 }}>Привет, {firstName}!</div>
+        <div style={{ paddingTop: 12 }}>
+          {/* живой кадр — «вот ради чего»: тело и радость результата (владелец 14.10.2026) */}
+          <div className="first-hero intro">
+            <img src={heroAfterWorkout} alt="Довольная спортсменка после тренировки" />
+          </div>
+          <div className="display" style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.1, marginTop: 18 }}>Привет, {firstName}!</div>
           <p style={{ fontSize: 16, color: 'var(--text-dim)', lineHeight: 1.5, margin: '12px 0 22px' }}>
             Пара минут — и приложение подстроит под тебя {isSelf ? 'программу, рабочие веса и питание' : 'нормы и расчёты, а тренер — программу'}.
             Каждый ответ что-то меняет — покажем, что именно.

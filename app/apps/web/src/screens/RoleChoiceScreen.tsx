@@ -1,3 +1,4 @@
+import heroCoachClient from '../assets/hero/coach-client.webp';
 import { useState } from 'react';
 import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
@@ -70,12 +71,23 @@ export function RoleChoiceScreen() {
   }
 
   return (
-    <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: 24 }}>
-      <div style={{ textAlign: 'center', marginBottom: 28 }}>
-        {/* первый экран нового человека — с логотипом, как в Telegram */}
-        <img src="/icon-192.png" alt="" width={84} height={84} style={{ display: 'block', margin: '0 auto 14px', borderRadius: 22 }} />
-        <div className="display" style={{ fontSize: 26, color: 'var(--volt-text)', fontWeight: 800 }}>{APP_NAME}</div>
-        <div style={{ color: 'var(--text-mute)', fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>
+    <div className="app-frame" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: mode === 'choice' ? 'flex-start' : 'center', padding: mode === 'choice' ? '16px 24px 24px' : 24 }}>
+      {/* первый кадр — люди в зале, а не пустой экран с логотипом: владелец 14.10.2026 —
+          «больше показывал бы тело, результаты… чтобы максимально мотивировать» */}
+      {mode === 'choice' && (
+        <div className="first-hero" style={{ maxWidth: 360, width: '100%', margin: '0 auto 20px' }}>
+          <img src={heroCoachClient} alt="Тренер страхует клиентку на жиме лёжа" />
+          <span className="first-hero-badge"><img src="/icon-192.png" alt="" width={28} height={28} />{APP_NAME}</span>
+        </div>
+      )}
+      <div style={{ textAlign: 'center', marginBottom: mode === 'choice' ? 18 : 28 }}>
+        {mode !== 'choice' && (
+          <>
+            <img src="/icon-192.png" alt="" width={84} height={84} style={{ display: 'block', margin: '0 auto 14px', borderRadius: 22 }} />
+            <div className="display" style={{ fontSize: 26, color: 'var(--volt-text)', fontWeight: 800 }}>{APP_NAME}</div>
+          </>
+        )}
+        <div style={mode === 'choice' ? { color: 'var(--text)', fontSize: 20, fontWeight: 800, lineHeight: 1.25 } : { color: 'var(--text-mute)', fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>
           {mode === 'choice' ? 'Как будете пользоваться приложением?' : 'Вставьте ссылку-приглашение от тренера'}
         </div>
       </div>

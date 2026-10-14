@@ -5339,3 +5339,45 @@ body::before {
     animation: none;
   }
 }
+
+/* первые экраны: живой кадр из зала (14.10.2026) */
+.first-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  aspect-ratio: 4 / 3.4;
+  background: var(--surface-2);
+  box-shadow: var(--card-shadow);
+}
+.first-hero > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+.first-hero.intro {
+  aspect-ratio: 16 / 10;
+  border-radius: 24px;
+}
+.first-hero.intro > img {
+  object-position: 50% 18%;
+}
+.first-hero-badge {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #171819;
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+.first-hero-badge img {
+  border-radius: 8px;
+}
