@@ -8,7 +8,7 @@ import { api } from '../api/index.js';
 import type { ExerciseNote } from '../api/types.js';
 import { Icon } from './Icon.js';
 import { Sheet } from './ui.js';
-import { PunktirScene, sceneOf, duelWords } from './Punktir.js';
+import { duelWords } from './PastSelf.js';
 import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { errorText } from '../lib/errors.js';
@@ -216,6 +216,8 @@ export function ExerciseDoneProgress({ clientId, ex }: { clientId: string; ex: W
   const pct = prevValue ? Math.round(((today.value - prevValue) / prevValue) * 1000) / 10 : null;
   const setTxt = (x: { weight: number; reps: number }) => (today.kind === 'time' ? fmtSeconds(x.reps) : today.kind === 'reps' ? `${x.reps} повт.` : `${fmt(x.weight)} × ${x.reps}`);
   const words = duelWords(verdict, record, forClient, prev ? setTxt(prev) : null);
+  // линия по тренировкам: прошлые разы и сегодня последней точкой
+  const values = prev && prevValue != null ? [...history.slice(-7, -1), prevValue, today.value] : [...history.slice(-7), today.value];
   return (
     <section ref={ref} className={record ? 'wx-prog record' : 'wx-prog'} aria-label="Сегодня против прошлого раза">
       <div className="wx-prog-head">
@@ -236,14 +238,38 @@ export function ExerciseDoneProgress({ clientId, ex }: { clientId: string; ex: W
             {today.kind === 'weight' && <small>кг × {today.set.reps}</small>}
             {today.kind === 'reps' && <small>повт.</small>}
           </b>
-          {/* исход забега с Пунктиром — словами: «Пунктир позади», «Вровень», «Сегодня он впереди» */}
+          {/* исход словами: «Сегодня ты впереди себя прошлого», «Вровень», «Прошлый раз был сильнее» */}
           <span className="wx-prog-title">{words.title}</span>
           <span className="wx-prog-sub">{words.sub}</span>
         </div>
-        {/* сцена вместо линии графика: рост по тренировкам — во вкладке «Прогресс» */}
-        <PunktirScene kind={sceneOf(verdict, record)} size={112} pop />
+        <ProgressLine values={values} />
       </div>
     </section>
+  );
+}
+
+/** Линия по тренировкам: штрих дорисовывается (stroke-dashoffset), последняя точка — сегодня. */
+function ProgressLine({ values }: { values: number[] }) {
+  const w = 120;
+  const h = 48;
+  if (values.length < 2) {
+    return (
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="wx-line">
+        <circle cx={w - 6} cy={h / 2} r={5} className="wx-line-dot" />
+      </svg>
+    );
+  }
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * (w - 12) + 6, h - 6 - ((v - min) / span) * (h - 12)] as const);
+  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const last = pts[pts.length - 1]!;
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="wx-line">
+      <path d={d} pathLength={1} className="wx-line-path" />
+      <circle cx={last[0]} cy={last[1]} r={5} className="wx-line-dot" />
+    </svg>
   );
 }
 
