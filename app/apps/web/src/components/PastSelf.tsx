@@ -1,58 +1,12 @@
 import type { Duel, DuelScore } from '@fit/domain';
 import { duelOverall, pluralRu } from '@fit/domain';
-import win from '../assets/mascot/win.webp';
-import tie from '../assets/mascot/tie.webp';
-import support from '../assets/mascot/support.webp';
-import record from '../assets/mascot/record.webp';
-import ghost from '../assets/mascot/ghost.webp';
-import first from '../assets/mascot/first.webp';
+import { Icon } from './Icon.js';
 
 /*
- * «Ты в прошлый раз» — маскот Setly (владелец 13.10.2026: «вчерашний ты выглядит круто и интересно»).
- * Без имени (владелец 14.10.2026: «лучше не называть его Пунктир… либо вообще не называть»):
- * в словах — «ты в прошлый раз», «себя прошлого».
- * Это ты в прошлый раз: тот же человечек, нарисованный меловым пунктиром. Каждое упражнение —
- * маленький забег с ним: обогнал, вровень или сегодня он впереди. Он друг и добрый соперник:
- * никогда не стыдит — в слабый день хлопает по плечу и протягивает воду.
- *
- * Картинки — растры с провенансом (assets/mascot/punktir.json). Пунктир нарисован тёмным,
- * поэтому сцена всегда стоит на светлой меловой плитке — и в тёмной теме тоже.
+ * «Сегодня против прошлого раза»: лучший подход упражнения против прошлой тренировки и счёт
+ * в итоге. Был с маскотом («ты в прошлый раз», 13.10.2026); 14.10.2026 владелец решил
+ * «пока без маскота обойдёмся» — слова и счёт остались, картинок нет.
  */
-
-export type PunktirKind = 'win' | 'tie' | 'support' | 'record' | 'ghost' | 'first';
-const SRC: Record<PunktirKind, string> = { win, tie, support, record, ghost, first };
-const ALT: Record<PunktirKind, string> = {
-  win: 'Ты поднял больше, прошлый ты восхищается',
-  tie: 'Ты и прошлый ты стукаетесь кулаками',
-  support: 'Прошлый ты хлопает по плечу и протягивает воду',
-  record: 'Рекорд: ты рисуешь нового, более сильного себя',
-  ghost: 'Прошлый ты машет рукой',
-  first: 'Ты начинаешь рисовать себя прошлого',
-};
-
-/** Какая сцена у исхода забега. */
-export function sceneOf(verdict: Duel | 'first', isRecord = false): PunktirKind {
-  if (isRecord) return 'record';
-  return verdict === 'win' ? 'win' : verdict === 'tie' ? 'tie' : verdict === 'loss' ? 'support' : 'first';
-}
-
-/** Сцена на светлой плитке. decorative — рядом уже есть текст с тем же смыслом. */
-export function PunktirScene({ kind, size = 112, decorative = true, pop }: { kind: PunktirKind; size?: number; decorative?: boolean; pop?: boolean }) {
-  return (
-    <span className={pop ? 'pk-tile pop' : 'pk-tile'} style={{ width: size, height: size }}>
-      <img src={SRC[kind]} alt={decorative ? '' : ALT[kind]} loading="lazy" decoding="async" />
-    </span>
-  );
-}
-
-/** Маленькое лицо «тебя прошлого» — значком перед «в прошлый раз 42,5 × 8». */
-export function PunktirFace({ size = 20 }: { size?: number }) {
-  return (
-    <span className="pk-face" aria-hidden style={{ width: size, height: size }}>
-      <img src={ghost} alt="" loading="lazy" decoding="async" />
-    </span>
-  );
-}
 
 /**
  * Слова исхода. Клиенту — про себя прошлого, на «ты» и без рода («впереди», а не «обогнал»);
@@ -73,8 +27,8 @@ export function duelWords(verdict: Duel | 'first', isRecord: boolean, forClient:
   return { title: 'Первый раз — точка отсчёта', sub: 'в следующий раз будет с кем соревноваться — с собой' };
 }
 
-/** Итог тренировки: сцена и счёт по упражнениям. */
-export function PunktirSummary({ score, forClient }: { score: DuelScore; forClient: boolean }) {
+/** Итог тренировки: значок исхода и счёт по упражнениям. */
+export function PastSelfSummary({ score, forClient }: { score: DuelScore; forClient: boolean }) {
   const overall = duelOverall(score);
   const compared = score.win + score.tie + score.loss;
   const ex = (n: number) => pluralRu(n, 'упражнении', 'упражнениях', 'упражнениях');
@@ -100,7 +54,11 @@ export function PunktirSummary({ score, forClient }: { score: DuelScore; forClie
       : overall === 'loss' && forClient ? `${parts}. Бывает — догонишь.` : `${parts}.`;
   return (
     <section className="pk-summary" aria-label={forClient ? 'Ты и ты в прошлый раз' : 'Сегодня и прошлый раз'}>
-      <PunktirScene kind={sceneOf(overall)} size={116} />
+      {/* исход — значком в круге цвета смысла: впереди — зелёный («сделано»), вровень — тушь,
+          позади — синий («отдых», без упрёка), впервые — жёлтый (отметка, как рекорд) */}
+      <span className={`pk-mark ${overall}`} aria-hidden>
+        <Icon name={overall === 'win' ? 'up' : overall === 'tie' ? 'check' : overall === 'loss' ? 'moon' : 'sparkles'} size={22} strokeWidth={2.4} />
+      </span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <b>{title}</b>
         <span>{sub}</span>

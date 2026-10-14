@@ -13,7 +13,7 @@ import { renderReportCard } from '../../lib/reportCard.js';
 import { useCountUp } from '../../lib/motion.js';
 import { APP_NAME } from '@fit/shared';
 import { pluralRu, tonnageComparison, averageReadiness, type Momentum, type DuelScore } from '@fit/domain';
-import { PunktirSummary } from '../../components/Punktir.js';
+import { PastSelfSummary } from '../../components/PastSelf.js';
 import { useQuery } from '@tanstack/react-query';
 import { ChalkWeek } from '../../components/ChalkHome.js';
 import { habitsCount } from '../../components/Habits.js';
@@ -127,7 +127,7 @@ export function ReportSheet() {
         {report.calories != null && <CountUpKpi target={report.calories} label="ккал" prefix="~" />}
       </div>}
       {/* тренеру — тот же счёт обычными словами: сегодня против прошлого раза */}
-      {!forClient && duel && duel.win + duel.tie + duel.loss > 0 && <PunktirSummary score={duel} forClient={false} />}
+      {!forClient && duel && duel.win + duel.tie + duel.loss > 0 && <PastSelfSummary score={duel} forClient={false} />}
 
       {/* PRs */}
       {!forClient && report.prs.length > 0 && (
@@ -321,8 +321,8 @@ function ClientSummary({ report, duel }: { report: WorkoutReport; duel: DuelScor
           </p>
         )}
       </div>
-      {/* забег с Пунктиром: в скольких упражнениях сегодня впереди себя прошлого */}
-      {duel && duel.win + duel.tie + duel.loss + duel.first > 0 && <PunktirSummary score={duel} forClient />}
+      {/* сегодня против прошлого раза: в скольких упражнениях впереди себя прошлого */}
+      {duel && duel.win + duel.tie + duel.loss + duel.first > 0 && <PastSelfSummary score={duel} forClient />}
       {week && (
         <div className="report-week">
           <ChalkWeek m={week} habits={habitsCount(habitsState)} recovery={avg} />

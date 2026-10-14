@@ -11,7 +11,6 @@ import { useRisingEdge } from '../lib/motion.js';
 import { useBottomStack } from '../lib/bottomStack.js';
 import { rirLabel } from '../lib/program.js';
 import { NumText } from './NumText.js';
-import { PunktirFace } from './Punktir.js';
 import { Icon } from './Icon.js';
 import { Ring, pressHandlers, Sheet, ListCard, ListRow } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
@@ -285,7 +284,7 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
                 Подход {setIdx + 1} из {ex.sets.length}{(set as { setType?: string }).setType === 'warmup' ? ' · разминка' : ''}
                 {ex.prev && (
                   <div style={{ fontWeight: 500, marginTop: 4 }}>
-                    <PunktirFace size={18} /> в прошлый раз {timed ? fmtSeconds(ex.prev.reps) : `${String(ex.prev.weight).replace('.', ',')}×${ex.prev.reps}`}
+                    в прошлый раз {timed ? fmtSeconds(ex.prev.reps) : `${String(ex.prev.weight).replace('.', ',')}×${ex.prev.reps}`}
                     {/* веса сегодня снижены по восстановлению — «попробуй больше» не предлагаем */}
                     {!timed && !dayLighter && roundToPlate(ex.prev.weight * 1.025) > ex.prev.weight ? ` · попробуй ${String(roundToPlate(ex.prev.weight * 1.025)).replace('.', ',')} кг` : ''}
                     {!timed && perHandLabel(ex.name) ? ` · ${perHandLabel(ex.name)}` : ''}
