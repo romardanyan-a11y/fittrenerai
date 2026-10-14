@@ -191,7 +191,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
 
   // по кнопке поток открывается и с вкладки «Программа» — «на главную» там было бы неправдой
   const laterLabel = onboarding ? 'Позже — на главную' : 'Позже';
-  const doneLabel = onboarding ? 'Отлично, на главную' : 'Отлично';
+  const doneLabel = onboarding ? 'На главную' : 'Готово';
 
   return (
     <div
@@ -211,9 +211,9 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
       {step === 'plan' && (
         <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
           <Progress at={0} />
-          <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>{onboarding ? `Отлично, ${firstName}!` : 'Новая программа'}</div>
+          <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>{onboarding ? `${firstName}, теперь программа` : 'Новая программа'}</div>
           <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
-            {onboarding ? 'Теперь составим твою программу. ' : ''}Два вопроса — остальное приложение сделает само.
+            Два вопроса — остальное приложение сделает само.
           </div>
           {current && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: 'var(--text-dim)', marginTop: 12, lineHeight: 1.45 }}>
@@ -264,13 +264,11 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           )}
 
           {/* большая форма — для тех, кто хочет сам выбрать срок, акценты и силовые */}
-          <button
-            onClick={openFullForm}
-            style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 16, minHeight: 44, padding: 0, background: 'none', border: 0, color: 'var(--text)', fontSize: 13, fontWeight: 700 }}
-          >
+          {/* таблеткой, а не голым текстом: серый текст не читался как кнопка (владелец 13.10) */}
+          <Button variant="surface" onClick={openFullForm} style={{ alignSelf: 'flex-start', marginTop: 16, minHeight: 44, padding: '0 16px', fontSize: 13 }}>
             Больше настроек
             <Icon name="chevron" size={13} strokeWidth={2.4} />
-          </button>
+          </Button>
 
           <div style={{ flex: 1, minHeight: 24 }} />
           {/* прилипает к низу: на невысоком экране «Дальше» уходила за край (разбор 05.10) */}

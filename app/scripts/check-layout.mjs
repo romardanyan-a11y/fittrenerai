@@ -291,6 +291,9 @@ function clickByLabel(label) {
 // CHECK_LAYOUT_ONLY=cl_anna — только экраны, где путь или кнопки содержат подстроку:
 // быстрая проверка одной правки локально (полный прогон — в CI)
 const ONLY = process.env.CHECK_LAYOUT_ONLY;
+// CHECK_LAYOUT_SHOTS=папка — сохранить снимок каждого экрана (для глазного разбора облика)
+const SHOTS = process.env.CHECK_LAYOUT_SHOTS;
+let shotN = 0;
 const RUN_SCREENS = ONLY ? SCREENS.filter((s) => s.filter(Boolean).join(' ').includes(ONLY)) : SCREENS;
 
 const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
@@ -355,6 +358,11 @@ for (const width of WIDTHS.length ? WIDTHS : [320, 360, 390, 420]) {
       return;
     }
     const label = labels.filter(Boolean).join(' → ');
+    if (SHOTS) {
+      shotN += 1;
+      const name = `${width}-${String(shotN).padStart(3, '0')}-${(route + ' ' + label).replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 60)}.png`;
+      await page.screenshot({ path: `${SHOTS}/${name}` }).catch(() => {});
+    }
     const bad = await page.evaluate(detect, width);
     if (bad.length) {
       problems += bad.length;

@@ -47,3 +47,9 @@ export function fmtRelativeDay(iso: string): string {
 
 const WEEKDAY_PREP_RU = ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'];
 
+
+/** «2026-10» → «октябрь»; другой формат — как есть (подпись периода в табло выручки) */
+export function monthWord(period: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(period);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString('ru-RU', { month: 'long' }) : period;
+}
