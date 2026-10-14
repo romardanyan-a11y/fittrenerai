@@ -946,12 +946,27 @@ export function EmptyState({
   title,
   description,
   action,
+  photo,
 }: {
   icon: IconName;
   title: string;
   description?: string;
   action?: React.ReactNode;
+  /** фото «Живого зала» вместо значка (брендбук 14.10.2026: пустые места — люди, а не заглушка) */
+  photo?: string;
 }) {
+  if (photo) {
+    return (
+      <Card style={{ padding: 0, overflow: 'hidden', textAlign: 'center', color: 'var(--text-mute)' }}>
+        <img src={photo} alt="" className="empty-photo" />
+        <div style={{ padding: '16px 22px 22px' }}>
+          <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--text)', marginBottom: description ? 6 : 0 }}>{title}</div>
+          {description && <div style={{ fontSize: 13, lineHeight: 1.5 }}>{description}</div>}
+          {action && <div style={{ marginTop: 14 }}>{action}</div>}
+        </div>
+      </Card>
+    );
+  }
   return (
     <Card style={{ textAlign: 'center', padding: 28, color: 'var(--text-mute)' }}>
       {/* иконка в мягком круге, а не голая эмодзи: пустой экран должен выглядеть

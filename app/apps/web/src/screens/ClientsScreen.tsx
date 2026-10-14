@@ -1,3 +1,4 @@
+import heroCoachClient from '../assets/hero/coach-client.webp';
 import type React from 'react';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -325,6 +326,7 @@ export function ClientsScreen() {
         {!isLoading && !isError && clients.length === 0 && (
           <EmptyState
             icon={search ? 'search' : 'users'}
+            photo={search ? undefined : heroCoachClient}
             title={search ? 'Никого не нашлось' : 'Пока нет клиентов'}
             description={
               search

@@ -71,32 +71,49 @@ export function WhatsNewCard({ role, eligible }: {
   eligible: boolean;
 }) {
   const [hidden, setHidden] = useState(() => storageGet(KEY) === '1');
+  const [open, setOpen] = useState(false);
   const shown = !hidden && pending(eligible);
   // карточку увидели — точка на главной гаснет; сама карточка остаётся до «Скрыть»
   useEffect(() => { if (shown) storageSet(SEEN, '1'); }, [shown]);
   if (!shown) return null;
   const items = role === 'coach' ? COACH : CLIENT;
+  // Одной строкой, список — по касанию (брендбук 14.10.2026, «меньше на экране»): пять
+  // абзацев новостей стояли посреди «Я» выше настроек и оттесняли их вниз.
   return (
-    <Card style={{ marginBottom: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <Icon name="sparkles" size={17} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />
-        <span style={{ flex: 1, fontWeight: 800, fontSize: 'var(--t-md)' }}>Новое в Setly</span>
+    <Card style={{ marginBottom: 14, padding: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 4px 4px 14px' }}>
+        <button
+          onClick={() => { haptics.selection(); setOpen((v) => !v); }}
+          aria-expanded={open}
+          style={{ flex: 1, minWidth: 0, minHeight: 48, display: 'flex', alignItems: 'center', gap: 10, border: 0, background: 'none', padding: 0, color: 'var(--text)', textAlign: 'left' }}
+        >
+          <span aria-hidden style={{ position: 'relative', display: 'grid', placeItems: 'center', width: 32, height: 32, borderRadius: 11, background: 'var(--surface-2)', color: 'var(--text-dim)', flexShrink: 0 }}>
+            <Icon name="sparkles" size={16} />
+            {!open && <span style={{ position: 'absolute', top: -2, right: -2, width: 10, height: 10, borderRadius: 999, background: 'var(--fatigued)', border: '2px solid var(--surface)' }} />}
+          </span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-md)' }}>Новое в Setly</span>
+            <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)' }}>{items.length} {items.length === 1 ? 'изменение' : items.length < 5 ? 'изменения' : 'изменений'} · {open ? 'свернуть' : 'посмотреть'}</span>
+          </span>
+          <span aria-hidden style={{ color: 'var(--text-mute)', display: 'grid', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .2s' }}><Icon name="chevron" size={16} /></span>
+        </button>
         <button
           onClick={() => { haptics.selection(); storageSet(KEY, '1'); setHidden(true); }}
-          // цель 44 px (было 24): строка шапки карточки стала выше, кнопка не вылезает за край
-          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 0 0 12px', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 700 }}
+          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 10px', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 700 }}
         >
           Скрыть
         </button>
       </div>
-      <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {items.map((it) => (
-          <li key={it.text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13, lineHeight: 1.4 }}>
-            <span aria-hidden style={{ width: 22, flexShrink: 0, display: 'grid', placeItems: 'center', color: 'var(--text-dim)' }}><Icon name={it.icon} size={16} /></span>
-            <span style={{ flex: 1, minWidth: 0, color: 'var(--text-dim)' }}>{it.text}</span>
-          </li>
-        ))}
-      </ul>
+      {open && (
+        <ul style={{ listStyle: 'none', margin: 0, padding: '2px 16px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {items.map((it) => (
+            <li key={it.text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13, lineHeight: 1.4 }}>
+              <span aria-hidden style={{ width: 22, flexShrink: 0, display: 'grid', placeItems: 'center', color: 'var(--text-dim)' }}><Icon name={it.icon} size={16} /></span>
+              <span style={{ flex: 1, minWidth: 0, color: 'var(--text-dim)' }}>{it.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }

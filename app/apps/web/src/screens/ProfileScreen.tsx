@@ -10,6 +10,7 @@ import { useTour } from '../components/Tour.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { Header } from '../components/Header.js';
 import { WhatsNewCard } from '../components/WhatsNew.js';
+import { Board } from '../components/Board.js';
 import { Pill, SectionTitle, ListCard, ListRow, Avatar, Button, Switch } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { errorText } from '../lib/errors.js';
@@ -18,9 +19,12 @@ import { askPaymentDetails } from '../lib/coachSettings.js';
 import { rubShort } from '../lib/money.js';
 import { pluralRu } from '@fit/domain';
 
-/** слово без числа: «тренировка / тренировки / тренировок» */
-const word = (n: number, one: string, few: string, many: string) => pluralRu(n, one, few, many).replace(/^\S+ /, '');
 /** «из 1 клиента», «из 5 клиентов» — после «из» число и родительный падеж */
+/** «2026-10» → «октябрь»; другой формат — как есть */
+const monthWord = (p: string) => {
+  const m = /^(\d{4})-(\d{2})$/.exec(p);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString('ru-RU', { month: 'long' }) : p;
+};
 const ofClients = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'клиента' : 'клиентов');
 import { useQueryClient } from '@tanstack/react-query';
 import { HomeScreenRow, WebAppRows, LogoutRow } from '../components/HomeScreenRow.js';
@@ -179,12 +183,32 @@ export function ProfileScreen() {
           <input ref={avatarInputRef} type="file" accept="image/*" onChange={onPickAvatar} style={{ display: 'none' }} />
         </div>
 
-        {/* три цифры — как у клиента в «Я»: клиенты, тренировки за месяц, выручка */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 16 }}>
-          <StatTile icon="users" tone="green" value={sub ? String(sub.currentClients) : '—'} label={sub ? `из ${sub.maxClients} ${ofClients(sub.maxClients)}` : 'клиентов'} onClick={() => go('/clients', 'tab')} />
-          <StatTile icon="dumbbell" tone="red" value={analytics ? String(analytics.sessionsThisMonth) : '—'} label={`${analytics ? word(analytics.sessionsThisMonth, 'тренировка', 'тренировки', 'тренировок') : 'тренировок'} в месяце`} onClick={() => show('analytics')} />
-          <StatTile icon="chart" value={analytics ? rubShort(analytics.revenueRub) : '—'} label="выручка, ₽" onClick={() => show('analytics')} />
-        </div>
+        {/* Табло (брендбук 14.10.2026): выручка месяца одним числом, тренировки и места — словами
+            под ним. Было три равные плитки — ни одна цифра не запоминалась. */}
+        {(() => {
+          const rev = analytics?.revenueRub ?? 0;
+          const thousands = rev >= 10_000;
+          const v = thousands ? Math.round(rev / 100) / 10 : rev;
+          return (
+            <div style={{ marginBottom: 16 }}>
+              <Board
+                label={`ВЫРУЧКА${analytics?.periodLabel ? ` · ${monthWord(analytics.periodLabel).toUpperCase()}` : ''}`}
+                aside="Мой бизнес"
+                value={v}
+                decimals={thousands && !Number.isInteger(v) ? 1 : 0}
+                unit={thousands ? 'тыс ₽' : '₽'}
+                caption={(
+                  <>
+                    <span>{analytics ? `${pluralRu(analytics.sessionsThisMonth, 'тренировка', 'тренировки', 'тренировок')} за месяц` : 'тренировки за месяц'}</span>
+                    {sub && <span>клиентов {sub.currentClients} из {sub.maxClients}</span>}
+                  </>
+                )}
+                onClick={() => show('analytics')}
+                ariaLabel={`Выручка ${rubShort(rev)} рублей. Открыть «Мой бизнес»`}
+              />
+            </div>
+          );
+        })()}
 
         {/* Меню было стопкой из семи отдельных карточек с семью зелёными значками —
             ёлка, на которой ничего не выделено. Это список разделов: одна
@@ -349,34 +373,6 @@ export function ProfileScreen() {
             внизу «Я» они только мешали (просьба владельца) */}
       </div>
     </>
-  );
-}
-
-const TILE_TONE = {
-  red: { bg: 'var(--tint-red)', fg: 'var(--plate-red)' },
-  green: { bg: 'var(--tint-green)', fg: 'var(--plate-green-text)' },
-} as const;
-
-/**
- * Плитка-цифра — та же, что у клиента в «Я», со значком в круге подложки, как плитки
- * «Недели» (08.10.2026: «Я» тренера был серым целиком): клиенты — зелёным, как «Клиенты»
- * на «Сегодня», тренировки — красным; у выручки смысла блина нет — значок тушью на лунке.
- */
-function StatTile({ value, label, onClick, icon, tone }: { value: string; label: string; onClick?: () => void; icon: IconName; tone?: keyof typeof TILE_TONE }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        textAlign: 'left', border: 0, color: 'var(--text)', background: 'var(--surface)', borderRadius: 18,
-        padding: '13px 9px 12px 11px', boxShadow: 'var(--card-shadow)', minWidth: 0,
-      }}
-    >
-      <span aria-hidden style={{ display: 'grid', placeItems: 'center', width: 30, height: 30, borderRadius: 999, marginBottom: 8, background: tone ? TILE_TONE[tone].bg : 'var(--surface-2)', color: tone ? TILE_TONE[tone].fg : 'var(--text-dim)' }}>
-        <Icon name={icon} size={16} strokeWidth={2.3} />
-      </span>
-      <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 800, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
-      <span style={{ display: 'block', fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
-    </button>
   );
 }
 

@@ -1,3 +1,4 @@
+import heroCoachClient from '../assets/hero/coach-client.webp';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { attentionRows, birthdayInfo, type AttentionAct, type AttentionRow } from '@fit/domain';
@@ -156,8 +157,9 @@ export function CoachTodayScreen() {
           <div className="hc-flow">
             <EmptyState
               icon="users"
-              title="Здесь будет твой день"
-              description="Записи на сегодня, самочувствие клиентов, кто давно не был и кому пора продлить пакет. Начни с первого клиента."
+              photo={heroCoachClient}
+              title="Здесь будет ваш день"
+              description="Записи на сегодня, самочувствие клиентов, кто давно не был и кому пора продлить пакет. Начните с первого клиента."
             />
             <Button onClick={() => show('invite')} style={{ width: '100%', marginTop: 12 }}>
               <Icon name="plus" size={16} />

@@ -2912,72 +2912,118 @@ textarea::placeholder {
 }
 
 /* ── Восстановление мышц: мини-карта на главной и экран «Тело» (по «Роме», 06.10.2026) ── */
-.rec-mini {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+/* Табло (брендбук 14.10.2026): одно большое число на графите. Железо --iron — #171819 на
+   меловом белом и #0b0c0d на графите (самое тёмное место экрана), волосяной кант держит край
+   в тёмной теме. Число — мелом Alumni Sans; цвет — только у шкалы, изменения и картинки. */
+.board {
+  position: relative;
+  display: grid;
+  gap: 8px;
   width: 100%;
   margin-top: 12px;
-  padding: 12px 14px 12px 8px;
+  padding: 14px 16px 16px;
   border: 0;
   border-radius: 22px;
-  background: var(--surface);
-  box-shadow: var(--card-shadow);
-  color: var(--text);
+  background: var(--iron);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: var(--chalk);
   text-align: left;
+  font: inherit;
 }
-.rec-mini-figs {
+.board-btn { cursor: pointer; }
+.board-btn:active { transform: scale(0.985); }
+.board-head {
   display: flex;
-  flex: none;
-  width: 118px;
+  justify-content: space-between;
+  gap: 10px;
+  padding-right: 22px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: rgba(242, 242, 240, 0.72);
 }
-.rec-mini-figs > svg {
-  flex: 1;
+.board-label { letter-spacing: 0.06em; }
+.board-aside { text-align: right; }
+.board-main {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
   min-width: 0;
 }
-.rec-mini-label {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-mute);
-}
-.rec-mini-big {
-  display: block;
-  font-size: 34px;
+.board-num {
+  flex: none;
+  font-family: var(--font-num);
+  font-size: 84px;
   font-weight: 800;
-  line-height: 1.05;
+  line-height: 0.8;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.rec-mini-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 6px;
+.board-num u {
+  /* единица — шрифтом интерфейса: «%», «кг» и «₽» у Alumni Sans читались чужими знаками */
+  margin-left: 4px;
+  font-family: var(--font-ui);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-decoration: none;
 }
-.rec-mini-chips em {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px 3px 7px;
+.board-cap {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: rgba(242, 242, 240, 0.86);
+}
+.board-good { color: #4cc483; }
+.board-delta {
+  justify-self: start;
+  padding: 5px 8px;
   border-radius: 999px;
-  background: var(--surface-2);
   font-size: 12px;
   font-style: normal;
-  font-weight: 700;
+  font-weight: 800;
+  line-height: 1;
 }
-.rec-mini-chips i,
+.board-delta.up { background: rgba(76, 196, 131, 0.16); color: #4cc483; }
+.board-delta.down { background: rgba(255, 111, 107, 0.14); color: #ff8a86; }
+.board-side {
+  display: flex;
+  flex: none;
+  width: 92px;
+}
+.board-side > svg { flex: 1; min-width: 0; }
+.board-scale {
+  display: flex;
+  gap: 3px;
+}
+.board-scale i {
+  flex: 1;
+  height: 7px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.13);
+}
+.board-go {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  color: rgba(242, 242, 240, 0.6);
+}
+@media (max-width: 359px) {
+  .board-num { font-size: 68px; }
+  /* на 320 px фигуры отнимали место у подписи — они всё равно есть в «Теле» по касанию */
+  .board-side { display: none; }
+}
 .rec-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex: none;
-}
-.rec-mini-boost {
-  display: block;
-  margin-top: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--plate-green-text);
 }
 .rec-card,
 .rec-sel,
@@ -3241,7 +3287,7 @@ textarea::placeholder {
 
 /* ── Движение по «Роме» владельца (06.10.2026): волна от пальца, блик на главной кнопке,
    частицы цветов блинов, плавающие блины на карточке дня. При «меньше движения» — нет. ── */
-.hc-start, .plan-next-start, .rec-mini, .recipe-row, .recipe-cat, .rec-row, .plan-history-row, [data-ripple] {
+.hc-start, .plan-next-start, .board-btn, .recipe-row, .recipe-cat, .rec-row, .plan-history-row, [data-ripple] {
   position: relative;
   overflow: hidden;
 }
@@ -5341,6 +5387,14 @@ body::before {
 }
 
 /* первые экраны: живой кадр из зала (14.10.2026) */
+/* фото в пустом месте (брендбук 14.10.2026): кадр «Живого зала» над заголовком */
+.empty-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: 50% 28%;
+}
 .first-hero {
   position: relative;
   overflow: hidden;

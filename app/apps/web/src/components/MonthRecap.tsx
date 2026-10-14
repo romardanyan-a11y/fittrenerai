@@ -191,7 +191,7 @@ export function MonthStory({ recap, onClose }: { recap: MonthRecap; onClose: () 
         {s.key === 'share' && (
           <>
             <span className="mr-kicker">{NOM[mi]} закрыт</span>
-            <span className="mr-title">Так держать — {NOM[(mi + 1) % 12]!.toLowerCase()} начинается с тебя</span>
+            <span className="mr-title">{NOM[(mi + 1) % 12]} начинается с тебя</span>
             <div className="mr-actions">
               <button type="button" className="mr-share" onClick={share}>
                 <Icon name="send" size={18} />
