@@ -11,6 +11,7 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { Header } from '../components/Header.js';
 import { WhatsNewCard } from '../components/WhatsNew.js';
 import { Board } from '../components/Board.js';
+import { monthWord } from '../lib/dates.js';
 import { Pill, SectionTitle, ListCard, ListRow, Avatar, Button, Switch } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { errorText } from '../lib/errors.js';
@@ -20,11 +21,6 @@ import { rubShort } from '../lib/money.js';
 import { pluralRu } from '@fit/domain';
 
 /** «из 1 клиента», «из 5 клиентов» — после «из» число и родительный падеж */
-/** «2026-10» → «октябрь»; другой формат — как есть */
-const monthWord = (p: string) => {
-  const m = /^(\d{4})-(\d{2})$/.exec(p);
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString('ru-RU', { month: 'long' }) : p;
-};
 const ofClients = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'клиента' : 'клиентов');
 import { useQueryClient } from '@tanstack/react-query';
 import { HomeScreenRow, WebAppRows, LogoutRow } from '../components/HomeScreenRow.js';

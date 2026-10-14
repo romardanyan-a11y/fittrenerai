@@ -7,6 +7,8 @@ import { useOverlay } from '../../store/ui.js';
 import { Panel, Card, Button, SectionTitle, Skeleton } from '../../components/ui.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { rubShort } from '../../lib/money.js';
+import { monthWord } from '../../lib/dates.js';
+import { Board } from '../../components/Board.js';
 
 /** Аналитика тренера как бизнеса: выручка, занятия, продления, клиенты в зоне риска. */
 const INSIGHT_ICONS = new Set<IconName>(['trophy', 'chart', 'refresh', 'up', 'down', 'flame']);
@@ -50,24 +52,35 @@ export function AnalyticsPanel() {
       {/* грузится — каркас, как на остальных экранах, а не строка «Загрузка…» */}
       {isLoading && (
         <div style={{ display: 'grid', gap: 12 }} aria-busy="true">
-          <div style={{ display: 'flex', gap: 8 }}>{[0, 1, 2].map((i) => <Skeleton key={i} height={74} radius={16} />)}</div>
+          <Skeleton height={124} radius={22} />
           <Skeleton height={140} radius={16} />
           <Skeleton height={88} radius={16} />
         </div>
       )}
       {a && (
         <>
-          {/* KPI row */}
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Kpi label="выручка за месяц" value={`${rubShort(a.revenueRub)} ₽`} />
-            <Kpi
-              label="занятий за месяц"
-              value={String(a.sessionsThisMonth)}
-              sub={delta === 0 ? '= к прошлому' : `${delta > 0 ? '+' : ''}${delta} к прошлому`}
-              subColor={delta >= 0 ? 'var(--ready)' : 'var(--fatigued)'}
-            />
-            <Kpi label="активных пакетов" value={String(a.activePackages)} />
-          </div>
+          {/* Табло (брендбук 14.10.2026), как в «Я»: выручка одним числом, занятия и пакеты —
+              словами рядом. Было три равные плитки. */}
+          {(() => {
+            const thousands = a.revenueRub >= 10_000;
+            const v = thousands ? Math.round(a.revenueRub / 100) / 10 : a.revenueRub;
+            return (
+              <Board
+                label={`ВЫРУЧКА${a.periodLabel ? ` · ${monthWord(a.periodLabel).toUpperCase()}` : ''}`}
+                value={v}
+                decimals={thousands && !Number.isInteger(v) ? 1 : 0}
+                unit={thousands ? 'тыс ₽' : '₽'}
+                delta={delta === 0 ? undefined : { text: `${delta > 0 ? '+' : '−'}${Math.abs(delta)} ${pluralWord(Math.abs(delta))} к прошлому`, tone: delta > 0 ? 'up' : 'down' }}
+                caption={(
+                  <>
+                    <span>{a.sessionsThisMonth} {pluralWord(a.sessionsThisMonth)} за месяц</span>
+                    <span>активных пакетов: {a.activePackages}</span>
+                  </>
+                )}
+                ariaLabel={`Выручка ${rubShort(a.revenueRub)} рублей, занятий за месяц ${a.sessionsThisMonth}, активных пакетов ${a.activePackages}`}
+              />
+            );
+          })()}
 
           {/* итоги недели — авторазбор для тренера */}
           {digest && (digest.workouts > 0 || digest.insights.length > 0) && (
@@ -226,12 +239,10 @@ export function AnalyticsPanel() {
   );
 }
 
-function Kpi({ label, value, sub, subColor }: { label: string; value: string; sub?: string; subColor?: string }) {
-  return (
-    <Card style={{ flex: 1, padding: 12, textAlign: 'center' }}>
-      <div className="display" style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.1 }}>{value}</div>
-      <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>{label}</div>
-      {sub && <div style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: subColor ?? 'var(--text-dim)', marginTop: 2 }}>{sub}</div>}
-    </Card>
-  );
+/** «занятие / занятия / занятий» без числа */
+function pluralWord(n: number): string {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'занятие';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'занятия';
+  return 'занятий';
 }
