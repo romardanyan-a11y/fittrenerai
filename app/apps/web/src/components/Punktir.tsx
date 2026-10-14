@@ -8,7 +8,9 @@ import ghost from '../assets/mascot/ghost.webp';
 import first from '../assets/mascot/first.webp';
 
 /*
- * Пунктир — маскот Setly (владелец 13.10.2026: «вчерашний ты выглядит круто и интересно»).
+ * «Ты в прошлый раз» — маскот Setly (владелец 13.10.2026: «вчерашний ты выглядит круто и интересно»).
+ * Без имени (владелец 14.10.2026: «лучше не называть его Пунктир… либо вообще не называть»):
+ * в словах — «ты в прошлый раз», «себя прошлого».
  * Это ты в прошлый раз: тот же человечек, нарисованный меловым пунктиром. Каждое упражнение —
  * маленький забег с ним: обогнал, вровень или сегодня он впереди. Он друг и добрый соперник:
  * никогда не стыдит — в слабый день хлопает по плечу и протягивает воду.
@@ -20,12 +22,12 @@ import first from '../assets/mascot/first.webp';
 export type PunktirKind = 'win' | 'tie' | 'support' | 'record' | 'ghost' | 'first';
 const SRC: Record<PunktirKind, string> = { win, tie, support, record, ghost, first };
 const ALT: Record<PunktirKind, string> = {
-  win: 'Ты поднял больше, Пунктир восхищается',
-  tie: 'Ты и Пунктир стукаетесь кулаками',
-  support: 'Пунктир хлопает по плечу и протягивает воду',
-  record: 'Ты рисуешь мелом нового, более сильного Пунктира',
-  ghost: 'Пунктир машет рукой',
-  first: 'Ты начинаешь рисовать Пунктира',
+  win: 'Ты поднял больше, прошлый ты восхищается',
+  tie: 'Ты и прошлый ты стукаетесь кулаками',
+  support: 'Прошлый ты хлопает по плечу и протягивает воду',
+  record: 'Рекорд: ты рисуешь нового, более сильного себя',
+  ghost: 'Прошлый ты машет рукой',
+  first: 'Ты начинаешь рисовать себя прошлого',
 };
 
 /** Какая сцена у исхода забега. */
@@ -43,7 +45,7 @@ export function PunktirScene({ kind, size = 112, decorative = true, pop }: { kin
   );
 }
 
-/** Маленькое лицо Пунктира — значком перед «в прошлый раз 42,5 × 8». */
+/** Маленькое лицо «тебя прошлого» — значком перед «в прошлый раз 42,5 × 8». */
 export function PunktirFace({ size = 20 }: { size?: number }) {
   return (
     <span className="pk-face" aria-hidden style={{ width: size, height: size }}>
@@ -53,8 +55,8 @@ export function PunktirFace({ size = 20 }: { size?: number }) {
 }
 
 /**
- * Слова исхода. Клиенту — про Пунктира и на «ты», без рода («позади», а не «обогнал»);
- * тренеру — про клиента, обычными словами: Пунктир — соперник самого человека, не тренера.
+ * Слова исхода. Клиенту — про себя прошлого, на «ты» и без рода («впереди», а не «обогнал»);
+ * тренеру — про клиента, обычными словами: «прошлый ты» — соперник самого человека, не тренера.
  */
 export function duelWords(verdict: Duel | 'first', isRecord: boolean, forClient: boolean, prevText: string | null): { title: string; sub: string } {
   if (!forClient) {
@@ -64,11 +66,11 @@ export function duelWords(verdict: Duel | 'first', isRecord: boolean, forClient:
     if (verdict === 'loss') return { title: 'Слабее прошлого раза', sub: `в прошлый раз ${prevText}` };
     return { title: 'Первый раз', sub: 'это точка отсчёта' };
   }
-  if (isRecord) return { title: 'Рекорд — рисуем нового Пунктира', sub: prevText ? `прежний — ты в прошлый раз: ${prevText}` : 'лучший результат за всё время' };
-  if (verdict === 'win') return { title: 'Пунктир позади', sub: `Пунктир — ты в прошлый раз: ${prevText}` };
-  if (verdict === 'tie') return { title: 'Вровень с Пунктиром', sub: `Пунктир — ты в прошлый раз: те же ${prevText}` };
-  if (verdict === 'loss') return { title: 'Сегодня Пунктир впереди', sub: `в прошлый раз ${prevText} — бывает, он подождёт` };
-  return { title: 'Здесь появится Пунктир', sub: 'это ты в прошлый раз — с ним и будешь соревноваться' };
+  if (isRecord) return { title: 'Рекорд! Сильнее, чем когда-либо', sub: prevText ? `в прошлый раз ${prevText}` : 'лучший результат за всё время' };
+  if (verdict === 'win') return { title: 'Сегодня ты впереди себя прошлого', sub: `в прошлый раз ${prevText}` };
+  if (verdict === 'tie') return { title: 'Вровень с собой прошлым', sub: `как в прошлый раз: ${prevText}` };
+  if (verdict === 'loss') return { title: 'Прошлый раз был сильнее', sub: `в прошлый раз ${prevText} — бывает, догонишь` };
+  return { title: 'Первый раз — точка отсчёта', sub: 'в следующий раз будет с кем соревноваться — с собой' };
 }
 
 /** Итог тренировки: сцена и счёт по упражнениям. */
@@ -77,10 +79,10 @@ export function PunktirSummary({ score, forClient }: { score: DuelScore; forClie
   const compared = score.win + score.tie + score.loss;
   const ex = (n: number) => pluralRu(n, 'упражнении', 'упражнениях', 'упражнениях');
   const title = forClient
-    ? overall === 'win' ? (compared > 1 ? `Пунктир позади в ${score.win} из ${compared}` : 'Пунктир позади')
-      : overall === 'tie' ? 'Вровень с Пунктиром'
-        : overall === 'loss' ? 'Сегодня Пунктир впереди'
-          : 'Пунктир появится в следующий раз'
+    ? overall === 'win' ? (compared > 1 ? `Впереди себя прошлого в ${score.win} из ${compared}` : 'Впереди себя прошлого')
+      : overall === 'tie' ? 'Вровень с собой прошлым'
+        : overall === 'loss' ? 'Прошлый раз был сильнее'
+          : 'Сегодня — точка отсчёта'
     : overall === 'win' ? `Лучше прошлого раза в ${ex(score.win)}`
       : overall === 'tie' ? 'Как в прошлый раз'
         : overall === 'loss' ? 'Слабее прошлого раза'
@@ -92,12 +94,12 @@ export function PunktirSummary({ score, forClient }: { score: DuelScore; forClie
     score.first ? `впервые — ${score.first}` : null,
   ].filter(Boolean).join(' · ');
   const sub = overall === 'first'
-    ? (forClient ? 'Пунктир — это ты в прошлый раз. Сегодня ты его нарисовал — в следующий раз будет с кем соревноваться.' : 'Сравнивать пока не с чем — это точка отсчёта.')
-    // одно упражнение — счёт уже в заголовке, вторую строку отдаём объяснению, кто такой Пунктир
-    : compared + score.first <= 1 ? (forClient ? (overall === 'loss' ? 'Пунктир — это ты в прошлый раз. Бывает — он подождёт.' : 'Пунктир — это ты в прошлый раз.') : 'по лучшему подходу упражнения')
-      : overall === 'loss' && forClient ? `${parts}. Бывает — он подождёт.` : `${parts}${forClient ? '. Пунктир — это ты в прошлый раз.' : ''}`;
+    ? (forClient ? 'В следующий раз будет с кем соревноваться — с собой.' : 'Сравнивать пока не с чем — это точка отсчёта.')
+    // одно упражнение — счёт уже в заголовке, вторую строку отдаём пояснению
+    : compared + score.first <= 1 ? (forClient ? (overall === 'loss' ? 'Бывает — в следующий раз догонишь.' : 'Сравниваем с тобой в прошлый раз.') : 'по лучшему подходу упражнения')
+      : overall === 'loss' && forClient ? `${parts}. Бывает — догонишь.` : `${parts}.`;
   return (
-    <section className="pk-summary" aria-label={forClient ? 'Ты и Пунктир' : 'Сегодня и прошлый раз'}>
+    <section className="pk-summary" aria-label={forClient ? 'Ты и ты в прошлый раз' : 'Сегодня и прошлый раз'}>
       <PunktirScene kind={sceneOf(overall)} size={116} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <b>{title}</b>
