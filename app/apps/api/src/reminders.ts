@@ -507,7 +507,7 @@ export async function onMissedAnswer(q: BotCallbackQuery, payload: string, kind:
   if (action.action === 'done') await onWorkoutCompleted(w.tenantId, w.id).catch(() => null);
   const more = 'shifted' in r && r.shifted && r.shifted > 1 ? ', следующие тоже сдвинуты' : '';
   const time = localTime(w.scheduledAt);
-  const text = action.action === 'done' ? '✅ Отмечено: сделана. Молодец!'
+  const text = action.action === 'done' ? '✅ Отмечено: сделана — засчитана в неделю и серию.'
     : action.action === 'skip' ? '⏭ Пропущена — дальше по плану.'
     : action.date === today ? `📅 Перенесена на сегодня в ${time}${more}.` : `📅 Перенесена на завтра в ${time}${more}.`;
   await closeButtons(q, text);

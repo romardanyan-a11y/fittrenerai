@@ -1,7 +1,9 @@
 import type { Momentum } from '@fit/domain';
+import { e1rm } from '@fit/domain';
+import { Board } from './Board.js';
 import type { ProgramDay } from '@fit/shared';
 import { isTimedExercise } from '@fit/shared';
-import { Card, SectionTitle } from './ui.js';
+import { Card } from './ui.js';
 import { Icon } from './Icon.js';
 import { repsLabel } from '../lib/program.js';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
@@ -403,32 +405,49 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
  */
 export function ProgressMomentumCard({ m }: { m: Momentum }) {
   if (!m.progress.length) return null;
+  // Табло (брендбук 14.10.2026): самый большой рост — одним числом на графите, остальное
+  // строками ниже. Процент — к расчётному максимуму месяц назад.
+  const [top, ...rest] = m.progress;
+  const before1rm = e1rm(top!.before.weight, top!.before.reps);
+  const pct = before1rm > 0 ? Math.round((top!.gainKg / before1rm) * 100) : 0;
   return (
     <>
-      <SectionTitle icon="chart">Прогресс за месяц</SectionTitle>
-      <Card>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {m.progress.map((p) => (
-            <div key={p.exerciseId} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-md)' }}>{p.name}</div>
-                <div className="mono" style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>
-                  {fmtKg(p.before.weight)}×{p.before.reps} → <b style={{ color: 'var(--text)' }}>{fmtKg(p.after.weight)}×{p.after.reps}</b>
+      <Board
+        label="РОСТ ЗА МЕСЯЦ"
+        aside={top!.name}
+        value={top!.gainKg}
+        decimals={Number.isInteger(top!.gainKg) ? 0 : 1}
+        prefix="+"
+        unit="кг"
+        delta={pct > 0 ? { text: `+${pct}%`, tone: 'up' } : undefined}
+        caption={<>к максимуму на раз<br />{fmtKg(top!.before.weight)}×{top!.before.reps} → {fmtKg(top!.after.weight)}×{top!.after.reps}</>}
+        ariaLabel={`${top!.name}: плюс ${fmtKg(top!.gainKg)} килограмма к максимуму на раз за месяц`}
+      />
+      {rest.length > 0 && (
+        <Card style={{ marginTop: 10 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {rest.map((p) => (
+              <div key={p.exerciseId} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-md)' }}>{p.name}</div>
+                  <div className="mono" style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>
+                    {fmtKg(p.before.weight)}×{p.before.reps} → <b style={{ color: 'var(--text)' }}>{fmtKg(p.after.weight)}×{p.after.reps}</b>
+                  </div>
                 </div>
+                <span
+                  className="mono"
+                  style={{ flexShrink: 0, padding: '5px 9px', borderRadius: 999, fontWeight: 800, fontSize: 'var(--t-sm)', background: 'var(--surface-2)', color: 'var(--c-green-text)' }}
+                >
+                  +{fmtKg(p.gainKg)} кг
+                </span>
               </div>
-              <span
-                className="mono"
-                style={{ flexShrink: 0, padding: '5px 9px', borderRadius: 999, fontWeight: 800, fontSize: 'var(--t-sm)', background: 'var(--surface-2)', color: 'var(--c-green-text)' }}
-              >
-                +{fmtKg(p.gainKg)} кг
-              </span>
-            </div>
-          ))}
-        </div>
-        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.4 }}>
-          «+ кг» — насколько выросла сила: расчётный максимум на один раз по лучшему подходу.
-        </div>
-      </Card>
+            ))}
+          </div>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.4 }}>
+            «+ кг» — насколько выросла сила: расчётный максимум на один раз по лучшему подходу.
+          </div>
+        </Card>
+      )}
     </>
   );
 }

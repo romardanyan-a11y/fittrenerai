@@ -438,7 +438,7 @@ async function onRenewAccept(q: BotCallbackQuery, packageId: string) {
     }
     return 'Передали тренеру';
   }
-  await closeButtons(q, '✅ Отлично! Счёт ниже.');
+  await closeButtons(q, '✅ Счёт ниже.');
   if (coach.telegramUserId) {
     await tgCall('sendMessage', {
       chat_id: coach.telegramUserId,

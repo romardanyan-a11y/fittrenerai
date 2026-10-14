@@ -56,7 +56,7 @@ export function burstFrom(el: Element | null | undefined, opts?: Parameters<type
  * Волна от точки касания: круг размером 2,2 стороны растёт и гаснет за 0,6 с. Ставится
  * один раз на документ: у элементов с data-ripple и у главных кнопок и карточек.
  */
-const RIPPLE = '[data-ripple], .hc-start, .plan-next-start, .rec-mini, .recipe-row, .recipe-cat, .rec-row, .plan-history-row';
+const RIPPLE = '[data-ripple], .hc-start, .plan-next-start, .recipe-row, .recipe-cat, .rec-row, .plan-history-row';
 /** Где последний раз коснулись экрана — оттуда разлетаются частицы отметки. */
 let lastPointer: { x: number; y: number } | null = null;
 export function burstAtPointer(opts?: Parameters<typeof burst>[2]) {

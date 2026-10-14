@@ -9,7 +9,7 @@ import { useOverlay } from '../store/ui.js';
 import { haptics } from '../platform/telegram.js';
 import { Icon } from './Icon.js';
 import { MoreButton } from './ui.js';
-import { CountUpText } from '../lib/fx.js';
+import { Board } from './Board.js';
 import { MuscleFigure, ReadinessLegend, readinessColor } from './MuscleMap.js';
 
 /**
@@ -95,7 +95,6 @@ function useReadiness(clientId: string) {
 
 /** Главная: две мини-фигуры, средняя готовность и самые уставшие мышцы — касание открывает «Тело». */
 export function MiniRecoveryCard({ clientId, sex }: { clientId: string; sex: Sex | null }) {
-  const theme = useApp((s) => s.theme);
   const show = useOverlay((s) => s.show);
   const readiness = useReadiness(clientId);
   const avg = averageReadiness(readiness.map((r) => r.score));
@@ -106,25 +105,28 @@ export function MiniRecoveryCard({ clientId, sex }: { clientId: string; sex: Sex
     .sort((a, b) => a.score! - b.score!)
     .slice(0, 3);
   const boost = readiness[0]?.habitBoostPct ?? 0;
+  // Табло (брендбук 14.10.2026): готовность одним большим числом на графите, мини-фигуры
+  // остаются справа — владельцу они нравились на главной (06.10). Число мелом, цвет —
+  // только у шкалы и у фигур; уставшие мышцы — словами под числом, а не таблетками.
+  const verdict = avg >= 75 ? 'можно тяжело' : avg >= 50 ? 'лучше полегче' : 'день на восстановление';
+  const tiredText = tired.length ? `устали: ${tired.slice(0, 2).map((r) => muscleRu(r.muscle).toLowerCase()).join(', ')}` : 'все мышцы свежие';
   return (
-    <button className="rec-mini" onClick={() => show('body', { clientId })} aria-label={`Готовность ${avg}%. Открыть карту тела`}>
-      <span className="rec-mini-figs" aria-hidden>
-        <MuscleFigure view="front" sex={sex ?? 'male'} scores={scores} theme={theme} height={118} />
-        <MuscleFigure view="back" sex={sex ?? 'male'} scores={scores} theme={theme} height={118} />
-      </span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        {/* одно слово с плитками и «Телом» — «Готовность» (было «Восстановление 73%» рядом с «Готовность 73%») */}
-        <span className="rec-mini-label">Готовность</span>
-        <span className="rec-mini-big" style={{ color: readinessColor(avg, theme) }}><CountUpText value={avg} />%</span>
-        <span className="rec-mini-chips">
-          {tired.length ? tired.map((r) => (
-            <em key={r.muscle}><i style={{ background: readinessColor(r.score, theme) }} />{muscleRu(r.muscle)}</em>
-          )) : <em><i style={{ background: readinessColor(95, theme) }} />Все мышцы свежие</em>}
-        </span>
-        {boost > 0 && <span className="rec-mini-boost">привычки ускоряют восстановление на {boost}%</span>}
-      </span>
-      <Icon name="chevron" size={18} color="var(--text-mute)" />
-    </button>
+    <Board
+      label="ГОТОВНОСТЬ"
+      aside={verdict}
+      value={avg}
+      unit="%"
+      caption={<>{tiredText}{boost > 0 && <span className="board-good">режим ускоряет на {boost}%</span>}</>}
+      scale={{ filled: Math.round(avg / 10), color: readinessColor(avg, 'dark') }}
+      side={(
+        <>
+          <MuscleFigure view="front" sex={sex ?? 'male'} scores={scores} theme="dark" height={92} />
+          <MuscleFigure view="back" sex={sex ?? 'male'} scores={scores} theme="dark" height={92} />
+        </>
+      )}
+      onClick={() => show('body', { clientId })}
+      ariaLabel={`Готовность ${avg}%, ${verdict}. Открыть карту тела`}
+    />
   );
 }
 
