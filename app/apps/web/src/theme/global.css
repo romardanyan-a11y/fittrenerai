@@ -3025,6 +3025,13 @@ textarea::placeholder {
   border-radius: 50%;
   flex: none;
 }
+.rec-big-when {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--c-green-text);
+}
 .rec-card,
 .rec-sel,
 .rec-list {

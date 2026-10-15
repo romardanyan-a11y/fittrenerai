@@ -36,6 +36,7 @@ import { MissedSessionCard } from '../components/MissedSession.js';
 import { MiniRecoveryCard } from '../components/BodyRecovery.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
 import { Notices } from '../components/Notices.js';
+import { ProgramDayPickSheet, programWeekDays, earlierUndone, type PickDay } from '../components/ProgramDayPick.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -88,6 +89,7 @@ function ClientHomeInner() {
   const toast = useApp((st) => st.toast);
   const isSelf = useIsSelf();
   const [dayPreview, setDayPreview] = useState(false);
+  const [dayPick, setDayPick] = useState(false);
 
   // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
@@ -220,6 +222,36 @@ function ClientHomeInner() {
     } catch {
       toast('Не удалось начать тренировку');
     }
+  }
+
+  // другой день программы: дни недели со статусами; «День 1 ещё не сделан», если по
+  // расписанию сегодня уже день 2 (владелец 15.10.2026 — жена не нашла, где выбрать другой)
+  // на карточке — сегодняшняя запись или (сегодня отдых) ближайшая следующая
+  const shown = booked ?? restHero?.session ?? null;
+  const pickDays = program && (todayDay || restHero) && !doneToday ? programWeekDays(program, shown) : [];
+  const undone = booked ? earlierUndone(pickDays) : null;
+  function pickDay(d: PickDay) {
+    setDayPick(false);
+    if (booked && d.week === booked.week && d.day === booked.day) { startToday(); return; }
+    if (!booked && restHero && d.week === restHero.session.week && d.day === restHero.session.day) { startPlanned(restHero.session.id); return; }
+    // пропущенную свою тренировку — переносим на сегодня: следующие сдвигаются, и расписание
+    // снова идёт по порядку (очные с тренером переносит тренер — тогда просто начинаем день)
+    const m = program?.missed?.find((x) => x.week === d.week && x.day === d.day && (isSelf || x.mode === 'online'));
+    if (m) {
+      checkInGate(() => void (async () => {
+        try {
+          const now = new Date();
+          const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+          await api.resolveMissed(m.id, { action: 'move', date: today });
+          await startPlannedNow(m.id);
+          void qcHome.invalidateQueries({ queryKey: ['program', clientId] });
+        } catch {
+          go(`/clients/${clientId}/workout?pw=${d.week}&pd=${d.day}`);
+        }
+      })());
+      return;
+    }
+    checkInGate(() => go(`/clients/${clientId}/workout?pw=${d.week}&pd=${d.day}`));
   }
 
   // null — данных о нагрузке ещё нет (новичок): карточки готовности тогда нет вовсе
@@ -365,6 +397,23 @@ function ClientHomeInner() {
           />
         )}
         <div className="hc-flow">
+        {pickDays.length > 1 && (
+          <Card onClick={() => { haptics.selection(); setDayPick(true); }} style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', minHeight: 56 }}>
+            <span aria-hidden style={{ width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: undone ? 'var(--partial)' : 'var(--text-dim)' }}>
+              <Icon name="calendar" size={18} />
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>
+                {undone ? `«${undone.title}» ещё не сделана` : 'Другой день программы'}
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 1, lineHeight: 1.35 }}>
+                {undone ? `сделать её сегодня вместо дня ${booked!.day}` : booked ? `сегодня по расписанию — день ${booked.day}` : 'любой день этой недели'}
+              </div>
+            </div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </Card>
+        )}
+        <ProgramDayPickSheet open={dayPick} onClose={() => setDayPick(false)} days={pickDays} onPick={pickDay} shownLabel={booked ? 'сегодня по расписанию' : 'следующая по расписанию'} onWholeProgram={() => { setDayPick(false); go('/me/program', 'tab'); }} />
         {carry.map((a) => (
           <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
             <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--c-blue)' }}>
