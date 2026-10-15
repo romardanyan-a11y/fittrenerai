@@ -2912,6 +2912,26 @@ textarea::placeholder {
 }
 
 /* ── Восстановление мышц: мини-карта на главной и экран «Тело» (по «Роме», 06.10.2026) ── */
+/* «Путь к результату» (15.10.2026, по образцу hh.ru «Откликнитесь ещё 9 раз»): число
+   тренировок до рубежа — красным для текста (тренировка), полоса — зелёным («сделано») */
+.result-path { display: grid; gap: 8px; padding: 12px 14px 12px 16px; }
+.result-path-main {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 44px; margin: -6px 0 -4px; padding: 0; border: 0; background: none;
+  color: var(--text); text-align: left; font: inherit; cursor: pointer;
+}
+.result-path-title { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 16px; font-weight: 800; line-height: 1.25; }
+.result-path-title b { color: var(--plate-red-text); font-weight: 800; }
+.result-path-title svg { color: var(--plate-red-text); }
+.result-path-text { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.result-path-bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.result-path-bar i { display: block; height: 100%; border-radius: 4px; background: var(--plate-green); }
+.result-path-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; font-weight: 700; color: var(--text-mute); font-variant-numeric: tabular-nums; }
+.result-path-photo {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -8px 0;
+  padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2);
+  color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
 /* Табло (брендбук 14.10.2026): одно большое число на графите. Железо --iron — #171819 на
    меловом белом и #0b0c0d на графите (самое тёмное место экрана), волосяной кант держит край
    в тёмной теме. Число — мелом Alumni Sans; цвет — только у шкалы, изменения и картинки. */

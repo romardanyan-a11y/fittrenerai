@@ -36,6 +36,7 @@ import { MissedSessionCard } from '../components/MissedSession.js';
 import { MiniRecoveryCard } from '../components/BodyRecovery.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
 import { Notices } from '../components/Notices.js';
+import { ResultPathCard } from '../components/ResultPath.js';
 import { ProgramDayPickSheet, programWeekDays, earlierUndone, type PickDay } from '../components/ProgramDayPick.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
@@ -545,6 +546,9 @@ function ClientHomeInner() {
         {/* самочувствие сегодня — от него зависят веса на сегодня (поправка считается при старте) */}
         <CheckInCard clientId={clientId} isSelf={isSelf} />
         </div>
+
+        {/* «Потренируйся ещё N раз» — до ближайшего рубежа, когда результат становится виден */}
+        {momentum && <ResultPathCard clientId={clientId} workouts={(momentum.history ?? []).reduce((n, h) => n + h.count, 0)} />}
 
         <div className="hc-flow">
         {/* напоминания — по одному: отчёт за неделю (ждёт тренер) первым, установка значка —
