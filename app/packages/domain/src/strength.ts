@@ -20,7 +20,7 @@
  * в интерфейсе (мастер показывает найденные в тексте цифры, пока тренер печатает).
  */
 import { clamp } from './readiness.js';
-import { REST_BY_ZONE, heavyDayMap, repRange, rpeFor, setsForRole, targetReps, zoneOf, niceRange, type RepZone, type ProgramBias } from './prescription.js';
+import { restSecondsFor, heavyDayMap, repRange, rpeFor, setsForRole, targetReps, zoneOf, niceRange, type RepZone, type ProgramBias } from './prescription.js';
 import { roundToPlate } from './units.js';
 import { restFor, tempoFor, tempoLoadFactor, effortRpe, mesoEmphasis, emphasisShift, type ProgramPrefs, type MesoEmphasis, type CycleModel } from './program-prefs.js';
 
@@ -670,6 +670,8 @@ export function expandProgram(opts: {
   models: ReadonlyMap<string, LoadModel | null>;
   /** отдых, усилие, темп, модель циклов — из мастера (program-prefs.ts) */
   prefs?: ProgramPrefs;
+  /** длина тренировки, минут: до 45 — отдых короче (restSecondsFor) */
+  minutes?: number | null;
 }): ExpandedWeek[] {
   const level = opts.level ?? 'intermediate';
   const prefs = opts.prefs ?? {};
@@ -737,7 +739,8 @@ export function expandProgram(opts: {
               repsMin: lo,
               repsMax: hi,
               weightKg,
-              restSeconds: restFor(REST_BY_ZONE[zone], prefs.rest),
+              // штанга и тренажёр с блинами — отдых по зоне; гантели и своё тело — до 2 минут
+              restSeconds: restFor(restSecondsFor(zone, { barbell: model != null && !model.perHand, minutes: opts.minutes }), prefs.rest),
               targetRpe: rpe,
               role: ex.role,
               ...(note ? { note } : {}),
@@ -1165,9 +1168,13 @@ export function biasLayoutHint(daysPerWeek: number, bias: ProgramBias, nameOf: (
   }).join('\n');
 }
 
-/** Сколько упражнений влезает в тренировку: ~13 минут на упражнение, от 3 до 10 (2 часа и больше). */
+/**
+ * Сколько упражнений влезает в тренировку: ~12 минут на упражнение, от 3 до 10 (2 часа и
+ * больше). Было 13 — при отдыхе 3 минуты даже у гантелей; с отдыхом по снаряду
+ * (restSecondsFor) в 45 минут влезает четыре упражнения, а не три.
+ */
 export function exercisesForMinutes(minutes: number): number {
-  return clamp(Math.round(minutes / 13), 3, 10);
+  return clamp(Math.round(minutes / 12), 3, 10);
 }
 
 /**
@@ -1214,7 +1221,11 @@ export function buildMicrocycle(opts: {
     // запасной вариант не должен совпасть с упражнением, которое уже стоит в этом дне
     const inDay = new Set(exercises.map((e) => e.exerciseId));
     for (const e of exercises) if (e.altExerciseId && inDay.has(e.altExerciseId)) e.altExerciseId = null;
-    return { title: n > 1 ? `${tpl.title} (${n})` : tpl.title, focus: tpl.focus, exercises };
+    // «Низ Б: становая» без становой (поясница, нет штанги) — просто «Низ Б»: название
+    // обещало упражнение, которого в дне нет
+    const lead = tpl.slots[0]?.[1];
+    const title = /присед|станов/i.test(tpl.title) && lead && !inDay.has(lead) ? tpl.title.split(':')[0]!.trim() : tpl.title;
+    return { title: n > 1 ? `${title} (${n})` : title, focus: tpl.focus, exercises };
   });
 }
 
