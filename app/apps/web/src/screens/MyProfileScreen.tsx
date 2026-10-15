@@ -1,3 +1,5 @@
+import { useBotUsername } from '../components/BotMoveCard.js';
+import { shareToTelegram, haptics } from '../platform/telegram.js';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
@@ -31,6 +33,7 @@ const word = (n: number, one: string, few: string, many: string) =>
   n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many;
 
 export function MyProfileScreen() {
+  const bot = useBotUsername();
   const isSelf = useIsSelf();
   const session = useApp((s) => s.session);
   const theme = useApp((s) => s.theme);
@@ -223,6 +226,16 @@ export function MyProfileScreen() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Полезное</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>короткие статьи: тренировки, питание, сон</div>
+            </div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </ListRow>
+          {/* вдвоём бросают реже (15.10.2026): с партнёром тренируются дольше и чаще —
+              эффект Кёлера (Feltz 2011) и групповая сплочённость (Carron 1996) */}
+          <ListRow onClick={() => { haptics.selection(); shareToTelegram(`https://t.me/${bot}`, 'Давай тренироваться вместе! Я занимаюсь в Setly: программа под тебя, веса и прогресс считаются сами. Присоединяйся 💪'); }}>
+            <RowIcon name="users" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Позвать друга</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>вдвоём бросают реже — ссылка в Telegram</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>

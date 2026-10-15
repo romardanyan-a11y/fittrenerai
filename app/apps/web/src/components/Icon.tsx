@@ -10,7 +10,7 @@ import type React from 'react';
 export type IconName =
   | 'users' | 'calendar' | 'dumbbell' | 'user' | 'chart' | 'gift' | 'megaphone'
   | 'link' | 'card' | 'plus' | 'chevron' | 'camera' | 'note' | 'ruler' | 'apple'
-  | 'doc' | 'play' | 'edit' | 'trash' | 'check' | 'flame' | 'trophy' | 'sparkles'
+  | 'doc' | 'play' | 'edit' | 'trash' | 'check' | 'flame' | 'snow' | 'trophy' | 'sparkles'
   | 'timer' | 'target' | 'blocks' | 'search' | 'video' | 'sun' | 'moon' | 'back'
   | 'sleep' | 'muscle' | 'bolt' | 'ticket' | 'scale' | 'star'
   | 'send' | 'refresh' | 'close' | 'mic' | 'warning' | 'money' | 'pin'
@@ -54,6 +54,8 @@ const PATHS: Record<IconName, React.ReactNode> = {
   edit: <><path d="M4.5 19.5l4.2-.9L19.3 8.3a2 2 0 0 0 0-2.8l-.8-.8a2 2 0 0 0-2.8 0L5.1 15.3z" /><path d="M14.8 6.9l2.3 2.3" /></>,
   trash: <><path d="M4.5 7h15M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7" /><path d="M6.5 7l.9 12.1a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4L17.5 7" /></>,
   check: <><path d="M5 12.5l4.5 4.5L19 7" /></>,
+  // заморозка серии (как у Duolingo): снежинка — пропущенный день сохранён
+  snow: <><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" /><path d="M9.6 4.6 12 7l2.4-2.4M9.6 19.4 12 17l2.4 2.4" /></>,
   flame: <><path d="M12 3.5s5 3.7 5 8.2a5 5 0 0 1-10 0c0-1.6.7-3 1.6-4.1.3 1.2 1 2 1.9 2.2C10.8 8 11.5 5.6 12 3.5z" /><path d="M12 20.5a3 3 0 0 0 3-3c0-1.8-3-3.8-3-3.8s-3 2-3 3.8a3 3 0 0 0 3 3z" /></>,
   trophy: <><path d="M7.5 4.5h9v5a4.5 4.5 0 0 1-9 0z" /><path d="M7.5 6H5a2.5 2.5 0 0 0 2.5 4.5M16.5 6H19a2.5 2.5 0 0 1-2.5 4.5" /><path d="M12 14v3.5M8.5 20h7" /></>,
   sparkles: <><path d="M12 3.5l1.6 4.4 4.4 1.6-4.4 1.6L12 15.5l-1.6-4.4L6 9.5l4.4-1.6z" /><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z" /></>,

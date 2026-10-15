@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Achievement } from '@fit/shared';
-import { pluralRu, achievementFamily } from '@fit/domain';
+import { pluralRu, achievementFamily, tonnageNext } from '@fit/domain';
+import { Icon } from './Icon.js';
 import { api } from '../api/index.js';
 import { Card, SectionTitle, Switch } from './ui.js';
 import { useApp } from '../store/app.js';
@@ -79,6 +80,29 @@ export function RewardsSection({ clientId }: { clientId: string }) {
     <>
       {/* первые 7 дней месяца — итоги прошлого (тренировки, тоннаж, рост) */}
       {momentum?.month && <MonthRecapCard clientId={clientId} recap={momentum.month} />}
+      {/* «ещё 1,2 т — до веса синего кита»: близкая цель в тоннах (15.10.2026) */}
+      {game && game.tonnage > 0 && (() => {
+        const t = tonnageNext(game.tonnage);
+        if (!t) return null;
+        const ton = (kg: number) => String(Math.round(kg / 100) / 10).replace('.', ',');
+        const pct = Math.max(4, Math.round((game.tonnage / t.targetKg) * 100));
+        return (
+          <Card style={{ marginTop: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span aria-hidden style={{ width: 40, height: 40, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--tint-yellow)', color: 'var(--plate-yellow-text)' }}>
+                <Icon name="dumbbell" size={19} strokeWidth={2.2} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.3 }}>Ещё {ton(t.leftKg)} т — до веса {t.next}</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>поднято за всё время — {ton(game.tonnage)} т{t.done ? ` · вес ${t.done} уже позади` : ''}</div>
+              </div>
+            </div>
+            <div style={{ height: 8, borderRadius: 4, background: 'var(--surface-2)', marginTop: 10, overflow: 'hidden' }}>
+              <i style={{ display: 'block', height: '100%', width: `${pct}%`, borderRadius: 4, background: 'var(--plate-yellow)' }} />
+            </div>
+          </Card>
+        );
+      })()}
       {/* уровень, серия недель и мини-лига — ради возвращаемости, а не ради цифр.
           Уровень — только когда есть опыт: «уровень 1, 0 XP» новичку ни о чём не говорит. */}
       {game && game.xp > 0 && (

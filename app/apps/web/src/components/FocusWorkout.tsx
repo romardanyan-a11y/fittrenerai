@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { formatClock, platesFor, recommendLoad, warmupLadder, pluralRu } from '@fit/domain';
+import { useRecordHint } from './RecordHint.js';
 import { EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout } from '../store/workout.js';
 import { burstAtPointer } from '../lib/fx.js';
@@ -160,6 +161,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   const allDone = allSets.length > 0 && done === allSets.length;
   const curIdx = ex ? ex.sets.findIndex((s) => !s.done) : -1;
   const cur = ex && curIdx >= 0 ? ex.sets[curIdx] : undefined;
+  // «до рекорда»: сколько повторов с этим весом дадут новый максимум на раз
+  const recordHint = useRecordHint(workout?.clientId ?? '', ex, cur);
   const nextOpen = exs.findIndex((e, i) => i !== idx && e.sets.some((s) => !s.done));
 
   // после отметки следующий подход сам встаёт над нижней полосой — не надо листать мокрым пальцем
@@ -731,7 +734,21 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               </div>
             );
           }
-          if (!resting) return null;
+          if (!resting) {
+            // до рекорда — жёлтой строкой с кубком («рекорды»), пока не начат подход
+            if (!recordHint) return null;
+            return (
+              <div role="status" style={{ ...infoBox, background: 'var(--tint-yellow)' }}>
+                <span style={{ width: 34, height: 34, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--plate-yellow)', color: 'var(--yellow-ink)' }}>
+                  <Icon name="trophy" size={18} strokeWidth={2.2} />
+                </span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>До рекорда — один подход</span>
+                  <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-dim)', lineHeight: 1.35, marginTop: 1 }}>{recordHint}</span>
+                </span>
+              </div>
+            );
+          }
           // только отдых — вся строка одна кнопка: тап — прибавить, убавить или закончить отдых
           return (
             <button
@@ -746,7 +763,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                 {overtime != null
                   ? <>пора{nextUp ? <> · <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : null}</>
                   : breathHint ? 'дыши в такт шару слева'
-                    : nextUp ? <>дальше <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : 'отдых'}
+                    : nextUp ? <>дальше <b style={{ color: 'var(--text)' }}>{nextUp}</b>{recordHint ? <> · <b style={{ color: 'var(--plate-yellow-text)' }}>{recordHint}</b></> : null}</> : 'отдых'}
               </span>
               <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0, transform: 'rotate(-90deg)' }} />
             </button>

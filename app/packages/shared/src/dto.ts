@@ -232,6 +232,8 @@ export const WorkoutSummarySchema = z.object({
   daysAgo: z.number(),
   /** дата завершения, YYYY-MM-DD (местная) */
   date: z.string().optional(),
+  /** когда завершена (ISO) — по ней «обычно тренируешься в вт и чт около 19:00» */
+  at: z.string().optional(),
   /** день программы, если тренировка по ней */
   program: z.object({ week: z.number(), day: z.number() }).optional(),
 });
@@ -828,6 +830,15 @@ export const GamificationSchema = z.object({
   xpForLevel: z.number().nullable(),
   xpToNext: z.number().nullable(),
   streakWeeks: z.number(),
+  /** серия активных дней, как в Duolingo (domain/daily-streak.ts) */
+  daily: z.object({
+    current: z.number(),
+    todayDone: z.boolean(),
+    freezes: z.number(),
+    best: z.number(),
+    nextMilestone: z.number().nullable(),
+    week: z.array(z.object({ date: z.string(), state: z.enum(['active', 'frozen', 'paused', 'missed', 'today']) })),
+  }).optional(),
   workouts: z.number(),
   tonnage: z.number(),
   prs: z.number(),

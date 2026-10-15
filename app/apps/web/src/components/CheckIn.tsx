@@ -117,6 +117,7 @@ export function useCheckInGate(clientId: string, isSelf: boolean) {
     try {
       await api.submitCheckIn(clientId, draft);
       await qc.invalidateQueries({ queryKey: ['checkin-today', clientId] });
+      void qc.invalidateQueries({ queryKey: ['gamification', clientId] });
       haptics.success();
     } catch (e) {
       // не отметилось — всё равно начинаем: тренировка важнее отметки

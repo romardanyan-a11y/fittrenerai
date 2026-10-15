@@ -109,6 +109,8 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
     void qc.invalidateQueries({ queryKey: ['habits', clientId] });
     // сон, белок, вода ускоряют восстановление — карта тела пересчитывается
     void qc.invalidateQueries({ queryKey: ['readiness', clientId] });
+    // отмеченная привычка держит серию активных дней
+    void qc.invalidateQueries({ queryKey: ['gamification', clientId] });
   }
 
   const startPress = (it: Item) => {

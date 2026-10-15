@@ -48,3 +48,26 @@ export function workoutFacts(cur: Omit<WorkoutSnapshot, 'daysAgo'>, history: Wor
   if (facts.length < 2 && month.length >= 3 && cur.sets > max(month, (h) => h.sets)) facts.push('Больше всего подходов за месяц');
   return facts.slice(0, 2);
 }
+
+/**
+ * Следующая «вещь» по тоннажу за всё время (15.10.2026, «ещё 1,2 т — до веса синего кита»):
+ * цель видна и близка. Веса — общеизвестные округлённые: легковушка 1,4 т, слон 5 т,
+ * автобус 11 т, фура 40 т, синий кит 150 т, Статуя Свободы 225 т, МКС 420 т,
+ * Эйфелева башня 7 300 т.
+ */
+// родительный падеж: «до веса синего кита» — без рода у глагола (клиенту — без «поднял/подняла»)
+const BIG: Array<{ kg: number; gen: string }> = [
+  { kg: 1_400, gen: 'легковушки' },
+  { kg: 5_000, gen: 'слона' },
+  { kg: 11_000, gen: 'автобуса' },
+  { kg: 40_000, gen: 'фуры' },
+  { kg: 150_000, gen: 'синего кита' },
+  { kg: 225_000, gen: 'Статуи Свободы' },
+  { kg: 420_000, gen: 'МКС' },
+  { kg: 7_300_000, gen: 'Эйфелевой башни' },
+];
+export function tonnageNext(kg: number): { done: string | null; next: string; leftKg: number; targetKg: number } | null {
+  const i = BIG.findIndex((b) => kg < b.kg);
+  if (i < 0) return null;
+  return { done: i > 0 ? BIG[i - 1]!.gen : null, next: BIG[i]!.gen, leftKg: BIG[i]!.kg - kg, targetKg: BIG[i]!.kg };
+}

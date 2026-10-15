@@ -119,7 +119,7 @@ export function CoachFeed() {
     qc.setQueryData<CoachFeedItem[]>(['coach-feed'], (list) => list?.map((x) => (x.id === w.id ? { ...x, reaction: '👏' } : x)));
     try {
       const r = await api.reactToWorkout(w.id, '👏');
-      toast(r.sent ? `${w.clientName.split(' ')[0]} получит 👏 в Telegram` : 'Отмечено 👏');
+      toast(r.sent ? (w.milestone ? `${w.clientName.split(' ')[0]} получит поздравление с ${w.milestone}-й тренировкой` : `${w.clientName.split(' ')[0]} получит 👏 в Telegram`) : 'Отмечено 👏');
     } catch (e) {
       qc.setQueryData<CoachFeedItem[]>(['coach-feed'], (list) => list?.map((x) => (x.id === w.id ? { ...x, reaction: null } : x)));
       toast(errorText(e, 'Не удалось отправить'));
@@ -150,6 +150,13 @@ export function CoachFeed() {
                 {summary(w)}
                 <span style={{ whiteSpace: 'nowrap' }}> · {when(w.completedAt)}</span>
               </div>
+              {/* круглая тренировка — повод поздравить (👏 справа уйдёт клиенту с числом) */}
+              {w.milestone ? (
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 5, padding: '3px 9px 3px 6px', borderRadius: 999, background: 'var(--tint-yellow)', color: 'var(--plate-yellow-text)', fontSize: 12.5, fontWeight: 800 }}>
+                  <Icon name="trophy" size={14} strokeWidth={2.2} />
+                  {w.milestone}-я тренировка{w.reaction ? '' : ' — поздравьте'}
+                </div>
+              ) : null}
               {/* что написал клиент — первым: «новый зал», «плечо щёлкает» объясняют цифры */}
               {(w.clientNote || (w.clientNotes ?? 0) > 0) && (
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginTop: 4, color: 'var(--text)', fontSize: 12.5, fontWeight: 600, lineHeight: 1.35 }}>

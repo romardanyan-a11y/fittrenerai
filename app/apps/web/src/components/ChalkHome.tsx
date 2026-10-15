@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { CSSProperties } from 'react';
 import type { ProgramDay } from '@fit/shared';
 import { isTimedExercise } from '@fit/shared';
@@ -26,7 +27,7 @@ const fmtKg = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 const kgSpoken = (n: number) => (Number.isInteger(n) ? pluralRu(n, 'килограмм', 'килограмма', 'килограммов') : `${fmtKg(n)} килограмма`);
 
 /** Дата сверху, крупное приветствие, аватар справа — вход в профиль. */
-export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat, greet = 'Привет' }: {
+export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat, greet = 'Привет', streak }: {
   date: string;
   /** «Привет» у клиента, «Добрый день» у тренера (по часам телефона) */
   greet?: string;
@@ -36,6 +37,8 @@ export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat, greet
   onAvatar: () => void;
   /** переписка с тренером — круглая кнопка слева от аватара (только у клиента тренера) */
   chat?: { unread: number; onOpen: () => void };
+  /** огонёк серии активных дней (DailyStreak) — первым в ряду кнопок шапки */
+  streak?: ReactNode;
 }) {
   const first = name.split(' ')[0] ?? name;
   return (
@@ -45,6 +48,7 @@ export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat, greet
         <h1 className="hc-greet">{greet}, {first}</h1>
       </div>
       <div className="hc-head-actions">
+        {streak}
         {chat && (
           <button
             onClick={chat.onOpen}
@@ -271,7 +275,11 @@ export function ChalkWeek({ m, habits, recovery, streak }: {
         <h2 className="hc-card-title">Неделя</h2>
         {goal > 0 && (
           <span className="hc-card-note">
-            {m.week.done >= goal ? 'цель недели взята' : `ещё ${pluralRu(goal - m.week.done, 'тренировка', 'тренировки', 'тренировок')}`}
+            {/* что даст следующая тренировка, а не просто «ещё 1» (15.10.2026, эффект близкой цели) */}
+            {m.week.done >= goal ? 'цель недели взята'
+              : m.week.done === 0 && m.streakWeeks > 0 ? `одна — и серия ${m.streakWeeks + 1} нед.`
+              : goal - m.week.done === 1 ? 'ещё одна — и цель недели'
+              : `ещё ${pluralRu(goal - m.week.done, 'тренировка', 'тренировки', 'тренировок')}`}
           </span>
         )}
       </div>

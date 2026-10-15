@@ -37,6 +37,9 @@ import { MiniRecoveryCard } from '../components/BodyRecovery.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
 import { Notices } from '../components/Notices.js';
 import { ResultPathCard } from '../components/ResultPath.js';
+import { UsualSlotCard } from '../components/UsualSlot.js';
+import { MeasureNudge } from '../components/MeasureNudge.js';
+import { StreakChip, StreakSheet, StreakCelebration, useStreakCelebration } from '../components/DailyStreak.js';
 import { ProgramDayPickSheet, programWeekDays, earlierUndone, type PickDay } from '../components/ProgramDayPick.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
@@ -91,6 +94,7 @@ function ClientHomeInner() {
   const isSelf = useIsSelf();
   const [dayPreview, setDayPreview] = useState(false);
   const [dayPick, setDayPick] = useState(false);
+  const [streakOpen, setStreakOpen] = useState(false);
 
   // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
@@ -110,6 +114,8 @@ function ClientHomeInner() {
   const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
   // серия недель — плиткой в «Неделе» (тот же запрос, что в «Я» и наградах)
   const { data: game } = useQuery({ queryKey: ['gamification', clientId], queryFn: () => api.getGamification(clientId) });
+  // рубеж серии (3, 7, 14…) — праздник один раз; день засчитан вживую — «серия +1»
+  const streakParty = useStreakCelebration(me?.id ?? (isSelf ? clientId : null), game?.daily);
   // «Новое в Setly» — в профиле; здесь только точка на аватарке (для тех, кто уже тренируется)
   const newsDot = whatsNewDot((momentum?.history ?? []).reduce((n, h) => n + h.count, 0) >= 3);
   const { data: habitsState } = useQuery({ queryKey: ['habits', clientId], queryFn: () => api.getHabits(clientId) });
@@ -273,7 +279,19 @@ function ClientHomeInner() {
           newsDot={newsDot}
           onAvatar={() => { haptics.selection(); go('/me/profile'); }}
           chat={isSelf ? undefined : { unread: chatUnread, onOpen: openChat }}
+          streak={game?.daily ? <StreakChip daily={game.daily} onOpen={() => setStreakOpen(true)} /> : undefined}
         />
+        {game?.daily && (
+          <StreakSheet
+            open={streakOpen}
+            onClose={() => setStreakOpen(false)}
+            daily={game.daily}
+            onCheckIn={() => { setStreakOpen(false); setHomeParams({ checkin: '1' }, { replace: true }); }}
+            onHabits={() => { setStreakOpen(false); document.querySelector('[data-tour="habits"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}
+            onWorkout={() => { setStreakOpen(false); if (todayDay) startToday(); else show('newWorkout', { clientId }); }}
+          />
+        )}
+        {streakParty.milestone != null && <StreakCelebration days={streakParty.milestone} onClose={streakParty.close} />}
 
         <div className="hc-flow">
 
@@ -556,6 +574,10 @@ function ClientHomeInner() {
         <Notices label={['напоминание', 'напоминания', 'напоминаний']}>
           {/* отчёт за неделю — клиенту тренера, с пятницы по понедельник */}
           {!isSelf && <WeeklyReportCard clientId={clientId} />}
+          {/* «обычно в вт и чт около 19:00 — поставить в расписание?» — занимающемуся сам */}
+          {isSelf && <UsualSlotCard clientId={clientId} program={program} />}
+          {/* замеры — раз в 4 недели: вес стоит, а объёмы уходят */}
+          <MeasureNudge clientId={clientId} workouts={(momentum?.history ?? []).reduce((n, h) => n + h.count, 0)} />
           {/* иконка на экран телефона — после первой тренировки, когда ясно, что приложение нужно */}
           {!activeWorkout && (momentum?.history ?? []).reduce((n, h) => n + h.count, 0) > 0 && (
             <HomeScreenHint style={{ marginTop: 12 }} />
@@ -672,6 +694,7 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
     try {
       await api.submitCheckIn(clientId, draft);
       await qc.invalidateQueries({ queryKey: ['checkin-today', clientId] });
+      void qc.invalidateQueries({ queryKey: ['gamification', clientId] });
       setEditing(false);
       toast(isSelf ? 'Отмечено ✓' : 'Спасибо! Тренер увидит это ✓');
     } catch (e) {
