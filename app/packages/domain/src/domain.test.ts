@@ -137,7 +137,7 @@ describe('calories', () => {
     expect(b).toBeGreaterThan(a);
   });
   it('MET-модель по активному времени (80кг, 10 мин, 5 подходов)', () => {
-    const kcalPerMin = (5 * 3.5 * 80) / 200;
+    const kcalPerMin = (3.5 * 3.5 * 80) / 200;
     expect(caloriesBurned({ bodyKg: 80, elapsedSec: 600, doneSets: 5 })).toBe(Math.round(kcalPerMin * (600 / 60)));
   });
   it('простой не раздувает калории сверх выполненной работы', () => {

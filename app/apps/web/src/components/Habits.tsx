@@ -30,9 +30,9 @@ function HabitMark({ id, emoji, size }: { id: string; emoji: string; size: numbe
     : <span aria-hidden style={{ fontSize: size * 0.85, lineHeight: 1 }}>{emoji}</span>;
 }
 
-export function habitItems(state: HabitsState | undefined, weightKg: number | null | undefined): Item[] {
+export function habitItems(state: HabitsState | undefined, weightKg: number | null | undefined, heightCm?: number | null): Item[] {
   return activeHabits(state?.config).map((a) => (a.def
-    ? { id: a.id, title: habitTitle(a.def, weightKg), short: a.def.short, emoji: a.def.emoji, color: a.def.color, def: a.def }
+    ? { id: a.id, title: habitTitle(a.def, weightKg, heightCm), short: a.def.short, emoji: a.def.emoji, color: a.def.color, def: a.def }
     : { id: a.id, title: a.custom!.title, short: a.custom!.title, emoji: a.custom!.emoji, color: '#7E878F' }));
 }
 
@@ -56,7 +56,7 @@ function streakOf(state: HabitsState, id: string): number {
   return n;
 }
 
-export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg: number | null | undefined }) {
+export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string; weightKg: number | null | undefined; heightCm?: number | null }) {
   const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
   const { data: state } = useQuery({ queryKey: ['habits', clientId], queryFn: () => api.getHabits(clientId) });
@@ -66,7 +66,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
   const press = useRef<{ t: ReturnType<typeof setTimeout> | null; fired: boolean }>({ t: null, fired: false });
 
   if (!state) return null;
-  const items = habitItems(state, weightKg);
+  const items = habitItems(state, weightKg, heightCm);
   const done = new Set(state.days[state.today] ?? []);
   const n = items.filter((i) => done.has(i.id)).length;
 
@@ -84,7 +84,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
         </Card>
         {createPortal(
           <Sheet local open={config} onClose={() => setConfig(false)} title="Мои привычки">
-            <HabitsConfigEditor clientId={clientId} state={state} weightKg={weightKg} />
+            <HabitsConfigEditor clientId={clientId} state={state} weightKg={weightKg} heightCm={heightCm} />
           </Sheet>,
           document.body,
         )}
@@ -196,7 +196,7 @@ export function HabitsCard({ clientId, weightKg }: { clientId: string; weightKg:
       )}
       {createPortal(
         <Sheet local open={config} onClose={() => setConfig(false)} title="Мои привычки">
-          <HabitsConfigEditor clientId={clientId} state={state} weightKg={weightKg} />
+          <HabitsConfigEditor clientId={clientId} state={state} weightKg={weightKg} heightCm={heightCm} />
         </Sheet>,
         document.body,
       )}
@@ -256,7 +256,7 @@ function HabitGuide({ item, state, all, onPick }: { item: Item; state: HabitsSta
 }
 
 /** Какие привычки включены + своя привычка. */
-function HabitsConfigEditor({ clientId, state, weightKg }: { clientId: string; state: HabitsState; weightKg: number | null | undefined }) {
+function HabitsConfigEditor({ clientId, state, weightKg, heightCm }: { clientId: string; state: HabitsState; weightKg: number | null | undefined; heightCm?: number | null }) {
   const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
   const [title, setTitle] = useState('');
@@ -295,8 +295,8 @@ function HabitsConfigEditor({ clientId, state, weightKg }: { clientId: string; s
         {HABITS.map((h, i) => (
           <ListRow key={h.id} first={i === 0}>
             <span style={{ width: 28, display: 'grid', placeItems: 'center', flexShrink: 0, color: 'var(--text)' }}><HabitMark id={h.id} emoji={h.emoji} size={20} /></span>
-            <span style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14 }}>{habitTitle(h, weightKg)}</span>
-            <Switch stretch label={habitTitle(h, weightKg)} on={isOn(h)} onChange={(v) => setStd(h, v)} />
+            <span style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14 }}>{habitTitle(h, weightKg, heightCm)}</span>
+            <Switch stretch label={habitTitle(h, weightKg, heightCm)} on={isOn(h)} onChange={(v) => setStd(h, v)} />
           </ListRow>
         ))}
         {cfg.custom.map((c) => (

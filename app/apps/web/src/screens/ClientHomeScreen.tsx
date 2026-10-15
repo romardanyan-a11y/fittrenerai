@@ -552,7 +552,7 @@ function ClientHomeInner() {
             было до десяти карточек подряд (владелец 04.10: «слишком много кнопок — человек теряется»). */}
         {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
         <div data-tour="habits">
-          <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} />
+          <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} heightCm={me?.heightCm ?? null} />
         </div>
 
         {/* восстановление мини-картой — касание открывает «Тело» (как в «Роме» владельца, 06.10.2026) */}

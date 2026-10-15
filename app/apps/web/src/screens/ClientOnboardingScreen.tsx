@@ -13,7 +13,7 @@ import { errorText } from '../lib/errors.js';
 import { TextField, MoreButton } from '../components/ui.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { RulerPicker } from '../components/RulerPicker.js';
-import { HABITS, HABIT_TEMPLATES, habitTitle, habitsConfigFromPick } from '@fit/shared/data';
+import { HABITS, HABIT_TEMPLATES, habitTitle, habitsConfigFromPick, waterGoalGlasses } from '@fit/shared/data';
 import { bySex } from '../lib/gender.js';
 import { ConsentCheck, useHealthConsent } from '../components/HealthConsent.js';
 
@@ -139,14 +139,16 @@ export const FOOD_MODES: Array<{ value: FoodMode; label: string; sub: string; ic
   { value: 'off', label: 'Не сейчас', sub: 'включить можно потом во вкладке «Питание»', icon: 'close' },
 ];
 type Pace = 'calm' | 'moderate' | 'fast';
+// сколько кг в неделю — не обещанием, а счётом по расходу этого человека (kgPerWeek):
+// раньше у всех стояло «~0,5 кг в неделю», а девушке 55 кг расчёт давал 0,3
 const PACES: Record<'loss' | 'gain', Array<{ value: Pace; label: string; sub: string }>> = {
   loss: [
-    { value: 'calm', label: 'Спокойно', sub: '~0,25 кг в неделю — легко держать' },
-    { value: 'moderate', label: 'Умеренно', sub: '~0,5 кг в неделю — оптимально' },
-    { value: 'fast', label: 'Быстрее', sub: '~0,75 кг в неделю — нужна дисциплина' },
+    { value: 'calm', label: 'Спокойно', sub: 'легко держать' },
+    { value: 'moderate', label: 'Умеренно', sub: 'оптимально' },
+    { value: 'fast', label: 'Быстрее', sub: 'нужна дисциплина' },
   ],
   gain: [
-    { value: 'calm', label: 'Спокойно', sub: 'медленно, почти без лишнего жира' },
+    { value: 'calm', label: 'Спокойно', sub: 'почти без лишнего жира' },
     { value: 'moderate', label: 'Умеренно', sub: 'оптимально для роста мышц' },
     { value: 'fast', label: 'Быстрее', sub: 'быстрее вес, но и жира больше' },
   ],
@@ -219,8 +221,12 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
   // «Итог»: что уже посчитано по ответам — видно, что анкета не «в никуда»
   const goalKind = goalFromText(goal);
   const targets = nutritionTargets({ weightKg: weight, heightCm: height, sex, age, goal: goalKind, activity, pace });
-  const kcalAt = (p: Pace) => nutritionTargets({ weightKg: weight, heightCm: height, sex, age, goal: goalKind, activity, pace: p }).kcal;
-  const water = (Math.round(weight * 0.035 * 2) / 2).toString().replace('.', ',');
+  const atPace = (p: Pace) => nutritionTargets({ weightKg: weight, heightCm: height, sex, age, goal: goalKind, activity, pace: p });
+  const kcalAt = (p: Pace) => atPace(p).kcal;
+  // «~0,3 кг в неделю» — по дефициту этого человека, а не одно число на всех
+  const paceKg = (p: Pace) => { const v = Math.abs(atPace(p).kgPerWeek); return `~${(Math.max(0.05, Math.round(v * 20) / 20)).toString().replace('.', ',')} кг в неделю`; };
+  // та же норма, что в «Питании» (waterGoalGlasses: 35 мл на кг, 1,5–3,5 л)
+  const water = (waterGoalGlasses(weight) / 4).toString().replace('.', ',');
 
   function baselines() {
     const out: Record<string, number> = {};
@@ -613,7 +619,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       body: (
         <Options>
           {PACES[goalKind].map((p) => (
-            <Option key={p.value} on={pace === p.value} label={`${p.label} · ${kcalAt(p.value).toLocaleString('ru-RU')} ккал`} sub={p.sub} onClick={() => pick(setPace, p.value)} />
+            <Option key={p.value} on={pace === p.value} label={`${p.label} · ${kcalAt(p.value).toLocaleString('ru-RU')} ккал`} sub={`${paceKg(p.value)} — ${p.sub}`} onClick={() => pick(setPace, p.value)} />
           ))}
           <Why>От темпа зависит норма калорий на день — видно сразу у каждого варианта.</Why>
         </Options>
@@ -669,7 +675,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           <Options>
             {HABITS.map((h) => (
               // значок набора, а не эмодзи в подписи (облик «Мел и гриф»)
-              <Option key={h.id} on={habitsPick.includes(h.id)} icon={habitIcon(h.id, h.emoji) ?? undefined} label={habitTitle(h, weight)} sub={h.pitch} onClick={() => toggleHabit(h.id)} />
+              <Option key={h.id} on={habitsPick.includes(h.id)} icon={habitIcon(h.id, h.emoji) ?? undefined} label={habitTitle(h, weight, height)} sub={h.pitch} onClick={() => toggleHabit(h.id)} />
             ))}
           </Options>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', margin: '18px 2px 8px' }}>Ещё — из готовых</div>
