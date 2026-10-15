@@ -113,11 +113,18 @@ export function habitsConfigFromPick(ids: readonly string[]): HabitsConfig {
   };
 }
 
-/** Подпись привычки с нормой под вес: белок 1,6 г/кг, вода 35 мл/кг. */
-export function habitTitle(h: HabitDef, weightKg: number | null | undefined): string {
+/**
+ * Подпись привычки с нормой под вес: белок — не меньше 1,6 г на кг (Morton 2018), вода —
+ * та же, что в «Питании» (waterGoalGlasses). Белок при лишнем весе — на «скорректированный»
+ * вес, как в нормах питания (domain/nutrition.ts → proteinWeightKg): нормальный вес при
+ * этом росте плюс треть лишнего. Без роста — на фактический вес.
+ */
+export function habitTitle(h: HabitDef, weightKg: number | null | undefined, heightCm?: number | null): string {
   const w = weightKg && weightKg > 30 ? weightKg : 70;
-  const protein = Math.round((w * 1.6) / 10) * 10;
-  const water = (Math.round((w * 0.035) * 2) / 2).toString().replace('.', ',');
+  const ideal = heightCm && heightCm > 100 ? 25 * (heightCm / 100) ** 2 : Infinity;
+  const ref = w <= ideal ? w : ideal + (w - ideal) / 3;
+  const protein = Math.round((ref * 1.6) / 10) * 10;
+  const water = (waterGoalGlasses(w) / 4).toString().replace('.', ',');
   return h.title.replace('{protein}', String(protein)).replace('{water}', water);
 }
 
@@ -127,7 +134,10 @@ export function habitTitle(h: HabitDef, weightKg: number | null | undefined): st
  */
 export function waterGoalGlasses(weightKg: number | null | undefined): number {
   const w = weightKg && weightKg > 30 ? weightKg : 70;
-  return Math.round((Math.round((w * 0.035) * 2) / 2) * 4);
+  // 35 мл на кг, но в пределах 1,5–3,5 л: мужчине 120 кг выходило 4,2 л. EFSA — 2,0 л в день
+  // женщине и 2,5 л мужчине со всей водой, из них ~80 % — питьё; тренировка добавляет 0,5–1 л
+  const litres = Math.min(3.5, Math.max(1.5, Math.round((w * 0.035) * 2) / 2));
+  return Math.round(litres * 4);
 }
 
 /** Включённые привычки человека: стандартные по умолчанию ± его выбор, плюс свои. */
