@@ -6,7 +6,7 @@ import { tgCall, onBotCallback, closeButtons, openAppKeyboard, appUrl, type BotC
 import { ok } from './http.js';
 import { runRenewalOffers } from './invoices.js';
 import { runWeeklyRecaps } from './recaps.js';
-import { runComebackNudges } from './comeback.js';
+import { runComebackNudges, runFirstWorkoutNudges } from './comeback.js';
 import { NOT_SELF_PROGRAM, holdUntilFirstWorkout, resolveMissed, type MissedAction } from './program-schedule.js';
 import { onWorkoutCompleted } from './features.js';
 
@@ -541,6 +541,8 @@ async function runAllNotifications(now: Date, log?: (e: unknown) => void) {
     }),
     weeklyRecap: await safe(() => runWeeklyRecaps(now)),
     comeback: await safe(() => runComebackNudges(now)),
+    // не начавшим — «первая тренировка ждёт» (до первой тренировки теряется больше всего людей)
+    firstWorkout: await safe(() => runFirstWorkoutNudges(now)),
     food: await safe(() => runFoodReminders(now)),
     // автопродление тарифов — только когда подключена ЮKassa
     billing: await safe(() => runSubscriptionRenewals(now)),

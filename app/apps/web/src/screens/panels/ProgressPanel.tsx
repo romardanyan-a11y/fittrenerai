@@ -23,6 +23,7 @@ import { BodyRecoveryView } from '../../components/BodyRecovery.js';
 import { ProgressMomentumCard } from '../../components/Momentum.js';
 import { LoadCorridorCard } from '../../components/LoadCorridor.js';
 import { DynamicsCard, ExtraLifts } from '../../components/ProgressPickers.js';
+import { ShareStrengthRow } from '../../components/ShareStrength.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
 
@@ -95,6 +96,8 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
                 (индекс силы, календарь, силовые, графики, инструменты) — за «Подробнее»: вкладка
                 была на 8 блоков и два с лишним экрана (разбор 12.10.2026, «минимализм») */}
             {asTab && momentum && <ProgressMomentumCard m={momentum} />}
+            {/* силовые картинкой — показать другу без скриншотов (владелец 15.10.2026) */}
+            {asTab && <ShareStrengthRow clientId={clientId} name={myCard?.fullName ?? 'Мои силовые'} momentum={momentum} />}
             <SectionTitle icon="chart">Упражнения</SectionTitle>
             <ExerciseProgressList clientId={clientId} />
             {/* коридор нагрузки — ровно, перебор или недобор одной картинкой (09.10.2026) */}

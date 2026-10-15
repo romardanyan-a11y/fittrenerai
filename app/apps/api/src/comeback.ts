@@ -36,6 +36,76 @@ function nextDayTitle(plan: ProgramWeek[], last: { programWeek: number | null; p
   return plan[(idx + 1) % plan.length]?.days[0]?.title ?? null;
 }
 
+/**
+ * Первая тренировка (15.10.2026). «Вернись» зовёт только тех, кто уже тренировался, а
+ * больше всего людей фитнес-приложения теряют до первой тренировки: анкета пройдена,
+ * программа составлена — и тишина. Здесь два доброго слова: через сутки после прихода и
+ * на третий день, если первой тренировки так и нет. Отметка — в comebackNudgedAt: первое
+ * ставит её, второе — если с первого прошло двое суток. Дальше не пишем.
+ */
+const FIRST_NUDGE_AFTER_H = 20;
+const SECOND_NUDGE_AFTER_DAYS = 3;
+const NEWCOMER_WINDOW_DAYS = 7;
+
+export async function runFirstWorkoutNudges(now = new Date()) {
+  const hour = localHour(now);
+  if (hour < HOUR_FROM || hour >= HOUR_TO) return { skipped: 'hour' as const, sent: 0 };
+  const candidates = await prisma.client.findMany({
+    where: {
+      status: 'active',
+      tenant: { type: SELF_TENANT },
+      coach: { comebackNudges: true },
+      user: { telegramUserId: { not: null } },
+      createdAt: { gte: new Date(now.getTime() - NEWCOMER_WINDOW_DAYS * DAY), lte: new Date(now.getTime() - FIRST_NUDGE_AFTER_H * 3_600_000) },
+      workouts: { none: { status: { in: ['completed', 'in_progress'] } } },
+    },
+    include: { user: true },
+    take: 500,
+  });
+  let sent = 0;
+  for (const cl of candidates) {
+    const tgId = cl.user?.telegramUserId;
+    if (!tgId) continue;
+    const nudged = cl.comebackNudgedAt;
+    const ageDays = (now.getTime() - cl.createdAt.getTime()) / DAY;
+    const first = !nudged;
+    const second = !!nudged && ageDays >= SECOND_NUDGE_AFTER_DAYS && now.getTime() - nudged.getTime() >= 2 * DAY
+      // второе уже было, если первое отправлено больше чем за двое суток до него — не повторяем
+      && nudged.getTime() - cl.createdAt.getTime() < 2 * DAY;
+    if (!first && !second) continue;
+    // тренировка уже в расписании рядом — про неё напомнит обычное напоминание
+    const planned = await prisma.workout.count({
+      where: { clientId: cl.id, status: 'planned', scheduledAt: { gte: now, lt: new Date(now.getTime() + 2 * DAY) } },
+    });
+    if (planned > 0) continue;
+    const claimed = await prisma.client.updateMany({ where: { id: cl.id, comebackNudgedAt: nudged ?? null }, data: { comebackNudgedAt: now } });
+    if (claimed.count === 0) continue;
+
+    const program = await prisma.clientProgram.findFirst({ where: { clientId: cl.id }, select: { plan: true, meta: true } });
+    const plan = (program?.plan ?? []) as ProgramWeek[];
+    const day1 = plan[0]?.days[0];
+    const minutes = (program?.meta as { minutesPerSession?: number } | null)?.minutesPerSession ?? null;
+    const name = cl.fullName.split(' ')[0];
+    const what = day1 ? `«${day1.title}» · ${day1.exercises.length} упражнений${minutes ? ` · ~${minutes} мин` : ''}` : null;
+    const text = first
+      ? [
+          `${name ? `${name}, т` : 'Т'}воя программа готова.`,
+          what ? `Первая тренировка — ${what}. Веса уже подобраны, отдых считает таймер.` : 'Составь программу за минуту — и первая тренировка будет готова.',
+          'Начнём?',
+        ].join('\n')
+      : [
+          'Первая тренировка всё ещё ждёт 🙂',
+          'Самое трудное — начать. Можно сделать половину: даже 20 минут уже считаются.',
+          what ? `Ждёт: ${what}.` : '',
+        ].filter(Boolean).join('\n');
+    const res = (await tgCall('sendMessage', {
+      chat_id: tgId, text, reply_markup: openAppKeyboard(program ? '▶️ Начать' : 'Составить программу', '/me'),
+    }).catch(() => null)) as { ok?: boolean } | null;
+    if (res?.ok) sent += 1;
+  }
+  return { sent };
+}
+
 export async function runComebackNudges(now = new Date()) {
   const hour = localHour(now);
   if (hour < HOUR_FROM || hour >= HOUR_TO) return { skipped: 'hour' as const, sent: 0 };

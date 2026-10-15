@@ -37,6 +37,27 @@ export function projectAll(readiness: MuscleReadiness[], hours: number): MuscleR
   });
 }
 
+/**
+ * Через сколько часов мышца будет готова к нагрузке (75 %, как «готова» в светофоре) без
+ * новой нагрузки. Шаг 3 часа, как у ползунка; null — данных нет; 0 — уже готова;
+ * дальше трёх суток — 96 (на шкале «больше трёх дней»).
+ * Владелец 15.10.2026: «чтобы клиент тоже видел, когда восстановится».
+ */
+export function readyInHours(r: MuscleReadiness, mult = 1): number | null {
+  if (r.score == null) return null;
+  if (r.score >= 75) return 0;
+  for (let h = 3; h <= 96; h += 3) if (projectReadiness(r.muscle, r.score, h / 24, mult) >= 75) return h;
+  return 96;
+}
+
+/** «завтра в 13:00» — когда мышца будет готова; «готова» — уже. */
+export function readyWhen(h: number | null): string | null {
+  if (h == null) return null;
+  if (h === 0) return 'готова';
+  if (h >= 96) return 'больше трёх дней';
+  return whenLabel(h).replace(/^./, (c) => c.toLowerCase());
+}
+
 const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 /** «Сейчас», «сегодня в 22:00», «завтра в 13:00», «в чт в 09:00». */
 export function whenLabel(hours: number, now = new Date()): string {
@@ -110,13 +131,16 @@ export function MiniRecoveryCard({ clientId, sex }: { clientId: string; sex: Sex
   // только у шкалы и у фигур; уставшие мышцы — словами под числом, а не таблетками.
   const verdict = avg >= 75 ? 'можно тяжело' : avg >= 50 ? 'лучше полегче' : 'день на восстановление';
   const tiredText = tired.length ? `устали: ${tired.slice(0, 2).map((r) => muscleRu(r.muscle).toLowerCase()).join(', ')}` : 'все мышцы свежие';
+  // когда восстановятся все уставшие — самая поздняя из них
+  const mult = readiness[0]?.recoveryMultiplier ?? 1;
+  const allReady = tired.length ? Math.max(...tired.map((r) => readyInHours(r, mult) ?? 0)) : 0;
   return (
     <Board
       label="ГОТОВНОСТЬ"
       aside={verdict}
       value={avg}
       unit="%"
-      caption={<>{tiredText}{boost > 0 && <span className="board-good">режим ускоряет на {boost}%</span>}</>}
+      caption={<>{tiredText}{allReady > 0 ? <span className="board-good">{allReady >= 96 ? 'готовы — больше чем через 3 дня' : `готовы ${readyWhen(allReady)}`}</span> : boost > 0 && <span className="board-good">режим ускоряет на {boost}%</span>}</>}
       scale={{ filled: Math.round(avg / 10), color: readinessColor(avg, 'dark') }}
       side={(
         <>
@@ -152,6 +176,10 @@ export function BodyRecoveryView({ clientId, sex }: { clientId: string; sex: Sex
     .map((m) => ({ m, score: scores.get(m) ?? null }))
     .sort((a, b) => (a.score ?? 101) - (b.score ?? 101));
   const sel = selected ? rows.find((r) => r.m === selected) : null;
+  // когда мышца готова к нагрузке — от сейчас (ползунок двигает только картинку)
+  const mult = readiness[0]?.recoveryMultiplier ?? 1;
+  const readyIn = new Map(readiness.map((r) => [r.muscle, readyInHours(r, mult)]));
+  const allReadyH = Math.max(0, ...LIST_MUSCLES.map((m) => readyIn.get(m) ?? 0));
 
   function turn(v: 'front' | 'back') {
     if (v === view) return;
@@ -182,6 +210,7 @@ export function BodyRecoveryView({ clientId, sex }: { clientId: string; sex: Sex
           <div>
             <b className="rec-big" style={{ color: readinessColor(avg, theme) }}>{avg}%</b>
             <span className="rec-big-label">готовность{hours ? ` · ${whenLabel(hours).toLowerCase()}` : ''}</span>
+            {!hours && allReadyH > 0 && <span className="rec-big-when">все мышцы готовы {allReadyH >= 96 ? 'больше чем через 3 дня' : readyWhen(allReadyH)}</span>}
           </div>
           <div className="rec-seg" role="group" aria-label="Сторона">
             <button aria-pressed={view === 'front'} onClick={() => turn('front')}>Спереди</button>
@@ -211,7 +240,10 @@ export function BodyRecoveryView({ clientId, sex }: { clientId: string; sex: Sex
             <span className="rec-sel-pct" style={{ color: readinessColor(sel.score, theme) }}>{sel.score ?? '—'}%</span>
           </div>
           <div className="rec-bar big"><i style={{ width: `${sel.score ?? 0}%`, background: readinessColor(sel.score, theme) }} /></div>
-          <span className="rec-sel-note">{sel.score == null ? 'нет данных — эта мышца пока не работала' : STATUS_RU[readinessStatus(sel.score) ?? ''] ?? ''}</span>
+          <span className="rec-sel-note">
+            {sel.score == null ? 'нет данных — эта мышца пока не работала' : STATUS_RU[readinessStatus(sel.score) ?? ''] ?? ''}
+            {(readyIn.get(sel.m) ?? 0) > 0 && ` · к нагрузке — ${readyWhen(readyIn.get(sel.m)!)}`}
+          </span>
         </section>
       )}
 
@@ -234,7 +266,7 @@ export function BodyRecoveryView({ clientId, sex }: { clientId: string; sex: Sex
             <i className="rec-dot" style={{ background: readinessColor(r.score, theme) }} />
             <span className="rec-row-name">
               {muscleRu(r.m)}
-              <small>{r.score == null ? 'не работала' : STATUS_RU[readinessStatus(r.score) ?? ''] ?? ''}</small>
+              <small>{r.score == null ? 'не работала' : (readyIn.get(r.m) ?? 0) > 0 ? `готова ${readyWhen(readyIn.get(r.m)!)}` : STATUS_RU[readinessStatus(r.score) ?? ''] ?? ''}</small>
             </span>
             <span className="rec-bar"><i style={{ width: `${r.score ?? 0}%`, background: readinessColor(r.score, theme) }} /></span>
             <b className="rec-row-pct">{r.score ?? '—'}%</b>
