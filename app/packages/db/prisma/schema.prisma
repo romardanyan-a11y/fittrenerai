@@ -212,6 +212,10 @@ model Client {
   weeklyRecapSentOn String?
   /// когда бот последний раз звал вернуться (не больше двух раз за перерыв)
   comebackNudgedAt  DateTime?
+  /// вечернее «серия сгорит» (серия активных дней, как в Duolingo) — выключается кнопкой
+  streakReminders   Boolean  @default(true)
+  /// местная дата (YYYY-MM-DD), за которую напоминание о серии уже ушло
+  streakReminderOn  String?
   /// «Режим дня»: какие привычки включены и свои (HabitsConfig из @fit/shared)
   habitsConfig      Json?
 }

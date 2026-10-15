@@ -80,6 +80,19 @@ export function BodyWeightCard({ clientId }: { clientId: string }) {
           </div>
         )}
         {t.points.length > 1 && <Spark points={t.points} />}
+        {/* «когда будет результат» датой (15.10.2026): если неделя идёт в сторону цели —
+            где вес будет через 4 недели в том же темпе. Только при 3+ взвешиваниях за неделю:
+            по одному-двум разница — это вода, а не тренд */}
+        {t.avg7 != null && t.delta != null && t.days7 >= 3 && dir !== 0 && Math.sign(t.delta) === dir && Math.abs(t.delta) >= 0.1 && Math.abs(t.delta) <= 1.5 && (() => {
+          const at = new Date(Date.now() + 28 * 86_400_000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+          const kg = Math.round((t.avg7 + t.delta * 4) * 10) / 10;
+          return (
+            <p style={{ margin: '10px 0 0', padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)', fontSize: 13.5, lineHeight: 1.4, fontWeight: 700 }}>
+              В том же темпе к {at} — около {fmt(kg)} кг
+              <span style={{ display: 'block', fontSize: 12.5, fontWeight: 500, color: 'var(--text-mute)', marginTop: 2 }}>{t.delta > 0 ? '+' : '−'}{fmt(Math.abs(t.delta))} кг в неделю по средним — так держать</span>
+            </p>
+          );
+        })()}
         <p style={{ margin: t.avg7 != null ? '10px 0 12px' : '0 0 12px', fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>{hint}</p>
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} style={{ display: 'flex', gap: 8 }}>
           <input

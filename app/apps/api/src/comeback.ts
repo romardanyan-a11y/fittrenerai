@@ -179,3 +179,59 @@ export async function runComebackNudges(now = new Date()) {
   }
   return { sent };
 }
+
+/**
+ * «Новый старт» (15.10.2026): «вернись» пишет до 14-го дня перерыва, дальше молчит. Но в
+ * понедельник и 1-го числа людям легче начать заново — «эффект нового старта» (Dai, Milkman,
+ * Riis 2014: в начале недели и месяца люди чаще берутся за цели и ходят в зал). Тем, кто
+ * занимается сам и не тренировался 15–60 дней, — одно доброе сообщение вечером такого дня,
+ * не чаще раза в 10 дней.
+ */
+const FRESH_FROM_DAYS = 15;
+const FRESH_TO_DAYS = 60;
+
+export async function runFreshStartNudges(now = new Date()) {
+  const hour = localHour(now);
+  if (hour < HOUR_FROM || hour >= HOUR_TO) return { skipped: 'hour' as const, sent: 0 };
+  const today = localDate(now);
+  const d = new Date(`${today}T12:00:00Z`);
+  const month = d.getUTCDate() === 1;
+  const monday = d.getUTCDay() === 1;
+  if (!month && !monday) return { skipped: 'day' as const, sent: 0 };
+  const candidates = await prisma.client.findMany({
+    where: {
+      status: 'active',
+      tenant: { type: SELF_TENANT },
+      coach: { comebackNudges: true },
+      user: { telegramUserId: { not: null } },
+      workouts: { some: { status: 'completed', completedAt: { gte: new Date(now.getTime() - FRESH_TO_DAYS * DAY), lte: new Date(now.getTime() - FRESH_FROM_DAYS * DAY) } } },
+    },
+    include: { user: true },
+    take: 500,
+  });
+  let sent = 0;
+  for (const cl of candidates) {
+    const tgId = cl.user?.telegramUserId;
+    if (!tgId) continue;
+    if (activePause(pausesOf(cl.pauses), today)) continue;
+    const last = await prisma.workout.findFirst({ where: { clientId: cl.id, status: 'completed' }, orderBy: { completedAt: 'desc' }, select: { completedAt: true, programWeek: true, programDay: true } });
+    if (!last?.completedAt) continue;
+    const idle = daysBetween(localDate(last.completedAt), today);
+    if (idle < FRESH_FROM_DAYS || idle > FRESH_TO_DAYS) continue;
+    const nudged = cl.comebackNudgedAt;
+    if (nudged && now.getTime() - nudged.getTime() < 10 * DAY) continue;
+    const claimed = await prisma.client.updateMany({ where: { id: cl.id, comebackNudgedAt: nudged ?? null }, data: { comebackNudgedAt: now } });
+    if (claimed.count === 0) continue;
+    const program = await prisma.clientProgram.findFirst({ where: { clientId: cl.id }, select: { plan: true } });
+    const nextTitle = nextDayTitle((program?.plan ?? []) as ProgramWeek[], last);
+    const name = cl.fullName.split(' ')[0];
+    const text = [
+      month ? `${name ? `${name}, н` : 'Н'}овый месяц — чистый лист.` : `${name ? `${name}, н` : 'Н'}овая неделя — хороший момент вернуться.`,
+      'Начни с короткой: 20–30 минут тоже считаются, а веса подстроятся под перерыв.',
+      nextTitle ? `Ждёт: «${nextTitle}».` : '',
+    ].filter(Boolean).join('\n');
+    const res = (await tgCall('sendMessage', { chat_id: tgId, text, reply_markup: openAppKeyboard('▶️ Начать', '/me') }).catch(() => null)) as { ok?: boolean } | null;
+    if (res?.ok) sent += 1;
+  }
+  return { sent };
+}

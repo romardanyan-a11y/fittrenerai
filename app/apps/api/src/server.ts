@@ -1,3 +1,4 @@
+import { registerStreak } from './streak.js';
 import { randomUUID } from 'node:crypto';
 import { createGunzip } from 'node:zlib';
 import Fastify from 'fastify';
@@ -1523,6 +1524,7 @@ registerConsent(app);
 registerAccount(app);
 registerFirstSteps(app);
 registerNutrition(app);
+registerStreak();
 registerCoachLink(app);
 registerCoachDay(app);
 registerErrors(app);

@@ -32,6 +32,7 @@ import { checkAndCountUsage } from './entitlements.js';
 import type { ResolvedStrength } from './programs.js';
 import { adjustWorkoutForDay, toggleLoadAdjust, loadAdjustDto } from './day-adjust.js';
 import { activePause, pausesOf } from './pauses.js';
+import { clientDailyStreak } from './streak.js';
 import { workoutFacts, pluralRu, isGymDependent, periodDaysLeft } from '@fit/domain';
 
 /**
@@ -1210,6 +1211,7 @@ export function registerFeatures(app: FastifyInstance) {
         tonnage: Math.round(tonnage / 100) / 10,
         daysAgo: w.completedAt ? Math.floor((now - w.completedAt.getTime()) / 86400000) : 0,
         date: w.completedAt ? localDate(w.completedAt) : undefined,
+        at: w.startedAt?.toISOString() ?? w.completedAt?.toISOString(),
         program: w.programWeek && w.programDay ? { week: w.programWeek, day: w.programDay } : undefined,
       };
     }));
@@ -1916,7 +1918,7 @@ export function registerFeatures(app: FastifyInstance) {
     // четыре независимых запроса — разом, а не по очереди: база далеко, каждый ~150 мс
     const weekStart = startOfWeek(new Date());
     const [client, workouts, weekSets, clients] = await Promise.all([
-      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } }),
+      prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true, pauses: true } }),
       prisma.workout.findMany({
         where: { tenantId: c.tenantId, clientId: id, status: 'completed' },
         include: { exercises: { include: { sets: true } } },
@@ -1933,6 +1935,8 @@ export function registerFeatures(app: FastifyInstance) {
       prisma.client.findMany({ where: { tenantId: c.tenantId, status: 'active' }, select: { id: true, fullName: true, leagueVisible: true } }),
     ]);
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    // серия активных дней (как в Duolingo): привычки и самочувствие тоже держат серию
+    const daily = await clientDailyStreak(c.tenantId, id, client.pauses);
     const doneSets = workouts.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter((s) => s.completed)));
     const tonnage = doneSets.reduce((t, s) => t + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
     const streak = streakWeeks(workouts.map((w) => w.completedAt!).filter(Boolean), new Date());
@@ -1984,6 +1988,7 @@ export function registerFeatures(app: FastifyInstance) {
       xpForLevel: level.xpForLevel,
       xpToNext: level.xpToNext,
       streakWeeks: streak,
+      daily,
       workouts: workouts.length,
       tonnage: Math.round(tonnage),
       prs,
@@ -2252,10 +2257,21 @@ export function registerFeatures(app: FastifyInstance) {
         exercises: { select: { notes: true, sets: { select: { completed: true, actualWeightKg: true, actualReps: true, notes: true } } } },
       },
     });
+    // какая это по счёту тренировка клиента — круглую (10, 25, 50, 100…) тренер поздравляет
+    // одним касанием (15.10.2026: внимание тренера на вехе держит клиента)
+    const all = await prisma.workout.findMany({
+      where: { tenantId: c.tenantId, status: 'completed', clientId: { in: [...new Set(list.map((w) => w.clientId))] } },
+      select: { id: true, clientId: true, completedAt: true },
+      orderBy: { completedAt: 'asc' },
+    });
+    const ordinal = new Map<string, number>();
+    const perClient = new Map<string, number>();
+    for (const w of all) { const n = (perClient.get(w.clientId) ?? 0) + 1; perClient.set(w.clientId, n); ordinal.set(w.id, n); }
     return ok(list.map((w) => {
       const sets = w.exercises.flatMap((e) => e.sets);
       const done = sets.filter((x) => x.completed);
       const tonnageKg = Math.round(done.reduce((t, x) => t + Number(x.actualWeightKg ?? 0) * (x.actualReps ?? 0), 0));
+      const n = ordinal.get(w.id) ?? null;
       const minutes = w.startedAt && w.completedAt ? Math.max(1, Math.round((w.completedAt.getTime() - w.startedAt.getTime()) / 60_000)) : null;
       return {
         id: w.id, clientId: w.clientId, clientName: w.client.fullName, avatarFileId: w.client.avatarFileId ?? null,
@@ -2265,10 +2281,16 @@ export function registerFeatures(app: FastifyInstance) {
         comment: w.coachComment ?? null,
         // что написал клиент: к тренировке — текстом, к упражнениям и подходам — сколько
         clientNote: w.notes ?? null,
-        clientNotes: w.exercises.reduce((n, e) => n + (e.notes ? 1 : 0) + e.sets.filter((x) => x.notes).length, 0),
+        clientNotes: w.exercises.reduce((k, e) => k + (e.notes ? 1 : 0) + e.sets.filter((x) => x.notes).length, 0),
+        milestone: n != null && isWorkoutMilestone(n) ? n : null,
       };
     }));
   });
+
+  /** Круглая тренировка: 10, 25, 50, 75, 100 и дальше каждые 50. */
+  function isWorkoutMilestone(n: number): boolean {
+    return n === 10 || n === 25 || n === 50 || n === 75 || (n >= 100 && n % 50 === 0);
+  }
 
   /** «👏» тренера на сделанную тренировку: сохраняем и шлём клиенту в бота (один раз). */
   app.post('/workouts/:id/react', async (req) => {
@@ -2289,8 +2311,12 @@ export function registerFeatures(app: FastifyInstance) {
     if (first) {
       const tgId = await clientTelegramId(w.clientId, c.tenantId);
       if (tgId) {
-        // без рода и имени тренера: «оценил/оценила» зависело бы от пола
-        const r = await tgCall('sendMessage', { chat_id: tgId, text: `${body.reaction} От тренера — за тренировку «${w.title ?? 'Тренировка'}». Так держать!` });
+        // без рода и имени тренера: «оценил/оценила» зависело бы от пола; круглая — с числом
+        const n = await prisma.workout.count({ where: { tenantId: c.tenantId, clientId: w.clientId, status: 'completed', completedAt: { lte: (await prisma.workout.findUnique({ where: { id }, select: { completedAt: true } }))?.completedAt ?? new Date() } } });
+        const text = isWorkoutMilestone(n)
+          ? `${body.reaction} Тренер поздравляет: это ${n}-я тренировка! ${n} тренировок за плечами — так и строится результат.`
+          : `${body.reaction} От тренера — за тренировку «${w.title ?? 'Тренировка'}». Так держать!`;
+        const r = await tgCall('sendMessage', { chat_id: tgId, text });
         sent = !('skipped' in (r as object));
       }
     }

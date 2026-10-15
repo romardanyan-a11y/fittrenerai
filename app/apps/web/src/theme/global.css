@@ -2912,6 +2912,58 @@ textarea::placeholder {
 }
 
 /* ── Восстановление мышц: мини-карта на главной и экран «Тело» (по «Роме», 06.10.2026) ── */
+/* Серия активных дней, как в Duolingo (15.10.2026): огонёк жёлтым блином — привычки и энергия.
+   Горит — сегодня засчитано; бледный контур — день ещё не отмечен */
+.streak-chip {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 44px;
+  height: max(44px, calc(var(--cw) * 9.2)); padding: 0 12px 0 10px; border: 0; border-radius: 999px;
+  background: var(--surface); box-shadow: var(--card-shadow); color: var(--text-mute); font: inherit; cursor: pointer;
+}
+.streak-chip b { font-family: var(--font-num); font-size: 24px; font-weight: 800; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.streak-chip.on { color: var(--plate-yellow); }
+.streak-chip.on svg { fill: var(--plate-yellow); }
+.streak-chip:not(.on) b { color: var(--text-mute); }
+.streak-hero { display: flex; align-items: center; gap: 14px; margin-top: 2px; }
+.streak-hero-flame { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: var(--surface-2); color: var(--text-mute); flex: none; }
+.streak-hero.on .streak-hero-flame { background: var(--tint-yellow); color: var(--plate-yellow); }
+.streak-hero.on .streak-hero-flame svg { fill: var(--plate-yellow); }
+.streak-hero b { display: block; font-family: var(--font-num); font-size: 64px; font-weight: 800; line-height: 0.85; font-variant-numeric: tabular-nums; }
+.streak-hero span { font-size: 15px; font-weight: 700; color: var(--text-dim); }
+.streak-status { margin: 12px 0 0; font-size: 14px; line-height: 1.45; color: var(--text); }
+.streak-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
+.streak-day { display: grid; justify-items: center; gap: 4px; }
+.streak-day i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--text-mute); }
+.streak-day.active i { background: var(--plate-yellow); color: var(--yellow-ink); }
+.streak-day.active i svg { fill: var(--yellow-ink); }
+.streak-day.frozen i { background: var(--tint-blue); color: var(--plate-blue-text); }
+.streak-day.today i { box-shadow: inset 0 0 0 2px var(--plate-yellow); background: transparent; }
+.streak-day small { font-size: 12px; font-weight: 700; color: var(--text-mute); }
+.streak-actions { display: grid; gap: 8px; margin-top: 16px; }
+.streak-actions-label { font-size: 12.5px; font-weight: 700; color: var(--text-mute); }
+.streak-next { display: grid; gap: 6px; margin-top: 16px; padding: 12px 14px; border-radius: 16px; background: var(--surface-2); }
+.streak-next div { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.streak-next b { font-weight: 800; }
+.streak-next div span { font-weight: 700; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.streak-bar { height: 8px; border-radius: 4px; background: var(--surface); overflow: hidden; }
+.streak-bar i { display: block; height: 100%; border-radius: 4px; background: var(--plate-yellow); }
+.streak-facts { display: grid; gap: 4px; margin-top: 14px; }
+.streak-facts span { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; margin-top: 6px; }
+.streak-facts small { font-size: 12.5px; line-height: 1.45; color: var(--text-mute); }
+/* праздник рубежа — на весь экран поверх затемнения */
+.streak-party { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, 0.5); }
+.streak-party-card {
+  display: grid; justify-items: center; gap: 4px; width: min(100%, 360px); padding: 26px 22px 22px;
+  border-radius: 28px; background: var(--surface); box-shadow: var(--shadow); text-align: center;
+  animation: streak-pop .55s var(--ease-spring) both;
+}
+.streak-party-flame { display: grid; place-items: center; width: 132px; height: 132px; border-radius: 50%; background: var(--tint-yellow); color: var(--plate-yellow); animation: streak-flicker 1.6s ease-in-out infinite; }
+.streak-party-flame svg { fill: var(--plate-yellow); }
+.streak-party-num { margin-top: 6px; font-family: var(--font-num); font-size: 96px; font-weight: 800; line-height: 0.85; font-variant-numeric: tabular-nums; }
+.streak-party-title { font-size: 22px; font-weight: 800; }
+.streak-party-card p { margin: 6px 0 14px; font-size: 14px; line-height: 1.45; color: var(--text-dim); }
+@keyframes streak-pop { from { opacity: 0; transform: scale(0.82); } to { opacity: 1; transform: none; } }
+@keyframes streak-flicker { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.06) rotate(-2deg); } }
+@media (prefers-reduced-motion: reduce) { .streak-party-card, .streak-party-flame { animation: none; } }
 /* «Путь к результату» (15.10.2026, по образцу hh.ru «Откликнитесь ещё 9 раз»): число
    тренировок до рубежа — красным для текста (тренировка), полоса — зелёным («сделано») */
 .result-path { display: grid; gap: 8px; padding: 12px 14px 12px 16px; }

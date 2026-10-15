@@ -3,7 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
-import { LIFTS, LIFT_RU, BASELINE_SOURCE_RU, strengthLevel, STRENGTH_LEVELS, type Lift } from '@fit/domain';
+import { LIFTS, LIFT_RU, BASELINE_SOURCE_RU, strengthLevel, STRENGTH_LEVELS, pluralRu, type Lift } from '@fit/domain';
+
+/** Базовое движение → упражнение ядра каталога (рост за месяц берём по нему). */
+const LIFT_EXERCISE: Record<Lift, string> = { bench: 'ex_bench_press', squat: 'ex_squat', deadlift: 'ex_deadlift', ohp: 'ex_ohp', row: 'ex_barbell_row' };
+/** «декабрь» → «декабрю»: дата цели — «к декабрю» */
+const MONTH_GEN: Record<string, string> = { январь: 'январю', февраль: 'февралю', март: 'марту', апрель: 'апрелю', май: 'маю', июнь: 'июню', июль: 'июлю', август: 'августу', сентябрь: 'сентябрю', октябрь: 'октябрю', ноябрь: 'ноябрю', декабрь: 'декабрю' };
 import type { BaselineInput, StrengthInfo } from '@fit/shared';
 import { Panel, Card, Segmented, SectionTitle, Button, Sheet, ListCard, ListRow } from '../../components/ui.js';
 import { ExerciseProgressList, RepMaxCalculator } from '../../components/ExerciseProgress.js';
@@ -206,6 +211,8 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
     return out;
   }, [info, draft]);
   const confirmed = LIFTS.filter((l) => rows[l].source !== 'derived' && rows[l].source !== 'estimate');
+  const { data: progressData } = useQuery({ queryKey: ['exercise-progress', clientId], queryFn: () => api.getExerciseProgress(clientId), staleTime: 5 * 60_000 });
+  const progressItems = progressData?.exercises ?? [];
 
   async function save() {
     setSaving(true);
@@ -272,6 +279,15 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
                         {level.toNextKg != null ? `до уровня «${STRENGTH_LEVELS[level.index + 1]}» ${fmt(level.toNextKg)} кг` : 'вершина таблицы'}
                       </span>
                     </div>
+                    {/* «когда» — датой по нынешнему росту за месяц (15.10.2026): до года вперёд */}
+                    {level.toNextKg != null && (() => {
+                      const it = progressItems.find((x) => x.exerciseId === LIFT_EXERCISE[l] && x.kind === 'weight');
+                      const perWeek = it?.monthPct && it.monthPct > 0.4 ? (it.best * it.monthPct) / 100 / 4.3 : 0;
+                      const weeks = perWeek > 0 ? Math.ceil(level.toNextKg / perWeek) : null;
+                      if (!weeks || weeks > 52) return null;
+                      const at = new Date(Date.now() + weeks * 7 * 86_400_000).toLocaleDateString('ru-RU', { month: 'long', year: weeks > 30 ? 'numeric' : undefined });
+                      return <div style={{ fontSize: 'var(--t-xs)', color: 'var(--c-green-text)', fontWeight: 700, marginTop: 3 }}>в нынешнем темпе — примерно через {pluralRu(weeks, 'неделю', 'недели', 'недель')}, к {at.replace(/^(\S+)/, (m) => MONTH_GEN[m] ?? m)}</div>;
+                    })()}
                   </>
                 ) : (
                   <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>

@@ -16,7 +16,7 @@ import {
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, swapLoad, isGymDependent, e1rmFromSet, usableForBaseline,
   computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
   buildMicrocycle, expandProgram, splitForWeekdays, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
-  programBias, refineMuscles, muscleShares, programVolumeRows, softenForGuard, normMuscle, pickIsolationFor, exercisesForMinutes,
+  programBias, refineMuscles, muscleShares, programVolumeRows, dailyStreak, softenForGuard, normMuscle, pickIsolationFor, exercisesForMinutes,
   parseImport, looksLikeTable, indexCatalog, matchCatalog, slangList, buildImportedProgram, describeDays,
   type ImportParsed, type ImportProgramDay,
   checkinAdjust, roundToPlate,
@@ -1114,7 +1114,11 @@ export const mockApi: Api = {
   },
   async getRecentWorkouts(clientId) {
     await delay(100);
-    return DEMO_RECENT[clientId] ?? [];
+    // время начала — для «обычно тренируешься в вт и чт около 19:00» (в демо — вечером)
+    return (DEMO_RECENT[clientId] ?? []).map((w) => {
+      const d = new Date(Date.now() - w.daysAgo * 86_400_000); d.setHours(19, 0, 0, 0);
+      return { ...w, at: w.at ?? d.toISOString() };
+    });
   },
   async getHabits(clientId) {
     await delay(80);
@@ -3099,10 +3103,23 @@ export const mockApi: Api = {
       tonnage: [8600, 6400, 3100][i] ?? 900,
       isMe: c.id === clientId,
     })).sort((a, b) => b.tonnage - a.tonnage).map((r, i) => ({ ...r, place: i + 1 }));
+    // серия активных дней (как на сервере): демо — 11 дней подряд до вчера, плюс то, что
+    // человек отмечает сейчас (привычки, тренировки) — сегодня засчитается вживую
+    const dayStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const todayStr = dayStr(new Date());
+    const demoDays = Array.from({ length: 11 }, (_, i) => dayStr(new Date(Date.now() - (i + 1) * 86_400_000)));
+    const daily = dailyStreak({
+      active: [
+        ...demoDays,
+        ...done.filter((w) => w.completedAt).map((w) => dayStr(new Date(w.completedAt!))),
+        ...Object.entries(mockHabitDays[clientId] ?? {}).filter(([, ids]) => ids.length > 0).map(([d]) => d),
+      ],
+      today: todayStr,
+    });
     return {
       xp: lvl.xp, level: lvl.level, title: lvl.title,
       xpInLevel: lvl.xpInLevel, xpForLevel: lvl.xpForLevel, xpToNext: lvl.xpToNext,
-      streakWeeks: facts.streakWeeks, workouts: facts.workouts,
+      streakWeeks: facts.streakWeeks, daily, workouts: facts.workouts,
       tonnage: Math.round(facts.tonnage), prs: facts.prs,
       league, myPlace: league.find((r) => r.isMe)?.place ?? null,
       meVisible: mockLeagueVisible,
@@ -3203,8 +3220,10 @@ export const mockApi: Api = {
         clientNotes: w.exercises.reduce((n, e) => n + (e.note ? 1 : 0) + e.sets.filter((x) => x.note).length, 0),
       };
     });
-    const demo = DEMO_FEED.map(({ hoursAgo, ...x }) => ({
+    // в демо первая строка ленты — круглая тренировка (поздравить одним касанием)
+    const demo = DEMO_FEED.map(({ hoursAgo, ...x }, i) => ({
       ...x, completedAt: ago(hoursAgo), avatarFileId: null, reaction: mockReactions.get(x.id) ?? null, comment: mockComments.get(x.id) ?? null,
+      milestone: i === 0 ? 10 : null,
     }));
     return [...done, ...demo];
   },
