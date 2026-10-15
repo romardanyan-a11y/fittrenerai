@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { guardedParts, riskyForParts } from './injury-guard.js';
+import { guardedParts, riskyForParts, softenForGuard } from './injury-guard.js';
 
 describe('беречь суставы', () => {
   it('части тела — из текста анкеты', () => {
@@ -23,5 +23,17 @@ describe('беречь суставы', () => {
   });
   it('ничего не бережём — ничего не убираем', () => {
     expect(riskyForParts({ nameRu: 'Приседания со штангой' }, [])).toBeNull();
+  });
+  it('поясница: присед со штангой — нет, гоблет и жим ногами — да', () => {
+    expect(riskyForParts({ nameRu: 'Присед', nameEn: 'Back Squat' }, ['lowback'])).toBe('lowback');
+    expect(riskyForParts({ nameRu: 'Фронтальный присед', nameEn: 'Front Squat' }, ['lowback'])).toBe('lowback');
+    expect(riskyForParts({ nameRu: 'Гоблет-присед', nameEn: 'Goblet Squat' }, ['lowback'])).toBeNull();
+    expect(riskyForParts({ nameRu: 'Жим ногами', nameEn: 'Leg Press' }, ['lowback'])).toBeNull();
+  });
+  it('колени: жим ногами остаётся, но не тяжёлым главным', () => {
+    const days = [{ exercises: [{ exerciseId: 'lp', role: 'main' }, { exerciseId: 'bp', role: 'main' }] }];
+    const prim = (id: string) => (id === 'lp' ? ['quads', 'glutes'] : ['chest']);
+    expect(softenForGuard(days, ['knee'], prim)[0]!.exercises.map((e) => e.role)).toEqual(['secondary', 'main']);
+    expect(softenForGuard(days, ['lowback'], prim)).toBe(days);
   });
 });

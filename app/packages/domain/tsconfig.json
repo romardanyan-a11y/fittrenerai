@@ -4,5 +4,8 @@
     "rootDir": "src",
     "noEmit": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // стенд генератора читает каталог упражнений из @fit/shared (вне rootDir): tsc пакета
+  // его не проверяет, vitest только запускает
+  "exclude": ["src/program-audit.test.ts"]
 }

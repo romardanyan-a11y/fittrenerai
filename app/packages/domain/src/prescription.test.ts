@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { balanceWeeklyVolume, heavyDayMap, repRange, rpeFor, weeklyMuscleSets, emphasisMuscles, muscleTarget, programBias, niceRange, describeDays, type MuscleInfo } from './prescription.js';
-import { expandProgram, completeBaselines, type MicroDay, type LoadModel } from './strength.js';
+import { balanceWeeklyVolume, heavyDayMap, repRange, rpeFor, weeklyMuscleSets, emphasisMuscles, muscleTarget, programBias, niceRange, describeDays, restSecondsFor, pickIsolationFor, type MuscleInfo } from './prescription.js';
+import { expandProgram, completeBaselines, buildMicrocycle, exercisesForMinutes, type MicroDay, type LoadModel } from './strength.js';
 
 const M: Record<string, MuscleInfo> = {
   squat: { primary: ['quads', 'glutes'], secondary: ['hamstrings'] },
@@ -203,3 +203,49 @@ describe('название дня — по тому, что в нём', () => {
     expect(d[2]!.title).toMatch(/^Всё тело: акцент на /);
   });
 });
+
+describe('проверка генератора 15.10.2026 (docs/PROGRAM_SCIENCE.md)', () => {
+  it('отдых: штанга — по зоне, гантели — до 2 минут, короткая тренировка — короче', () => {
+    expect(restSecondsFor('heavy', { barbell: true })).toBe(180);
+    expect(restSecondsFor('heavy', { barbell: false })).toBe(120);
+    expect(restSecondsFor('volume', { barbell: false })).toBe(120);
+    expect(restSecondsFor('light', { barbell: false })).toBe(75);
+    expect(restSecondsFor('heavy', { barbell: true, minutes: 45 })).toBe(150);
+    expect(restSecondsFor('light', { barbell: true, minutes: 30 })).toBe(60);
+  });
+
+  it('в 45 минут — четыре упражнения, в 60 — пять', () => {
+    expect(exercisesForMinutes(45)).toBe(4);
+    expect(exercisesForMinutes(60)).toBe(5);
+    expect(exercisesForMinutes(30)).toBe(3);
+  });
+
+  it('мышце не хватает подходов — добавляется изоляция, а не пояснение', () => {
+    const info: Record<string, MuscleInfo> = {
+      bp: { primary: ['chest'], secondary: ['triceps'] },
+      row: { primary: ['lats'], secondary: ['biceps'] },
+      fly: { primary: ['chest'], secondary: [] },
+    };
+    const days = [0, 1].map(() => ({ title: 'Верх', exercises: [
+      { exerciseId: 'bp', role: 'main', sets: 4, reps: 6 },
+      { exerciseId: 'row', role: 'main', sets: 4, reps: 8 },
+    ] }));
+    const cands = [{ id: 'fly', primaryMuscles: ['chest'], secondaryMuscles: [], movementType: 'isolation' }];
+    const { days: out } = balanceWeeklyVolume(days, {
+      level: 'intermediate', minutes: 75, musclesOf: (id) => info[id] ?? null,
+      addFor: (m, inDay) => pickIsolationFor(cands, m, inDay), maxExercises: 6,
+    });
+    const chest = weeklyMuscleSets(out, (id) => info[id] ?? null).get('chest') ?? 0;
+    expect(out.some((d) => d.exercises.some((e) => e.exerciseId === 'fly'))).toBe(true);
+    expect(chest).toBeGreaterThanOrEqual(10);
+  });
+
+  it('«Низ Б: становая» без становой называется просто «Низ Б»', () => {
+    const days = buildMicrocycle({ daysPerWeek: 4, minutes: 60, available: (id) => id !== 'ex_deadlift' && id !== 'ex_squat' });
+    expect(days.map((d) => d.title)).toContain('Низ Б');
+    expect(days.map((d) => d.title)).toContain('Низ А');
+    const all = buildMicrocycle({ daysPerWeek: 4, minutes: 60, available: () => true });
+    expect(all.map((d) => d.title)).toContain('Низ Б: становая');
+  });
+});
+

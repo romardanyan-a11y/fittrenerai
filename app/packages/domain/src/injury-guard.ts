@@ -19,7 +19,9 @@ const PART_WORDS: Array<[GuardPart, RegExp]> = [
 
 const RISKY: Record<GuardPart, RegExp> = {
   knee: /присед|squat|выпад|lunge|разгибани\S* (ног|голен)|leg extension|прыж|jump|зашагив|step.?up|пистолет|pistol|болгар|sissy|гакк|hack/i,
-  lowback: /станов|deadlift|румынск|good.?morning|гуд.?морнинг|наклон\S* со штанг|тяга штанги в наклоне|bent.?over|гиперэкст|hyperext|т-гриф|t-bar/i,
+  // присед со штангой на спине и груди: на L3–L4 — 6–10 весов тела (Cappozzo 1985, по обзорам);
+  // гоблет-присед и жим ногами остаются
+  lowback: /станов|deadlift|румынск|good.?morning|гуд.?морнинг|наклон\S* со штанг|тяга штанги в наклоне|bent.?over|гиперэкст|hyperext|т-гриф|t-bar|back squat|front squat|barbell (full |back |front )?squat|присед\S* со штанг|фронтальн\S* присед/i,
   shoulder: /shoulder press|overhead press|military press|arnold|behind the neck|upright row|\bdips?\b|жим\S* над головой|армейск|жим гантелей сидя|жим штанги (стоя|сидя)|из-за головы|тяга к подбородку|брусь|арнольд/i,
   elbow: /французск|skull.?crusher|lying triceps extension|из-за головы|wrist curl|сгибани\S* запяст|reverse curl|обратным хватом на бицепс/i,
   neck: /шраг|shrug|behind the neck|из-за головы|мост на шее|neck/i,
@@ -40,4 +42,22 @@ export function riskyForParts(ex: { nameRu: string; nameEn?: string | null }, pa
   if (!parts.length) return null;
   const name = `${ex.nameEn ?? ''} ${ex.nameRu}`;
   return parts.find((p) => RISKY[p].test(name)) ?? null;
+}
+
+/**
+ * Беречь колени — не только убрать присед и выпады. Жим ногами остаётся (в нём меньше
+ * сжатия в колене, чем в приседе: Escamilla 2001), но не тяжёлым главным упражнением
+ * на 4–6 повторов: при «Колени» упражнение, где главная мышца — квадрицепс, идёт
+ * вспомогательным — 8–12 повторов с запасом. Возвращает копию дней.
+ */
+export function softenForGuard<E extends { exerciseId: string; role: string }, D extends { exercises: E[] }>(
+  days: D[],
+  parts: GuardPart[],
+  primaryOf: (id: string) => readonly string[],
+): D[] {
+  if (!parts.includes('knee')) return days;
+  return days.map((d) => ({
+    ...d,
+    exercises: d.exercises.map((e) => (e.role === 'main' && primaryOf(e.exerciseId)[0] === 'quads' ? { ...e, role: 'secondary' } : e)),
+  }));
 }

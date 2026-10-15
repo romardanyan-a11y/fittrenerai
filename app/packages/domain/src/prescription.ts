@@ -46,6 +46,25 @@ const SETS_BY_ROLE: Record<PrescriptionRole, Record<PrescriptionLevel, number>> 
 /** Отдых: после тяжёлой базы дольше — короткий отдых мешает и силе, и росту мышц. */
 export const REST_BY_ZONE: Record<RepZone, number> = { heavy: 180, volume: 150, moderate: 120, light: 75, core: 60 };
 
+/** Потолок отдыха для тренировки до 45 минут: иначе 3 упражнения съедали всё время. */
+const SHORT_SESSION_REST: Record<RepZone, number> = { heavy: 150, volume: 120, moderate: 90, light: 60, core: 45 };
+
+/**
+ * Отдых между подходами — по зоне, снаряду и длине тренировки.
+ * Singer 2024 (мета-анализ, 9 работ): отдых дольше 60 с даёт небольшой плюс к росту мышц,
+ * дольше 90 с разницы уже не видно. Три минуты нужны тяжёлой штанге — ради силы
+ * (Schoenfeld 2016: 3 мин против 1 мин у тренированных). Гантели, гири и своё тело —
+ * не дольше 2 минут: раньше выпады с гантелями по 5 кг дома шли с отдыхом 3 минуты, и в
+ * 45 минут влезало три упражнения. Тренировка до 45 минут — отдых короче по всем зонам.
+ * docs/PROGRAM_SCIENCE.md.
+ */
+export function restSecondsFor(zone: RepZone, opts: { barbell: boolean; minutes?: number | null }): number {
+  let r = REST_BY_ZONE[zone];
+  if (!opts.barbell && (zone === 'heavy' || zone === 'volume')) r = Math.min(r, 120);
+  if (opts.minutes != null && opts.minutes <= 45) r = Math.min(r, SHORT_SESSION_REST[zone]);
+  return r;
+}
+
 export const REP_ZONE_RU: Record<RepZone, string> = {
   heavy: 'тяжёлый день', volume: 'объёмный день', moderate: 'многосуставное', light: 'изоляция', core: 'кор',
 };
@@ -275,6 +294,14 @@ export function balanceWeeklyVolume<D extends Day>(days: D[], opts: {
   minutes: number;
   musclesOf: (id: string) => MuscleInfo | null;
   emphasis?: string[];
+  /**
+   * Упражнение-изоляция на мышцу, которой не хватает объёма, — если подходами уже не
+   * добрать (у всех её упражнений по 4). null — подходящего нет. Без функции — как раньше,
+   * только пояснение «добавьте упражнение».
+   */
+  addFor?: (muscle: string, dayExerciseIds: ReadonlySet<string>) => string | null;
+  /** сколько упражнений в дне можно иметь (exercisesForMinutes); добавленное — сверх шаблона на одно */
+  maxExercises?: number;
 }): { days: D[]; notes: string[] } {
   const level = opts.level ?? 'intermediate';
   const emph = new Set(opts.emphasis ?? []);
@@ -307,7 +334,27 @@ export function balanceWeeklyVolume<D extends Day>(days: D[], opts: {
         if (!best || score < best.score) best = { e, score };
       }
     }
-    if (!best) { stuck.add(need); continue; }
+    if (!best) {
+      // подходами не добрать — добавить изоляцию в день, где мышца уже работает и есть
+      // время (Schoenfeld 2017: от 10 подходов в неделю на мышцу рост заметно больше).
+      // Раньше генератор писал тренеру «добавьте упражнение» вместо того, чтобы добавить
+      const add = opts.addFor ? (() => {
+        const cands = out
+          .filter((d) => daySets(d) + 3 <= budget && d.exercises.length < (opts.maxExercises ?? 6) + 1)
+          .filter((d) => d.exercises.some((e) => e.role !== 'core' && (opts.musclesOf(e.exerciseId)?.primary ?? []).map(norm).includes(need)))
+          .sort((a, b) => daySets(a) - daySets(b));
+        for (const d of cands) {
+          const id = opts.addFor!(need, new Set(d.exercises.map((e) => e.exerciseId)));
+          if (id) return { d, id };
+        }
+        return null;
+      })() : null;
+      if (!add) { stuck.add(need); continue; }
+      const coreAt = add.d.exercises.findIndex((e) => e.role === 'core');
+      const ex = { exerciseId: add.id, role: 'accessory', sets: 3, reps: targetReps(repRange('light', level)), altExerciseId: null } as unknown as D['exercises'][number];
+      add.d.exercises.splice(coreAt < 0 ? add.d.exercises.length : coreAt, 0, ex);
+      continue;
+    }
     best.e.sets += 1;
   }
 
@@ -458,3 +505,17 @@ export function workoutPrescription(opts: {
 
 /** Схема по умолчанию для упражнения, добавленного вручную: 3 рабочих подхода по ~10. */
 export const DEFAULT_SET_SCHEME = { sets: 3, reps: 10 } as const;
+
+/**
+ * Изоляция на мышцу из доступных упражнений: одна главная мышца, мало помощников —
+ * сначала ядро каталога и популярное. Для balanceWeeklyVolume.addFor.
+ */
+export function pickIsolationFor<C extends { id: string; primaryMuscles: readonly string[]; secondaryMuscles?: readonly string[]; movementType?: string | null; core?: boolean; popular?: number | null }>(
+  candidates: readonly C[],
+  muscle: string,
+  exclude: ReadonlySet<string>,
+): string | null {
+  const fit = candidates.filter((c) => !exclude.has(c.id) && c.primaryMuscles.length === 1 && norm(c.primaryMuscles[0]!) === muscle && (c.secondaryMuscles?.length ?? 0) <= 2 && c.movementType !== 'core');
+  fit.sort((a, b) => Number(b.movementType === 'isolation') - Number(a.movementType === 'isolation') || Number(b.core ?? false) - Number(a.core ?? false) || (a.popular ?? 999) - (b.popular ?? 999));
+  return fit[0]?.id ?? null;
+}

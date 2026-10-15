@@ -16,7 +16,7 @@ import {
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, swapLoad, isGymDependent, e1rmFromSet, usableForBaseline,
   computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
   buildMicrocycle, expandProgram, splitForWeekdays, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
-  programBias, refineMuscles, muscleShares, programVolumeRows,
+  programBias, refineMuscles, muscleShares, programVolumeRows, softenForGuard, normMuscle, pickIsolationFor, exercisesForMinutes,
   parseImport, looksLikeTable, indexCatalog, matchCatalog, slangList, buildImportedProgram, describeDays,
   type ImportParsed, type ImportProgramDay,
   checkinAdjust, roundToPlate,
@@ -2798,9 +2798,14 @@ export const mockApi: Api = {
       const e = exerciseById(id);
       return e ? refineMuscles({ primary: e.primaryMuscles, secondary: e.secondaryMuscles }, { name: `${e.nameEn} ${e.nameRu}`, movementType: e.movementType }) : null;
     };
-    const { days: micro, notes } = balanceWeeklyVolume(draftMicro, { level, minutes: req.minutesPerSession, emphasis: focusMuscles, musclesOf });
+    const { days: balanced, notes } = balanceWeeklyVolume(draftMicro, {
+      level, minutes: req.minutesPerSession, emphasis: focusMuscles, musclesOf,
+      addFor: (m, inDay) => pickIsolationFor(EXERCISES.filter((e) => available(e.id)), m, inDay),
+      maxExercises: exercisesForMinutes(req.minutesPerSession),
+    });
+    const micro = softenForGuard(balanced, guarded, (id) => (musclesOf(id)?.primary ?? []).map(normMuscle));
     const models = new Map<string, LoadModel | null>(EXERCISES.map((e) => [e.id, loadModelFor(e)]));
-    const expanded = expandProgram({ micro, weeks: req.weeks, level, baselines: strength.baselines, models, prefs });
+    const expanded = expandProgram({ micro, weeks: req.weeks, level, baselines: strength.baselines, models, prefs, minutes: req.minutesPerSession });
     const weeks: ProgramWeek[] = expanded.map((w) => ({
       ...w,
       days: w.days.map((d) => ({

@@ -27,7 +27,7 @@ import { localDate } from './time.js';
 import { countsForProgress } from './gyms.js';
 import { scheduleProgram, unscheduleProgram, carryScheduleToNewProgram, scheduledProgramWeek } from './program-schedule.js';
 import { generateMicrocycleAI, type AiCallMeta, type GenerateContext, type MicrocycleCandidate } from './ai.js';
-import { guardedParts, riskyForParts, GUARD_PART_RU } from '@fit/domain';
+import { guardedParts, riskyForParts, softenForGuard, normMuscle, pickIsolationFor, exercisesForMinutes, GUARD_PART_RU } from '@fit/domain';
 
 /**
  * ИИ-генератор v2: программа на любой срок от силовых клиента.
@@ -428,12 +428,17 @@ export async function buildProgramDraft(
   // Объём по мышцам считает код, а не модель: добираем подходы до нормы и снимаем
   // лишнее — модель хорошо выбирает упражнения, но в арифметике недельного объёма ошибается.
   // С акцентом — мышцам акцента норма выше, остальным поддержка (muscleTarget).
-  const { days: micro, notes: volumeNotes } = balanceWeeklyVolume(draftMicro, {
+  const { days: balanced, notes: volumeNotes } = balanceWeeklyVolume(draftMicro, {
     level, minutes: req.minutesPerSession, emphasis: focusMuscles, musclesOf,
+    // мышце не хватает подходов, а у её упражнений уже по 4 — изоляцией из того же набора
+    addFor: (m, inDay) => pickIsolationFor(candidates, m, inDay),
+    maxExercises: exercisesForMinutes(req.minutesPerSession),
   });
+  // «Колени»: жим ногами — не тяжёлым главным на 4–6 (injury-guard.ts)
+  const micro = softenForGuard(balanced, guardedParts(constraintTexts), (id) => (musclesOf(id)?.primary ?? []).map(normMuscle));
 
   const models = new Map<string, LoadModel | null>(candidates.map((x) => [x.id, x.model]));
-  const expanded = expandProgram({ micro, weeks: req.weeks, level, baselines: strength.baselines, models, prefs });
+  const expanded = expandProgram({ micro, weeks: req.weeks, level, baselines: strength.baselines, models, prefs, minutes: req.minutesPerSession });
   const catalog = new Map(EXERCISES.map((e) => [e.id, e]));
   const weeks: ProgramWeek[] = expanded.map((w) => ({
     week: w.week,
