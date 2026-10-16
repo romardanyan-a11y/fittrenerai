@@ -30,8 +30,12 @@ const hmacHex = (label: string) => crypto.createHmac('sha256', SECRET).update(la
  * Без TELEGRAM_NEW_BOT_TOKEN всё как раньше — один бот.
  */
 interface Bot { key: 'old' | 'new'; token: string; username: string | null; path: string; secret: string }
-// TELEGRAM_API_BASE — только для проверок (scripts/check-two-bots.ts): поддельный Telegram
-const TG_API = (process.env.TELEGRAM_API_BASE ?? 'https://api.telegram.org').replace(/\/$/, '');
+/**
+ * Адрес Bot API. На своём сервере в России api.telegram.org недоступен (проверено 16.10.2026 с
+ * Таймвеба) — запросы идут через наш воркер Cloudflare: TELEGRAM_API_BASE=https://<воркер>/tgapi
+ * (worker.js пропускает только наших ботов). В проверках — поддельный Telegram (check-two-bots.ts).
+ */
+export const TG_API = (process.env.TELEGRAM_API_BASE ?? 'https://api.telegram.org').replace(/\/$/, '');
 const OLD_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
 const NEW_TOKEN = process.env.TELEGRAM_NEW_BOT_TOKEN ?? '';
 const OLD_BOT: Bot | null = OLD_TOKEN

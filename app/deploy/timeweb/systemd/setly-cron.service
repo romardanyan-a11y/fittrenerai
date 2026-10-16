@@ -1,0 +1,10 @@
+# Будильник напоминаний бота (раньше его дёргал Cloudflare): сервер сам решает, что пора отправить.
+[Unit]
+Description=Setly — будильник напоминаний
+After=setly-api@prod.service
+
+[Service]
+Type=oneshot
+User=setly
+Slice=setly.slice
+ExecStart=/usr/bin/curl -fsS -m 300 -X POST http://127.0.0.1:8790/cron/tick
