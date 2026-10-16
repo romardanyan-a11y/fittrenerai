@@ -35,6 +35,7 @@
     "check:bot": "pnpm --filter @fit/api exec tsx scripts/check-bot-notifications.ts",
     "check:first-workout": "pnpm --filter @fit/api exec tsx scripts/check-first-workout.ts",
     "check:streak": "pnpm --filter @fit/api exec tsx scripts/check-streak.ts",
+    "check:analytics": "pnpm --filter @fit/api exec tsx scripts/check-analytics.ts",
     "check:program": "pnpm --filter @fit/api exec tsx scripts/check-program-ai.ts && pnpm --filter @fit/api exec tsx scripts/check-program-ai-llm.ts",
     "check:import": "pnpm --filter @fit/api exec tsx scripts/check-import.ts",
     "check:two-bots": "pnpm --filter @fit/api exec tsx scripts/check-two-bots.ts",

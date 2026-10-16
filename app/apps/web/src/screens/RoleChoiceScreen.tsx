@@ -1,4 +1,5 @@
 import heroCoachClient from '../assets/hero/coach-client.webp';
+import { track } from '../lib/analytics.js';
 import { useState } from 'react';
 import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
@@ -94,7 +95,7 @@ export function RoleChoiceScreen() {
 
       {mode === 'choice' ? (
         <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 360, width: '100%', margin: '0 auto' }}>
-          <button onClick={becomeCoach} disabled={busy} style={cardBtn} {...pressCard}>
+          <button onClick={() => { track('role_pick', { choice: 'coach' }); void becomeCoach(); }} disabled={busy} style={cardBtn} {...pressCard}>
             <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <Icon name="dumbbell" size={28} strokeWidth={2} />
             </span>
@@ -107,7 +108,7 @@ export function RoleChoiceScreen() {
             <Icon name="chevron" size={17} color="var(--text-mute)" strokeWidth={2.2} />
           </button>
 
-          <button onClick={becomeSelf} disabled={busy} style={cardBtn} {...pressCard}>
+          <button onClick={() => { track('role_pick', { choice: 'self' }); void becomeSelf(); }} disabled={busy} style={cardBtn} {...pressCard}>
             <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <Icon name="muscle" size={28} strokeWidth={2} />
             </span>
@@ -120,7 +121,7 @@ export function RoleChoiceScreen() {
             <Icon name="chevron" size={17} color="var(--text-mute)" strokeWidth={2.2} />
           </button>
 
-          <button onClick={() => setMode('invite')} disabled={busy} style={cardBtn} {...pressCard}>
+          <button onClick={() => { track('role_pick', { choice: 'invite' }); setMode('invite'); }} disabled={busy} style={cardBtn} {...pressCard}>
             <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <Icon name="user" size={28} strokeWidth={2} />
             </span>

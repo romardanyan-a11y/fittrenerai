@@ -13,6 +13,7 @@ import {
 import { EXERCISE_ALIASES, isCoreExercise, popularRank } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, AnketaSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
 import { issueToken, registerEmail, loginEmail, findOrCreateTelegramUser, revokeToken, extendToken } from './auth.js';
+import { registerAnalytics, track, setSourceOnce, sourceFrom } from './analytics.js';
 import { registerWebLogin } from './web-login.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
@@ -149,6 +150,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   let displayName = 'Тренер';
   let startParam: string | undefined;
   let photoUrl: string | undefined;
+  let username: string | undefined;
   let isDevFallback = false;
 
   let viaMainBot = false;
@@ -164,6 +166,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
     displayName = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || 'Тренер';
     startParam = u.startParam;
     photoUrl = u.photoUrl;
+    username = u.username;
   } else if (DEV) {
     tgId = '100200300'; // dev fallback → demo coach
     displayName = 'Илья Тренер';
@@ -171,7 +174,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   } else {
     return fail('AUTH_REQUIRED', 'initData required');
   }
-  return ok(await telegramSession({ tgId, displayName, startParam, photoUrl, isDevFallback, viaMainBot, allowsWrite }));
+  return ok(await telegramSession({ tgId, displayName, startParam, photoUrl, username, isDevFallback, viaMainBot, allowsWrite }));
 });
 
 /**
@@ -179,10 +182,10 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
  * «Войти» в чате бота (вход на сайт, web-login.ts): одна логика ролей и тенантов на оба пути.
  */
 async function telegramSession(o: {
-  tgId: string; displayName: string; startParam?: string; photoUrl?: string;
+  tgId: string; displayName: string; startParam?: string; photoUrl?: string; username?: string;
   isDevFallback?: boolean; viaMainBot?: boolean; allowsWrite?: boolean;
 }) {
-  const { tgId, displayName, startParam, photoUrl, isDevFallback = false, viaMainBot = false, allowsWrite = false } = o;
+  const { tgId, displayName, startParam, photoUrl, username, isDevFallback = false, viaMainBot = false, allowsWrite = false } = o;
   // приглашённый клиент: t.me/<bot>/app?startapp=inv_… → HMAC-проверка + привязка к тенанту тренера
   let invitedTenantId: string | null = null;
   if (startParam?.startsWith('inv_')) {
@@ -194,6 +197,14 @@ async function telegramSession(o: {
   // открыл из чата основного бота и разрешил ему писать — уведомления дальше от него
   if (viaMainBot && allowsWrite) await markMainBotChat(tgId);
   const isNewUser = found.created;
+  // статистика: откуда пришёл (метка ссылки из ролика — один раз) и что открыл приложение
+  const source = startParam?.startsWith('src_') || startParam?.startsWith('ref_') ? sourceFrom(startParam) : null;
+  await setSourceOnce(user.id, source);
+  if (username && username !== user.telegramUsername) {
+    await prisma.user.update({ where: { id: user.id }, data: { telegramUsername: username } }).catch(() => undefined);
+  }
+  if (isNewUser) track('signup', { userId: user.id, props: { src: source, via: 'app' } });
+  track('app_open', { userId: user.id, props: { src: source, invited: Boolean(invitedTenantId) } });
   if (!isNewUser && photoUrl && photoUrl !== user.telegramPhotoUrl) {
     // фото профиля могло смениться с прошлого входа — держим свежим
     user = await prisma.user.update({ where: { id: user.id }, data: { telegramPhotoUrl: photoUrl } });
@@ -236,6 +247,7 @@ async function telegramSession(o: {
     });
     await prisma.coachProfile.create({ data: { tenantId: tenant.id, userId: user.id } });
     createdOwnerTenant = true;
+    track('role_coach', { userId: user.id, tenantId: tenant.id, props: { via: 'link' } });
     // новому тренеру — 14 дней Pro (решение владельца 07.10.2026)
     await startTrialIfNew(tenant.id).catch(() => undefined);
   }
@@ -319,6 +331,7 @@ app.post('/auth/become-coach', AUTH_RATE, async (req) => {
   });
   // новому тренеру — 14 дней Pro (у кабинета ещё не было ни одной подписки)
   await startTrialIfNew(membership.tenantId).catch(() => undefined);
+  track('role_coach', { userId: user.id, tenantId: membership.tenantId });
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
     user: { id: user.id, displayName: user.displayName ?? 'Тренер', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
@@ -356,6 +369,7 @@ app.post('/auth/become-self', AUTH_RATE, async (req) => {
     });
     return m;
   });
+  track('role_self', { userId: user.id, tenantId: membership.tenantId });
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
     user: { id: user.id, displayName: user.displayName ?? 'Спортсмен', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
@@ -691,7 +705,10 @@ app.post('/clients', async (req) => {
   const maxClients = await entitlement(c.tenantId, 'max_clients', 3);
   // сам тренер как клиент (проверка клиентских экранов) место в лимите не занимает
   const count = await countRealClients(c.tenantId);
-  if (count >= maxClients) return fail('LIMIT_REACHED', `Достигнут лимит тарифа (${maxClients}). Обновите план.`);
+  if (count >= maxClients) {
+    track('limit_reached', { userId: c.userId, tenantId: c.tenantId, props: { max: maxClients } });
+    return fail('LIMIT_REACHED', `Достигнут лимит тарифа (${maxClients}). Обновите план.`);
+  }
 
   const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
   if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
@@ -704,6 +721,7 @@ app.post('/clients', async (req) => {
       environment: body.environment ?? null, notes: body.notes ?? null,
     },
   });
+  track('client_added', { userId: c.userId, tenantId: c.tenantId, props: { n: count + 1 } });
   return ok(await clientDto(c.tenantId, created));
 });
 
@@ -1498,6 +1516,7 @@ app.post('/clients/:id/nutrition/plan', AI_RATE, async (req) => {
 
 /* =============================== BILLING + TELEGRAM + FEATURES (modules) =============================== */
 registerBilling(app);
+registerAnalytics(app);
 registerTelegram(app);
 registerReferral(app);
 registerFeatures(app);

@@ -1,5 +1,6 @@
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { useAnalytics } from './lib/analytics.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SELF_TENANT } from '@fit/shared';
 import { restoreQueryCache, persistQueryCache, cacheOwner } from './lib/queryPersist.js';
@@ -43,6 +44,7 @@ const MyProfileScreen = lazy(() => import('./screens/MyProfileScreen.js').then((
 const MyProgressScreen = lazy(() => import('./screens/MyProgressScreen.js').then((m) => ({ default: m.MyProgressScreen })));
 const MyNutritionScreen = lazy(() => import('./screens/MyNutritionScreen.js').then((m) => ({ default: m.MyNutritionScreen })));
 const WebLoginScreen = lazy(() => import('./screens/WebLoginScreen.js').then((m) => ({ default: m.WebLoginScreen })));
+const AdminScreen = lazy(() => import('./screens/AdminScreen.js').then((m) => ({ default: m.AdminScreen })));
 const CoachTodayScreen = lazy(() => import('./screens/CoachTodayScreen.js').then((m) => ({ default: m.CoachTodayScreen })));
 
 // Подсказка на экране ошибки входа (никогда не молчим белым экраном).
@@ -173,6 +175,7 @@ export function App() {
   if (session.role === 'guest') {
     return (
       <div className="app-frame">
+        <AnalyticsHost />
         <RoleChoiceScreen />
         <Toasts />
         {/* «Я тренер» переспрашивает: роль потом не сменить */}
@@ -183,6 +186,7 @@ export function App() {
 
   return (
     <div className="app-frame">
+      <AnalyticsHost />
       <WorkoutClock />
       <AppRoutes />
       <OverlayHost />
@@ -191,6 +195,12 @@ export function App() {
       <PromptDialog />
     </div>
   );
+}
+
+/** Экраны и панели — в статистику владельца (lib/analytics.ts). */
+function AnalyticsHost() {
+  useAnalytics();
+  return null;
 }
 
 /**
@@ -278,6 +288,8 @@ function AppRoutes() {
         <Route path="/me/nutrition" element={<MyNutritionScreen />} />
         <Route path="/me/progress" element={<MyProgressScreen />} />
         <Route path="/me/profile" element={<MyProfileScreen />} />
+        {/* статистика владельца: воронка тренеров, источники, кто где застрял */}
+        <Route path="/admin" element={<AdminScreen />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>

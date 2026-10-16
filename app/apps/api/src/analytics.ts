@@ -1,0 +1,453 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { prisma } from '@fit/db';
+import { SELF_TENANT, APP_NAME } from '@fit/shared';
+import { ok, fail, ctx } from './http.js';
+import { tgCall, onBotStart, appUrl, openAppKeyboard } from './telegram-bot.js';
+import { findOrCreateTelegramUser } from './auth.js';
+import { localDate, localHour, TZ } from './time.js';
+
+/**
+ * Статистика для владельца (16.10.2026, перед роликом для тренеров): откуда пришли люди,
+ * на каком шаге теряются и что мешает дойти до оплаты.
+ *
+ *  - Метка источника — в ссылке: t.me/бот?start=src_ig (через чат с ботом) или
+ *    ?startapp=src_ig (сразу в приложение). Запоминается у человека один раз: первое касание.
+ *  - События — ProductEvent: важное пишет сервер (вход, роль, клиент, оплата), экраны и
+ *    панели — приложение (POST /events).
+ *  - Воронка считается по фактам из базы (клиенты, тренировки, платежи) — она верна и для
+ *    тех, кто пришёл до появления событий; по событиям — только «вернулся» и «тарифы».
+ *  - Смотрит владелец: страница /admin в приложении, сводка в боте в 9 утра и /stats.
+ */
+
+const DAY = 86_400_000;
+
+/** Метки ссылок → названия. Новая площадка — новая строка; неизвестная метка покажется как есть. */
+export const SOURCES: Record<string, string> = {
+  ig: 'Instagram',
+  yt: 'YouTube',
+  tg: 'Telegram',
+  vk: 'VK',
+  ref: 'Приглашение тренера',
+  none: 'Без метки',
+};
+
+const SRC_RE = /^[a-z0-9]{1,24}$/;
+/** «src_ig» / «ig» → «ig»; мусор → null. */
+export function sourceFrom(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  const v = raw.startsWith('src_') ? raw.slice(4) : raw.startsWith('ref_') ? 'ref' : raw;
+  return SRC_RE.test(v) ? v : null;
+}
+
+/* ------------------------------- запись ------------------------------- */
+
+/** Записать событие. Никогда не роняет основной запрос: статистика — не повод для ошибки. */
+export function track(name: string, o: { userId?: string | null; tenantId?: string | null; props?: Record<string, unknown> } = {}) {
+  void prisma.productEvent
+    .create({ data: { name, userId: o.userId ?? null, tenantId: o.tenantId || null, props: (o.props ?? undefined) as object | undefined } })
+    .catch(() => undefined);
+}
+
+/** Источник ставится один раз — первое касание решает, откуда человек. */
+export async function setSourceOnce(userId: string, source: string | null) {
+  if (!source) return;
+  await prisma.user.updateMany({ where: { id: userId, source: null }, data: { source } }).catch(() => undefined);
+}
+
+/* ------------------------------- доступ ------------------------------- */
+
+/** Владелец Setly: ADMIN_TELEGRAM_IDS (через запятую) или чат тревог ALERT_TELEGRAM_CHAT_ID. */
+export function adminIds(): string[] {
+  return [...(process.env.ADMIN_TELEGRAM_IDS ?? '').split(','), process.env.ALERT_TELEGRAM_CHAT_ID ?? '']
+    .map((s) => s.trim())
+    .filter((s) => /^\d+$/.test(s));
+}
+async function isAdmin(userId: string): Promise<boolean> {
+  const ids = adminIds();
+  if (!ids.length) return false;
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { telegramUserId: true } });
+  return Boolean(u?.telegramUserId && ids.includes(u.telegramUserId));
+}
+
+/* ------------------------------- воронка ------------------------------- */
+
+export const COACH_STEPS = [
+  { key: 'came', label: 'Пришли' },
+  { key: 'coach', label: 'Выбрали «Я тренер»' },
+  { key: 'client', label: 'Добавили клиента' },
+  { key: 'connected', label: 'Клиент вошёл в Setly' },
+  { key: 'workout', label: 'Первая тренировка клиента' },
+  { key: 'returned', label: 'Вернулись на другой день' },
+  { key: 'billing', label: 'Открыли тарифы' },
+  { key: 'checkout', label: 'Начали оплату' },
+  { key: 'paid', label: 'Оплатили' },
+] as const;
+export const SELF_STEPS = [
+  { key: 'came', label: 'Пришли' },
+  { key: 'self', label: 'Выбрали «Занимаюсь сам»' },
+  { key: 'program', label: 'Получили программу' },
+  { key: 'workout', label: 'Первая тренировка' },
+  { key: 'returned', label: 'Вернулись на другой день' },
+  { key: 'billing', label: 'Открыли Setly Pro' },
+  { key: 'checkout', label: 'Начали оплату' },
+  { key: 'paid', label: 'Оплатили' },
+] as const;
+
+type Kind = 'coach' | 'self' | 'guest';
+export interface Person {
+  userId: string;
+  name: string;
+  username: string | null;
+  telegramUserId: string | null;
+  source: string;
+  createdAt: string;
+  kind: Kind;
+  /** пройденные шаги своей воронки (ключи) */
+  steps: string[];
+  /** самый дальний шаг — подпись */
+  furthest: string;
+  /** следующий шаг — на нём человек сейчас стоит */
+  next: string | null;
+  lastSeen: string;
+  clients: number;
+}
+
+/** Люди, пришедшие за период (кроме клиентов, которых позвал тренер), с пройденными шагами. */
+export async function cohort(from: Date, to: Date, src?: string | null): Promise<Person[]> {
+  const users = await prisma.user.findMany({
+    where: {
+      createdAt: { gte: from, lt: to },
+      ...(src === 'none' ? { source: null } : src ? { source: src } : {}),
+    },
+    select: {
+      id: true, displayName: true, telegramUsername: true, telegramUserId: true, source: true, createdAt: true,
+      memberships: { where: { status: 'active' }, select: { role: true, tenantId: true, tenant: { select: { type: true } } } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 1000,
+  });
+  // клиенты тренеров пришли по его ссылке — это не наша воронка
+  const ours = users.filter((u) => !u.memberships.some((m) => m.role === 'client') || u.memberships.some((m) => m.role === 'owner'));
+  const coachTenant = new Map<string, string>();
+  const selfTenant = new Map<string, string>();
+  for (const u of ours) {
+    const c = u.memberships.find((m) => (m.role === 'owner' || m.role === 'coach') && m.tenant.type !== SELF_TENANT);
+    const s = u.memberships.find((m) => m.tenant.type === SELF_TENANT);
+    if (c) coachTenant.set(u.id, c.tenantId);
+    if (s) selfTenant.set(u.id, s.tenantId);
+  }
+  const ids = ours.map((u) => u.id);
+  const tenants = [...coachTenant.values(), ...selfTenant.values()];
+  const [clientRows, workouts, programs, subs, payments, events] = await Promise.all([
+    tenants.length ? prisma.client.findMany({ where: { tenantId: { in: tenants }, status: 'active' }, select: { tenantId: true, userId: true } }) : [],
+    tenants.length ? prisma.workout.groupBy({ by: ['tenantId'], where: { tenantId: { in: tenants }, status: 'completed' }, _count: { _all: true } }) : [],
+    selfTenant.size ? prisma.clientProgram.groupBy({ by: ['tenantId'], where: { tenantId: { in: [...selfTenant.values()] } }, _count: { _all: true } }) : [],
+    tenants.length ? prisma.subscription.findMany({ where: { tenantId: { in: tenants }, status: 'active', NOT: { provider: 'trial' } }, select: { tenantId: true } }) : [],
+    tenants.length ? prisma.payment.findMany({ where: { tenantId: { in: tenants } }, select: { tenantId: true, status: true } }) : [],
+    ids.length ? prisma.productEvent.findMany({ where: { userId: { in: ids } }, select: { userId: true, name: true, at: true, props: true } }) : [],
+  ]);
+  const byTenant = <T extends { tenantId: string }>(rows: T[]) => {
+    const m = new Map<string, T[]>();
+    for (const r of rows) m.set(r.tenantId, [...(m.get(r.tenantId) ?? []), r]);
+    return m;
+  };
+  const clientsBy = byTenant(clientRows);
+  const workoutsBy = new Map(workouts.map((w) => [w.tenantId, w._count._all]));
+  const programsBy = new Map(programs.map((p) => [p.tenantId, p._count._all]));
+  const paidSet = new Set([...subs.map((s) => s.tenantId), ...payments.filter((p) => p.status === 'succeeded').map((p) => p.tenantId)]);
+  const checkoutSet = new Set(payments.map((p) => p.tenantId));
+  const evBy = new Map<string, typeof events>();
+  for (const e of events) if (e.userId) evBy.set(e.userId, [...(evBy.get(e.userId) ?? []), e]);
+
+  return ours.map((u): Person => {
+    const ev = evBy.get(u.id) ?? [];
+    const days = new Set(ev.map((e) => localDate(e.at, TZ)));
+    days.add(localDate(u.createdAt, TZ));
+    const returned = days.size >= 2;
+    const billing = ev.some((e) => e.name === 'billing_open' || (e.name === 'panel' && (e.props as { name?: string } | null)?.name === 'billing'));
+    const lastSeen = ev.reduce((m, e) => (e.at > m ? e.at : m), u.createdAt);
+    const ct = coachTenant.get(u.id);
+    const st = selfTenant.get(u.id);
+    const kind: Kind = ct ? 'coach' : st ? 'self' : 'guest';
+    const steps: string[] = ['came'];
+    let clients = 0;
+    if (kind === 'coach' && ct) {
+      const cl = (clientsBy.get(ct) ?? []).filter((c) => c.userId !== u.id);
+      clients = cl.length;
+      steps.push('coach');
+      if (cl.length) steps.push('client');
+      if (cl.some((c) => c.userId)) steps.push('connected');
+      if ((workoutsBy.get(ct) ?? 0) > 0) steps.push('workout');
+      if (returned) steps.push('returned');
+      if (billing) steps.push('billing');
+      if (checkoutSet.has(ct) || ev.some((e) => e.name === 'checkout_start')) steps.push('checkout');
+      if (paidSet.has(ct)) steps.push('paid');
+    } else if (kind === 'self' && st) {
+      steps.push('self');
+      if ((programsBy.get(st) ?? 0) > 0) steps.push('program');
+      if ((workoutsBy.get(st) ?? 0) > 0) steps.push('workout');
+      if (returned) steps.push('returned');
+      if (billing) steps.push('billing');
+      if (checkoutSet.has(st) || ev.some((e) => e.name === 'checkout_start')) steps.push('checkout');
+      if (paidSet.has(st)) steps.push('paid');
+    } else if (returned) {
+      steps.push('returned');
+    }
+    const list = kind === 'self' ? SELF_STEPS : COACH_STEPS;
+    // дальний шаг — последний по порядку воронки из пройденных; следующий — первый не пройденный
+    const done = list.filter((s) => steps.includes(s.key));
+    const nextStep = kind === 'guest' ? 'Выбрать роль' : list.find((s) => !steps.includes(s.key))?.label ?? null;
+    return {
+      userId: u.id,
+      name: u.displayName ?? 'Без имени',
+      username: u.telegramUsername,
+      telegramUserId: u.telegramUserId,
+      source: u.source ?? 'none',
+      createdAt: u.createdAt.toISOString(),
+      kind,
+      steps,
+      furthest: kind === 'guest' ? 'Открыли, роль не выбрали' : done.at(-1)?.label ?? 'Пришли',
+      next: nextStep,
+      lastSeen: lastSeen.toISOString(),
+      clients,
+    };
+  });
+}
+
+export function funnel(people: Person[], kind: 'coach' | 'self') {
+  const list = kind === 'coach' ? COACH_STEPS : SELF_STEPS;
+  // «Пришли» — все, кто не выбрал другую дорогу: гости остаются в обеих воронках
+  const base = people.filter((p) => p.kind === kind || p.kind === 'guest');
+  return list.map((s) => ({ key: s.key, label: s.label, count: s.key === 'came' ? base.length : base.filter((p) => p.steps.includes(s.key)).length }));
+}
+
+export function bySource(people: Person[]) {
+  const m = new Map<string, { source: string; came: number; coaches: number; self: number; client: number; paid: number }>();
+  for (const p of people) {
+    const r = m.get(p.source) ?? { source: p.source, came: 0, coaches: 0, self: 0, client: 0, paid: 0 };
+    r.came += 1;
+    if (p.kind === 'coach') r.coaches += 1;
+    if (p.kind === 'self') r.self += 1;
+    if (p.steps.includes('client')) r.client += 1;
+    if (p.steps.includes('paid')) r.paid += 1;
+    m.set(p.source, r);
+  }
+  return [...m.values()].sort((a, b) => b.came - a.came);
+}
+
+/** Пришедшие по дням (местная дата) — столбики на странице. */
+function byDay(people: Person[], from: Date, to: Date) {
+  const out: Array<{ date: string; came: number; coaches: number }> = [];
+  for (let t = from.getTime(); t < to.getTime(); t += DAY) {
+    const d = localDate(new Date(t), TZ);
+    if (out.at(-1)?.date === d) continue;
+    out.push({ date: d, came: 0, coaches: 0 });
+  }
+  const idx = new Map(out.map((r, i) => [r.date, i]));
+  for (const p of people) {
+    const i = idx.get(localDate(new Date(p.createdAt), TZ));
+    if (i == null) continue;
+    out[i]!.came += 1;
+    if (p.kind === 'coach') out[i]!.coaches += 1;
+  }
+  return out;
+}
+
+/* ------------------------------- сводка ------------------------------- */
+
+const srcName = (s: string) => SOURCES[s] ?? s;
+
+export async function digestText(from: Date, to: Date, title: string): Promise<string> {
+  const people = await cohort(from, to);
+  const coaches = people.filter((p) => p.kind === 'coach');
+  const self = people.filter((p) => p.kind === 'self');
+  const guests = people.filter((p) => p.kind === 'guest');
+  const src = bySource(people).map((r) => `${srcName(r.source)} ${r.came}`).join(', ');
+  const n = (k: string) => people.filter((p) => p.steps.includes(k)).length;
+  // застряли — тренеры за последние 14 дней без единого клиента дольше суток
+  const recent = await cohort(new Date(Date.now() - 14 * DAY), new Date());
+  const stuck = recent.filter((p) => p.kind === 'coach' && p.clients === 0 && Date.now() - Date.parse(p.createdAt) > DAY).length;
+  return [
+    `${title}`,
+    '',
+    `Пришли: ${people.length}${people.length ? ` — ${src}` : ''}`,
+    `Тренеры: ${coaches.length} · занимаются сами: ${self.length} · роль не выбрали: ${guests.length}`,
+    `Добавили клиента: ${n('client')} · клиент вошёл: ${n('connected')}`,
+    `Открыли тарифы: ${n('billing')} · начали оплату: ${n('checkout')} · оплатили: ${n('paid')}`,
+    stuck ? `\nЗа 2 недели ${stuck} ${stuck === 1 ? 'тренер' : stuck < 5 ? 'тренера' : 'тренеров'} больше суток без клиента — список в статистике.` : '',
+  ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+}
+
+const dayStart = (d: string) => new Date(`${d}T00:00:00+03:00`);
+
+/** Каждое утро в 9 по Москве — сводка за вчера владельцу. Один раз в день. */
+export async function runAdminDigest(now = new Date()) {
+  const ids = adminIds();
+  if (!ids.length || localHour(now, TZ) !== 9) return { skipped: true };
+  const today = localDate(now, TZ);
+  const sent = await prisma.productEvent.findFirst({ where: { name: 'digest', props: { path: ['date'], equals: today } } });
+  if (sent) return { skipped: true };
+  track('digest', { props: { date: today } });
+  const to = dayStart(today);
+  const from = new Date(to.getTime() - DAY);
+  const label = from.toLocaleDateString('ru-RU', { timeZone: TZ, day: 'numeric', month: 'long' });
+  const text = await digestText(from, to, `${APP_NAME} за вчера, ${label}`);
+  for (const chat of ids) {
+    await tgCall('sendMessage', { chat_id: chat, text, reply_markup: openAppKeyboard('Открыть статистику', '/admin') }).catch(() => undefined);
+  }
+  return { sent: ids.length };
+}
+
+/* ------------------------- новые тренеры: подтолкнуть ------------------------- */
+
+/**
+ * Тренер, который пришёл и застрял, — самая дорогая потеря после ролика. Бот подталкивает
+ * один раз на каждом шаге, днём (10–20 по Москве):
+ *  - открыл, но роль не выбрал (3+ часа) — что такое Setly и кнопка;
+ *  - тренер без клиентов (3+ часа) — добавить первого, это минута;
+ *  - клиент заведён, но не вошёл (сутки) — переслать ему ссылку.
+ * Отметка «уже писали» — событие nudge с видом, второй раз не пишем.
+ */
+export async function runCoachOnboardingNudges(now = new Date()) {
+  const h = localHour(now, TZ);
+  if (h < 10 || h >= 20) return { skipped: 'hour' as const };
+  const people = await cohort(new Date(now.getTime() - 7 * DAY), new Date(now.getTime() - 3 * 3_600_000));
+  const done = await prisma.productEvent.findMany({ where: { name: 'nudge', userId: { in: people.map((p) => p.userId) } }, select: { userId: true, props: true } });
+  const had = new Set(done.map((d) => `${d.userId}:${(d.props as { kind?: string } | null)?.kind}`));
+  let sent = 0;
+  for (const p of people) {
+    if (!p.telegramUserId) continue;
+    const age = now.getTime() - Date.parse(p.createdAt);
+    let kind: string | null = null;
+    let text = '';
+    let path = '/';
+    let button = `Открыть ${APP_NAME}`;
+    if (p.kind === 'guest' && p.source !== 'none') {
+      kind = 'role';
+      text = `${APP_NAME} — кабинет тренера прямо в Telegram: клиенты, программы, расписание и оплаты пакетов.\n\nОткройте и нажмите «Я тренер» — за минуту заведёте первого клиента. Первые 3 клиента — бесплатно.`;
+    } else if (p.kind === 'coach' && p.clients === 0) {
+      kind = 'first_client';
+      text = 'Добавьте первого клиента — это минута: имя и ссылка, которую он откроет в Telegram.\n\nДальше клиент сам отмечает подходы, а вы видите его прогресс и самочувствие.';
+      path = '/clients?add=1';
+      button = 'Добавить клиента';
+    } else if (p.kind === 'coach' && p.clients > 0 && !p.steps.includes('connected') && age > DAY) {
+      kind = 'connect';
+      text = 'Клиент заведён, но ещё не вошёл в Setly. Перешлите ему ссылку из карточки клиента — по ней он попадёт сразу к вам, с программой и расписанием.';
+      path = '/clients';
+      button = 'Открыть клиентов';
+    }
+    if (!kind || had.has(`${p.userId}:${kind}`)) continue;
+    had.add(`${p.userId}:${kind}`);
+    await prisma.productEvent.create({ data: { name: 'nudge', userId: p.userId, props: { kind } } });
+    const res = (await tgCall('sendMessage', { chat_id: p.telegramUserId, text, reply_markup: openAppKeyboard(button, path) }).catch(() => null)) as { ok?: boolean } | null;
+    if (res?.ok) sent += 1;
+  }
+  return { sent };
+}
+
+/* ------------------------------- маршруты ------------------------------- */
+
+const EventsBody = z.object({
+  events: z.array(z.object({
+    name: z.string().regex(/^[a-z_]{2,32}$/),
+    props: z.record(z.union([z.string().max(120), z.number(), z.boolean(), z.null()])).optional(),
+    /** время на телефоне — события копятся пачкой; верим, если не дальше суток */
+    at: z.number().optional(),
+  })).max(50),
+});
+
+const RANGE = z.object({
+  days: z.coerce.number().int().min(1).max(365).default(7),
+  src: z.string().regex(/^[a-z0-9]{1,24}$/).optional(),
+});
+
+export function registerAnalytics(app: FastifyInstance) {
+  // приложение присылает экраны, панели и кнопки пачкой
+  app.post('/events', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const parsed = EventsBody.safeParse(req.body);
+    if (!parsed.success) return fail('BAD_REQUEST', 'events');
+    const body = parsed.data;
+    const now = Date.now();
+    await prisma.productEvent.createMany({
+      data: body.events.map((e) => ({
+        name: e.name,
+        userId: c.userId,
+        tenantId: c.tenantId || null,
+        at: e.at && Math.abs(now - e.at) < DAY ? new Date(e.at) : new Date(now),
+        props: { ...(e.props ?? {}), role: c.role },
+      })),
+    });
+    return ok({ saved: body.events.length });
+  });
+
+  app.get('/admin/whoami', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    return ok({ admin: await isAdmin(c.userId) });
+  });
+
+  app.get('/admin/stats', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!(await isAdmin(c.userId))) return fail('FORBIDDEN', 'только для владельца');
+    const q = RANGE.safeParse(req.query);
+    if (!q.success) return fail('BAD_REQUEST', 'days/src');
+    const to = new Date();
+    // «7 дней» — с начала дня неделю назад, чтобы столбики были целыми днями
+    const from = dayStart(localDate(new Date(to.getTime() - (q.data.days - 1) * DAY), TZ));
+    const people = await cohort(from, to, q.data.src);
+    const all = q.data.src ? await cohort(from, to) : people;
+    return ok({
+      from: from.toISOString(),
+      coach: funnel(people, 'coach'),
+      self: funnel(people, 'self'),
+      sources: bySource(all).map((r) => ({ ...r, name: srcName(r.source) })),
+      days: byDay(people, from, to),
+      people: people.slice(0, 300),
+    });
+  });
+
+  app.get('/admin/person/:id', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!(await isAdmin(c.userId))) return fail('FORBIDDEN', 'только для владельца');
+    const { id } = req.params as { id: string };
+    const events = await prisma.productEvent.findMany({ where: { userId: id }, orderBy: { at: 'desc' }, take: 400, select: { name: true, at: true, props: true } });
+    return ok({ events: events.reverse().map((e) => ({ name: e.name, at: e.at.toISOString(), props: e.props })) });
+  });
+
+  // ссылка из ролика через чат с ботом: t.me/бот?start=src_ig
+  onBotStart('src', async ({ chatId, from, param }) => {
+    const source = sourceFrom(param);
+    const { user, created } = await findOrCreateTelegramUser(String(from.id), {
+      displayName: [from.first_name, from.last_name].filter(Boolean).join(' ') || 'Тренер',
+    });
+    await setSourceOnce(user.id, source);
+    if (created) track('signup', { userId: user.id, props: { src: source, via: 'bot' } });
+    track('bot_start', { userId: user.id, props: { src: source } });
+    const member = await prisma.tenantMembership.findFirst({ where: { userId: user.id, status: 'active' } });
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      text: member
+        ? 'С возвращением! Открывайте кабинет.'
+        : `${APP_NAME} — кабинет тренера прямо в Telegram.\n\n` +
+          '• клиенты, программы и расписание в одном месте;\n' +
+          '• клиент отмечает подходы с телефона, а вы видите его прогресс и самочувствие;\n' +
+          '• бот сам напоминает клиентам о тренировках и продлении пакета.\n\n' +
+          'Первые 3 клиента — бесплатно. Нажмите кнопку и выберите «Я тренер».',
+      reply_markup: { inline_keyboard: [[{ text: `▶ Открыть ${APP_NAME}`, web_app: { url: appUrl(`/?src=${source ?? ''}`) } }]] },
+    });
+  });
+
+}
+
+/** /stats в боте — только владельцу. */
+export async function statsCommand(tgId: string): Promise<string | null> {
+  if (!adminIds().includes(tgId)) return null;
+  const now = new Date();
+  const today = dayStart(localDate(now, TZ));
+  const [t, w] = await Promise.all([
+    digestText(today, now, `${APP_NAME} сегодня`),
+    digestText(new Date(today.getTime() - 6 * DAY), now, 'За 7 дней'),
+  ]);
+  return `${t}\n\n${w}`;
+}
