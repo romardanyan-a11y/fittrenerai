@@ -40,6 +40,7 @@ export function ProfileScreen() {
     if (new URLSearchParams(window.location.search).has('billing')) show('billing');
   }, [show]);
   const { data: sub } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
+  const { data: admin } = useQuery({ queryKey: ['admin-whoami'], queryFn: () => api.adminWhoami(), staleTime: 3_600_000 });
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: () => api.getTemplates() });
   const qc = useQueryClient();
   const confirm = useApp((s) => s.confirm);
@@ -120,6 +121,8 @@ export function ProfileScreen() {
     { icon: 'chart', title: 'Мой бизнес', hint: 'выручка, удержание, загрузка недели', onClick: () => show('analytics') },
     { icon: 'card', title: 'Тариф и оплата', hint: sub ? `${sub.status === 'grace' ? 'всё открыто' : sub.status === 'trialing' ? 'пробный Pro' : planByCode(sub.planCode)?.name ?? 'Бесплатный'} · ${sub.currentClients}/${sub.maxClients} ${ofClients(sub.maxClients)}` : 'план и лимиты', onClick: () => show('billing') },
     { icon: 'gift', title: 'Пригласить тренера', hint: 'коллега придёт — обоим месяц Pro', onClick: () => show('referral') },
+    // только владельцу Setly: кто пришёл, где теряются, кто застрял
+    ...(admin?.admin ? [{ icon: 'bars' as const, title: 'Статистика Setly', hint: 'воронка тренеров, источники, кто застрял', onClick: () => go('/admin') }] : []),
   ];
   const menu = (list: Item[]) => (
     <ListCard>

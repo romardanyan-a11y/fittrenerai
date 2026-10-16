@@ -47,6 +47,8 @@ model User {
   /// согласие на обработку сведений о здоровье (152-ФЗ, ст. 10): когда дано и по какой редакции политики
   healthConsentAt      DateTime?
   healthConsentVersion String?
+  /// откуда пришёл впервые: метка ссылки из ролика (t.me/бот?start=src_ig → «ig»). Ставится один раз
+  source           String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -1025,4 +1027,21 @@ model ChatMessage {
 
   @@index([tenantId, clientId, createdAt])
   @@index([tgChatId, tgMessageId])
+}
+
+// ------------------------------- Аналитика ----------------------------------
+/// Что человек сделал в приложении и боте — для воронки тренеров и разбора «где теряются»
+/// (владелец 16.10.2026, перед роликом). Пишется с сервера (вход, роль, оплата) и из
+/// приложения (экраны, панели, кнопки). Смотрит владелец на /admin и в сводке бота.
+model ProductEvent {
+  id       String   @id @default(uuid())
+  at       DateTime @default(now())
+  userId   String?
+  tenantId String?
+  /// app_open, signup, role_coach, client_added, screen, panel, checkout_start, payment…
+  name     String
+  props    Json?
+
+  @@index([name, at])
+  @@index([userId, at])
 }

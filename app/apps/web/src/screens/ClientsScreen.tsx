@@ -1,6 +1,6 @@
 import heroCoachClient from '../assets/hero/coach-client.webp';
 import type React from 'react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { pluralRu, readinessStatus } from '@fit/domain';
@@ -146,6 +146,10 @@ export function ClientsScreen() {
   const show = useOverlay((s) => s.show);
   const theme = useApp((s) => s.theme);
   const [search, setSearch] = useState('');
+  // кнопка бота «Добавить клиента» (новому тренеру без клиентов): ?add=1 — сразу добавление
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('add')) show('invite');
+  }, [show]);
   // по умолчанию — «нужно внимание»: у тренера с 20 клиентами наверху те, кому он нужен
   // (разбор Impeccable 05.10); при равных — как отдаёт сервер, недавние сверху
   const [sortBy, setSortBy] = useState<SortBy>('attention');

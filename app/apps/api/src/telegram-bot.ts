@@ -523,6 +523,16 @@ export function registerTelegram(app: FastifyInstance) {
       });
       return ok({ handled: 'id' });
     }
+    // /stats — сводка владельцу (кто пришёл, где застряли); остальным бот молчит про это
+    if (msg?.text && /^\/stats(@|\s|$)/.test(msg.text) && msg.from?.id) {
+      const { statsCommand } = await import('./analytics.js');
+      const text = await statsCommand(String(msg.from.id));
+      if (text) {
+        // отвечаем в личный чат владельца, а не в чат из запроса: поддельный вебхук ничего не узнает
+        await tgCall('sendMessage', { chat_id: msg.from.id, text, reply_markup: openAppKeyboard('Открыть статистику', '/admin') });
+        return ok({ handled: 'stats' });
+      }
+    }
     if (msg?.text?.startsWith('/start')) {
       const param = msg.text.split(' ')[1] ?? '';
       const from = msg.from;

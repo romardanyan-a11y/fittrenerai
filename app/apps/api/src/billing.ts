@@ -8,6 +8,7 @@ import { PLANS, PLAN_LIMITS, FOUNDING_SLOTS, FOUNDING_DISCOUNT_PCT, planByCode, 
 import { countRealClients } from './coach-link.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { localHour } from './time.js';
+import { track } from './analytics.js';
 
 /**
  * Provider-agnostic billing (ADR-002, 03_BILLING_STRATEGY).
@@ -281,6 +282,7 @@ async function applySucceeded(event: BillingEvent, log: { info: (o: object, m: s
     return 'unknown';
   }
   await activateSubscription(tenantId, plan.code, event.period ?? 'month', event.paymentMethodId);
+  track('payment', { tenantId, props: { plan: plan.code, period: event.period ?? 'month', amount: payment ? Math.round(payment.amountMinor / 100) : null } });
   log.info({ tenantId, planCode: plan.code, paymentId: event.providerPaymentId }, 'subscription activated');
   const sub = await prisma.subscription.findFirst({ where: { tenantId, status: 'active' } });
   const until = sub?.currentPeriodEnd ? ` до ${dayMonth(sub.currentPeriodEnd)}` : '';
@@ -465,6 +467,7 @@ export function registerBilling(app: FastifyInstance) {
     const { discountPct } = await foundingInfo(c.tenantId, audience);
     const amountRub = planPrice(plan, period, discountPct);
 
+    track('checkout_start', { userId: c.userId, tenantId: c.tenantId, props: { plan: plan.code, period, amount: amountRub } });
     const returnUrl = (process.env.APP_URL ?? 'http://localhost:5173') + (audience === 'self' ? '/me/profile?billing=1&paid=1' : '/profile?billing=1&paid=1');
     try {
       const result = await provider.createCheckout({

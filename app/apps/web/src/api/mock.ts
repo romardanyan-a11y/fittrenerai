@@ -2065,6 +2065,21 @@ export const mockApi: Api = {
     const self = useApp.getState().session?.tenant.type === 'self';
     return PLANS.filter((p) => p.public && p.audience === (self ? 'self' : 'coach'));
   },
+  async trackEvents() {
+    return { saved: 0 };
+  },
+  async adminWhoami() {
+    // демо: статистику видит тренер — чтобы страницу можно было посмотреть
+    return { admin: useApp.getState().session?.role === 'owner' && useApp.getState().session?.tenant.type !== 'self' };
+  },
+  async adminStats(q: { days: number; src?: string }) {
+    await delay(120);
+    return mockAdminStats(q.days, q.src);
+  },
+  async adminPerson(userId: string) {
+    await delay(80);
+    return mockAdminPerson(userId);
+  },
   async getSubscription() {
     await delay(80);
     const self = useApp.getState().session?.tenant.type === 'self';
@@ -3306,4 +3321,80 @@ function mockShares(weeks: ProgramWeek[]): Record<string, Record<string, number>
     if (x) out[e.exerciseId] = muscleShares(refineMuscles({ primary: x.primaryMuscles, secondary: x.secondaryMuscles }, { name: `${x.nameEn} ${x.nameRu}`, movementType: x.movementType }));
   }
   return out;
+}
+
+/* ---------------- демо статистики владельца (страница /admin) ---------------- */
+const DEMO_PEOPLE: Array<{ name: string; username: string | null; source: string; hoursAgo: number; kind: 'coach' | 'self' | 'guest'; steps: string[]; clients: number }> = [
+  { name: 'Ирина Волкова', username: 'irina_fit', source: 'ig', hoursAgo: 3, kind: 'coach', steps: ['came', 'coach'], clients: 0 },
+  { name: 'Олег Смирнов', username: 'oleg_trainer', source: 'ig', hoursAgo: 7, kind: 'coach', steps: ['came', 'coach', 'client'], clients: 2 },
+  { name: 'Мария Ким', username: null, source: 'yt', hoursAgo: 12, kind: 'guest', steps: ['came'], clients: 0 },
+  { name: 'Денис Орлов', username: 'denis_pro', source: 'tg', hoursAgo: 20, kind: 'coach', steps: ['came', 'coach', 'client', 'connected', 'workout', 'returned', 'billing'], clients: 4 },
+  { name: 'Светлана Петрова', username: 'sveta_coach', source: 'ig', hoursAgo: 26, kind: 'coach', steps: ['came', 'coach', 'client', 'connected', 'returned'], clients: 3 },
+  { name: 'Артём Белов', username: null, source: 'yt', hoursAgo: 30, kind: 'self', steps: ['came', 'self', 'program'], clients: 0 },
+  { name: 'Наталья Лебедева', username: 'nata_lebed', source: 'ig', hoursAgo: 40, kind: 'coach', steps: ['came', 'coach'], clients: 0 },
+  { name: 'Кирилл Зайцев', username: 'kirill_z', source: 'none', hoursAgo: 52, kind: 'coach', steps: ['came', 'coach', 'client', 'connected', 'workout', 'returned', 'billing', 'checkout', 'paid'], clients: 6 },
+  { name: 'Елена Соколова', username: null, source: 'tg', hoursAgo: 70, kind: 'guest', steps: ['came'], clients: 0 },
+  { name: 'Павел Морозов', username: 'pavel_m', source: 'ig', hoursAgo: 96, kind: 'coach', steps: ['came', 'coach', 'client'], clients: 1 },
+];
+const DEMO_COACH = [['came', 'Пришли'], ['coach', 'Выбрали «Я тренер»'], ['client', 'Добавили клиента'], ['connected', 'Клиент вошёл в Setly'], ['workout', 'Первая тренировка клиента'], ['returned', 'Вернулись на другой день'], ['billing', 'Открыли тарифы'], ['checkout', 'Начали оплату'], ['paid', 'Оплатили']] as const;
+const DEMO_SELF = [['came', 'Пришли'], ['self', 'Выбрали «Занимаюсь сам»'], ['program', 'Получили программу'], ['workout', 'Первая тренировка'], ['returned', 'Вернулись на другой день'], ['billing', 'Открыли Setly Pro'], ['checkout', 'Начали оплату'], ['paid', 'Оплатили']] as const;
+const DEMO_SRC: Record<string, string> = { ig: 'Instagram', yt: 'YouTube', tg: 'Telegram', none: 'Без метки' };
+
+function mockAdminStats(days: number, src?: string): import('./types.js').AdminStats {
+  const now = Date.now();
+  const all = DEMO_PEOPLE.filter((p) => p.hoursAgo < days * 24).map((p, i) => {
+    const list = p.kind === 'self' ? DEMO_SELF : DEMO_COACH;
+    const done = list.filter(([k]) => p.steps.includes(k));
+    return {
+      userId: `demo-${i}`, name: p.name, username: p.username, telegramUserId: null, source: p.source,
+      createdAt: new Date(now - p.hoursAgo * 3_600_000).toISOString(), kind: p.kind, steps: p.steps,
+      furthest: p.kind === 'guest' ? 'Открыли, роль не выбрали' : done.at(-1)?.[1] ?? 'Пришли',
+      next: p.kind === 'guest' ? 'Выбрать роль' : list.find(([k]) => !p.steps.includes(k))?.[1] ?? null,
+      lastSeen: new Date(now - Math.max(1, p.hoursAgo - 2) * 3_600_000).toISOString(), clients: p.clients,
+    };
+  });
+  const people = src ? all.filter((p) => p.source === src) : all;
+  const funnel = (kind: 'coach' | 'self', list: typeof DEMO_COACH | typeof DEMO_SELF) => {
+    const base = people.filter((p) => p.kind === kind || p.kind === 'guest');
+    return list.map(([key, label]) => ({ key, label, count: key === 'came' ? base.length : base.filter((p) => p.steps.includes(key)).length }));
+  };
+  const srcRows = new Map<string, { source: string; name: string; came: number; coaches: number; self: number; client: number; paid: number }>();
+  for (const p of all) {
+    const r = srcRows.get(p.source) ?? { source: p.source, name: DEMO_SRC[p.source] ?? p.source, came: 0, coaches: 0, self: 0, client: 0, paid: 0 };
+    r.came += 1; if (p.kind === 'coach') r.coaches += 1; if (p.kind === 'self') r.self += 1;
+    if (p.steps.includes('client')) r.client += 1; if (p.steps.includes('paid')) r.paid += 1;
+    srcRows.set(p.source, r);
+  }
+  const dayList = Array.from({ length: Math.min(days, 30) }, (_, i) => {
+    const d = new Date(now - (Math.min(days, 30) - 1 - i) * 86_400_000);
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const same = people.filter((p) => p.createdAt.slice(0, 10) === date);
+    return { date, came: same.length, coaches: same.filter((p) => p.kind === 'coach').length };
+  });
+  return {
+    from: new Date(now - days * 86_400_000).toISOString(),
+    coach: funnel('coach', DEMO_COACH), self: funnel('self', DEMO_SELF),
+    sources: [...srcRows.values()].sort((a, b) => b.came - a.came), days: dayList, people,
+  };
+}
+
+function mockAdminPerson(userId: string) {
+  const i = Number(userId.replace('demo-', '')) || 0;
+  const p = DEMO_PEOPLE[i] ?? DEMO_PEOPLE[0]!;
+  const t0 = Date.now() - p.hoursAgo * 3_600_000;
+  const at = (min: number) => new Date(t0 + min * 60_000).toISOString();
+  const ev: Array<{ name: string; at: string; props: Record<string, unknown> | null }> = [
+    { name: 'bot_start', at: at(0), props: { src: p.source } },
+    { name: 'app_open', at: at(1), props: { src: p.source } },
+    { name: 'screen', at: at(1), props: { path: '/' } },
+  ];
+  if (p.kind !== 'guest') ev.push({ name: p.kind === 'self' ? 'role_self' : 'role_coach', at: at(2), props: null }, { name: 'screen', at: at(2), props: { path: p.kind === 'self' ? '/me' : '/today' } });
+  if (p.kind === 'coach') {
+    ev.push({ name: 'screen', at: at(3), props: { path: '/clients' } }, { name: 'panel', at: at(4), props: { name: 'invite' } });
+    if (p.steps.includes('client')) ev.push({ name: 'client_added', at: at(6), props: { n: 1 } });
+    if (p.steps.includes('billing')) ev.push({ name: 'panel', at: at(60 * 20), props: { name: 'billing' } });
+    if (p.steps.includes('checkout')) ev.push({ name: 'checkout_start', at: at(60 * 20 + 2), props: { plan: 'pro10', amount: 495 } });
+    if (p.steps.includes('paid')) ev.push({ name: 'payment', at: at(60 * 20 + 4), props: { plan: 'pro10', amount: 495 } });
+  }
+  return { events: ev };
 }

@@ -310,6 +310,10 @@ export const liveApi: Api = {
 
   getPlans: () => req('/billing/plans'),
   getSubscription: () => req('/billing/subscription'),
+  trackEvents: (events) => req('/events', { method: 'POST', body: JSON.stringify({ events }), keepalive: true }),
+  adminWhoami: () => req('/admin/whoami'),
+  adminStats: (q) => req(`/admin/stats?days=${q.days}${q.src ? `&src=${encodeURIComponent(q.src)}` : ''}`),
+  adminPerson: (userId) => req(`/admin/person/${encodeURIComponent(userId)}`),
   createCheckout: (planCode, period = 'month') => req('/billing/create-checkout', { method: 'POST', body: JSON.stringify({ planCode, period }) }),
   confirmStubPayment: (paymentId, planCode, period = 'month') => req('/billing/confirm-stub', { method: 'POST', body: JSON.stringify({ paymentId, planCode, period }) }),
   cancelSubscription: async () => { await req('/billing/cancel', { method: 'POST', body: '{}' }); },

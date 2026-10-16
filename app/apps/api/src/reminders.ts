@@ -8,6 +8,7 @@ import { runRenewalOffers } from './invoices.js';
 import { runWeeklyRecaps } from './recaps.js';
 import { runComebackNudges, runFirstWorkoutNudges, runFreshStartNudges } from './comeback.js';
 import { runStreakReminders } from './streak.js';
+import { runAdminDigest, runCoachOnboardingNudges } from './analytics.js';
 import { NOT_SELF_PROGRAM, holdUntilFirstWorkout, resolveMissed, type MissedAction } from './program-schedule.js';
 import { onWorkoutCompleted } from './features.js';
 
@@ -548,6 +549,10 @@ async function runAllNotifications(now: Date, log?: (e: unknown) => void) {
     freshStart: await safe(() => runFreshStartNudges(now)),
     // «серия сгорит» — вечером, если сегодня ничего не отмечено (как в Duolingo)
     streak: await safe(() => runStreakReminders(now)),
+    // новые тренеры, застрявшие на шаге (роль, первый клиент, клиент не вошёл), — один раз на шаг
+    coachOnboarding: await safe(() => runCoachOnboardingNudges(now)),
+    // владельцу — сводка за вчера в 9 утра
+    adminDigest: await safe(() => runAdminDigest(now)),
     food: await safe(() => runFoodReminders(now)),
     // автопродление тарифов — только когда подключена ЮKassa
     billing: await safe(() => runSubscriptionRenewals(now)),

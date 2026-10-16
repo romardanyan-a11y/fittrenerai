@@ -618,6 +618,12 @@ export interface Api {
     referredCount: number; monthsEarned: number; badge: string | null;
   }>;
 
+  /* статистика владельца (воронка тренеров, «где теряются») */
+  trackEvents(events: Array<{ name: string; props?: Record<string, string | number | boolean | null>; at?: number }>): Promise<unknown>;
+  adminWhoami(): Promise<{ admin: boolean }>;
+  adminStats(q: { days: number; src?: string }): Promise<AdminStats>;
+  adminPerson(userId: string): Promise<{ events: Array<{ name: string; at: string; props: Record<string, unknown> | null }> }>;
+
   /* meta */
   readonly mode: 'mock' | 'live';
   readonly aiLive: boolean;
@@ -635,4 +641,29 @@ export interface BotInfo {
 export interface StrengthIndexInfo extends StrengthIndexResult {
   trend: number | null;
   bodyWeightKg: number | null;
+}
+
+/** Статистика владельца — apps/api/src/analytics.ts. */
+export interface AdminStep { key: string; label: string; count: number }
+export interface AdminPerson {
+  userId: string;
+  name: string;
+  username: string | null;
+  telegramUserId: string | null;
+  source: string;
+  createdAt: string;
+  kind: 'coach' | 'self' | 'guest';
+  steps: string[];
+  furthest: string;
+  next: string | null;
+  lastSeen: string;
+  clients: number;
+}
+export interface AdminStats {
+  from: string;
+  coach: AdminStep[];
+  self: AdminStep[];
+  sources: Array<{ source: string; name: string; came: number; coaches: number; self: number; client: number; paid: number }>;
+  days: Array<{ date: string; came: number; coaches: number }>;
+  people: AdminPerson[];
 }
