@@ -1615,7 +1615,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 
-app.listen({ port: PORT, host: '0.0.0.0' }).then(async () => {
+app.listen({ port: PORT, host: process.env.HOST?.trim() || '0.0.0.0' }).then(async () => {
   app.log.info(`${APP_NAME} API on :${PORT} (AI ${aiLive ? 'live: Claude' : 'fallback: deterministic'})`);
   // регистрируем вебхук бота — без него ссылки-приглашения (?start=inv_…) не работают
   await setupTelegramWebhook((m) => app.log.info(m)).catch((e) => app.log.error({ e }, 'setupTelegramWebhook failed'));

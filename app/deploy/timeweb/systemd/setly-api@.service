@@ -1,0 +1,33 @@
+# Сервер Setly: setly-api@prod (setlyfit.ru) и setly-api@test (test.setlyfit.ru).
+# Код — /home/setly/apps/<имя>/app, настройки — /home/setly/config/<имя>.env и <имя>.secrets.env.
+[Unit]
+Description=Setly API (%i)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=setly
+Group=setly
+Slice=setly.slice
+WorkingDirectory=/home/setly/apps/%i/app
+EnvironmentFile=/home/setly/config/%i.env
+EnvironmentFile=-/home/setly/config/%i.secrets.env
+# какой коммит запущен (/health → version) — пишет deploy.sh
+EnvironmentFile=-/home/setly/config/%i.release.env
+Environment=PATH=/home/setly/.local/node/bin:/usr/local/bin:/usr/bin:/bin
+Environment=COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+ExecStart=/home/setly/.local/node/bin/pnpm --filter @fit/api start
+Restart=always
+RestartSec=5
+# свой потолок у каждого: рабочему — больше (drop-in в setly-api@prod.service.d)
+MemoryHigh=330M
+MemoryMax=380M
+# безопасность: только своя папка на запись
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/setly
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

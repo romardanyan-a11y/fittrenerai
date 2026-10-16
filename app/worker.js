@@ -13,6 +13,15 @@ const API_ORIGIN = 'https://fittrenerai-api.onrender.com';
  * всё как раньше (Render).
  */
 const newOrigin = (env) => (env && env.NEW_ORIGIN ? String(env.NEW_ORIGIN).replace(/\/$/, '') : '');
+/**
+ * Почтальон Telegram (16.10.2026). Свой сервер Setly стоит в России, а оттуда api.telegram.org
+ * не открывается: сервер шлёт запросы бота сюда — /tgapi/bot<токен>/<метод> и
+ * /tgapi/file/bot<токен>/<путь> — а воркер передаёт их в Telegram со стороны Cloudflare.
+ * Пропускаем только наших ботов (номер — первая, несекретная часть токена): чужой бот через
+ * нас ходить не будет. Токен в воркере не хранится — он приходит в адресе запроса.
+ */
+const TG_BOT_IDS = ['8840190231'];
+const TG_PATH = /^\/tgapi\/(file\/)?bot(\d+):[A-Za-z0-9_-]{20,}\//;
 /** Закреплённая версия рисунков Everkinetic (github.com/everkinetic/data). */
 const EK_COMMIT = '446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6';
 
@@ -45,6 +54,11 @@ export default {
     // всё /api/* (включая /api/media/* — воспроизведение видео) проксируем на Render,
     // у которого уже есть токен бота. Токен в воркер не кладём.
     const moved = newOrigin(env);
+    if (url.pathname.startsWith('/tgapi/')) {
+      const m = TG_PATH.exec(url.pathname);
+      if (!m || !TG_BOT_IDS.includes(m[2])) return new Response('not found', { status: 404 });
+      return fetch(new Request('https://api.telegram.org' + url.pathname.slice(6) + url.search, request));
+    }
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       // на своём сервере /api/ остаётся в пути — его снимает Caddy
       const target = moved ? moved + url.pathname + url.search : API_ORIGIN + url.pathname.slice(4) + url.search; // '/api/x' → '/x'

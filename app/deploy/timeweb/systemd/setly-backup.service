@@ -1,0 +1,9 @@
+# Копия рабочей базы Setly — в /home/setly/backups, хранится 14 дней.
+[Unit]
+Description=Setly — копия базы
+
+[Service]
+Type=oneshot
+User=setly
+Slice=setly.slice
+ExecStart=/home/setly/apps/prod/app/deploy/timeweb/backup.sh
