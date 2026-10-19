@@ -334,7 +334,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
             <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
               {formatClock(elapsed)}
               {/* 30 минут без подходов — секундомер стоит: отметишь подход, пойдёт дальше */}
-              {idlePaused && <span style={{ marginLeft: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>пауза</span>}
+              {idlePaused && <span style={{ marginLeft: 8, fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>пауза</span>}
             </b>
             <span style={{ overflowWrap: 'break-word', display: 'block', fontSize: 13.5, color: 'var(--text-mute)' }}>
               {who ? <b style={{ color: 'var(--text)' }}>{who} · </b> : null}{title} · {done} из {allSets.length}
@@ -412,8 +412,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
         <div style={{ padding: '4px 16px 8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 14, background: 'color-mix(in srgb, var(--c-blue) 12%, var(--surface))', border: '1px solid color-mix(in srgb, var(--c-blue) 35%, transparent)' }}>
             <Icon name="moon" size={17} style={{ color: 'var(--c-blue)', flexShrink: 0 }} />
-            <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, lineHeight: 1.3 }}>Лёгкий день: веса −10 %</span>
-            <button onClick={undoLightDay} style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 13, fontWeight: 700 }}>Как в плане</button>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, lineHeight: 1.3 }}>Лёгкий день: веса −10 %</span>
+            <button onClick={undoLightDay} style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}>Как в плане</button>
           </div>
         </div>
       )}
@@ -524,14 +524,14 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, lineHeight: 1.4, color: 'var(--text-dim)' }}>
                 <b style={{ color: 'var(--text)' }}>Сегодня — {fmt(recWeight!)} кг.</b> {recWhy}
               </span>
-              <button onClick={applySuggestion} style={{ flexShrink: 0, minHeight: 44, padding: '0 16px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}>
+              <button onClick={applySuggestion} style={{ flexShrink: 0, minHeight: 44, padding: '0 16px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 650 }}>
                 Поставить
               </button>
             </div>
           )}
 
           {/* таблица подходов */}
-          <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, margin: '18px 0 6px', padding: '0 2px', fontSize: 13.5, fontWeight: 700, color: 'var(--text-mute)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, margin: '18px 0 6px', padding: '0 2px', fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)' }}>
             <span>Подход</span>
             <span style={{ textAlign: 'center' }}>кг</span>
             <span style={{ textAlign: 'center' }}>{timed ? 'сек' : 'повт.'}</span>
@@ -591,9 +591,9 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               )}
               {warm.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-mute)', marginRight: 2 }}>Разминка</span>
+                  <span style={{ fontSize: 14, color: 'var(--text-mute)', marginRight: 2 }}>Разминка</span>
                   {warm.map((w, i) => (
-                    <span key={i} style={{ background: 'var(--surface-2)', borderRadius: 999, padding: '4px 10px', fontSize: 13, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                    <span key={i} style={{ background: 'var(--surface-2)', borderRadius: 999, padding: '4px 10px', fontSize: 14, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                       {fmt(w.weightKg)}×{w.reps}
                     </span>
                   ))}
@@ -628,7 +628,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                     style={{ transformBox: 'fill-box', transformOrigin: 'center', animation: 'breathe 8s ease-in-out infinite' }} />
                 )}
               </svg>
-              <span className="num" style={{ fontSize: 28, fontWeight: 800, minWidth: 64, textAlign: 'left' }}>
+              <span className="num" style={{ fontSize: 28, fontWeight: 650, minWidth: 64, textAlign: 'left' }}>
                 {overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))}
               </span>
             </>
@@ -657,14 +657,14 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                     {/* рекорд не прячем серой подписью над вопросом: жёлтая таблетка с кубком — это
                         награда момента (разбор 12.10.2026: рекорд был мельче, чем «Отменить») */}
                     {fb && (fb.fb.kind === 'record' ? (
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px 4px 6px', borderRadius: 999, background: 'var(--plate-yellow)', color: 'var(--yellow-ink)', fontSize: 13, fontWeight: 800, lineHeight: 1.25, marginBottom: 4, animation: 'badge-pop .6s var(--ease-quick)' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px 4px 6px', borderRadius: 999, background: 'var(--plate-yellow)', color: 'var(--yellow-ink)', fontSize: 14, fontWeight: 650, lineHeight: 1.25, marginBottom: 4, animation: 'badge-pop .6s var(--ease-quick)' }}>
                         <Icon name="trophy" size={15} strokeWidth={2.2} />
                         {fb.fb.title}
                       </div>
                     ) : (
-                      <div style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.3, marginBottom: 2 }}>{fb.fb.title}</div>
+                      <div style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.3, marginBottom: 2 }}>{fb.fb.title}</div>
                     ))}
-                    <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.3 }}>Как первый подход?</div>
+                    <div style={{ fontSize: 14, fontWeight: 650, lineHeight: 1.3 }}>Как первый подход?</div>
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
@@ -677,7 +677,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                       key={o.label}
                       onClick={() => answerFirst(o.rir)}
                       aria-label={`${o.label}: ${o.hint.toLowerCase()}`}
-                      style={{ flex: 1, minWidth: 0, minHeight: 44, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 700 }}
+                      style={{ flex: 1, minWidth: 0, minHeight: 44, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}
                     >
                       {o.label}
                     </button>
@@ -698,7 +698,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                   </span>
                 )}
                 <span role="status" aria-live="polite" onClick={dismissFb} style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>{fb.fb.title}</span>
+                  <span style={{ display: 'block', fontWeight: 650, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>{fb.fb.title}</span>
                   {fb.fb.hint && <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, marginTop: 1 }}>{fb.fb.hint}</span>}
                 </span>
                 {/* совет одним касанием — только когда он есть: «+2,5 кг» к лёгкому, «−5 %» к тяжёлому */}
@@ -712,7 +712,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                       if (kg != null) useApp.getState().toast(`Следующие подходы — ${fmt(kg)} кг`);
                     }}
                     aria-label={fbAdjust.up ? 'Следующие подходы тяжелее' : 'Следующие подходы на 5 % легче'}
-                    style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}
+                    style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 650 }}
                   >
                     {fbAdjust.up ? `+${fbAdjust.step} кг` : '−5 %'}
                   </button>
@@ -730,7 +730,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                   <Icon name="check" size={18} strokeWidth={3} />
                 </span>
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>Все подходы записаны · {total} из {total}</span>
+                  <span style={{ display: 'block', fontWeight: 650, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>Все подходы записаны · {total} из {total}</span>
                   <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, marginTop: 1 }}>
                     {who ? 'Ошиблись — снимите галочку у подхода' : 'Ошибся — сними галочку у подхода'}
                   </span>
@@ -747,7 +747,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                   <Icon name="trophy" size={18} strokeWidth={2.2} />
                 </span>
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>До рекорда — один подход</span>
+                  <span style={{ display: 'block', fontWeight: 650, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>До рекорда — один подход</span>
                   <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-dim)', lineHeight: 1.35, marginTop: 1 }}>{recordHint}</span>
                 </span>
               </div>
@@ -781,7 +781,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
             {finishing ? 'Сохраняем…' : (
               <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.1 }}>
                 Завершить тренировку
-                <small style={{ fontSize: 12.5, fontWeight: 700 }}>{who ? 'удерживайте' : 'удерживай'}</small>
+                <small style={{ fontSize: 13.5, fontWeight: 600 }}>{who ? 'удерживайте' : 'удерживай'}</small>
               </span>
             )}
           </HoldButton>
@@ -831,7 +831,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 16 }}>
               <button onClick={() => { haptics.selection(); addRest(-15); }} style={restBtn}>−15 с</button>
               <button onClick={() => { haptics.selection(); addRest(30); }} style={restBtn}>+30 с</button>
-              <button onClick={() => { haptics.selection(); skipRest(); setRestSheet(false); }} style={{ ...restBtn, fontWeight: 800 }}>Закончить</button>
+              <button onClick={() => { haptics.selection(); skipRest(); setRestSheet(false); }} style={{ ...restBtn, fontWeight: 650 }}>Закончить</button>
             </div>
             <div style={sheetLabel}>Для этого упражнения</div>
           </>
@@ -844,7 +844,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               aria-pressed={restSec === sec}
               style={{
                 // выбранное значение — чип, красным блина (DESIGN.md: Chips)
-                height: 52, borderRadius: 999, border: 0, fontSize: 16, fontWeight: 700,
+                height: 52, borderRadius: 999, border: 0, fontSize: 16, fontWeight: 600,
                 background: restSec === sec ? 'var(--volt)' : 'var(--surface-2)', color: restSec === sec ? 'var(--volt-ink)' : 'var(--text)',
               }}
             >
@@ -889,7 +889,7 @@ function SetRow({ rowRef, index, set, current, timed, onWeight, onReps, onStepWe
     }}>
     <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, padding: '6px 2px' }}>
       <span style={{
-        width: 32, height: 32, marginLeft: 4, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 700,
+        width: 32, height: 32, marginLeft: 4, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 600,
         background: 'var(--surface-2)', color: set.done ? 'var(--text)' : 'var(--text-mute)',
       }}>
         {index + 1}
@@ -986,21 +986,21 @@ const TABLE_COLS = '56px minmax(0, 1fr) minmax(0, 1fr) 52px';
 const cell = (done: boolean): React.CSSProperties => ({
   width: '100%', minWidth: 0, height: 44, borderRadius: 12, border: 0, textAlign: 'center',
   background: 'var(--surface-2)', color: done ? 'var(--text-mute)' : 'var(--text)',
-  font: 'inherit', fontSize: 17, fontWeight: 700, fontVariantNumeric: 'tabular-nums', padding: 0,
+  font: 'inherit', fontSize: 17, fontWeight: 600, fontVariantNumeric: 'tabular-nums', padding: 0,
 });
 /** Видимая таблетка 34 px лункой внутри цели 44 px — второстепенное действие шапки. */
 const finishPill: React.CSSProperties = {
   minHeight: 44, flexShrink: 0, padding: 0, border: 0, background: 'transparent', display: 'grid', placeItems: 'center',
-  color: 'var(--text)', fontSize: 13, fontWeight: 800,
+  color: 'var(--text)', fontSize: 14, fontWeight: 650,
 };
 const iconBtn: React.CSSProperties = { width: 44, height: 44, flexShrink: 0, border: 0, background: 'transparent', borderRadius: 12, display: 'grid', placeItems: 'center', color: 'var(--text)' };
 const card: React.CSSProperties = { background: 'var(--surface)', borderRadius: 22, padding: 16, boxShadow: 'var(--card-shadow)' };
 const linkBtn: React.CSSProperties = { border: 0, background: 'transparent', color: 'var(--c-blue)', fontWeight: 600, padding: 0 };
-const cta: React.CSSProperties = { width: '100%', minHeight: 58, padding: '6px 18px', lineHeight: 1.2, textAlign: 'center', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
+const cta: React.CSSProperties = { width: '100%', minHeight: 58, padding: '6px 18px', lineHeight: 1.2, textAlign: 'center', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 650, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
 // то, что важно сейчас, — строкой над главной кнопкой: белая карточка, без отдельного слоя
 const infoBox: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 8, borderRadius: 18, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', animation: 'gym-in .25s var(--ease-out)' };
-const sheetLabel: React.CSSProperties = { fontSize: 13, fontWeight: 700, color: 'var(--text-mute)', margin: '0 2px 8px' };
-const restBtn: React.CSSProperties = { height: 52, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 16, fontWeight: 700 };
+const sheetLabel: React.CSSProperties = { fontSize: 14, fontWeight: 600, color: 'var(--text-mute)', margin: '0 2px 8px' };
+const restBtn: React.CSSProperties = { height: 52, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 16, fontWeight: 600 };
 
 /** «3-1-1-0» → «опускай медленно, на счёт 3, внизу задержись на 1 с»: темп словами действия. */
 function tempoWords(tempo: string | null | undefined): string | null {

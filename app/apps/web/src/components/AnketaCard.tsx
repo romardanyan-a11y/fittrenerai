@@ -53,13 +53,13 @@ export function AnketaCard({ client, onEdit }: { client: Client; onEdit: () => v
   return (
     <Card style={{ marginTop: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-        <div style={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: 15 }}>Анкета клиента</div>
+        <div style={{ flex: 1, minWidth: 0, fontWeight: 650, fontSize: 15 }}>Анкета клиента</div>
         <button
           onClick={onEdit}
           aria-label="Изменить данные клиента"
           style={{
             display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 34, padding: '0 12px', borderRadius: 999, flexShrink: 0,
-            border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', fontSize: 12.5, fontWeight: 700,
+            border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', fontSize: 13.5, fontWeight: 600,
           }}
         >
           <Icon name="edit" size={13} />
@@ -100,7 +100,7 @@ export function AnketaRows({ client }: { client: Client }) {
   return (
     <>
       {noAnketa && (
-        <div style={{ fontSize: 12.5, color: 'var(--text-mute)', margin: '0 0 10px', lineHeight: 1.4 }}>
+        <div style={{ fontSize: 13.5, color: 'var(--text-mute)', margin: '0 0 10px', lineHeight: 1.4 }}>
           Клиент ещё не рассказал о себе: что подтянуть, чего не делает, как питается — появится после его первого входа
         </div>
       )}
@@ -109,8 +109,8 @@ export function AnketaRows({ client }: { client: Client }) {
           {shown.map((r) => (
             <div key={r.label} style={{ display: 'grid', gridTemplateColumns: '18px 92px minmax(0, 1fr)', gap: 8, alignItems: 'start' }}>
               <span style={{ color: 'var(--text-mute)', display: 'grid', placeItems: 'center', paddingTop: 1 }}><Icon name={r.icon} size={15} /></span>
-              <span style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.35 }}>{r.label}</span>
-              <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.35, overflowWrap: 'anywhere' }}>{r.value}</span>
+              <span style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.35 }}>{r.label}</span>
+              <span style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, overflowWrap: 'anywhere' }}>{r.value}</span>
             </div>
           ))}
         </div>

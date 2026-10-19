@@ -168,7 +168,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
         <div style={{ margin: '10px 0 14px' }}>
           <h1 className="sch-title">Расписание</h1>
           {/* сколько записей — под заголовком, а не подписью над ним (craft floor) */}
-          <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-mute)', fontWeight: 500 }}>
+          <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
             {isLoading ? ' ' : weekCount ? `${weekCount} ${plural(weekCount, 'запись', 'записи', 'записей')} на неделе` : 'На неделе записей нет'}
           </p>
         </div>
@@ -179,7 +179,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
           <button onClick={() => shiftWeek(-1)} disabled={week[0]! <= today} aria-label="Предыдущая неделя" style={weekArrow(week[0]! <= today)}>
             <Icon name="back" size={16} strokeWidth={2.2} />
           </button>
-          <span style={{ fontSize: 14, fontWeight: 700 }}>{range}</span>
+          <span style={{ fontSize: 14, fontWeight: 600 }}>{range}</span>
           <button onClick={() => shiftWeek(1)} aria-label="Следующая неделя" style={weekArrow(false)}>
             <Icon name="chevron" size={16} strokeWidth={2.2} />
           </button>
@@ -258,7 +258,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
             <button className="sch-past" onClick={() => { haptics.selection(); setShowPast(true); }}>
               <Icon name="check" size={15} strokeWidth={2.4} />
               <span style={{ flex: 1 }}>{`Раньше на неделе: ${pastDone} ${plural(pastDone, 'тренировка', 'тренировки', 'тренировок')}`}</span>
-              <span style={{ fontWeight: 700, color: 'var(--text)' }}>Показать</span>
+              <span style={{ fontWeight: 600, color: 'var(--text)' }}>Показать</span>
             </button>
           )}
           {week.filter((k) => k >= today || (showPast && (byDay.get(k)?.length ?? 0) > 0)).map((k) => {
@@ -269,7 +269,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
                   action={k >= today ? (
                     <button
                       onClick={() => setBooking({ date: k, clientId: '' })}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 44, padding: '0 4px', background: 'none', border: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 700 }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 44, padding: '0 4px', background: 'none', border: 'none', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}
                     >
                       <Icon name="plus" size={13} strokeWidth={2.4} /> записать
                     </button>
@@ -284,7 +284,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
                     ))}
                   </div>
                 ) : (
-                  <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '2px 4px 6px' }}>{isLoading ? 'Загружаю…' : 'Записей нет'}</div>
+                  <div style={{ fontSize: 14, color: 'var(--text-mute)', padding: '2px 4px 6px' }}>{isLoading ? 'Загружаю…' : 'Записей нет'}</div>
                 )}
               </div>
             );
@@ -296,7 +296,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
           action={!past ? (
             <button
               onClick={() => setBooking({ date: selected, clientId: '' })}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 44, padding: '0 4px', background: 'none', border: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 700 }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 44, padding: '0 4px', background: 'none', border: 'none', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}
             >
               <Icon name="plus" size={13} strokeWidth={2.4} /> записать
             </button>
@@ -312,7 +312,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
             ))}
           </div>
         ) : past ? (
-          <Card style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+          <Card style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
             День прошёл. Проведённые тренировки — в карточках клиентов.
           </Card>
         ) : (
@@ -320,7 +320,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
             <span style={{ width: 48, height: 48, borderRadius: 16, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
               <Icon name="calendar" size={22} />
             </span>
-            <div style={{ fontWeight: 800, fontSize: 15 }}>{isLoading ? 'Загружаю…' : 'В этот день записей нет'}</div>
+            <div style={{ fontWeight: 650, fontSize: 15 }}>{isLoading ? 'Загружаю…' : 'В этот день записей нет'}</div>
             {!isLoading && (
               <Button onClick={() => setBooking({ date: selected, clientId: '' })} style={{ minHeight: 44 }}>
                 <Icon name="plus" size={16} strokeWidth={2.2} />
@@ -642,7 +642,7 @@ function BookingSheet({ open, initial, sessions, onClose, onBooked }: {
               aria-label={who ? `${t} — занято: ${who}` : t}
               className={who ? 'slot-busy' : undefined}
               style={{
-                minHeight: 44, borderRadius: who ? 14 : 999, fontSize: 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums',
+                minHeight: 44, borderRadius: who ? 14 : 999, fontSize: 14, fontWeight: 600, fontVariantNumeric: 'tabular-nums',
                 border: '1px solid', borderColor: time === t ? 'transparent' : 'var(--line)',
                 background: time === t ? 'var(--volt)' : who ? 'transparent' : 'var(--surface-2)',
                 color: time === t ? 'var(--volt-ink)' : who ? 'var(--text-mute)' : 'var(--text-dim)',
@@ -655,13 +655,13 @@ function BookingSheet({ open, initial, sessions, onClose, onBooked }: {
         })}
       </div>
       {!firstFree && !time && (
-        <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
+        <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
           На этот день свободных часов не осталось — выберите другой день или впишите время ниже.
         </div>
       )}
 
       <details style={{ marginTop: 10 }}>
-        <summary style={{ fontSize: 12.5, color: 'var(--text-mute)', cursor: 'pointer', minHeight: 32, display: 'flex', alignItems: 'center' }}>Другое время или название</summary>
+        <summary style={{ fontSize: 13.5, color: 'var(--text-mute)', cursor: 'pointer', minHeight: 32, display: 'flex', alignItems: 'center' }}>Другое время или название</summary>
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <input type="date" value={date} min={todayStr()} onChange={(e) => { setDate(e.target.value); setTimeTouched(false); }} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
           <input type="time" value={time} onChange={(e) => pickTime(e.target.value)} style={{ ...inputStyle, width: 104, flexShrink: 0 }} />
@@ -713,13 +713,13 @@ function SessionCard({
   if (session.status === 'done') {
     return (
       <Card onClick={onOpenClient} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12 }}>
-        <div className="display" style={{ fontSize: 16, fontWeight: 800, lineHeight: 1, minWidth: 46, textAlign: 'center', flexShrink: 0, color: 'var(--text-dim)' }}>{fmtTime(session.scheduledAt)}</div>
+        <div className="display" style={{ fontSize: 16, fontWeight: 650, lineHeight: 1, minWidth: 46, textAlign: 'center', flexShrink: 0, color: 'var(--text-dim)' }}>{fmtTime(session.scheduledAt)}</div>
         <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--line)' }} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{session.clientName}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', overflowWrap: 'anywhere' }}>{session.title}</div>
+          <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{session.clientName}</div>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', overflowWrap: 'anywhere' }}>{session.title}</div>
         </div>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: 'var(--plate-green-text)', flexShrink: 0 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: 'var(--plate-green-text)', flexShrink: 0 }}>
           <Icon name="check" size={13} strokeWidth={2.6} /> проведена
         </span>
       </Card>
@@ -729,7 +729,7 @@ function SessionCard({
   if (editing) {
     return (
       <Card style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>Перенести · {session.clientName}</div>
+        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dim)' }}>Перенести · {session.clientName}</div>
         <div style={{ display: 'flex', gap: 8 }}>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
           <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ ...inputStyle, width: 104, flexShrink: 0 }} />
@@ -751,12 +751,12 @@ function SessionCard({
   return (
     <Card style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12 }}>
       <div style={{ textAlign: 'center', minWidth: 46, flexShrink: 0 }}>
-        <div className="display" style={{ fontSize: 16, fontWeight: 800, lineHeight: 1 }}>{fmtTime(session.scheduledAt)}</div>
+        <div className="display" style={{ fontSize: 16, fontWeight: 650, lineHeight: 1 }}>{fmtTime(session.scheduledAt)}</div>
       </div>
       <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--line)' }} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{session.clientName}</div>
-        <div style={{ fontSize: 12, color: 'var(--text-mute)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 }}>
+        <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{session.clientName}</div>
+        <div style={{ fontSize: 13, color: 'var(--text-mute)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 }}>
           <span style={{ overflowWrap: 'anywhere' }}>{session.title}</span>
           {/* ответ на напоминание бота накануне: видно, кого ждать, а кому звонить */}
           {session.clientResponse && <ResponseBadge response={session.clientResponse} />}
@@ -764,7 +764,7 @@ function SessionCard({
         {(() => {
           const p = packText(session);
           return p ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: p.tone, marginTop: 2 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: p.tone, marginTop: 2 }}>
               <Icon name="ticket" size={12} strokeWidth={2.2} />
               {p.text}
             </div>

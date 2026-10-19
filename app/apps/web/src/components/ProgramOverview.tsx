@@ -33,7 +33,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
   });
   const stick: React.CSSProperties = {
     position: 'sticky', left: 0, zIndex: 1, background: 'var(--surface)', textAlign: 'left',
-    padding: '6px 8px 6px 0', fontWeight: 600, color: 'var(--text-mute)', fontSize: 12, minWidth: 92, maxWidth: 112,
+    padding: '6px 8px 6px 0', fontWeight: 600, color: 'var(--text-mute)', fontSize: 13, minWidth: 92, maxWidth: 112,
     lineHeight: 1.25, overflowWrap: 'anywhere',
   };
   const cell: React.CSSProperties = { padding: '6px 4px', textAlign: 'center', minWidth: 44, verticalAlign: 'top' };
@@ -43,7 +43,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
       {blocks.length > 1 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
           {blocks.map((b) => (
-            <span key={b.index} style={{ padding: '4px 9px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>
+            <span key={b.index} style={{ padding: '4px 9px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 13, fontWeight: 600, color: 'var(--text-dim)' }}>
               Блок {b.index + 1} · нед. {b.from}–{b.to}{b.emphasis && b.emphasis !== 'base' ? ` · ${MESO_EMPHASIS_RU[b.emphasis].label.toLowerCase()}` : ''}
             </span>
           ))}
@@ -51,7 +51,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
       )}
       {/* таблица шире экрана — листается вбок, первая колонка остаётся на месте */}
       <div style={{ overflowX: 'auto', margin: '0 -12px', padding: '0 12px', scrollbarWidth: 'thin' }}>
-        <table style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: 12 }}>
+        <table style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: 13 }}>
           <thead>
             <tr>
               <th scope="col" style={{ ...stick, paddingTop: 0 }}>Неделя</th>
@@ -65,7 +65,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
                     style={{
                       // цель 44 px (было 32): неделю выбирают пальцем, а таблица и так узкая
                       width: '100%', minHeight: 44, border: 0, background: 'none', padding: '6px 0 2px',
-                      fontSize: 12.5, fontWeight: 800, color: w.week === selected ? 'var(--text)' : 'var(--text-dim)',
+                      fontSize: 13.5, fontWeight: 650, color: w.week === selected ? 'var(--text)' : 'var(--text-dim)',
                     }}
                   >
                     {w.week}
@@ -79,7 +79,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
             <tr>
               <th scope="row" style={stick}>Фаза</th>
               {weeks.map((w) => (
-                <td key={w.week} style={{ ...cell, ...col(w.week), fontSize: 'var(--t-xs)', fontWeight: 700, color: PHASE_COLOR[w.phase] }}>{PHASE_SHORT[w.phase]}</td>
+                <td key={w.week} style={{ ...cell, ...col(w.week), fontSize: 'var(--t-xs)', fontWeight: 600, color: PHASE_COLOR[w.phase] }}>{PHASE_SHORT[w.phase]}</td>
               ))}
             </tr>
             <tr>
@@ -101,7 +101,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
                   <td key={i} style={{ ...cell, ...col(weeks[i]!.week), borderTop: '1px solid var(--line)' }}>
                     {c ? (
                       <>
-                        <span className="mono" style={{ display: 'block', fontWeight: 800 }}>{c.weightKg != null ? fmt(c.weightKg) : '—'}</span>
+                        <span className="mono" style={{ display: 'block', fontWeight: 650 }}>{c.weightKg != null ? fmt(c.weightKg) : '—'}</span>
                         <span className="mono" style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{c.reps}</span>
                       </>
                     ) : <span style={{ color: 'var(--text-mute)' }}>—</span>}
@@ -113,7 +113,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
         </table>
       </div>
       {lifts.length > 0 && (
-        <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.4 }}>
+        <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.4 }}>
           Вес в кг и повторы главных движений по неделям. Тап по неделе — её дни ниже.
         </div>
       )}
@@ -169,8 +169,8 @@ export function ProgramVolumeCard({ meta, days, shares, week, deload, edited, le
   const scale = Math.max(...rows.map((r) => Math.max(r.sets, r.max))) * 1.08 || 1;
   return (
     <Card style={{ padding: 12, marginBottom: 10 }}>
-      <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>Объём по мышцам</div>
-      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+      <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)' }}>Объём по мышцам</div>
+      <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
         Рабочих подходов в неделю ({shownWeek}-я неделя{edited ? ', с правкой — ещё не сохранено' : ''}). Полоса — норма{meta?.focus?.length ? ': у акцента выше, у остальных — поддержка' : ''}.
         {deload ? ' Неделя разгрузочная — объём ниже нормы специально.' : ''}
       </div>
@@ -185,12 +185,12 @@ export function ProgramVolumeCard({ meta, days, shares, week, deload, edited, le
           const addDay = isOpen && days && shares ? dayForMuscle(days, (id) => shares[id], r.muscle) : 0;
           const head = (
             <>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 12.5 }}>
-                <span style={{ fontWeight: 700, color: r.focus ? 'var(--text)' : 'var(--text-dim)' }}>{r.label[0]!.toUpperCase() + r.label.slice(1)}</span>
-                {r.focus && <span style={{ padding: '1px 6px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 'var(--t-xs)', fontWeight: 800 }}>акцент</span>}
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 13.5 }}>
+                <span style={{ fontWeight: 600, color: r.focus ? 'var(--text)' : 'var(--text-dim)' }}>{r.label[0]!.toUpperCase() + r.label.slice(1)}</span>
+                {r.focus && <span style={{ padding: '1px 6px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 'var(--t-xs)', fontWeight: 650 }}>акцент</span>}
                 <span style={{ flex: 1 }} />
-                <span className="mono" style={{ fontWeight: 800, color: over || under ? 'var(--partial)' : 'var(--text)' }}>{fmt(r.sets)}</span>
-                <span className="mono" style={{ fontSize: 11, color: 'var(--text-mute)' }}>{r.min > 0 ? `норма ${r.min}–${r.max}` : `до ${r.max}`}</span>
+                <span className="mono" style={{ fontWeight: 650, color: over || under ? 'var(--partial)' : 'var(--text)' }}>{fmt(r.sets)}</span>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>{r.min > 0 ? `норма ${r.min}–${r.max}` : `до ${r.max}`}</span>
                 {live && (
                   <span aria-hidden style={{ alignSelf: 'center', display: 'grid', color: 'var(--text-mute)', transform: isOpen ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .18s ease' }}>
                     <Icon name="chevron" size={12} strokeWidth={2.2} />
@@ -222,7 +222,7 @@ export function ProgramVolumeCard({ meta, days, shares, week, deload, edited, le
                   {parts.map((p) => (
                     <div key={`${p.day}-${p.exerciseId}`} style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '3px 0', fontSize: 'var(--t-sm)' }}>
                       <span style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>
-                        <span style={{ fontWeight: 700 }}>{nameOf(p.exerciseId)}</span>
+                        <span style={{ fontWeight: 600 }}>{nameOf(p.exerciseId)}</span>
                         <span style={{ color: 'var(--text-mute)' }}> · {days?.[p.day]?.title ?? `день ${p.day + 1}`}{p.share < 1 ? ' · помогает' : ''}</span>
                       </span>
                       <span className="mono" style={{ flexShrink: 0, color: 'var(--text-dim)' }}>{p.sets} × {shareRu(p.share)} = <b style={{ color: 'var(--text)' }}>{fmt(p.value)}</b></span>
@@ -230,7 +230,7 @@ export function ProgramVolumeCard({ meta, days, shares, week, deload, edited, le
                   ))}
                   {/* ниже нормы — добрать в день, где мышца уже работает (или в самый короткий) */}
                   {under && onAdd && !edited && (
-                    <Button variant="surface" full onClick={() => onAdd(r.muscle, addDay)} style={{ marginTop: 8, fontSize: 13 }}>
+                    <Button variant="surface" full onClick={() => onAdd(r.muscle, addDay)} style={{ marginTop: 8, fontSize: 14 }}>
                       <Icon name="plus" size={14} strokeWidth={2.4} />
                       Добавить в день «{days?.[addDay]?.title ?? `${addDay + 1}`}»
                     </Button>
@@ -245,13 +245,13 @@ export function ProgramVolumeCard({ meta, days, shares, week, deload, edited, le
       {live && (() => {
         const low = rows.filter((r) => !deload && r.min > 0 && r.sets < r.min - 1);
         return low.length > 0 ? (
-          <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.45 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.45 }}>
             Ниже нормы: {low.map((r) => r.label).join(', ')} — нажмите на мышцу: видно, откуда подходы, и можно добавить упражнение.
           </div>
         ) : null;
       })()}
       {/* как считаем — одной строкой: тренер спросил, почему в жиме лёжа считается только грудь */}
-      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.45 }}>
+      <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.45 }}>
         Главная мышца упражнения получает целый подход, помогающая — половину: в жиме лёжа грудь — 1, трицепс и передняя дельта — по 0,5.
       </div>
     </Card>
@@ -264,21 +264,21 @@ export function ProgramWhyCard({ meta }: { meta: NonNullable<ClientProgram['meta
   return (
     <Card style={{ padding: 12, marginBottom: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>Как составлена</span>
+        <span style={{ fontWeight: 650, fontSize: 'var(--t-sm)' }}>Как составлена</span>
         {meta.source && (
-          <span style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--text-dim)' }}>
+          <span style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 'var(--t-xs)', fontWeight: 650, color: 'var(--text-dim)' }}>
             {meta.source === 'ai' ? 'ИИ + правила' : meta.source === 'import' ? 'своя программа' : meta.source === 'copy' ? 'по заготовке' : 'по правилам'}
           </span>
         )}
         {meta.focus?.map((f) => (
-          <span key={f} style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 'var(--t-xs)', fontWeight: 800 }}>{f}</span>
+          <span key={f} style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 'var(--t-xs)', fontWeight: 650 }}>{f}</span>
         ))}
       </div>
-      {meta.explanation && <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 8 }}>{meta.explanation}</div>}
+      {meta.explanation && <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 8 }}>{meta.explanation}</div>}
       {meta.warnings && meta.warnings.length > 0 && (
         <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
           {meta.warnings.map((w) => (
-            <li key={w} style={{ display: 'flex', gap: 6, fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.45 }}>
+            <li key={w} style={{ display: 'flex', gap: 6, fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45 }}>
               <Icon name="warning" size={13} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 2 }} />
               <span>{w}</span>
             </li>

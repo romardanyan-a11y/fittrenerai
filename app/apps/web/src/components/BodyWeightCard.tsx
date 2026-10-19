@@ -87,13 +87,13 @@ export function BodyWeightCard({ clientId }: { clientId: string }) {
           const at = new Date(Date.now() + 28 * 86_400_000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
           const kg = Math.round((t.avg7 + t.delta * 4) * 10) / 10;
           return (
-            <p style={{ margin: '10px 0 0', padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)', fontSize: 13.5, lineHeight: 1.4, fontWeight: 700 }}>
+            <p style={{ margin: '10px 0 0', padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)', fontSize: 13.5, lineHeight: 1.4, fontWeight: 600 }}>
               В том же темпе к {at} — около {fmt(kg)} кг
-              <span style={{ display: 'block', fontSize: 12.5, fontWeight: 500, color: 'var(--text-mute)', marginTop: 2 }}>{t.delta > 0 ? '+' : '−'}{fmt(Math.abs(t.delta))} кг в неделю по средним — так держать</span>
+              <span style={{ display: 'block', fontSize: 13.5, fontWeight: 500, color: 'var(--text-mute)', marginTop: 2 }}>{t.delta > 0 ? '+' : '−'}{fmt(Math.abs(t.delta))} кг в неделю по средним — так держать</span>
             </p>
           );
         })()}
-        <p style={{ margin: t.avg7 != null ? '10px 0 12px' : '0 0 12px', fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>{hint}</p>
+        <p style={{ margin: t.avg7 != null ? '10px 0 12px' : '0 0 12px', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>{hint}</p>
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} style={{ display: 'flex', gap: 8 }}>
           <input
             inputMode="decimal"
@@ -106,7 +106,7 @@ export function BodyWeightCard({ clientId }: { clientId: string }) {
           <button
             type="submit"
             disabled={saving || !value}
-            style={{ flex: '0 0 auto', border: 0, borderRadius: 14, padding: '0 16px', height: 48, fontWeight: 700, fontSize: 15, background: 'var(--text)', color: 'var(--bg)', opacity: saving || !value ? 0.45 : 1 }}
+            style={{ flex: '0 0 auto', border: 0, borderRadius: 14, padding: '0 16px', height: 48, fontWeight: 600, fontSize: 15, background: 'var(--text)', color: 'var(--bg)', opacity: saving || !value ? 0.45 : 1 }}
           >
             {loggedToday ? 'Обновить' : 'Записать'}
           </button>
@@ -119,8 +119,8 @@ export function BodyWeightCard({ clientId }: { clientId: string }) {
 function Tile({ value, label, tone }: { value: string; label: string; tone?: string }) {
   return (
     <div style={{ background: 'var(--surface-2)', borderRadius: 16, padding: 12, minWidth: 0 }}>
-      <b className="display" style={{ display: 'block', fontSize: 24, fontWeight: 700, lineHeight: 1.1, color: tone ?? 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{value}</b>
-      <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.3, marginTop: 3 }}>{label}</span>
+      <b className="display" style={{ display: 'block', fontSize: 24, fontWeight: 600, lineHeight: 1.1, color: tone ?? 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+      <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.3, marginTop: 3 }}>{label}</span>
     </div>
   );
 }

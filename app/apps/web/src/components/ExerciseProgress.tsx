@@ -29,13 +29,13 @@ export function progressValue(item: Pick<ExerciseProgressItem, 'kind'>, v: numbe
 /** Рост словами и цветом: за месяц, а если истории меньше — с начала. */
 function TrendBadge({ item }: { item: ExerciseProgressItem }) {
   const pct = item.monthPct ?? item.changePct;
-  if (pct == null) return <span style={{ fontSize: 12, color: 'var(--text-mute)', fontWeight: 600 }}>первые разы</span>;
+  if (pct == null) return <span style={{ fontSize: 13, color: 'var(--text-mute)', fontWeight: 600 }}>первые разы</span>;
   const up = pct > 0.4;
   const down = pct < -0.4;
   const color = up ? 'var(--c-green-text)' : down ? 'var(--c-red)' : 'var(--text-mute)';
   return (
     <span className="mono" style={{
-      display: 'inline-flex', alignItems: 'center', gap: 3, padding: '3px 8px', borderRadius: 999, fontSize: 12, fontWeight: 800,
+      display: 'inline-flex', alignItems: 'center', gap: 3, padding: '3px 8px', borderRadius: 999, fontSize: 13, fontWeight: 650,
       // статус — тоном подписи на лунке, без цветной заливки (Quiet Status)
       color, background: 'var(--surface-2)',
     }}>
@@ -98,7 +98,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
   }
   return (
     <>
-      <div style={{ fontSize: 13, color: 'var(--text-mute)', margin: '0 2px 10px', lineHeight: 1.45 }}>
+      <div style={{ fontSize: 14, color: 'var(--text-mute)', margin: '0 2px 10px', lineHeight: 1.45 }}>
         {all.length} {plural(all.length, 'упражнение', 'упражнения', 'упражнений')} в истории
         {growing ? ` · ${growing === all.length ? (all.length === 1 ? 'растёт' : 'растут все') : `растут ${growing}`}` : ''}. Сравниваем по максимуму на раз: «80 × 8» и «85 × 6» — на одной шкале.
       </div>
@@ -117,8 +117,8 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
             >
               <TechniqueThumb mediaId={item.mediaId} exerciseId={item.exerciseId} size={46} radius={12} bordered={false} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{item.name}</div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 3 }}>
+                <div style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{item.name}</div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 3 }}>
                   {item.kind === 'weight' && lastSess ? `${kg(lastSess.weightKg).replace(' кг', '')} × ${lastSess.reps} · ${progressValue(item, item.last)}` : progressValue(item, item.last)}
                 </div>
               </div>
@@ -129,7 +129,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
             </button>
           );
         })}
-        {!list.length && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '6px 2px' }}>Ничего не нашлось</div>}
+        {!list.length && <div style={{ fontSize: 14, color: 'var(--text-mute)', padding: '6px 2px' }}>Ничего не нашлось</div>}
         {/* прятать одно-два упражнения за кнопкой нет смысла — сворачиваем от восьми */}
         {!expanded && !q.trim() && list.length > SHOWN + 2 && (
           <MoreButton full onClick={() => setExpanded(true)}>Показать все · {list.length}</MoreButton>
@@ -158,14 +158,14 @@ function ExerciseProgressSheet({ item, onClose }: { item: ExerciseProgressItem |
           </div>
           {it.sessions.length >= 2 && (
             <Card style={{ marginBottom: 12 }}>
-              <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginBottom: 6 }}>
+              <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginBottom: 6 }}>
                 {it.kind === 'weight' ? 'Максимум на раз по тренировкам' : it.kind === 'time' ? 'Лучшее время по тренировкам' : 'Лучшие повторы по тренировкам'}
               </div>
               <TrendChart points={it.sessions.map((x) => ({ label: x.date.slice(5).split('-').reverse().join('.'), value: x.value }))} unit={it.kind === 'weight' ? ' кг' : it.kind === 'time' ? ' с' : ''} height={140} headline />
             </Card>
           )}
           {it.kind === 'weight' && <RepRecords sessions={it.sessions} />}
-          <div style={{ fontSize: 13, fontWeight: 800, margin: '4px 2px 8px' }}>Лучший подход тренировки</div>
+          <div style={{ fontSize: 14, fontWeight: 650, margin: '4px 2px 8px' }}>Лучший подход тренировки</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 14 }}>
             {[...it.sessions].reverse().slice(0, 8).map((x, i) => (
               <div key={`${x.date}-${i}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14, padding: '7px 10px', borderRadius: 12, background: 'var(--surface-2)' }}>
@@ -196,13 +196,13 @@ function RepRecords({ sessions }: { sessions: ExerciseProgressItem['sessions'] }
   if (rows.length < 2) return null;
   return (
     <>
-      <div style={{ fontSize: 13, fontWeight: 800, margin: '4px 2px 8px' }}>Лучший вес на N повторов</div>
+      <div style={{ fontSize: 14, fontWeight: 650, margin: '4px 2px 8px' }}>Лучший вес на N повторов</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 6, marginBottom: 14 }}>
         {rows.map(([reps, r]) => (
           <div key={reps} style={{ padding: '8px 10px', borderRadius: 12, background: 'var(--surface-2)' }}>
-            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>на {reps} {plural(reps, 'повтор', 'повтора', 'повторов')}</div>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>на {reps} {plural(reps, 'повтор', 'повтора', 'повторов')}</div>
             <b className="mono" style={{ fontSize: 15 }}>{kg(r.kg)}</b>
-            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 1 }}>{r.date.split('-').reverse().slice(0, 2).join('.')}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 1 }}>{r.date.split('-').reverse().slice(0, 2).join('.')}</div>
           </div>
         ))}
       </div>
@@ -213,8 +213,8 @@ function RepRecords({ sessions }: { sessions: ExerciseProgressItem['sessions'] }
 function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <div style={{ background: 'var(--surface-2)', borderRadius: 14, padding: '10px 10px 9px', minWidth: 0 }}>
-      <div className="display" style={{ fontSize: 16, fontWeight: 700, color: accent ? 'var(--text)' : 'var(--text-dim)', overflowWrap: 'anywhere' }}>{value}</div>
-      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>{label}</div>
+      <div className="display" style={{ fontSize: 16, fontWeight: 600, color: accent ? 'var(--text)' : 'var(--text-dim)', overflowWrap: 'anywhere' }}>{value}</div>
+      <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2 }}>{label}</div>
     </div>
   );
 }
@@ -233,10 +233,10 @@ export function RepMaxCalculator({ weight: w0 = 60, reps: r0 = 8 }: { weight?: n
   const table = repMaxTable(weight, reps, { rir, step });
   return (
     <Card>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 15 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 650, fontSize: 15 }}>
         <Icon name="bolt" size={16} /> Калькулятор максимума
       </div>
-      <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.45 }}>
+      <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.45 }}>
         Введи подход — покажу максимум на раз и тот же уровень силы на другое число повторов.
       </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 12 }}>
@@ -255,7 +255,7 @@ export function RepMaxCalculator({ weight: w0 = 60, reps: r0 = 8 }: { weight?: n
               key={v}
               onClick={() => { haptics.selection(); setRir(v); }}
               style={{
-                minWidth: 40, minHeight: 36, borderRadius: 10, border: '1px solid var(--line)', fontWeight: 700, fontSize: 13,
+                minWidth: 40, minHeight: 36, borderRadius: 10, border: '1px solid var(--line)', fontWeight: 600, fontSize: 14,
                 background: rir === v ? 'var(--text)' : 'var(--surface-2)', color: rir === v ? 'var(--bg)' : 'var(--text-dim)',
               }}
             >
@@ -265,8 +265,8 @@ export function RepMaxCalculator({ weight: w0 = 60, reps: r0 = 8 }: { weight?: n
         </div>
       </div>
       <div style={{ textAlign: 'center', margin: '16px 0 10px' }}>
-        <div style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>максимум на раз</div>
-        <div className="display" style={{ fontSize: 34, fontWeight: 700, lineHeight: 1.1 }}>≈ {kg(one)}</div>
+        <div style={{ fontSize: 13.5, color: 'var(--text-mute)' }}>максимум на раз</div>
+        <div className="display" style={{ fontSize: 34, fontWeight: 600, lineHeight: 1.1 }}>≈ {kg(one)}</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))', gap: 6 }}>
         {table.map((row) => (
@@ -274,8 +274,8 @@ export function RepMaxCalculator({ weight: w0 = 60, reps: r0 = 8 }: { weight?: n
             padding: '8px 10px', borderRadius: 12, textAlign: 'center',
             background: 'var(--surface-2)', boxShadow: row.reps === reps ? 'inset 0 0 0 1.5px var(--text)' : undefined,
           }}>
-            <div className="mono" style={{ fontSize: 15, fontWeight: 800 }}>{kg(row.weightKg).replace(' кг', '')}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>× {row.reps}</div>
+            <div className="mono" style={{ fontSize: 15, fontWeight: 650 }}>{kg(row.weightKg).replace(' кг', '')}</div>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>× {row.reps}</div>
           </div>
         ))}
       </div>

@@ -179,15 +179,15 @@ export function PackagePanel() {
         <Card style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Текущий пакет</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Текущий пакет</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>
                 куплен {fmtDateShort(active.purchasedAt)} · {active.priceRub.toLocaleString('ru-RU')} ₽
               </div>
             </div>
             {/* «осталось» словом: голое «2 из 10» читалось и как «проведено 2» (разбор 12.10.2026) */}
             <div style={{ flexShrink: 0, textAlign: 'right' }}>
-              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>осталось</div>
-              <div className="display" style={{ fontSize: 'var(--t-xl)', fontWeight: 800 }}>
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 600 }}>осталось</div>
+              <div className="display" style={{ fontSize: 'var(--t-xl)', fontWeight: 650 }}>
                 {active.totalSessions - active.usedSessions}
                 <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 600 }}> из {active.totalSessions}</span>
               </div>
@@ -260,7 +260,7 @@ export function PackagePanel() {
               { value: 'paid', label: 'Уже оплачено' },
             ]}
           />
-          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
             {mode === 'invoice'
               ? `Клиенту придёт счёт с вашими реквизитами и кнопкой «Я оплатил». ${kind === 'period' ? 'Абонемент' : 'Пакет'} включится, когда вы подтвердите оплату.`
               : `Деньги уже получены — ${kind === 'period' ? 'абонемент' : 'пакет'} активируется сразу.`}
@@ -282,7 +282,7 @@ export function PackagePanel() {
                       background: on ? 'var(--volt-soft)' : 'var(--surface-2)',
                     }}
                   >
-                    <div className="display" style={{ fontWeight: 800, fontSize: 15 }}>{periodLabel({ months: p.months })}</div>
+                    <div className="display" style={{ fontWeight: 650, fontSize: 15 }}>{periodLabel({ months: p.months })}</div>
                     <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>{(p.price / 1000).toFixed(0)}к ₽</div>
                   </button>
                 );
@@ -296,13 +296,13 @@ export function PackagePanel() {
                   background: !period.months ? 'var(--volt-soft)' : 'var(--surface-2)',
                 }}
               >
-                <div className="display" style={{ fontWeight: 800, fontSize: 15 }}>Свой</div>
+                <div className="display" style={{ fontWeight: 650, fontSize: 15 }}>Свой</div>
                 <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>в днях</div>
               </button>
             </div>
             {!period.months && (
               <>
-                <label style={{ fontSize: 12, color: 'var(--text-dim)' }}>Срок, дней</label>
+                <label style={{ fontSize: 13, color: 'var(--text-dim)' }}>Срок, дней</label>
                 <input
                   type="number"
                   min={1}
@@ -331,12 +331,12 @@ export function PackagePanel() {
                 background: sessions === p.sessions ? 'var(--volt-soft)' : 'var(--surface-2)',
               }}
             >
-              <div className="display" style={{ fontWeight: 800, fontSize: 18 }}>{p.sessions}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>{(p.price / 1000).toFixed(0)}к ₽</div>
+              <div className="display" style={{ fontWeight: 650, fontSize: 18 }}>{p.sessions}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{(p.price / 1000).toFixed(0)}к ₽</div>
             </button>
           ))}
         </div>
-        <label style={{ fontSize: 12, color: 'var(--text-dim)' }}>Занятий в пакете</label>
+        <label style={{ fontSize: 13, color: 'var(--text-dim)' }}>Занятий в пакете</label>
         <input
           type="number"
           min={1}
@@ -349,7 +349,7 @@ export function PackagePanel() {
         </>
         )}
 
-        <label style={{ fontSize: 12, color: 'var(--text-dim)' }}>{kind === 'period' ? 'Цена абонемента, ₽' : 'Цена пакета, ₽'}</label>
+        <label style={{ fontSize: 13, color: 'var(--text-dim)' }}>{kind === 'period' ? 'Цена абонемента, ₽' : 'Цена пакета, ₽'}</label>
         <input
           type="number"
           value={price}
@@ -364,7 +364,7 @@ export function PackagePanel() {
             У пакета по счёту списание автоматическое — это умолчание для всех. */}
         {mode === 'paid' && kind === 'sessions' && (
         <>
-        <label style={{ fontSize: 12, color: 'var(--text-dim)' }}>Списывать занятия</label>
+        <label style={{ fontSize: 13, color: 'var(--text-dim)' }}>Списывать занятия</label>
         <div style={{ margin: '6px 0 12px' }}>
           <Segmented<'auto' | 'manual'>
             value={autoDeduct ? 'auto' : 'manual'}
@@ -374,7 +374,7 @@ export function PackagePanel() {
               { value: 'manual', label: 'Вручную' },
             ]}
           />
-          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
             {autoDeduct
               ? 'Занятие спишется само, когда вы завершите тренировку в приложении.'
               : 'Пакет не будет меняться сам — отмечайте занятия кнопкой «Отметить занятие».'}
@@ -401,13 +401,13 @@ export function PackagePanel() {
         {mode === 'invoice' && settings?.paymentDetails && (
           <button
             onClick={() => void askPaymentDetails(qc, settings.paymentDetails)}
-            style={{ display: 'block', marginTop: 8, padding: 0, background: 'none', border: 'none', textAlign: 'left', fontSize: 11, color: 'var(--text-mute)', lineHeight: 1.45 }}
+            style={{ display: 'block', marginTop: 8, padding: 0, background: 'none', border: 'none', textAlign: 'left', fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.45 }}
           >
-            Реквизиты: {settings.paymentDetails} · <span style={{ color: 'var(--text)', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3 }}>изменить</span>
+            Реквизиты: {settings.paymentDetails} · <span style={{ color: 'var(--text)', fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 3 }}>изменить</span>
           </button>
         )}
         {active && (
-          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 8 }}>
             {mode === 'invoice'
               ? `После подтверждения оплаты текущий ${isPeriodPkg(active) ? 'абонемент' : 'пакет'} закроется${isPeriodPkg(active) ? '' : ' (остаток не переносится)'}.`
               : `Текущий ${isPeriodPkg(active) ? 'абонемент' : 'пакет'} будет закрыт${isPeriodPkg(active) ? '' : ' (остаток не переносится)'}.`}
@@ -420,7 +420,7 @@ export function PackagePanel() {
         {history.map((p) => (
           <Card key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 13 }}>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>
                 {pkgName(p)} · {p.priceRub.toLocaleString('ru-RU')} ₽
               </div>
               <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>
@@ -437,7 +437,7 @@ export function PackagePanel() {
             </Pill>
           </Card>
         ))}
-        {history.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Пакетов ещё не было.</div>}
+        {history.length === 0 && <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>Пакетов ещё не было.</div>}
       </div>
     </Panel>
   );
@@ -457,7 +457,7 @@ function InvoiceRow({ inv, first, onConfirm, onCancel }: { inv: PackageInvoice; 
     <ListRow first={first} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, background: claimed ? 'var(--volt-soft)' : undefined }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>
+          <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>
             {pkgName(inv)} · {inv.priceRub.toLocaleString('ru-RU')} ₽
           </div>
           <div style={{ fontSize: 'var(--t-xs)', marginTop: 2, color: claimed ? 'var(--text)' : 'var(--text-mute)', fontWeight: claimed ? 700 : 500 }}>
@@ -472,8 +472,8 @@ function InvoiceRow({ inv, first, onConfirm, onCancel }: { inv: PackageInvoice; 
       </div>
       {open && (
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button variant="ghost" onClick={onCancel} style={{ minHeight: 44, padding: '0 12px', fontSize: 12.5 }}>Отменить счёт</Button>
-          <Button variant={claimed ? 'volt' : 'surface'} onClick={onConfirm} style={{ flex: 1, minWidth: 0, minHeight: 44, padding: '0 12px', fontSize: 12.5 }}>
+          <Button variant="ghost" onClick={onCancel} style={{ minHeight: 44, padding: '0 12px', fontSize: 13.5 }}>Отменить счёт</Button>
+          <Button variant={claimed ? 'volt' : 'surface'} onClick={onConfirm} style={{ flex: 1, minWidth: 0, minHeight: 44, padding: '0 12px', fontSize: 13.5 }}>
             <Icon name="check" size={14} strokeWidth={2.4} /> Подтвердить оплату
           </Button>
         </div>
@@ -497,12 +497,12 @@ function PeriodCard({ pkg, onMark }: { pkg: TrainingPackage; onMark: (dir: 1 | -
     <Card style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Абонемент на {periodLabel({ months: pkg.periodMonths, days: pkg.periodDays })}</div>
+          <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Абонемент на {periodLabel({ months: pkg.periodMonths, days: pkg.periodDays })}</div>
           <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>
             до {pkg.endsAt ? dayMonth(pkg.endsAt) : '—'} · {pkg.priceRub.toLocaleString('ru-RU')} ₽ · посещений {pkg.usedSessions}
           </div>
         </div>
-        <div className="display" style={{ fontSize: 'var(--t-xl)', fontWeight: 800, flexShrink: 0, textAlign: 'right' }}>
+        <div className="display" style={{ fontSize: 'var(--t-xl)', fontWeight: 650, flexShrink: 0, textAlign: 'right' }}>
           {Math.max(0, left)}
           <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 600 }}>{pluralRu(Math.max(0, left), 'день', 'дня', 'дней').replace(/^\d+ /, '')}</span>
         </div>
@@ -511,7 +511,7 @@ function PeriodCard({ pkg, onMark }: { pkg: TrainingPackage; onMark: (dir: 1 | -
         <div style={{ width: `${pct}%`, height: '100%', borderRadius: 3, background: soon ? 'var(--fatigued)' : 'var(--text)' }} />
       </div>
       {soon && (
-        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--fatigued)', marginTop: 6, fontWeight: 700 }}>
+        <div style={{ fontSize: 'var(--t-xs)', color: 'var(--fatigued)', marginTop: 6, fontWeight: 600 }}>
           {left < 0 ? 'Абонемент закончился — время продлить' : left === 0 ? 'Сегодня последний день абонемента — время продлить' : 'Абонемент заканчивается — время предложить продление'}
         </div>
       )}
@@ -541,7 +541,7 @@ function ProgressBar({ used, total }: { used: number; total: number }) {
         }} />
       </div>
       {left <= 2 && (
-        <div style={{ fontSize: 11, color: 'var(--fatigued)', marginTop: 6, fontWeight: 700 }}>
+        <div style={{ fontSize: 12, color: 'var(--fatigued)', marginTop: 6, fontWeight: 600 }}>
           <Icon name="warning" size={14} style={{ flexShrink: 0 }} />
           Пакет заканчивается — время предложить продление
         </div>

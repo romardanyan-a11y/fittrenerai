@@ -18,7 +18,7 @@ export function LiftTiles({ clientId }: { clientId: string }) {
   return (
     <>
       <SectionTitle icon="muscle">Расчётный максимум на раз</SectionTitle>
-      <p style={{ margin: '-4px 2px 10px', fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.4 }}>
+      <p style={{ margin: '-4px 2px 10px', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.4 }}>
         По лучшему подходу дня: с чего начал и где сейчас.
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
@@ -38,13 +38,13 @@ function LiftTile({ l }: { l: LiftTrend }) {
       aria-label={`${l.name}: ${l.start} → ${l.now} кг, ${sign}${fmt(Math.abs(l.changePct))} %`}
       style={{ background: 'var(--surface)', borderRadius: 20, padding: '13px 13px 10px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}
     >
-      <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, minHeight: 32, overflowWrap: 'break-word' }}>
+      <div style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.25, minHeight: 32, overflowWrap: 'break-word' }}>
         {l.name}
       </div>
       <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, lineHeight: 1.15, marginTop: 4, color: tone, fontVariantNumeric: 'tabular-nums' }}>
         {sign}{fmt(Math.abs(l.changePct))}%
       </b>
-      <div style={{ fontSize: 12.5, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>{l.start} → {l.now} кг</div>
+      <div style={{ fontSize: 13.5, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>{l.start} → {l.now} кг</div>
       <Sparkline points={l.points} />
     </div>
   );

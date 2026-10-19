@@ -169,7 +169,7 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
           return (
             <div key={ex.id} style={{ display: 'contents' }}>
             {i === firstRare && (
-              <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, color: 'var(--text-mute)', margin: i ? '8px 2px 0' : '0 2px' }}>Реже используют</div>
+              <div style={{ fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-mute)', margin: i ? '8px 2px 0' : '0 2px' }}>Реже используют</div>
             )}
             <button
               onClick={() => void add(ex)}
@@ -184,12 +184,12 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
             >
               <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.id} size={48} radius={11} animate={false} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.nameRu}</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.nameRu}</div>
                 <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
                   {[ex.primaryMuscles[0] ? muscleRu(ex.primaryMuscles[0]) : null, equipmentRu(ex.equipment)].filter(Boolean).join(' · ')}
                 </div>
               </div>
-              <span style={{ flexShrink: 0, fontSize: 'var(--t-xs)', fontWeight: 700, color: justAdded ? 'var(--text)' : 'var(--text-mute)' }}>
+              <span style={{ flexShrink: 0, fontSize: 'var(--t-xs)', fontWeight: 600, color: justAdded ? 'var(--text)' : 'var(--text-mute)' }}>
                 {busy === ex.id ? '…' : justAdded ? 'добавлено' : isIn ? 'уже в дне' : <Icon name="plus" size={18} strokeWidth={2.2} style={{ color: 'var(--text-dim)' }} />}
               </span>
             </button>

@@ -125,10 +125,10 @@ export function WeekMuscles({ program, week, sex }: { program: ClientProgram; we
   return (
     <section className="plan-muscles" aria-label={`Что качаем на неделе ${week}`}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-        <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Что качаем на неделе</h3>
-        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-mute)' }}>неделя {week}</span>
+        <h3 style={{ margin: 0, fontSize: 17, fontWeight: 650 }}>Что качаем на неделе</h3>
+        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)' }}>неделя {week}</span>
       </div>
-      <p style={{ margin: '4px 0 6px', fontSize: 13, lineHeight: 1.4, color: 'var(--text-dim)' }}>
+      <p style={{ margin: '4px 0 6px', fontSize: 14, lineHeight: 1.4, color: 'var(--text-dim)' }}>
         Больше всего — {leaders.join(', ')}
       </p>
       <MuscleMap readiness={readiness} sex={sex} theme={theme} height={220} />
@@ -164,11 +164,11 @@ export function WorkoutHistory({ clientId }: { clientId: string }) {
   return (
     <section className="plan-history" aria-label="История тренировок">
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-        <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>История тренировок</h3>
-        {list.length > 0 && <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-mute)' }}>последние {list.length}</span>}
+        <h3 style={{ margin: 0, fontSize: 17, fontWeight: 650 }}>История тренировок</h3>
+        {list.length > 0 && <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)' }}>последние {list.length}</span>}
       </div>
       {list.length === 0 ? (
-        <p style={{ margin: '8px 0 0', fontSize: 13, lineHeight: 1.45, color: 'var(--text-mute)' }}>
+        <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.45, color: 'var(--text-mute)' }}>
           Здесь появятся сделанные тренировки. Есть старый дневник — перенеси его: «Прогресс» → «Перенести прошлые тренировки».
         </p>
       ) : (

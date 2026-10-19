@@ -101,7 +101,7 @@ export function PauseSheet({ open, onClose, clientId, pause, forClient }: {
         </>
       ) : (
         <>
-          <p style={{ margin: '-4px 0 14px', fontSize: 13, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+          <p style={{ margin: '-4px 0 14px', fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>
             {forClient
               ? 'Болезнь, травма или отпуск — не страшно. Серия недель не сгорит, бот не будет торопить, а тренер увидит, почему пауза.'
               : 'Клиент заболел или уехал: серия недель не сгорит, бот не будет звать вернуться, а в списке он не попадёт в «давно не был».'}
@@ -115,7 +115,7 @@ export function PauseSheet({ open, onClose, clientId, pause, forClient }: {
                 aria-label={PAUSE_INFO[r].label}
                 style={{
                   minHeight: 76, borderRadius: 16, border: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6,
-                  background: reason === r ? 'var(--surface)' : 'var(--surface-2)', color: 'var(--text)', fontWeight: 700, fontSize: 14,
+                  background: reason === r ? 'var(--surface)' : 'var(--surface-2)', color: 'var(--text)', fontWeight: 600, fontSize: 14,
                   boxShadow: reason === r ? 'inset 0 0 0 2px var(--text)' : 'none',
                 }}
               >
@@ -124,7 +124,7 @@ export function PauseSheet({ open, onClose, clientId, pause, forClient }: {
               </button>
             ))}
           </div>
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-mute)', margin: '16px 2px 8px' }}>Сколько</div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-mute)', margin: '16px 2px 8px' }}>Сколько</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {DURATIONS.map((d) => (
               <button
@@ -132,7 +132,7 @@ export function PauseSheet({ open, onClose, clientId, pause, forClient }: {
                 onClick={() => { haptics.selection(); setDays(d.days); }}
                 aria-pressed={days === d.days}
                 style={{
-                  minHeight: 40, padding: '0 14px', borderRadius: 999, border: 0, fontSize: 14, fontWeight: 700,
+                  minHeight: 40, padding: '0 14px', borderRadius: 999, border: 0, fontSize: 14, fontWeight: 600,
                   background: days === d.days ? 'var(--text)' : 'var(--surface-2)', color: days === d.days ? 'var(--bg)' : 'var(--text)',
                 }}
               >
@@ -158,8 +158,8 @@ export function PauseBanner({ clientId, pause }: { clientId: string; pause: NonN
       <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }} onClick={() => setOpen(true)} ariaLabel={`Пауза · ${info.label.toLowerCase()} ${pauseUntil(pause.until)}`}>
         <span className="cp-icon" aria-hidden><Icon name={info.icon} size={18} /></span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 15 }}>Пауза · {info.label.toLowerCase()} {pauseUntil(pause.until)}</div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>Серия недель сохранится. Вернёшься раньше — нажми сюда.</div>
+          <div style={{ fontWeight: 650, fontSize: 15 }}>Пауза · {info.label.toLowerCase()} {pauseUntil(pause.until)}</div>
+          <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>Серия недель сохранится. Вернёшься раньше — нажми сюда.</div>
         </div>
         <Icon name="chevron" size={16} color="var(--text-mute)" />
       </Card>

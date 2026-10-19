@@ -144,10 +144,10 @@ export function App() {
         <div style={{ textAlign: 'center', maxWidth: 320 }}>
           <div className="display" style={{ fontSize: 22, color: 'var(--volt-text)', marginBottom: 10 }}>{APP_NAME}</div>
           <div style={{ color: 'var(--text)', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Не удалось войти</div>
-          <div style={{ color: 'var(--text-mute)', fontSize: 13, lineHeight: 1.5, marginBottom: 18 }}>{authHint(authErr, botPublic?.username ?? 'FitTrenerAI_Bot')}</div>
+          <div style={{ color: 'var(--text-mute)', fontSize: 14, lineHeight: 1.5, marginBottom: 18 }}>{authHint(authErr, botPublic?.username ?? 'FitTrenerAI_Bot')}</div>
           <button
             onClick={() => window.location.reload()}
-            style={{ background: 'var(--volt)', color: 'var(--volt-ink)', border: 'none', borderRadius: 999, padding: '11px 22px', fontWeight: 700, fontSize: 14 }}
+            style={{ background: 'var(--volt)', color: 'var(--volt-ink)', border: 'none', borderRadius: 999, padding: '11px 22px', fontWeight: 600, fontSize: 14 }}
           >
             Обновить
           </button>

@@ -131,7 +131,7 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
               <>
                 <SectionTitle icon="muscle">Подходы на мышцы · 7 дней</SectionTitle>
                 <Card>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>
+                  <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>
                     «Норма» — рабочий объём для роста мышцы за неделю: меньше — мало стимула, больше — не успеть восстановиться.
                   </div>
                   <VolumeLandmarks sets={muscleWeek!.sets} />
@@ -145,7 +145,7 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
               <ListRow first onClick={() => setCalc(true)}>
                 <ToolIcon name="bolt" />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Калькулятор максимума</div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Калькулятор максимума</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>60 × 8 ≈ 76 на раз — и вес на любые повторы</div>
                 </div>
                 <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -155,7 +155,7 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
               <ListRow onClick={() => show('import', { clientId, canProgram: isCoach })}>
                 <ToolIcon name="note" />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Перенести прошлые тренировки</div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Перенести прошлые тренировки</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>из дневника, Excel или другого приложения</div>
                 </div>
                 <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -246,7 +246,7 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
           <button
             onClick={() => { setEditing((v) => !v); setDraft({}); }}
             aria-label={editing ? 'Отменить правку силовых' : 'Изменить силовые'}
-            style={{ minHeight: 44, margin: '-6px 0', padding: '0 4px', background: 'transparent', border: 0, color: 'var(--text)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+            style={{ minHeight: 44, margin: '-6px 0', padding: '0 4px', background: 'transparent', border: 0, color: 'var(--text)', fontSize: 'var(--t-sm)', fontWeight: 600 }}
           >
             {editing ? 'Отмена' : 'Изменить'}
           </button>
@@ -270,18 +270,18 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
             return (
               <div key={l} style={{ padding: '10px 10px', borderTop: i === 0 ? 'none' : '1px solid var(--line)' }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                  <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 'var(--t-md)' }}>{LIFT_RU[l]}</span>
-                  <span className="mono" style={{ fontSize: 'var(--t-lg)', fontWeight: 800, color: approx ? 'var(--text-mute)' : 'var(--text)' }}>
+                  <span style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 'var(--t-md)' }}>{LIFT_RU[l]}</span>
+                  <span className="mono" style={{ fontSize: 'var(--t-lg)', fontWeight: 650, color: approx ? 'var(--text-mute)' : 'var(--text)' }}>
                     {/* клиенту — словом «около», а не знаком ≈ (свежий разбор 08.10.2026: язык человека) */}
-                    {approx ? (forClient ? <span style={{ fontSize: 'var(--t-xs)', fontWeight: 700, marginRight: 4, fontFamily: 'var(--font-ui)' }}>около</span> : '≈') : ''}{fmt(r.kg)}
+                    {approx ? (forClient ? <span style={{ fontSize: 'var(--t-xs)', fontWeight: 600, marginRight: 4, fontFamily: 'var(--font-ui)' }}>около</span> : '≈') : ''}{fmt(r.kg)}
                   </span>
-                  <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>кг</span>
+                  <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 600 }}>кг</span>
                 </div>
                 {level ? (
                   <>
                     <LevelBar index={level.index} progress={level.progress} />
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 4, fontSize: 'var(--t-xs)' }}>
-                      <span style={{ color: 'var(--text)', fontWeight: 700 }}>{level.label} · {forClient ? `${Math.round(level.ratio * 100)}% твоего веса` : `×${fmt(level.ratio)} веса`}</span>
+                      <span style={{ color: 'var(--text)', fontWeight: 600 }}>{level.label} · {forClient ? `${Math.round(level.ratio * 100)}% твоего веса` : `×${fmt(level.ratio)} веса`}</span>
                       <span style={{ color: 'var(--text-mute)' }}>
                         {level.toNextKg != null ? `до уровня «${STRENGTH_LEVELS[level.index + 1]}» ${fmt(level.toNextKg)} кг` : 'вершина таблицы'}
                       </span>
@@ -293,7 +293,7 @@ function StrengthCard({ clientId, info }: { clientId: string; info: StrengthInfo
                       const weeks = perWeek > 0 ? Math.ceil(level.toNextKg / perWeek) : null;
                       if (!weeks || weeks > 52) return null;
                       const at = new Date(Date.now() + weeks * 7 * 86_400_000).toLocaleDateString('ru-RU', { month: 'long', year: weeks > 30 ? 'numeric' : undefined });
-                      return <div style={{ fontSize: 'var(--t-xs)', color: 'var(--c-green-text)', fontWeight: 700, marginTop: 3 }}>в нынешнем темпе — примерно через {pluralRu(weeks, 'неделю', 'недели', 'недель')}, к {at.replace(/^(\S+)/, (m) => MONTH_GEN[m] ?? m)}</div>;
+                      return <div style={{ fontSize: 'var(--t-xs)', color: 'var(--c-green-text)', fontWeight: 600, marginTop: 3 }}>в нынешнем темпе — примерно через {pluralRu(weeks, 'неделю', 'недели', 'недель')}, к {at.replace(/^(\S+)/, (m) => MONTH_GEN[m] ?? m)}</div>;
                     })()}
                   </>
                 ) : (

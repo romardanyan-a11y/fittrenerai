@@ -44,10 +44,10 @@ export function ActivityCalendar({
   return (
     <Card>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: 4 }}>
-        <span style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Календарь тренировок</span>
-        <span style={{ fontSize: 12, color: 'var(--text-mute)', whiteSpace: 'nowrap' }}>{Math.round(weeks / 4.35)} мес.</span>
+        <span style={{ fontWeight: 650, fontSize: 'var(--t-md)' }}>Календарь тренировок</span>
+        <span style={{ fontSize: 13, color: 'var(--text-mute)', whiteSpace: 'nowrap' }}>{Math.round(weeks / 4.35)} мес.</span>
       </div>
-      <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.4, marginBottom: 12 }}>
+      <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.4, marginBottom: 12 }}>
         {total === 0
           ? (forClient ? 'Первая тренировка закрасит первую клетку.' : 'Тренировок за это время не было.')
           // клиенту — что сделано, без «7 из 18 недель» и «≈0,8 в неделю»: это читалось упрёком
@@ -70,7 +70,7 @@ export function ActivityCalendar({
           <Row key={d} d={d} cols={cols} byDate={byDate} today={today} />
         ))}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 5, marginTop: 10, fontSize: 11, color: 'var(--text-mute)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 5, marginTop: 10, fontSize: 12, color: 'var(--text-mute)' }}>
         нет
         <Cell count={0} />
         <Cell count={1} />

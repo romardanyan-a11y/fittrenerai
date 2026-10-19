@@ -78,7 +78,7 @@ export function TrendChart({
           placeItems: 'center',
           gap: 4,
           color: 'var(--text-mute)',
-          fontSize: 12,
+          fontSize: 13,
           textAlign: 'center',
           border: '1px dashed var(--line)',
           borderRadius: 12,
@@ -123,13 +123,13 @@ export function TrendChart({
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: headline ? 10 : 4 }}>
         <span
           className={headline ? 'display' : undefined}
-          style={{ fontSize: headline ? 26 : 15, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}
+          style={{ fontSize: headline ? 26 : 15, fontWeight: 650, fontVariantNumeric: 'tabular-nums' }}
         >
           {fmt(shown ? shown.value : last)}
           {unit}
         </span>
         <span
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: headline ? 14 : 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: shown ? 'var(--text-mute)' : deltaColor, flexShrink: 0 }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: headline ? 14 : 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: shown ? 'var(--text-mute)' : deltaColor, flexShrink: 0 }}
         >
           {shown ? (
             shown.label
@@ -200,7 +200,7 @@ export function TrendChart({
         </svg>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-mute)', marginTop: 4, paddingLeft: PAD_LEFT, paddingRight: PAD_RIGHT }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-mute)', marginTop: 4, paddingLeft: PAD_LEFT, paddingRight: PAD_RIGHT }}>
         <span>{points[0]!.label}</span>
         <span>{points[points.length - 1]!.label}</span>
       </div>

@@ -39,7 +39,7 @@ export function RulerPicker({ min, max, step, value, onChange, unit, major = 10,
 
   return (
     <div>
-      <div className="display" aria-live="polite" style={{ textAlign: 'center', fontSize: 52, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>
+      <div className="display" aria-live="polite" style={{ textAlign: 'center', fontSize: 52, fontWeight: 600, lineHeight: 1, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>
         {fmt(value)} <span style={{ fontSize: 26, color: 'var(--text-mute)' }}>{unit}</span>
       </div>
       <div style={{ position: 'relative', marginTop: 22 }}>
@@ -77,7 +77,7 @@ export function RulerPicker({ min, max, step, value, onChange, unit, major = 10,
               <div key={i} style={{ flex: `0 0 ${TICK}px`, scrollSnapAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <span style={{ width: isMajor ? 2 : 1.5, height: isMajor ? 44 : isHalf ? 30 : 20, marginTop: isMajor ? 0 : isHalf ? 7 : 12, borderRadius: 1, background: isMajor ? 'var(--text-dim)' : 'var(--line)' }} />
                 {isMajor && (
-                  <span style={{ marginTop: 8, fontSize: 12, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{fmt(min + i * step)}</span>
+                  <span style={{ marginTop: 8, fontSize: 13, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{fmt(min + i * step)}</span>
                 )}
               </div>
             );

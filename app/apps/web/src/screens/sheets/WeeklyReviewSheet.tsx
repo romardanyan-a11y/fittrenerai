@@ -94,12 +94,12 @@ export function WeeklyReviewSheet() {
               const low = v <= 2;
               return (
                 <div key={s.key} style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{s.label}</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>{s.label}</div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
-                    <span className="mono" style={{ fontSize: 20, fontWeight: 800, color: low ? 'var(--fatigued)' : 'var(--text)' }}>{v}</span>
-                    <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>из 5</span>
+                    <span className="mono" style={{ fontSize: 20, fontWeight: 650, color: low ? 'var(--fatigued)' : 'var(--text)' }}>{v}</span>
+                    <span style={{ fontSize: 13, color: 'var(--text-mute)' }}>из 5</span>
                     {ch && (
-                      <span style={{ fontSize: 12, fontWeight: 700, color: ch.tone === 'up' ? 'var(--c-green)' : 'var(--fatigued)' }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: ch.tone === 'up' ? 'var(--c-green)' : 'var(--fatigued)' }}>
                         {ch.tone === 'up' ? '↑' : '↓'} было {ch.from}
                       </span>
                     )}
@@ -124,14 +124,14 @@ export function WeeklyReviewSheet() {
 
         {words.filter(([, t]) => t).map(([label, t]) => (
           <div key={label}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-mute)', marginBottom: 3 }}>{label}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-mute)', marginBottom: 3 }}>{label}</div>
             <div style={{ fontSize: 'var(--t-sm)', lineHeight: 1.45, padding: '8px 10px', borderRadius: 12, background: 'var(--surface-2)', overflowWrap: 'anywhere' }}>{t}</div>
           </div>
         ))}
 
         {report.coachReply ? (
           <div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-mute)', marginBottom: 3 }}>Ваш ответ</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-mute)', marginBottom: 3 }}>Ваш ответ</div>
             <div style={{ fontSize: 'var(--t-sm)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>{report.coachReply}</div>
           </div>
         ) : (
@@ -146,7 +146,7 @@ export function WeeklyReviewSheet() {
               style={{ fontSize: 14, lineHeight: 1.45 }}
             />
             {via && (
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: -6 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: -6 }}>
                 {via === 'ai' ? 'Черновик от ИИ по данным недели — поправьте под себя.' : 'Черновик по данным недели — допишите своими словами.'}
               </div>
             )}

@@ -31,8 +31,8 @@ export function MeasureNudge({ clientId, workouts }: { clientId: string; workout
           <Icon name="ruler" size={19} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.3 }}>{ago != null ? `Замерам уже ${Math.round(ago / 7)} нед. — пора обновить` : 'Измерь талию и грудь'}</div>
-          <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>Вес может стоять, а объёмы — уходить: жир меньше, мышц больше. Сантиметр это покажет, весы — нет.</div>
+          <div style={{ fontWeight: 650, fontSize: 15, lineHeight: 1.3 }}>{ago != null ? `Замерам уже ${Math.round(ago / 7)} нед. — пора обновить` : 'Измерь талию и грудь'}</div>
+          <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>Вес может стоять, а объёмы — уходить: жир меньше, мышц больше. Сантиметр это покажет, весы — нет.</div>
         </div>
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>

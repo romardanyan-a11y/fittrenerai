@@ -63,7 +63,7 @@ export function TechniqueSheet() {
   if (!exercise) {
     return (
       <Sheet open onClose={close} title="Техника">
-        <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Упражнение не выбрано.</div>
+        <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>Упражнение не выбрано.</div>
       </Sheet>
     );
   }
@@ -90,10 +90,10 @@ export function TechniqueSheet() {
           <div style={{ display: 'grid', placeItems: 'center', color: 'var(--text-mute)', opacity: 0.6 }}>
             <Icon name="video" size={34} />
           </div>
-          <div style={{ fontWeight: 700, fontSize: 14, marginTop: 8 }}>Анимация недоступна</div>
+          <div style={{ fontWeight: 600, fontSize: 14, marginTop: 8 }}>Анимация недоступна</div>
           {/* клиенту тренера грузить своё видео нечем — звать его «ниже» было бы обманом */}
           {!isClientRole && (
-            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>
               {forClient ? 'Загрузи своё видео техники ниже.' : 'Загрузите своё видео техники ниже.'}
             </div>
           )}
@@ -113,21 +113,21 @@ export function TechniqueSheet() {
           структура (techniqueJson), иначе легаси-текст-полотно как раньше */}
       {exercise.techniqueJson ? (
         <Card style={{ marginTop: 10, padding: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 650, fontSize: 14, marginBottom: 8 }}>
             <Icon name="book" size={15} />
             Как выполнять
           </div>
           <ol style={{ margin: 0, padding: '0 0 0 18px', display: 'flex', flexDirection: 'column', gap: 6 }}>
             {exercise.techniqueJson.steps.map((step, i) => (
-              <li key={i} style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(step)}</li>
+              <li key={i} style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(step)}</li>
             ))}
           </ol>
           {exercise.techniqueJson.mistakes && exercise.techniqueJson.mistakes.length > 0 && (
             <div style={{ marginTop: 12 }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--fatigued)', marginBottom: 5 }}>Частые ошибки</div>
+              <div style={{ fontSize: 13, fontWeight: 650, color: 'var(--fatigued)', marginBottom: 5 }}>Частые ошибки</div>
               <ul style={{ margin: 0, padding: '0 0 0 18px', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {exercise.techniqueJson.mistakes.map((m, i) => (
-                  <li key={i} style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(m)}</li>
+                  <li key={i} style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(m)}</li>
                 ))}
               </ul>
             </div>
@@ -135,35 +135,35 @@ export function TechniqueSheet() {
           {exercise.techniqueJson.tips && exercise.techniqueJson.tips.length > 0 && (
             <div style={{ marginTop: 10, display: 'flex', gap: 6, alignItems: 'flex-start' }}>
               <Icon name="sparkles" size={14} strokeWidth={1.9} style={{ color: 'var(--text-dim)', marginTop: 1, flexShrink: 0 }} />
-              <span style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(exercise.techniqueJson.tips.join(' '))}</span>
+              <span style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(exercise.techniqueJson.tips.join(' '))}</span>
             </div>
           )}
         </Card>
       ) : exercise.techniqueRu && (
         <Card style={{ marginTop: 10, padding: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 650, fontSize: 14, marginBottom: 6 }}>
                 <Icon name="book" size={15} />
                 Как выполнять
               </div>
-          <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>{say(exercise.techniqueRu)}</div>
+          <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.55 }}>{say(exercise.techniqueRu)}</div>
         </Card>
       )}
 
       {/* история по упражнению: тренеру — клиента, клиенту и себе-тренеру — своя */}
       {clientId && (
         <>
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', margin: '18px 2px 8px' }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dim)', margin: '18px 2px 8px' }}>
             {forClient ? 'Моя история' : 'История клиента'}
           </div>
           {history == null ? (
             <div style={{ display: 'grid', gap: 6 }} aria-busy="true"><Skeleton height={14} width="70%" /><Skeleton height={14} width="55%" /></div>
           ) : history.lastPerformances.length === 0 ? (
-            <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Пока нет записей по этому упражнению.</div>
+            <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>Пока нет записей по этому упражнению.</div>
           ) : (
             <Card>
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 }}>
-                <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>Максимум на раз — по лучшему подходу</span>
-                <span className="mono display" style={{ fontSize: 22, fontWeight: 800, color: 'var(--text)' }}>
+                <span style={{ fontSize: 13, color: 'var(--text-mute)' }}>Максимум на раз — по лучшему подходу</span>
+                <span className="mono display" style={{ fontSize: 22, fontWeight: 650, color: 'var(--text)' }}>
                   {history.bestE1rm != null ? `${String(history.bestE1rm).replace('.', ',')} кг` : '—'}
                 </span>
               </div>
@@ -181,8 +181,8 @@ export function TechniqueSheet() {
                       border: '1px solid var(--line)',
                     }}
                   >
-                    <span style={{ fontSize: 11, color: 'var(--text-mute)', minWidth: 78 }}>{p.date}</span>
-                    <span className="mono" style={{ flex: 1, fontWeight: 700, fontSize: 14 }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-mute)', minWidth: 78 }}>{p.date}</span>
+                    <span className="mono" style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>
                       {p.weight} × {p.reps}
                     </span>
                     <Pill bg="var(--surface)" color="var(--text-dim)">≈ {p.e1rm} на раз</Pill>
@@ -210,20 +210,20 @@ function MuscleLoadCard({ exercise }: { exercise: Exercise }) {
   if (entries.length === 0) return null;
   return (
     <Card style={{ marginTop: 10, padding: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 650, fontSize: 14, marginBottom: 8 }}>
         <Icon name="target" size={15} />
         Кто работает
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {entries.map(([slug, share]) => (
           <div key={slug} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 12.5, color: 'var(--text-dim)', minWidth: 108 }}>
+            <span style={{ fontSize: 13.5, color: 'var(--text-dim)', minWidth: 108 }}>
               {MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug}
             </span>
             <span style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
               <span style={{ display: 'block', height: '100%', width: `${Math.round(share * 100)}%`, background: 'var(--text)' }} />
             </span>
-            <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', minWidth: 32, textAlign: 'right' }}>
+            <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)', minWidth: 32, textAlign: 'right' }}>
               {Math.round(share * 100)}%
             </span>
           </div>
@@ -280,7 +280,7 @@ function TechniqueHero({ urls, alt, drawing, xdb = false, credit, onFail }: {
         {!isGif && (
           <span
             style={{
-              position: 'absolute', right: 10, bottom: 8, fontSize: 'var(--t-xs)', fontWeight: 700, letterSpacing: 0.3,
+              position: 'absolute', right: 10, bottom: 8, fontSize: 'var(--t-xs)', fontWeight: 600, letterSpacing: 0.3,
               // поверх светлой картинки упражнения в любой теме — серым туши светлой темы
               color: drawing ? 'var(--text-mute)' : '#626466',
             }}
@@ -358,7 +358,7 @@ function CoachVideo({ exerciseId, fileId, readOnly = false, forClient = false }:
 
   return (
     <Card style={{ marginTop: 10, padding: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 650, fontSize: 14, marginBottom: 8 }}>
             <Icon name="video" size={15} />
             {readOnly ? 'Видео тренера' : 'Моё видео техники'}
           </div>
@@ -383,7 +383,7 @@ function CoachVideo({ exerciseId, fileId, readOnly = false, forClient = false }:
         </>
       ) : (
         <>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 10, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginBottom: 10, lineHeight: 1.5 }}>
             {forClient
               ? 'Сними короткое видео (до 20 сек) с правильной техникой — оно будет показываться на этом упражнении.'
               : 'Снимите короткое видео (до 20 сек) с правильной техникой — оно будет показываться на этом упражнении.'}

@@ -184,7 +184,7 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
             <Icon name="calendar" size={20} strokeWidth={2.2} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Поставить в расписание</div>
+            <div style={{ fontWeight: 650, fontSize: 'var(--t-md)' }}>Поставить в расписание</div>
             <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.4 }}>
               Все {total} {workoutsWord(total)} встанут в календарь за один раз
             </div>
@@ -200,7 +200,7 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
             <Icon name="calendar" size={17} strokeWidth={2.2} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>
+            <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)' }}>
               {scheduleSummary(current)}{isSelf ? '' : current.mode === 'self' ? ' · сам' : ' · с тренером'}
             </div>
             <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
@@ -225,12 +225,12 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
   }
 
   /* ---------- настройка ---------- */
-  const label: CSSProperties = { fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--text-mute)', margin: '12px 2px 6px' };
+  const label: CSSProperties = { fontSize: 'var(--t-xs)', fontWeight: 650, color: 'var(--text-mute)', margin: '12px 2px 6px' };
   return (
     <Card style={{ padding: 12, marginBottom: 10, animation: 'rise-in .32s var(--ease-quick) both' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Icon name="calendar" size={16} style={{ color: 'var(--text)' }} />
-        <div style={{ flex: 1, fontWeight: 800, fontSize: 'var(--t-md)' }}>{current ? 'Переставить расписание' : 'В расписание'}</div>
+        <div style={{ flex: 1, fontWeight: 650, fontSize: 'var(--t-md)' }}>{current ? 'Переставить расписание' : 'В расписание'}</div>
         <button
           onClick={() => setEditing(false)}
           aria-label="Закрыть"
@@ -256,7 +256,7 @@ export function ProgramScheduleCard({ clientId, program }: { clientId: string; p
               aria-pressed={on}
               style={{
                 // 44 px и таблетка, как остальные ряды выбора (DESIGN.md, Chips)
-                minHeight: 44, padding: 0, borderRadius: 999, fontSize: 13, fontWeight: 700,
+                minHeight: 44, padding: 0, borderRadius: 999, fontSize: 14, fontWeight: 600,
                 border: '1px solid', borderColor: on ? 'transparent' : 'var(--line)',
                 background: on ? 'var(--volt)' : 'var(--surface)', color: on ? 'var(--volt-ink)' : 'var(--text-dim)',
                 transition: 'background .2s ease, color .2s ease',

@@ -32,7 +32,7 @@ export function HomeScreenRow({ icon }: { icon: React.ReactNode }) {
     <ListRow onClick={() => addToHomeScreen(() => { setStatus('added'); storageSet(HINT_KEY, '1'); toast(`${APP_NAME} — на экране телефона ✓`); })}>
       {icon}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>На экран телефона</div>
+        <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>На экран телефона</div>
         <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>иконка {APP_NAME} среди приложений — открывать в одно касание</div>
       </div>
       <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -60,7 +60,7 @@ export function HomeScreenHint({ formal, style }: { formal?: boolean; style?: Re
           <Icon name="home" size={18} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 'var(--t-md)', lineHeight: 1.3 }}>{APP_NAME} — в одно касание</div>
+          <div style={{ fontWeight: 650, fontSize: 'var(--t-md)', lineHeight: 1.3 }}>{APP_NAME} — в одно касание</div>
           <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45, marginTop: 3 }}>
             {formal
               ? 'Добавьте иконку на экран телефона: приложение откроется сразу, без поиска бота в чатах.'
@@ -109,7 +109,7 @@ export function InstallAppHint({ formal, style }: { formal?: boolean; style?: Re
           <Icon name="home" size={18} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 'var(--t-md)', lineHeight: 1.3 }}>{APP_NAME} — значком на телефоне</div>
+          <div style={{ fontWeight: 650, fontSize: 'var(--t-md)', lineHeight: 1.3 }}>{APP_NAME} — значком на телефоне</div>
           <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45, marginTop: 3 }}>
             {canInstall
               ? (formal ? 'Поставьте приложение на экран: оно будет открываться сразу, без браузера.' : 'Поставь приложение на экран: оно будет открываться сразу, без браузера.')
@@ -149,7 +149,7 @@ export function WebAppRows({ icon }: { icon: (name: 'home' | 'link') => React.Re
       <ListRow onClick={() => openExternal(`${window.location.origin}/`)}>
         {icon('link')}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{APP_NAME} в браузере</div>
+          <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{APP_NAME} в браузере</div>
           <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>вход через Telegram, можно поставить значком на телефон</div>
         </div>
         <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -162,7 +162,7 @@ export function WebAppRows({ icon }: { icon: (name: 'home' | 'link') => React.Re
         <ListRow onClick={canInstall ? () => void promptInstall() : undefined}>
           {icon('home')}
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>На экран телефона</div>
+            <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>На экран телефона</div>
             <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1, lineHeight: 1.4 }}>{canInstall ? 'открывать как приложение, без браузера' : installSteps()}</div>
           </div>
           {canInstall && <Icon name="chevron" size={16} color="var(--text-mute)" />}
@@ -187,7 +187,7 @@ export function LogoutRow({ icon }: { icon: React.ReactNode }) {
     >
       {icon}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Выйти</div>
+        <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Выйти</div>
         <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>на этом устройстве; в Telegram всё останется</div>
       </div>
     </ListRow>

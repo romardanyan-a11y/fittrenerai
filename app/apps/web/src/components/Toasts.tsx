@@ -60,7 +60,7 @@ export function Toasts() {
               padding: '10px 18px 10px 14px',
               borderRadius: 999,
               fontSize: 14,
-              fontWeight: 700,
+              fontWeight: 600,
               animation: t.leaving ? 'toast-out .2s var(--ease-in) forwards' : 'toast-in .5s var(--ease-spring)',
             }}
           >

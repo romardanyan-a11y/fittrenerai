@@ -67,7 +67,7 @@ export function LoadHeatmap({
   return (
     <Card style={{ padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--text-dim)' }}>
+        <span style={{ fontSize: 14, fontWeight: 650, color: 'var(--text-dim)' }}>
           Нагрузка
         </span>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
@@ -76,7 +76,7 @@ export function LoadHeatmap({
               key={m}
               onClick={() => setMode(m)}
               style={{
-                minHeight: 30, padding: '0 10px', borderRadius: 9, fontSize: 12, fontWeight: 700,
+                minHeight: 30, padding: '0 10px', borderRadius: 9, fontSize: 13, fontWeight: 600,
                 border: `1px solid ${mode === m ? 'var(--text)' : 'var(--line)'}`,
                 background: mode === m ? 'var(--volt-soft)' : 'transparent',
                 color: mode === m ? 'var(--text)' : 'var(--text-mute)',
@@ -89,7 +89,7 @@ export function LoadHeatmap({
       </div>
 
       {empty ? (
-        <div style={{ fontSize: 12, color: 'var(--text-mute)', padding: '14px 2px', textAlign: 'center' }}>
+        <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '14px 2px', textAlign: 'center' }}>
           {mode === 'session'
             ? 'Отметьте первый подход — карта покажет, что нагружено'
             : 'За неделю пока нет завершённых тренировок'}
@@ -104,7 +104,7 @@ export function LoadHeatmap({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 10 }}>
               {top.map((t) => (
                 <div key={t.name} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 12, color: 'var(--text-dim)', minWidth: 84 }}>{t.name}</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-dim)', minWidth: 84 }}>{t.name}</span>
                   <span
                     style={{
                       flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden',
@@ -117,7 +117,7 @@ export function LoadHeatmap({
                       }}
                     />
                   </span>
-                  <span className="mono" style={{ fontSize: 11, color: 'var(--text-mute)', minWidth: 32, textAlign: 'right' }}>
+                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', minWidth: 32, textAlign: 'right' }}>
                     {t.share}%
                   </span>
                 </div>
@@ -158,8 +158,8 @@ export function VolumeLandmarks({ sets }: { sets: Record<string, number> }) {
         return (
           <div key={slug}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 3 }}>
-              <span style={{ fontSize: 12, color: 'var(--text-dim)', flex: 1, minWidth: 0 }}>{name}</span>
-              <span className="mono" style={{ fontSize: 11, color: 'var(--text-mute)' }}>{volumeLabel(count, slug)}</span>
+              <span style={{ fontSize: 13, color: 'var(--text-dim)', flex: 1, minWidth: 0 }}>{name}</span>
+              <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>{volumeLabel(count, slug)}</span>
             </div>
             <div style={{ position: 'relative', height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
               {/* зона MEV..MRV — «норма» на всю шкалу, значение поверх — где мы реально */}

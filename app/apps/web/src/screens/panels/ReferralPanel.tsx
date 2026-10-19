@@ -35,8 +35,8 @@ export function ReferralPanel() {
       <Card style={{ background: 'var(--surface-2)', boxShadow: 'none', display: 'flex', gap: 12, alignItems: 'center' }}>
         <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center' }}><Icon name="gift" size={28} /></span>
         <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 800, fontSize: 15 }}>+1 месяц Pro за каждого тренера</div>
-          <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+          <div style={{ fontWeight: 650, fontSize: 15 }}>+1 месяц Pro за каждого тренера</div>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
             Пригласите коллегу — он получит удобный инструмент, вы — бесплатный месяц.
           </div>
         </div>
@@ -69,7 +69,7 @@ export function ReferralPanel() {
         className="mono"
         style={{
           padding: '12px 14px', borderRadius: 12, border: '1px solid var(--line)',
-          background: 'var(--surface-2)', fontSize: 12, wordBreak: 'break-all', color: 'var(--text-dim)',
+          background: 'var(--surface-2)', fontSize: 13, wordBreak: 'break-all', color: 'var(--text-dim)',
         }}
       >
         {link}
@@ -96,7 +96,7 @@ export function ReferralPanel() {
               className="mono"
               style={{
                 width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center',
-                fontWeight: 800, fontSize: 'var(--t-sm)', flexShrink: 0,
+                fontWeight: 650, fontSize: 'var(--t-sm)', flexShrink: 0,
                 background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
               }}
             >
@@ -107,7 +107,7 @@ export function ReferralPanel() {
         ))}
       </ListCard>
 
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 12, lineHeight: 1.5 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 12, lineHeight: 1.5 }}>
         Месяц Pro продлевает вашу текущую подписку и не понижает тариф. Награда начисляется один раз за каждого нового тренера.
       </div>
     </Panel>
@@ -117,7 +117,7 @@ export function ReferralPanel() {
 function StatCard({ value, label }: { value: number; label: string }) {
   return (
     <div style={{ flex: 1, display: 'grid', placeItems: 'center', border: '1px solid var(--line)', borderRadius: 14, background: 'var(--surface)', padding: '10px 8px' }}>
-      <div className="display" style={{ fontSize: 24, fontWeight: 800, color: 'var(--text)' }}>{value}</div>
+      <div className="display" style={{ fontSize: 24, fontWeight: 650, color: 'var(--text)' }}>{value}</div>
       <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2, textAlign: 'center' }}>{label}</div>
     </div>
   );

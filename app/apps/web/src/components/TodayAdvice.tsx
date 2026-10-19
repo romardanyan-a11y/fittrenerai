@@ -91,21 +91,21 @@ export function TodayAdvice({
           <Icon name="target" size={18} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 600 }}>
             Сегодня лучше всего
           </div>
-          <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' }}>{advice.split.label}</div>
+          <div style={{ fontWeight: 650, fontSize: 15, letterSpacing: '-0.01em' }}>{advice.split.label}</div>
         </div>
-        <span className="num" style={{ fontSize: 20, fontWeight: 800, color: tone }}>{advice.readinessScore}</span>
+        <span className="num" style={{ fontSize: 20, fontWeight: 650, color: tone }}>{advice.readinessScore}</span>
       </div>
 
-      <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+      <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>
         {advice.reason.charAt(0).toUpperCase() + advice.reason.slice(1)}.
       </div>
 
       {advice.avoid.length > 0 && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-          <span style={{ fontSize: 11, color: 'var(--text-mute)' }}>сегодня не стоит:</span>
+          <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>сегодня не стоит:</span>
           {advice.avoid.map((a) => (
             <Pill key={a} color="var(--fatigued)">{a}</Pill>
           ))}
@@ -121,7 +121,7 @@ export function TodayAdvice({
       {deload && (
         <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line-2)', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
           <Icon name="sleep" size={15} style={{ color: 'var(--fatigued)', flexShrink: 0, marginTop: 1 }} />
-          <span style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+          <span style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
             {deload.reason.charAt(0).toUpperCase() + deload.reason.slice(1)} — например, вполовину меньше подходов на этот раз.
           </span>
         </div>

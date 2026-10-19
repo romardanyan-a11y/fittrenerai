@@ -137,7 +137,7 @@ export function TechniqueThumb({
         <span style={{ color: 'var(--text-mute)', opacity: 0.75, display: 'grid', placeItems: 'center', gap: 6, padding: '0 6px' }}>
           <Icon name={icon} size={Math.round(size * 0.34)} strokeWidth={1.5} />
           {label && (
-            <span style={{ fontSize: Math.max(9, Math.round(size * 0.085)), fontWeight: 700, textAlign: 'center', lineHeight: 1.15 }}>
+            <span style={{ fontSize: Math.max(9, Math.round(size * 0.085)), fontWeight: 600, textAlign: 'center', lineHeight: 1.15 }}>
               {label}
             </span>
           )}
@@ -152,7 +152,7 @@ export function TechniqueThumb({
             padding: '2px 6px',
             borderRadius: 6,
             fontSize: 'var(--t-xs)',
-            fontWeight: 700,
+            fontWeight: 600,
             letterSpacing: '0.02em',
             color: '#fff',
             background: 'rgba(0,0,0,.62)',

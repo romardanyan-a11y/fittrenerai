@@ -74,7 +74,7 @@ export function DeleteAccountRow({ coach }: { coach?: boolean }) {
         <ListRow first onClick={() => void (coach ? requestCoach() : deleteMine())}>
           <DangerIcon />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Удалить аккаунт и данные</div>
+            <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Удалить аккаунт и данные</div>
             <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
               {coach ? 'по запросу: в кабинете данные клиентов' : 'всё о тебе и отзыв согласия — сразу'}
             </div>

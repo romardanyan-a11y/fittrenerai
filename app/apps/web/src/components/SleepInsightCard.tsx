@@ -19,12 +19,12 @@ export function SleepInsightCard({ clientId }: { clientId: string }) {
       <div style={{ background: 'var(--surface)', borderRadius: 22, padding: 16, boxShadow: 'var(--card-shadow)' }}>
         {ready ? (
           <>
-            <p style={{ margin: '0 2px 10px', fontSize: 13, color: 'var(--text-mute)' }}>Сколько подходов сделано по плану:</p>
+            <p style={{ margin: '0 2px 10px', fontSize: 14, color: 'var(--text-mute)' }}>Сколько подходов сделано по плану:</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
               <Tile value={`${data.good!.pct}%`} label="после хорошего сна" sub={workouts(data.good!.workouts)} />
               <Tile value={`${data.poor!.pct}%`} label="после недосыпа" sub={workouts(data.poor!.workouts)} />
             </div>
-            <p style={{ margin: '10px 2px 0', fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            <p style={{ margin: '10px 2px 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
               {data.diff! >= 5
                 ? `Выспавшись, план выполняется на ${pluralRu(data.diff!, 'пункт', 'пункта', 'пунктов')} лучше — сон работает на результат.`
                 : data.diff! <= -5
@@ -46,9 +46,9 @@ export function SleepInsightCard({ clientId }: { clientId: string }) {
 function Tile({ value, label, sub }: { value: string; label: string; sub: string }) {
   return (
     <div style={{ background: 'var(--surface-2)', borderRadius: 16, padding: 12, minWidth: 0 }}>
-      <b className="display" style={{ display: 'block', fontSize: 24, fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
-      <span style={{ display: 'block', fontSize: 13, color: 'var(--text)', lineHeight: 1.3, marginTop: 4 }}>{label}</span>
-      <span style={{ display: 'block', fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.3, marginTop: 1 }}>{sub}</span>
+      <b className="display" style={{ display: 'block', fontSize: 24, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+      <span style={{ display: 'block', fontSize: 14, color: 'var(--text)', lineHeight: 1.3, marginTop: 4 }}>{label}</span>
+      <span style={{ display: 'block', fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.3, marginTop: 1 }}>{sub}</span>
     </div>
   );
 }

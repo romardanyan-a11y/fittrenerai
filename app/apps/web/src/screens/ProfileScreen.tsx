@@ -130,7 +130,7 @@ export function ProfileScreen() {
         <ListRow key={it.title} first={i === 0} onClick={it.onClick}>
           <SettingIcon name={it.icon} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{it.title}</div>
+            <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{it.title}</div>
             <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{it.hint}</div>
           </div>
           <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -150,11 +150,11 @@ export function ProfileScreen() {
             Тап по аватару — сменить фото */}
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
           <div style={{ minWidth: 0 }}>
-            <p style={{ margin: '0 0 4px', fontSize: 13, color: 'var(--text-mute)', fontWeight: 500 }}>
+            <p style={{ margin: '0 0 4px', fontSize: 14, color: 'var(--text-mute)', fontWeight: 500 }}>
               {/* название тарифа словами («Pro 25»), а не код «PRO25»; пока оплата не подключена — «всё открыто» */}
               {sub ? `${sub.status === 'grace' ? 'Тренер · всё открыто' : `Тариф ${sub.status === 'trialing' ? 'пробный ' : ''}${planByCode(sub.planCode)?.name ?? 'Бесплатный'}`}${periodEnd ? ` · до ${periodEnd}` : ''}` : 'Тренер'}
             </p>
-            <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0, overflowWrap: 'anywhere' }}>
+            <h1 className="display" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1, margin: 0, overflowWrap: 'anywhere' }}>
               {session?.user.displayName ?? 'Тренер'}
             </h1>
           </div>
@@ -235,7 +235,7 @@ export function ProfileScreen() {
                   openLabel={`Править «${t.title}»`}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-md)' }}>
+                    <div style={{ overflowWrap: 'break-word', fontWeight: 600, fontSize: 'var(--t-md)' }}>
                       {t.title}
                     </div>
                     <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
@@ -276,7 +276,7 @@ export function ProfileScreen() {
               <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={17} />
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Оформление</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Оформление</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
                 {THEME_RU[themePref]}
               </div>
@@ -287,7 +287,7 @@ export function ProfileScreen() {
             <ListRow onClick={() => void removeAvatar()}>
               <SettingIcon name="trash" />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Убрать фото</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Убрать фото</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>вернуть фото из Telegram или инициалы</div>
               </div>
             </ListRow>
@@ -299,7 +299,7 @@ export function ProfileScreen() {
           <ListRow onClick={() => { go('/today', 'tab'); window.setTimeout(() => useTour.getState().start('coach'), 600); }}>
             <SettingIcon name="sparkles" />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Как пользоваться приложением</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Как пользоваться приложением</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>короткая экскурсия по кнопкам</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -311,7 +311,7 @@ export function ProfileScreen() {
           <ListRow>
             <SettingIcon name="sun" />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Утренняя сводка в Telegram</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Утренняя сводка в Telegram</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
                 тренировки дня, дни рождения, пакеты, кто пропал
               </div>
@@ -324,7 +324,7 @@ export function ProfileScreen() {
           <ListRow>
             <SettingIcon name="ticket" />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Продление пакета</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Продление пакета</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
                 бот предложит клиенту, когда останется 1–2 занятия
               </div>
@@ -335,7 +335,7 @@ export function ProfileScreen() {
           <ListRow>
             <SettingIcon name="chart" />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Итоги недели клиентам</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Итоги недели клиентам</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
                 в воскресенье: тренировки, рекорды, цель
               </div>
@@ -346,7 +346,7 @@ export function ProfileScreen() {
           <ListRow onClick={() => void askPaymentDetails(qc, coachSettings?.paymentDetails ?? null)}>
             <SettingIcon name="money" />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Реквизиты для счетов</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Реквизиты для счетов</div>
               {/* две строки максимум: реквизиты бывают длинными, а обрезать их
                   посреди номера карты хуже, чем перенести */}
               <div

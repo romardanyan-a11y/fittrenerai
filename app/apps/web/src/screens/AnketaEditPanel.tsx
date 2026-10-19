@@ -177,10 +177,10 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
             </span>
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>{avatarBusy ? 'Загружаю…' : avatarId ? 'Твоё фото' : 'Добавь фото'}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Тренер видит его в списке клиентов</div>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>{avatarBusy ? 'Загружаю…' : avatarId ? 'Твоё фото' : 'Добавь фото'}</div>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Тренер видит его в списке клиентов</div>
             {avatarId && !avatarBusy && (
-              <button onClick={() => void removeAvatar()} style={{ marginTop: 4, padding: 0, minHeight: 28, border: 0, background: 'none', color: 'var(--fatigued)', fontSize: 12.5, fontWeight: 700 }}>
+              <button onClick={() => void removeAvatar()} style={{ marginTop: 4, padding: 0, minHeight: 28, border: 0, background: 'none', color: 'var(--fatigued)', fontSize: 13.5, fontWeight: 600 }}>
                 Убрать фото
               </button>
             )}
@@ -242,7 +242,7 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '6px 0' }}>
             <span style={{ fontSize: 14, fontWeight: 600, minWidth: 0 }}>
               Дата рождения
-              {age != null && <span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: 'var(--text-mute)' }}>{yearsWord(age)}</span>}
+              {age != null && <span style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text-mute)' }}>{yearsWord(age)}</span>}
             </span>
             <input
               type="date"
@@ -263,7 +263,7 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
             <Stepper value={height} onStep={(d) => setHeight((h) => Math.min(215, Math.max(130, h + d)))} format={(v) => `${v} см`} width={74} />
           </div>
         </Card>
-        <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-mute)', marginTop: -10 }}>
+        <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-mute)', marginTop: -10 }}>
           Возраст влияет на то, сколько мышцам нужно на восстановление, вес тела — на рабочие веса, белок и воду, рост — на калории.
           {birth.endsWith('-01-01') ? ' Стоит 1 января — если день рождения другой, поправь: тренер поздравит в настоящий.' : ''}
         </div>
@@ -288,7 +288,7 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
                 onClick={() => setFocus((xs) => (xs.includes(f.value) ? xs.filter((x) => x !== f.value) : xs.length >= 3 ? xs : [...xs, f.value]))} />
             ))}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6 }}>До трёх зон — им больше подходов в новой программе.</div>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 6 }}>До трёх зон — им больше подходов в новой программе.</div>
         </Field>
 
         <Field label="Не хочу делать">
@@ -365,7 +365,7 @@ export function AnketaEditPanel({ client, onClose }: { client: Client; onClose: 
               </div>
             </div>
           )}
-          <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--text-mute)', marginTop: 8 }}>
+          <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-mute)', marginTop: 8 }}>
             {isSelf
               ? 'Необязательно. Программа обойдёт упражнения, которые могут навредить.'
               : 'Необязательно. Тренер увидит, а программа обойдёт то, что может навредить.'}
@@ -390,7 +390,7 @@ function yearsWord(n: number): string {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-dim)', marginBottom: 8 }}>{label}</div>
+      <div style={{ fontSize: 13, fontWeight: 650, color: 'var(--text-dim)', marginBottom: 8 }}>{label}</div>
       {children}
     </div>
   );

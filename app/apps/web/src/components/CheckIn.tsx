@@ -139,12 +139,12 @@ export function useCheckInGate(clientId: string, isSelf: boolean) {
   const low = CHECKIN_FIELDS.some((f) => draft[f.key] <= 2);
   const sheet = (
     <Sheet local open={pending != null} onClose={() => setPending(null)} title="Как ты сегодня?">
-      <p style={{ margin: '-4px 0 14px', fontSize: 13, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+      <p style={{ margin: '-4px 0 14px', fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>
         {isSelf ? 'Веса на сегодня подстроятся под самочувствие.' : 'Веса на сегодня подстроятся под самочувствие, а тренер увидит отметку.'}
       </p>
       <CheckInScale value={draft} onChange={setDraft} />
       {low && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--surface-2)', fontSize: 12.5, lineHeight: 1.4, color: 'var(--text-dim)' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--surface-2)', fontSize: 13.5, lineHeight: 1.4, color: 'var(--text-dim)' }}>
           <Icon name="sleep" size={15} style={{ color: 'var(--partial)', flexShrink: 0 }} />
           Сделаем легче: веса снизятся, прогресс это не сломает.
         </div>

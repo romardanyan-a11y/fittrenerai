@@ -211,12 +211,12 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
       {step === 'plan' && (
         <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
           <Progress at={0} />
-          <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>{onboarding ? `${firstName}, теперь программа` : 'Новая программа'}</div>
+          <div className="display" style={{ fontSize: 24, fontWeight: 650 }}>{onboarding ? `${firstName}, теперь программа` : 'Новая программа'}</div>
           <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.5 }}>
             Два вопроса — остальное приложение сделает само.
           </div>
           {current && (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: 'var(--text-dim)', marginTop: 12, lineHeight: 1.45 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, color: 'var(--text-dim)', marginTop: 12, lineHeight: 1.45 }}>
               <Icon name="warning" size={15} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 1 }} />
               <span>Новая программа заменит текущую «{current.title}».</span>
             </div>
@@ -225,10 +225,10 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           {!editPlan ? (
             // подобранное — одной строкой, как дни и время на следующем шаге
             <div style={{ marginTop: 18, padding: '14px 16px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)' }}>
-              <div style={{ fontWeight: 800, fontSize: 16 }}>
+              <div style={{ fontWeight: 650, fontSize: 16 }}>
                 {days} {days < 5 ? 'раза' : 'раз'} в неделю · {minutes} минут
               </div>
-              <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
+              <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
                 {days <= 3 ? 'каждая тренировка — на всё тело' : days === 4 ? 'верх и низ тела по очереди' : 'каждая мышца — дважды в неделю'} · подобрано по анкете
               </div>
               <Button variant="surface" full onClick={() => { haptics.selection(); setEditPlan(true); }} style={{ marginTop: 12, minHeight: 44 }}>
@@ -265,7 +265,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
 
           {/* большая форма — для тех, кто хочет сам выбрать срок, акценты и силовые */}
           {/* таблеткой, а не голым текстом: серый текст не читался как кнопка (владелец 13.10) */}
-          <Button variant="surface" onClick={openFullForm} style={{ alignSelf: 'flex-start', marginTop: 16, minHeight: 44, padding: '0 16px', fontSize: 13 }}>
+          <Button variant="surface" onClick={openFullForm} style={{ alignSelf: 'flex-start', marginTop: 16, minHeight: 44, padding: '0 16px', fontSize: 14 }}>
             Больше настроек
             <Icon name="chevron" size={13} strokeWidth={2.4} />
           </Button>
@@ -274,7 +274,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           {/* прилипает к низу: на невысоком экране «Дальше» уходила за край (разбор 05.10) */}
           <div style={{ position: 'sticky', bottom: 0, margin: '0 -24px', padding: '12px 24px 0', background: 'var(--bg)' }}>
             <Button full onClick={() => setStep('days')} style={{ minHeight: 52 }}>Дальше</Button>
-            <button onClick={onDone} style={{ display: 'block', width: '100%', marginTop: 6, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
+            <button onClick={onDone} style={{ display: 'block', width: '100%', marginTop: 6, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 14, fontWeight: 600 }}>
               {onboarding ? 'Пропустить — составить позже' : 'Отмена'}
             </button>
           </div>
@@ -284,7 +284,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
       {step === 'days' && (
         <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
           <Progress at={1} />
-          <div className="display" style={{ fontSize: 22, fontWeight: 800 }}>Когда удобно?</div>
+          <div className="display" style={{ fontSize: 22, fontWeight: 650 }}>Когда удобно?</div>
           <div style={{ marginTop: 14 }}>
             <Segmented<'fixed' | 'floating'>
               value={floatingMode ? 'floating' : 'fixed'}
@@ -304,10 +304,10 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           {!editSchedule ? (
             // подобранное — одной строкой; править — по кнопке
             <div style={{ marginTop: 14, padding: '14px 16px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)' }}>
-              <div style={{ fontWeight: 800, fontSize: 16 }}>
+              <div style={{ fontWeight: 650, fontSize: 16 }}>
                 {WEEKDAYS.filter((d) => weekdays.includes(d.value)).map((d) => d.label).join(', ')} · {time}
               </div>
-              <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3 }}>
+              <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3 }}>
                 {firstLine} · через день, чтобы мышцы успевали восстановиться
               </div>
               <Button variant="surface" full onClick={() => { haptics.selection(); setEditSchedule(true); }} style={{ marginTop: 12, minHeight: 44 }}>
@@ -326,7 +326,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
                   onClick={() => toggleWeekday(d.value)}
                   aria-pressed={on}
                   style={{
-                    minHeight: 46, padding: 0, borderRadius: 12, fontSize: 14, fontWeight: 700,
+                    minHeight: 46, padding: 0, borderRadius: 12, fontSize: 14, fontWeight: 600,
                     border: '1px solid', borderColor: on ? 'transparent' : 'var(--line)',
                     background: on ? 'var(--volt)' : 'var(--surface)', color: on ? 'var(--volt-ink)' : 'var(--text-dim)',
                   }}
@@ -371,7 +371,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           <div style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-dim)', margin: '12px 0 20px' }}>{error}</div>
           {limitHit && <div style={{ marginBottom: 12, textAlign: 'left' }}><UpgradeNudge kind="program" /></div>}
           <Button full onClick={() => setStep('days')}>Попробовать ещё раз</Button>
-          <button onClick={onDone} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
+          <button onClick={onDone} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 14, fontWeight: 600 }}>
             {onboarding ? 'На главную' : 'Закрыть'}
           </button>
         </div>
@@ -413,7 +413,7 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
           <Icon name="check" size={32} strokeWidth={2.6} />
         </span>
       </div>
-      <div className="display" style={{ fontSize: 24, fontWeight: 800, textAlign: 'center', marginTop: 16 }}>Программа готова</div>
+      <div className="display" style={{ fontSize: 24, fontWeight: 650, textAlign: 'center', marginTop: 16 }}>Программа готова</div>
       <div style={{ fontSize: 14, color: 'var(--text-mute)', textAlign: 'center', marginTop: 6 }}>
         {program.title} · {program.weeks.length} недель
       </div>
@@ -422,8 +422,8 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
 
       {firstDay && (
         <Card style={{ marginTop: 18 }}>
-          <div style={{ fontWeight: 800, fontSize: 16 }}>{firstDay.title}</div>
-          <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
+          <div style={{ fontWeight: 650, fontSize: 16 }}>{firstDay.title}</div>
+          <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 2 }}>
             {today ? 'Первая тренировка — хоть сейчас' : `Первая тренировка — ${when}`}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
@@ -431,9 +431,9 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 {allThumbs
                   ? <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.exerciseId} size={36} radius={9} />
-                  : <span className="mono" aria-hidden style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 9, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)', fontSize: 14, fontWeight: 800 }}>{i + 1}</span>}
-                <span style={{ overflowWrap: 'break-word', flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600 }}>{ex.name}</span>
-                <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', flexShrink: 0 }}>{ex.sets}×{repsLabel(ex)}</span>
+                  : <span className="mono" aria-hidden style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 9, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)', fontSize: 14, fontWeight: 650 }}>{i + 1}</span>}
+                <span style={{ overflowWrap: 'break-word', flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600 }}>{ex.name}</span>
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', flexShrink: 0 }}>{ex.sets}×{repsLabel(ex)}</span>
                 <button
                   onClick={() => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: next?.week ?? 1, day: next?.day ?? 1 })}
                   aria-label={`Заменить «${ex.name}»`}
@@ -448,7 +448,7 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
             ))}
           </div>
           {/* словами, а не символом «↻»: глифы иконками и подписями не служат */}
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 10 }}>Не подходит упражнение — нажми на стрелки справа от него, предложу замену.</div>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 10 }}>Не подходит упражнение — нажми на стрелки справа от него, предложу замену.</div>
         </Card>
       )}
       <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => { setSwap(null); onSwapped(); }} />
@@ -460,7 +460,7 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
             <Icon name="play" size={16} strokeWidth={2.4} />
             Начать первую тренировку
           </Button>
-          <button onClick={onHome} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 13, fontWeight: 600 }}>
+          <button onClick={onHome} style={{ marginTop: 10, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 14, fontWeight: 600 }}>
             {laterLabel}
           </button>
         </>
@@ -469,7 +469,7 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
           <Button full onClick={onHome} style={{ minHeight: 52 }}>{doneLabel}</Button>
           {/* на пике мотивации не отсылать «ждать до пятницы»: первую можно сделать сразу */}
           <Button variant="surface" full onClick={onStart} style={{ minHeight: 48, marginTop: 8 }}>Сделать первую сегодня</Button>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', textAlign: 'center', marginTop: 10, lineHeight: 1.5 }}>
             Утром в день тренировки бот напомнит, что сегодня по плану. Всё можно поменять во вкладке «План».
           </div>
         </>
@@ -496,8 +496,8 @@ function Thinking({ days }: { days: number }) {
   return (
     <div style={{ margin: 'auto 0', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       {/* проценты меняются каждые 120 мс — диктору их не читаем; он слышит текущий шаг (ниже) */}
-      <div className="display" aria-hidden style={{ fontWeight: 700, fontSize: 52, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{Math.round(pct)}%</div>
-      <div className="display" style={{ fontWeight: 800, fontSize: 18, marginTop: 14 }}>Составляю программу…</div>
+      <div className="display" aria-hidden style={{ fontWeight: 600, fontSize: 52, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{Math.round(pct)}%</div>
+      <div className="display" style={{ fontWeight: 650, fontSize: 18, marginTop: 14 }}>Составляю программу…</div>
       <div style={{ alignSelf: 'stretch', height: 6, borderRadius: 999, background: 'var(--surface-2)', overflow: 'hidden', marginTop: 16 }}>
         <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${pct / 100})`, transition: 'transform .12s linear' }} />
       </div>
@@ -520,7 +520,7 @@ function Thinking({ days }: { days: number }) {
           );
         })}
       </div>
-      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 20 }}>Обычно это занимает 10–20 секунд</div>
+      <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 20 }}>Обычно это занимает 10–20 секунд</div>
     </div>
   );
 }
@@ -537,15 +537,15 @@ function Progress({ at }: { at: number }) {
 
 function Label({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, fontSize: 14, fontWeight: 800, margin: '22px 0 10px' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, fontSize: 14, fontWeight: 650, margin: '22px 0 10px' }}>
       <span>{children}</span>
-      {right && <span style={{ fontSize: 12, fontWeight: 700 }}>{right}</span>}
+      {right && <span style={{ fontSize: 13, fontWeight: 600 }}>{right}</span>}
     </div>
   );
 }
 
 function Hint({ children }: { children: React.ReactNode }) {
-  return <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, marginTop: 8 }}>{children}</div>;
+  return <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.5, marginTop: 8 }}>{children}</div>;
 }
 
 /** Строка выбора, как у Symmetry: «3 раза в неделю · Стабильно»; выбранная — светлая. */
@@ -582,8 +582,8 @@ function BigChoice({ active, onClick, title, hint }: { active: boolean; onClick:
         transition: 'background .15s ease, border-color .15s ease',
       }}
     >
-      <span className="display" style={{ fontSize: 22, fontWeight: 800, lineHeight: 1 }}>{title}</span>
-      <span style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: active ? 'var(--text-dim)' : 'var(--text-mute)', minHeight: 13 }}>{hint ?? ''}</span>
+      <span className="display" style={{ fontSize: 22, fontWeight: 650, lineHeight: 1 }}>{title}</span>
+      <span style={{ fontSize: 'var(--t-xs)', fontWeight: 600, color: active ? 'var(--text-dim)' : 'var(--text-mute)', minHeight: 13 }}>{hint ?? ''}</span>
     </button>
   );
 }

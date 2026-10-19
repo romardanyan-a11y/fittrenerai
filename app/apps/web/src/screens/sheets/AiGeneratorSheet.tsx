@@ -315,7 +315,7 @@ export function AiGeneratorSheet() {
         </div>
         <button
           onClick={generate}
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 44, marginTop: 6, background: 'transparent', border: 0, color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 44, marginTop: 6, background: 'transparent', border: 0, color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 600 }}
         >
           <Icon name="refresh" size={14} />
           Другой вариант
@@ -379,7 +379,7 @@ export function AiGeneratorSheet() {
               key={f.lift}
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 9px', borderRadius: 8,
-                background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 'var(--t-xs)', fontWeight: 700,
+                background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 'var(--t-xs)', fontWeight: 600,
                 animation: 'pop-in .28s var(--ease-quick) both',
               }}
             >
@@ -484,7 +484,7 @@ export function AiGeneratorSheet() {
                 </div>
                 {customWeeks && (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, padding: '6px 6px 6px 12px', borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-                    <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', fontWeight: 700 }}>Недель (до {MAX_PROGRAM_WEEKS})</span>
+                    <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', fontWeight: 600 }}>Недель (до {MAX_PROGRAM_WEEKS})</span>
                     <Stepper value={weeks} width={44} onStep={(d) => setWeeks((v) => Math.max(1, Math.min(MAX_PROGRAM_WEEKS, v + d)))} />
                   </div>
                 )}
@@ -521,7 +521,7 @@ export function AiGeneratorSheet() {
                 <CyclesDiagram weeks={weeks} level={level} model={model} days={days} weekdays={weekdays} />
               </Card>
               <Card style={{ padding: '12px 14px' }}>
-                <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', marginBottom: 8 }}>Как составим</div>
+                <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)', marginBottom: 8 }}>Как составим</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                   {METHOD_POINTS.map((m) => (
                     <div key={m.text} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 'var(--t-xs)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
@@ -631,8 +631,8 @@ function StepHeader({ step, titles, onJump }: { step: number; titles: readonly s
         ))}
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4 }}>
-        <span className="display" style={{ fontSize: 20, fontWeight: 800 }}>{titles[step]}</span>
-        <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>шаг {step + 1} из {titles.length}</span>
+        <span className="display" style={{ fontSize: 20, fontWeight: 650 }}>{titles[step]}</span>
+        <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 600 }}>шаг {step + 1} из {titles.length}</span>
       </div>
     </div>
   );
@@ -662,7 +662,7 @@ function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (v: num
             aria-label={`${d.label}${on ? ' — выбран' : ''}`}
             style={{
               // чип выбора — таблетка, как везде (DESIGN.md, Chips)
-              minWidth: 0, minHeight: 44, borderRadius: 999, fontSize: 13, fontWeight: 800,
+              minWidth: 0, minHeight: 44, borderRadius: 999, fontSize: 14, fontWeight: 650,
               border: on ? '1.5px solid transparent' : '1px solid var(--line)',
               background: on ? 'var(--volt)' : 'var(--surface)', color: on ? 'var(--volt-ink)' : 'var(--text-dim)',
               opacity: full ? 0.45 : 1, transition: 'background .2s ease, color .2s ease',
@@ -708,7 +708,7 @@ export function ChoiceList<T extends string>({ value, onChange, options }: {
               {on && <Icon name="check" size={12} strokeWidth={3} />}
             </span>
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-sm)' }}>{o.label}</span>
+              <span style={{ display: 'block', fontWeight: 650, fontSize: 'var(--t-sm)' }}>{o.label}</span>
               <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.4, marginTop: 1 }}>{o.hint}</span>
             </span>
           </button>
@@ -723,7 +723,7 @@ export function ChoiceList<T extends string>({ value, onChange, options }: {
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-dim)', marginBottom: hint ? 2 : 8 }}>{label}</div>
+      <div style={{ fontSize: 13, fontWeight: 650, color: 'var(--text-dim)', marginBottom: hint ? 2 : 8 }}>{label}</div>
       {hint && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginBottom: 8 }}>{hint}</div>}
       {children}
     </div>
@@ -752,8 +752,8 @@ function KindCard({ active, icon, title, hint, onClick }: { active: boolean; ico
       >
         <Icon name={icon} size={18} strokeWidth={2.2} />
       </span>
-      <div style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>{title}</div>
-      <div style={{ fontSize: 'var(--t-xs)', color: active ? 'var(--text-dim)' : 'var(--text-mute)', fontWeight: 700, marginTop: 1 }}>{hint}</div>
+      <div style={{ fontWeight: 650, fontSize: 'var(--t-md)' }}>{title}</div>
+      <div style={{ fontSize: 'var(--t-xs)', color: active ? 'var(--text-dim)' : 'var(--text-mute)', fontWeight: 600, marginTop: 1 }}>{hint}</div>
     </button>
   );
 }
@@ -766,7 +766,7 @@ function NumToggle({ value, active, onClick }: { value: number; active: boolean;
       aria-label={`${value} в неделю`}
       className="mono"
       style={{
-        minWidth: 0, minHeight: 44, borderRadius: 999, fontSize: 16, fontWeight: 800,
+        minWidth: 0, minHeight: 44, borderRadius: 999, fontSize: 16, fontWeight: 650,
         border: active ? '1.5px solid transparent' : '1px solid var(--line)',
         background: active ? 'var(--volt)' : 'var(--surface)', color: active ? 'var(--volt-ink)' : 'var(--text-dim)',
         transition: 'background .22s ease, color .22s ease',
@@ -791,7 +791,7 @@ function Thinking({ kind, weeks }: { kind: Kind; weeks: number }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '26px 4px 12px' }}>
       <div className="ai-orb" aria-hidden />
-      <div className="display" style={{ fontWeight: 800, fontSize: 17, marginTop: 18 }}>
+      <div className="display" style={{ fontWeight: 650, fontSize: 17, marginTop: 18 }}>
         {kind === 'program' ? 'Составляю программу…' : 'Составляю тренировку…'}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 18, alignSelf: 'stretch' }}>
@@ -837,7 +837,7 @@ export function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: T
     <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <div className="display" style={{ fontSize: 20, fontWeight: 800, minWidth: 0 }}>{draft.title}</div>
+          <div className="display" style={{ fontSize: 20, fontWeight: 650, minWidth: 0 }}>{draft.title}</div>
           <Pill bg={meta.source === 'ai' ? 'var(--volt-soft)' : 'var(--surface-2)'} color={meta.source === 'ai' ? 'var(--text-dim)' : 'var(--text-mute)'}>
             {meta.source === 'ai' ? 'ИИ' : meta.source === 'import' ? 'своя' : 'по правилам'}
           </Pill>
@@ -867,7 +867,7 @@ export function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: T
       {prefChips.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {prefChips.map((c) => (
-            <span key={c} style={{ padding: '5px 9px', borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--text-dim)' }}>
+            <span key={c} style={{ padding: '5px 9px', borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 'var(--t-xs)', fontWeight: 600, color: 'var(--text-dim)' }}>
               {c}
             </span>
           ))}
@@ -888,7 +888,7 @@ export function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: T
         ) : (
           <PhaseChart weeks={draft.weeks.map((w) => ({ week: w.week, phase: w.phase }))} selected={week} onSelect={setWeek} height={46} />
         )}
-        <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, marginTop: 8 }}>
+        <div style={{ fontSize: 'var(--t-sm)', fontWeight: 600, marginTop: 8 }}>
           {cur.label}
           {cur.phase && (
             <span style={{ color: 'var(--text-mute)', fontWeight: 500 }}>
@@ -932,8 +932,8 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
   return (
     <Card style={{ padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-        <span className="mono" style={{ fontSize: 'var(--t-xs)', fontWeight: 800, color: 'var(--text-dim)' }}>Д{index + 1}</span>
-        <span style={{ fontWeight: 800, fontSize: 'var(--t-md)', minWidth: 0, flex: 1 }}>{day.title}</span>
+        <span className="mono" style={{ fontSize: 'var(--t-xs)', fontWeight: 650, color: 'var(--text-dim)' }}>Д{index + 1}</span>
+        <span style={{ fontWeight: 650, fontSize: 'var(--t-md)', minWidth: 0, flex: 1 }}>{day.title}</span>
         <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', flexShrink: 0 }}>{day.exercises.length} упр.</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -943,12 +943,12 @@ export function DayPreview({ day, index }: { day: ProgramDay; index: number }) {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 {ex.role === 'main' && <span aria-label="основное" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--text)', flexShrink: 0 }} />}
-                <span style={{ fontSize: 'var(--t-sm)', fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</span>
+                <span style={{ fontSize: 'var(--t-sm)', fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</span>
               </div>
               {ex.note && <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{ex.note}</div>}
             </div>
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
-              <div className="mono" style={{ fontSize: 'var(--t-sm)', fontWeight: 800 }}>
+              <div className="mono" style={{ fontSize: 'var(--t-sm)', fontWeight: 650 }}>
                 {ex.sets}×{repsLabel(ex)}
                 {ex.weightKg != null && <span> · {fmtKg(ex.weightKg)}</span>}
               </div>
@@ -982,7 +982,7 @@ function WorkoutPreview({ clientId, workout: generated, busy, onRegenerate, onBa
   const keep = workout.exercises.filter((e) => !dropped.has(e.exerciseId));
   return (
     <div>
-      <div className="display" style={{ fontSize: 20, fontWeight: 800 }}>{workout.title}</div>
+      <div className="display" style={{ fontSize: 20, fontWeight: 650 }}>{workout.title}</div>
       <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 3 }}>
         {workout.goal} · ~{workout.estimatedDurationMinutes} мин · {keep.length} упр.
       </div>
@@ -998,7 +998,7 @@ function WorkoutPreview({ clientId, workout: generated, busy, onRegenerate, onBa
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <TechniqueThumb mediaId={mediaOf(ex.exerciseId)} size={44} radius={11} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-sm)' }}>{ex.name}</div>
+                  <div style={{ overflowWrap: 'break-word', fontWeight: 600, fontSize: 'var(--t-sm)' }}>{ex.name}</div>
                   <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', marginTop: 2 }}>
                     × {reps}{s0?.recommendedWeightKg != null ? <b style={{ color: 'var(--text)' }}> · {fmtKg(s0.recommendedWeightKg)} кг</b> : ''}
                     {s0?.targetRpe != null ? ` · ${rirLabel(s0.targetRpe)}` : ''}
@@ -1024,7 +1024,7 @@ function WorkoutPreview({ clientId, workout: generated, busy, onRegenerate, onBa
                   style={{
                     display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: '0 12px', borderRadius: 10,
                     border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)',
-                    fontSize: 'var(--t-sm)', fontWeight: 700,
+                    fontSize: 'var(--t-sm)', fontWeight: 600,
                   }}
                 >
                   <Icon name="refresh" size={14} />
@@ -1081,7 +1081,7 @@ function WorkoutPreview({ clientId, workout: generated, busy, onRegenerate, onBa
       </div>
       <button
         onClick={onRegenerate}
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 44, marginTop: 6, background: 'transparent', border: 0, color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 44, marginTop: 6, background: 'transparent', border: 0, color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 600 }}
       >
         <Icon name="refresh" size={14} />
         Другой вариант
@@ -1141,12 +1141,12 @@ function WorkoutSwapSheet({ clientId, target, exclude, onClose, onPick }: {
           >
             <TechniqueThumb mediaId={a.mediaId} exerciseId={a.exerciseId} size={48} radius={11} animate={false} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-md)' }}>{a.name}</div>
+              <div style={{ overflowWrap: 'break-word', fontWeight: 600, fontSize: 'var(--t-md)' }}>{a.name}</div>
               <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
                 {a.sameLift ? 'то же движение · ' : ''}{muscleRu(a.primaryMuscles[0])} · {equipmentRu(a.equipment)}
               </div>
             </div>
-            {a.weightKg ? <span className="mono" style={{ flexShrink: 0, fontSize: 'var(--t-sm)', fontWeight: 800, color: 'var(--text-dim)' }}>{fmtKg(a.weightKg)} кг</span> : null}
+            {a.weightKg ? <span className="mono" style={{ flexShrink: 0, fontSize: 'var(--t-sm)', fontWeight: 650, color: 'var(--text-dim)' }}>{fmtKg(a.weightKg)} кг</span> : null}
           </button>
         ))}
       </div>

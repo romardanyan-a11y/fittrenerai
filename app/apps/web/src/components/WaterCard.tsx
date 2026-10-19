@@ -65,8 +65,8 @@ export function WaterCard({ clientId, date, glasses, goal, editable, style }: {
   return (
     <Card style={{ padding: 14, ...style }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
-        <span style={{ fontWeight: 700, fontSize: 15 }}>Вода</span>
-        <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}><Bump value={count}>{liters(count)}</Bump> из {liters(goal)} л</span>
+        <span style={{ fontWeight: 600, fontSize: 15 }}>Вода</span>
+        <span className="mono" style={{ fontSize: 14, color: 'var(--text-dim)' }}><Bump value={count}>{liters(count)}</Bump> из {liters(goal)} л</span>
       </div>
       <div
         role="img"
@@ -87,7 +87,7 @@ export function WaterCard({ clientId, date, glasses, goal, editable, style }: {
           </button>
           <button
             onClick={() => void set(count + 1)}
-            style={{ flex: 1, height: 44, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, boxShadow: `inset 0 0 0 1px ${count >= goal ? 'var(--line)' : WATER}` }}
+            style={{ flex: 1, height: 44, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, boxShadow: `inset 0 0 0 1px ${count >= goal ? 'var(--line)' : WATER}` }}
           >
             <Icon name="plus" size={16} strokeWidth={2.2} />
             Стакан 250 мл

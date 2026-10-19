@@ -148,11 +148,11 @@ export function MyProfileScreen() {
         {/* шапка как в «Роме»: подпись сверху, крупное имя, аватар справа */}
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '10px 0 14px' }}>
           <div style={{ minWidth: 0 }}>
-            <p style={{ margin: '0 0 4px', fontSize: 13, color: 'var(--text-mute)', fontWeight: 500 }}>
+            <p style={{ margin: '0 0 4px', fontSize: 14, color: 'var(--text-mute)', fontWeight: 500 }}>
               {/* уровень — когда есть опыт, как и на главной: «Уровень 1» с нулём XP ни о чём */}
               {game && game.xp > 0 ? `Уровень ${game.level} · ${game.title}` : isSelf ? 'Занимаюсь сам' : coach?.name ? `Тренер: ${coach.name}` : 'Профиль'}
             </p>
-            <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0, overflowWrap: 'anywhere' }}>{name}</h1>
+            <h1 className="display" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1, margin: 0, overflowWrap: 'anywhere' }}>{name}</h1>
           </div>
           {/* тап по аватару — анкета: там фото, имя и дата рождения */}
           <button
@@ -190,7 +190,7 @@ export function MyProfileScreen() {
           <ListRow first onClick={me ? () => setEditing(true) : undefined}>
             <RowIcon name="target" />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Моя анкета</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Моя анкета</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1, lineHeight: 1.4 }}>
                 {me?.primaryGoal
                   ? [me.primaryGoal, me.experienceLevel ? LEVEL_RU[me.experienceLevel] : null, me.environment ? GOAL_HINT[me.environment] : null].filter(Boolean).join(' · ')
@@ -209,7 +209,7 @@ export function MyProfileScreen() {
             <ListRow key={it.panel} first={i === 0} onClick={() => show(it.panel, { clientId })}>
               <RowIcon name={it.icon} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{it.title}</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{it.title}</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{it.hint}</div>
               </div>
               <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -224,7 +224,7 @@ export function MyProfileScreen() {
             {/* не «book»: книжка уже у «Заметок» строкой выше */}
             <RowIcon name="news" />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Полезное</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Полезное</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>короткие статьи: тренировки, питание, сон</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -234,7 +234,7 @@ export function MyProfileScreen() {
           <ListRow onClick={() => { haptics.selection(); shareToTelegram(`https://t.me/${bot}`, 'Давай тренироваться вместе! Я занимаюсь в Setly: программа под тебя, веса и прогресс считаются сами. Присоединяйся 💪'); }}>
             <RowIcon name="users" />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Позвать друга</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Позвать друга</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>вдвоём бросают реже — ссылка в Telegram</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -247,7 +247,7 @@ export function MyProfileScreen() {
             <ListRow first onClick={() => void joinCoach()}>
               <RowIcon name="link" />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Появился тренер?</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Появился тренер?</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>подключиться по его ссылке-приглашению</div>
               </div>
               <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -257,14 +257,14 @@ export function MyProfileScreen() {
               <ListRow first>
                 <Avatar name={coach?.name ?? 'Тренер'} size={34} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{coach?.name ?? 'Тренер'}</div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{coach?.name ?? 'Тренер'}</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>видит твои тренировки и самочувствие</div>
                 </div>
               </ListRow>
               <ListRow onClick={() => show('chat', { clientId })}>
                 <RowIcon name="chat" />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Переписка с тренером</div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Переписка с тренером</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>вопросы, советы, перенос тренировки</div>
                 </div>
                 <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -273,7 +273,7 @@ export function MyProfileScreen() {
               <ListRow onClick={() => void joinCoach(true)}>
                 <RowIcon name="link" />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Сменить тренера</div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Сменить тренера</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>по ссылке или коду нового тренера</div>
                 </div>
                 <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -281,7 +281,7 @@ export function MyProfileScreen() {
               <ListRow onClick={() => void leaveCoach()}>
                 <RowIcon name="close" />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Открепиться от тренера</div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Открепиться от тренера</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>заниматься самому, анкета сохранится</div>
                 </div>
                 <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -295,7 +295,7 @@ export function MyProfileScreen() {
           <ListRow first onClick={() => show('appearance')}>
             <RowIcon name={theme === 'dark' ? 'moon' : 'sun'} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Оформление</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Оформление</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{THEME_RU[themePref]}</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -305,7 +305,7 @@ export function MyProfileScreen() {
             <ListRow onClick={() => setPauseOpen(true)}>
               <RowIcon name="sleep" />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Пауза в тренировках</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Пауза в тренировках</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
                   {me.pause ? `${PAUSE_INFO[me.pause.reason].label} ${pauseUntil(me.pause.until)}` : 'болею, травма или отпуск — серия не сгорит'}
                 </div>
@@ -320,7 +320,7 @@ export function MyProfileScreen() {
           <ListRow onClick={() => { go('/me', 'tab'); window.setTimeout(() => useTour.getState().start('client'), 600); }}>
             <RowIcon name="sparkles" />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Как пользоваться приложением</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Как пользоваться приложением</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>короткая экскурсия по кнопкам</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -329,7 +329,7 @@ export function MyProfileScreen() {
             <ListRow>
               <RowIcon name="chart" />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Итоги недели в Telegram</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Итоги недели в Telegram</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>в воскресенье: тренировки, рекорды, серия</div>
               </div>
               <Switch stretch label="Итоги недели в Telegram" on={settings?.weeklyRecaps ?? true} onChange={(on) => void setRecaps(on)} />
@@ -339,7 +339,7 @@ export function MyProfileScreen() {
             <ListRow>
               <RowIcon name="bolt" />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Напомнить вернуться</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Напомнить вернуться</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>если 4 дня без тренировки — одно сообщение в Telegram</div>
               </div>
               <Switch stretch label="Напомнить вернуться" on={settings?.comebackNudges ?? true} onChange={(on) => void setComeback(on)} />
@@ -376,7 +376,7 @@ function StatTile({ value, label }: { value: string; label: string }) {
     // поля поуже: на 320px «тренировок» не влезало в плитку
     <div style={{ background: 'var(--surface)', borderRadius: 18, padding: '13px 9px 12px 11px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}>
       <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
-      <span style={{ display: 'block', fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
+      <span style={{ display: 'block', fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
     </div>
   );
 }

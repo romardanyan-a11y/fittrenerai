@@ -191,7 +191,7 @@ export function SetFeedbackToast() {
         <Icon name={look.icon} size={18} strokeWidth={2.2} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>{shown.fb.title}</div>
+        <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)', lineHeight: 1.3 }}>{shown.fb.title}</div>
         {shown.fb.hint && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, marginTop: 1 }}>{shown.fb.hint}</div>}
       </div>
       {canAdjust && (
@@ -204,7 +204,7 @@ export function SetFeedbackToast() {
             if (kg != null) useApp.getState().toast(`Следующие подходы — ${String(kg).replace('.', ',')} кг`);
           }}
           aria-label={adjust === 'up' ? 'Следующие подходы тяжелее' : 'Следующие подходы на 5 % легче'}
-          style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 13, fontWeight: 800 }}
+          style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 14, fontWeight: 650 }}
         >
           {adjust === 'up' ? `+${upStep} кг` : '−5 %'}
         </button>
@@ -212,7 +212,7 @@ export function SetFeedbackToast() {
      </div>
       {shown.rir && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 9, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--text-dim)', marginRight: 2 }}>Сколько ещё мог бы?</span>
+          <span style={{ fontSize: 'var(--t-xs)', fontWeight: 600, color: 'var(--text-dim)', marginRight: 2 }}>Сколько ещё мог бы?</span>
           {/* на узком экране кнопки уходят под подпись целым рядом, а не за край (320 px, режим зала) */}
           <span style={{ display: 'flex', gap: 6, flex: '1 1 216px', minWidth: 0 }}>
             {RIRS.map((r) => (
@@ -221,7 +221,7 @@ export function SetFeedbackToast() {
                 onClick={(e) => { e.stopPropagation(); answerRir(r); }}
                 aria-label={r === 4 ? 'Ещё 4 повтора и больше' : r === 0 ? 'Ни одного — до отказа' : `Ещё ${pluralRu(r, 'повтор', 'повтора', 'повторов')}`}
                 // 44 px (было 34): отвечают между подходами, мокрым пальцем
-                style={{ flex: 1, minWidth: 36, minHeight: 44, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}
+                style={{ flex: 1, minWidth: 36, minHeight: 44, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 650 }}
               >
                 {r === 4 ? '4+' : r}
               </button>

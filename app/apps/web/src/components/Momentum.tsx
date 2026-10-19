@@ -66,9 +66,9 @@ function Rings({ rows, size = 86, stroke = 9 }: { rows: RingRow[]; size?: number
         {rows.map((r) => (
           <div key={r.label} style={{ display: 'grid', gridTemplateColumns: '8px minmax(0, 1fr) auto', gap: 8, alignItems: 'center' }}>
             <i style={{ width: 8, height: 8, borderRadius: 999, background: r.color }} />
-            <span style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.2 }}>{r.label}</span>
+            <span style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.2 }}>{r.label}</span>
             <b className="display" style={{ fontSize: 16, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-              {r.shown}{r.unit && <small style={{ fontFamily: 'var(--font-ui)', fontSize: 12, color: 'var(--text-mute)', fontWeight: 600 }}>{r.unit}</small>}
+              {r.shown}{r.unit && <small style={{ fontFamily: 'var(--font-ui)', fontSize: 13, color: 'var(--text-mute)', fontWeight: 600 }}>{r.unit}</small>}
             </b>
           </div>
         ))}
@@ -204,7 +204,7 @@ export function WeekDays({ start, days, today, selected, onPick, diameter = 38, 
           <span
             style={{
               width: diameter, height: diameter, maxWidth: '100%', borderRadius: 999, display: 'grid', placeItems: 'center',
-              fontWeight: 700, fontSize: diameter < 38 ? 14 : 15, fontVariantNumeric: 'tabular-nums',
+              fontWeight: 600, fontSize: diameter < 38 ? 14 : 15, fontVariantNumeric: 'tabular-nums',
               // закрытый день — галочкой тушью на лунке, а не зелёным кругом.
               // «Сегодня» — красным кругом, как на главной и в сетке расписания (разбор 12.10.2026:
               // было три способа — красный круг, обводка тушью и чёрная плашка); выбранный
@@ -220,10 +220,10 @@ export function WeekDays({ start, days, today, selected, onPick, diameter = 38, 
         );
         const body = (
           <>
-            <span style={{ fontSize: 12, color: isToday ? 'var(--plate-red-text)' : 'var(--text-mute)', fontWeight: isToday ? 700 : 500 }}>{d}</span>
+            <span style={{ fontSize: 13, color: isToday ? 'var(--plate-red-text)' : 'var(--text-mute)', fontWeight: isToday ? 700 : 500 }}>{d}</span>
             {circle}
             {below && (
-              <span style={{ fontSize: 11, fontWeight: 700, color: picked ? 'var(--text)' : 'var(--text-mute)', height: 14, display: 'grid', placeItems: 'center' }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: picked ? 'var(--text)' : 'var(--text-mute)', height: 14, display: 'grid', placeItems: 'center' }}>
                 {day.dots ? <DayDots {...day.dots} /> : day.below ?? ''}
               </span>
             )}
@@ -330,12 +330,11 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
   return (
     <div
       onClick={onOpen}
-      className="day-hero"
-      // кольцо в углу обрезано намеренно — проверка вёрстки это знает (data-clip-ok)
+      className="air-card"
+      // облик «Воздух» (19.10.2026): белая карточка, а не красная с блинами; кнопка — тушью
       data-clip-ok
       style={{
-        // фон — красная карточка с блинами из .day-hero (как карточка дня на главной клиента)
-        position: 'relative', overflow: 'hidden', borderRadius: 16, padding: '20px 20px 18px', color: '#fff', cursor: 'pointer',
+        position: 'relative', overflow: 'hidden', borderRadius: 'var(--r-xl)', padding: '20px 18px 18px', color: 'var(--text)', cursor: 'pointer',
       }}
     >
       {/* программа открывается касанием по карточке, а для клавиатуры и диктора — отдельной
@@ -344,12 +343,12 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
       <span aria-hidden className="day-hero-ring" />
       <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.9 }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-mute)' }}>
             Неделя {week}{phase && PHASE_RU[phase] ? `, ${PHASE_RU[phase]}` : ''} · день {dayLetter(dayNumber)}
           </div>
-          <div className="display" style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.08, marginTop: 10, textWrap: 'balance' }}>{title}</div>
+          <div className="display" style={{ fontSize: 30, fontWeight: 600, lineHeight: 1.08, marginTop: 10, textWrap: 'balance' }}>{title}</div>
           {subtitle && <div style={{ fontSize: 16, fontWeight: 600, marginTop: 6 }}>{subtitle}</div>}
-          <div style={{ fontSize: 14, opacity: 0.85, marginTop: 3 }}>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3 }}>
             {day.exercises.length} {plural(day.exercises.length, 'упражнение', 'упражнения', 'упражнений')}, {sets} {plural(sets, 'подход', 'подхода', 'подходов')}
             {minutes ? `, около ${minutes} мин` : ''}
           </div>
@@ -357,26 +356,26 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
         {readiness != null && (
           <span title="Готовность мышц" style={{ position: 'relative', width: 50, height: 50, flexShrink: 0 }}>
             <svg width={50} height={50} viewBox="0 0 50 50" style={{ transform: 'rotate(-90deg)' }} aria-hidden>
-              <circle cx={25} cy={25} r={21} fill="none" stroke="rgba(255,255,255,.24)" strokeWidth={4.5} />
-              <circle cx={25} cy={25} r={21} fill="none" stroke="#fff" strokeWidth={4.5} strokeLinecap="round"
+              <circle cx={25} cy={25} r={21} fill="none" stroke="var(--ring-track)" strokeWidth={4.5} />
+              <circle cx={25} cy={25} r={21} fill="none" stroke="var(--plate-green)" strokeWidth={4.5} strokeLinecap="round"
                 strokeDasharray={2 * Math.PI * 21} strokeDashoffset={2 * Math.PI * 21 * (1 - readiness / 100)} />
             </svg>
-            <b style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 800 }}>{readiness}</b>
+            <b style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 650 }}>{readiness}</b>
           </span>
         )}
       </div>
-      <div style={{ position: 'relative', marginTop: 14, borderTop: '1px solid rgba(255,255,255,.22)', paddingTop: 8 }}>
+      <div style={{ position: 'relative', marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
         {shown.map((e, i) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14, padding: '3px 0' }}>
             <span style={{ overflowWrap: 'break-word', fontWeight: 500, minWidth: 0 }}>{e.name}</span>
-            <b style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+            <b style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
               {isTimedExercise(e.name)
                 ? `${e.sets} × ${repsLabel(e)}${e.weightKg ? ` · ${fmtKg(e.weightKg)} кг` : ''}`
                 : e.weightKg ? `${fmtKg(e.weightKg)} × ${e.reps}` : `${e.sets} × ${repsLabel(e)}`}
             </b>
           </div>
         ))}
-        {more > 0 && <div style={{ fontSize: 14, opacity: 0.8, padding: '3px 0' }}>и ещё {more}</div>}
+        {more > 0 && <div style={{ fontSize: 14, color: 'var(--text-mute)', padding: '3px 0' }}>и ещё {more}</div>}
       </div>
       <button
         // по этой метке карточка клиента понимает, видна ли кнопка, и прячет нижнюю
@@ -385,14 +384,14 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
         style={{
           position: 'relative', marginTop: 16, width: '100%', height: 52, borderRadius: 999, border: 0,
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-          background: 'rgba(255,255,255,.96)', color: '#171819', fontWeight: 700, fontSize: 16,
+          background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 600, fontSize: 16,
         }}
       >
         Начать тренировку
         <Icon name="chevron" size={18} strokeWidth={2.4} />
       </button>
-      {/* не шире левой половины: справа блины, текст на них не читался (разбор 12.10.2026) */}
-      {note && <div style={{ position: 'relative', maxWidth: '46%', fontSize: 12.5, opacity: 0.9, marginTop: 10, lineHeight: 1.4 }}>{note}</div>}
+      {/* пояснение под кнопкой: справа блины, текст на них не читался (разбор 12.10.2026) */}
+      {note && <div style={{ position: 'relative', fontSize: 14, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.4 }}>{note}</div>}
     </div>
   );
 }
@@ -429,14 +428,14 @@ export function ProgressMomentumCard({ m }: { m: Momentum }) {
             {rest.map((p) => (
               <div key={p.exerciseId} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 'var(--t-md)' }}>{p.name}</div>
+                  <div style={{ overflowWrap: 'break-word', fontWeight: 600, fontSize: 'var(--t-md)' }}>{p.name}</div>
                   <div className="mono" style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>
                     {fmtKg(p.before.weight)}×{p.before.reps} → <b style={{ color: 'var(--text)' }}>{fmtKg(p.after.weight)}×{p.after.reps}</b>
                   </div>
                 </div>
                 <span
                   className="mono"
-                  style={{ flexShrink: 0, padding: '5px 9px', borderRadius: 999, fontWeight: 800, fontSize: 'var(--t-sm)', background: 'var(--surface-2)', color: 'var(--c-green-text)' }}
+                  style={{ flexShrink: 0, padding: '5px 9px', borderRadius: 999, fontWeight: 650, fontSize: 'var(--t-sm)', background: 'var(--surface-2)', color: 'var(--c-green-text)' }}
                 >
                   +{fmtKg(p.gainKg)} кг
                 </span>

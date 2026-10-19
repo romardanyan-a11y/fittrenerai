@@ -215,11 +215,11 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
       subtitle={subtitle}
       variant={asTab ? 'tab' : 'overlay'}
       right={mode === 'pick' ? (
-        <button onClick={() => show('builder')} style={{ fontSize: 13, fontWeight: 800, color: 'var(--volt-text)', background: 'none' }}>
+        <button onClick={() => show('builder')} style={{ fontSize: 14, fontWeight: 650, color: 'var(--volt-text)', background: 'none' }}>
           Готово
         </button>
       ) : mode === 'group' ? (
-        <button onClick={close} style={{ fontSize: 13, fontWeight: 800, color: 'var(--volt-text)', background: 'none' }}>
+        <button onClick={close} style={{ fontSize: 14, fontWeight: 650, color: 'var(--volt-text)', background: 'none' }}>
           Готово
         </button>
       ) : undefined}
@@ -311,7 +311,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                           padding: '3px 7px',
                           borderRadius: 7,
                           fontSize: 'var(--t-xs)',
-                          fontWeight: 800,
+                          fontWeight: 650,
                           background: 'var(--surface-2)',
                           color: 'var(--text-mute)',
                           border: '1px solid var(--line)',
@@ -324,7 +324,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                 />
               </div>
               <div style={{ padding: '9px var(--s-3) var(--s-3)' }}>
-                <div style={{ fontSize: 'var(--t-md)', fontWeight: 700, lineHeight: 1.25 }}>{ex.nameRu}</div>
+                <div style={{ fontSize: 'var(--t-md)', fontWeight: 600, lineHeight: 1.25, hyphens: 'auto', overflowWrap: 'anywhere' }} lang="ru">{ex.nameRu}</div>
                 {/* Одна строка: раньше подпись переносилась на вторую у половины
                     карточек, и ряд превращался в лесенку разной высоты. Но резать
                     многоточием то, что сами же и написали, — плохой размен: в сетке
@@ -343,7 +343,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
                   <div
                     style={{
                       display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
-                      padding: '5px 0', borderRadius: 8, fontSize: 12, fontWeight: 800,
+                      padding: '5px 0', borderRadius: 8, fontSize: 13, fontWeight: 650,
                       background: isAdded ? 'var(--text)' : 'var(--surface-2)',
                       color: isAdded ? 'var(--bg)' : 'var(--text-dim)',
                       border: isAdded ? 'none' : '1px solid var(--line)',
@@ -366,7 +366,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
           style={{
             width: '100%', minHeight: 46, marginTop: 12, borderRadius: 12,
             border: '1px solid var(--line)', background: 'var(--surface)',
-            color: 'var(--text-dim)', fontWeight: 700, fontSize: 13,
+            color: 'var(--text-dim)', fontWeight: 600, fontSize: 14,
           }}
         >
           Показать ещё · осталось {exercises.length - limit}
@@ -379,7 +379,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
         </div>
       )}
       {/* откуда анимации — там, где их видно (раньше строка жила внизу «Я») */}
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', lineHeight: 1.5, textAlign: 'center', margin: '18px 8px 0' }}>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, textAlign: 'center', margin: '18px 8px 0' }}>
         Анимации упражнений — ExerciseDB / Gym Visual, с разрешения правообладателя
       </div>
     </Panel>

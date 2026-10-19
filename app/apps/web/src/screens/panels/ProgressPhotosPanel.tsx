@@ -140,7 +140,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
   const compareBtn = photos.length >= 2 ? (
         <button
           onClick={() => { setCompare((v) => !v); setPicked([]); }}
-          style={{ fontSize: 13, fontWeight: 700, color: compare ? 'var(--text)' : 'var(--text-dim)', background: 'none', border: 'none' }}
+          style={{ fontSize: 14, fontWeight: 600, color: compare ? 'var(--text)' : 'var(--text-dim)', background: 'none', border: 'none' }}
         >
           {compare ? 'Готово' : '⇄ Сравнить'}
         </button>
@@ -168,7 +168,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
                   inputMode="decimal"
                   style={{ ...inputStyle, width: 80 }}
                 />
-                <span style={{ fontSize: 13, color: 'var(--text-mute)' }}>кг</span>
+                <span style={{ fontSize: 14, color: 'var(--text-mute)' }}>кг</span>
               </div>
               <input
                 value={note}
@@ -188,7 +188,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
       {/* compare panel */}
       {compare && (
         <Card style={{ marginBottom: 12, background: 'var(--surface-2)' }}>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 8 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginBottom: 8 }}>
             Выберите два снимка для сравнения ({picked.length}/2)
           </div>
           {pickedPhotos.length === 2 && (
@@ -209,14 +209,14 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
               const p = pickedPhotos[i];
               return (
                 <div key={i} style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4 }}>{i === 0 ? 'До' : 'После'}</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-dim)', marginBottom: 4 }}>{i === 0 ? 'До' : 'После'}</div>
                   {p ? (
                     <>
                       <img src={photoUrl(p.fileId)} alt="" style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', borderRadius: 10 }} />
-                      <div style={{ fontSize: 11, marginTop: 4 }}>{fmtDateShort(p.takenAt)}{p.weightKg != null ? ` · ${String(p.weightKg).replace(".", ",")} кг` : ''}</div>
+                      <div style={{ fontSize: 12, marginTop: 4 }}>{fmtDateShort(p.takenAt)}{p.weightKg != null ? ` · ${String(p.weightKg).replace(".", ",")} кг` : ''}</div>
                     </>
                   ) : (
-                    <div style={{ width: '100%', aspectRatio: '3/4', borderRadius: 10, border: '1px dashed var(--line)', display: 'grid', placeItems: 'center', color: 'var(--text-mute)', fontSize: 12 }}>—</div>
+                    <div style={{ width: '100%', aspectRatio: '3/4', borderRadius: 10, border: '1px dashed var(--line)', display: 'grid', placeItems: 'center', color: 'var(--text-mute)', fontSize: 13 }}>—</div>
                   )}
                 </div>
               );
@@ -224,7 +224,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
           </div>
           )}
           {pickedPhotos.length === 2 && pickedPhotos[0]!.weightKg != null && pickedPhotos[1]!.weightKg != null && (
-            <div style={{ textAlign: 'center', marginTop: 10, fontSize: 13, fontWeight: 700 }}>
+            <div style={{ textAlign: 'center', marginTop: 10, fontSize: 14, fontWeight: 600 }}>
               Δ веса: {weightDelta(pickedPhotos[0]!.weightKg!, pickedPhotos[1]!.weightKg!)}
             </div>
           )}
@@ -235,7 +235,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
           с одним и тем же действием на пустом экране — это не забота, а шум. */}
       <SectionTitle
         action={!compare && photos.length > 0 ? (
-          <button onClick={() => fileRef.current?.click()} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 700, color: 'var(--text)', background: 'none', border: 'none' }}>
+          <button onClick={() => fileRef.current?.click()} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 14, fontWeight: 600, color: 'var(--text)', background: 'none', border: 'none' }}>
             <Icon name="plus" size={14} strokeWidth={2.4} />
             Добавить
           </button>
@@ -267,7 +267,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
             >
               <img src={photoUrl(p.fileId)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               {compare && idx >= 0 && (
-                <span style={{ position: 'absolute', top: 4, left: 4, width: 20, height: 20, borderRadius: 6, background: 'var(--text)', color: 'var(--bg)', fontSize: 11, fontWeight: 800, display: 'grid', placeItems: 'center' }}>
+                <span style={{ position: 'absolute', top: 4, left: 4, width: 20, height: 20, borderRadius: 6, background: 'var(--text)', color: 'var(--bg)', fontSize: 12, fontWeight: 650, display: 'grid', placeItems: 'center' }}>
                   {idx === 0 ? 'A' : 'B'}
                 </span>
               )}
@@ -291,7 +291,7 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
             <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 320, marginTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <input value={mWeight} onChange={(e) => setMWeight(e.target.value)} placeholder="Вес" inputMode="decimal" style={{ ...inputStyle, width: 90 }} />
-                <span style={{ fontSize: 13, color: '#c4c7c9' }}>кг</span>
+                <span style={{ fontSize: 14, color: '#c4c7c9' }}>кг</span>
                 <input type="date" value={mDate} onChange={(e) => setMDate(e.target.value)} style={{ ...inputStyle, flex: 1 }} />
               </div>
               <input value={mNote} onChange={(e) => setMNote(e.target.value)} placeholder="Заметка" style={inputStyle} />
@@ -304,19 +304,19 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
             <>
               <div style={{ color: '#fff', marginTop: 12, fontSize: 14, textAlign: 'center' }}>
                 {fmtDateShort(viewer.takenAt)}{viewer.weightKg != null ? ` · ${String(viewer.weightKg).replace(".", ",")} кг` : ''}
-                {viewer.note ? <div style={{ fontSize: 12, opacity: 0.8, marginTop: 4 }}>{viewer.note}</div> : null}
+                {viewer.note ? <div style={{ fontSize: 13, opacity: 0.8, marginTop: 4 }}>{viewer.note}</div> : null}
               </div>
               <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
                 <button
                   onClick={(e) => { e.stopPropagation(); openEdit(viewer); }}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 18px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#fff', fontWeight: 700, fontSize: 14 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 18px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#fff', fontWeight: 600, fontSize: 14 }}
                 >
                   <Icon name="edit" size={15} />
                   Изменить данные
                 </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); remove(viewer.id); setViewer(null); }}
-                  style={{ padding: '10px 18px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#ff6b6b', fontWeight: 700, fontSize: 14 }}
+                  style={{ padding: '10px 18px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#ff6b6b', fontWeight: 600, fontSize: 14 }}
                 >
                   <Icon name="trash" size={14} />
                   Удалить
@@ -343,13 +343,13 @@ export function ProgressPhotosPanel({ clientId: ownId, embedded }: { clientId?: 
  */
 function SliderCompare({ before, after, beforeLabel, afterLabel }: { before: string; after: string; beforeLabel: string; afterLabel: string }) {
   const [pos, setPos] = useState(50);
-  const tag: React.CSSProperties = { position: 'absolute', top: 8, padding: '3px 8px', borderRadius: 999, background: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 12, fontWeight: 700 };
+  const tag: React.CSSProperties = { position: 'absolute', top: 8, padding: '3px 8px', borderRadius: 999, background: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 13, fontWeight: 600 };
   return (
     <div style={{ position: 'relative', width: '100%', aspectRatio: '3/4', borderRadius: 12, overflow: 'hidden', background: 'var(--surface)' }}>
       <img src={before} alt="До" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
       <img src={after} alt="После" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', clipPath: `inset(0 0 0 ${pos}%)` }} />
       <span aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: `${pos}%`, width: 2, marginLeft: -1, background: '#fff', boxShadow: '0 0 8px rgba(0,0,0,.45)' }} />
-      <span aria-hidden style={{ position: 'absolute', top: '50%', left: `${pos}%`, width: 34, height: 34, margin: '-17px 0 0 -17px', borderRadius: 999, background: '#fff', color: '#111', display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 800, boxShadow: '0 2px 10px rgba(0,0,0,.35)' }}>⇄</span>
+      <span aria-hidden style={{ position: 'absolute', top: '50%', left: `${pos}%`, width: 34, height: 34, margin: '-17px 0 0 -17px', borderRadius: 999, background: '#fff', color: '#111', display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 650, boxShadow: '0 2px 10px rgba(0,0,0,.35)' }}>⇄</span>
       <span style={{ ...tag, left: 8 }}>До · {beforeLabel}</span>
       <span style={{ ...tag, right: 8 }}>После · {afterLabel}</span>
       <input

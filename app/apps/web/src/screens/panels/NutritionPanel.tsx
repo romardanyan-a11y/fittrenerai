@@ -335,20 +335,20 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
             {/* съедено к норме дня — зелёным, как полоса привычек (Plate Meaning: «сделано»); перебор — тоном «частично» */}
             <Ring value={day.consumedKcal} max={day.targetKcal || 1} size={116} stroke={10} color={over > 0 ? 'var(--partial)' : 'var(--plate-green)'}>
               <div>
-                <div className="display" style={{ fontSize: 24, fontWeight: 800, lineHeight: 1 }}>{over > 0 ? `+${over}` : remaining}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 3 }}>{over > 0 ? 'сверх нормы' : 'осталось ккал'}</div>
+                <div className="display" style={{ fontSize: 24, fontWeight: 650, lineHeight: 1 }}>{over > 0 ? `+${over}` : remaining}</div>
+                <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3 }}>{over > 0 ? 'сверх нормы' : 'осталось ккал'}</div>
               </div>
             </Ring>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>{dayLabel(date, today)}</div>
-              <div className="display" style={{ fontSize: 22, fontWeight: 800, marginTop: 2, lineHeight: 1.1 }}>{day.consumedKcal}</div>
-              <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
+              <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>{dayLabel(date, today)}</div>
+              <div className="display" style={{ fontSize: 22, fontWeight: 650, marginTop: 2, lineHeight: 1.1 }}>{day.consumedKcal}</div>
+              <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 2 }}>
                 из {day.targetKcal} ккал
                 {/* нормы задал тренер в плане питания — не расчёт по анкете */}
                 {day.targetsSource === 'coach' && <span style={{ color: 'var(--text-mute)' }}> · норма от тренера</span>}
               </div>
               {!hasMacros && (
-                <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.4, marginTop: 8 }}>
+                <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.4, marginTop: 8 }}>
                   {/* норму поставил тренер — «по анкете» здесь было неправдой и спорило с подписью выше */}
                   {day.targetsSource !== 'coach'
                     ? `Норма — по ${forClient ? 'твоей анкете' : 'анкете клиента'}: вес, рост, активность и цель`
@@ -376,8 +376,8 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
           <Card style={{ marginTop: 12, padding: 14 }}>
             {/* ИИ на виду (по «Роме» владельца): написал или сказал — калории и БЖУ сразу.
                 Раньше текст прятался в «Другой способ → Написать словами», голоса не было */}
-            <div style={{ fontWeight: 800, fontSize: 16 }}>Что съел?</div>
-            <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
+            <div style={{ fontWeight: 650, fontSize: 16 }}>Что съел?</div>
+            <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
               Напиши, скажи или сфотографируй — посчитаю калории и БЖУ. Граммы потом можно поправить.
             </div>
             <form className="food-ask" onSubmit={(e) => { e.preventDefault(); askFood(); }}>
@@ -425,15 +425,15 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
         {bySlot.map(({ slot, meals, photos, comment }) => (
           <section key={slot} aria-label={MEAL_RU[slot]}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, margin: '20px 2px 8px' }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{MEAL_RU[slot]}</h3>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{MEAL_RU[slot]}</h3>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>{meals.reduce((t, m) => t + m.kcal, 0)} ккал</span>
+                <span className="mono" style={{ fontSize: 14, color: 'var(--text-mute)' }}>{meals.reduce((t, m) => t + m.kcal, 0)} ккал</span>
                 {/* словами, а не значком заметки: тренер видел немой значок у каждого приёма пищи */}
                 {!forClient && (
                   <button
                     onClick={() => void editComment(slot, comment?.text)}
                     aria-label={comment ? `Изменить комментарий к ${MEAL_RU_OF[slot]}` : `Комментарий к ${MEAL_RU_OF[slot]}`}
-                    style={{ minHeight: 44, padding: '0 2px 0 6px', borderRadius: 10, border: 0, background: 'none', color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 'var(--t-sm)', fontWeight: 700 }}
+                    style={{ minHeight: 44, padding: '0 2px 0 6px', borderRadius: 10, border: 0, background: 'none', color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 'var(--t-sm)', fontWeight: 600 }}
                   >
                     <Icon name="note" size={15} />
                     {comment ? 'Изменить' : 'Комментарий'}
@@ -461,12 +461,12 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
                 {meals.map((meal, i) => (
                   <ListRow key={meal.id} first={i === 0}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 'var(--t-md)', fontWeight: 700, overflowWrap: 'anywhere' }}>{meal.name}</div>
+                      <div style={{ fontSize: 'var(--t-md)', fontWeight: 600, overflowWrap: 'anywhere' }}>{meal.name}</div>
                       <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
                         {[meal.grams ? `${meal.grams} г` : meal.time, mealMacros(meal)].filter(Boolean).join(' · ')}
                       </div>
                     </div>
-                    <span className="mono" style={{ fontSize: 'var(--t-md)', fontWeight: 700, flexShrink: 0 }}>{meal.kcal} ккал</span>
+                    <span className="mono" style={{ fontSize: 'var(--t-md)', fontWeight: 600, flexShrink: 0 }}>{meal.kcal} ккал</span>
                     <button
                       onClick={() => void removeMeal(meal.id, meal.name)}
                       aria-label={`Удалить: ${meal.name}`}
@@ -482,8 +482,8 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
             {comment && (
               <div style={{ display: 'flex', gap: 10, marginTop: 8, padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)' }}>
                 <Icon name="note" size={16} />
-                <div style={{ minWidth: 0, fontSize: 13, lineHeight: 1.45 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 2 }}>{forClient ? 'Тренер' : 'Ваш комментарий'}</div>
+                <div style={{ minWidth: 0, fontSize: 14, lineHeight: 1.45 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dim)', marginBottom: 2 }}>{forClient ? 'Тренер' : 'Ваш комментарий'}</div>
                   <div style={{ overflowWrap: 'anywhere' }}>{comment.text}</div>
                 </div>
               </div>
@@ -509,7 +509,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
 
         {adding ? (
           <Card style={{ marginTop: 14 }}>
-            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>Вручную</div>
+            <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 10 }}>Вручную</div>
             <Segmented options={MEAL_ORDER.map((m) => ({ value: m, label: MEAL_RU[m] }))} value={mealSlot} onChange={setMealSlot} />
             <TextField value={mealName} onChange={(e) => setMealName(e.target.value)} placeholder="Например: Овсянка с бананом" aria-label="Что за еда" autoFocus style={{ marginTop: 10 }} />
             <TextField
@@ -526,7 +526,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               <TextField value={mealFat} onChange={(e) => setMealFat(e.target.value)} placeholder="Ж, г" inputMode="numeric" aria-label="Жиры, г" />
               <TextField value={mealCarbs} onChange={(e) => setMealCarbs(e.target.value)} placeholder="У, г" inputMode="numeric" aria-label="Углеводы, г" />
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6 }}>
               Белки, жиры и углеводы — по желанию
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
@@ -555,8 +555,8 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
         {forClient && day.reminders !== undefined && (
           <Card style={{ marginTop: 14, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>Напоминать вечером</div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>Напоминать вечером</div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
                 В 20:00, если за день ничего не записано. Фото еды можно слать прямо в чат бота.
               </div>
             </div>
@@ -570,7 +570,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
 
         {!planLoading && !plan && canGenerate && (
           <Card style={{ background: 'var(--surface-2)', boxShadow: 'none' }}>
-            <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>
+            <div style={{ fontSize: 14, lineHeight: 1.5, marginBottom: 10 }}>
               {forClient
                 ? 'Соберу примерный рацион на день под твою цель и вес — с калориями и БЖУ. План сохранится здесь, его можно пересобрать.'
                 : 'Соберу примерный рацион на день под цель и вес клиента — с калориями и БЖУ. Вы скорректируете под предпочтения. План сохранится, и клиент увидит его у себя.'}
@@ -598,7 +598,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
         )}
 
         {!planLoading && !plan && !canGenerate && (
-          <Card style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-dim)' }}>
+          <Card style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-dim)' }}>
             Тренер пока не составил тебе план питания. Когда составит — он появится здесь.
           </Card>
         )}
@@ -607,10 +607,10 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
           <>
             <Card>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
-                <span style={{ fontWeight: 700, fontSize: 14 }}>Цель: {goalRu(plan.goal)}</span>
-                <span className="mono display" style={{ fontSize: 18, fontWeight: 800 }}>{plan.targetKcal} ккал</span>
+                <span style={{ fontWeight: 600, fontSize: 14 }}>Цель: {goalRu(plan.goal)}</span>
+                <span className="mono display" style={{ fontSize: 18, fontWeight: 650 }}>{plan.targetKcal} ккал</span>
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text-mute)', marginBottom: 8 }}>составлен {fmtDateLong(saved.savedAt)}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 8 }}>составлен {fmtDateLong(saved.savedAt)}</div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <MacroPill label="Б" value={plan.protein} color={MACRO_TEXT.protein} />
                 <MacroPill label="Ж" value={plan.fat} color={MACRO_TEXT.fat} />
@@ -621,15 +621,15 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               {plan.meals.map((m, i) => (
                 <Card key={i} style={{ padding: 12 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <span style={{ fontWeight: 700, fontSize: 14 }}>{m.name} <span style={{ fontSize: 11, color: 'var(--text-mute)', fontWeight: 500 }}>{m.time}</span></span>
-                    <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>{m.kcal} ккал</span>
+                    <span style={{ fontWeight: 600, fontSize: 14 }}>{m.name} <span style={{ fontSize: 12, color: 'var(--text-mute)', fontWeight: 500 }}>{m.time}</span></span>
+                    <span className="mono" style={{ fontSize: 14, fontWeight: 600 }}>{m.kcal} ккал</span>
                   </div>
-                  <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{m.items.join(' · ')}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>Б {m.protein} · Ж {m.fat} · У {m.carbs} г</div>
+                  <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 4 }}>{m.items.join(' · ')}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>Б {m.protein} · Ж {m.fat} · У {m.carbs} г</div>
                 </Card>
               ))}
             </div>
-            {plan.notes && <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.5 }}>{plan.notes}</div>}
+            {plan.notes && <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.5 }}>{plan.notes}</div>}
 
             {/* тренеру главное — отдать план клиенту; до этого он жил только на экране тренера */}
             {!forClient && (
@@ -683,7 +683,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               <Icon name="edit" size={18} />
               <span style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ fontWeight: 600 }}>Написать словами</span>
-                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>«гречка с курицей, 300 г» — посчитаю сам</span>
+                <span style={{ fontSize: 13.5, color: 'var(--text-mute)' }}>«гречка с курицей, 300 г» — посчитаю сам</span>
               </span>
             </ListRow>
             <ListRow onClick={() => { setLogSheet(false); galleryRef.current?.click(); }}>
@@ -697,30 +697,30 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               <Icon name="plus" size={18} />
               <span style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ fontWeight: 600 }}>Вручную</span>
-                <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>название и калории, БЖУ — по желанию</span>
+                <span style={{ fontSize: 13.5, color: 'var(--text-mute)' }}>название и калории, БЖУ — по желанию</span>
               </span>
             </ListRow>
           </ListCard>
           {/* в один тап: частая еда и «как вчера» — без фото и без лимита ИИ */}
           {forClient && isToday && quick && (quick.yesterday.length > 0 || quick.frequent.length > 0) && (
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', margin: '0 2px 8px' }}>В один тап</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dim)', margin: '0 2px 8px' }}>В один тап</div>
               <ScrollRow gap={8}>
                 {quick.yesterday.map((y) => (
                   <button key={`y-${y.meal}`} onClick={() => void repeatYesterday(y)} disabled={!!quickBusy} style={quickChip}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
                       <Icon name="refresh" size={14} /> {MEAL_RU[y.meal]} как вчера
                     </span>
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>{y.kcal} ккал</span>
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>{y.kcal} ккал</span>
                   </button>
                 ))}
                 {quick.frequent.map((f) => (
                   <button key={`f-${f.name}`} onClick={() => void addFrequent(f)} disabled={!!quickBusy} aria-label={`Записать: ${f.name}`} style={quickChip}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, maxWidth: 170 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, maxWidth: 170 }}>
                       <Icon name="plus" size={14} strokeWidth={2.4} />
                       <span style={{ overflowWrap: 'break-word', textAlign: 'left' }}>{f.name}</span>
                     </span>
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>{f.grams ? `${f.grams} г · ` : ''}{f.kcal} ккал</span>
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>{f.grams ? `${f.grams} г · ` : ''}{f.kcal} ккал</span>
                   </button>
                 ))}
               </ScrollRow>
@@ -809,7 +809,7 @@ function WeekStrip({ week, target, selected, today, onPick, onPrev, onNext }: {
         <button onClick={onPrev} aria-label="Прошлая неделя" style={navBtn}>
           <span style={{ display: 'grid', transform: 'rotate(180deg)' }}><Icon name="chevron" size={18} /></span>
         </button>
-        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dim)' }}>{range}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dim)' }}>{range}</span>
         <button onClick={onNext} disabled={!onNext} aria-label="Следующая неделя" style={{ ...navBtn, opacity: onNext ? 1 : 0.3 }}>
           <Icon name="chevron" size={18} />
         </button>
@@ -835,11 +835,11 @@ function WeekStrip({ week, target, selected, today, onPick, onPrev, onNext }: {
                 transition: 'background .2s ease, color .2s ease',
               }}
             >
-              <span style={{ fontSize: 11, fontWeight: 600, opacity: on ? 0.8 : 1 }}>{d.date === today ? 'Сег' : WD_RU[dt.getDay()]}</span>
+              <span style={{ fontSize: 12, fontWeight: 600, opacity: on ? 0.8 : 1 }}>{d.date === today ? 'Сег' : WD_RU[dt.getDay()]}</span>
               <span aria-hidden style={{ position: 'relative', width: 10, height: 34, borderRadius: 999, background: on ? 'color-mix(in srgb, var(--bg) 22%, transparent)' : 'var(--surface-2)', overflow: 'hidden' }}>
                 <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '100%', background: on ? 'var(--bg)' : color, transformOrigin: 'bottom', transform: `scaleY(${Math.min(1, Math.max(0, share))})`, transition: 'transform .4s var(--ease-out)' }} />
               </span>
-              <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>{dt.getDate()}</span>
+              <span className="mono" style={{ fontSize: 14, fontWeight: 600 }}>{dt.getDate()}</span>
             </button>
           );
         })}
@@ -864,7 +864,7 @@ function mealMacros(m: { protein?: number; fat?: number; carbs?: number }): stri
 function MacroPill({ label, value, color }: { label: string; value: number; color: string }) {
   return (
     <div style={{ flex: 1, textAlign: 'center', padding: '8px 4px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-      <div className="mono" style={{ fontSize: 15, fontWeight: 800, color }}>{value}</div>
+      <div className="mono" style={{ fontSize: 15, fontWeight: 650, color }}>{value}</div>
       <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>{label}, г</div>
     </div>
   );
@@ -886,10 +886,10 @@ export const MACRO_TEXT = { protein: 'var(--plate-red-text)', fat: 'var(--plate-
 function Macro({ label, cur, target, color }: { label: string; cur: number; target: number; color: string }) {
   return (
     <div style={{ minWidth: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, fontWeight: 600 }}>
         <i aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: color, flex: 'none' }} />{label}
       </div>
-      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', margin: '2px 0 6px', whiteSpace: 'nowrap' }}>{cur} / {target} г</div>
+      <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', margin: '2px 0 6px', whiteSpace: 'nowrap' }}>{cur} / {target} г</div>
       <ProgressBar value={cur} max={target} color={color} />
     </div>
   );

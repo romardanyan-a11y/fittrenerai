@@ -71,7 +71,6 @@ export function CoachTodayScreen() {
   const [done, setDone] = useState<Set<string>>(new Set());
   const markDone = (clientId: string, what: AttentionAct) => setDone((s) => new Set(s).add(`${clientId}:${what}`));
 
-  const date = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
   // самочувствие с жалобами, пропавшие, пакеты и программы на исходе — строка на клиента
   const today = localToday();
   // дни рождения сегодня — строкой в «Нужно внимание» с «Поздравить» (была отдельная карточка над лентой)
@@ -121,7 +120,6 @@ export function CoachTodayScreen() {
   const hello = (
     <HomeHead
       greet={greeting()}
-      date={date}
       name={name}
       avatarSrc={session?.user.avatarFileId ? photoUrl(session.user.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
       newsDot={newsDot}
@@ -179,30 +177,29 @@ export function CoachTodayScreen() {
       <div className="screen home-chalk stagger-in">
         {hello}
 
-        <div className="hc-flow">
+        {/* облик «Воздух» (вариант Б, 19.10.2026): ближайшая тренировка фотокарточкой → срочное →
+            неделя и три кольца → остальные записи → кому нужно внимание → лента */}
+        <div className="hc-flow air">
           <BotMoveCard />
           {/* новый тренер: что дальше после первого клиента — до первой проведённой тренировки */}
           <CoachFirstSteps />
           <StaleWorkoutBanner />
-        </div>
 
-        {/* ближайшая тренировка — карточкой дня, как у клиента; записей нет — строкой «Записать» */}
-        {today$.isLoading ? (
-          <div className="hc-flow"><Skeleton height={236} radius={22} /></div>
-        ) : today$.next ? (
-          <NextSessionHero
-            s={today$.next}
-            now={today$.now}
-            onStart={() => void startSession(today$.next!.clientId, today$.next!.id)}
-            onOpen={() => go(`/clients/${today$.next!.clientId}`)}
-          />
-        ) : !today$.rest.length ? (
-          <div className="hc-flow"><NoSessionsCard onPlan={() => go('/schedule?book=1', 'tab')} /></div>
-        ) : null}
+          {today$.isLoading ? (
+            <Skeleton height={300} radius={26} />
+          ) : today$.next ? (
+            <NextSessionHero
+              s={today$.next}
+              now={today$.now}
+              onStart={() => void startSession(today$.next!.clientId, today$.next!.id)}
+              onOpen={() => go(`/clients/${today$.next!.clientId}`)}
+            />
+          ) : !today$.rest.length ? (
+            <NoSessionsCard onPlan={() => go('/schedule?book=1', 'tab')} />
+          ) : null}
 
-        {/* срочное — одной строкой сразу под тренировкой, до «Недели» (выбор владельца 09.10.2026) */}
-        {urgent && (
-          <div className="hc-flow">
+          {/* срочное — одной строкой сразу под тренировкой (выбор владельца 09.10.2026) */}
+          {urgent && (
             <UrgentLine
               name={urgent.clientName}
               text={urgent.reasons[0]!.text}
@@ -210,38 +207,38 @@ export function CoachTodayScreen() {
               more={urgentMore}
               onClick={() => (urgent.act === 'report' ? act(urgent, 'report') : go(`/clients/${urgent.clientId}`))}
             />
+          )}
+
+          {/* тап по дню — расписание, по кольцам — «Мой бизнес» */}
+          {day && <CoachWeekCard day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} onStats={() => show('analytics')} />}
+
+          <div>
+            <RestSessions sessions={today$.rest} titled={!!today$.next} onStart={(x) => void startSession(x.clientId, x.id)} />
+
+            {/* кому нужно внимание — выше ленты: здесь то, что надо сделать сегодня */}
+            <AttentionList
+              rows={urgent ? attention.filter((r) => r !== urgent) : attention}
+              done={done}
+              onOpen={(clientId) => go(`/clients/${clientId}`)}
+              onAct={act}
+            />
+
+            {/* что клиенты сделали за последние дни — «👏» одним касанием, тап — разбор и пара слов */}
+            <CoachFeed />
+
+            {calm && !isLoading && (
+              <Card style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12, padding: 14 }}>
+                <span className="cp-icon" aria-hidden><Icon name="check" size={18} /></span>
+                <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-md)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
+                  Спокойный день: все ходят, пакеты в порядке, жалоб нет.
+                </div>
+              </Card>
+            )}
+
+            {/* иконка на экран телефона — тренер открывает приложение по много раз в день */}
+            <HomeScreenHint formal style={{ marginTop: 14 }} />
+            <InstallAppHint formal style={{ marginTop: 14 }} />
           </div>
-        )}
-
-        {/* день и неделя одним взглядом — сразу под карточкой (тап по дню — расписание, по плиткам — «Мой бизнес») */}
-        {day && <CoachWeekCard day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} onStats={() => show('analytics')} />}
-
-        <div className="hc-flow">
-        <RestSessions sessions={today$.rest} titled={!!today$.next} onStart={(x) => void startSession(x.clientId, x.id)} />
-
-        {/* кому нужно внимание — выше ленты: здесь то, что надо сделать сегодня */}
-        <AttentionList
-          rows={urgent ? attention.filter((r) => r !== urgent) : attention}
-          done={done}
-          onOpen={(clientId) => go(`/clients/${clientId}`)}
-          onAct={act}
-        />
-
-        {/* что клиенты сделали за последние дни — «👏» одним касанием, тап — разбор и пара слов */}
-        <CoachFeed />
-
-        {calm && !isLoading && (
-          <Card style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12, padding: 14 }}>
-            <span className="cp-icon" aria-hidden><Icon name="check" size={18} /></span>
-            <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
-              Спокойный день: все ходят, пакеты в порядке, жалоб на самочувствие нет.
-            </div>
-          </Card>
-        )}
-
-        {/* иконка на экран телефона — с первым клиентом: тренер открывает приложение по много раз в день */}
-        <HomeScreenHint formal style={{ marginTop: 14 }} />
-        <InstallAppHint formal style={{ marginTop: 14 }} />
         </div>
       </div>
     </>

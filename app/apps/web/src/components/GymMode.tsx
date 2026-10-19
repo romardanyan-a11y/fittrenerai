@@ -181,10 +181,10 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
             : <Icon name="close" size={20} strokeWidth={2.2} />}
         </button>
         <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
-          {who && <div style={{ fontSize: 'var(--t-sm)', fontWeight: 800, overflowWrap: 'anywhere', marginBottom: 1 }}>{who}</div>}
-          <div className="num" style={{ fontSize: 22, fontWeight: 800 }}>
+          {who && <div style={{ fontSize: 'var(--t-sm)', fontWeight: 650, overflowWrap: 'anywhere', marginBottom: 1 }}>{who}</div>}
+          <div className="num" style={{ fontSize: 22, fontWeight: 650 }}>
             {formatClock(elapsed)}
-            {idlePaused && <span style={{ marginLeft: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>пауза</span>}
+            {idlePaused && <span style={{ marginLeft: 8, fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>пауза</span>}
           </div>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
             подходов {doneCount} из {allSets.length}{exs.length > 1 && exIndex >= 0 ? ` · упражнение ${exIndex + 1} из ${exs.length}` : ''}
@@ -224,12 +224,12 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
           <div style={{ width: 96, height: 96, borderRadius: 999, display: 'grid', placeItems: 'center', background: 'var(--plate-green)', color: '#fff', animation: 'badge-pop .6s var(--ease-quick)' }}>
             <Icon name="trophy" size={44} strokeWidth={2} />
           </div>
-          <div className="display" style={{ fontSize: 26, fontWeight: 800 }}>Все подходы сделаны</div>
+          <div className="display" style={{ fontSize: 26, fontWeight: 650 }}>Все подходы сделаны</div>
           <div style={{ color: 'var(--text-mute)', fontSize: 'var(--t-md)' }}>{formatClock(elapsed)} · {allSets.length} подходов</div>
           <button onClick={onFinish} disabled={finishing} className="btn-volt" style={{ ...bigBtn, marginTop: 10 }} {...pressHandlers<HTMLButtonElement>(0.97)}>
             {finishing ? 'Сохраняем…' : 'Завершить тренировку'}
           </button>
-          <button onClick={onExit} style={{ background: 'none', border: 'none', color: 'var(--text-mute)', fontSize: 'var(--t-sm)', fontWeight: 700, minHeight: 40 }}>
+          <button onClick={onExit} style={{ background: 'none', border: 'none', color: 'var(--text-mute)', fontSize: 'var(--t-sm)', fontWeight: 600, minHeight: 40 }}>
             Вернуться к списку
           </button>
         </div>
@@ -241,7 +241,7 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
               <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={56} />
             </button>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="display" style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.15, overflowWrap: 'anywhere' }}>{ex.name}</div>
+              <div className="display" style={{ fontSize: 20, fontWeight: 650, lineHeight: 1.15, overflowWrap: 'anywhere' }}>{ex.name}</div>
               <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 4 }}>
                 {ex.supersetGroup ? 'суперсет · ' : ''}{ex.muscles.map(muscleName).join(' · ') || ' '}
               </div>
@@ -251,7 +251,7 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
               {/* комментарий к упражнению — «сиденье на 4»: тап — изменить */}
               {ex.note && (
                 <button type="button" onClick={() => onComment(ex.id, null)} aria-label="Изменить комментарий к упражнению"
-                  style={{ display: 'flex', gap: 5, marginTop: 5, padding: 0, border: 0, background: 'none', textAlign: 'left', color: 'var(--text-dim)', fontSize: 13, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+                  style={{ display: 'flex', gap: 5, marginTop: 5, padding: 0, border: 0, background: 'none', textAlign: 'left', color: 'var(--text-dim)', fontSize: 14, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
                   <Icon name="chat" size={14} style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>{ex.note}</span>
                 </button>
@@ -284,7 +284,7 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
             />
           ) : set ? (
             <div key={`${ex.id}-${set.id}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 14, animation: 'gym-in .3s var(--ease-out)' }}>
-              <div style={{ textAlign: 'center', fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 700 }}>
+              <div style={{ textAlign: 'center', fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 600 }}>
                 Подход {setIdx + 1} из {ex.sets.length}{(set as { setType?: string }).setType === 'warmup' ? ' · разминка' : ''}
                 {ex.prev && (
                   <div style={{ fontWeight: 500, marginTop: 4 }}>
@@ -329,7 +329,7 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
                   style={{
                     alignSelf: 'center', minHeight: 48, padding: '0 22px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 8,
                     border: '1px solid var(--line)', background: watch?.setId === set.id ? 'var(--surface-2)' : 'var(--text)',
-                    color: watch?.setId === set.id ? 'var(--text-dim)' : 'var(--bg)', fontSize: 15, fontWeight: 800,
+                    color: watch?.setId === set.id ? 'var(--text-dim)' : 'var(--bg)', fontSize: 15, fontWeight: 650,
                   }}
                 >
                   <Icon name={watch?.setId === set.id ? 'close' : 'timer'} size={17} strokeWidth={2.2} />
@@ -341,7 +341,7 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
                 <button
                   onClick={() => cycleSetRpe(ex.id, set.id!)}
                   aria-label={`Насколько тяжело: ${set.rpe != null ? rirLabel(set.rpe) : 'не отмечено'} — нажмите, чтобы изменить`}
-                  style={{ minHeight: 44, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700 }}
+                  style={{ minHeight: 44, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 600 }}
                 >
                   тяжесть: <span style={{ color: rpeColor(set.rpe) }}>{set.rpe != null ? rirLabel(set.rpe) : '—'}</span>
                 </button>
@@ -349,14 +349,14 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
                 <button
                   onClick={() => { haptics.selection(); onComment(ex.id, set.id ?? null); }}
                   aria-label={set.note ? 'Изменить комментарий к подходу' : 'Комментарий'}
-                  style={{ minHeight: 44, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  style={{ minHeight: 44, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <Icon name="chat" size={16} />
                   комментарий
                 </button>
               </div>
               {set.note && (
-                <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-dim)', overflowWrap: 'anywhere', lineHeight: 1.35 }}>«{set.note}»</div>
+                <div style={{ textAlign: 'center', fontSize: 14, color: 'var(--text-dim)', overflowWrap: 'anywhere', lineHeight: 1.35 }}>«{set.note}»</div>
               )}
             </div>
           ) : (
@@ -433,10 +433,10 @@ function RestView({ left, total, nextLabel, onUndo }: {
   const hurry = left <= 5;
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, animation: 'gym-in .3s var(--ease-out)' }}>
-      <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 700 }}>Отдых</div>
+      <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', fontWeight: 600 }}>Отдых</div>
       {/* отдых — синим блином («сон и отдых»); последние секунды — тоном «устал» */}
       <Ring value={left} max={Math.max(total, left)} size={184} stroke={12} color={hurry ? 'var(--fatigued)' : 'var(--plate-blue)'}>
-        <div className="num" style={{ fontSize: 46, fontWeight: 800, animation: hurry && left > 0 ? 'ring-pulse 1s ease infinite' : undefined }}>
+        <div className="num" style={{ fontSize: 46, fontWeight: 650, animation: hurry && left > 0 ? 'ring-pulse 1s ease infinite' : undefined }}>
           {formatClock(left)}
         </div>
       </Ring>
@@ -444,7 +444,7 @@ function RestView({ left, total, nextLabel, onUndo }: {
         Дальше: <b style={{ color: 'var(--text)' }}>{nextLabel}</b>
       </div>
       {onUndo && (
-        <button onClick={onUndo} style={{ background: 'none', border: 'none', color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700, minHeight: 36 }}>
+        <button onClick={onUndo} style={{ background: 'none', border: 'none', color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 600, minHeight: 36 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Icon name="refresh" size={12} /> отменить отметку
           </span>
@@ -462,7 +462,7 @@ function StopwatchView({ sec, target }: { sec: number; target: number }) {
       {/* подход идёт — красным (тренировка); план выполнен — зелёным */}
       <Ring value={Math.min(sec, target)} max={Math.max(1, target)} size={170} stroke={11} color={done ? 'var(--plate-green)' : 'var(--plate-red)'}>
         <div style={{ textAlign: 'center' }}>
-          <div className="num" style={{ fontSize: 44, fontWeight: 800 }}>{formatClock(sec)}</div>
+          <div className="num" style={{ fontSize: 44, fontWeight: 650 }}>{formatClock(sec)}</div>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>{done ? 'план выполнен' : `план ${fmtSeconds(target)}`}</div>
         </div>
       </Ring>
@@ -489,7 +489,7 @@ function BigStepper({ label, value, shown, onMinus, onPlus, onTap }: {
           className="num"
           style={{
             fontSize: `min(64px, calc((100vw - 184px) / ${(text.length * 0.7).toFixed(2)}))`,
-            fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', animation: 'count-pop .25s ease',
+            fontWeight: 650, lineHeight: 1.1, whiteSpace: 'nowrap', animation: 'count-pop .25s ease',
           }}
         >
           <NumText value={text} />
@@ -514,6 +514,6 @@ const bigBtn: React.CSSProperties = {
   minHeight: 64, borderRadius: 20, padding: '0 18px',
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 10,
   background: 'var(--volt-grad)', color: 'var(--volt-ink)', boxShadow: 'var(--volt-glow)',
-  fontSize: 17, fontWeight: 800, border: 'none', minWidth: 0,
+  fontSize: 17, fontWeight: 650, border: 'none', minWidth: 0,
 };
 

@@ -97,12 +97,12 @@ export function ProgressReportPanel() {
       <Card style={{ padding: 16, background: 'var(--surface)', border: '1px solid var(--line)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
           <div>
-            <div className="display" style={{ fontSize: 18, fontWeight: 800 }}>{client?.fullName ?? '—'}</div>
-            <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+            <div className="display" style={{ fontSize: 18, fontWeight: 650 }}>{client?.fullName ?? '—'}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
               {client?.primaryGoal ?? 'Прогресс'}{periodLabel ? ` · ${periodLabel}` : ''}
             </div>
           </div>
-          <span className="display" style={{ background: 'var(--text)', color: 'var(--bg)', fontWeight: 800, fontSize: 11, padding: '4px 8px', borderRadius: 999 }}>
+          <span className="display" style={{ background: 'var(--text)', color: 'var(--bg)', fontWeight: 650, fontSize: 12, padding: '4px 8px', borderRadius: 999 }}>
             {APP_NAME}
           </span>
         </div>
@@ -110,14 +110,14 @@ export function ProgressReportPanel() {
         {/* вес */}
         {wDelta != null ? (
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 12 }}>
-            <span style={{ fontSize: 13, color: 'var(--text-mute)' }}>Вес</span>
+            <span style={{ fontSize: 14, color: 'var(--text-mute)' }}>Вес</span>
             <span className="mono" style={{ fontSize: 15 }}>{firstW} → {lastW} кг</span>
-            <span className="display" style={{ fontSize: 18, fontWeight: 800, color: wDelta <= 0 ? 'var(--ready)' : 'var(--fatigued)' }}>
+            <span className="display" style={{ fontSize: 18, fontWeight: 650, color: wDelta <= 0 ? 'var(--ready)' : 'var(--fatigued)' }}>
               {signed(wDelta)} кг
             </span>
           </div>
         ) : lastW != null ? (
-          <div style={{ fontSize: 13, marginBottom: 12 }}>Текущий вес: <b>{lastW} кг</b></div>
+          <div style={{ fontSize: 14, marginBottom: 12 }}>Текущий вес: <b>{lastW} кг</b></div>
         ) : null}
 
         {/* обхваты */}
@@ -142,15 +142,15 @@ export function ProgressReportPanel() {
         {/* рекорды */}
         {records.length > 0 && (
           <div style={{ marginBottom: unlocked.length ? 12 : 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--text-dim)', marginBottom: 6 }}>
                 <Icon name="trophy" size={14} strokeWidth={2} />
                 Личные рекорды
               </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {records.map((r, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
                   <span style={{ color: 'var(--text-dim)' }}>{r.label}</span>
-                  <span className="mono" style={{ fontWeight: 700 }}>{r.value}</span>
+                  <span className="mono" style={{ fontWeight: 600 }}>{r.value}</span>
                 </div>
               ))}
             </div>
@@ -178,7 +178,7 @@ export function ProgressReportPanel() {
         )}
 
         {empty && (
-          <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.5 }}>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.5 }}>
             {forClient
               ? 'Пока мало данных для отчёта. Добавь замеры, фото прогресса и проведи пару тренировок — карточка соберётся сама.'
               : 'Пока мало данных для отчёта. Добавьте замеры, фото-прогресс и проведите пару тренировок — карточка соберётся сама.'}
@@ -204,7 +204,7 @@ function PhotoTile({ fileId, label }: { fileId: string; label: string }) {
   return (
     <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', aspectRatio: '3/4' }}>
       <img src={photoUrl(fileId)} alt={label} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-      <span style={{ position: 'absolute', top: 6, left: 6, padding: '2px 8px', borderRadius: 6, background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: 11, fontWeight: 700 }}>{label}</span>
+      <span style={{ position: 'absolute', top: 6, left: 6, padding: '2px 8px', borderRadius: 6, background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: 12, fontWeight: 600 }}>{label}</span>
     </div>
   );
 }

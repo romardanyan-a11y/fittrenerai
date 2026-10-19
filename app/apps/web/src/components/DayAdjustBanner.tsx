@@ -44,12 +44,12 @@ export function DayAdjustBanner({ workoutId, adjust, compact }: {
         <Icon name="moon" size={16} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>
+        <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)' }}>
           {adjust.applied ? `Сегодня легче: веса −${adjust.pct} %` : 'Веса — как в плане'}
         </div>
         {why && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, overflowWrap: 'anywhere' }}>{adjust.applied ? why : `по самочувствию было бы легче: ${why}`}</div>}
       </div>
-      <Button variant="surface" disabled={busy} onClick={() => void toggle()} style={{ minHeight: 36, padding: '0 10px', fontSize: 12.5, flexShrink: 0 }}>
+      <Button variant="surface" disabled={busy} onClick={() => void toggle()} style={{ minHeight: 36, padding: '0 10px', fontSize: 13.5, flexShrink: 0 }}>
         {busy ? '…' : adjust.applied ? 'Как в плане' : 'Легче'}
       </Button>
     </div>

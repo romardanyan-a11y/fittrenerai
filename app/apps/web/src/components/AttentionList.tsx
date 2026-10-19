@@ -75,7 +75,7 @@ export function AttentionList({ rows, done, onOpen, onAct }: {
                 )}
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 800, fontSize: 'var(--t-md)', overflowWrap: 'anywhere', lineHeight: 1.3 }}>{r.clientName}</div>
+                <div style={{ fontWeight: 650, fontSize: 'var(--t-md)', overflowWrap: 'anywhere', lineHeight: 1.3 }}>{r.clientName}</div>
                 {main && (
                   <div style={{ marginTop: 2, fontSize: 'var(--t-sm)', fontWeight: 600, lineHeight: 1.35, overflowWrap: 'anywhere', color: main.tone === 'red' ? 'var(--fatigued)' : 'var(--text-dim)' }}>
                     {reasonText(main)}
@@ -99,7 +99,7 @@ export function AttentionList({ rows, done, onOpen, onAct }: {
                     variant="surface"
                     disabled={sent}
                     onClick={(e) => { e?.stopPropagation(); if (next) onAct(r, next); }}
-                    style={{ minHeight: 44, marginTop: 8, padding: '0 16px', fontSize: 13, borderRadius: 999 }}
+                    style={{ minHeight: 44, marginTop: 8, padding: '0 16px', fontSize: 14, borderRadius: 999 }}
                   >
                     {next ? ACT_LABEL[next] : 'Отправлено'}
                   </Button>

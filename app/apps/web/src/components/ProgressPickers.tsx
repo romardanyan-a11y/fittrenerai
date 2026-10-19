@@ -72,7 +72,7 @@ export function DynamicsCard({ clientId, series }: { clientId: string; series: P
           </label>
         )}
         <TrendChart points={points} height={150} headline />
-        <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.4 }}>{caption}</div>
+        <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.4 }}>{caption}</div>
       </Card>
     </>
   );
@@ -108,13 +108,13 @@ export function ExtraLifts({ clientId, forClient }: { clientId: string; forClien
           {rows.map((e, i) => (
             <div key={e.exerciseId} style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '10px 10px', borderTop: i === 0 ? 'none' : '1px solid var(--line)' }}>
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{e.name}</span>
+                <span style={{ display: 'block', fontWeight: 600, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{e.name}</span>
                 <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
                   по тренировке {dm(e.lastDate)}{e.best > e.last ? ` · лучший ${kg(e.best)} кг` : ' · это лучший результат'}
                 </span>
               </span>
-              <span className="mono" style={{ fontSize: 'var(--t-lg)', fontWeight: 800 }}>{kg(e.last)}</span>
-              <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>кг</span>
+              <span className="mono" style={{ fontSize: 'var(--t-lg)', fontWeight: 650 }}>{kg(e.last)}</span>
+              <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 600 }}>кг</span>
             </div>
           ))}
         </Card>
@@ -123,7 +123,7 @@ export function ExtraLifts({ clientId, forClient }: { clientId: string; forClien
         {rows.length ? 'Изменить свои упражнения' : 'Добавить свои упражнения'}
       </MoreButton>
       <Sheet local open={open} onClose={() => setOpen(false)} title="Какие упражнения показывать">
-        <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 12px' }}>
+        <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 12px' }}>
           {forClient ? 'Отметь упражнения' : 'Отметьте упражнения'} — их максимум на раз появится в «Силовых» рядом с базовыми. Считается по сделанным подходам.
         </div>
         {all.length > 8 && <SearchField value={q} onChange={setQ} placeholder="Найти упражнение" style={{ marginBottom: 10 }} />}
@@ -140,7 +140,7 @@ export function ExtraLifts({ clientId, forClient }: { clientId: string; forClien
               </button>
             );
           })}
-          {!list.length && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '10px 2px' }}>Ничего не нашлось</div>}
+          {!list.length && <div style={{ fontSize: 14, color: 'var(--text-mute)', padding: '10px 2px' }}>Ничего не нашлось</div>}
         </div>
         <Button full onClick={() => setOpen(false)} style={{ marginTop: 12 }}>Готово{picked.length ? ` · выбрано ${picked.length}` : ''}</Button>
       </Sheet>

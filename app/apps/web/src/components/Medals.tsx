@@ -68,7 +68,7 @@ export function LevelPlate({ level, size = 64 }: { level: number; size?: number 
       aria-hidden
       style={{
         width: size, height: size, flexShrink: 0, borderRadius: '50%', display: 'grid', placeItems: 'center',
-        background: p.bg, color: p.ink, fontWeight: 900, fontSize: Math.round(size * 0.36), fontVariantNumeric: 'tabular-nums',
+        background: p.bg, color: p.ink, fontWeight: 700, fontSize: Math.round(size * 0.36), fontVariantNumeric: 'tabular-nums',
         // край блина — кольцо чуть темнее, середина — «втулка»
         boxShadow: `inset 0 0 0 ${Math.round(size * 0.1)}px rgba(0, 0, 0, 0.12)`,
       }}

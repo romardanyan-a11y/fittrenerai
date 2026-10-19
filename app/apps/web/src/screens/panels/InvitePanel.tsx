@@ -54,7 +54,7 @@ function InviteTab() {
         className="mono"
         style={{
           padding: '12px 14px', borderRadius: 12, border: '1px solid var(--line)',
-          background: 'var(--surface-2)', fontSize: 12, wordBreak: 'break-all', color: 'var(--text-dim)',
+          background: 'var(--surface-2)', fontSize: 13, wordBreak: 'break-all', color: 'var(--text-dim)',
         }}
       >
         {link}
@@ -78,7 +78,7 @@ function InviteTab() {
             <div
               className="mono"
               aria-label="Код приглашения"
-              style={{ flex: 1, minWidth: 0, padding: '12px 14px', borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', fontSize: 18, fontWeight: 800, letterSpacing: 1, overflowWrap: 'anywhere' }}
+              style={{ flex: 1, minWidth: 0, padding: '12px 14px', borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', fontSize: 18, fontWeight: 650, letterSpacing: 1, overflowWrap: 'anywhere' }}
             >
               {invite.spokenCode.replace(/^(...)(...)$/, '$1 $2')}
             </div>
@@ -86,7 +86,7 @@ function InviteTab() {
               <Icon name="copy" size={15} />
             </Button>
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.45 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.45 }}>
             Клиент вводит его в приложении: «Я → Появился тренер?», а если у него уже есть тренер — «Я → Сменить тренера».
           </div>
         </>
@@ -110,7 +110,7 @@ function InviteTab() {
               className="mono"
               style={{
                 width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center',
-                fontWeight: 800, fontSize: 'var(--t-sm)', flexShrink: 0,
+                fontWeight: 650, fontSize: 'var(--t-sm)', flexShrink: 0,
                 background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
               }}
             >
@@ -201,7 +201,7 @@ function ManualTab({ onDone }: { onDone: () => void }) {
         options={[
           { value: 'beginner', label: 'Новичок' },
           { value: 'intermediate', label: 'Средний' },
-          { value: 'advanced', label: 'Продвинутый' },
+          { value: 'advanced', label: 'Опытный' },
         ]}
       />
 
@@ -233,7 +233,7 @@ function ManualTab({ onDone }: { onDone: () => void }) {
           </>
         )}
       </Button>
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
         Клиент без Telegram: вы ведёте его карточку сами. Позже сможете отправить приглашение из этой же панели, чтобы он получил доступ к своему кабинету.
       </div>
     </>

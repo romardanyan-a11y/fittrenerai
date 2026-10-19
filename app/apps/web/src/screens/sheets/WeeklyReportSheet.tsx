@@ -70,7 +70,7 @@ export function WeeklyReportSheet() {
         </div>
         {REPORT_SCALES.map((s) => (
           <div key={s.key}>
-            <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', marginBottom: 6 }}>{s.label}</div>
+            <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)', marginBottom: 6 }}>{s.label}</div>
             <div role="radiogroup" aria-label={s.label} style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
               {[1, 2, 3, 4, 5].map((n) => {
                 const on = scales[s.key] === n;
@@ -82,7 +82,7 @@ export function WeeklyReportSheet() {
                     aria-label={`${s.label}: ${n} из 5`}
                     onClick={() => { haptics.selection(); setScales((v) => ({ ...v, [s.key]: n })); }}
                     style={{
-                      minHeight: 44, borderRadius: 999, fontWeight: 800, fontSize: 15,
+                      minHeight: 44, borderRadius: 999, fontWeight: 650, fontSize: 15,
                       border: `1px solid ${on ? 'var(--volt)' : 'var(--line)'}`,
                       background: on ? 'var(--volt)' : 'var(--surface-2)', color: on ? 'var(--volt-ink)' : 'var(--text)',
                     }}
@@ -92,14 +92,14 @@ export function WeeklyReportSheet() {
                 );
               })}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-mute)', marginTop: 4 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>
               <span>{ENDS[s.key][0]}</span>
               <span>{ENDS[s.key][1]}</span>
             </div>
           </div>
         ))}
         <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontWeight: 800, fontSize: 'var(--t-sm)', flex: 1 }}>Вес, кг <span style={{ fontWeight: 500, color: 'var(--text-mute)' }}>— по желанию</span></span>
+          <span style={{ fontWeight: 650, fontSize: 'var(--t-sm)', flex: 1 }}>Вес, кг <span style={{ fontWeight: 500, color: 'var(--text-mute)' }}>— по желанию</span></span>
           <TextField inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="—" aria-label="Вес, кг" style={{ width: 96, textAlign: 'center' }} />
         </label>
         <TextArea value={wins} onChange={(e) => setWins(e.target.value)} maxLength={500} rows={2} placeholder="Что получилось на этой неделе" aria-label="Что получилось" />
