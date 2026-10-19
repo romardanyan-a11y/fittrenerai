@@ -21,7 +21,6 @@ import { DayAdjustBanner } from './DayAdjustBanner.js';
 import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
 import { ExerciseNotesButton, TechniqueInline, ExerciseDoneProgress } from './WorkoutExtras.js';
 import { HoldButton } from './HoldButton.js';
-import { WorkoutModeSwitch } from './WorkoutModeSwitch.js';
 import { ActionGrid } from './ActionGrid.js';
 
 /**
@@ -331,13 +330,15 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               : <Icon name="close" size={22} strokeWidth={2} />}
           </button>
           <div style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}>
-            <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+            {/* сверху — что за тренировка, ниже — время и сколько сделано (облик «Воздух») */}
+            <b className="display" style={{ display: 'block', fontSize: 19, fontWeight: 600, overflowWrap: 'anywhere' }}>
+              {title.split(' · ')[0]}
+            </b>
+            <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums', marginTop: 1 }}>
+              {who ? <b style={{ color: 'var(--text)', fontWeight: 600 }}>{who} · </b> : null}
               {formatClock(elapsed)}
               {/* 30 минут без подходов — секундомер стоит: отметишь подход, пойдёт дальше */}
-              {idlePaused && <span style={{ marginLeft: 8, fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>пауза</span>}
-            </b>
-            <span style={{ overflowWrap: 'break-word', display: 'block', fontSize: 13.5, color: 'var(--text-mute)' }}>
-              {who ? <b style={{ color: 'var(--text)' }}>{who} · </b> : null}{title} · {done} из {allSets.length}
+              {idlePaused ? ' · пауза' : ''} · {done} из {allSets.length}
             </span>
           </div>
           {/* «Завершить» на виду, как только сделан хоть один подход: в «⋯» его искали седьмым
@@ -355,10 +356,6 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
         </div>
         <div style={{ height: 3, background: 'var(--line)', margin: '0 16px', borderRadius: 2, overflow: 'hidden' }}>
           <i style={{ display: 'block', height: '100%', background: 'var(--plate-green)', transformOrigin: 'left', transform: `scaleX(${allSets.length ? done / allSets.length : 0})`, transition: 'transform .6s var(--ease-out)' }} />
-        </div>
-        {/* вид тренировки — одним касанием, всегда на виду (владелец 09.10.2026) */}
-        <div style={{ padding: '10px 16px 0' }}>
-          <WorkoutModeSwitch value="focus" onChange={(v) => (v === 'gym' ? onGymMode() : v === 'list' ? onList() : undefined)} />
         </div>
         {/* лента упражнений кружками: текущее — в обводке, сделанные — с галочкой */}
         <div ref={stripRef} role="tablist" aria-label="Упражнения" style={{ display: 'flex', gap: 10, overflowX: 'auto', scrollbarWidth: 'none', padding: '10px 16px 8px' }}>
@@ -389,15 +386,6 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               </button>
             );
           })}
-          {/* добавить упражнение — кружком с плюсом в конце ленты (владелец 09.10.2026) */}
-          <button
-            type="button"
-            onClick={() => { haptics.selection(); onAdd(); }}
-            aria-label="Добавить упражнение"
-            className="fw-add-ex"
-          >
-            <Icon name="plus" size={24} strokeWidth={2.4} />
-          </button>
         </div>
       </div>
 
@@ -425,40 +413,26 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
         </div>
       ) : (
         <article key={ex.id} style={{ padding: '4px 16px 0', animation: 'gym-in .28s var(--ease-out)' }}>
-          {/* большая картинка техники; тап — техника целиком. «Как выполнять» — таблеткой на
-              самой анимации (было отдельной строкой 48 px под названием: первый подход уезжал
-              за край экрана — разбор 12.10.2026, «минимализм») */}
-          <div style={{ position: 'relative' }}>
-          <button
-            onClick={() => onTech(ex)}
-            aria-label={`Техника: ${ex.name}`}
-            // фон — тот же, что у картинки техники: сливается с карточкой, без «коробки в коробке».
-            // «Негатив» ExerciseDB — на грифеле мира, а не в чёрной коробке (lib/exerciseArt.ts)
-            // без анимации — низкая полоса со значком, а не пустая плашка на 200 px (разбор Impeccable 05.10)
-            style={{
-              position: 'relative', display: 'grid', placeItems: 'center', width: '100%', height: xdbGifUrl(ex.mediaId, ex.exerciseId) ? 248 : 88, padding: 0, border: 0, borderRadius: 16, overflow: 'hidden',
-              background: xdbGifUrl(ex.mediaId, ex.exerciseId) ? XRAY_GROUND : 'var(--raised)',
-            }}
-          >
-            <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={xdbGifUrl(ex.mediaId, ex.exerciseId) ? 248 : 64} radius={0} bordered={false} animate icon="dumbbell" label="техника" />
-            <span style={{ position: 'absolute', left: 12, top: 12, padding: '4px 10px', borderRadius: 999, background: 'var(--bg)', color: 'var(--text-mute)', fontSize: 13.5, fontWeight: 600 }}>
-              {ex.supersetGroup ? 'Суперсет · ' : ''}{idx + 1} из {exs.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            className="fw-how"
-            aria-expanded={howOpen}
-            onClick={() => { haptics.selection(); setHowOpen(!howOpen); }}
-          >
-            <Icon name="book" size={14} />
-            {howOpen ? 'Скрыть' : 'Как выполнять'}
-          </button>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4, margin: '12px 0 4px' }}>
-            <h2 className="display" style={{ flex: 1, minWidth: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.2, margin: '8px 0 0', overflowWrap: 'anywhere' }}>{ex.name}</h2>
-            {/* заметки — значком с числом, шторка по касанию (владелец 09.10.2026) */}
+          {/* облик «Воздух» (19.10.2026, «тренировка как в Strong»): техника — миниатюрой у
+              названия, а не картинкой на треть экрана; таблица подходов поднялась к верху */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '10px 0 8px' }}>
+            <button
+              onClick={() => onTech(ex)}
+              aria-label={`Техника: ${ex.name}`}
+              style={{
+                position: 'relative', flexShrink: 0, width: 72, height: 72, padding: 0, border: 0, borderRadius: 18, overflow: 'hidden', display: 'grid', placeItems: 'center',
+                background: xdbGifUrl(ex.mediaId, ex.exerciseId) ? XRAY_GROUND : 'var(--surface-2)',
+              }}
+            >
+              <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={72} radius={0} bordered={false} animate icon="dumbbell" />
+            </button>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)' }}>
+                {ex.supersetGroup ? 'Суперсет · ' : ''}{idx + 1} из {exs.length}
+              </div>
+              <h2 className="display" style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2, margin: '2px 0 0', overflowWrap: 'anywhere' }}>{ex.name}</h2>
+            </div>
+            {/* заметки — значком с числом, шторка по касанию */}
             {workout && (
               <ExerciseNotesButton
                 clientId={workout.clientId}
@@ -502,6 +476,15 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
             </button>
           )}
           {/* шаги «Как выполнять» — раскрываются под названием, без ухода с экрана */}
+          <button
+            type="button"
+            aria-expanded={howOpen}
+            onClick={() => { haptics.selection(); setHowOpen(!howOpen); }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 40, marginTop: 6, padding: '0 14px', border: 0, borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}
+          >
+            <Icon name="book" size={14} />
+            {howOpen ? 'Скрыть' : 'Как выполнять'}
+          </button>
           <TechniqueInline exerciseId={ex.exerciseId} open={howOpen} bare />
 
           {/* упражнение на время: «Засечь время» — его главное действие; остальное — в «⋯» */}

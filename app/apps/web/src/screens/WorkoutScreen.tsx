@@ -789,6 +789,12 @@ export function WorkoutScreen() {
               { icon: 'chat', label: workout.note ? 'Комментарий' : 'Написать комментарий', sub: workout.note ? 'написан — изменить или стереть' : (isSelf ? 'самочувствие, зал — для себя' : 'самочувствие, зал — тренер увидит'), tone: 'yellow', onClick: () => fromMenu(() => setComment({ level: 'workout' })), hidden: !!editWorkoutId },
               { icon: 'pin', label: gymLabel ? `Зал: ${gymLabel}` : 'Другой зал', sub: 'у тренажёров в каждом зале свои веса', tone: 'ink', onClick: () => fromMenu(() => setGymsOpen(true)), hidden: !!editWorkoutId },
             ] },
+            // вид тренировки — здесь, а не переключателем на экране (облик «Воздух», 19.10.2026:
+            // владелец «делай как лучше»); в «Подходе» и «Списке» переключатель остался — назад
+            { title: 'Вид', items: [
+              { icon: 'expand', label: 'Крупно по подходу', sub: 'большие цифры — удобно в зале', tone: 'ink', onClick: () => { setSheet(null); setZoneMode('gym'); }, hidden: !showFocus || !has },
+              { icon: 'stack', label: 'Всей тренировкой', sub: 'все упражнения списком', tone: 'ink', onClick: () => { setSheet(null); showList(workout.id); }, hidden: !showFocus },
+            ] },
             { title: 'Разбор', items: [
               { icon: 'flame', label: 'Карта нагрузки', sub: 'какие мышцы нагружены сегодня и за неделю', tone: 'red', onClick: () => setSheet('heat'), hidden: !has },
               { icon: 'sparkles', label: 'Разобрать', sub: 'что получилось и что поправить', tone: 'yellow', onClick: () => fromMenu(openAnalysis), hidden: !has },
