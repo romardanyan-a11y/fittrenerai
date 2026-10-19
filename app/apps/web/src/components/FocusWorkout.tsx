@@ -336,7 +336,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               {/* 30 минут без подходов — секундомер стоит: отметишь подход, пойдёт дальше */}
               {idlePaused && <span style={{ marginLeft: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>пауза</span>}
             </b>
-            <span style={{ overflowWrap: 'break-word', display: 'block', fontSize: 12, color: 'var(--text-mute)' }}>
+            <span style={{ overflowWrap: 'break-word', display: 'block', fontSize: 13.5, color: 'var(--text-mute)' }}>
               {who ? <b style={{ color: 'var(--text)' }}>{who} · </b> : null}{title} · {done} из {allSets.length}
             </span>
           </div>
@@ -441,7 +441,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
             }}
           >
             <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={xdbGifUrl(ex.mediaId, ex.exerciseId) ? 248 : 64} radius={0} bordered={false} animate icon="dumbbell" label="техника" />
-            <span style={{ position: 'absolute', left: 12, top: 12, padding: '4px 10px', borderRadius: 999, background: 'var(--bg)', color: 'var(--text-mute)', fontSize: 12, fontWeight: 600 }}>
+            <span style={{ position: 'absolute', left: 12, top: 12, padding: '4px 10px', borderRadius: 999, background: 'var(--bg)', color: 'var(--text-mute)', fontSize: 13.5, fontWeight: 600 }}>
               {ex.supersetGroup ? 'Суперсет · ' : ''}{idx + 1} из {exs.length}
             </span>
           </button>
@@ -484,7 +484,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           {/* темп — словами («вниз за 3 с, пауза 1 с»), без кода «3-1-1-0»: в зале его не расшифровывают */}
           {(() => {
             const how = timed ? '' : [rirPlain(ex.targetRpe ?? null), tempoWords(ex.tempo)].filter(Boolean).join(' · ');
-            return how ? <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.4 }}>{how}</p> : null;
+            return how ? <p style={{ margin: '6px 0 0', fontSize: 14.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>{how}</p> : null;
           })()}
           {gymHint(ex) && (
             <div className={ex.gym?.newHere ? 'gym-hint new' : 'gym-hint'}><Icon name="pin" size={15} style={{ flexShrink: 0, marginTop: 2 }} /><span>{gymHint(ex)}</span></div>
@@ -495,7 +495,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               type="button"
               onClick={() => ex && onComment(ex.id, noteTarget?.id ?? null)}
               aria-label="Изменить комментарий"
-              style={{ display: 'flex', gap: 6, margin: '6px 0 0', padding: 0, border: 0, background: 'none', textAlign: 'left', color: 'var(--text-dim)', fontSize: 13, lineHeight: 1.4, overflowWrap: 'anywhere' }}
+              style={{ display: 'flex', gap: 6, margin: '6px 0 0', padding: 0, border: 0, background: 'none', textAlign: 'left', color: 'var(--text-dim)', fontSize: 14.5, lineHeight: 1.4, overflowWrap: 'anywhere' }}
             >
               <Icon name="chat" size={15} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>подход: {setNote}</span>
@@ -521,7 +521,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           {/* вес на сегодня по прошлому разу — одной строкой, пока подходы не начаты */}
           {showRec && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, padding: '10px 10px 10px 14px', borderRadius: 16, background: 'var(--surface-2)' }}>
-              <span style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.4, color: 'var(--text-dim)' }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, lineHeight: 1.4, color: 'var(--text-dim)' }}>
                 <b style={{ color: 'var(--text)' }}>Сегодня — {fmt(recWeight!)} кг.</b> {recWhy}
               </span>
               <button onClick={applySuggestion} style={{ flexShrink: 0, minHeight: 44, padding: '0 16px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 800 }}>
@@ -531,7 +531,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           )}
 
           {/* таблица подходов */}
-          <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, margin: '18px 0 6px', padding: '0 2px', fontSize: 12, fontWeight: 700, color: 'var(--text-mute)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, margin: '18px 0 6px', padding: '0 2px', fontSize: 13.5, fontWeight: 700, color: 'var(--text-mute)' }}>
             <span>Подход</span>
             <span style={{ textAlign: 'center' }}>кг</span>
             <span style={{ textAlign: 'center' }}>{timed ? 'сек' : 'повт.'}</span>
@@ -584,7 +584,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                       return <i key={i} style={{ position: 'relative', width: st.w ?? 8, height: st.h, borderRadius: 2, marginLeft: 2, background: st.bg, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,.14)' }} />;
                     })}
                   </div>
-                  <span style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.35 }}>
+                  <span style={{ fontSize: 14.5, color: 'var(--text-mute)', lineHeight: 1.35 }}>
                     <b style={{ color: 'var(--text)' }}>{plates.perSide.map(fmt).join(' + ')}</b> на сторону · гриф 20
                   </span>
                 </div>
@@ -763,7 +763,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               {clock}
               {/* «дальше 42,5×8» — без «отдых ·» (таймер и так про отдых) и в две строки:
                   на 320 px строка обрезалась на «дальше 4…» (разбор Impeccable 05.10) */}
-              <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.25, overflowWrap: 'break-word' }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, color: 'var(--text-mute)', lineHeight: 1.25, overflowWrap: 'break-word' }}>
                 {overtime != null
                   ? <>пора{nextUp ? <> · <b style={{ color: 'var(--text)' }}>{nextUp}</b></> : null}</>
                   : breathHint ? 'дыши в такт шару слева'
@@ -852,7 +852,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
             </button>
           ))}
         </div>
-        <p style={{ margin: '12px 2px 0', fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+        <p style={{ margin: '12px 2px 0', fontSize: 14.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
           Тяжёлой базе — 2–4 минуты, изоляции — минута-полторы. Таймер запускается сам после каждого подхода.
         </p>
       </Sheet>

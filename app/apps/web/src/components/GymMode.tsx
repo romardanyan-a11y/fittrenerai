@@ -164,7 +164,7 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
       aria-label="Режим зала"
       style={{
         position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 850, maxWidth: 'var(--frame-w)', margin: '0 auto',
-        background: 'var(--bg-grad), var(--bg)', display: 'flex', flexDirection: 'column',
+        background: 'var(--bg-grad)', display: 'flex', flexDirection: 'column',
         // на низком экране (320×568) содержимое выше окна — прокручивается, а нижний ряд прилипает
         overflowY: 'auto',
         padding: 'calc(10px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px))',

@@ -28,7 +28,8 @@ const kgSpoken = (n: number) => (Number.isInteger(n) ? pluralRu(n, 'килогр
 
 /** Дата сверху, крупное приветствие, аватар справа — вход в профиль. */
 export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat, greet = 'Привет', streak }: {
-  date: string;
+  /** подпись над приветствием; в облике «Воздух» у клиента её нет */
+  date?: string;
   /** «Привет» у клиента, «Добрый день» у тренера (по часам телефона) */
   greet?: string;
   name: string;
@@ -44,7 +45,7 @@ export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat, greet
   return (
     <div className="hc-head">
       <div style={{ minWidth: 0 }}>
-        <div className="hc-date">{date}</div>
+        {date && <div className="hc-date">{date}</div>}
         <h1 className="hc-greet">{greet}, {first}</h1>
       </div>
       <div className="hc-head-actions">

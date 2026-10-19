@@ -72,6 +72,9 @@ importers:
       '@fontsource-variable/moderustic':
         specifier: 5.3.0
         version: 5.3.0
+      '@fontsource-variable/onest':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/fira-sans-condensed':
         specifier: 5.3.0
         version: 5.3.0
@@ -584,6 +587,9 @@ packages:
 
   '@fontsource-variable/moderustic@5.3.0':
     resolution: {integrity: sha512-h65TL1DZbcXKGA5s187kJ+21aL/Ot/8iztWaCjD2Ekj9MMBv0o5DqD23ZHHVlcT8eK6FfkuUM7wMKEKIkZHTLg==}
+
+  '@fontsource-variable/onest@5.3.1':
+    resolution: {integrity: sha512-xaaw6G4HDB2/RczsWLD/2bnib4ykmQlTlBUN3GOEOiyErilZukQWVJG95h9zwAy0i8KY+QzDa+COPfqhI72Acw==}
 
   '@fontsource/fira-sans-condensed@5.3.0':
     resolution: {integrity: sha512-aYiPJnAwfvhHW1Yra+YPGdFvhvJhQax1wHb6aa6979ixPe51CspvxgZTJ8JNfIs3Gu7UcclUl6d2MuDnw1wsdg==}
@@ -1693,6 +1699,8 @@ snapshots:
   '@fontsource-variable/alumni-sans@5.3.0': {}
 
   '@fontsource-variable/moderustic@5.3.0': {}
+
+  '@fontsource-variable/onest@5.3.1': {}
 
   '@fontsource/fira-sans-condensed@5.3.0': {}
 

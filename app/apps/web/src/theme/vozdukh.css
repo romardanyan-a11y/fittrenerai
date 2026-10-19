@@ -1,0 +1,383 @@
+/*
+ * Облик «Воздух» (владелец 19.10.2026: «приложение сложное и громоздкое», ориентир — Bevel;
+ * из макетов выбран вариант Б: https://claude.ai/artifact/7YqXa9XpD67A4zyGcA1ZbD).
+ *
+ * Светлый воздушный фон с лёгким небом сверху, белые карточки с большим скруглением и мягкой
+ * тенью, шрифт Onest, тонкие кольца с числом, тёмная кнопка-таблетка. Цвета блинов со смыслом
+ * остаются: красный — тренировка и «сегодня», зелёный — сделано и готовность, синий — сон и
+ * самочувствие, жёлтый — привычки. Главное действие — тушью (на тёмной теме — мелом), а не
+ * красным: красный теперь отмечает «сегодня», а не каждую кнопку.
+ *
+ * Файл подключается последним и переопределяет токены «Мела и грифа»; новые экраны берут
+ * классы air-*.
+ */
+
+:root,
+:root[data-theme='dark'] {
+  --bg: #111214;
+  --bg-elev: #16171a;
+  --bg-grad: linear-gradient(180deg, #172033 0, #14161b 240px, #111214 520px) top / 100% 520px no-repeat, #111214;
+  --surface: #1c1d20;
+  --surface-2: #26272b;
+  --raised: #2c2d31;
+  --line: rgba(255, 255, 255, 0.08);
+  --text: #f2f3f5;
+  --ink-rgb: 242, 243, 245;
+  --text-dim: #c3c7cd;
+  --text-mute: #9aa0a8;
+
+  /* главное действие — мелом: белая таблетка с тёмной надписью, как кнопки Bevel на тёмном */
+  --volt: #f2f3f5;
+  --volt-rgb: 242, 243, 245;
+  --volt-2: #ffffff;
+  --volt-ink: #121417;
+  --volt-grad: linear-gradient(#f2f3f5, #f2f3f5);
+  --volt-glow: none;
+
+  --dock-bg: rgba(32, 33, 37, 0.92);
+  --dock-on: #ffffff;
+
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+  --ring-track: rgba(255, 255, 255, 0.09);
+
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-xl: 26px;
+
+  --font-display: 'Onest', system-ui, sans-serif;
+  --font-ui: 'Onest', system-ui, sans-serif;
+  --font-num: 'Onest', system-ui, sans-serif;
+  /* --font-title (сжатый Fira для крупных заголовков «Мела и грифа») пока не трогаем: на
+     широком Onest они не влезают в 320 px; уйдёт вместе с последними экранами грифа */
+}
+
+:root[data-theme='light'] {
+  --bg: #f5f6f8;
+  --bg-elev: #fafbfc;
+  /* небо сверху и чуть зелени, как у Bevel; ниже — ровный светлый */
+  --bg-grad: linear-gradient(180deg, #e6f0ff 0, #f1f6ef 230px, #f5f6f8 480px) top / 100% 480px no-repeat, #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #f1f2f4;
+  --raised: #ffffff;
+  --line: rgba(18, 20, 23, 0.08);
+  --line-2: rgba(18, 20, 23, 0.04);
+
+  --text: #121417;
+  --ink-rgb: 18, 20, 23;
+  --text-dim: #3a3f46;
+  --text-mute: #5f6670;
+
+  --volt: #1d2026;
+  --volt-rgb: 29, 32, 38;
+  --volt-2: #000000;
+  --volt-ink: #ffffff;
+  --volt-grad: linear-gradient(#1d2026, #1d2026);
+  --volt-glow: none;
+
+  --dock-bg: rgba(255, 255, 255, 0.94);
+  --dock-on: #121417;
+
+  --card-shadow: 0 1px 2px rgba(18, 20, 23, 0.04), 0 8px 24px rgba(18, 20, 23, 0.06);
+  --card-shadow-hover: 0 12px 30px rgba(18, 20, 23, 0.1);
+  --ring-track: #eef0f3;
+}
+
+/* старое свечение блинами за шапкой — небо теперь даёт сам фон */
+body::before {
+  content: none;
+}
+body {
+  font-feature-settings: 'tnum' 0;
+}
+.num,
+.mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Нижняя панель: белая таблетка, активная вкладка — тушью на светлой подложке ── */
+.dock-tabs {
+  background: var(--dock-bg);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 10px 30px rgba(18, 20, 23, 0.12), inset 0 0 0 1px var(--line);
+}
+.dock-tab {
+  color: var(--text-mute);
+  font-weight: 500;
+}
+.dock-tab.on {
+  color: var(--dock-on);
+  font-weight: 600;
+  background: var(--surface-2);
+}
+.dock-tab.on::after {
+  content: none;
+}
+.dock-action,
+:root:not([data-theme='light']) .dock-action {
+  box-shadow: 0 12px 26px -10px rgba(0, 0, 0, 0.45);
+}
+
+/* ── Шапка главной: приветствие крупно и легко, без даты ── */
+.hc-greet {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  text-transform: none;
+}
+
+/* ── Главная «Воздух» ── */
+.air {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 4px;
+}
+/* отдельные отступы старых карточек не нужны: между блоками — общий gap */
+.air > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.air-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.air-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.air-dot {
+  width: min(40px, 10.5vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(18, 20, 23, 0.06);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-mute);
+}
+.air-dot.done {
+  background: var(--plate-green);
+  color: #fff;
+}
+.air-dot.today {
+  background: var(--plate-red);
+  color: #fff;
+}
+.air-day-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-mute);
+}
+.air-day-label.today {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* фото тренировки: текст только снизу, на затемнении (BRAND.md → «Знак и имя») */
+.air-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: clamp(300px, 86vw, 380px);
+  border-radius: var(--r-xl);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #fff;
+  background: #2a2c30;
+  box-shadow: 0 12px 30px rgba(18, 20, 23, 0.18);
+  cursor: pointer;
+}
+.air-hero:has(.row-open:focus-visible) {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+.air-hero-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+.air-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.45) 58%, rgba(0, 0, 0, 0.8) 100%);
+  pointer-events: none;
+}
+/* две кнопки поднимают текст выше — затемнение начинается раньше */
+.air-hero:has(.air-btn + .air-btn)::after {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 12%, rgba(0, 0, 0, 0.55) 40%, rgba(0, 0, 0, 0.85) 100%);
+}
+.air-hero-title,
+.air-hero-sub {
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35);
+}
+.air-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 14px 0;
+}
+.air-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  /* непрозрачная: проверка контраста не умеет складывать полупрозрачный фон с фото */
+  background: #fff;
+  color: #121417;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+button.air-corner {
+  min-height: 36px;
+  flex-shrink: 0;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  background: rgba(18, 20, 23, 0.45);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+button.air-corner.warn {
+  background: var(--plate-yellow);
+  color: var(--yellow-ink);
+  box-shadow: none;
+}
+.air-hero-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 16px 16px;
+}
+.air-hero-title {
+  margin: 0;
+  font-size: clamp(26px, 7.6vw, 32px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.air-hero-sub {
+  font-size: 15px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.92);
+}
+.air-btn {
+  margin-top: 10px;
+  min-height: 52px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  background: #fff;
+  color: #121417;
+  font-size: 16px;
+  font-weight: 600;
+  transition: transform 0.15s var(--ease-out);
+}
+.air-btn:active {
+  transform: scale(0.97);
+}
+.air-btn + .air-btn {
+  margin-top: 8px;
+}
+.air-btn.ghost {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+
+.air-card {
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  box-shadow: var(--card-shadow);
+}
+.air-rings {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 14px 4px 12px;
+}
+.air-ring-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px;
+  border-radius: var(--r-md);
+  color: var(--text);
+}
+button.air-ring-cell:active {
+  background: var(--surface-2);
+}
+.air-ring {
+  position: relative;
+  width: min(72px, 19vw);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.air-ring > svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.air-ring-track,
+.air-ring-arc {
+  fill: none;
+  stroke-width: 6;
+}
+.air-ring-track {
+  stroke: var(--ring-track);
+}
+.air-ring-arc {
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.6s var(--ease-out);
+}
+.air-ring-value {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.air-ring-value small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-mute);
+}
+.air-ring-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-dim);
+  text-align: center;
+  line-height: 1.2;
+}
+
+/* фотокарточка вне колонки .air (главная тренера) — с теми же полями, что у соседних блоков */
+.home-chalk .air-hero {
+  margin: 12px calc(var(--cw) * 3.13) 0;
+}
+.home-chalk .air .air-hero {
+  margin: 0;
+}

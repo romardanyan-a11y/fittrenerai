@@ -1,3 +1,4 @@
+import { ResultPathAuto } from '../../components/ResultPath.js';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
@@ -177,7 +178,13 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
           </>
         )}
         {tab === 'photos' && <ProgressPhotosPanel clientId={clientId} embedded />}
-        {tab === 'rewards' && <RewardsSection clientId={clientId} />}
+        {tab === 'rewards' && (
+          <>
+            {/* «Потренируйся ещё N раз» — переехала сюда с главной (облик «Воздух», 19.10.2026) */}
+            {asTab && <ResultPathAuto clientId={clientId} />}
+            <RewardsSection clientId={clientId} />
+          </>
+        )}
       </div>
       <Sheet local open={calc} onClose={() => setCalc(false)} title="Калькулятор максимума">
         <RepMaxCalculator />

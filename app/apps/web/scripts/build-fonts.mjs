@@ -19,6 +19,9 @@ import { fileURLToPath } from 'node:url';
 const WEB = path.resolve(fileURLToPath(import.meta.url), '../..');
 
 const FAMILIES = [
+  // облик «Воздух» (19.10.2026, ориентир Bevel): Onest — лёгкий современный гротеск с
+  // хорошей кириллицей — интерфейс, заголовки и цифры
+  { pkg: 'onest', from: 'Onest Variable', to: 'Onest' },
   // облик «Мел и гриф» (октябрь 2026): лица подобраны по утверждённому макету
   // (Impeccable font-match по пикселям): Moderustic — интерфейс и заголовки,
   // Alumni Sans — живые счётчики. Unbounded, Manrope, Golos Text и моноширинный
