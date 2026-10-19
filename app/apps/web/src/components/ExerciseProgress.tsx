@@ -100,7 +100,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
     <>
       <div style={{ fontSize: 14, color: 'var(--text-mute)', margin: '0 2px 10px', lineHeight: 1.45 }}>
         {all.length} {plural(all.length, 'упражнение', 'упражнения', 'упражнений')} в истории
-        {growing ? ` · ${growing === all.length ? (all.length === 1 ? 'растёт' : 'растут все') : `растут ${growing}`}` : ''}. Сравниваем по максимуму на раз: «80 × 8» и «85 × 6» — на одной шкале.
+        {growing ? ` · ${growing === all.length ? (all.length === 1 ? 'растёт' : 'растут все') : `растут ${growing}`}` : ''}
       </div>
       {all.length > 7 && <SearchField value={q} onChange={setQ} placeholder="Найти упражнение" style={{ marginBottom: 10 }} />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
