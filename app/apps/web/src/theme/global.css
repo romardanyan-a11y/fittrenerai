@@ -2301,19 +2301,41 @@ textarea::placeholder {
   }
 }
 @container (min-width: 900px) {
+  /* одна колонка с общими краями (19.10.2026, владелец: «на компе выглядит просто ужасно» —
+     у шапки, карточки дня, недели и списка было четыре разные ширины, а новые карточки
+     растягивались на весь экран). Всё, что лежит прямо в главной, — не шире --home-w. */
+  /* --home-w задаётся детям: правила контейнерного запроса не действуют на сам контейнер */
   .home-chalk > * {
     --cw: min(1cqw, 6.6px);
+    --home-w: 880px;
+  }
+  .hc-head,
+  .hc-pair,
+  .hc-flow {
+    box-sizing: content-box;
+    max-width: var(--home-w);
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 32px;
+    padding-right: 32px;
   }
   .hc-head {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 28px 32px 10px;
+    padding-top: 28px;
+    padding-bottom: 10px;
+  }
+  /* карточка, положенная прямо в главную, а не в поток (неделя тренера, «Потренируйся ещё») */
+  .home-chalk > .hc-card {
+    box-sizing: border-box;
+    width: calc(100% - 64px);
+    max-width: var(--home-w);
+    margin-left: auto;
+    margin-right: auto;
   }
   .hc-hero {
     width: calc(100% - 64px);
-    max-width: 1136px;
+    max-width: var(--home-w);
     margin: 10px auto 0;
-    min-height: clamp(400px, 34cqw, 520px);
+    min-height: clamp(360px, 30cqw, 440px);
     display: flex;
     align-items: center;
     border-radius: 28px;
@@ -2342,18 +2364,10 @@ textarea::placeholder {
     /* каждая карточка по своему содержимому: «Как ты сегодня?» не тянется до высоты недели */
     align-items: start;
     gap: 20px;
-    max-width: 1200px;
-    margin: 20px auto 0;
-    padding: 0 32px;
+    margin-top: 20px;
   }
   .hc-pair > .hc-card {
     margin: 0;
-  }
-  .hc-flow {
-    max-width: 760px;
-    margin-left: auto;
-    margin-right: auto;
-    padding: 0 32px;
   }
 }
 
