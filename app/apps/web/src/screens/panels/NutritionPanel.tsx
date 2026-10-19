@@ -31,7 +31,7 @@ import { RecipesSection } from '../../components/Recipes.js';
  * тоже не пропустит).
  */
 /** Панель поверх экрана — или просто содержимое, если «Питание» вкладкой в карточке клиента. */
-function PanelOrInline({ embedded, onClose, subtitle, asTab, children }: { embedded?: boolean; onClose: () => void; subtitle: string; asTab?: boolean; children: React.ReactNode }) {
+function PanelOrInline({ embedded, onClose, subtitle, asTab, children }: { embedded?: boolean; onClose: () => void; subtitle?: string; asTab?: boolean; children: React.ReactNode }) {
   if (embedded) return <>{children}</>;
   return <Panel open onClose={onClose} title="Питание" subtitle={subtitle} variant={asTab ? 'tab' : 'overlay'}>{children}</Panel>;
 }
@@ -289,7 +289,8 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
     }
   }
 
-  const subtitle = forClient ? 'калории · БЖУ · приёмы пищи' : 'дневник клиента';
+  // у клиента вкладка и так «Питание» — подпись под заголовком повторяла экран (облик «Воздух»)
+  const subtitle = forClient ? undefined : 'дневник клиента';
 
   if (isLoading || !day) {
     return (

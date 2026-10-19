@@ -194,7 +194,7 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
   // в карточке клиента у тренера — вкладкой, без своей шапки
   if (embedded) return body;
   return (
-    <Panel open onClose={close} title="Прогресс" subtitle={asTab ? 'сила · тело · фото · награды' : 'сила · тело · фото'} variant={asTab ? 'tab' : 'overlay'}>
+    <Panel open onClose={close} title="Прогресс" subtitle={asTab ? undefined : 'сила · тело · фото'} variant={asTab ? 'tab' : 'overlay'}>
       {body}
     </Panel>
   );
