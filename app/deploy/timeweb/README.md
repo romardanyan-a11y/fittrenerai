@@ -22,7 +22,7 @@
 
 С серверов в России api.telegram.org не открывается (проверено 16.10.2026). Сервер шлёт запросы
 бота в наш воркер (`TELEGRAM_API_BASE=…workers.dev/tgapi`), воркер передаёт их в Telegram.
-Вебхук: Telegram → воркер `/api/telegram/webhook` → setlyfit.ru. Воркер пропускает только нашего
+Вебхук — напрямую на `https://setlyfit.ru/api/telegram/webhook`: адреса *.workers.dev Telegram не находит (19.10.2026), а входящие от Telegram до сервера доходят. Воркер пропускает только нашего
 бота (`TG_BOT_IDS` в `worker.js`). Данные людей хранятся на сервере в России.
 
 ## Как выкладывается
