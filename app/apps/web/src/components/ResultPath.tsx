@@ -70,3 +70,10 @@ export function ResultPathCard({ clientId, workouts, style }: { clientId: string
     </section>
   );
 }
+
+/** То же, но число тренировок берёт сам — для «Прогресса» (с главной карточка ушла 19.10.2026). */
+export function ResultPathAuto({ clientId }: { clientId: string }) {
+  const { data: momentum } = useQuery({ queryKey: ['momentum', clientId], queryFn: () => api.getMomentum(clientId) });
+  if (!momentum) return null;
+  return <ResultPathCard clientId={clientId} workouts={(momentum.history ?? []).reduce((n, h) => n + h.count, 0)} />;
+}

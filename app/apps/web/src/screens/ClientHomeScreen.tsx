@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
@@ -11,10 +12,8 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { fmtRelativeDay } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { Header } from '../components/Header.js';
-import { Card, Avatar, ProgressBar, SectionTitle, Button, EmptyState, LoadError, Sheet } from '../components/ui.js';
-import { PHASE_PLAIN } from '../components/Momentum.js';
+import { Card, Avatar, ProgressBar, Button, LoadError, Sheet } from '../components/ui.js';
 import { HabitsCard, habitsCount } from '../components/Habits.js';
-import { CoachAskCard } from '../components/CoachAskCard.js';
 import { DayPreview } from '../components/DayPreview.js';
 import { StaleWorkoutBanner } from '../components/CoachDay.js';
 import { photoUrl } from '../lib/media.js';
@@ -30,13 +29,12 @@ import { BotMoveCard } from '../components/BotMoveCard.js';
 import { HomeScreenHint, InstallAppHint } from '../components/HomeScreenRow.js';
 import { WeeklyReportCard } from '../components/WeeklyReport.js';
 import { whatsNewDot } from '../components/WhatsNew.js';
-import { HomeHead, BarHero, DoneHero, ChalkWeek, heroMeta } from '../components/ChalkHome.js';
+import { HomeHead } from '../components/ChalkHome.js';
+import { PhotoHero, WeekStrip, Rings, dayPhoto, daySummary, type Ring } from '../components/AirHome.js';
 import { useAchievementsBaseline } from '../components/Medals.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
-import { MiniRecoveryCard } from '../components/BodyRecovery.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
 import { Notices } from '../components/Notices.js';
-import { ResultPathCard } from '../components/ResultPath.js';
 import { UsualSlotCard } from '../components/UsualSlot.js';
 import { MeasureNudge } from '../components/MeasureNudge.js';
 import { StreakChip, StreakSheet, StreakCelebration, useStreakCelebration } from '../components/DailyStreak.js';
@@ -46,10 +44,6 @@ import { ProgramDayPickSheet, programWeekDays, earlierUndone, type PickDay } fro
 const FALLBACK_CLIENT_ID = 'cl_anna';
 const FALLBACK_NAME = 'Анна Соколова';
 
-/** «четверг, 24 сентября» — подпись под приветствием, когда тренера нет. */
-function todayLabel(): string {
-  return new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
-}
 
 /**
  * Гейт домашнего экрана клиента: незаполненная карточка → сперва опеннинг-опросник.
@@ -267,13 +261,111 @@ function ClientHomeInner() {
   const habits = habitsCount(habitsState);
 
 
+  const workoutsTotal = (momentum?.history ?? []).reduce((n, h) => n + h.count, 0);
+  const { ring: checkInRing, sheet: checkInRingSheet } = useCheckInRing(clientId, isSelf);
+
+  // ── карточка дня: фото и одна кнопка (облик «Воздух», вариант Б владельца 19.10.2026) ──
+  const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const minutes = program?.meta?.minutesPerSession ?? null;
+  const corner = pickDays.length > 1
+    ? { label: undone ? 'Есть несделанная' : 'Другой день', warn: !!undone, onClick: () => { haptics.selection(); setDayPick(true); } }
+    : undefined;
+  const freeWorkout = { label: 'Свободная тренировка', icon: 'play' as const, onClick: () => go(`/clients/${clientId}/workout`) };
+  let hero: React.ReactNode = null;
+  if (doneToday) {
+    hero = (
+      <PhotoHero
+        photo="done"
+        ariaLabel="Сегодня тренировка сделана"
+        tag="Сегодня сделано"
+        title={workoutsTotal > 1 ? `Это ${workoutsTotal}-я тренировка` : 'Первая тренировка сделана'}
+        sub={doneNext ? `следующая — ${doneNext}` : 'мышцы растут на отдыхе'}
+        action={{
+          label: 'Ещё тренировка',
+          ghost: true,
+          onClick: () => {
+            if (todayDay) startToday();
+            else if (nextSession) startPlanned(nextSession.id);
+            else show('newWorkout', { clientId });
+          },
+        }}
+        onOpen={todayDay ? () => setDayPreview(true) : undefined}
+        openLabel="Посмотреть следующую тренировку"
+      />
+    );
+  } else if (todayDay) {
+    hero = (
+      <PhotoHero
+        photo={dayPhoto(todayDay)}
+        ariaLabel="Тренировка на сегодня"
+        tag={['Тренировка дня', booked ? `в ${timeOf(booked.scheduledAt)}` : minutes ? `~${minutes} мин` : null].filter(Boolean).join(' · ')}
+        title={todayDay.title.split(':')[0]!.trim()}
+        sub={daySummary(todayDay)}
+        action={{ label: 'Начать', icon: 'play', onClick: () => void startToday() }}
+        corner={corner}
+        onOpen={() => setDayPreview(true)}
+      />
+    );
+  } else if (restHero) {
+    hero = (
+      <PhotoHero
+        photo="rest"
+        ariaLabel="Сегодня отдых — ближайшая тренировка"
+        tag="Сегодня отдых"
+        title={restHero.day.title.split(':')[0]!.trim()}
+        sub={`следующая — ${fmtWhen(restHero.session.scheduledAt)}`}
+        action={{ label: 'Сделать сегодня', ghost: true, onClick: () => void startPlanned(restHero.session.id) }}
+        corner={corner}
+        onOpen={() => setDayPreview(true)}
+      />
+    );
+  } else if (scheduled) {
+    hero = <PhotoHero photo="rest" ariaLabel="Сегодня отдых" tag="Сегодня отдых" title="Мышцы растут, пока ты отдыхаешь" />;
+  } else if (programReady) {
+    // программы нет: занимающемуся сам её составит ИИ; клиент тренера может составить сам —
+    // тренер увидит и поправит (владелец 19.10.2026), назначит свою — она заменит эту
+    hero = (
+      <PhotoHero
+        photo="legs"
+        ariaLabel="Программы пока нет"
+        tag={isSelf ? 'Своя программа' : 'Программа'}
+        title={isSelf ? 'Программы пока нет' : 'Программа ещё не назначена'}
+        sub={isSelf ? 'ИИ составит её под цель за минуту — с весами' : 'Можно составить самому — тренер увидит и поправит'}
+        action={{ label: 'Составить программу', icon: 'sparkles', onClick: () => show('newProgram') }}
+        secondary={freeWorkout}
+      />
+    );
+  }
+
+  // ── кольца: готовность мышц, самочувствие, привычки (нет данных — тренировки недели) ──
+  const goal = momentum ? Math.max(momentum.week.goal, momentum.week.done) : 0;
+  const trainingRing: Ring | null = momentum && goal > 0 ? {
+    key: 'week', label: 'Тренировки', tone: 'red',
+    value: <>{momentum.week.done}<small>/{goal}</small></>,
+    frac: momentum.week.done / goal,
+    aria: `Тренировки на этой неделе: ${momentum.week.done} из ${goal}`,
+  } : null;
+  const readinessRing: Ring | null = avg != null ? {
+    key: 'ready', label: 'Готовность', tone: 'green',
+    value: <>{avg}<small>%</small></>,
+    frac: avg / 100,
+    aria: `Готовность мышц ${avg} процентов — открыть карту тела`,
+    onClick: () => { haptics.selection(); show('body', { clientId }); },
+  } : null;
+  const habitsRing: Ring | null = habits ? {
+    key: 'habits', label: 'Привычки', tone: 'yellow',
+    value: <>{habits.done}<small>/{habits.total}</small></>,
+    frac: habits.total ? habits.done / habits.total : 0,
+    aria: `Привычки: отмечено ${habits.done} из ${habits.total} — перейти к привычкам`,
+    onClick: () => { haptics.selection(); document.querySelector('[data-tour="habits"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
+  } : null;
+  const rings = [readinessRing ?? trainingRing, checkInRing, habitsRing ?? (readinessRing ? trainingRing : null)].filter((r): r is Ring => r != null);
+
   return (
     <>
       <Header />
       <div className="screen home-chalk stagger-in">
-        {/* облик «Мел и гриф»: дата сверху, крупное приветствие, аватар — вход в профиль */}
         <HomeHead
-          date={todayLabel()}
           name={clientName}
           avatarSrc={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
           newsDot={newsDot}
@@ -293,391 +385,171 @@ function ClientHomeInner() {
         )}
         {streakParty.milestone != null && <StreakCelebration days={streakParty.milestone} onClose={streakParty.close} />}
 
-        <div className="hc-flow">
-
-        {/* Идёт тренировка — самое важное, что сейчас можно показать, поэтому
-            в самом верху. Появляется сама, без действий клиента. */}
-        {activeWorkout && (
-          <Card
-            onClick={() => go(`/clients/${activeWorkout.clientId}/workout`)}
-            style={{ marginBottom: 12 }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span
-                style={{
-                  width: 44, height: 44, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--volt-grad)', color: 'var(--volt-ink)',
-                }}
-              >
-                <Icon name="play" size={20} strokeWidth={2} />
-              </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 800, fontSize: 15 }}>Идёт тренировка</div>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
-                  {activeWorkout.title} · подходов {activeWorkout.setsDone} из {activeWorkout.setsTotal}
-                </div>
-              </div>
-              <Icon name="chevron" size={18} color="var(--text-mute)" />
-            </div>
-            {activeWorkout.setsTotal > 0 && (
-              <div style={{ marginTop: 10 }}>
-                <ProgressBar value={activeWorkout.setsDone} max={activeWorkout.setsTotal} />
-              </div>
-            )}
-          </Card>
-        )}
-
-        {/* Одно дело за раз (разбор Codex 09.10.2026): идущая тренировка — выше, потом одно
-            самое важное, остальные — «Ещё 2 дела». Порядок — по важности: забытая тренировка,
-            пропущенная, пауза, переезд бота. */}
-        <Notices>
-          <StaleWorkoutBanner />
-          <MissedSessionCard clientId={clientId} program={program} mineOnly={!isSelf} />
-          {me?.pause && <PauseBanner clientId={clientId} pause={me.pause} />}
-          <BotMoveCard />
-        </Notices>
-        </div>
-
-        {/* тренировка дня — на грифе: название, вес первого подхода клеймом, «Начать».
-            Якорь экскурсии — только когда программа есть: без неё экскурсия рассказывала про
-            «тренировку дня», которой на экране нет («Программы пока нет») */}
-        <div data-tour={program ? 'today-hero' : undefined}>
-        {doneToday ? (
-          <DoneHero
-            next={doneNext}
-            onMore={() => {
-              if (todayDay) startToday();
-              else if (nextSession) startPlanned(nextSession.id);
-              else show('newWorkout', { clientId });
-            }}
-            onOpen={todayDay ? () => setDayPreview(true) : undefined}
-          />
-        ) : todayDay ? (
-          <BarHero
-            day={todayDay}
-            meta={heroMeta(
-              todayDay,
-              program?.meta?.minutesPerSession ?? null,
-              booked ? booked.week : curWeek?.week ?? 1,
-              program?.weeks.length ?? 1,
-              PHASE_PLAIN[(booked ? bookedWeek : curWeek)?.phase ?? ''] ?? null,
-              booked ? new Date(booked.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : null,
-            )}
-            onStart={() => void startToday()}
-            // тап по полосе — «Тренировка дня»: упражнения, минуты, замена, «Начать»
-            onOpen={() => setDayPreview(true)}
-          />
-        ) : restHero ? (
-          <BarHero
-            day={restHero.day}
-            meta={`следующая — ${new Date(restHero.session.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })} в ${new Date(restHero.session.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`}
-            rest
-            startLabel="Сделать сегодня"
-            onStart={() => void startPlanned(restHero.session.id)}
-            onOpen={() => setDayPreview(true)}
-          />
-        ) : (
-          <div className="hc-flow">
-            <SectionTitle
-              action={program ? (
-                <button onClick={() => go('/me/program', 'tab')} style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)', background: 'none' }}>
-                  Программа
-                </button>
-              ) : undefined}
-            >
-              Тренировка на сегодня
-            </SectionTitle>
-          </div>
-        )}
-        {todayDay && dayPreview && (
-          <DayPreview
-            day={todayDay}
-            dayNumber={booked ? booked.day : todayIdx + 1}
-            week={booked ? booked.week : curWeek?.week ?? 1}
-            phase={(booked ? bookedWeek : curWeek)?.phase ?? null}
-            minutes={program?.meta?.minutesPerSession ?? null}
-            clientId={clientId}
-            canSwap={isSelf}
-            onStart={() => { setDayPreview(false); void startToday(); }}
-            onClose={() => setDayPreview(false)}
-          />
-        )}
-        {!todayDay && restHero && dayPreview && (
-          <DayPreview
-            day={restHero.day}
-            dayNumber={restHero.session.day}
-            week={restHero.session.week}
-            phase={restWeek?.phase ?? null}
-            minutes={program?.meta?.minutesPerSession ?? null}
-            clientId={clientId}
-            canSwap={isSelf}
-            onStart={() => { setDayPreview(false); void startPlanned(restHero.session.id); }}
-            onClose={() => setDayPreview(false)}
-          />
-        )}
-        <div className="hc-flow">
-        {pickDays.length > 1 && (
-          <Card onClick={() => { haptics.selection(); setDayPick(true); }} style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', minHeight: 56 }}>
-            <span aria-hidden style={{ width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: undone ? 'var(--partial)' : 'var(--text-dim)' }}>
-              <Icon name="calendar" size={18} />
-            </span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>
-                {undone ? `«${undone.title}» ещё не сделана` : 'Другой день программы'}
-              </div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 1, lineHeight: 1.35 }}>
-                {undone ? `сделать её сегодня вместо дня ${booked!.day}` : booked ? `сегодня по расписанию — день ${booked.day}` : 'любой день этой недели'}
-              </div>
-            </div>
-            <Icon name="chevron" size={16} color="var(--text-mute)" />
-          </Card>
-        )}
-        <ProgramDayPickSheet open={dayPick} onClose={() => setDayPick(false)} days={pickDays} onPick={pickDay} shownLabel={booked ? 'сегодня по расписанию' : 'следующая по расписанию'} onWholeProgram={() => { setDayPick(false); go('/me/program', 'tab'); }} />
-        {carry.map((a) => (
-          <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-            <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--c-blue)' }}>
-              <Icon name="refresh" size={20} />
-            </span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 15, overflowWrap: 'anywhere' }}>{a.title}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
-                осталось {a.exercisesCount} упр. · {a.setsCount} подх.
-              </div>
-            </div>
-            <Button onClick={() => void startPlanned(a.id)} style={{ minHeight: 40, padding: '0 14px', flexShrink: 0 }}>Добить</Button>
-          </Card>
-        ))}
-
-        {todayDay || restHero ? null : scheduled ? (
-          // программа в расписании, но сегодня тренировки нет — это отдых, а не «программы нет»
-          <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--ready)' }}>
-              <Icon name="sleep" size={20} />
-            </span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 15 }}>Сегодня отдых</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
-                {nextSession
-                  ? `Следующая: ${new Date(nextSession.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })}, ${new Date(nextSession.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })} — ${nextSessionDay?.title ?? 'тренировка'}`
-                  : 'Мышцы растут, пока ты отдыхаешь.'}
-              </div>
-            </div>
-            {/* планы поменялись — следующую тренировку можно сделать сегодня */}
-            {nextSession && (
-              <Button variant="surface" onClick={() => void startPlanned(nextSession.id)} style={{ minHeight: 40, padding: '0 12px', flexShrink: 0, fontSize: 13 }}>
-                Сделать сегодня
-              </Button>
-            )}
-          </Card>
-        ) : isSelf ? (
-          // занимается сам: программу составить некому, кроме ИИ — это и есть главное действие
-          // красная здесь одна кнопка ниже — карточка без красной рамки и красной плашки значка (One Plate)
-          <Card>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text)' }}>
-                <Icon name="sparkles" size={22} strokeWidth={2.2} />
-              </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 800, fontSize: 15 }}>Программы пока нет</div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.4 }}>
-                  ИИ составит её под цель за минуту — с весами и разгрузками
-                </div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
-              {/* тот же короткий поток, что при первом входе; большая форма — внутри */}
-              <Button full onClick={() => show('newProgram')}>
-                <Icon name="sparkles" size={15} />
-                Составить программу
-              </Button>
-              {/* «Повторить прошлую» убрана по просьбе владельца: смысла в ней он не видит */}
-              <Button full variant="surface" onClick={() => go(`/clients/${clientId}/workout`)}>
-                <Icon name="play" size={15} />
-                Свободная тренировка
-              </Button>
-            </div>
-          </Card>
-        ) : (
-          // клиент тренера без программы — может составить себе сам (владелец 19.10.2026: «тренер
-          // увидит, исправит, если что»); тренеру придёт сообщение, назначит свою — она заменит эту
-          <EmptyState
-            icon="dumbbell"
-            title="Программа ещё не назначена"
-            description="Можно составить её самому за минуту — тренер увидит и поправит, если нужно. Или начни свободную тренировку."
-            action={
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <Button full onClick={() => show('newProgram')}>
-                  <Icon name="sparkles" size={15} />
-                  Составить программу
-                </Button>
-                {/* свободная — без вопроса о самочувствии: плановых весов нет, снижать нечего */}
-                <Button full variant="surface" onClick={() => go(`/clients/${clientId}/workout`)}>
-                  <Icon name="play" size={15} />
-                  Свободная тренировка
-                </Button>
-              </div>
-            }
-          />
-        )}
-        </div>
-
-        </div>
-
-        <div className="hc-flow">
-        {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
-        {assigned.length > 0 && (
-          <>
-            <SectionTitle>Тренировка от тренера</SectionTitle>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {assigned.map((a) => (
-                <Card key={a.id}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>{a.title}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
-                        {a.exercisesCount} упр. · {a.setsCount} подходов
-                        {a.scheduledAt ? ` · на ${a.scheduledAt.slice(8, 10)}.${a.scheduledAt.slice(5, 7)}` : ''}
-                      </div>
-                    </div>
-                  </div>
-                  <Button
-                    full
-                    style={{ marginTop: 12 }}
-                    onClick={() => startPlanned(a.id)}
-                  >
-                    Начать тренировку
-                  </Button>
-                </Card>
-              ))}
-            </div>
-          </>
-        )}
-
-        </div>
-
-        {/* итоги прошлого месяца — первые 7 дней нового: красная карточка, касание — сторис */}
-        {momentum?.month && <div className="hc-flow"><MonthRecapCard clientId={clientId} recap={momentum.month} style={{ marginTop: 12 }} /></div>}
-
-        {/* неделя и самочувствие — парой: на телефоне друг под другом, на широком экране рядом */}
-        <div className="hc-pair">
-        {/* неделя мелом: черта — тренировался, круг — сегодня; ниже три счёта (макет «Мела и грифа») */}
-        {momentum && (
-          <ChalkWeek
-            m={momentum}
-            habits={habits}
-            recovery={avg}
-            streak={game ? game.streakWeeks : null}
-          />
-        )}
-
-        {/* самочувствие сегодня — от него зависят веса на сегодня (поправка считается при старте) */}
-        <CheckInCard clientId={clientId} isSelf={isSelf} />
-        </div>
-
-        {/* «Потренируйся ещё N раз» — до ближайшего рубежа, когда результат становится виден */}
-        {momentum && <ResultPathCard clientId={clientId} workouts={(momentum.history ?? []).reduce((n, h) => n + h.count, 0)} />}
-
-        <div className="hc-flow">
-        {/* напоминания — по одному: отчёт за неделю (ждёт тренер) первым, установка значка —
-            потом; остальные — «Ещё 1 напоминание» (разбор Codex 09.10.2026) */}
-        <Notices label={['напоминание', 'напоминания', 'напоминаний']}>
-          {/* отчёт за неделю — клиенту тренера, с пятницы по понедельник */}
-          {!isSelf && <WeeklyReportCard clientId={clientId} />}
-          {/* «обычно в вт и чт около 19:00 — поставить в расписание?» — занимающемуся сам */}
-          {isSelf && <UsualSlotCard clientId={clientId} program={program} />}
-          {/* замеры — раз в 4 недели: вес стоит, а объёмы уходят */}
-          <MeasureNudge clientId={clientId} workouts={(momentum?.history ?? []).reduce((n, h) => n + h.count, 0)} />
-          {/* иконка на экран телефона — после первой тренировки, когда ясно, что приложение нужно */}
-          {!activeWorkout && (momentum?.history ?? []).reduce((n, h) => n + h.count, 0) > 0 && (
-            <HomeScreenHint style={{ marginTop: 12 }} />
-          )}
-          {/* сайт в браузере — поставить значком (в Telegram карточка не появляется) */}
-          <InstallAppHint style={{ marginTop: 12 }} />
-        </Notices>
-        {checkInSheet}
-
-        {/* последнее сообщение тренера — только если оно есть: пустая карточка
-            «тренер пока ничего не писал» занимала место зря. Касание — вся переписка. */}
-        {!isSelf && lastNote && (
-          <>
-            <SectionTitle>От тренера</SectionTitle>
-            <Card onClick={openChat}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Avatar name={coach?.name ?? 'Тренер'} size={36} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
+        <div className="hc-flow air">
+          {/* идёт тренировка — самое важное, что сейчас можно показать */}
+          {activeWorkout && (
+            <Card onClick={() => go(`/clients/${activeWorkout.clientId}/workout`)}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span style={{ width: 44, height: 44, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt)', color: 'var(--volt-ink)' }}>
+                  <Icon name="play" size={20} strokeWidth={2} />
+                </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  {/* превью сообщения — целиком в «Заметках» по нажатию */}
-                  <div data-clamp-ok style={{ fontSize: 13, lineHeight: 1.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' }}>
-                    «{lastNote.text}»
+                  <div style={{ fontWeight: 600, fontSize: 16 }}>Идёт тренировка</div>
+                  <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2 }}>
+                    {activeWorkout.title} · {activeWorkout.setsDone} из {activeWorkout.setsTotal} подходов
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>
-                    {fmtRelativeDay(lastNote.at)} · {chatUnread ? <b style={{ color: 'var(--text)' }}>новое — ответить</b> : 'ответить'}
+                </div>
+                <Icon name="chevron" size={18} color="var(--text-mute)" />
+              </div>
+              {activeWorkout.setsTotal > 0 && (
+                <div style={{ marginTop: 10 }}>
+                  <ProgressBar value={activeWorkout.setsDone} max={activeWorkout.setsTotal} />
+                </div>
+              )}
+            </Card>
+          )}
+
+          {/* срочное — по одному: забытая тренировка, пропущенная, пауза, переезд бота */}
+          <Notices>
+            <StaleWorkoutBanner />
+            <MissedSessionCard clientId={clientId} program={program} mineOnly={!isSelf} />
+            {me?.pause && <PauseBanner clientId={clientId} pause={me.pause} />}
+            <BotMoveCard />
+          </Notices>
+
+          {momentum && <WeekStrip m={momentum} />}
+
+          {/* якорь экскурсии — только когда программа есть: иначе она рассказывала бы про
+              тренировку дня, которой на экране нет */}
+          <div data-tour={program ? 'today-hero' : undefined}>{hero}</div>
+
+          {rings.length > 0 && <Rings items={rings} />}
+          {checkInRingSheet}
+
+          {todayDay && dayPreview && (
+            <DayPreview
+              day={todayDay}
+              dayNumber={booked ? booked.day : todayIdx + 1}
+              week={booked ? booked.week : curWeek?.week ?? 1}
+              phase={(booked ? bookedWeek : curWeek)?.phase ?? null}
+              minutes={minutes}
+              clientId={clientId}
+              canSwap={isSelf}
+              onStart={() => { setDayPreview(false); void startToday(); }}
+              onClose={() => setDayPreview(false)}
+            />
+          )}
+          {!todayDay && restHero && dayPreview && (
+            <DayPreview
+              day={restHero.day}
+              dayNumber={restHero.session.day}
+              week={restHero.session.week}
+              phase={restWeek?.phase ?? null}
+              minutes={minutes}
+              clientId={clientId}
+              canSwap={isSelf}
+              onStart={() => { setDayPreview(false); void startPlanned(restHero.session.id); }}
+              onClose={() => setDayPreview(false)}
+            />
+          )}
+          <ProgramDayPickSheet open={dayPick} onClose={() => setDayPick(false)} days={pickDays} onPick={pickDay} shownLabel={booked ? 'сегодня по расписанию' : 'следующая по расписанию'} onWholeProgram={() => { setDayPick(false); go('/me/program', 'tab'); }} />
+
+          {/* «Добить» — недоделанное с прошлой тренировки */}
+          {carry.map((a) => (
+            <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 16, overflowWrap: 'anywhere' }}>{a.title}</div>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2 }}>
+                  осталось {a.exercisesCount} упр. · {a.setsCount} подх.
+                </div>
+              </div>
+              <Button onClick={() => void startPlanned(a.id)} style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>Добить</Button>
+            </Card>
+          ))}
+
+          {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
+          {assigned.map((a) => (
+            <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>От тренера{a.scheduledAt ? ` · на ${a.scheduledAt.slice(8, 10)}.${a.scheduledAt.slice(5, 7)}` : ''}</div>
+                <div style={{ fontWeight: 600, fontSize: 16, overflowWrap: 'anywhere', marginTop: 1 }}>{a.title}</div>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 1 }}>{a.exercisesCount} упр. · {a.setsCount} подходов</div>
+              </div>
+              <Button onClick={() => startPlanned(a.id)} style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>Начать</Button>
+            </Card>
+          ))}
+
+          {/* последнее сообщение тренера — касание открывает переписку */}
+          {!isSelf && lastNote && (
+            <Card onClick={openChat} ariaLabel="Сообщение от тренера — открыть переписку">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <Avatar name={coach?.name ?? 'Тренер'} size={40} src={coach?.avatarFileId ? photoUrl(coach.avatarFileId) : coach?.telegramPhotoUrl ?? null} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div data-clamp-ok style={{ fontSize: 15, lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                    {lastNote.text}
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3 }}>
+                    {coach?.name?.split(' ')[0] ?? 'Тренер'} · {fmtRelativeDay(lastNote.at)}{chatUnread ? <b style={{ color: 'var(--text)' }}> · новое</b> : null}
                   </div>
                 </div>
               </div>
             </Card>
-          </>
-        )}
+          )}
 
+          {/* подсказки — по одной (правило 2 «Воздуха»): отчёт тренеру, обычное время, замеры,
+              итоги месяца, первые шаги, значок на экран */}
+          <Notices label={['подсказка', 'подсказки', 'подсказок']}>
+            {!isSelf && <WeeklyReportCard clientId={clientId} />}
+            {momentum?.month && <MonthRecapCard clientId={clientId} recap={momentum.month} />}
+            {momentum && me && (
+              <FirstStepsCard
+                clientId={clientId}
+                isSelf={isSelf}
+                hasProgram={!!program}
+                workouts={workoutsTotal}
+                anketaShort={!me.anketa?.nutritionMode}
+              />
+            )}
+            {isSelf && <UsualSlotCard clientId={clientId} program={program} />}
+            <MeasureNudge clientId={clientId} workouts={workoutsTotal} />
+            {!activeWorkout && workoutsTotal > 0 && <HomeScreenHint />}
+            <InstallAppHint />
+          </Notices>
+          {checkInSheet}
 
-        {/* новичку — чек-лист «Первые шаги» (как у Caliber): программа, первая тренировка, фото, замеры */}
-        {momentum && me && (
-          <FirstStepsCard
-            clientId={clientId}
-            isSelf={isSelf}
-            hasProgram={!!program}
-            workouts={(momentum.history ?? []).reduce((n, h) => n + h.count, 0)}
-            // короткая анкета (без «подробнее») не спрашивала про питание
-            anketaShort={!me.anketa?.nutritionMode}
-          />
-        )}
-        {/* Главная — только про сегодняшний день: тренировка, неделя, самочувствие, привычки и
-            то, что нужно сейчас (сообщение тренера, отчёт, запись). Вода и питание — во вкладке
-            «Питание», восстановление мышц и прирост за месяц — во вкладке «Прогресс»: раньше здесь
-            было до десяти карточек подряд (владелец 04.10: «слишком много кнопок — человек теряется»). */}
-        {/* привычки дня пузырьками — есть что отметить каждый день, а не только в дни тренировок */}
-        <div data-tour="habits">
-          <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} heightCm={me?.heightCm ?? null} />
-        </div>
+          {/* привычки дня — есть что отметить каждый день, а не только в дни тренировок */}
+          <div data-tour="habits">
+            <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} heightCm={me?.heightCm ?? null} />
+          </div>
 
-        {/* восстановление мини-картой — касание открывает «Тело» (как в «Роме» владельца, 06.10.2026) */}
-        <MiniRecoveryCard clientId={clientId} sex={me?.sex ?? null} />
-
-        {/* ИИ-тренер — только тем, кто занимается сам: у клиента тренера есть живой тренер */}
-        {isSelf && <div data-tour="coach-ask"><CoachAskCard clientId={clientId} /></div>}
-
-        {/* записаться к тренеру самому — без переписки «а в четверг можно?» */}
-        {!isSelf && booking && (booking.enabled || nextBooking) && (
-          <Card onClick={() => show('booking')} style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt-soft)', color: 'var(--text-dim)' }}>
-              <Icon name="calendar" size={19} strokeWidth={2.2} />
-            </span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 15 }}>{nextBooking ? 'Моя запись' : 'Записаться к тренеру'}</div>
-              {/* переносится, а не обрезается: «свободных окон: 113…» не влезало в 320px */}
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.3 }}>
-                {nextBooking
-                  ? `${new Date(nextBooking.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })}, ${new Date(nextBooking.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}${booking.enabled ? ' · ещё окна' : ''}`
-                  : `свободных окон: ${booking.days.reduce((n, d) => n + d.slots.length, 0)} на 2 недели`}
+          {/* записаться к тренеру самому — без переписки «а в четверг можно?» */}
+          {!isSelf && booking && (booking.enabled || nextBooking) && (
+            <Card onClick={() => show('booking')} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
+                <Icon name="calendar" size={20} strokeWidth={2.2} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 16 }}>{nextBooking ? 'Моя запись' : 'Записаться к тренеру'}</div>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.3 }}>
+                  {nextBooking
+                    ? `${new Date(nextBooking.scheduledAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })}, ${timeOf(nextBooking.scheduledAt)}`
+                    : `свободных окон: ${booking.days.reduce((n, d) => n + d.slots.length, 0)}`}
+                </div>
               </div>
-            </div>
-            <Icon name="chevron" size={16} color="var(--text-mute)" />
-          </Card>
-        )}
-
-
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
+            </Card>
+          )}
         </div>
-
       </div>
     </>
   );
 }
 
-
 /**
- * Самочувствие дня (сон / мышцы / энергия) — строкой на главной, шкалы — в шторке.
- * Отмечено — та же строка с итогом «сон 4/5 · мышцы 3/5 · энергия 4/5».
+ * Самочувствие дня (сон / мышцы / энергия) — кольцом на главной, шкалы — в шторке.
+ * «Самочувствие» из меню «+» ведёт сюда с ?checkin=1 — сразу шторка; параметр одноразовый.
  */
-function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }) {
+function useCheckInRing(clientId: string, isSelf: boolean): { ring: Ring | null; sheet: React.ReactNode } {
   const toast = useApp((s) => s.toast);
   const qc = useQueryClient();
   const { data: existing, isLoading } = useQuery({
@@ -687,10 +559,7 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<DailyCheckIn>(NEUTRAL_CHECKIN);
   const [saving, setSaving] = useState(false);
-  // «Самочувствие» из меню красной кнопки ведёт сюда с ?checkin=1 — сразу шторка со шкалами;
-  // параметр одноразовый
   const [params, setParams] = useSearchParams();
-  const cardRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (isLoading || !params.get('checkin')) return;
     setDraft(existing ?? NEUTRAL_CHECKIN);
@@ -705,7 +574,7 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
       await qc.invalidateQueries({ queryKey: ['checkin-today', clientId] });
       void qc.invalidateQueries({ queryKey: ['gamification', clientId] });
       setEditing(false);
-      toast(isSelf ? 'Отмечено ✓' : 'Спасибо! Тренер увидит это ✓');
+      toast(isSelf ? 'Отмечено' : 'Отмечено — тренер увидит');
     } catch (e) {
       toast(errorText(e, 'Не удалось сохранить'));
     } finally {
@@ -713,45 +582,27 @@ function CheckInCard({ clientId, isSelf }: { clientId: string; isSelf: boolean }
     }
   }
 
-  if (isLoading) return null;
-
   const open = () => { haptics.selection(); setDraft(existing ?? NEUTRAL_CHECKIN); setEditing(true); };
-  // Одна строка вместо трёх шкал по пять блоков и кнопки: на главной до тренировки было 15
-  // целей, а заранее закрашенные «нормально» блоки выглядели уже отмеченными (разбор глазами
-  // клиента 08.10.2026, решение владельца — «самочувствие одной строкой»). Шкалы — в шторке.
-  return (
-    <>
-      <section
-        ref={cardRef}
-        className="hc-card hc-checkin-row"
-        role="button"
-        tabIndex={0}
-        aria-label={existing ? 'Самочувствие сегодня — изменить' : 'Как ты сегодня? Отметить сон, мышцы и энергию'}
-        onClick={open}
-        onKeyDown={(e) => { if (e.key === 'Enter') open(); }}
-      >
-        <span className="hc-checkin-icons" aria-hidden>
-          {CHECKIN_FIELDS.map((f) => (
-            <span key={f.key} className={`checkin-row ${f.tone}`}><span className="checkin-icon"><Icon name={f.icon} size={15} strokeWidth={2.2} /></span></span>
-          ))}
-        </span>
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <span className="hc-checkin-title">{existing ? 'Самочувствие' : 'Как ты сегодня?'}</span>
-          <span className="hc-checkin-sub">
-            {existing
-              ? CHECKIN_FIELDS.map((f) => `${f.label.toLowerCase()} ${existing[f.key]}/5`).join(' · ')
-              : isSelf ? 'три касания — веса подстроятся' : 'три касания — тренер увидит'}
-          </span>
-        </span>
-        <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
-      </section>
-      <Sheet local open={editing} onClose={() => setEditing(false)} title="Как ты сегодня?">
-        <p style={{ margin: '-4px 0 14px', fontSize: 13, lineHeight: 1.45, color: 'var(--text-dim)' }}>
-          {isSelf ? 'Веса на сегодня подстроятся под самочувствие.' : 'Веса на сегодня подстроятся под самочувствие, а тренер увидит отметку.'}
-        </p>
-        <CheckInScale value={draft} onChange={setDraft} />
-        <Button full disabled={saving} onClick={submit} style={{ marginTop: 16 }}>{saving ? 'Сохраняю…' : 'Отметить'}</Button>
-      </Sheet>
-    </>
+  const avg = existing ? Math.round((CHECKIN_FIELDS.reduce((n, f) => n + existing[f.key], 0) / CHECKIN_FIELDS.length) * 10) / 10 : null;
+  const ring: Ring | null = isLoading ? null : {
+    key: 'checkin',
+    label: existing ? 'Самочувствие' : 'Как ты?',
+    tone: 'blue',
+    value: avg != null ? <>{String(avg).replace('.', ',')}<small>/5</small></> : <Icon name="plus" size={22} strokeWidth={2.4} />,
+    frac: avg != null ? avg / 5 : null,
+    aria: existing
+      ? `Самочувствие: ${CHECKIN_FIELDS.map((f) => `${f.label.toLowerCase()} ${existing[f.key]} из 5`).join(', ')} — изменить`
+      : 'Как ты сегодня? Отметить сон, мышцы и энергию',
+    onClick: open,
+  };
+  const sheet = (
+    <Sheet local open={editing} onClose={() => setEditing(false)} title="Как ты сегодня?">
+      <p style={{ margin: '-4px 0 14px', fontSize: 15, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+        {isSelf ? 'Веса на сегодня подстроятся под самочувствие.' : 'Веса подстроятся, а тренер увидит отметку.'}
+      </p>
+      <CheckInScale value={draft} onChange={setDraft} />
+      <Button full disabled={saving} onClick={submit} style={{ marginTop: 16 }}>{saving ? 'Сохраняю…' : 'Отметить'}</Button>
+    </Sheet>
   );
+  return { ring, sheet };
 }

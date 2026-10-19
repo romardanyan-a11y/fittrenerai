@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider, QueryCache } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
 import './theme/global.css';
+import './theme/vozdukh.css';
 import { App } from './App.js';
 
 // «Тарифы и условия», оферта и политика — открыты без входа (их смотрит ЮKassa); код отдельным файлом

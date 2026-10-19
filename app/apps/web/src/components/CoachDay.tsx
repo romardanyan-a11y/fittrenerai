@@ -6,7 +6,7 @@ import type { CoachDay, ScheduledSession } from '../api/types.js';
 import type { ClientProgram, ProgramDay } from '@fit/shared';
 import { Icon } from './Icon.js';
 import { Card, ListCard, ListRow, Button, SectionTitle } from './ui.js';
-import { BarHero } from './ChalkHome.js';
+import { PhotoHero, dayPhoto } from './AirHome.js';
 import { CountUpText } from '../lib/fx.js';
 import { fmtTime } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
@@ -72,14 +72,16 @@ export function NextSessionHero({ s, now, onStart, onOpen }: { s: ScheduledSessi
   const response = s.clientResponse === 'confirmed' ? 'придёт' : s.clientResponse === 'reschedule' ? 'просит перенести' : null;
   return (
     <div data-tour="coach-next">
-      <BarHero
-        day={sessionDay(program, s)}
-        kicker={`Следующая · ${fmtTime(s.scheduledAt)} · ${startsIn(s.scheduledAt, now)}`}
-        heading={s.clientName}
-        meta={[s.title, response].filter(Boolean).join(' · ')}
-        openLabel={`Открыть карточку клиента: ${s.clientName}`}
-        onStart={onStart}
+      {/* облик «Воздух» (вариант Б, 19.10.2026): ближайшая тренировка — фотокарточкой */}
+      <PhotoHero
+        photo={dayPhoto(sessionDay(program, s))}
+        ariaLabel={`Следующая тренировка: ${s.clientName}`}
+        tag={`${fmtTime(s.scheduledAt)} · ${startsIn(s.scheduledAt, now)}`}
+        title={s.clientName}
+        sub={[s.title, response].filter(Boolean).join(' · ')}
+        action={{ label: 'Начать тренировку', icon: 'play', onClick: onStart }}
         onOpen={onOpen}
+        openLabel={`Открыть карточку клиента: ${s.clientName}`}
       />
     </div>
   );

@@ -8,6 +8,7 @@ import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { Icon, type IconName } from './Icon.js';
 import { useEscLayer } from './ui.js';
+import { useIsSelf } from '../store/app.js';
 
 type Tab = { path: string; icon: IconName; label: string };
 /** Пункт меню красной кнопки: что добавить / начать. */
@@ -71,6 +72,8 @@ function clock(sec: number): string {
  * прогресса подходов (тренер может уйти в расписание и вернуться одним тапом).
  */
 export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
+  // до раннего выхода ниже: хуки — в одном порядке на каждом рендере
+  const isSelf = useIsSelf();
   const go = useTransitionNav();
   const show = useOverlay((s) => s.show);
   const { pathname } = useLocation();
@@ -108,6 +111,8 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
         { key: 'weight', icon: 'scale', label: 'Вес и замеры', hint: 'взвешивание, талия, грудь', run: () => show('measure', { clientId }) },
         { key: 'checkin', icon: 'bolt', label: 'Самочувствие', hint: 'сон, мышцы, энергия', run: () => go('/me?checkin=1', 'tab') },
         { key: 'photo', icon: 'camera', label: 'Фото прогресса', hint: 'спереди, сбоку, сзади', run: () => show('photos', { clientId }) },
+        // ИИ-тренер переехал сюда с главной (облик «Воздух», 19.10.2026): у клиента тренера — живой тренер
+        ...(isSelf ? [{ key: 'ask', icon: 'sparkles' as IconName, label: 'Спросить ИИ-тренера', hint: 'вес, замена, питание', run: () => show('coach', { clientId }) }] : []),
       ]
     : [
         { key: 'start', icon: 'play', label: 'Начать тренировку', hint: 'выбрать клиента', main: true, run: () => show('quickStart') },
