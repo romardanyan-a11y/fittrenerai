@@ -572,6 +572,8 @@ export const ProgramMetaSchema = z.object({
   source: z.enum(['ai', 'rules', 'import', 'copy']).optional(),
   /** copy — с какой заготовки или программы скопирована */
   copiedFrom: z.string().max(80).optional(),
+  /** программу составил себе сам клиент тренера (тренер её ещё не назначал) — он может её менять */
+  by: z.enum(['client']).optional(),
   /** уровень клиента, под который составлена программа */
   level: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
   /** акцент тренера («Ягодицы», «Ноги»…) и уклон раскладки по нему */

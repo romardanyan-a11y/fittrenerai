@@ -618,6 +618,10 @@ export interface Api {
     referredCount: number; monthsEarned: number; badge: string | null;
   }>;
 
+  /* «уже видел» интерфейса — на сервере (lib/flags.ts) */
+  getFlags(): Promise<{ flags: Record<string, string> }>;
+  setFlags(set: Record<string, string | null>): Promise<unknown>;
+
   /* статистика владельца (воронка тренеров, «где теряются») */
   trackEvents(events: Array<{ name: string; props?: Record<string, string | number | boolean | null>; at?: number }>): Promise<unknown>;
   adminWhoami(): Promise<{ admin: boolean }>;

@@ -62,6 +62,7 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
   const workout = useWorkout((s) => s.workout);
   const lightDayOn = useWorkout((s) => s.lightDay);
   const idlePaused = useWorkout((s) => s.idlePaused);
+  const anyDone = (workout?.exercises ?? []).some((e) => e.sets.some((st) => st.done));
   const dayLighter = !!workout?.loadAdjust?.applied || lightDayOn;
   const rest = useWorkout((s) => s.rest);
   // нижний ряд — опора для подсказки после подхода: она встаёт ровно над ним
@@ -172,9 +173,12 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
     >
       {/* шапка: выход, время, общий прогресс */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        {/* тот же значок, что в «Упражнении»: тренировка сворачивается вниз, а не закрывается крестом */}
-        <button onClick={onLeave ?? onExit} aria-label="Выйти из тренировки" style={roundBtn(44)}>
-          <Icon name="chevron" size={20} strokeWidth={2.2} style={{ transform: 'rotate(90deg)' }} />
+        {/* тот же значок, что в «Упражнении»: со сделанными подходами — свернуть вниз; пока
+            ни одного — крестик «закрыть», и случайно открытая тренировка закрывается сразу */}
+        <button onClick={onLeave ?? onExit} aria-label={anyDone ? 'Выйти из тренировки' : 'Закрыть тренировку'} style={roundBtn(44)}>
+          {anyDone
+            ? <Icon name="chevron" size={20} strokeWidth={2.2} style={{ transform: 'rotate(90deg)' }} />
+            : <Icon name="close" size={20} strokeWidth={2.2} />}
         </button>
         <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
           {who && <div style={{ fontSize: 'var(--t-sm)', fontWeight: 800, overflowWrap: 'anywhere', marginBottom: 1 }}>{who}</div>}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { storageGet, storageSet } from '../lib/storage.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MuscleSlug, WorkoutExercise } from '@fit/shared';
 import { resolveMuscleSplit } from '@fit/shared/data';
@@ -45,13 +46,17 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
   const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
   const confirm = useApp((s) => s.confirm);
-  const [scope, setScope] = useState<'today' | 'forever'>('today');
+  // выбор запоминается: кто меняет упражнение во всей программе, обычно делает так и дальше
+  // (раньше сбрасывался на «Только сегодня», и владелец решил, что замены во всей программе нет)
+  const remembered = (): 'today' | 'forever' => (storageGet('fit.swap.scope') === 'forever' ? 'forever' : 'today');
+  const [scope, setScopeRaw] = useState<'today' | 'forever'>(remembered);
+  const setScope = (v: 'today' | 'forever') => { setScopeRaw(v); storageSet('fit.swap.scope', v); };
   const [busy, setBusy] = useState<string | null>(null);
   // шторка доигрывает уход — держим последнее упражнение
   const last = useRef<WorkoutExercise | null>(exercise);
   if (exercise) last.current = exercise;
   const shown = exercise ?? last.current;
-  useEffect(() => { if (exercise) setScope('today'); }, [exercise]);
+  useEffect(() => { if (exercise) setScopeRaw(remembered()); }, [exercise]);
 
   // рабочий вес и повторы — по самому тяжёлому подходу: разминка не должна занижать замену
   const top = shown ? topSet(shown.sets) : null;
@@ -121,12 +126,12 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
       {canForever && (
         <div style={{ marginBottom: 12 }}>
           <Segmented
-            options={[{ value: 'today', label: 'Только сегодня' }, { value: 'forever', label: 'Навсегда' }]}
+            options={[{ value: 'today', label: 'Только сегодня' }, { value: 'forever', label: 'Во всей программе' }]}
             value={scope}
             onChange={setScope}
           />
           <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.4 }}>
-            {scope === 'today' ? 'Программа не изменится — в следующий раз будет прежнее упражнение.' : 'Заменю и в этой тренировке, и во всей программе.'}
+            {scope === 'today' ? 'Программа не изменится — в следующий раз будет прежнее упражнение.' : 'Заменю и сегодня, и во всех следующих тренировках программы.'}
           </div>
         </div>
       )}

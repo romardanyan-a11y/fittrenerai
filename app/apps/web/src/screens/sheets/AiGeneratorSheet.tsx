@@ -27,6 +27,7 @@ import { CyclesDiagram } from '../../components/CyclesDiagram.js';
 import { DEFAULT_DAYS } from '../../components/ProgramScheduleCard.js';
 import { StrengthEditor, type StrengthRow } from '../../components/StrengthEditor.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
+import { ClientLimitsField } from '../../components/ClientLimitsField.js';
 import { errorText } from '../../lib/errors.js';
 import { haptics } from '../../platform/telegram.js';
 
@@ -116,6 +117,8 @@ export function AiGeneratorSheet() {
   const [focus, setFocus] = useState<string[]>(SPLIT_FOCUS[String(ctx.focusSplit ?? '')] ?? []);
   const [equipment, setEquipmentRaw] = useState<string[]>([]);
   const [note, setNoteRaw] = useState('');
+  // упражнения, которые тренер не хочет видеть в программе (кроме травм и «Не делать» из анкеты)
+  const [avoid, setAvoid] = useState<string[]>([]);
   const setWeeks = touch(setWeeksRaw);
   const setCustomWeeks = touch(setCustomWeeksRaw);
   const setWeekdays = touch(setWeekdaysRaw);
@@ -213,6 +216,7 @@ export function AiGeneratorSheet() {
       if (kind === 'program') {
         const d = await api.draftProgram(clientId, {
           weeks, daysPerWeek: days, weekdays, rest, effort, tempo, model, minutesPerSession: minutes, focus, baselines, split: effSplit,
+          avoidExerciseIds: avoid,
           ...(note.trim() ? { note: note.trim() } : {}), equipment,
         });
         setDraft(d);
@@ -535,6 +539,13 @@ export function AiGeneratorSheet() {
 
           {step === 3 && (
             <>
+              <ClientLimitsField
+                clientId={clientId}
+                name={isSelf ? null : client?.fullName.split(' ')[0] ?? null}
+                anketaAvoid={client?.anketa?.avoidExerciseIds ?? []}
+                value={avoid}
+                onChange={setAvoid}
+              />
               {splitOptions.length > 1 && (
                 <Field label="Схема недели">
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>

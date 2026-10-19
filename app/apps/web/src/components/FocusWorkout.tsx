@@ -111,6 +111,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   const dismissRestDone = useWorkout((s) => s.dismissRestDone);
 
   const exs = useMemo(() => [...(workout?.exercises ?? [])].sort(byOrder), [workout?.exercises]);
+  const anyDone = exs.some((e) => e.sets.some((st) => st.done));
   const firstOpen = exs.findIndex((e) => e.sets.some((s) => !s.done));
   const [focus, setFocus] = useState(() => Math.max(0, firstOpen));
   const [exMenu, setExMenu] = useState(false);
@@ -323,8 +324,11 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
       {/* шапка: свернуть, время и прогресс, «Завершить», меню */}
       <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--bg)', paddingTop: 'env(safe-area-inset-top, 0px)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px 6px 4px' }}>
-          <button onClick={onExit} aria-label="Выйти из тренировки" style={iconBtn}>
-            <Icon name="chevron" size={22} strokeWidth={2} style={{ transform: 'rotate(90deg)' }} />
+          {/* пока ни одного подхода — крестик «закрыть»: открыл случайно — одно касание, и ты на главной */}
+          <button onClick={onExit} aria-label={anyDone ? 'Выйти из тренировки' : 'Закрыть тренировку'} style={iconBtn}>
+            {anyDone
+              ? <Icon name="chevron" size={22} strokeWidth={2} style={{ transform: 'rotate(90deg)' }} />
+              : <Icon name="close" size={22} strokeWidth={2} />}
           </button>
           <div style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}>
             <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>

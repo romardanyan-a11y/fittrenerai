@@ -1,6 +1,7 @@
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAnalytics } from './lib/analytics.js';
+import { loadFlags, useFlags } from './lib/flags.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SELF_TENANT } from '@fit/shared';
 import { restoreQueryCache, persistQueryCache, cacheOwner } from './lib/queryPersist.js';
@@ -103,6 +104,8 @@ export function App() {
           void qc.invalidateQueries({ refetchType: 'none' });
         }
         setSession(s);
+        // «уже видел» с сервера — до экскурсии и праздников
+        if (api.mode === 'live') void loadFlags(); else useFlags.setState({ ready: true });
       })
       .catch((e) => { if (!cancelled) setAuthErr(e instanceof Error ? e.message : 'UNKNOWN'); })
       .finally(() => clearTimeout(slowTimer));
@@ -325,9 +328,10 @@ function TourHost({ isClient }: { isClient: boolean }) {
   const ready = isClient || (coachClients?.length ?? 0) > 0;
   const tourKind = isClient ? 'client' : 'coach';
   const home = isClient ? '/me' : '/today';
+  const flagsReady = useFlags((s) => s.ready);
   useEffect(() => {
     // в автоматическом браузере (проверки вёрстки) сама не стартует — только из «Я»
-    if (kind || !real || !ready || pathname !== home || tourSeen(tourKind) || navigator.webdriver) return;
+    if (kind || !real || !ready || !flagsReady || pathname !== home || tourSeen(tourKind) || navigator.webdriver) return;
     const anchor = isClient ? '[data-tour="today-hero"]' : '[data-tour="tab-/today"]';
     let tries = 0;
     const t = window.setInterval(() => {
@@ -336,7 +340,7 @@ function TourHost({ isClient }: { isClient: boolean }) {
       else if (tries > 20) window.clearInterval(t);
     }, 500);
     return () => window.clearInterval(t);
-  }, [kind, real, ready, pathname, home, tourKind, isClient, start]);
+  }, [kind, real, ready, flagsReady, pathname, home, tourKind, isClient, start]);
   if (!kind) return null;
   return <Tour kind={kind} steps={kind === 'client' ? CLIENT_TOUR(isSelf) : COACH_TOUR} onDone={stop} />;
 }

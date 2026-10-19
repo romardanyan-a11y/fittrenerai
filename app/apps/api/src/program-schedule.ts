@@ -202,11 +202,20 @@ export async function unscheduleProgram(tenantId: string, clientId: string, now 
  * в те же дни с первой недели (и не раньше прежней даты старта). Иначе будущие
  * тренировки старой просто снимаются.
  */
-export async function carryScheduleToNewProgram(tenantId: string, clientId: string, old: unknown, now = new Date()) {
+export async function carryScheduleToNewProgram(tenantId: string, clientId: string, old: unknown, now = new Date(), chosen?: unknown) {
   const prev = old as ProgramSchedule | null | undefined;
+  // дни, выбранные в мастере новой программы («вс, вт, ср»), важнее прежних: раньше их брали
+  // только для числа тренировок, а расписание вставало в старые пн/ср/пт (владелец 19.10.2026)
+  const picked = Array.isArray(chosen) && chosen.length && chosen.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    ? [...new Set(chosen as number[])]
+    : null;
   if (prev?.weekdays?.length && prev.time && prev.mode) {
     const today = localDate(now, validTimeZone(prev.tz));
     const startDate = prev.startDate && prev.startDate > today ? prev.startDate : today;
+    if (picked) {
+      const r = await scheduleProgram(tenantId, clientId, { ...prev, weekdays: picked, startDate, restart: true }, now);
+      if (!('error' in r)) return r.created;
+    }
     const r = await scheduleProgram(tenantId, clientId, { ...prev, startDate, restart: true }, now);
     if (!('error' in r)) return r.created;
   }

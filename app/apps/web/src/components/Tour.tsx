@@ -91,6 +91,9 @@ export function Tour({ kind, steps, onDone }: { kind: string; steps: TourStep[];
     return () => { window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); };
   }, [measure]);
 
+  // «видел» — сразу, как экскурсия началась: закрыл приложение на середине — снова не начнётся
+  // (раньше отметка ставилась только в конце, и экскурсия шла на каждом заходе, 19.10.2026)
+  useEffect(() => { markTourSeen(kind); }, [kind]);
   const finish = useCallback(() => {
     markTourSeen(kind);
     onDone();
