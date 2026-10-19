@@ -35,9 +35,9 @@ export function ClientLimitsField({ clientId, name, anketaAvoid, value, onChange
   return (
     <section style={{ background: 'var(--surface)', borderRadius: 16, boxShadow: 'var(--card-shadow)', padding: 14, marginBottom: 14 }}>
       {/* без имени в заголовке: «для Михаил» без склонения резал глаз */}
-      <div style={{ fontSize: 15, fontWeight: 800 }}>Что учтём{name ? <span style={{ fontWeight: 600, color: 'var(--text-mute)' }}> · {name}</span> : null}</div>
+      <div style={{ fontSize: 15, fontWeight: 650 }}>Что учтём{name ? <span style={{ fontWeight: 600, color: 'var(--text-mute)' }}> · {name}</span> : null}</div>
       {limits.length === 0 && fromAnketa.length === 0 ? (
-        <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45 }}>Травм и ограничений не отмечено.</p>
+        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.45 }}>Травм и ограничений не отмечено.</p>
       ) : (
         <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
           {limits.map((c) => (
@@ -53,14 +53,14 @@ export function ClientLimitsField({ clientId, name, anketaAvoid, value, onChange
             </div>
           )}
           {limits.length > 0 && (
-            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
               Упражнения, которые грузят больные суставы, в программу не попадут.
             </p>
           )}
         </div>
       )}
 
-      <div style={{ fontSize: 13, fontWeight: 700, margin: '12px 0 6px' }}>Не включать в программу</div>
+      <div style={{ fontSize: 14, fontWeight: 600, margin: '12px 0 6px' }}>Не включать в программу</div>
       {value.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
           {value.map((id) => (
@@ -69,7 +69,7 @@ export function ClientLimitsField({ clientId, name, anketaAvoid, value, onChange
               type="button"
               onClick={() => remove(id)}
               aria-label={`Вернуть «${byId.get(id)?.nameRu ?? id}» в программу`}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '0 10px 0 12px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 13, fontWeight: 700 }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '0 10px 0 12px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}
             >
               {byId.get(id)?.nameRu ?? id}
               <Icon name="close" size={14} />
@@ -96,7 +96,7 @@ export function ClientLimitsField({ clientId, name, anketaAvoid, value, onChange
               style={{ textAlign: 'left', minHeight: 44, padding: '10px 14px', border: 'none', borderTop: i ? '1px solid var(--line-2)' : 'none', background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}
             >
               <span style={{ flex: 1, minWidth: 0 }}>{e.nameRu}</span>
-              <span style={{ fontSize: 12.5, color: 'var(--text-mute)' }}>не включать</span>
+              <span style={{ fontSize: 13.5, color: 'var(--text-mute)' }}>не включать</span>
             </button>
           ))}
         </div>

@@ -6,7 +6,7 @@ export function ResponseBadge({ response }: { response: 'confirmed' | 'reschedul
   return (
     <span
       style={{
-        display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0, fontWeight: 700,
+        display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0, fontWeight: 600,
         color: ok ? 'var(--ready)' : 'var(--partial)',
       }}
     >

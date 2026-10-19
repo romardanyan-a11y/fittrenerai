@@ -143,7 +143,7 @@ export function RecipeEditor({ recipe, onClose }: { recipe: CoachRecipe | null; 
         </div>
       )}
       {query.trim().length >= 2 && found.length === 0 && (
-        <div style={{ fontSize: 12.5, color: 'var(--text-mute)', margin: '6px 2px 0' }}>Такого продукта в справочнике нет — возьми похожий.</div>
+        <div style={{ fontSize: 13.5, color: 'var(--text-mute)', margin: '6px 2px 0' }}>Такого продукта в справочнике нет — возьми похожий.</div>
       )}
 
       <div className="re-label">Как готовить — шаг на строку</div>

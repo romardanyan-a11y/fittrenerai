@@ -190,11 +190,11 @@ export function MuscleMap({
     <div style={{ display: 'flex', gap: 6, justifyContent: 'center', alignItems: 'flex-start', paddingBottom: 6 }}>
       <div style={{ flex: 1, maxWidth: 150 }}>
         <MuscleFigure view="front" sex={sexResolved} scores={scores} theme={theme} onSelect={onSelect} height={height} />
-        <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Спереди</div>
+        <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-mute)', marginTop: 6 }}>Спереди</div>
       </div>
       <div style={{ flex: 1, maxWidth: 150 }}>
         <MuscleFigure view="back" sex={sexResolved} scores={scores} theme={theme} onSelect={onSelect} height={height} />
-        <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Сзади</div>
+        <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-mute)', marginTop: 6 }}>Сзади</div>
       </div>
     </div>
   );
@@ -216,7 +216,7 @@ export function ReadinessLegend({ theme, load }: { theme: Theme; load?: boolean 
   return (
     <div style={{ display: 'flex', gap: 14, justifyContent: 'center', marginTop: 8 }}>
       {items.map((i) => (
-        <span key={i.t} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--text-dim)' }}>
+        <span key={i.t} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-dim)' }}>
           <span style={{ width: 10, height: 10, borderRadius: 3, background: i.c }} />
           {i.t}
         </span>

@@ -77,10 +77,10 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
         <Card style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
           <span aria-hidden style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}><Icon name="target" size={20} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: 15 }}>Режим дня</div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Выбери привычки, которые берёшь в работу: сон, белок, вода или свои</div>
+            <div style={{ fontWeight: 650, fontSize: 15 }}>Режим дня</div>
+            <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Выбери привычки, которые берёшь в работу: сон, белок, вода или свои</div>
           </div>
-          <Button variant="surface" onClick={() => setConfig(true)} style={{ minHeight: 40, padding: '0 12px', flexShrink: 0, fontSize: 13 }}>Выбрать</Button>
+          <Button variant="surface" onClick={() => setConfig(true)} style={{ minHeight: 40, padding: '0 12px', flexShrink: 0, fontSize: 14 }}>Выбрать</Button>
         </Card>
         {createPortal(
           <Sheet local open={config} onClose={() => setConfig(false)} title="Мои привычки">
@@ -125,7 +125,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
           <div style={{ minWidth: 0 }}>
             <h3 style={{ margin: '0 0 2px', fontSize: 17 }}>Режим дня</h3>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-mute)' }}>Сон, белок и вода ускоряют восстановление</p>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-mute)' }}>Сон, белок и вода ускоряют восстановление</p>
           </div>
           {/* «3/5» — уже в плитке «Привычки» в «Неделе»; здесь — полоса ниже (разбор 08.10.2026) */}
         </div>
@@ -176,7 +176,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
                     <Icon name="check" size={12} strokeWidth={3} />
                   </span>
                 </span>
-                <span style={{ fontSize: 12, fontWeight: 600, color: on ? 'var(--text)' : 'var(--text-mute)', textAlign: 'center', lineHeight: 1.2 }}>{it.short}</span>
+                <span style={{ fontSize: 13, fontWeight: 600, color: on ? 'var(--text)' : 'var(--text-mute)', textAlign: 'center', lineHeight: 1.2 }}>{it.short}</span>
               </button>
             );
           })}
@@ -219,7 +219,7 @@ function HabitGuide({ item, state, all, onPick }: { item: Item; state: HabitsSta
             key={i.id}
             onClick={() => onPick(i)}
             aria-pressed={i.id === item.id}
-            style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 6, height: 44, padding: '0 14px', borderRadius: 999, border: 0, fontSize: 13, fontWeight: i.id === item.id ? 700 : 600, background: i.id === item.id ? 'var(--surface)' : 'var(--surface-2)', color: i.id === item.id ? 'var(--text)' : 'var(--text-dim)', boxShadow: i.id === item.id ? 'inset 0 0 0 1.5px var(--text)' : undefined }}
+            style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 6, height: 44, padding: '0 14px', borderRadius: 999, border: 0, fontSize: 14, fontWeight: i.id === item.id ? 700 : 600, background: i.id === item.id ? 'var(--surface)' : 'var(--surface-2)', color: i.id === item.id ? 'var(--text)' : 'var(--text-dim)', boxShadow: i.id === item.id ? 'inset 0 0 0 1.5px var(--text)' : undefined }}
           >
             <HabitMark id={i.id} emoji={i.emoji} size={15} /> {i.short}
           </button>
@@ -230,7 +230,7 @@ function HabitGuide({ item, state, all, onPick }: { item: Item; state: HabitsSta
           <span style={{ width: 46, height: 46, borderRadius: 14, background: 'var(--surface-2)', color: 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}><HabitMark id={item.id} emoji={item.emoji} size={24} /></span>
           <div>
             <b style={{ display: 'block', fontSize: 16, marginBottom: 3 }}>{item.title}</b>
-            <span style={{ fontSize: 13, color: streak > 0 ? 'var(--ready)' : 'var(--text-mute)', fontWeight: 600 }}>
+            <span style={{ fontSize: 14, color: streak > 0 ? 'var(--ready)' : 'var(--text-mute)', fontWeight: 600 }}>
               {streak > 0 ? `${streak} ${streak === 1 ? 'день' : streak < 5 ? 'дня' : 'дней'} подряд` : 'сегодня ещё не отмечено'}
             </span>
           </div>
@@ -292,7 +292,7 @@ function HabitsConfigEditor({ clientId, state, weightKg, heightCm }: { clientId:
 
   return (
     <div>
-      <p style={{ margin: '-4px 0 10px', fontSize: 13, color: 'var(--text-mute)' }}>Включи нужные или добавь свою.</p>
+      <p style={{ margin: '-4px 0 10px', fontSize: 14, color: 'var(--text-mute)' }}>Включи нужные или добавь свою.</p>
       <ListCard style={{ background: 'var(--surface-2)' }}>
         {HABITS.map((h, i) => (
           <ListRow key={h.id} first={i === 0}>
@@ -312,7 +312,7 @@ function HabitsConfigEditor({ clientId, state, weightKg, heightCm }: { clientId:
       {/* готовые шаблоны — добавить одним касанием */}
       {HABIT_TEMPLATES.some((t) => !cfg.custom.some((c) => c.id === t.id)) && (
         <>
-          <div style={{ fontSize: 13, color: 'var(--text-mute)', margin: '16px 0 8px 2px' }}>Добавить из готовых</div>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', margin: '16px 0 8px 2px' }}>Добавить из готовых</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {HABIT_TEMPLATES.filter((t) => !cfg.custom.some((c) => c.id === t.id)).map((t) => (
               <button
@@ -333,7 +333,7 @@ function HabitsConfigEditor({ clientId, state, weightKg, heightCm }: { clientId:
           </div>
         </>
       )}
-      <label htmlFor="habit-new" style={{ display: 'block', fontSize: 13, color: 'var(--text-mute)', margin: '16px 0 6px 2px' }}>Своя привычка</label>
+      <label htmlFor="habit-new" style={{ display: 'block', fontSize: 14, color: 'var(--text-mute)', margin: '16px 0 6px 2px' }}>Своя привычка</label>
       <div style={{ display: 'flex', gap: 8 }}>
         <input
           id="habit-new"
@@ -351,5 +351,5 @@ function HabitsConfigEditor({ clientId, state, weightKg, heightCm }: { clientId:
 }
 
 // цель 44 px (было 30): ссылки под привычками и «Удалить» у своей привычки нажимают на ходу
-const linkBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 2, border: 0, background: 'transparent', color: 'var(--text)', fontWeight: 700, fontSize: 14, minHeight: 44, padding: '0', margin: '-7px 0', textDecoration: 'underline', textUnderlineOffset: 3 };
+const linkBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 2, border: 0, background: 'transparent', color: 'var(--text)', fontWeight: 600, fontSize: 14, minHeight: 44, padding: '0', margin: '-7px 0', textDecoration: 'underline', textUnderlineOffset: 3 };
 const para: React.CSSProperties = { fontSize: 14, margin: '10px 0 0', lineHeight: 1.5 };

@@ -1,3 +1,4 @@
+import { PHOTOS, dayPhoto } from './AirHome.js';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ProgramDay } from '@fit/shared';
@@ -54,15 +55,16 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
     >
       {/* шапка — тот же гриф, что у тренировки дня на главной (Bar Band): тренировка дня
           выбита на грифе, а не на цветной заливке фазы; фаза — словом в строке над названием */}
-      <div className="day-hero" style={{ position: 'relative', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 26px', color: '#fff', overflow: 'hidden' }}>
-        <button onClick={onClose} aria-label="Закрыть" style={{ position: 'relative', width: 40, height: 40, marginLeft: -8, border: 0, borderRadius: 12, background: 'rgba(0,0,0,.18)', color: '#fff', display: 'grid', placeItems: 'center' }}>
+      {/* облик «Воздух» (19.10.2026): шапка — фото «Живого зала» под тренировку, текст снизу на затемнении */}
+      <div style={{ position: 'relative', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 22px', color: '#fff', overflow: 'hidden', minHeight: 260, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: `linear-gradient(180deg, rgba(0,0,0,.25) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,.55) 65%, rgba(0,0,0,.82) 100%), url(${PHOTOS[dayPhoto(day)].src}) ${PHOTOS[dayPhoto(day)].pos} / cover no-repeat, #2a2c30` }}>
+        <button onClick={onClose} aria-label="Закрыть" style={{ position: 'relative', width: 40, height: 40, marginLeft: -8, border: 0, borderRadius: 12, background: 'rgba(255,255,255,.9)', color: '#121417', display: 'grid', placeItems: 'center' }}>
           <Icon name="back" size={20} strokeWidth={2.2} />
         </button>
-        <div style={{ position: 'relative', marginTop: 26 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.85 }}>
+        <div style={{ position: 'relative', marginTop: 26, textShadow: '0 1px 12px rgba(0,0,0,.35)' }}>
+          <div style={{ fontSize: 14, fontWeight: 600, opacity: 0.85 }}>
             Неделя {week} · день {dayNumber}{phase && PHASE_RU[phase] ? ` · ${PHASE_RU[phase]}` : ''}
           </div>
-          <h1 className="display" style={{ margin: '8px 0 0', fontSize: 30, fontWeight: 700, lineHeight: 1.08, overflowWrap: 'anywhere' }}>{title}</h1>
+          <h1 className="display" style={{ margin: '8px 0 0', fontSize: 30, fontWeight: 600, lineHeight: 1.08, overflowWrap: 'anywhere' }}>{title}</h1>
         </div>
       </div>
 
@@ -81,7 +83,7 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
           </span>
         </div>
 
-        <h2 style={{ margin: '22px 0 10px', fontSize: 17, fontWeight: 700 }}>
+        <h2 style={{ margin: '22px 0 10px', fontSize: 17, fontWeight: 600 }}>
           Упражнения <span style={{ color: 'var(--text-mute)', fontWeight: 600 }}>({day.exercises.length})</span>
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -100,7 +102,7 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
                 <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.exerciseId} size={60} radius={999} bordered={false} icon="dumbbell" />
               </button>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>
                   {ex.sets} × {repsLabel(ex)}{ex.weightKg ? ` · ${fmt(ex.weightKg)} кг` : ''}
                 </div>
                 <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.25, marginTop: 2, overflowWrap: 'anywhere' }}>{ex.name}</div>
@@ -123,7 +125,7 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
         <button
           onClick={() => { haptics.impact('medium'); onStart(); }}
           // главное действие экрана — красной таблеткой, как кнопка тренировки в доке (One Plate)
-          style={{ width: '100%', height: 58, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9 }}
+          style={{ width: '100%', height: 58, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9 }}
         >
           <Icon name="play" size={17} strokeWidth={2.4} />
           Начать тренировку

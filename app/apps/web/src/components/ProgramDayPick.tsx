@@ -61,7 +61,7 @@ export function ProgramDayPickSheet({ open, onClose, days, onPick, onWholeProgra
   const week = days[0]?.week;
   return (
     <Sheet local open={open} onClose={onClose} title="Какую тренировку сегодня?">
-      <p style={{ margin: '-4px 0 12px', fontSize: 13, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+      <p style={{ margin: '-4px 0 12px', fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>
         На главной — тренировка по расписанию. Можно сделать любой день недели: веса подставятся из программы.
       </p>
       {week != null && <SectionTitle>Неделя {week}</SectionTitle>}
@@ -71,7 +71,7 @@ export function ProgramDayPickSheet({ open, onClose, days, onPick, onWholeProgra
             <span
               aria-hidden
               style={{
-                width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14,
+                width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 650, fontSize: 14,
                 // сделано — зелёный блин, сегодня — красный, остальное — лунка (как «План»)
                 background: d.status === 'done' ? 'var(--hero-green)' : d.status === 'today' ? 'var(--plate-red)' : 'var(--surface)',
                 color: d.status === 'done' || d.status === 'today' ? '#fff' : 'var(--text)',
@@ -80,8 +80,8 @@ export function ProgramDayPickSheet({ open, onClose, days, onPick, onWholeProgra
               {d.status === 'done' ? <Icon name="check" size={18} strokeWidth={2.6} /> : d.day}
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{d.title}</div>
-              <div style={{ fontSize: 12.5, color: d.status === 'skipped' || d.status === 'next' ? 'var(--partial)' : 'var(--text-mute)', marginTop: 1 }}>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{d.title}</div>
+              <div style={{ fontSize: 13.5, color: d.status === 'skipped' || d.status === 'next' ? 'var(--partial)' : 'var(--text-mute)', marginTop: 1 }}>
                 {[pluralRu(d.exercises, 'упражнение', 'упражнения', 'упражнений'), d.status === 'today' ? shownLabel : HINT[d.status]].filter(Boolean).join(' · ')}
               </div>
             </div>
@@ -93,8 +93,8 @@ export function ProgramDayPickSheet({ open, onClose, days, onPick, onWholeProgra
             <Icon name="blocks" size={18} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Вся программа</div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 1 }}>другая неделя</div>
+            <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Вся программа</div>
+            <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 1 }}>другая неделя</div>
           </div>
           <Icon name="chevron" size={16} color="var(--text-mute)" />
         </ListRow>

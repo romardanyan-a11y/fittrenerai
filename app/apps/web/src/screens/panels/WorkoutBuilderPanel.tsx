@@ -168,10 +168,10 @@ export function WorkoutBuilderPanel() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <TechniqueThumb mediaId={e.mediaId} exerciseId={e.exerciseId} size={40} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ overflowWrap: 'break-word', fontWeight: 700, fontSize: 14 }}>
+                <div style={{ overflowWrap: 'break-word', fontWeight: 600, fontSize: 14 }}>
                   {e.name}
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+                <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
                   {e.sets} × {e.reps}{e.weightKg ? ` · ${String(e.weightKg).replace(".", ",")} кг` : ''}
                 </div>
               </div>
@@ -280,7 +280,7 @@ export function WorkoutBuilderPanel() {
 }
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
-  return <span style={{ fontSize: 11, color: 'var(--text-mute)' }}>{children}</span>;
+  return <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>{children}</span>;
 }
 
 function arrowStyle(disabled: boolean): React.CSSProperties {

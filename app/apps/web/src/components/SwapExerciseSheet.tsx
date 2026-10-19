@@ -195,7 +195,7 @@ export function SwapExerciseSheet({ clientId, target, onClose, onSwapped }: {
         {visible.map((o, i) => (
           <div key={o.exerciseId} style={{ display: 'contents' }}>
             {i === firstRare && (
-              <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, color: 'var(--text-mute)', margin: i ? '8px 2px 0' : '0 2px' }}>Реже используют</div>
+              <div style={{ fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-mute)', margin: i ? '8px 2px 0' : '0 2px' }}>Реже используют</div>
             )}
             <button
               onClick={() => void pick(o)}
@@ -211,14 +211,14 @@ export function SwapExerciseSheet({ clientId, target, onClose, onSwapped }: {
               <TechniqueThumb mediaId={o.mediaId} exerciseId={o.exerciseId} size={48} radius={11} animate={false} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 {/* название переносится: в базе есть длинные («Жим гантелей на наклонной скамье…») */}
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{o.name}</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{o.name}</div>
                 <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>{o.sub}</div>
               </div>
               <span style={{ flexShrink: 0, textAlign: 'right' }}>
                 {busy === o.exerciseId ? (
-                  <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>…</span>
+                  <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 600 }}>…</span>
                 ) : o.weightKg ? (
-                  <span className="mono" style={{ fontSize: 'var(--t-sm)', fontWeight: 800, color: 'var(--text-dim)' }}>{fmtKg(o.weightKg)} кг</span>
+                  <span className="mono" style={{ fontSize: 'var(--t-sm)', fontWeight: 650, color: 'var(--text-dim)' }}>{fmtKg(o.weightKg)} кг</span>
                 ) : (
                   <Icon name="refresh" size={15} style={{ color: 'var(--text-mute)' }} />
                 )}

@@ -49,7 +49,7 @@ export function AppearancePanel() {
                 )}
                 <span style={{ position: 'absolute', left: 8, width: 26, bottom: 8, height: 8, borderRadius: 4, background: 'var(--volt)' }} />
               </span>
-              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 8, fontSize: 'var(--t-sm)', fontWeight: 700 }}>
+              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 8, fontSize: 'var(--t-sm)', fontWeight: 600 }}>
                 <Icon name={m.icon} size={13} />
                 {m.label}
               </span>
@@ -62,7 +62,7 @@ export function AppearancePanel() {
       <SoundRow />
 
       {/* версия сборки — для поддержки («какая у тебя версия?»); из «Я» убрана */}
-      <div className="mono" style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-mute)', marginTop: 20 }}>
+      <div className="mono" style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-mute)', marginTop: 20 }}>
         версия {__BUILD__}
       </div>
     </Panel>
@@ -75,7 +75,7 @@ function SoundRow() {
   return (
     <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Звуки в тренировке</div>
+        <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Звуки в тренировке</div>
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
           подход засчитан, лучше прошлого раза, новый рекорд, тренировка завершена
         </div>

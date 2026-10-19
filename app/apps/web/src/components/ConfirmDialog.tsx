@@ -30,8 +30,8 @@ export function ConfirmDialog() {
           borderRadius: 18, padding: 20, boxShadow: 'var(--shadow)', animation: 'pop-in .18s ease',
         }}
       >
-        <div id="confirm-title" className="display" style={{ fontSize: 16, fontWeight: 700, marginBottom: message ? 6 : 16 }}>{title}</div>
-        {message && <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5, marginBottom: 18 }}>{message}</div>}
+        <div id="confirm-title" className="display" style={{ fontSize: 16, fontWeight: 600, marginBottom: message ? 6 : 16 }}>{title}</div>
+        {message && <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5, marginBottom: 18 }}>{message}</div>}
         <div style={{ display: 'flex', gap: 8 }}>
           <Button variant="surface" full onClick={() => resolveConfirm(false)}>{cancelLabel}</Button>
           <Button

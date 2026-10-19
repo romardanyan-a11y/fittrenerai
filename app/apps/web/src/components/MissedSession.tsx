@@ -69,7 +69,7 @@ export function MissedSessionCard({ clientId, program, mineOnly = false }: {
           <Icon name="calendar" size={19} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.3 }}>Тренировка не отмечена</div>
+          <div style={{ fontWeight: 650, fontSize: 15, lineHeight: 1.3 }}>Тренировка не отмечена</div>
           <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
             «{title}» · {whenRu(s.scheduledAt)}{list.length > 1 ? ` · ещё ${list.length - 1}` : ''}
           </div>
@@ -77,14 +77,14 @@ export function MissedSessionCard({ clientId, program, mineOnly = false }: {
       </div>
       {/* три в ряд; на узком телефоне «Пропустить» не влезала в треть — переносятся во второй ряд */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-        <Button variant="surface" disabled={busy} onClick={() => void run({ action: 'done' }, 'Отмечено: сделана')} style={{ flex: '1 1 88px', minHeight: 44, padding: '0 10px', fontSize: 13, borderRadius: 999 }}>
+        <Button variant="surface" disabled={busy} onClick={() => void run({ action: 'done' }, 'Отмечено: сделана')} style={{ flex: '1 1 88px', minHeight: 44, padding: '0 10px', fontSize: 14, borderRadius: 999 }}>
           <Icon name="check" size={15} strokeWidth={2.6} style={{ color: 'var(--plate-green-text)' }} />
           Сделал
         </Button>
-        <Button variant="surface" disabled={busy} onClick={() => void run({ action: 'skip' }, 'Пропущена')} style={{ flex: '1 1 88px', minHeight: 44, padding: '0 10px', fontSize: 13, borderRadius: 999 }}>
+        <Button variant="surface" disabled={busy} onClick={() => void run({ action: 'skip' }, 'Пропущена')} style={{ flex: '1 1 88px', minHeight: 44, padding: '0 10px', fontSize: 14, borderRadius: 999 }}>
           Пропустить
         </Button>
-        <Button variant="surface" disabled={busy} onClick={() => { haptics.selection(); setMoveOpen(true); }} style={{ flex: '1 1 88px', minHeight: 44, padding: '0 10px', fontSize: 13, borderRadius: 999 }}>
+        <Button variant="surface" disabled={busy} onClick={() => { haptics.selection(); setMoveOpen(true); }} style={{ flex: '1 1 88px', minHeight: 44, padding: '0 10px', fontSize: 14, borderRadius: 999 }}>
           Перенести
         </Button>
       </div>
@@ -103,7 +103,7 @@ function MoveSheet({ open, busy, session, title, onClose, onPick }: {
   const max = ymd(new Date(today.getTime() + 120 * 86_400_000));
   return (
     <Sheet local open={open} onClose={onClose} title="Перенести тренировку">
-      <p style={{ margin: '-4px 0 14px', fontSize: 13, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+      <p style={{ margin: '-4px 0 14px', fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>
         «{title}» встанет на выбранный день в то же время ({whenRu(session.scheduledAt).split(' в ')[1]}), а все следующие тренировки сдвинутся на столько же дней.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -113,13 +113,13 @@ function MoveSheet({ open, busy, session, title, onClose, onPick }: {
             type="button"
             disabled={busy}
             onClick={() => onPick(ymd(d))}
-            style={{ minHeight: 44, padding: '0 16px', borderRadius: 999, border: 0, background: 'var(--surface-2)', boxShadow: 'inset 0 0 0 1px var(--line)', color: 'var(--text)', fontSize: 14, fontWeight: 700 }}
+            style={{ minHeight: 44, padding: '0 16px', borderRadius: 999, border: 0, background: 'var(--surface-2)', boxShadow: 'inset 0 0 0 1px var(--line)', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}
           >
             {label(d, i)}
           </button>
         ))}
       </div>
-      <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 16, fontSize: 14, fontWeight: 700 }}>
+      <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 16, fontSize: 14, fontWeight: 600 }}>
         Другая дата
         <input
           type="date"

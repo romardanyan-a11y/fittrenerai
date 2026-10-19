@@ -105,7 +105,7 @@ export function NutritionPlanEditor({ initial, auto, coachTargets, saving, onCan
     }, apply);
   }
 
-  const label = (text: string) => <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-dim)', margin: '0 2px 6px' }}>{text}</div>;
+  const label = (text: string) => <div style={{ fontSize: 13, fontWeight: 650, color: 'var(--text-dim)', margin: '0 2px 6px' }}>{text}</div>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div>
@@ -122,8 +122,8 @@ export function NutritionPlanEditor({ initial, auto, coachTargets, saving, onCan
         </div>
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 13 }}>Эти нормы — в дневник клиента</div>
-            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>Эти нормы — в дневник клиента</div>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>
               {apply ? 'клиент будет считать калории от них' : 'в дневнике — расчёт по анкете (вес, цель, активность)'}
             </div>
           </div>
@@ -179,18 +179,18 @@ export function NutritionPlanEditor({ initial, auto, coachTargets, saving, onCan
             full
             disabled={meals.length >= 8}
             onClick={() => { haptics.selection(); setMeals((xs) => [...xs, { name: 'Перекус', time: '', kcal: '0', protein: '0', fat: '0', carbs: '0', items: '' }]); }}
-            style={{ fontSize: 13 }}
+            style={{ fontSize: 14 }}
           >
             <Icon name="plus" size={15} strokeWidth={2.2} />
             Приём пищи
           </Button>
-          <Button variant="surface" full onClick={spread} style={{ fontSize: 13 }}>
+          <Button variant="surface" full onClick={spread} style={{ fontSize: 14 }}>
             <Icon name="blocks" size={15} />
             Разложить нормы
           </Button>
         </div>
         {/* сумма по приёмам — сходится ли с нормой */}
-        <div style={{ marginTop: 10, fontSize: 12.5, lineHeight: 1.45, color: off ? 'var(--partial)' : 'var(--text-mute)' }}>
+        <div style={{ marginTop: 10, fontSize: 13.5, lineHeight: 1.45, color: off ? 'var(--partial)' : 'var(--text-mute)' }}>
           По приёмам: {sum.kcal} ккал · Б {sum.protein} · Ж {sum.fat} · У {sum.carbs}
           {t.kcal > 0 && (Math.abs(diff) < 1 ? ' — ровно по норме' : ` — ${diff > 0 ? 'больше' : 'меньше'} нормы на ${Math.abs(diff)} ккал`)}
         </div>
@@ -209,7 +209,7 @@ export function NutritionPlanEditor({ initial, auto, coachTargets, saving, onCan
         />
       </div>
 
-      {error && <div style={{ fontSize: 13, color: 'var(--fatigued)', lineHeight: 1.4 }}>{error}</div>}
+      {error && <div style={{ fontSize: 14, color: 'var(--fatigued)', lineHeight: 1.4 }}>{error}</div>}
       <div style={{ display: 'flex', gap: 8 }}>
         <Button variant="surface" onClick={onCancel} disabled={saving} style={{ flexShrink: 0 }}>Отмена</Button>
         <Button full onClick={save} disabled={saving}>
@@ -228,11 +228,11 @@ function NumBox({ label, value, onChange, small }: { label: string; value: strin
         onChange={(e) => onChange(e.target.value)}
         inputMode="numeric"
         aria-label={label}
-        style={{ textAlign: 'center', padding: small ? '8px 4px' : '10px 4px', fontWeight: 700 }}
+        style={{ textAlign: 'center', padding: small ? '8px 4px' : '10px 4px', fontWeight: 600 }}
       />
-      <span style={{ fontSize: 11, color: 'var(--text-mute)', textAlign: 'center', overflowWrap: 'anywhere' }}>{label}</span>
+      <span style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', overflowWrap: 'anywhere' }}>{label}</span>
     </label>
   );
 }
 
-const link: React.CSSProperties = { border: 0, background: 'transparent', padding: '4px 0', color: 'var(--c-blue)', fontSize: 12.5, fontWeight: 700, minHeight: 32 };
+const link: React.CSSProperties = { border: 0, background: 'transparent', padding: '4px 0', color: 'var(--c-blue)', fontSize: 13.5, fontWeight: 600, minHeight: 32 };

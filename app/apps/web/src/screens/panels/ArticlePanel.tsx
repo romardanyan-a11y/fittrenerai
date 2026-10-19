@@ -83,7 +83,7 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
           aside={!forClient && (
             <button
               onClick={() => setPicking(true)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--volt-text)', background: 'none' }}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600, color: 'var(--volt-text)', background: 'none' }}
             >
               <Icon name="send" size={15} /> Отправить
             </button>
@@ -133,32 +133,32 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
               ) : (
                 <span aria-hidden style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, background: 'currentColor', opacity: 0.12 }} />
               )}
-              <span className="mat-cover-tag" style={{ position: 'absolute', left: 14, bottom: 12, fontSize: 'var(--t-xs)', fontWeight: 800 }}>
+              <span className="mat-cover-tag" style={{ position: 'absolute', left: 14, bottom: 12, fontSize: 'var(--t-xs)', fontWeight: 650 }}>
                 {a.kind === 'protocol' ? 'Протокол · ' : ''}{a.category} · {a.minutes} мин
               </span>
             </div>
             <div style={{ padding: 14 }}>
-              <div className="display" style={{ fontWeight: 800, fontSize: 18, lineHeight: 1.25, letterSpacing: '-0.01em' }}>{a.title}</div>
-              <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 6 }}>{a.lead}</div>
+              <div className="display" style={{ fontWeight: 650, fontSize: 18, lineHeight: 1.25, letterSpacing: '-0.01em' }}>{a.title}</div>
+              <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 6 }}>{a.lead}</div>
             </div>
           </Card>
         ) : (
           <Card key={a.id} onClick={() => setOpenId(a.id)} style={{ padding: 12, display: 'flex', gap: 12, alignItems: 'flex-start' }}>
             <TopicTile category={a.category} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', lineHeight: 1.3, letterSpacing: '-0.01em' }}>{a.title}</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)', lineHeight: 1.3, letterSpacing: '-0.01em' }}>{a.title}</div>
               {/* вступление статьи — превью, целиком статья открывается по нажатию */}
               <div
                 data-clamp-ok
                 style={{
-                  fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.45, marginTop: 4,
+                  fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.45, marginTop: 4,
                   display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
                 }}
               >
                 {a.lead}
               </div>
               <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5 }}>
-                <span style={{ color: categoryTint(a.category), fontWeight: 700 }}>{a.kind === 'protocol' ? 'Протокол · ' : ''}{a.category}</span> · {a.minutes} мин
+                <span style={{ color: categoryTint(a.category), fontWeight: 600 }}>{a.kind === 'protocol' ? 'Протокол · ' : ''}{a.category}</span> · {a.minutes} мин
               </div>
             </div>
           </Card>
@@ -213,7 +213,7 @@ function SendArticleSheet({ open, article, onClose }: { open: boolean; article: 
         onChange={(v) => setAsPdf(v === 'pdf')}
         options={[{ value: 'pdf', label: 'Файлом PDF' }, { value: 'link', label: 'Ссылкой' }]}
       />
-      <div style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.45, margin: '10px 0 12px' }}>
+      <div style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.45, margin: '10px 0 12px' }}>
         {asPdf
           ? `«${article.title}» придёт в чат с ботом свёрстанным PDF — с вашим именем; клиент сохранит и откроет без интернета.`
           : `«${article.title}» придёт клиенту в Telegram — по кнопке откроется в приложении.`}
@@ -221,7 +221,7 @@ function SendArticleSheet({ open, article, onClose }: { open: boolean; article: 
       <ClientPickList
         onPick={toggle}
         trailing={(id) => (sent[id]
-          ? <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--c-green-text)' }}>отправлено</span>
+          ? <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--c-green-text)' }}>отправлено</span>
           : (
             // круг выбора: отмечен — тушью с галочкой (Ink Mark Rule)
             <span aria-hidden style={{ width: 24, height: 24, borderRadius: 999, display: 'grid', placeItems: 'center', background: picked.includes(id) ? 'var(--text)' : 'transparent', boxShadow: picked.includes(id) ? undefined : 'inset 0 0 0 1.5px var(--text-mute)', color: 'var(--bg)' }}>
@@ -254,7 +254,7 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
               onClick={onBack}
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
-                fontSize: 13, fontWeight: 700, color: 'var(--text-mute)', background: 'none',
+                fontSize: 14, fontWeight: 600, color: 'var(--text-mute)', background: 'none',
               }}
             >
               <Icon name="back" size={15} /> Все материалы
@@ -268,7 +268,7 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
       )}
       <h1
         className="display"
-        style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.22, letterSpacing: '-0.02em', margin: '0 0 10px' }}
+        style={{ fontSize: 22, fontWeight: 650, lineHeight: 1.22, letterSpacing: '-0.02em', margin: '0 0 10px' }}
       >
         {article.title}
       </h1>
@@ -277,7 +277,7 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
       {article.body.map((b, i) => {
         if (b.type === 'h') {
           return (
-            <h2 key={i} style={{ fontSize: 16, fontWeight: 800, margin: '20px 0 8px', letterSpacing: '-0.01em' }}>
+            <h2 key={i} style={{ fontSize: 16, fontWeight: 650, margin: '20px 0 8px', letterSpacing: '-0.01em' }}>
               {b.text}
             </h2>
           );
@@ -302,7 +302,7 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
             <ol key={i} style={{ margin: '4px 0 12px', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
               {(b.items ?? []).map((it, j) => (
                 <li key={j} style={{ display: 'flex', gap: 10, fontSize: 14, lineHeight: 1.5 }}>
-                  <span aria-hidden style={{ width: 24, height: 24, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--plate-red)', color: '#fff', fontSize: 12.5, fontWeight: 800 }}>{j + 1}</span>
+                  <span aria-hidden style={{ width: 24, height: 24, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--plate-red)', color: '#fff', fontSize: 13.5, fontWeight: 650 }}>{j + 1}</span>
                   <span style={{ color: 'var(--text-dim)', paddingTop: 2 }}>{say(it)}</span>
                 </li>
               ))}
@@ -312,7 +312,7 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
         if (b.type === 'quote') {
           return (
             <Card key={i} style={{ margin: '14px 0', padding: '13px 14px' }}>
-              <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.45 }}>{say(b.text ?? '')}</div>
+              <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.45 }}>{say(b.text ?? '')}</div>
             </Card>
           );
         }

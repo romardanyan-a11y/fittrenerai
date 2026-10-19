@@ -99,8 +99,8 @@ export function RecipesSection({ clientId, kcalLeft, proteinLeft, goal, canLog, 
   return (
     <section className="recipes" aria-label="Рецепты">
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Рецепты</h2>
-        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-mute)' }}>{pluralRu(pool.all.length, 'рецепт', 'рецепта', 'рецептов')}</span>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 650 }}>Рецепты</h2>
+        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)' }}>{pluralRu(pool.all.length, 'рецепт', 'рецепта', 'рецептов')}</span>
       </div>
       {/* Сначала ответ на «что съесть сейчас», потом рецепты своего тренера, каталог — одной
           строкой. Раньше блок был каталогом на пол-экрана: поиск, четыре плитки разделов, свои
@@ -254,7 +254,7 @@ function RecipeSheet({ recipe, clientId, canLog, onClose, coachLabel, onEdit }: 
     <Sheet local open={!!r} onClose={onClose} title={r?.title}>
       {r && (
         <>
-          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: -6 }}>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: -6 }}>
             {coachLabel ? `${coachLabel.toLowerCase()} · ` : ''}{r.minutes} мин · {r.servings > 1 ? `на ${pluralRu(r.servings, 'порцию', 'порции', 'порций')}, цифры — на одну` : 'одна порция'}
           </div>
           <div className="recipe-macros">

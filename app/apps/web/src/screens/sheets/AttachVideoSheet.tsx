@@ -60,14 +60,14 @@ export function AttachVideoSheet() {
   if (!setId) {
     return (
       <Sheet open onClose={close} title="⏺ Видео к подходу">
-        <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Подход не выбран.</div>
+        <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>Подход не выбран.</div>
       </Sheet>
     );
   }
 
   return (
     <Sheet open onClose={close} title="⏺ Видео к подходу">
-      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 12, lineHeight: 1.5 }}>
+      <div style={{ fontSize: 13, color: 'var(--text-mute)', marginBottom: 12, lineHeight: 1.5 }}>
         Снимите форму выполнения (до 20 сек) — видео сохранится в карточке подхода.
       </div>
 

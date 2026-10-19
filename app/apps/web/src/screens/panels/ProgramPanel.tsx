@@ -246,7 +246,7 @@ export function ProgramPanel() {
         {/* свои заготовки — первыми: их тренер уже собрал и проверил на других клиентах */}
         {!isSelf && templates.length > 0 && (
           <>
-            <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, color: 'var(--text-mute)', margin: '0 2px 8px' }}>Мои заготовки</div>
+            <div style={{ fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-mute)', margin: '0 2px 8px' }}>Мои заготовки</div>
             <ListCard style={{ marginBottom: 14 }}>
               {templates.map((t, i) => (
                 <ListRow key={t.id} first={i === 0} onClick={() => void fromTemplate(t.id, t.title)}>
@@ -254,7 +254,7 @@ export function ProgramPanel() {
                     <Icon name="copy" size={17} />
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{t.title}</div>
+                    <div style={{ fontWeight: 600, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{t.title}</div>
                     <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
                       {busyTpl === t.id ? 'считаем веса под клиента…' : `${t.weeks} нед · ${t.daysPerWeek} ${t.daysPerWeek >= 2 && t.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю · сохранена ${t.createdAt.slice(8, 10)}.${t.createdAt.slice(5, 7)}`}
                     </div>
@@ -285,7 +285,7 @@ export function ProgramPanel() {
               <Icon name="sparkles" size={22} strokeWidth={2.2} />
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 'var(--t-lg)' }}>Составить с ИИ</div>
+              <div style={{ fontWeight: 650, fontSize: 'var(--t-lg)' }}>Составить с ИИ</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.4 }}>
                 {isSelf ? 'два вопроса — и программа на 8 недель с разгрузками' : '1–16 недель, веса от силовых клиента, разгрузки по плану'}
               </div>
@@ -305,14 +305,14 @@ export function ProgramPanel() {
             <Icon name="note" size={20} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Перенести свою</div>
+            <div style={{ fontWeight: 650, fontSize: 'var(--t-md)' }}>Перенести свою</div>
             <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.4 }}>
               из заметок, Excel, другого приложения или по фото — как есть или с прогрессией
             </div>
           </div>
           <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
         </button>
-        <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, color: 'var(--text-mute)', margin: '4px 2px 8px' }}>
+        <div style={{ fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-mute)', margin: '4px 2px 8px' }}>
           Или готовый шаблон · 4 недели
         </div>
         {/* Подсказка про подстройку была карточкой в акцентной рамке и спорила
@@ -356,9 +356,9 @@ export function ProgramPanel() {
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                  <span style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{t.title}</span>
+                  <span style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{t.title}</span>
                   {fits(t) && (
-                    <span style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--ready)' }}>подходит</span>
+                    <span style={{ fontSize: 'var(--t-xs)', fontWeight: 600, color: 'var(--ready)' }}>подходит</span>
                   )}
                 </div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
@@ -368,7 +368,7 @@ export function ProgramPanel() {
                   {t.daysPerWeek} {t.daysPerWeek >= 2 && t.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю · {t.goal} · {envRu(t.environment)}
                 </div>
               </div>
-              <span style={{ flexShrink: 0, color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700, marginTop: 9 }}>
+              <span style={{ flexShrink: 0, color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 600, marginTop: 9 }}>
                 {generating === t.key ? 'генерирую…' : <Icon name="chevron" size={16} />}
               </span>
             </ListRow>
@@ -400,7 +400,7 @@ export function ProgramPanel() {
               onSelect={(w) => { setOpenWeek(w); setWeekPicked(true); }}
               height={44}
             />
-            <div style={{ fontSize: 'var(--t-sm)', fontWeight: 700, marginTop: 6 }}>
+            <div style={{ fontSize: 'var(--t-sm)', fontWeight: 600, marginTop: 6 }}>
               {program.weeks.find((w) => w.week === shownWeek)?.label}{shownWeek === nowWeek && program.weeks.length > 1 ? ' · идёт сейчас' : ''}
             </div>
             {/* вся программа таблицей: как тают запас и объём, как растут веса главных движений */}
@@ -421,7 +421,7 @@ export function ProgramPanel() {
           {/* «живая программа»: как веса подстраивались по факту тренировок */}
           {program.meta?.adjustments && program.meta.adjustments.length > 0 && (
             <Card style={{ padding: 12, marginBottom: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 'var(--t-sm)', marginBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 650, fontSize: 'var(--t-sm)', marginBottom: 6 }}>
                 <Icon name="up" size={14} strokeWidth={2.4} style={{ color: 'var(--ready)' }} />
                 Подстроено по факту тренировок
               </div>
@@ -524,7 +524,7 @@ export function ProgramPanel() {
             </Sheet>,
             document.body,
           )}
-          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
             Разверните день: «Добавить упражнение» — из базы (1300+) во все недели или в одну. Карандаш — поправить
             название, подходы, повторы и вес, поменять порядок стрелками, заменить на любое упражнение или убрать.
           </div>
@@ -641,7 +641,7 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
           value={draft.title}
           onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
           placeholder="Название дня"
-          style={{ ...numInput, width: '100%', fontWeight: 700, fontSize: 14, marginBottom: 10 }}
+          style={{ ...numInput, width: '100%', fontWeight: 600, fontSize: 14, marginBottom: 10 }}
         />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {draft.exercises.map((ex, i) => (
@@ -653,7 +653,7 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</div>
+                  <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</div>
                   {/* заменить на любое упражнение — прямо из правки (раньше только вне её) */}
                   <EditIconButton icon="refresh" label={`Заменить «${ex.name}»`} onClick={() => onSwap(ex, swapped)} />
                   <EditIconButton icon="close" label={`Убрать «${ex.name}»`} danger onClick={() => removeEx(i)} />
@@ -672,7 +672,7 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
             </div>
           ))}
           {draft.exercises.length === 0 && (
-            <div style={{ fontSize: 12, color: 'var(--text-mute)', padding: '4px 2px' }}>Все упражнения убраны — добавьте новые кнопкой ниже.</div>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '4px 2px' }}>Все упражнения убраны — добавьте новые кнопкой ниже.</div>
           )}
           <AddExerciseButton onClick={() => onAdd(
             [...new Set([...day.exercises, ...draft.exercises].map((e) => e.exerciseId))],
@@ -714,8 +714,8 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
     <Card style={{ padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }} onClick={() => setOpen(!open)}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 14 }}>{day.title}</div>
-          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 2 }}>
+          <div style={{ fontWeight: 600, fontSize: 14 }}>{day.title}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>
             {[day.focus.join(' · '), pluralRu(day.exercises.length, 'упражнение', 'упражнения', 'упражнений'), dayTempo ? tempoLabel(dayTempo) : null].filter(Boolean).join(' · ')}
           </div>
         </div>
@@ -744,7 +744,7 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
           style={{ height: 44, margin: '-4px 0 -4px -4px', padding: 0, border: 0, background: 'none', display: 'grid', placeItems: 'center', flexShrink: 0 }}
         >
           {/* подписью, а не голым ▶: тренер не догадывался, что любой день можно начать (09.10.2026) */}
-          <span style={{ height: 36, padding: '0 12px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 5, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 13, fontWeight: 800 }}>
+          <span style={{ height: 36, padding: '0 12px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 5, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 650 }}>
             <Icon name="play" size={12} strokeWidth={2.6} />
             Начать
           </span>
@@ -757,10 +757,10 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
               <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={36} radius={9} animate={false} />
               {/* название переносится, а не обрезается: «Тяга штанги в нак…» не прочитать */}
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</div>
+                <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{ex.name}</div>
               </div>
               <span style={{ textAlign: 'right', flexShrink: 0 }}>
-                <span className="mono" style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>
+                <span className="mono" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-dim)' }}>
                   {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${fmtKg(ex.weightKg)} кг` : ''}
                 </span>
                 {ex.targetRpe != null && <span style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>{rirLabel(ex.targetRpe)}</span>}
@@ -791,7 +791,7 @@ function ManageRow({ icon, title, sub, onClick, first, danger }: { icon: IconNam
         <Icon name={icon} size={17} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
+        <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{title}</div>
         {sub && <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{sub}</div>}
       </div>
       {!danger && <Icon name="chevron" size={16} color="var(--text-mute)" />}
@@ -823,7 +823,7 @@ function AddExerciseButton({ onClick }: { onClick: () => void }) {
       onClick={(e) => { e.stopPropagation(); onClick(); }}
       style={{
         display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 40, borderRadius: 10,
-        border: '1.5px dashed var(--line)', background: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 700,
+        border: '1.5px dashed var(--line)', background: 'none', color: 'var(--text)', fontSize: 14, fontWeight: 600,
       }}
     >
       <Icon name="plus" size={15} strokeWidth={2.4} />
@@ -858,7 +858,7 @@ function NumBox({ label, value, min, max, onChange }: { label: string; value: nu
         className="num-plain"
         style={{ ...numInput, width: 46, textAlign: 'center' }}
       />
-      <span style={{ fontSize: 11, color: 'var(--text-mute)' }}>{label}</span>
+      <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>{label}</span>
     </label>
   );
 }

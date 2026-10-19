@@ -83,11 +83,11 @@ function LiftRow({ lift, row, history, first, onEdit }: {
       }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 'var(--t-md)', fontWeight: 700 }}>{LIFT_RU[lift]}</div>
+        <div style={{ fontSize: 'var(--t-md)', fontWeight: 600 }}>{LIFT_RU[lift]}</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 3 }}>
           <span
             style={{
-              fontSize: 'var(--t-xs)', fontWeight: 700, color: tone.fg, background: tone.bg,
+              fontSize: 'var(--t-xs)', fontWeight: 600, color: tone.fg, background: tone.bg,
               borderRadius: 6, padding: tone.bg === 'transparent' ? 0 : '1px 6px',
             }}
           >
@@ -97,7 +97,7 @@ function LiftRow({ lift, row, history, first, onEdit }: {
             <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>по тренировкам {history}</span>
           )}
           {converted != null && (
-            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', fontWeight: 700 }}>≈ {converted} на раз</span>
+            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', fontWeight: 600 }}>≈ {converted} на раз</span>
           )}
         </div>
       </div>
@@ -130,10 +130,10 @@ function LiftRow({ lift, row, history, first, onEdit }: {
           className="mono"
           style={{
             width: 64, border: 0, outline: 'none', background: 'transparent', color: 'var(--text)',
-            fontSize: 16, fontWeight: 800, textAlign: 'right', padding: 0,
+            fontSize: 16, fontWeight: 650, textAlign: 'right', padding: 0,
           }}
         />
-        <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>кг</span>
+        <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 600 }}>кг</span>
       </label>
     </div>
   );

@@ -92,14 +92,14 @@ export function WhatsNewCard({ role, eligible }: {
             {!open && <span style={{ position: 'absolute', top: -2, right: -2, width: 10, height: 10, borderRadius: 999, background: 'var(--fatigued)', border: '2px solid var(--surface)' }} />}
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontWeight: 800, fontSize: 'var(--t-md)' }}>Новое в Setly</span>
-            <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)' }}>{items.length} {items.length === 1 ? 'изменение' : items.length < 5 ? 'изменения' : 'изменений'} · {open ? 'свернуть' : 'посмотреть'}</span>
+            <span style={{ display: 'block', fontWeight: 650, fontSize: 'var(--t-md)' }}>Новое в Setly</span>
+            <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)' }}>{items.length} {items.length === 1 ? 'изменение' : items.length < 5 ? 'изменения' : 'изменений'} · {open ? 'свернуть' : 'посмотреть'}</span>
           </span>
           <span aria-hidden style={{ color: 'var(--text-mute)', display: 'grid', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .2s' }}><Icon name="chevron" size={16} /></span>
         </button>
         <button
           onClick={() => { haptics.selection(); storageSet(KEY, '1'); setHidden(true); }}
-          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 10px', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 700 }}
+          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 10px', color: 'var(--text-mute)', fontSize: 13.5, fontWeight: 600 }}
         >
           Скрыть
         </button>
@@ -107,7 +107,7 @@ export function WhatsNewCard({ role, eligible }: {
       {open && (
         <ul style={{ listStyle: 'none', margin: 0, padding: '2px 16px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {items.map((it) => (
-            <li key={it.text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13, lineHeight: 1.4 }}>
+            <li key={it.text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 14, lineHeight: 1.4 }}>
               <span aria-hidden style={{ width: 22, flexShrink: 0, display: 'grid', placeItems: 'center', color: 'var(--text-dim)' }}><Icon name={it.icon} size={16} /></span>
               <span style={{ flex: 1, minWidth: 0, color: 'var(--text-dim)' }}>{it.text}</span>
             </li>

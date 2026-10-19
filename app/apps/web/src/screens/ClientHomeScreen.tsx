@@ -471,7 +471,7 @@ function ClientHomeInner() {
           {assigned.map((a) => (
             <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>От тренера{a.scheduledAt ? ` · на ${a.scheduledAt.slice(8, 10)}.${a.scheduledAt.slice(5, 7)}` : ''}</div>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>От тренера{a.scheduledAt ? ` · на ${a.scheduledAt.slice(8, 10)}.${a.scheduledAt.slice(5, 7)}` : ''}</div>
                 <div style={{ fontWeight: 600, fontSize: 16, overflowWrap: 'anywhere', marginTop: 1 }}>{a.title}</div>
                 <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 1 }}>{a.exercisesCount} упр. · {a.setsCount} подходов</div>
               </div>
@@ -488,7 +488,7 @@ function ClientHomeInner() {
                   <div data-clamp-ok style={{ fontSize: 15, lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
                     {lastNote.text}
                   </div>
-                  <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3 }}>
+                  <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3 }}>
                     {coach?.name?.split(' ')[0] ?? 'Тренер'} · {fmtRelativeDay(lastNote.at)}{chatUnread ? <b style={{ color: 'var(--text)' }}> · новое</b> : null}
                   </div>
                 </div>

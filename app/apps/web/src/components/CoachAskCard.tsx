@@ -34,7 +34,7 @@ export function CoachAskCard({ clientId }: { clientId: string }) {
         <span style={{ flex: 1, minWidth: 0 }}>
           <b style={{ display: 'block', fontSize: 16 }}>Спросить ИИ-тренера</b>
           {/* превью последнего ответа — целиком он в чате по нажатию */}
-          <span data-clamp-ok style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.3, overflow: 'hidden' }}>
+          <span data-clamp-ok style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.3, overflow: 'hidden' }}>
             {last ? last.text.replace(/\s+/g, ' ') : 'Ответит по твоей программе и тренировкам'}
           </span>
         </span>

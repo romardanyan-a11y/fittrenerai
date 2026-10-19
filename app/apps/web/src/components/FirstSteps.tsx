@@ -63,11 +63,11 @@ export function StepsCard({ storageKey, steps, title = 'Первые шаги', 
   return (
     <Card style={{ marginTop: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: -10, marginBottom: -6 }}>
-        <span style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>{title}</span>
+        <span style={{ fontWeight: 650, fontSize: 'var(--t-md)' }}>{title}</span>
         {/* цель 44 px (было ~17) */}
         <button
           onClick={() => { storageSet(storageKey, '1'); onHide?.(); }}
-          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 0 0 12px', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 700 }}
+          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 0 0 12px', color: 'var(--text-mute)', fontSize: 13.5, fontWeight: 600 }}
         >
           Скрыть
         </button>
@@ -76,7 +76,7 @@ export function StepsCard({ storageKey, steps, title = 'Первые шаги', 
         <div style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
           <i style={{ display: 'block', height: '100%', background: 'var(--plate-green)', transformOrigin: 'left', transform: `scaleX(${doneCount / steps.length})`, transition: 'transform .6s var(--ease-out)' }} />
         </div>
-        <span className="num" style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text-dim)' }}>{doneCount} из {steps.length}</span>
+        <span className="num" style={{ fontSize: 13.5, fontWeight: 650, color: 'var(--text-dim)' }}>{doneCount} из {steps.length}</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {steps.map((s) => {
@@ -93,8 +93,8 @@ export function StepsCard({ storageKey, steps, title = 'Первые шаги', 
                 {s.done && <Icon name="check" size={13} strokeWidth={3} />}
               </span>
               <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
-                <span style={{ display: 'block', fontWeight: 700, fontSize: 14, color: s.done ? 'var(--text-mute)' : 'var(--text)', textDecoration: s.done ? 'line-through' : 'none' }}>{s.title}</span>
-                {!s.done && <span style={{ display: 'block', fontSize: 12, color: 'var(--text-mute)', marginTop: 1, lineHeight: 1.35 }}>{s.hint}</span>}
+                <span style={{ display: 'block', fontWeight: 600, fontSize: 14, color: s.done ? 'var(--text-mute)' : 'var(--text)', textDecoration: s.done ? 'line-through' : 'none' }}>{s.title}</span>
+                {!s.done && <span style={{ display: 'block', fontSize: 13, color: 'var(--text-mute)', marginTop: 1, lineHeight: 1.35 }}>{s.hint}</span>}
               </span>
               {!s.done && s.action && <Icon name="chevron" size={15} color="var(--text-mute)" />}
             </>

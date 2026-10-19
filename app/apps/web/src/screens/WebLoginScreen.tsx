@@ -80,14 +80,14 @@ export function WebLoginScreen() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 22 }}>
         <img src="/icon-192.png" alt="" width={52} height={52} style={{ borderRadius: 14, display: 'block' }} />
         <div>
-          <div style={{ fontWeight: 800, fontSize: 26, lineHeight: 1.05, letterSpacing: '-0.03em' }}>{APP_NAME}</div>
+          <div style={{ fontWeight: 650, fontSize: 26, lineHeight: 1.05, letterSpacing: '-0.03em' }}>{APP_NAME}</div>
           <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>тренировки, программы и питание</div>
         </div>
       </div>
 
       {!waiting && (
         <>
-          <h1 style={{ margin: 0, fontWeight: 800, fontSize: 'clamp(23px, 6.8vw, 30px)', lineHeight: 1.1, letterSpacing: '-0.03em', textWrap: 'balance' }}>
+          <h1 style={{ margin: 0, fontWeight: 650, fontSize: 'clamp(23px, 6.8vw, 30px)', lineHeight: 1.1, letterSpacing: '-0.03em', textWrap: 'balance' }}>
             {phase.kind === 'denied' ? 'Вход отменён' : phase.kind === 'expired' ? 'Время вышло' : 'Вход через Telegram'}
           </h1>
           <p style={{ margin: '10px 0 0', fontSize: 'var(--t-md)', color: 'var(--text-dim)', lineHeight: 1.5 }}>
@@ -108,7 +108,7 @@ export function WebLoginScreen() {
 
       {waiting && (
         <>
-          <h1 style={{ margin: 0, fontWeight: 800, fontSize: 'clamp(23px, 6.8vw, 30px)', lineHeight: 1.1, letterSpacing: '-0.03em', textWrap: 'balance' }}>
+          <h1 style={{ margin: 0, fontWeight: 650, fontSize: 'clamp(23px, 6.8vw, 30px)', lineHeight: 1.1, letterSpacing: '-0.03em', textWrap: 'balance' }}>
             Подтвердите вход в Telegram
           </h1>
           <p style={{ margin: '10px 0 0', fontSize: 'var(--t-md)', color: 'var(--text-dim)', lineHeight: 1.5 }}>
@@ -118,7 +118,7 @@ export function WebLoginScreen() {
             <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-sm)', color: 'var(--text-mute)', lineHeight: 1.45 }}>
               Код в сообщении бота должен совпасть с этим
             </div>
-            <div aria-label={`Код ${waiting.code.split('').join(' ')}`} style={{ fontWeight: 800, fontSize: 34, letterSpacing: '0.08em', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
+            <div aria-label={`Код ${waiting.code.split('').join(' ')}`} style={{ fontWeight: 650, fontSize: 34, letterSpacing: '0.08em', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
               {waiting.code}
             </div>
           </Card>

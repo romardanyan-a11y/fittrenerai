@@ -87,7 +87,7 @@ export function MyProgramScreen() {
           right={(
             <button
               onClick={() => show('db')}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 13, fontWeight: 600, boxShadow: 'var(--card-shadow)', flexShrink: 0 }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 600, boxShadow: 'var(--card-shadow)', flexShrink: 0 }}
             >
               <Icon name="dumbbell" size={16} />
               Упражнения
@@ -117,13 +117,13 @@ export function MyProgramScreen() {
                 <span style={{ width: 48, height: 48, borderRadius: 15, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text)' }}>
                   <Icon name="sparkles" size={24} strokeWidth={2.2} />
                 </span>
-                <div style={{ fontWeight: 800, fontSize: 18, marginTop: 14 }}>Составить программу с ИИ</div>
-                <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6, lineHeight: 1.5 }}>
+                <div style={{ fontWeight: 650, fontSize: 18, marginTop: 14 }}>Составить программу с ИИ</div>
+                <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 6, lineHeight: 1.5 }}>
                   Два вопроса — и программа на 8 недель под твою цель и место занятий. Веса будут
                   расти от тренировки к тренировке.
                 </div>
                 {/* единственное красное на экране — само действие, таблеткой основной кнопки */}
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 14, minHeight: 44, padding: '0 18px', borderRadius: 999, background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 800, fontSize: 14 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 14, minHeight: 44, padding: '0 18px', borderRadius: 999, background: 'var(--volt)', color: 'var(--volt-ink)', fontWeight: 650, fontSize: 14 }}>
                   Начать <Icon name="chevron" size={15} strokeWidth={2.4} />
                 </div>
               </button>
@@ -136,7 +136,7 @@ export function MyProgramScreen() {
                 <Icon name="blocks" size={15} />
                 Готовые шаблоны на 4 недели
               </Button>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, marginTop: 14, textAlign: 'center' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.5, marginTop: 14, textAlign: 'center' }}>
                 Не хочешь программу — жми «+» внизу: соберёшь тренировку сам или попросишь ИИ.
               </div>
               <WorkoutHistory clientId={clientId} />
@@ -164,13 +164,13 @@ export function MyProgramScreen() {
               minutes={program.meta?.minutesPerSession ?? null}
               onStart={() => { if (heroNext) startDay(heroNext.week, heroNext.day); }}
             />
-            <p style={{ margin: '10px 2px 0', fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            <p style={{ margin: '10px 2px 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
               {scheduleHint(program)}
             </p>
 
             <SectionTitle
               action={shownWeek !== nowWeek ? (
-                <button onClick={() => setPicked(null)} style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-blue)', background: 'none' }}>к текущей</button>
+                <button onClick={() => setPicked(null)} style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-blue)', background: 'none' }}>к текущей</button>
               ) : undefined}
             >
               {/* фаза словами пользы («веса растут»), а не «набор» — как на грифе главной */}
@@ -212,7 +212,7 @@ export function MyProgramScreen() {
                 <Icon name="chart" size={17} />
               </span>
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontWeight: 700, fontSize: 'var(--t-md)' }}>{`Вся программа · ${program.weeks.length} ${weeksWord(program.weeks.length)}`}</span>
+                <span style={{ display: 'block', fontWeight: 600, fontSize: 'var(--t-md)' }}>{`Вся программа · ${program.weeks.length} ${weeksWord(program.weeks.length)}`}</span>
                 <span style={{ display: 'block', fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{isSelf ? 'этапы, недели и как растут веса' : 'этапы и недели'}</span>
               </span>
               <span style={{ color: 'var(--text-mute)', display: 'grid', transform: allOpen ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .18s ease' }}>
@@ -232,7 +232,7 @@ export function MyProgramScreen() {
                 {/* занимающемуся сам — как тренеру: как растут веса и тает запас неделя за неделей */}
                 {isSelf && program.weeks.length > 1 && (
                   <Card style={{ padding: '12px 12px 10px', marginTop: 10 }}>
-                    <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>Неделя за неделей</div>
+                    <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)' }}>Неделя за неделей</div>
                     <ProgramWeeksTable program={program} selected={shownWeek} now={nowWeek} onSelect={(w) => { setPicked(w === nowWeek ? null : w); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
                   </Card>
                 )}
@@ -262,7 +262,7 @@ export function MyProgramScreen() {
             <ListRow first onClick={() => { setEditOpen(false); show('program', { clientId }); }}>
               <EditIcon name="edit" />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Настроить эту</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Настроить эту</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>подходы и веса дня, шаблоны, удалить</div>
               </div>
               <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -270,7 +270,7 @@ export function MyProgramScreen() {
             <ListRow onClick={() => { setEditOpen(false); newProgram(); }}>
               <EditIcon name="sparkles" />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Новая с ИИ</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Новая с ИИ</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>два вопроса — и программа заменит эту</div>
               </div>
               <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -278,7 +278,7 @@ export function MyProgramScreen() {
             <ListRow onClick={() => { setEditOpen(false); show('import', { clientId }); }}>
               <EditIcon name="note" />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>Перенести свою</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Перенести свою</div>
                 <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>из заметок, Excel или дневника</div>
               </div>
               <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -337,7 +337,7 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
           <span
             className="display"
             style={{
-              position: 'relative', width: 46, height: 46, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 17,
+              position: 'relative', width: 46, height: 46, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 650, fontSize: 17,
               // белая буква на зелёном блине — 3,4:1; заливка «Сегодня сделано» держит 4,5:1
               background: done ? 'var(--hero-green)' : today ? 'var(--plate-red)' : 'var(--surface-2)',
               color: done || today ? '#fff' : 'var(--text)',
@@ -352,11 +352,11 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
             {/* в две строки, а не многоточием: на 320 px «Верх тела · следующая» обрезалось */}
-            <span style={{ display: 'block', overflowWrap: 'break-word', fontWeight: 700, fontSize: 14, lineHeight: 1.3 }}>
-              {day.title}{today ? <span style={{ color: 'var(--plate-red-text)', fontWeight: 800 }}> · {todayLabel}</span> : null}
+            <span style={{ display: 'block', overflowWrap: 'break-word', fontWeight: 600, fontSize: 14, lineHeight: 1.3 }}>
+              {day.title}{today ? <span style={{ color: 'var(--plate-red-text)', fontWeight: 650 }}> · {todayLabel}</span> : null}
             </span>
-            <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'break-word' }}>
-              {done ? <span style={{ color: 'var(--plate-green-text)', fontWeight: 700 }}>сделана · </span> : null}
+            <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'break-word' }}>
+              {done ? <span style={{ color: 'var(--plate-green-text)', fontWeight: 600 }}>сделана · </span> : null}
               {dayGroups(day)} · {day.exercises.length} упр.{minutes ? ` · ~${minutes} мин` : ''}
             </span>
           </span>
@@ -372,15 +372,15 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
           {day.exercises.map((ex, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 8px', borderRadius: 11, background: 'var(--surface-2)' }}>
               <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.exerciseId} size={38} radius={9} animate={false} />
-              <div style={{ overflowWrap: 'break-word', flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600 }}>{ex.name}</div>
-              <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', flexShrink: 0 }}>
+              <div style={{ overflowWrap: 'break-word', flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600 }}>{ex.name}</div>
+              <span className="mono" style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dim)', flexShrink: 0 }}>
                 {ex.sets}×{repsLabel(ex)}{ex.weightKg ? ` · ${String(ex.weightKg).replace('.', ',')} кг` : ''}
               </span>
             </div>
           ))}
           <button
             onClick={onStart}
-            style={{ minHeight: 44, marginTop: 2, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            style={{ minHeight: 44, marginTop: 2, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
           >
             Открыть день — техника, замена, начать
             <Icon name="chevron" size={14} strokeWidth={2.4} />
@@ -461,7 +461,7 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick, onOpenDay }: {
                   style={{ flex: 1, minWidth: 0, minHeight: 44, padding: 0, border: 0, background: 'none', color: 'var(--text)', textAlign: 'left', fontSize: 14, lineHeight: 1.25, fontWeight: now ? 700 : 500 }}
                 >
                   Неделя {w.week}
-                  <small style={{ display: 'block', color: 'var(--text-mute)', fontSize: 12.5, fontWeight: 500 }}>
+                  <small style={{ display: 'block', color: 'var(--text-mute)', fontSize: 13.5, fontWeight: 500 }}>
                     {start ? fmtRange(new Date(start.getTime() + (w.week - 1) * 7 * 86_400_000), 6) : ''}{now ? (start ? ', сейчас' : 'сейчас') : ''}
                   </small>
                 </button>
@@ -476,7 +476,7 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick, onOpenDay }: {
                         onClick={() => onOpenDay(w.week, di + 1)}
                         aria-label={`Неделя ${w.week}, ${d.title}${isDone ? ' — сделана' : ''}: открыть`}
                         style={{
-                          width: 36, height: 44, padding: 0, border: 0, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 800,
+                          width: 36, height: 44, padding: 0, border: 0, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 650,
                           background: isDone ? 'var(--hero-green)' : 'var(--surface-2)', color: isDone ? '#fff' : 'var(--text-dim)',
                         }}
                       >

@@ -159,12 +159,12 @@ export function MeasurePanel({ clientId: ownId, embedded }: { clientId?: string;
       <input ref={photoInputRef} type="file" accept="image/*" capture="environment" hidden onChange={onPickPhoto} />
       <Card>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)' }}>
+          <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dim)' }}>
             Новый замер
           </span>
           <button
             onClick={() => setEditingZones((v) => !v)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color: 'var(--text)', background: 'none' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 600, color: 'var(--text)', background: 'none' }}
           >
             {editingZones ? 'Готово' : (
               <>
@@ -209,7 +209,7 @@ export function MeasurePanel({ clientId: ownId, embedded }: { clientId?: string;
                 {saving ? 'Сохраняю…' : 'Сохранить замер'}
               </Button>
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 8, textAlign: 'center' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 8, textAlign: 'center' }}>
               {forClient
                 ? 'Фото к замеру — кнопкой с камерой: снимок встанет на ту же дату'
                 : 'После сохранения предложим сделать фото — так замер и снимок будут за одну дату'}
@@ -223,7 +223,7 @@ export function MeasurePanel({ clientId: ownId, embedded }: { clientId?: string;
       <ListCard style={{ marginTop: 12 }}>
         <ListRow first onClick={() => show('photos', { clientId })}>
           <Icon name="camera" size={17} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />
-          <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 'var(--t-md)' }}>Фото прогресса</span>
+          <span style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 'var(--t-md)' }}>Фото прогресса</span>
           <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>{photos.length > 0 ? `${photos.length} фото` : 'пока нет'}</span>
           <Icon name="chevron" size={16} color="var(--text-mute)" />
         </ListRow>
@@ -232,7 +232,7 @@ export function MeasurePanel({ clientId: ownId, embedded }: { clientId?: string;
       <SectionTitle>Динамика</SectionTitle>
       <MeasureTrends history={history} zones={zones} />
 
-      <SectionTitle>История <span style={{ fontWeight: 400, textTransform: 'none', fontSize: 11, color: 'var(--text-mute)' }}>· свайп влево — удалить</span></SectionTitle>
+      <SectionTitle>История <span style={{ fontWeight: 400, textTransform: 'none', fontSize: 12, color: 'var(--text-mute)' }}>· свайп влево — удалить</span></SectionTitle>
       <ListCard>
         {history.map((m, i) => (
           <MeasureRow key={m.id} m={m} prev={history[i + 1]} zones={zones} first={i === 0} onDelete={() => removeMeasurement(m.id)} />
@@ -287,7 +287,7 @@ function MeasureTrends({ history, zones }: { history: BodyMeasurement[]; zones: 
             key={m.key}
             onClick={() => setMetric(m.key)}
             style={{
-              padding: '5px 11px', borderRadius: 9, fontSize: 12, fontWeight: 700,
+              padding: '5px 11px', borderRadius: 9, fontSize: 13, fontWeight: 600,
               border: `1px solid ${metric === m.key ? 'var(--text)' : 'var(--line)'}`,
               background: metric === m.key ? 'var(--volt-soft)' : 'var(--surface)',
               color: metric === m.key ? 'var(--text)' : 'var(--text-dim)',
@@ -316,8 +316,8 @@ function MeasureRow({ m, prev, zones, first, onDelete }: { m: BodyMeasurement; p
     <SwipeToDelete onDelete={onDelete}>
     <ListRow first={first}>
       <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 13, fontWeight: 700 }}>{fmtDateShort(m.measuredAt)}</div>
-        <div style={{ fontSize: 11, color: 'var(--text-mute)' }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>{fmtDateShort(m.measuredAt)}</div>
+        <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
           {zones
             .filter((z) => z.key !== 'weightKg')
             .map((z) => { const v = valueOf(m, z.key); return v == null ? null : `${z.label.toLowerCase()} ${String(v).replace('.', ',')}`; })
@@ -326,12 +326,12 @@ function MeasureRow({ m, prev, zones, first, onDelete }: { m: BodyMeasurement; p
         </div>
       </div>
       <div style={{ textAlign: 'right' }}>
-        <div className="mono display" style={{ fontSize: 17, fontWeight: 800 }}>
+        <div className="mono display" style={{ fontSize: 17, fontWeight: 650 }}>
           {/* дробные — с запятой (Comma Rule): было «61.5 кг» */}
           {w != null ? String(w).replace('.', ',') : '—'}
-          <span style={{ fontSize: 11, color: 'var(--text-mute)', fontWeight: 600 }}> кг</span>
+          <span style={{ fontSize: 12, color: 'var(--text-mute)', fontWeight: 600 }}> кг</span>
         </div>
-        <div className="mono" style={{ fontSize: 12, fontWeight: 700, color: deltaColor }}>{deltaText} кг</div>
+        <div className="mono" style={{ fontSize: 13, fontWeight: 600, color: deltaColor }}>{deltaText} кг</div>
       </div>
     </ListRow>
     </SwipeToDelete>
@@ -377,7 +377,7 @@ function ZoneEditor({ clientId, zones, onDone }: { clientId: string; zones: Meas
               <Icon name={zoneIcon(z.key)} size={16} />
             </span>
             <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{z.label}</span>
-            <span style={{ fontSize: 11, color: 'var(--text-mute)' }}>{z.unit}</span>
+            <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>{z.unit}</span>
             <button
               onClick={() => setDraft((d) => d.filter((x) => x.key !== z.key))}
               style={{
@@ -391,14 +391,14 @@ function ZoneEditor({ clientId, zones, onDone }: { clientId: string; zones: Meas
         ))}
       </div>
 
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', margin: '12px 0 6px' }}>Добавить зону</div>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', margin: '12px 0 6px' }}>Добавить зону</div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {ZONE_PRESETS.filter((p) => !has(p.key)).map((p) => (
           <button
             key={p.key}
             onClick={() => addZone(p.label, p.key)}
             style={{
-              padding: '7px 11px', minHeight: 38, borderRadius: 9, fontSize: 13, fontWeight: 600,
+              padding: '7px 11px', minHeight: 38, borderRadius: 9, fontSize: 14, fontWeight: 600,
               border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)',
               display: 'inline-flex', alignItems: 'center', gap: 5,
             }}
@@ -412,7 +412,7 @@ function ZoneEditor({ clientId, zones, onDone }: { clientId: string; zones: Meas
             key={z.key}
             onClick={() => setDraft((d) => [...d, z])}
             style={{
-              padding: '7px 11px', minHeight: 38, borderRadius: 9, fontSize: 13, fontWeight: 600,
+              padding: '7px 11px', minHeight: 38, borderRadius: 9, fontSize: 14, fontWeight: 600,
               border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)',
               display: 'inline-flex', alignItems: 'center', gap: 5,
             }}
@@ -430,7 +430,7 @@ function ZoneEditor({ clientId, zones, onDone }: { clientId: string; zones: Meas
           placeholder="Своя зона (например «Голень»)"
           style={{
             flex: 1, height: 42, borderRadius: 10, border: '1px solid var(--line)',
-            background: 'var(--surface-2)', padding: '0 12px', fontSize: 13, outline: 'none',
+            background: 'var(--surface-2)', padding: '0 12px', fontSize: 14, outline: 'none',
           }}
         />
         <Button

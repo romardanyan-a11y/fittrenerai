@@ -55,14 +55,14 @@ export function QuickStartSheet() {
                 <span
                   className="mono"
                   style={{
-                    minWidth: 52, padding: '6px 0', borderRadius: 10, textAlign: 'center', fontWeight: 800, fontSize: 13,
+                    minWidth: 52, padding: '6px 0', borderRadius: 10, textAlign: 'center', fontWeight: 650, fontSize: 14,
                     background: 'var(--volt-soft)', color: 'var(--text-dim)',
                   }}
                 >
                   {fmtTime(s.scheduledAt)}
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{s.clientName}</div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{s.clientName}</div>
                   <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>
                     {s.title}
                   </div>

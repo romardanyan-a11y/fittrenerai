@@ -74,7 +74,7 @@ export function CommentSheet({ target, onClose }: { target: CommentTarget | null
         </div>
       )}
       {level !== 'workout' && ex && (
-        <div style={{ fontSize: 13, color: 'var(--text-mute)', margin: '0 2px 8px', overflowWrap: 'anywhere' }}>
+        <div style={{ fontSize: 14, color: 'var(--text-mute)', margin: '0 2px 8px', overflowWrap: 'anywhere' }}>
           {ex.name}{level === 'set' && set ? ` · подход ${setIdx + 1}` : ''}
         </div>
       )}
@@ -91,7 +91,7 @@ export function CommentSheet({ target, onClose }: { target: CommentTarget | null
           font: 'inherit', fontSize: 15, lineHeight: 1.45,
         }}
       />
-      <div style={{ fontSize: 12, color: 'var(--text-mute)', margin: '6px 2px 0', lineHeight: 1.4 }}>
+      <div style={{ fontSize: 13, color: 'var(--text-mute)', margin: '6px 2px 0', lineHeight: 1.4 }}>
         Сохранится с тренировкой. Тренер увидит его в разборе, а после тренировки — и в Telegram.
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>

@@ -39,7 +39,7 @@ export function BotMoveCard() {
           <Icon name="bell" size={18} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 'var(--t-md)', lineHeight: 1.3 }}>Новый адрес бота — @{to}</div>
+          <div style={{ fontWeight: 650, fontSize: 'var(--t-md)', lineHeight: 1.3 }}>Новый адрес бота — @{to}</div>
           <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45, marginTop: 3 }}>
             {opened
               ? 'Нажмите «Запустить» в открывшемся чате — и всё готово.'

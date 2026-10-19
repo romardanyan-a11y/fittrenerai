@@ -89,7 +89,7 @@ export function PastWorkoutSheet() {
   if (!workout) {
     return (
       <Sheet open onClose={close} title="Разбор тренировки">
-        <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Тренировка не выбрана.</div>
+        <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>Тренировка не выбрана.</div>
       </Sheet>
     );
   }
@@ -146,15 +146,15 @@ export function PastWorkoutSheet() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={42} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{ex.name}</div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{ex.name}</div>
+                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>
                     {doneSets.length}{'\u00a0×\u00a0'}{repsLabel}
                   </div>
                 </div>
-                <span className="mono" style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-dim)' }}>{weightLabel}</span>
+                <span className="mono" style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-dim)' }}>{weightLabel}</span>
               </div>
               {notes.map((n) => (
-                <div key={n} style={{ display: 'flex', gap: 6, marginTop: 8, fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+                <div key={n} style={{ display: 'flex', gap: 6, marginTop: 8, fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.4, overflowWrap: 'anywhere' }}>
                   <Icon name="chat" size={14} style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>{n}</span>
                 </div>
@@ -163,7 +163,7 @@ export function PastWorkoutSheet() {
           );
         })}
         {!isLoading && full && full.exercises.length === 0 && (
-          <div style={{ fontSize: 13, color: 'var(--text-mute)', textAlign: 'center', padding: 12 }}>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', textAlign: 'center', padding: 12 }}>
             В этой тренировке нет записанных упражнений.
           </div>
         )}
@@ -174,7 +174,7 @@ export function PastWorkoutSheet() {
           {/* из ленты: пара слов о тренировке — главное, что тренер делает, посмотрев подходы */}
           {item.comment && (
             <div style={{ marginTop: 14, padding: '10px 12px', borderRadius: 12, background: 'var(--surface-2)' }}>
-              <div style={{ fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--text-mute)' }}>Вы написали</div>
+              <div style={{ fontSize: 'var(--t-xs)', fontWeight: 600, color: 'var(--text-mute)' }}>Вы написали</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text)', marginTop: 3, lineHeight: 1.45, overflowWrap: 'anywhere' }}>«{item.comment}»</div>
             </div>
           )}
@@ -199,7 +199,7 @@ export function PastWorkoutSheet() {
               Удалить
             </Button>
           </div>
-          <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 10, textAlign: 'center' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 10, textAlign: 'center' }}>
             Поправить веса и повторы, добавить или убрать упражнения — или удалить, если записалась лишняя.
           </div>
         </>

@@ -96,7 +96,7 @@ export function WorkoutSheet({
           gap: 6,
           padding: '8px var(--s-3)',
           fontSize: 'var(--t-xs)',
-          fontWeight: 700,
+          fontWeight: 600,
           color: 'var(--text-mute)',
           background: 'var(--surface-2)',
           borderBottom: '1px solid var(--line)',
@@ -238,7 +238,7 @@ function SheetExercise({
           onClick={() => onOpenExercise(ex)}
           style={{ flex: 1, minWidth: 0, minHeight: 44, textAlign: 'left', background: 'none', border: 'none', padding: 0 }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--t-md)', fontWeight: 700, letterSpacing: 'var(--tr-snug)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--t-md)', fontWeight: 600, letterSpacing: 'var(--tr-snug)' }}>
             {/* метка суперсета, как в карточках: без неё связку, собранную
                 через «⋯», в листе было бы не видно */}
             {supersetTag && (
@@ -246,7 +246,7 @@ function SheetExercise({
                 aria-label={`Суперсет ${supersetTag}`}
                 style={{
                   flexShrink: 0, minWidth: 22, height: 18, padding: '0 4px', borderRadius: 6, display: 'grid', placeItems: 'center',
-                  background: 'var(--text)', color: 'var(--bg)', fontSize: 11, fontWeight: 800,
+                  background: 'var(--text)', color: 'var(--bg)', fontSize: 12, fontWeight: 650,
                 }}
               >
                 {supersetTag}
@@ -345,7 +345,7 @@ function SheetExercise({
           style={{
             display: 'flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 10px 0 2px',
             background: 'none', border: 'none',
-            color: 'var(--text-mute)', fontSize: 'var(--t-sm)', fontWeight: 700,
+            color: 'var(--text-mute)', fontSize: 'var(--t-sm)', fontWeight: 600,
           }}
         >
           <Icon name="plus" size={14} strokeWidth={2.4} />
@@ -362,7 +362,7 @@ function SheetExercise({
             style={{
               display: 'flex', alignItems: 'center', gap: 6, marginLeft: 4, minHeight: 44, padding: '0 10px',
               background: 'none', border: 'none',
-              color: 'var(--text-mute)', fontSize: 'var(--t-sm)', fontWeight: 700,
+              color: 'var(--text-mute)', fontSize: 'var(--t-sm)', fontWeight: 600,
             }}
           >
             <Icon name="minus" size={14} strokeWidth={2.4} />
@@ -514,21 +514,21 @@ function SheetSetRow({
           className="mono"
           style={{
             flex: 1, textAlign: 'right', minHeight: 44, padding: '0 2px', background: 'none', border: 'none',
-            fontSize: 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
+            fontSize: 15, fontWeight: 600, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
           }}
         >
           {/* планка без веса — прочерк вместо «0»: вес ей не нужен */}
           {/* «42,5», а не «42.5» (The Comma Rule) */}
           {timed && !s.weight ? '—' : String(s.weight).replace('.', ',')}
         </button>
-        <span style={{ width: 14, textAlign: 'center', color: 'var(--text-mute)', fontSize: 12 }}>{timed && !s.weight ? '' : '×'}</span>
+        <span style={{ width: 14, textAlign: 'center', color: 'var(--text-mute)', fontSize: 13 }}>{timed && !s.weight ? '' : '×'}</span>
         <button
           onClick={() => onEditReps(ex.id, setId, s.reps)}
           className="mono"
           aria-label={timed ? 'Время подхода, секунды' : 'Повторы'}
           style={{
             width: 44, textAlign: 'left', minHeight: 44, padding: '0 2px', background: 'none', border: 'none', whiteSpace: 'nowrap',
-            fontSize: timed ? 13.5 : 15, fontWeight: 700, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
+            fontSize: timed ? 13.5 : 15, fontWeight: 600, color: s.done ? 'var(--text)' : 'var(--text-dim)', transition: 'color .25s ease',
           }}
         >
           {timed ? fmtSeconds(s.reps) : s.reps}
@@ -539,7 +539,7 @@ function SheetSetRow({
           style={{
             // словом, а не цифрой RPE (владелец 09.10.2026): легко → норм → тяжело → отказ
             width: W_RPE, minHeight: 44, background: 'none', border: 'none', padding: 0,
-            fontSize: 12, fontWeight: 700, color: rpeColor(s.rpe), whiteSpace: 'nowrap',
+            fontSize: 13, fontWeight: 600, color: rpeColor(s.rpe), whiteSpace: 'nowrap',
           }}
         >
           {rpeWord(s.rpe)}

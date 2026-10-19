@@ -96,7 +96,7 @@ export function ConstraintsEditor({ clientId }: { clientId: string }) {
           <Icon name="plus" size={16} strokeWidth={2.2} />
         </Button>
       </div>
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6 }}>
         ИИ учитывает это при составлении программ и тренировок.
       </div>
     </div>

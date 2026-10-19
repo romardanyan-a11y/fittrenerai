@@ -76,13 +76,13 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
           {/* логотип — тот же, что аватарка бота в Telegram (branding/setly-logo-1024.png) */}
           <img src="/logo-mark.png" alt="" width={26} height={26} style={{ width: 26, height: 26, borderRadius: 8, display: 'block' }} />
-          <span className="display" style={{ fontWeight: 800, fontSize: 16, letterSpacing: -0.3 }}>
+          <span className="display" style={{ fontWeight: 650, fontSize: 16, letterSpacing: -0.3 }}>
             {BRAND_HEAD}<span style={{ color: 'var(--volt-text)' }}>{BRAND_TAIL}</span>
           </span>
         </div>
       )}
       {title && (
-        <span className="display" style={{ fontWeight: 700, fontSize: 16 }}>
+        <span className="display" style={{ fontWeight: 600, fontSize: 16 }}>
           {title}
         </span>
       )}
@@ -109,8 +109,8 @@ export function Header({ back, title }: { back?: boolean; title?: string }) {
           }}
           title={viewRole === 'client' ? 'Вернуться к виду тренера' : 'Побыть своим же клиентом — на настоящих данных'}
           style={{
-            fontSize: 11,
-            fontWeight: 700,
+            fontSize: 12,
+            fontWeight: 600,
             padding: '6px 10px',
             borderRadius: 8,
             border: '1px solid var(--line)',

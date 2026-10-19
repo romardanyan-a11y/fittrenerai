@@ -88,7 +88,7 @@ export function AnalyticsPanel() {
               <SectionTitle icon="news">Итоги недели</SectionTitle>
               <Card style={{ padding: 12, marginBottom: 4 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', marginBottom: digest.insights.length ? 10 : 0 }}>
-                  <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                  <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                     {/* за 7 дней, а не «за неделю»: на «Сегодня» неделя — с понедельника */}
                     Проведено за 7 дней: <b>{digest.workouts}</b>
                     {digest.workoutsPrev > 0 && (
@@ -97,12 +97,12 @@ export function AnalyticsPanel() {
                       </span>
                     )}
                   </span>
-                  <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                  <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                     Тоннаж: <b>{(digest.tonnageKg / 1000).toFixed(1).replace('.', ',')} т</b>
                   </span>
                   {/* подписью, как соседние числа: «кубок ×3» без слов не читался */}
                   {digest.prCount > 0 && (
-                    <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                    <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                       Рекордов: <b>{digest.prCount}</b>
                     </span>
                   )}
@@ -120,7 +120,7 @@ export function AnalyticsPanel() {
                   >
                     {/* icon приходит с API; на старом бэкенде поля ещё нет — тогда общий значок */}
                     <Icon name={insightIcon(ins.icon)} size={15} style={{ marginTop: 2, flexShrink: 0, color: INSIGHT_TONE[insightIcon(ins.icon)] ?? 'var(--text-dim)' }} />
-                    <span style={{ fontSize: 13, lineHeight: 1.45 }}>{ins.text}</span>
+                    <span style={{ fontSize: 14, lineHeight: 1.45 }}>{ins.text}</span>
                   </div>
                 ))}
               </Card>
@@ -137,8 +137,8 @@ export function AnalyticsPanel() {
                  должны выглядеть одинаково, а срочность показывает кнопка. */
               <Card key={p.clientId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>{p.clientName}</div>
-                  <div style={{ fontSize: 12, color: (p.daysLeft != null ? p.daysLeft <= 0 : p.left === 0) ? 'var(--fatigued)' : 'var(--text-dim)' }}>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{p.clientName}</div>
+                  <div style={{ fontSize: 13, color: (p.daysLeft != null ? p.daysLeft <= 0 : p.left === 0) ? 'var(--fatigued)' : 'var(--text-dim)' }}>
                     {p.daysLeft != null
                       ? p.daysLeft <= 0 ? 'абонемент закончился' : `абонемент: осталось ${p.daysLeft} дн.`
                       : p.left === 0 ? 'пакет закончился' : `осталось ${p.left} из ${p.total}`}
@@ -146,14 +146,14 @@ export function AnalyticsPanel() {
                 </div>
                 <Button
                   onClick={() => { close(); nav(`/clients/${p.clientId}`); setTimeout(() => show('package', { clientId: p.clientId }), 50); }}
-                  style={{ minHeight: 44, padding: '0 14px', fontSize: 13 }}
+                  style={{ minHeight: 44, padding: '0 14px', fontSize: 14 }}
                 >
                   Продлить
                 </Button>
               </Card>
             ))}
             {a.expiringPackages.length === 0 && (
-              <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Все пакеты в порядке</div>
+              <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>Все пакеты в порядке</div>
             )}
           </div>
 
@@ -163,21 +163,21 @@ export function AnalyticsPanel() {
             {a.atRiskClients.map((c) => (
               <Card key={c.clientId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>{c.clientName}</div>
-                  <div style={{ fontSize: 12, color: 'var(--fatigued)' }}>без тренировок {c.daysSinceVisit} дн</div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{c.clientName}</div>
+                  <div style={{ fontSize: 13, color: 'var(--fatigued)' }}>без тренировок {c.daysSinceVisit} дн</div>
                 </div>
                 <Button
                   variant="surface"
                   disabled={nudged.has(c.clientId)}
                   onClick={() => nudge(c.clientId, c.clientName)}
-                  style={{ minHeight: 44, padding: '0 14px', fontSize: 13 }}
+                  style={{ minHeight: 44, padding: '0 14px', fontSize: 14 }}
                 >
                   {nudged.has(c.clientId) ? 'Отправлено' : 'Напомнить'}
                 </Button>
               </Card>
             ))}
             {a.atRiskClients.length === 0 && (
-              <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Все клиенты тренируются регулярно</div>
+              <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>Все клиенты тренируются регулярно</div>
             )}
           </div>
 
@@ -196,10 +196,10 @@ export function AnalyticsPanel() {
                     style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}
                   >
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>{c.clientName}</div>
-                      <div style={{ fontSize: 12, color: 'var(--fatigued)' }}>готовность самой нагруженной мышцы {c.readiness}/100</div>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{c.clientName}</div>
+                      <div style={{ fontSize: 13, color: 'var(--fatigued)' }}>готовность самой нагруженной мышцы {c.readiness}/100</div>
                     </div>
-                    <span style={{ color: 'var(--text-mute)', fontWeight: 700 }}>›</span>
+                    <span style={{ color: 'var(--text-mute)', fontWeight: 600 }}>›</span>
                   </Card>
                 ))}
               </div>
@@ -215,8 +215,8 @@ export function AnalyticsPanel() {
                 {a.attendanceDrops.map((c) => (
                   <Card key={c.clientId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>{c.clientName}</div>
-                      <div style={{ fontSize: 12, color: 'var(--fatigued)' }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{c.clientName}</div>
+                      <div style={{ fontSize: 13, color: 'var(--fatigued)' }}>
                         {c.sessionsThisMonth} в этом месяце · было {c.sessionsPrevMonth}
                       </div>
                     </div>
@@ -224,7 +224,7 @@ export function AnalyticsPanel() {
                       variant="surface"
                       disabled={nudged.has(c.clientId)}
                       onClick={() => nudge(c.clientId, c.clientName)}
-                      style={{ minHeight: 44, padding: '0 14px', fontSize: 13 }}
+                      style={{ minHeight: 44, padding: '0 14px', fontSize: 14 }}
                     >
                       {nudged.has(c.clientId) ? 'Отправлено' : 'Напомнить'}
                     </Button>

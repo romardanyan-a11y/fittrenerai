@@ -121,12 +121,12 @@ export function BroadcastPanel() {
             key={t.id}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 999,
-              background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 12, fontWeight: 700,
+              background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: 13, fontWeight: 600,
             }}
           >
             <button
               onClick={() => setText(t.text)}
-              style={{ background: 'none', border: 'none', color: 'var(--text)', fontWeight: 700, fontSize: 12, padding: 0 }}
+              style={{ background: 'none', border: 'none', color: 'var(--text)', fontWeight: 600, fontSize: 13, padding: 0 }}
             >
               {t.title}
             </button>
@@ -141,7 +141,7 @@ export function BroadcastPanel() {
         ))}
         <button
           onClick={saveTemplate}
-          style={{ padding: '6px 10px', borderRadius: 999, background: 'none', border: '1px dashed var(--line)', color: 'var(--text)', fontSize: 12, fontWeight: 700 }}
+          style={{ padding: '6px 10px', borderRadius: 999, background: 'none', border: '1px dashed var(--line)', color: 'var(--text)', fontSize: 13, fontWeight: 600 }}
         >
           + Сохранить шаблон
         </button>
@@ -158,7 +158,7 @@ export function BroadcastPanel() {
 
       <SectionTitle
         action={filtered.length > 0 ? (
-          <button onClick={toggleAll} style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', background: 'none', border: 'none' }}>
+          <button onClick={toggleAll} style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', background: 'none', border: 'none' }}>
             {allSelected ? 'Снять всех' : 'Выбрать всех'}
           </button>
         ) : undefined}
@@ -195,7 +195,7 @@ export function BroadcastPanel() {
                   {on && <Icon name="check" size={14} strokeWidth={2.6} />}
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{c.fullName}</div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{c.fullName}</div>
                   <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{c.primaryGoal ?? '—'}</div>
                 </div>
               </ListRow>
@@ -211,7 +211,7 @@ export function BroadcastPanel() {
         </ListCard>
       )}
 
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', margin: '12px 0', lineHeight: 1.5 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', margin: '12px 0', lineHeight: 1.5 }}>
         Сообщение придёт в Telegram только тем клиентам, кто зашёл в приложение по вашей ссылке-приглашению.
       </div>
       {/* Пока никто не выбран, отправлять нечего — кнопка гаснет. Раньше она

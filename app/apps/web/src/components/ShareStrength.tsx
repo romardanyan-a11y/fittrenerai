@@ -114,15 +114,15 @@ export function ShareStrengthRow({ clientId, name, momentum }: { clientId: strin
           <Icon name="send" size={17} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 14 }}>Поделиться силовыми</div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 1 }}>картинкой — без скриншотов: {lifts.length} {lifts.length === 1 ? 'упражнение' : lifts.length < 5 ? 'упражнения' : 'упражнений'} и рост</div>
+          <div style={{ fontWeight: 600, fontSize: 14 }}>Поделиться силовыми</div>
+          <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 1 }}>картинкой — без скриншотов: {lifts.length} {lifts.length === 1 ? 'упражнение' : lifts.length < 5 ? 'упражнения' : 'упражнений'} и рост</div>
         </div>
         <Icon name="chevron" size={16} color="var(--text-mute)" />
       </Card>
       <Sheet local open={open} onClose={() => { setOpen(false); setPicking(false); }} title={picking ? 'Что на картинке' : 'Поделиться силовыми'}>
         {picking ? (
           <>
-            <p style={{ margin: '-4px 0 12px', fontSize: 13, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+            <p style={{ margin: '-4px 0 12px', fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>
               {forClient ? 'Отметь' : 'Отметьте'} до {MAX} упражнений — на картинке будет максимум на раз и лучший подход каждого. Выбор запомнится.
             </p>
             {all.length > 8 && <SearchField value={q} onChange={setQ} placeholder="Найти упражнение" style={{ marginBottom: 10 }} />}
@@ -140,7 +140,7 @@ export function ShareStrengthRow({ clientId, name, momentum }: { clientId: strin
                   </button>
                 );
               })}
-              {!list.length && <div style={{ fontSize: 13, color: 'var(--text-mute)', padding: '10px 2px' }}>Ничего не нашлось</div>}
+              {!list.length && <div style={{ fontSize: 14, color: 'var(--text-mute)', padding: '10px 2px' }}>Ничего не нашлось</div>}
             </div>
             <Button full disabled={!lifts.length} onClick={() => setPicking(false)} style={{ marginTop: 12 }}>
               {lifts.length ? `Готово · ${lifts.length} из ${MAX}` : 'Отметьте хотя бы одно'}
@@ -148,7 +148,7 @@ export function ShareStrengthRow({ clientId, name, momentum }: { clientId: strin
           </>
         ) : (
           <>
-            <p style={{ margin: '-4px 0 10px', fontSize: 13, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+            <p style={{ margin: '-4px 0 10px', fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>
               На картинке — {lifts.map((x) => x.name.toLowerCase()).join(', ')}: максимум на раз, лучший подход и рост за месяц.
             </p>
             <MoreButton full onClick={() => { haptics.selection(); setQ(''); setPicking(true); }} style={{ marginBottom: 12 }}>
@@ -161,8 +161,8 @@ export function ShareStrengthRow({ clientId, name, momentum }: { clientId: strin
                     <Icon name={r.icon} size={17} />
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{busy === r.id ? 'Готовлю картинку…' : r.title}</div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 1 }}>{r.hint}</div>
+                    <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{busy === r.id ? 'Готовлю картинку…' : r.title}</div>
+                    <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 1 }}>{r.hint}</div>
                   </div>
                   <Icon name="chevron" size={16} color="var(--text-mute)" />
                 </ListRow>

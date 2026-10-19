@@ -37,7 +37,7 @@ export function CyclesDiagram({ weeks, level, model, days, weekdays, selected, o
   const dayNames = weekdays?.length ? [...weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => DAY_RU[d]).join(', ') : null;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ fontSize: 'var(--t-sm)', fontWeight: 800 }}>
+      <div style={{ fontSize: 'var(--t-sm)', fontWeight: 650 }}>
         Макроцикл — {weeks} {weeksWord(weeks)}
         <span style={{ fontWeight: 500, color: 'var(--text-mute)' }}> · {weeks * days} тренировок</span>
       </div>

@@ -136,8 +136,8 @@ export function Tour({ kind, steps, onDone }: { kind: string; steps: TourStep[];
           boxShadow: '0 12px 40px rgba(0,0,0,.35)', animation: 'rise-in .25s var(--ease-out)',
         }}
       >
-        <div style={{ fontSize: 12, color: 'var(--text-mute)', fontWeight: 600 }}>{i + 1} из {list.length}</div>
-        <div className="display" style={{ fontSize: 18, fontWeight: 700, margin: '4px 0 6px' }}>{step.title}</div>
+        <div style={{ fontSize: 13, color: 'var(--text-mute)', fontWeight: 600 }}>{i + 1} из {list.length}</div>
+        <div className="display" style={{ fontSize: 18, fontWeight: 600, margin: '4px 0 6px' }}>{step.title}</div>
         <div style={{ fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>{step.text}</div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, gap: 10 }}>
           {!last ? (
@@ -148,7 +148,7 @@ export function Tour({ kind, steps, onDone }: { kind: string; steps: TourStep[];
           <button
             onClick={next}
             // главная кнопка — красной таблеткой, как «Дальше» в анкете (была чёрной: два вида одной кнопки)
-            style={{ minHeight: 44, padding: '0 20px', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 15, fontWeight: 800 }}
+            style={{ minHeight: 44, padding: '0 20px', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 15, fontWeight: 650 }}
           >
             {last ? 'Начнём' : 'Дальше'}
           </button>

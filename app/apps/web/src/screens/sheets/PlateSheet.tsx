@@ -118,7 +118,7 @@ export function PlateSheet() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 76 }}>
           <div style={{ width: 30, height: 8, borderRadius: 3, background: 'var(--text-mute)' }} />
           {setup.perSide.length === 0 && (
-            <span style={{ fontSize: 12, color: 'var(--text-mute)', marginLeft: 8 }}>только гриф</span>
+            <span style={{ fontSize: 13, color: 'var(--text-mute)', marginLeft: 8 }}>только гриф</span>
           )}
           {setup.perSide.map((p, i) => (
             <div
@@ -133,22 +133,22 @@ export function PlateSheet() {
                 placeItems: 'center',
               }}
             >
-              <span style={{ fontSize: 8, fontWeight: 800, color: '#0b0f06', transform: 'rotate(-90deg)' }}>{fmt(p)}</span>
+              <span style={{ fontSize: 8, fontWeight: 650, color: '#0b0f06', transform: 'rotate(-90deg)' }}>{fmt(p)}</span>
             </div>
           ))}
         </div>
         <div style={{ textAlign: 'center', marginTop: 12 }}>
           {/* с запятой, как все дроби (было «62.5 кг» и «20 + 2.5 на сторону») */}
-          <div className="num" style={{ fontSize: 24, fontWeight: 800 }}><NumText value={setup.total} /> кг</div>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>
+          <div className="num" style={{ fontSize: 24, fontWeight: 650 }}><NumText value={setup.total} /> кг</div>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>
             гриф {fmt(bar)} кг + {setup.perSide.length ? `${setup.perSide.map(fmt).join(' + ')} на сторону` : 'без блинов'}
           </div>
         </div>
 
         {setup.approximate && (
           <Card style={{ marginTop: 12, padding: 12 }}>
-            <div style={{ fontSize: 13, fontWeight: 700 }}>{fmt(target)} кг блинами не набирается</div>
-            <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
+            <div style={{ fontSize: 14, fontWeight: 600 }}>{fmt(target)} кг блинами не набирается</div>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
               Ближайшие достижимые: {fmt(near.down)} кг или {fmt(near.up)} кг.
             </div>
           </Card>
@@ -158,7 +158,7 @@ export function PlateSheet() {
       {/* что доложить относительно прошлого подхода */}
       {delta && (delta.add.length > 0 || delta.remove.length > 0) && (
         <Card style={{ marginTop: 10, padding: 12 }}>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 6 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginBottom: 6 }}>
             Относительно прошлого подхода ({fmt(prevWeight ?? 0)} кг)
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -173,14 +173,14 @@ export function PlateSheet() {
       )}
 
       {/* гриф — запоминается на упражнение */}
-      <div style={{ fontSize: 12, color: 'var(--text-mute)', margin: '16px 0 8px' }}>Гриф</div>
+      <div style={{ fontSize: 13, color: 'var(--text-mute)', margin: '16px 0 8px' }}>Гриф</div>
       <div style={{ display: 'flex', gap: 6 }}>
         {BAR_WEIGHTS.map((b) => (
           <button
             key={b}
             onClick={() => { setBar(b); if (exerciseId) saveBar(exerciseId, b); }}
             style={{
-              flex: 1, minHeight: 40, borderRadius: 10, fontSize: 13, fontWeight: 700,
+              flex: 1, minHeight: 40, borderRadius: 10, fontSize: 14, fontWeight: 600,
               border: `1px solid ${bar === b ? 'var(--text)' : 'var(--line)'}`,
               background: bar === b ? 'var(--volt-soft)' : 'var(--surface)',
               color: bar === b ? 'var(--text)' : 'var(--text-dim)',
@@ -194,7 +194,7 @@ export function PlateSheet() {
       {/* разминочная лесенка */}
       {ladder.length > 0 && (
         <>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', margin: '18px 0 8px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', margin: '18px 0 8px' }}>
             Разминка до {fmt(target)} кг
           </div>
           <Card style={{ padding: 12 }}>
@@ -206,9 +206,9 @@ export function PlateSheet() {
                   padding: '7px 0', borderBottom: i < ladder.length - 1 ? '1px solid var(--line-2)' : 'none',
                 }}
               >
-                <span className="num" style={{ fontSize: 15, fontWeight: 800, minWidth: 58 }}><NumText value={wset.weightKg} /> кг</span>
-                <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>× {wset.reps}</span>
-                <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-mute)' }}>
+                <span className="num" style={{ fontSize: 15, fontWeight: 650, minWidth: 58 }}><NumText value={wset.weightKg} /> кг</span>
+                <span style={{ fontSize: 14, color: 'var(--text-dim)' }}>× {wset.reps}</span>
+                <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--text-mute)' }}>
                   {wset.percent === 0 ? 'гриф' : `${Math.round(wset.percent * 100)}%`}
                 </span>
               </div>
@@ -239,23 +239,23 @@ function OneRmCalc({ initialWeight, initialReps, onPick }: { initialWeight: numb
       <Card style={{ padding: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>Вес, кг</span>
+            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 600 }}>Вес, кг</span>
             <input
               inputMode="decimal"
               defaultValue={String(initialWeight)}
               onChange={(e) => { const v = Number(e.target.value.replace(',', '.')); if (Number.isFinite(v) && v >= 0 && v <= 600) setWeight(v); }}
               className="mono"
-              style={{ minHeight: 44, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 18, fontWeight: 800, textAlign: 'center' }}
+              style={{ minHeight: 44, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 18, fontWeight: 650, textAlign: 'center' }}
             />
           </label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>Повторов</span>
+            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 600 }}>Повторов</span>
             <Stepper value={reps} width={40} onStep={(d) => setReps((r) => Math.min(15, Math.max(1, r + d)))} />
           </div>
         </div>
         <div style={{ textAlign: 'center', marginTop: 14 }}>
-          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 700 }}>Максимум на раз</div>
-          <div key={orm} className="display mono" style={{ fontSize: 40, fontWeight: 800, color: 'var(--text)', animation: 'count-pop .35s var(--ease-quick)' }}>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', fontWeight: 600 }}>Максимум на раз</div>
+          <div key={orm} className="display mono" style={{ fontSize: 40, fontWeight: 650, color: 'var(--text)', animation: 'count-pop .35s var(--ease-quick)' }}>
             {String(orm).replace('.', ',')} <span style={{ fontSize: 18 }}>кг</span>
           </div>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>по формуле Эпли · точнее всего до 10 повторов</div>
@@ -267,8 +267,8 @@ function OneRmCalc({ initialWeight, initialReps, onPick }: { initialWeight: numb
           const r = p === 100 ? 1 : Math.max(1, Math.round(30 * (100 / p - 1)));
           const row = (
             <>
-              <span className="mono" style={{ width: 52, fontWeight: 800, color: p >= 85 ? 'var(--fatigued)' : p >= 70 ? 'var(--partial)' : 'var(--ready)' }}>{p}%</span>
-              <span className="mono" style={{ flex: 1, fontWeight: 800, fontSize: 'var(--t-md)' }}>{String(w).replace('.', ',')} кг</span>
+              <span className="mono" style={{ width: 52, fontWeight: 650, color: p >= 85 ? 'var(--fatigued)' : p >= 70 ? 'var(--partial)' : 'var(--ready)' }}>{p}%</span>
+              <span className="mono" style={{ flex: 1, fontWeight: 650, fontSize: 'var(--t-md)' }}>{String(w).replace('.', ',')} кг</span>
               <span style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>~{r} повт.</span>
             </>
           );

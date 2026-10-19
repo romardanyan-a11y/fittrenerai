@@ -85,10 +85,10 @@ export function RoleChoiceScreen() {
         {mode !== 'choice' && (
           <>
             <img src="/icon-192.png" alt="" width={84} height={84} style={{ display: 'block', margin: '0 auto 14px', borderRadius: 22 }} />
-            <div className="display" style={{ fontSize: 26, color: 'var(--volt-text)', fontWeight: 800 }}>{APP_NAME}</div>
+            <div className="display" style={{ fontSize: 26, color: 'var(--volt-text)', fontWeight: 650 }}>{APP_NAME}</div>
           </>
         )}
-        <div style={mode === 'choice' ? { color: 'var(--text)', fontSize: 20, fontWeight: 800, lineHeight: 1.25 } : { color: 'var(--text-mute)', fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>
+        <div style={mode === 'choice' ? { color: 'var(--text)', fontSize: 20, fontWeight: 650, lineHeight: 1.25 } : { color: 'var(--text-mute)', fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>
           {mode === 'choice' ? 'Как будете пользоваться приложением?' : 'Вставьте ссылку-приглашение от тренера'}
         </div>
       </div>
@@ -100,8 +100,8 @@ export function RoleChoiceScreen() {
               <Icon name="dumbbell" size={28} strokeWidth={2} />
             </span>
             <div style={{ textAlign: 'left', flex: 1 }}>
-              <div style={{ fontWeight: 800, fontSize: 16 }}>Я тренер</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+              <div style={{ fontWeight: 650, fontSize: 16 }}>Я тренер</div>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
                 Завести клиентов, программы и вести тренировки
               </div>
             </div>
@@ -113,8 +113,8 @@ export function RoleChoiceScreen() {
               <Icon name="muscle" size={28} strokeWidth={2} />
             </span>
             <div style={{ textAlign: 'left', flex: 1 }}>
-              <div style={{ fontWeight: 800, fontSize: 16 }}>Занимаюсь сам</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+              <div style={{ fontWeight: 650, fontSize: 16 }}>Занимаюсь сам</div>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
                 ИИ составит программу, приложение посчитает веса и восстановление
               </div>
             </div>
@@ -126,8 +126,8 @@ export function RoleChoiceScreen() {
               <Icon name="user" size={28} strokeWidth={2} />
             </span>
             <div style={{ textAlign: 'left', flex: 1 }}>
-              <div style={{ fontWeight: 800, fontSize: 16 }}>У меня есть тренер</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+              <div style={{ fontWeight: 650, fontSize: 16 }}>У меня есть тренер</div>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
                 Присоединиться по ссылке-приглашению
               </div>
             </div>
@@ -149,7 +149,7 @@ export function RoleChoiceScreen() {
             }}
           />
           {codeError && (
-            <div id="invite-error" role="alert" style={{ display: 'flex', gap: 6, alignItems: 'flex-start', marginTop: -4, fontSize: 13, lineHeight: 1.4, color: 'var(--fatigued)', fontWeight: 600 }}>
+            <div id="invite-error" role="alert" style={{ display: 'flex', gap: 6, alignItems: 'flex-start', marginTop: -4, fontSize: 14, lineHeight: 1.4, color: 'var(--fatigued)', fontWeight: 600 }}>
               <Icon name="warning" size={15} strokeWidth={2.2} style={{ flexShrink: 0, marginTop: 1 }} />
               {codeError}
             </div>
@@ -161,7 +161,7 @@ export function RoleChoiceScreen() {
             <Icon name="back" size={16} strokeWidth={2.2} />
             Назад
           </button>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, textAlign: 'center', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.5, textAlign: 'center', marginTop: 4 }}>
             Обычно достаточно просто открыть ссылку от тренера. Если что-то не сработало — вставь её сюда.
           </div>
         </div>
@@ -183,7 +183,7 @@ const pressCard = {
 };
 const primaryBtn: React.CSSProperties = {
   minHeight: 48, padding: '13px 16px', borderRadius: 999, border: 'none', background: 'var(--volt)',
-  color: 'var(--volt-ink)', fontWeight: 700, fontSize: 15, cursor: 'pointer',
+  color: 'var(--volt-ink)', fontWeight: 600, fontSize: 15, cursor: 'pointer',
 };
 const ghostBtn: React.CSSProperties = {
   minHeight: 44, padding: '11px 16px', borderRadius: 999, border: '1px solid var(--line)', background: 'transparent',

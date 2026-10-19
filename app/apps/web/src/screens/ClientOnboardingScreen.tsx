@@ -325,7 +325,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           <div className="first-hero intro">
             <img src={heroAfterWorkout} alt="Довольная спортсменка после тренировки" />
           </div>
-          <div className="display" style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.1, marginTop: 18 }}>Привет, {firstName}!</div>
+          <div className="display" style={{ fontSize: 30, fontWeight: 600, lineHeight: 1.1, marginTop: 18 }}>Привет, {firstName}!</div>
           <p style={{ fontSize: 16, color: 'var(--text-dim)', lineHeight: 1.5, margin: '12px 0 22px' }}>
             Пара минут — и приложение подстроит под тебя {isSelf ? 'программу, рабочие веса и питание' : 'нормы и расчёты, а тренер — программу'}.
             Каждый ответ что-то меняет — покажем, что именно.
@@ -364,7 +364,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       body: (
         <div style={{ paddingTop: 30, textAlign: 'center' }}>
           <span style={{ display: 'inline-grid', placeItems: 'center', width: 76, height: 76, borderRadius: 24, background: 'var(--surface)' }}><Icon name={meta.icon} size={34} /></span>
-          <div className="display" style={{ fontSize: 24, fontWeight: 700, margin: '18px 0 10px' }}>Хорошая новость</div>
+          <div className="display" style={{ fontSize: 24, fontWeight: 600, margin: '18px 0 10px' }}>Хорошая новость</div>
           <p style={{ fontSize: 16, lineHeight: 1.55, color: 'var(--text-dim)', margin: 0 }}>{meta.fact}</p>
         </div>
       ),
@@ -410,7 +410,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       body: (
         <div style={{ paddingTop: 30, textAlign: 'center' }}>
           <span aria-hidden style={{ display: 'inline-grid', placeItems: 'center', width: 76, height: 76, borderRadius: 24, background: 'var(--surface)', color: 'var(--text-dim)' }}><Icon name="users" size={34} /></span>
-          <div className="display" style={{ fontSize: 24, fontWeight: 700, margin: '18px 0 10px' }}>Так бывает у многих</div>
+          <div className="display" style={{ fontSize: 24, fontWeight: 600, margin: '18px 0 10px' }}>Так бывает у многих</div>
           <p style={{ fontSize: 16, lineHeight: 1.55, color: 'var(--text-dim)', margin: 0 }}>
             Бросают чаще всего, когда берут слишком много сразу. Поэтому начнём с посильного графика, в день тренировки бот напомнит,
             а серия недель на главной не даст забыть. Пропустил — не страшно, главное вернуться на следующей неделе.
@@ -431,7 +431,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           ))}
           {environment && environment !== 'gym' && (
             <div style={{ marginTop: 10 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, margin: '4px 2px 10px' }}>Что есть под рукой?</div>
+              <div style={{ fontSize: 15, fontWeight: 600, margin: '4px 2px 10px' }}>Что есть под рукой?</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {EQUIPMENT.map((e) => {
                   const on = equipment.includes(e);
@@ -520,7 +520,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         <div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <button onClick={() => { haptics.selection(); setHealthy(true); setParts([]); }}
-              style={{ padding: '11px 16px', borderRadius: 999, border: 0, fontSize: 15, fontWeight: 700, background: healthy ? 'var(--volt)' : 'var(--surface)', color: healthy ? 'var(--volt-ink)' : 'var(--text)' }}>
+              style={{ padding: '11px 16px', borderRadius: 999, border: 0, fontSize: 15, fontWeight: 600, background: healthy ? 'var(--volt)' : 'var(--surface)', color: healthy ? 'var(--volt-ink)' : 'var(--text)' }}>
               Ничего, всё в порядке
             </button>
             {BODY_PARTS.map((b) => {
@@ -678,7 +678,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
               <Option key={h.id} on={habitsPick.includes(h.id)} icon={habitIcon(h.id, h.emoji) ?? undefined} label={habitTitle(h, weight, height)} sub={h.pitch} onClick={() => toggleHabit(h.id)} />
             ))}
           </Options>
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', margin: '18px 2px 8px' }}>Ещё — из готовых</div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dim)', margin: '18px 2px 8px' }}>Ещё — из готовых</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {(allTpl ? HABIT_TEMPLATES : HABIT_TEMPLATES.filter((t, i) => i < 6 || habitsPick.includes(t.id))).map((t) => {
               const on = habitsPick.includes(t.id);
@@ -744,7 +744,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       body: (
         <div style={{ paddingTop: 12 }}>
           {/* занимающемуся сам впереди ещё два вопроса и программа — «готово» было бы неправдой */}
-          <div className="display" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.15 }}>{isSelf ? 'Почти готово' : 'Готово'}, {firstName}!</div>
+          <div className="display" style={{ fontSize: 26, fontWeight: 600, lineHeight: 1.15 }}>{isSelf ? 'Почти готово' : 'Готово'}, {firstName}!</div>
           <p style={{ fontSize: 15, color: 'var(--text-dim)', lineHeight: 1.5, margin: '8px 0 18px' }}>Вот что уже посчитано по твоим ответам:</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
             <Stat value={targets.kcal.toLocaleString('ru-RU')} label="ккал в день" />
@@ -823,13 +823,13 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           <i style={{ display: 'block', height: '100%', background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${(idx + 1) / totalSteps})`, transition: 'transform .35s var(--ease-out)' }} />
         </div>
         {/* «3 из 6» словами рядом с полосой — сколько осталось (разбор Codex 09.10.2026) */}
-        <span aria-hidden style={{ flexShrink: 0, minWidth: 44, textAlign: 'right', fontSize: 13, fontWeight: 700, color: 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
+        <span aria-hidden style={{ flexShrink: 0, minWidth: 44, textAlign: 'right', fontSize: 14, fontWeight: 600, color: 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
           {idx + 1} из {totalSteps}
         </span>
       </div>
 
       <div key={cur.key} style={{ flex: 1, animation: 'rise-in .3s var(--ease-out)' }}>
-        {cur.title && <h1 className="display" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2, margin: '6px 0 20px', textWrap: 'balance' } as React.CSSProperties}>{cur.title}</h1>}
+        {cur.title && <h1 className="display" style={{ fontSize: 24, fontWeight: 600, lineHeight: 1.2, margin: '6px 0 20px', textWrap: 'balance' } as React.CSSProperties}>{cur.title}</h1>}
         {cur.body}
       </div>
 
@@ -842,7 +842,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
             onClick={() => void next()}
             // главная кнопка — того же вида, что везде: красная таблетка (One Plate). Была плашкой
             // тушью — человек видел главное действие трёх видов (разбор Impeccable 04.10)
-            style={{ width: '100%', height: 56, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 800, opacity: saving || !ready ? 0.4 : 1, transition: 'opacity .2s' }}
+            style={{ width: '100%', height: 56, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 650, opacity: saving || !ready ? 0.4 : 1, transition: 'opacity .2s' }}
           >
             {cur.cta ?? 'Дальше'}
           </button>
@@ -853,7 +853,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
         <button
           onClick={tellMore}
           disabled={saving}
-          style={{ marginTop: 8, width: '100%', minHeight: 48, border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 15, fontWeight: 700 }}
+          style={{ marginTop: 8, width: '100%', minHeight: 48, border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 15, fontWeight: 600 }}
         >
           Рассказать подробнее — ещё пара вопросов
         </button>
@@ -894,7 +894,7 @@ function Option({ on, label, sub, icon, onClick }: { on: boolean; label: string;
       {icon && <span style={{ width: 40, height: 40, borderRadius: 12, background: on ? 'var(--text)' : 'var(--surface-2)', color: on ? 'var(--bg)' : 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0, transition: 'background .2s, color .2s' }}><Icon name={icon} size={19} /></span>}
       <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
         <b style={{ display: 'block', fontSize: 16 }}>{label}</b>
-        {sub && <span style={{ display: 'block', fontSize: 13, color: 'var(--text-mute)', marginTop: 2 }}>{sub}</span>}
+        {sub && <span style={{ display: 'block', fontSize: 14, color: 'var(--text-mute)', marginTop: 2 }}>{sub}</span>}
       </span>
       <span aria-hidden style={{ width: 24, height: 24, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: on ? 'var(--text)' : 'transparent', boxShadow: on ? undefined : 'inset 0 0 0 1.5px var(--text-mute)', color: 'var(--bg)' }}>
         {on && <Icon name="check" size={14} strokeWidth={3} />}
@@ -906,7 +906,7 @@ function Option({ on, label, sub, icon, onClick }: { on: boolean; label: string;
 /** «Зачем мы это спрашиваем» — как строка у Symmetry про вес и ранги. */
 function Why({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 16, padding: '12px 14px', borderRadius: 16, background: 'var(--surface)', fontSize: 13, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 16, padding: '12px 14px', borderRadius: 16, background: 'var(--surface)', fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>
       <Icon name="sparkles" size={16} style={{ flexShrink: 0, marginTop: 1 }} />
       <span>{children}</span>
     </div>
@@ -916,8 +916,8 @@ function Why({ children }: { children: React.ReactNode }) {
 function Stat({ value, label }: { value: string; label: string }) {
   return (
     <div style={{ padding: 14, borderRadius: 18, background: 'var(--surface)', minWidth: 0 }}>
-      <b className="display" style={{ display: 'block', fontSize: 22, fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{value}</b>
-      <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.3 }}>{label}</span>
+      <b className="display" style={{ display: 'block', fontSize: 22, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{value}</b>
+      <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.3 }}>{label}</span>
     </div>
   );
 }
@@ -928,5 +928,5 @@ const optionBase: React.CSSProperties = {
 };
 const liftInput: React.CSSProperties = {
   width: '100%', minWidth: 0, height: 44, borderRadius: 12, border: 0, textAlign: 'center', background: 'var(--surface-2)',
-  color: 'var(--text)', font: 'inherit', fontSize: 16, fontWeight: 700,
+  color: 'var(--text)', font: 'inherit', fontSize: 16, fontWeight: 600,
 };

@@ -25,8 +25,8 @@ export function VoiceButton({ voice, size = 48 }: { voice: ReturnType<typeof use
       style={{ width: voice.listening && voice.sec > 0 ? size + 22 : size, height: size }}
     >
       <Icon name="mic" size={20} strokeWidth={voice.listening ? 2.3 : 1.9} />
-      {voice.listening && voice.sec > 0 && <span className="num" style={{ fontSize: 12 }}>{voice.sec}</span>}
-      {voice.busy && <span style={{ fontSize: 12 }}>…</span>}
+      {voice.listening && voice.sec > 0 && <span className="num" style={{ fontSize: 13 }}>{voice.sec}</span>}
+      {voice.busy && <span style={{ fontSize: 13 }}>…</span>}
     </button>
   );
 }
@@ -184,7 +184,7 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
   return (
     <Sheet local open={!!source} onClose={onClose} title={title}>
       {pastDay && (
-        <div style={{ fontSize: 13, color: 'var(--text-mute)', margin: '-6px 0 12px' }}>
+        <div style={{ fontSize: 14, color: 'var(--text-mute)', margin: '-6px 0 12px' }}>
           Запишу на {new Date(`${date}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
         </div>
       )}
@@ -200,7 +200,7 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
             autoFocus
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ flex: 1, fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            <div style={{ flex: 1, fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
               Вес пиши, если знаешь — без него посчитаю обычную порцию.
             </div>
             {voice.supported && <VoiceButton voice={voice} />}
@@ -224,14 +224,14 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
           <div style={{ minWidth: 0, flex: 1 }}>
             {phase === 'loading' && (
               <>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>Считаю калории…</div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 3 }}>Пара секунд</div>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>Считаю калории…</div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 3 }}>Пара секунд</div>
               </>
             )}
             {phase === 'review' && (
               <>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{shown?.kind === 'label' ? 'Сколько граммов?' : 'Проверь граммы'}</div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.4 }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>{shown?.kind === 'label' ? 'Сколько граммов?' : 'Проверь граммы'}</div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.4 }}>
                   {shown?.kind === 'label'
                     ? `КБЖУ взяты с упаковки${labelPack ? ` (в ней ${labelPack} г)` : ''} — укажи граммы, нажми на число для точного`
                     : 'Вес на глаз ИИ угадывает хуже всего — подвинь, если порция другая'}
@@ -239,7 +239,7 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
               </>
             )}
             {phase === 'error' && shown?.kind === 'text' && (
-              <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.4, overflowWrap: 'anywhere' }}>«{text.trim()}»</div>
+              <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.4, overflowWrap: 'anywhere' }}>«{text.trim()}»</div>
             )}
           </div>
         </div>
@@ -280,8 +280,8 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
               return (
                 <div key={i} style={{ padding: '12px 12px 10px', borderRadius: 16, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                    <div style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 15, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{it.name}</div>
-                    <span className="mono" style={{ fontWeight: 800, fontSize: 15, flexShrink: 0 }}>{it.kcal} ккал</span>
+                    <div style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 15, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{it.name}</div>
+                    <span className="mono" style={{ fontWeight: 650, fontSize: 15, flexShrink: 0 }}>{it.kcal} ккал</span>
                     <button
                       onClick={() => { haptics.selection(); setRemoved((r) => new Set(r).add(i)); }}
                       aria-label={`Убрать: ${it.name}`}
@@ -306,37 +306,37 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
                       onClick={() => void typeGrams(i)}
                       aria-label={`Вес числом: ${it.name}`}
                       className="mono"
-                      style={{ minWidth: 64, height: 36, padding: '0 8px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 700, flexShrink: 0 }}
+                      style={{ minWidth: 64, height: 36, padding: '0 8px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 600, flexShrink: 0 }}
                     >
                       {it.grams} г
                     </button>
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>Б {it.protein} · Ж {it.fat} · У {it.carbs} г</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2 }}>Б {it.protein} · Ж {it.fat} · У {it.carbs} г</div>
                 </div>
               );
             })}
           </div>
 
           {note && (
-            <div style={{ display: 'flex', gap: 8, marginTop: 10, fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45 }}>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.45 }}>
               <Icon name="warning" size={16} />
               <span style={{ minWidth: 0 }}>{note}</span>
             </div>
           )}
 
-          <div style={{ fontSize: 13, fontWeight: 700, margin: '16px 0 8px' }}>Приём пищи</div>
+          <div style={{ fontSize: 14, fontWeight: 600, margin: '16px 0 8px' }}>Приём пищи</div>
           <Segmented options={MEAL_ORDER.map((m) => ({ value: m, label: MEAL_RU[m] }))} value={meal} onChange={setMeal} />
 
           <div style={{ position: 'sticky', bottom: 'calc(-28px - env(safe-area-inset-bottom, 0px))', margin: '14px -16px calc(-28px - env(safe-area-inset-bottom, 0px))', padding: '12px 16px calc(16px + env(safe-area-inset-bottom, 0px))', background: 'var(--surface)', borderTop: '1px solid var(--line-2)' }}>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: 10 }}>
-              <span style={{ fontSize: 13, color: 'var(--text-mute)' }}>Б {total.protein} · Ж {total.fat} · У {total.carbs} г</span>
-              <span className="display" style={{ fontSize: 22, fontWeight: 800 }}>{total.kcal} ккал</span>
+              <span style={{ fontSize: 14, color: 'var(--text-mute)' }}>Б {total.protein} · Ж {total.fat} · У {total.carbs} г</span>
+              <span className="display" style={{ fontSize: 22, fontWeight: 650 }}>{total.kcal} ккал</span>
             </div>
             <Button full disabled={saving || items.length === 0} onClick={() => void save()}>
               {saving ? 'Записываю…' : items.length === 0 ? 'Нечего записывать' : 'Записать в дневник'}
             </Button>
             {left != null && left <= 20 && (
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', marginTop: 8 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)', textAlign: 'center', marginTop: 8 }}>
                 Распознаваний в этом месяце осталось: {left}
               </div>
             )}

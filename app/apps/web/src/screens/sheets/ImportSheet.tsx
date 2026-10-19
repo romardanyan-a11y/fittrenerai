@@ -265,7 +265,7 @@ export function ImportSheet() {
           {parsed.warnings.length > 0 && (
             <Card style={{ padding: 10 }}>
               {parsed.warnings.slice(0, 4).map((w) => (
-                <div key={w} style={{ display: 'flex', gap: 6, fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.45 }}>
+                <div key={w} style={{ display: 'flex', gap: 6, fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45 }}>
                   <Icon name="warning" size={13} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 2 }} />
                   <span>{w}</span>
                 </div>
@@ -283,8 +283,8 @@ export function ImportSheet() {
               <TextField value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название программы" maxLength={60} aria-label="Название программы" />
               {parsed.days.map((d, di) => (
                 <Card key={`${d.title}-${di}`} style={{ padding: 12 }}>
-                  <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', marginBottom: 6 }}>
-                    {d.week ? <span style={{ color: 'var(--text-mute)', fontWeight: 700 }}>Неделя {d.week} · </span> : null}{d.title}
+                  <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)', marginBottom: 6 }}>
+                    {d.week ? <span style={{ color: 'var(--text-mute)', fontWeight: 600 }}>Неделя {d.week} · </span> : null}{d.title}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {d.exercises.map((e, ei) => (
@@ -295,7 +295,7 @@ export function ImportSheet() {
               ))}
               {canProgram && (
                 <>
-                  <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', marginTop: 4 }}>Как перенести</div>
+                  <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)', marginTop: 4 }}>Как перенести</div>
                   <ChoiceList
                     value={mode}
                     onChange={(m) => { setMode(m); if (m === 'progressive' && weeks < 8) setWeeks(8); }}
@@ -318,7 +318,7 @@ export function ImportSheet() {
                     );
                   })()}
                   {unresolved > 0 && (
-                    <div style={{ fontSize: 12, color: 'var(--partial)', lineHeight: 1.4 }}>
+                    <div style={{ fontSize: 13, color: 'var(--partial)', lineHeight: 1.4 }}>
                       {pluralRu(unresolved, 'упражнение', 'упражнения', 'упражнений')} без пары в базе не войдут — нажмите на них, чтобы выбрать.
                     </div>
                   )}
@@ -333,7 +333,7 @@ export function ImportSheet() {
           {history && (
             <>
               <Card style={{ padding: 12 }}>
-                <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', marginBottom: 6 }}>Упражнения</div>
+                <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)', marginBottom: 6 }}>Упражнения</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {names.map(([n, count]) => (
                     <ExerciseRow key={n} raw={n} pick={resolve(n)} detail={pluralRu(count, 'раз', 'раза', 'раз')} confidence={result?.matches[n]?.confidence ?? 0} onFix={() => setFixing(n)} />
@@ -341,17 +341,17 @@ export function ImportSheet() {
                 </div>
               </Card>
               <Card style={{ padding: 12 }}>
-                <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)', marginBottom: 6 }}>Тренировки</div>
+                <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)', marginBottom: 6 }}>Тренировки</div>
                 {parsed.workouts.slice(0, 8).map((w, i) => (
-                  <div key={i} style={{ display: 'flex', gap: 8, fontSize: 12.5, padding: '4px 0', color: 'var(--text-dim)' }}>
+                  <div key={i} style={{ display: 'flex', gap: 8, fontSize: 13.5, padding: '4px 0', color: 'var(--text-dim)' }}>
                     <span className="mono" style={{ flexShrink: 0, color: 'var(--text)' }}>{w.date ? fmtDate(w.date) : 'без даты'}</span>
                     <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{w.title} · {pluralRu(w.exercises.length, 'упражнение', 'упражнения', 'упражнений')}</span>
                   </div>
                 ))}
-                {parsed.workouts.length > 8 && <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>и ещё {parsed.workouts.length - 8}</div>}
+                {parsed.workouts.length > 8 && <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>и ещё {parsed.workouts.length - 8}</div>}
               </Card>
               {unresolved > 0 && (
-                <div style={{ fontSize: 12, color: 'var(--partial)', lineHeight: 1.4 }}>
+                <div style={{ fontSize: 13, color: 'var(--partial)', lineHeight: 1.4 }}>
                   {pluralRu(unresolved, 'упражнение', 'упражнения', 'упражнений')} без пары в базе не войдут — нажмите на них, чтобы выбрать.
                 </div>
               )}
@@ -372,7 +372,7 @@ export function ImportSheet() {
                     Сделать из них программу
                   </Button>
                   {!historySaved && (
-                    <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.45, marginTop: -2 }}>
+                    <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45, marginTop: -2 }}>
                       Каждая тренировка последнего круга станет днём программы, веса — ваши.
                     </div>
                   )}
@@ -389,7 +389,7 @@ export function ImportSheet() {
               // из программы, сделанной по дневнику, — назад к дневнику; иначе — к выбору источника
               if (fromDiary) { setResult(fromDiary.diary); setFromDiary(null); } else { setResult(null); setHistorySaved(false); }
             }}
-            style={{ minHeight: 44, border: 0, background: 'none', color: 'var(--text-dim)', fontWeight: 700, fontSize: 'var(--t-sm)' }}
+            style={{ minHeight: 44, border: 0, background: 'none', color: 'var(--text-dim)', fontWeight: 600, fontSize: 'var(--t-sm)' }}
           >
             {fromDiary ? 'Назад к дневнику' : 'Другой источник'}
           </button>
@@ -426,7 +426,7 @@ export function ImportSheet() {
               aria-label="Текст тренировок"
               style={{ minHeight: 190, fontSize: 14, lineHeight: 1.45 }}
             />
-            <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>
               Подойдут заметки и сообщения, ячейки, скопированные из Excel или Google Таблиц, и дневник с датами — он станет историей тренировок{canProgram ? ', а при желании и программой' : ''}.
             </div>
           </>
@@ -440,11 +440,11 @@ export function ImportSheet() {
             </Button>
             {file && (
               <Card style={{ padding: 10 }}>
-                <div style={{ fontWeight: 700, fontSize: 'var(--t-sm)', overflowWrap: 'anywhere' }}>{file.name}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 2 }}>{pluralRu(file.text.split('\n').filter((l) => l.trim()).length, 'строка', 'строки', 'строк')}</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-sm)', overflowWrap: 'anywhere' }}>{file.name}</div>
+                <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2 }}>{pluralRu(file.text.split('\n').filter((l) => l.trim()).length, 'строка', 'строки', 'строк')}</div>
               </Card>
             )}
-            <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>
               Excel (.xlsx), CSV или текст. Выгрузки Strong и Hevy («Настройки → Экспорт данных») переносятся историей — с датами и каждым подходом.
             </div>
           </>
@@ -457,7 +457,7 @@ export function ImportSheet() {
               {photo ? 'Другое фото' : 'Выбрать фото или скриншот'}
             </Button>
             {photo && <img src={photo.url} alt="Выбранное фото" style={{ width: '100%', maxHeight: 260, objectFit: 'contain', borderRadius: 14, background: 'var(--surface-2)' }} />}
-            <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.45 }}>
               Страница дневника, программа картинкой или скриншот другого приложения — разберёт ИИ.
             </div>
           </>
@@ -494,17 +494,17 @@ function ExerciseRow({ raw, pick, detail, confidence, onFix }: { raw: string; pi
         </span>
       )}
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 13, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere', textDecoration: removed ? 'line-through' : 'none' }}>
+        <span style={{ display: 'block', fontSize: 14, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere', textDecoration: removed ? 'line-through' : 'none' }}>
           {pick ? pick.name : raw}
         </span>
         {/* схема — справа; под названием — только то, что надо проверить */}
         {note && (
-          <span style={{ display: 'block', fontSize: 12, color: missing ? 'var(--partial)' : 'var(--text-mute)', marginTop: 1, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+          <span style={{ display: 'block', fontSize: 13, color: missing ? 'var(--partial)' : 'var(--text-mute)', marginTop: 1, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
             {note}
           </span>
         )}
       </span>
-      {!missing && !removed && <span className="mono" style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, color: 'var(--text-dim)' }}>{detail}</span>}
+      {!missing && !removed && <span className="mono" style={{ flexShrink: 0, fontSize: 13, fontWeight: 600, color: 'var(--text-dim)' }}>{detail}</span>}
     </button>
   );
 }
@@ -544,12 +544,12 @@ function FixSheet({ raw, suggestions, current, onPick, onClose }: {
             }}
           >
             <TechniqueThumb mediaId={s.mediaId} exerciseId={s.exerciseId} size={40} radius={10} animate={false} />
-            <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{s.name}</span>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{s.name}</span>
           </button>
         ))}
         <button
           onClick={() => onPick(null)}
-          style={{ minHeight: 44, border: 0, background: 'none', color: 'var(--fatigued)', fontWeight: 700, fontSize: 'var(--t-sm)' }}
+          style={{ minHeight: 44, border: 0, background: 'none', color: 'var(--fatigued)', fontWeight: 600, fontSize: 'var(--t-sm)' }}
         >
           Не переносить это упражнение
         </button>

@@ -51,12 +51,12 @@ export function WeeklyReportCard({ clientId }: { clientId: string }) {
             <Icon name="check" size={16} strokeWidth={2.4} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: 'var(--t-sm)' }}>Отчёт за неделю отправлен</div>
-            <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.4, marginTop: 1 }}>
+            <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)' }}>Отчёт за неделю отправлен</div>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.4, marginTop: 1 }}>
               {sent.coachReply ? 'Тренер ответил — ответ в «От тренера» ниже' : 'Тренер ответит здесь и в Telegram'}
             </div>
           </div>
-          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', textDecoration: 'underline', textUnderlineOffset: 3, flexShrink: 0 }}>изменить</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dim)', textDecoration: 'underline', textUnderlineOffset: 3, flexShrink: 0 }}>изменить</span>
         </div>
       </Card>
     );
@@ -64,8 +64,8 @@ export function WeeklyReportCard({ clientId }: { clientId: string }) {
   return (
     <Card style={{ marginTop: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-        <span style={{ fontWeight: 800, fontSize: 'var(--t-md)' }}>Отчёт за неделю</span>
-        <span style={{ fontSize: 12, color: 'var(--text-mute)', flexShrink: 0 }}>{fmtReportWeek(win.weekStart)}</span>
+        <span style={{ fontWeight: 650, fontSize: 'var(--t-md)' }}>Отчёт за неделю</span>
+        <span style={{ fontSize: 13, color: 'var(--text-mute)', flexShrink: 0 }}>{fmtReportWeek(win.weekStart)}</span>
       </div>
       <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45, margin: '4px 0 12px' }}>
         Минута: сон, энергия, питание и пара слов — тренер увидит, как прошла неделя, и ответит.

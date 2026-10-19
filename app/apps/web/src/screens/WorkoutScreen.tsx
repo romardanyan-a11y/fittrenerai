@@ -712,7 +712,7 @@ export function WorkoutScreen() {
             return (
               <div key={ex.id} style={{ marginTop: ss.groupedWithPrev ? -8 : 0 }}>
                 {ss.groupedWithPrev && (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--text-dim)', padding: '2px 0 4px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 'var(--t-xs)', fontWeight: 600, color: 'var(--text-dim)', padding: '2px 0 4px' }}>
                     <Icon name="chain" size={12} strokeWidth={2.2} />
                     Суперсет · без отдыха между
                   </div>
@@ -832,9 +832,9 @@ export function WorkoutScreen() {
         const all = workout.exercises.flatMap((e) => e.sets);
         const done = all.filter((st) => st.done).length;
         const left = all.length - done;
-        const note = { fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 14px' } as const;
-        const hint = { fontSize: 12, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px', lineHeight: 1.4 } as const;
-        const link = { minHeight: 44, padding: '0 6px', border: 0, background: 'none', fontSize: 14, fontWeight: 700 } as const;
+        const note = { fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 14px' } as const;
+        const hint = { fontSize: 13, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px', lineHeight: 1.4 } as const;
+        const link = { minHeight: 44, padding: '0 6px', border: 0, background: 'none', fontSize: 14, fontWeight: 600 } as const;
         const finish = (opts?: { carryOver?: boolean }) => {
           // из «Подхода» итог открывается на экране под ним — вид закрываем, как при «Завершить» там же
           if (showGym && !beforeFinish.current) beforeFinish.current = () => setZoneClosed(true);
@@ -862,7 +862,7 @@ export function WorkoutScreen() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {!editWorkoutId && (
                   // отмена — тушью, не красным: красная кнопка в приложении значит «вперёд», а не «стереть»
-                  <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ background: 'var(--text)', color: 'var(--bg)', borderColor: 'transparent', fontWeight: 800 }}>
+                  <Button full variant="surface" disabled={cancelling} onClick={() => void cancelWorkout()} style={{ background: 'var(--text)', color: 'var(--bg)', borderColor: 'transparent', fontWeight: 650 }}>
                     <Icon name="close" size={16} strokeWidth={2.4} />
                     {cancelling ? 'Отменяю…' : 'Отменить тренировку'}
                   </Button>
@@ -964,7 +964,7 @@ export function WorkoutScreen() {
                 <div
                   className="display"
                   style={{
-                    fontSize: 28, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
+                    fontSize: 28, fontWeight: 600, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
                     color: rest.left <= 5 ? 'var(--fatigued)' : 'var(--text)',
                     animation: rest.left > 0 && rest.left <= 5 ? 'ring-pulse 1s ease infinite' : undefined,
                   }}
@@ -998,7 +998,7 @@ export function WorkoutScreen() {
               aria-expanded={restSettings}
               style={{
                 display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: 0, background: 'none', border: 'none',
-                color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700,
+                color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 600,
               }}
             >
               Настроить отдых · {rest.total} с
@@ -1013,7 +1013,7 @@ export function WorkoutScreen() {
                       key={sec}
                       onClick={() => setRestPreset(sec)}
                       style={{
-                        flex: 1, minHeight: 40, borderRadius: 10, fontSize: 'var(--t-sm)', fontWeight: 700,
+                        flex: 1, minHeight: 40, borderRadius: 10, fontSize: 'var(--t-sm)', fontWeight: 600,
                         border: rest.total === sec ? '1px solid var(--text)' : '1px solid var(--line)',
                         background: rest.total === sec ? 'var(--volt-soft)' : 'var(--surface)',
                         color: rest.total === sec ? 'var(--text)' : 'var(--text-mute)',
@@ -1029,7 +1029,7 @@ export function WorkoutScreen() {
                   onClick={toggleRestNotify}
                   style={{
                     display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: 0, background: 'none', border: 'none', alignSelf: 'flex-start',
-                    color: restNotifyEnabled ? 'var(--text)' : 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 700,
+                    color: restNotifyEnabled ? 'var(--text)' : 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 600,
                   }}
                 >
                   <Icon name="bell" size={13} />
@@ -1121,11 +1121,11 @@ export function WorkoutScreen() {
           }}
           >
             <Icon name="warning" size={16} style={{ color: 'var(--fatigued)', flexShrink: 0 }} />
-            <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.4 }}>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.4 }}>
               {sendFailed.text}
             </span>
             {sendFailed.kind === 'lost' && (
-              <Button variant="surface" onClick={discardLost} style={{ minHeight: 34, padding: '0 10px', fontSize: 12.5, flexShrink: 0 }}>
+              <Button variant="surface" onClick={discardLost} style={{ minHeight: 34, padding: '0 10px', fontSize: 13.5, flexShrink: 0 }}>
                 Закрыть
               </Button>
             )}
@@ -1199,7 +1199,7 @@ function Stat({ icon, label, value, pop }: { icon: IconName; label: string; valu
       {/* главное число сессии крупное: в зале на него смотрят с вытянутой руки.
           pop — только для чисел, что меняются дискретным действием (отметил
           подход), а не тикают сами по себе (время, ккал зависят от elapsedSec) */}
-      <div key={pop ? value : undefined} className="num" style={{ fontSize: size, fontWeight: 800, whiteSpace: 'nowrap', animation: pop ? 'num-bump .4s var(--ease-quick)' : undefined }}>{value}</div>
+      <div key={pop ? value : undefined} className="num" style={{ fontSize: size, fontWeight: 650, whiteSpace: 'nowrap', animation: pop ? 'num-bump .4s var(--ease-quick)' : undefined }}>{value}</div>
       <div
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
@@ -1288,13 +1288,13 @@ function ExerciseCard({
         <button onClick={onThumb} style={{ padding: 0, background: 'none', border: 'none', position: 'relative' }}>
           <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={48} />
           {supersetTag && (
-            <span style={{ position: 'absolute', top: -6, left: -6, minWidth: 20, height: 20, padding: '0 4px', borderRadius: 7, background: 'var(--text)', color: 'var(--bg)', fontSize: 11, fontWeight: 800, display: 'grid', placeItems: 'center' }}>
+            <span style={{ position: 'absolute', top: -6, left: -6, minWidth: 20, height: 20, padding: '0 4px', borderRadius: 7, background: 'var(--text)', color: 'var(--bg)', fontSize: 12, fontWeight: 650, display: 'grid', placeItems: 'center' }}>
               {supersetTag}
             </span>
           )}
         </button>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 'var(--t-lg)', letterSpacing: 'var(--tr-snug)' }}>{ex.name}</div>
+          <div style={{ fontWeight: 600, fontSize: 'var(--t-lg)', letterSpacing: 'var(--tr-snug)' }}>{ex.name}</div>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
             {ex.muscles.length > 0 ? ex.muscles.map(muscleName).join(' · ') : '—'}
           </div>
@@ -1304,7 +1304,7 @@ function ExerciseCard({
             {delta?.label ?? '='}
           </Pill>
           {ex.prev && (
-            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4, whiteSpace: 'nowrap' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4, whiteSpace: 'nowrap' }}>
               был {setLabel(ex.name, ex.prev.weight, ex.prev.reps)}
             </div>
           )}
@@ -1356,7 +1356,7 @@ function ExerciseCard({
             <Fragment key={setId || i}>
               {/* вне SwipeToDelete: иначе подсказка свайпалась бы и удалялась вместе со строкой */}
               {showPrevHint && ex.prev && (
-                <div style={{ fontSize: 11, color: 'var(--text-mute)', padding: '0 8px', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-mute)', padding: '0 8px', display: 'flex', alignItems: 'center', gap: 4 }}>
                   <Icon name="refresh" size={11} style={{ opacity: 0.6 }} />
                   было {setLabel(ex.name, ex.prev.weight, ex.prev.reps)}
                   {suggestedWeight != null && suggestedWeight > ex.prev.weight && ` · попробуй ${String(suggestedWeight).replace('.', ',')} кг`}
@@ -1385,7 +1385,7 @@ function ExerciseCard({
                   isolation: 'isolate',
                 }}
               >
-                <span className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', width: 14, flexShrink: 0 }}>
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)', width: 14, flexShrink: 0 }}>
                   {s.setIndex || i + 1}
                 </span>
                 {isActive ? (
@@ -1416,7 +1416,7 @@ function ExerciseCard({
                       style={{
                         width: 56, height: 44, borderRadius: 10, padding: 0,
                         border: '1px solid var(--line)', background: 'var(--surface)',
-                        color: rpeColor(s.rpe), fontWeight: 700, fontSize: 12, flexShrink: 0, whiteSpace: 'nowrap',
+                        color: rpeColor(s.rpe), fontWeight: 600, fontSize: 13, flexShrink: 0, whiteSpace: 'nowrap',
                       }}
                     >
                       {rpeWord(s.rpe)}
@@ -1430,17 +1430,17 @@ function ExerciseCard({
                         <button
                           onClick={() => onEditWeight(setId, s.weight)}
                           className="mono"
-                          style={{ minHeight: 44, padding: '0 6px', fontSize: 14, fontWeight: 700, color: 'var(--text)', background: 'none' }}
+                          style={{ minHeight: 44, padding: '0 6px', fontSize: 14, fontWeight: 600, color: 'var(--text)', background: 'none' }}
                         >
                           {String(s.weight).replace('.', ',')} кг
                         </button>
-                        <span style={{ color: 'var(--text-mute)', fontSize: 12 }}>×</span>
+                        <span style={{ color: 'var(--text-mute)', fontSize: 13 }}>×</span>
                       </>
                     )}
                     <button
                       onClick={() => onEditReps(setId, s.reps)}
                       className="mono"
-                      style={{ minHeight: 44, padding: '0 4px', fontSize: 14, fontWeight: 700, color: 'var(--text)', background: 'none' }}
+                      style={{ minHeight: 44, padding: '0 4px', fontSize: 14, fontWeight: 600, color: 'var(--text)', background: 'none' }}
                     >
                       {timed ? fmtSeconds(s.reps) : s.reps}
                     </button>
@@ -1448,7 +1448,7 @@ function ExerciseCard({
                       onClick={() => onCycleRpe(setId)}
                       title="Тяжесть подхода (RPE)"
                       className="mono"
-                      style={{ minHeight: 40, padding: '0 6px', fontSize: 13, fontWeight: 700, color: rpeColor(s.rpe), background: 'none' }}
+                      style={{ minHeight: 40, padding: '0 6px', fontSize: 14, fontWeight: 600, color: rpeColor(s.rpe), background: 'none' }}
                     >
                       {rpeWord(s.rpe)}
                     </button>
@@ -1500,14 +1500,14 @@ function ExerciseCard({
           >
             <Icon name="minus" size={15} />
           </button>
-          <Button variant="ghost" onClick={onAddSet} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 13, padding: '0 8px', gap: 5 }}>
+          <Button variant="ghost" onClick={onAddSet} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 14, padding: '0 8px', gap: 5 }}>
             <Icon name="plus" size={15} /> Подход
           </Button>
         </div>
-        <Button variant="ghost" onClick={onAttach} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 13, padding: '0 8px', gap: 5 }}>
+        <Button variant="ghost" onClick={onAttach} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 14, padding: '0 8px', gap: 5 }}>
           <Icon name="video" size={15} /> Видео
         </Button>
-        <Button variant="ghost" onClick={onTech} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 13, padding: '0 8px', gap: 5 }}>
+        <Button variant="ghost" onClick={onTech} style={{ flex: 1, minWidth: 0, minHeight: 38, fontSize: 14, padding: '0 8px', gap: 5 }}>
           <Icon name="play" size={14} /> Техника
         </Button>
       </div>
@@ -1518,7 +1518,7 @@ function ExerciseCard({
             width: '100%', marginTop: 8, minHeight: 34, borderRadius: 10,
             border: `1px ${linkedWithPrev ? 'solid' : 'dashed'} ${linkedWithPrev ? 'var(--text)' : 'var(--line)'}`,
             background: linkedWithPrev ? 'var(--volt-soft)' : 'transparent',
-            color: linkedWithPrev ? 'var(--text)' : 'var(--text-mute)', fontWeight: 700, fontSize: 12,
+            color: linkedWithPrev ? 'var(--text)' : 'var(--text-mute)', fontWeight: 600, fontSize: 13,
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -1791,7 +1791,7 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
             }}
           >
             <Icon name="mic" size={18} strokeWidth={recording ? 2.2 : 1.75} />
-            {recording && <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{formatClock(recordSec)}</span>}
+            {recording && <span style={{ fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>{formatClock(recordSec)}</span>}
           </button>
         )}
         <Button onClick={parse} disabled={loading || !text.trim()} style={{ flexShrink: 0 }}>
@@ -1806,12 +1806,12 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
             return (
               <div key={i} style={{ marginBottom: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontWeight: 700, fontSize: 13 }}>{lookup?.nameRu ?? pe.exerciseNameRaw}</span>
+                  <span style={{ fontWeight: 600, fontSize: 14 }}>{lookup?.nameRu ?? pe.exerciseNameRaw}</span>
                   <Pill color={pe.matchedExerciseId ? 'var(--ready)' : 'var(--fatigued)'} bg="var(--surface-2)">
                     {pe.matchedExerciseId ? `${Math.round(pe.confidence * 100)}%` : 'не найдено'}
                   </Pill>
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
                   {pe.sets.map((s) => `${s.weightKg != null ? String(s.weightKg).replace('.', ',') : '—'}×${s.reps ?? '—'}`).join(', ')}
                 </div>
               </div>
@@ -1819,7 +1819,7 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
           })}
 
           {parsed.warnings.length > 0 && (
-            <div style={{ fontSize: 11, color: 'var(--fatigued)', marginTop: 4 }}>
+            <div style={{ fontSize: 12, color: 'var(--fatigued)', marginTop: 4 }}>
               {parsed.warnings.map((w, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 5 }}>
                   <Icon name="warning" size={12} style={{ marginTop: 2, flexShrink: 0 }} />

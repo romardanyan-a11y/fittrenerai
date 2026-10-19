@@ -161,7 +161,7 @@ export function AdminScreen() {
 
             <Card style={{ marginTop: 12, padding: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
-                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Воронка</h2>
+                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 650 }}>Воронка</h2>
               </div>
               <Segmented
                 options={[{ value: 'coach', label: 'Тренеры' }, { value: 'self', label: 'Занимаются сами' }]}
@@ -173,24 +173,24 @@ export function AdminScreen() {
 
             {data.sources.length > 0 && (
               <>
-                <h2 style={{ margin: '22px 0 10px', fontSize: 18, fontWeight: 800 }}>Откуда пришли</h2>
+                <h2 style={{ margin: '22px 0 10px', fontSize: 18, fontWeight: 650 }}>Откуда пришли</h2>
                 <ListCard>
                   {data.sources.map((s, i) => (
                     <ListRow key={s.source} first={i === 0} onClick={() => setSrc(src === s.source ? undefined : s.source)}>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontWeight: 700, fontSize: 14 }}>{s.name}</div>
-                        <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2 }}>
+                        <div style={{ fontWeight: 600, fontSize: 14 }}>{s.name}</div>
+                        <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2 }}>
                           тренеров {s.coaches} · сами {s.self} · с клиентом {s.client} · оплатили {s.paid}
                         </div>
                       </div>
-                      <span style={{ fontWeight: 800, fontSize: 20, fontVariantNumeric: 'tabular-nums' }}>{s.came}</span>
+                      <span style={{ fontWeight: 650, fontSize: 20, fontVariantNumeric: 'tabular-nums' }}>{s.came}</span>
                     </ListRow>
                   ))}
                 </ListCard>
               </>
             )}
 
-            <h2 style={{ margin: '22px 0 10px', fontSize: 18, fontWeight: 800 }}>Люди</h2>
+            <h2 style={{ margin: '22px 0 10px', fontSize: 18, fontWeight: 650 }}>Люди</h2>
             <ScrollRow>
               {([['all', 'Все'], ['stuck', 'Застряли'], ['guest', 'Без роли'], ['paid', 'Оплатили']] as const).map(([v, l]) => (
                 <Chip key={v} label={l} active={filter === v} onClick={() => { setFilter(v); setMore(false); }} />
@@ -237,15 +237,15 @@ function Funnel({ steps }: { steps: AdminStep[] }) {
         return (
           <div key={s.key}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-              <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700 }}>{s.label}</span>
-              {pct != null && <span style={{ fontSize: 12.5, color: drop ? 'var(--c-red)' : 'var(--text-mute)', fontWeight: drop ? 700 : 500, fontVariantNumeric: 'tabular-nums' }}>{pct}%</span>}
-              <span style={{ fontSize: 18, fontWeight: 800, fontVariantNumeric: 'tabular-nums', minWidth: 28, textAlign: 'right' }}>{s.count}</span>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600 }}>{s.label}</span>
+              {pct != null && <span style={{ fontSize: 13.5, color: drop ? 'var(--c-red)' : 'var(--text-mute)', fontWeight: drop ? 700 : 500, fontVariantNumeric: 'tabular-nums' }}>{pct}%</span>}
+              <span style={{ fontSize: 18, fontWeight: 650, fontVariantNumeric: 'tabular-nums', minWidth: 28, textAlign: 'right' }}>{s.count}</span>
             </div>
             <span style={{ display: 'block', height: 8, borderRadius: 4, background: 'var(--surface-2)', marginTop: 5, overflow: 'hidden' }}>
               <i style={{ display: 'block', height: '100%', width: `${Math.max(s.count ? 3 : 0, Math.round((s.count / top) * 100))}%`, background: i === steps.length - 1 && s.count ? 'var(--plate-green)' : 'var(--text)', borderRadius: 4 }} />
             </span>
             {drop && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 12.5, color: 'var(--c-red)', fontWeight: 700 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 13.5, color: 'var(--c-red)', fontWeight: 600 }}>
                 <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, background: 'var(--c-red)' }} />
                 Здесь теряем больше всего: {dropN} из {prev}
               </div>
@@ -263,16 +263,16 @@ function DaysBars({ days }: { days: Array<{ date: string; came: number; coaches:
   const label = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
   return (
     <Card style={{ marginTop: 12, padding: '14px 16px' }} ariaLabel="Пришли по дням">
-      <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 10 }}>По дням</div>
+      <div style={{ fontSize: 14, fontWeight: 650, marginBottom: 10 }}>По дням</div>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: days.length > 14 ? 2 : 6, height: 72 }}>
         {days.map((d) => (
           <div key={d.date} title={`${label(d.date)}: ${d.came}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%' }}>
-            {days.length <= 14 && d.came > 0 && <span style={{ fontSize: 11, fontWeight: 700, textAlign: 'center', marginBottom: 2 }}>{d.came}</span>}
+            {days.length <= 14 && d.came > 0 && <span style={{ fontSize: 12, fontWeight: 600, textAlign: 'center', marginBottom: 2 }}>{d.came}</span>}
             <span style={{ display: 'block', height: `${Math.max(d.came ? 6 : 2, Math.round((d.came / max) * 56))}px`, borderRadius: 3, background: d.came ? 'var(--text)' : 'var(--line)' }} />
           </div>
         ))}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-mute)', marginTop: 6 }}>
         <span>{label(days[0]!.date)}</span>
         <span>{label(days.at(-1)!.date)}</span>
       </div>
@@ -290,11 +290,11 @@ function PersonRow({ p, first, onOpen }: { p: AdminPerson; first: boolean; onOpe
     <ListRow first={first} onClick={onOpen}>
       <Avatar name={p.name} size={40} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{p.name}</div>
-        <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'anywhere' }}>
+        <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{p.name}</div>
+        <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'anywhere' }}>
           {p.username ? `@${p.username} · ` : ''}{SRC_RU[p.source] ?? p.source} · {ago(p.createdAt)}{p.kind === 'coach' ? ` · клиентов ${p.clients}` : ''}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 12.5, fontWeight: 700, color: stuck ? 'var(--c-yellow)' : 'var(--text-dim)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 13.5, fontWeight: 600, color: stuck ? 'var(--c-yellow)' : 'var(--text-dim)' }}>
           <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, flexShrink: 0, background: p.steps.includes('paid') ? 'var(--c-green)' : stuck ? 'var(--c-yellow)' : 'var(--text-mute)' }} />
           <span style={{ minWidth: 0 }}>
             {p.steps.includes('paid') ? 'Оплатил' : st.next ? `Дальше: ${st.next}` : st.done}
@@ -331,7 +331,7 @@ function PersonSheet({ person, onClose }: { person: AdminPerson | null; onClose:
     <Sheet local open={!!person} onClose={onClose} title={person?.name ?? ''}>
       {person && (
         <>
-          <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+          <p style={{ margin: '0 0 12px', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5 }}>
             {SRC_RU[person.source] ?? person.source} · с {timeOf(person.createdAt)}
             <br />Дошёл до шага: {stepsOf(person).done}
             {stepsOf(person).next ? <><br />Дальше: {stepsOf(person).next}</> : null}
@@ -341,9 +341,9 @@ function PersonSheet({ person, onClose }: { person: AdminPerson | null; onClose:
               <Icon name="chat" size={16} />Написать в Telegram
             </Button>
           )}
-          <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 8 }}>Что делал</div>
+          <div style={{ fontSize: 14, fontWeight: 650, marginBottom: 8 }}>Что делал</div>
           {isLoading && <Skeleton height={120} />}
-          {!isLoading && events.length === 0 && <p style={{ fontSize: 13, color: 'var(--text-mute)' }}>Действий пока нет — пришёл до того, как появилась статистика.</p>}
+          {!isLoading && events.length === 0 && <p style={{ fontSize: 14, color: 'var(--text-mute)' }}>Действий пока нет — пришёл до того, как появилась статистика.</p>}
           <div style={{ display: 'grid', gap: 0 }}>
             {events.map((e, i) => (
               <div key={i} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: i ? '1px solid var(--line-2)' : 'none', fontSize: 13.5 }}>
@@ -366,8 +366,8 @@ function HowToLinks() {
   const [copied, setCopied] = useState<string | null>(null);
   return (
     <>
-      <h2 style={{ margin: '22px 0 4px', fontSize: 18, fontWeight: 800 }}>Ссылки для ролика</h2>
-      <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+      <h2 style={{ margin: '22px 0 4px', fontSize: 18, fontWeight: 650 }}>Ссылки для ролика</h2>
+      <p style={{ margin: '0 0 10px', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5 }}>
         У каждой площадки своя ссылка — так видно, откуда пришёл тренер. Ведут в чат с ботом: он здоровается и открывает Setly.
       </p>
       <ListCard>
@@ -382,10 +382,10 @@ function HowToLinks() {
               }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 14 }}>{title}</div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'anywhere' }}>{url}</div>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>{title}</div>
+                <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'anywhere' }}>{url}</div>
               </div>
-              <span style={{ fontSize: 13, fontWeight: 700, color: copied === code ? 'var(--c-green-text)' : 'var(--text-dim)' }}>{copied === code ? 'Скопировано' : 'Копировать'}</span>
+              <span style={{ fontSize: 14, fontWeight: 600, color: copied === code ? 'var(--c-green-text)' : 'var(--text-dim)' }}>{copied === code ? 'Скопировано' : 'Копировать'}</span>
             </ListRow>
           );
         })}

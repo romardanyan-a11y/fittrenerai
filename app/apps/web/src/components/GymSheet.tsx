@@ -90,7 +90,7 @@ export function GymSheet({ clientId, workoutId, open, onClose }: {
 
   return (
     <Sheet local open={open} onClose={onClose} title="Залы">
-      <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-2px 2px 12px' }}>
+      <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-2px 2px 12px' }}>
         На тренажёрах и блоках в каждом зале свои веса — их статистика не смешивается. Штанга, гантели и гири — общие.
       </div>
       {gyms.length > 0 && (
@@ -121,7 +121,7 @@ export function GymSheet({ clientId, workoutId, open, onClose }: {
         {gyms.length ? 'Ещё зал' : 'Я в другом зале'}
       </Button>
       {!gyms.length && (
-        <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.4, textAlign: 'center' }}>
+        <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.4, textAlign: 'center' }}>
           Прежние тренировки станут «Основным залом», а эта и следующие — в новом.
         </div>
       )}

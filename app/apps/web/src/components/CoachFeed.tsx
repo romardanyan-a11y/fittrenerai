@@ -141,25 +141,25 @@ export function CoachFeed() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 6px', minWidth: 0 }}>
                 {/* переносится, а не обрезается: на 320px «Дмитрий Кузнецов» не влезал рядом с «сам» */}
-                <span style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere', minWidth: 0 }}>{w.clientName}</span>
+                <span style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere', minWidth: 0 }}>{w.clientName}</span>
                 {w.mode === 'online' && (
-                  <span style={{ flexShrink: 0, padding: '1px 7px', borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 11, fontWeight: 700 }}>сам</span>
+                  <span style={{ flexShrink: 0, padding: '1px 7px', borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 12, fontWeight: 600 }}>сам</span>
                 )}
               </div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>
+              <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>
                 {summary(w)}
                 <span style={{ whiteSpace: 'nowrap' }}> · {when(w.completedAt)}</span>
               </div>
               {/* круглая тренировка — повод поздравить (👏 справа уйдёт клиенту с числом) */}
               {w.milestone ? (
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 5, padding: '3px 9px 3px 6px', borderRadius: 999, background: 'var(--tint-yellow)', color: 'var(--plate-yellow-text)', fontSize: 12.5, fontWeight: 800 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 5, padding: '3px 9px 3px 6px', borderRadius: 999, background: 'var(--tint-yellow)', color: 'var(--plate-yellow-text)', fontSize: 13.5, fontWeight: 650 }}>
                   <Icon name="trophy" size={14} strokeWidth={2.2} />
                   {w.milestone}-я тренировка{w.reaction ? '' : ' — поздравьте'}
                 </div>
               ) : null}
               {/* что написал клиент — первым: «новый зал», «плечо щёлкает» объясняют цифры */}
               {(w.clientNote || (w.clientNotes ?? 0) > 0) && (
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginTop: 4, color: 'var(--text)', fontSize: 12.5, fontWeight: 600, lineHeight: 1.35 }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginTop: 4, color: 'var(--text)', fontSize: 13.5, fontWeight: 600, lineHeight: 1.35 }}>
                   <Icon name="chat" size={14} style={{ flexShrink: 0, marginTop: 1 }} />
                   <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                     {w.clientNote ? `«${w.clientNote}»` : ''}
@@ -173,7 +173,7 @@ export function CoachFeed() {
               )}
               {/* что тренер уже написал — строкой, а не кнопкой: написать ещё — в разборе */}
               {w.comment && (
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginTop: 4, color: 'var(--text-dim)', fontSize: 12.5, fontWeight: 600, lineHeight: 1.35 }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginTop: 4, color: 'var(--text-dim)', fontSize: 13.5, fontWeight: 600, lineHeight: 1.35 }}>
                   <Icon name="note" size={14} style={{ flexShrink: 0, marginTop: 1 }} />
                   {/* целиком, переносом: комментарий клиента короткий, и прятать его конец незачем */}
                   <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>

@@ -6,8 +6,7 @@ import type { CoachDay, ScheduledSession } from '../api/types.js';
 import type { ClientProgram, ProgramDay } from '@fit/shared';
 import { Icon } from './Icon.js';
 import { Card, ListCard, ListRow, Button, SectionTitle } from './ui.js';
-import { PhotoHero, dayPhoto } from './AirHome.js';
-import { CountUpText } from '../lib/fx.js';
+import { PhotoHero, dayPhoto, Rings, type Ring } from './AirHome.js';
 import { fmtTime } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { useTransitionNav } from '../lib/transitions.js';
@@ -95,10 +94,10 @@ export function NoSessionsCard({ onPlan }: { onPlan: () => void }) {
         <Icon name="calendar" size={20} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 800, fontSize: 15 }}>Сегодня записей нет</div>
-        <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Свободный день — можно записать клиента</div>
+        <div style={{ fontWeight: 650, fontSize: 15 }}>Сегодня записей нет</div>
+        <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Свободный день — можно записать клиента</div>
       </div>
-      <Button variant="surface" onClick={onPlan} style={{ minHeight: 44, padding: '0 14px', fontSize: 13, flexShrink: 0 }}>
+      <Button variant="surface" onClick={onPlan} style={{ minHeight: 44, padding: '0 14px', fontSize: 14, flexShrink: 0 }}>
         Записать
       </Button>
     </Card>
@@ -114,10 +113,10 @@ export function RestSessions({ sessions, titled, onStart }: { sessions: Schedule
       <ListCard>
         {sessions.map((s, i) => (
           <ListRow key={s.id} first={i === 0} onClick={() => onStart(s)}>
-            <div className="num" style={{ width: 58, flexShrink: 0, fontSize: 17, fontWeight: 800 }}>{fmtTime(s.scheduledAt)}</div>
+            <div className="num" style={{ width: 58, flexShrink: 0, fontSize: 17, fontWeight: 650 }}>{fmtTime(s.scheduledAt)}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               {/* имя переносится, а не обрезается: «Анна Сок…» — это уже не имя */}
-              <div style={{ fontWeight: 700, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{s.clientName}</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{s.clientName}</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 6, alignItems: 'center', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 2 }}>
                 <span style={{ overflowWrap: 'anywhere' }}>{s.title}</span>
                 {s.clientResponse && <ResponseBadge response={s.clientResponse} />}
@@ -149,58 +148,41 @@ const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 export function CoachWeekCard({ day, onPick, onStats }: { day: CoachDay; onPick: (date: string) => void; onStats: () => void }) {
   if (!day.week.length) return null;
   const todayIdx = day.week.findIndex((d) => d.date === day.today);
-  const total = day.week.reduce((a, d) => a + d.planned + d.done, 0);
-  const done = day.week.reduce((a, d) => a + d.done, 0);
-  const tiles = [
-    { tone: 'red', icon: 'dumbbell', label: 'Сегодня', value: day.todayDone, max: day.todayTotal, spoken: `сегодня проведено ${day.todayDone} из ${day.todayTotal}` },
-    { tone: 'green', icon: 'users', label: 'Занимались', value: day.activeClients, max: day.clients, spoken: `на неделе были ${day.activeClients} из ${day.clients} клиентов` },
-    { tone: 'yellow', icon: 'utensils', label: 'Питание', value: day.foodTrackers, max: day.clients, spoken: `ведут питание ${day.foodTrackers} из ${day.clients}` },
-  ] as const;
+  const stats = () => { haptics.selection(); onStats(); };
+  // облик «Воздух» (вариант Б, 19.10.2026): неделя кружками с числом записей, ниже — три кольца
+  const rings: Ring[] = [
+    { key: 'today', tone: 'red', label: 'Сегодня', value: day.todayTotal ? <>{day.todayDone}<small>/{day.todayTotal}</small></> : '—', frac: day.todayTotal ? day.todayDone / day.todayTotal : null, aria: `Сегодня проведено ${day.todayDone} из ${day.todayTotal}. Открыть «Мой бизнес»`, onClick: stats },
+    { key: 'active', tone: 'green', label: 'Занимались', value: day.clients ? <>{day.activeClients}<small>/{day.clients}</small></> : '—', frac: day.clients ? day.activeClients / day.clients : null, aria: `На неделе были ${day.activeClients} из ${day.clients} клиентов. Открыть «Мой бизнес»`, onClick: stats },
+    { key: 'food', tone: 'yellow', label: 'Питание', value: day.clients ? <>{day.foodTrackers}<small>/{day.clients}</small></> : '—', frac: day.clients ? day.foodTrackers / day.clients : null, aria: `Ведут питание ${day.foodTrackers} из ${day.clients}. Открыть «Мой бизнес»`, onClick: stats },
+  ];
   return (
-    <section className="hc-card hc-week" aria-label="Неделя" data-tour="coach-rings">
-      <div className="hc-card-head">
-        <h2 className="hc-card-title">Неделя</h2>
-        <span className="hc-card-note">{/* те же записи, что в «Расписании»: «проведено 7 из 13 записей» (разбор 08.10.2026 —
-            «10 из 18» спорило с «13 записей на неделе») */}
-          {total ? `проведено ${done} из ${total} ${plural(total, 'записи', 'записей', 'записей')}` : 'записей нет'}</span>
-      </div>
-      <div className="hc-days">
+    <>
+      <section className="air-week" aria-label="Неделя" data-tour="coach-rings">
         {day.week.map((d, i) => {
           const n = d.planned + d.done;
           const allDone = d.done > 0 && d.planned === 0 && d.date <= day.today;
           const today = i === todayIdx;
-          const cls = allDone ? 'hc-dot done' : today ? 'hc-dot today' : n ? 'hc-dot booked' : 'hc-dot';
           const date = new Date(`${d.date}T12:00:00`);
           return (
             <button
               key={d.date}
               type="button"
-              className="hc-day"
+              className="air-day"
               onClick={() => { haptics.selection(); onPick(d.date); }}
               aria-label={`${WD[i]}, ${date.getDate()}: ${n ? `${plural(n, 'тренировка', 'тренировки', 'тренировок')} ${n}${allDone ? ', всё проведено' : ''}` : 'записей нет'}${today ? ', сегодня' : ''}`}
             >
-              <span className={today && allDone ? `${cls} now` : cls}>
-                {/* во всех кругах — число записей, и сегодня тоже: число месяца («12») среди
-                    «2 · 1 · 3» читалось как 12 тренировок (разбор 12.10.2026); сегодня — цветом */}
-                {allDone ? <Icon name="check" size={18} strokeWidth={3} /> : n ? n : <i />}
+              {/* в кругу — число записей и сегодня тоже: число месяца среди «2 · 1 · 3» читалось
+                  как 12 тренировок (разбор 12.10.2026); сегодня — красным */}
+              <span className={allDone ? 'air-dot done' : today ? 'air-dot today' : n ? 'air-dot booked' : 'air-dot'}>
+                {allDone ? <Icon name="check" size={17} strokeWidth={3} /> : n ? n : null}
               </span>
-              <span className={today ? 'hc-day-label today' : 'hc-day-label'}>{WD[i]}</span>
+              <span className={today ? 'air-day-label today' : 'air-day-label'}>{WD[i]!.toLowerCase()}</span>
             </button>
           );
         })}
-      </div>
-      <button type="button" className="hc-metrics hc-metrics-btn" onClick={() => { haptics.selection(); onStats(); }} aria-label={`${tiles.map((t) => t.spoken).join(', ')}. Открыть «Мой бизнес»`}>
-        {tiles.map((t) => (
-          <span key={t.label} className={`hc-metric ${t.tone}`} aria-hidden>
-            <span className="hc-metric-label">{t.label}</span>
-            <span className="hc-metric-value">
-              <span className="hc-metric-icon"><Icon name={t.icon} size={17} strokeWidth={2.3} /></span>
-              <span>{t.max ? <><CountUpText value={t.value} />/{t.max}</> : '—'}</span>
-            </span>
-          </span>
-        ))}
-      </button>
-    </section>
+      </section>
+      <Rings items={rings} />
+    </>
   );
 }
 
@@ -261,8 +243,8 @@ export function StaleWorkoutBanner() {
           <Icon name="timer" size={19} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 15 }}>Тренировка не завершена</div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+          <div style={{ fontWeight: 650, fontSize: 15 }}>Тренировка не завершена</div>
+          <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
             {w.title ? `«${w.title}» · ` : ''}
             {clock.paused
               ? `последний подход ${whenRu(clock.endMs)}, шла ${lasted}${doneSets ? ` · подходов ${doneSets}` : ''}`
@@ -275,7 +257,7 @@ export function StaleWorkoutBanner() {
         <Button variant="surface" disabled={busy} onClick={() => go(`/clients/${w.clientId}/workout?finish=1`)}>Завершить</Button>
         <Button variant="surface" disabled={busy} onClick={() => go(`/clients/${w.clientId}/workout`)}>Продолжить</Button>
       </div>
-      <button type="button" disabled={busy} onClick={() => void cancel()} style={{ display: 'block', width: '100%', minHeight: 44, marginTop: 4, border: 0, background: 'none', color: 'var(--fatigued)', fontSize: 13, fontWeight: 700 }}>
+      <button type="button" disabled={busy} onClick={() => void cancel()} style={{ display: 'block', width: '100%', minHeight: 44, marginTop: 4, border: 0, background: 'none', color: 'var(--fatigued)', fontSize: 14, fontWeight: 600 }}>
         Отменить тренировку
       </button>
     </Card>

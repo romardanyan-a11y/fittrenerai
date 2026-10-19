@@ -43,8 +43,8 @@ function PromptBody({
         borderRadius: 18, padding: 20, boxShadow: 'var(--shadow)', animation: 'pop-in .18s ease',
       }}
     >
-      <div id="prompt-title" className="display" style={{ fontSize: 16, fontWeight: 700, marginBottom: state.message ? 6 : 12 }}>{state.title}</div>
-      {state.message && <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5, marginBottom: 10 }}>{state.message}</div>}
+      <div id="prompt-title" className="display" style={{ fontSize: 16, fontWeight: 600, marginBottom: state.message ? 6 : 12 }}>{state.title}</div>
+      {state.message && <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5, marginBottom: 10 }}>{state.message}</div>}
       {state.multiline ? (
         <textarea
           autoFocus
@@ -74,7 +74,7 @@ function PromptBody({
               key={sug}
               type="button"
               onClick={() => setText((t) => (t.trim() ? `${t.trim()} ${sug}` : sug).slice(0, state.maxLength ?? 2000))}
-              style={{ padding: '6px 10px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 12.5, fontWeight: 600, textAlign: 'left' }}
+              style={{ padding: '6px 10px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 13.5, fontWeight: 600, textAlign: 'left' }}
             >
               {sug}
             </button>

@@ -132,15 +132,15 @@ export function ReportSheet() {
       {/* PRs */}
       {!forClient && report.prs.length > 0 && (
         <Card style={{ background: 'var(--surface-2)', boxShadow: 'none', marginBottom: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 650, fontSize: 14, marginBottom: 8 }}>
             <Icon name="trophy" size={15} />
             Личные рекорды
           </div>
           {report.prs.map((p, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <span style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>{p.exercise}</span>
+              <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{p.exercise}</span>
               {/* «максимум на раз» словами, а не e1RM (разбор 04.10: аббревиатуры без расшифровки) */}
-              <span className="mono" style={{ fontWeight: 800, fontSize: 14 }}>≈ {p.e1rm} кг на раз</span>
+              <span className="mono" style={{ fontWeight: 650, fontSize: 14 }}>≈ {p.e1rm} кг на раз</span>
               {p.prevE1rm != null && (
                 <Pill color="var(--ready)" bg="var(--surface-2)">+{p.e1rm - p.prevE1rm}</Pill>
               )}
@@ -154,8 +154,8 @@ export function ReportSheet() {
         <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, padding: 12 }}>
           <span style={{ color: 'var(--partial)', display: 'grid', placeItems: 'center' }}><Icon name="flame" size={24} /></span>
           <div>
-            <div style={{ fontWeight: 800, fontSize: 15 }}>{report.streakWeeks} нед. подряд</div>
-            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>серия не прерывается — так держать</div>
+            <div style={{ fontWeight: 650, fontSize: 15 }}>{report.streakWeeks} нед. подряд</div>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>серия не прерывается — так держать</div>
           </div>
         </Card>
       )}
@@ -175,7 +175,7 @@ export function ReportSheet() {
       {report.recovery && (
         <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, padding: 12 }}>
           <span style={{ color: 'var(--ready)', display: 'grid', placeItems: 'center' }}><Icon name="refresh" size={22} /></span>
-          <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
             {report.recovery.replace(/^🔄\s*/, '')}
           </div>
         </Card>
@@ -184,8 +184,8 @@ export function ReportSheet() {
       {/* telegram status */}
       <Card style={{ padding: 12 }}>
         {/* клиенту текст сообщения не дублируем: те же цифры уже крупно наверху */}
-        {!forClient && <div style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'pre-line', lineHeight: 1.5 }}>{report.text}</div>}
-        <div style={{ marginTop: forClient ? 0 : 10, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: report.sentToTelegram ? 'var(--ready)' : 'var(--text-mute)' }}>
+        {!forClient && <div style={{ fontSize: 13, color: 'var(--text-dim)', whiteSpace: 'pre-line', lineHeight: 1.5 }}>{report.text}</div>}
+        <div style={{ marginTop: forClient ? 0 : 10, display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, fontWeight: 600, color: report.sentToTelegram ? 'var(--ready)' : 'var(--text-mute)' }}>
           {report.sentToTelegram && <Icon name="check" size={14} strokeWidth={2.4} />}
           {forClient
             // не ушло — значит, бот сейчас не смог написать; сама тренировка при этом сохранена
@@ -238,7 +238,7 @@ function ShareRow({ icon, title, hint, onClick, first }: { icon: IconName; title
         <Icon name={icon} size={17} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
+        <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{title}</div>
         <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{hint}</div>
       </div>
       <Icon name="chevron" size={16} color="var(--text-mute)" />
@@ -249,7 +249,7 @@ function ShareRow({ icon, title, hint, onClick, first }: { icon: IconName; title
 function Kpi({ value, label }: { value: string; label: string }) {
   return (
     <Card style={{ flex: 1, padding: 10, textAlign: 'center' }}>
-      <div className="display mono" style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.1 }}>{value}</div>
+      <div className="display mono" style={{ fontSize: 18, fontWeight: 650, lineHeight: 1.1 }}>{value}</div>
       <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>{label}</div>
     </Card>
   );
@@ -308,7 +308,7 @@ function ClientSummary({ report, duel }: { report: WorkoutReport; duel: DuelScor
           <div
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 8, margin: '10px 0 0', padding: '8px 14px', borderRadius: 999,
-              fontWeight: 800, fontSize: 14, color: '#fff', background: 'var(--hero-green)',
+              fontWeight: 650, fontSize: 14, color: '#fff', background: 'var(--hero-green)',
               animation: 'badge-pop .6s var(--ease-quick) .5s both',
             }}
           >
@@ -347,7 +347,7 @@ function ClientSummary({ report, duel }: { report: WorkoutReport; duel: DuelScor
       {(report.facts ?? []).length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 12px' }}>
           {(report.facts ?? []).map((f, i) => (
-            <span key={f} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 999, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 13, fontWeight: 700, animation: `rise-in .5s var(--ease-out) ${0.7 + i * 0.12}s both` }}>
+            <span key={f} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 999, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 14, fontWeight: 600, animation: `rise-in .5s var(--ease-out) ${0.7 + i * 0.12}s both` }}>
               <Icon name="check" size={14} style={{ color: 'var(--text-dim)' }} />
               {f}
             </span>
@@ -360,12 +360,12 @@ function ClientSummary({ report, duel }: { report: WorkoutReport; duel: DuelScor
           {report.prs.map((p, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0' }}>
               <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{p.exercise}</span>
-              <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
+              <span className="mono" style={{ fontSize: 14, fontWeight: 600 }}>
                 {p.prevE1rm != null ? `+${String(Math.round((p.e1rm - p.prevE1rm) * 2) / 2).replace('.', ',')} кг` : `${String(p.e1rm).replace('.', ',')} кг`}
               </span>
             </div>
           ))}
-          <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--text-mute)' }}>Расчётный максимум на раз выше, чем когда-либо раньше.</p>
+          <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-mute)' }}>Расчётный максимум на раз выше, чем когда-либо раньше.</p>
         </Card>
       )}
     </>
@@ -384,7 +384,7 @@ function Tile({ value, label }: { value: React.ReactNode; label: string }) {
   return (
     <div style={{ background: 'var(--surface)', borderRadius: 18, padding: '13px 12px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}>
       <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
-      <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
+      <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
     </div>
   );
 }

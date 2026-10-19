@@ -374,7 +374,7 @@ a:focus-visible,
   box-shadow: var(--card-shadow);
   color: var(--text);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.25;
   text-align: center;
   transition: transform 0.12s ease, background 0.15s ease;
@@ -396,8 +396,8 @@ a:focus-visible,
 }
 .dyn-pick > span {
   flex-shrink: 0;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text-dim);
 }
 .dyn-pick .select {
@@ -427,13 +427,13 @@ a:focus-visible,
 .pick-row b {
   display: block;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .pick-row small {
   display: block;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-mute);
 }
 .pick-row i {
@@ -474,10 +474,10 @@ a:focus-visible,
 }
 .rec-how b {
   color: var(--text);
-  font-weight: 800;
+  font-weight: 650;
 }
 .rec-how .rec-how-note {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-mute);
 }
 
@@ -488,7 +488,7 @@ a:focus-visible,
   justify-content: center;
   gap: 6px 14px;
   margin: 8px 4px 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-mute);
 }
 .sch-legend span {
@@ -518,7 +518,7 @@ a:focus-visible,
   line-height: 1.15;
 }
 .slot-busy small {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   overflow-wrap: anywhere;
@@ -534,8 +534,8 @@ a:focus-visible,
   border-radius: 999px;
   background: var(--plate-yellow);
   color: var(--yellow-ink);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   line-height: 1.25;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
@@ -652,7 +652,7 @@ h1.display,
   color: rgba(242, 242, 240, 0.88);
   /* 12 px (было 11 — нижний порог; разбор Codex 09.10.2026): подпись вкладки читается с
      вытянутой руки; на 320 px «Расписание» и «Прогресс» помещаются — проверено check-layout */
-  font-size: 12px;
+  font-size: 13px;
   /* подписи обычным начертанием, как на макете; жирнее — только активная */
   font-weight: 500;
   transition: background 0.2s ease, color 0.2s ease;
@@ -664,7 +664,7 @@ h1.display,
    владельца (06.10.2026); красный посветлее: на чёрном железе #d92827 мелкой подписью — 3,6:1 */
 .dock-tab.on {
   color: var(--dock-on);
-  font-weight: 700;
+  font-weight: 600;
 }
 .dock-tab.on::after {
   content: '';
@@ -694,7 +694,7 @@ h1.display,
   /* 320 px: у тренера «Расписание» при 12 px почти касалось соседей (зазор ~1 px) —
      единственное место, где осталась «половинка» размера */
   .dock-tab {
-    font-size: 11.5px;
+    font-size: 12.5px;
   }
   .dock {
     padding-left: 10px;
@@ -783,11 +783,11 @@ h1.display,
 }
 .add-item-label {
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.2;
 }
 .add-item-hint {
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-mute);
   line-height: 1.25;
 }
@@ -826,7 +826,7 @@ h1.display,
 }
 .dock-action-clock {
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0;
 }
 
@@ -1368,13 +1368,13 @@ h1.display,
 }
 .report-head h2 {
   font-size: 24px;
-  font-weight: 700;
+  font-weight: 600;
   margin: 0;
   text-wrap: balance;
 }
 .report-head p {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-mute);
 }
 .report-head.done {
@@ -1422,7 +1422,7 @@ h1.display,
   margin: calc(var(--cw) * 0.6) 0 0;
   font-family: var(--font-display);
   font-size: calc(var(--cw) * 6.3);
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.08;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
@@ -1446,7 +1446,7 @@ h1.display,
    числом тушью; строки «Сегодня» и «Ведение клиента» с иконкой в лунке ── */
 .cp-caption {
   margin: 6px 0 0;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--text-mute);
 }
@@ -1456,7 +1456,7 @@ h1.display,
   max-width: 100%;
   font-family: var(--font-display);
   font-size: clamp(23px, 6.8vw, 30px);
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.05;
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
@@ -1485,7 +1485,7 @@ h1.display,
 }
 .cp-facts {
   margin: 2px 0 0;
-  font-size: 12.5px;
+  font-size: 13.5px;
   line-height: 1.45;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
@@ -1500,7 +1500,7 @@ h1.display,
 .cp-ready b {
   font-family: var(--font-display);
   font-size: clamp(23px, 6.8vw, 30px);
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -1509,7 +1509,7 @@ h1.display,
   align-items: center;
   gap: 5px;
   margin-top: 4px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-mute);
 }
@@ -1540,7 +1540,7 @@ h1.display,
   margin: 0;
   font-family: var(--font-display);
   font-size: clamp(23px, 6.8vw, 30px);
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.05;
   letter-spacing: -0.03em;
 }
@@ -1586,8 +1586,8 @@ h1.display,
   border-radius: 50%;
   background: var(--surface-2);
   color: var(--text);
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 14px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 .sch-day-num[data-state='today'] {
@@ -1611,17 +1611,17 @@ h1.display,
   .sch-day-num {
     width: 26px;
     height: 26px;
-    font-size: 12px;
+    font-size: 13px;
   }
   .sch-day-label {
-    font-size: 13px;
+    font-size: 14px;
   }
 }
 .sch-day-label {
   flex: 1;
   min-width: 0;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 650;
   white-space: nowrap;
 }
 .sch-day[data-today] .sch-day-label {
@@ -1665,8 +1665,8 @@ h1.display,
 }
 .sch-time {
   flex-shrink: 0;
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-mute);
 }
@@ -1689,8 +1689,8 @@ h1.display,
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .sch-row[data-done] .sch-name {
@@ -1715,7 +1715,7 @@ h1.display,
   }
   .sch-time {
     grid-area: time;
-    font-size: 11px;
+    font-size: 12px;
   }
   .sch-name {
     grid-area: name;
@@ -1727,7 +1727,7 @@ h1.display,
 }
 .sch-empty {
   padding: 0 12px 12px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-mute);
 }
 /* свободный день — кнопка во всю карточку дня: касание записывает на этот день */
@@ -1813,7 +1813,7 @@ h1.display,
 }
 .hc-kicker {
   font-size: max(12.5px, calc(var(--cw) * 2.8));
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.3;
   color: #fff; /* полупрозрачный белый на красном — 4,34:1, ниже нормы */
 }
@@ -1824,7 +1824,7 @@ h1.display,
   max-width: 66%;
   font-family: var(--font-title);
   font-size: calc(var(--cw) * 12.2 * var(--title-scale, 1));
-  font-weight: 900;
+  font-weight: 700;
   /* 0,9 (было 0,84): две строки длинного названия не слипаются, «Й» и «Ё» не налезают
      на строку выше (разбор Codex 09.10.2026) */
   line-height: 0.9;
@@ -1861,7 +1861,7 @@ h1.display,
 .hc-weight {
   font-family: var(--font-title);
   font-size: calc(var(--cw) * 11);
-  font-weight: 900;
+  font-weight: 700;
   line-height: 0.9;
   letter-spacing: 0.005em;
   white-space: nowrap;
@@ -1903,7 +1903,7 @@ h1.display,
   background: #fff;
   color: #171819;
   font-size: max(16px, calc(var(--cw) * 3.7));
-  font-weight: 800;
+  font-weight: 650;
   box-shadow: 0 8px 22px rgba(60, 0, 0, 0.28);
 }
 /* день отдыха и «Сделать ещё»: контуром, не главным действием */
@@ -1926,7 +1926,7 @@ h1.display,
   margin: 0 0 0 calc(var(--cw) * 0.6);
   font-family: var(--font-display);
   font-size: calc(var(--cw) * 4.5);
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.15;
 }
 .hc-card-head {
@@ -1936,7 +1936,7 @@ h1.display,
   gap: 8px;
 }
 .hc-card-note {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-mute);
   text-align: right;
@@ -1964,7 +1964,7 @@ h1.display,
   background: var(--surface-2);
   color: var(--text-mute);
   font-size: max(12px, calc(var(--cw) * 2.7));
-  font-weight: 800;
+  font-weight: 650;
 }
 .hc-dot > i {
   width: 5px;
@@ -2008,7 +2008,7 @@ h1.display,
 }
 .hc-day-label.today {
   color: var(--plate-red-text);
-  font-weight: 800;
+  font-weight: 650;
 }
 /* «Неделя» тренера (CoachWeekCard) — та же карточка, но дни и плитки нажимаются: день —
    расписание на него, плитки — «Мой бизнес». Впереди день с записями — число записей тушью. */
@@ -2051,8 +2051,8 @@ button.hc-metrics-btn {
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text);
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 14px;
+  font-weight: 650;
 }
 
 /* три счёта — плитки на лунке, у каждой свой цвет значка */
@@ -2069,7 +2069,7 @@ button.hc-metrics-btn {
   background: var(--surface-2);
 }
 .hc-metric-label {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-dim);
 }
@@ -2080,7 +2080,7 @@ button.hc-metrics-btn {
   margin-top: calc(var(--cw) * 1.2);
   font-family: var(--font-display);
   font-size: max(20px, calc(var(--cw) * 5.6));
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -2159,7 +2159,7 @@ textarea::placeholder {
 .hc-checkin-title {
   display: block;
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.25;
 }
 .hc-checkin-sub {
@@ -2208,7 +2208,7 @@ textarea::placeholder {
 .checkin-hint {
   display: block;
   margin-top: 1px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 1.2;
   color: var(--text-mute);
@@ -2412,14 +2412,14 @@ textarea::placeholder {
 .plan-hero-title {
   margin: 0;
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.15;
   letter-spacing: -0.01em;
   overflow-wrap: break-word;
 }
 .plan-hero-sub {
   margin-top: 3px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-mute);
 }
@@ -2431,12 +2431,12 @@ textarea::placeholder {
 .plan-hero-count b {
   display: block;
   font-size: 34px;
-  font-weight: 800;
+  font-weight: 650;
   color: var(--plate-green-text);
   font-variant-numeric: tabular-nums;
 }
 .plan-hero-count span {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-mute);
 }
@@ -2472,18 +2472,18 @@ textarea::placeholder {
   background: var(--plate-red);
 }
 .plan-track-week > span {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-mute);
   font-variant-numeric: tabular-nums;
 }
 .plan-track-week > span.now {
   color: var(--text);
-  font-weight: 800;
+  font-weight: 650;
 }
 .plan-hero-note {
   margin-top: 6px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-dim);
 }
 .plan-next {
@@ -2504,17 +2504,17 @@ textarea::placeholder {
   background: var(--plate-red);
   color: #fff;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .plan-next-title {
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.25;
   overflow-wrap: break-word;
 }
 .plan-next-meta {
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-mute);
   overflow-wrap: break-word;
 }
@@ -2530,7 +2530,7 @@ textarea::placeholder {
   background: var(--volt);
   color: var(--volt-ink);
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .plan-muscles {
   margin-top: 12px;
@@ -2544,7 +2544,7 @@ textarea::placeholder {
   justify-content: center;
   flex-wrap: wrap;
   gap: 6px 14px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-dim);
 }
 .plan-legend > span {
@@ -2608,13 +2608,13 @@ textarea::placeholder {
   margin-bottom: 6px;
 }
 .ach-cell-title {
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 650;
   line-height: 1.2;
   overflow-wrap: break-word;
 }
 .ach-cell-desc {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.25;
   color: var(--text-mute);
   overflow-wrap: break-word;
@@ -2641,20 +2641,20 @@ textarea::placeholder {
   background: var(--tint-yellow);
 }
 .ach-new-kicker {
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 650;
   color: var(--plate-yellow-text);
 }
 .ach-new-title {
   margin-top: 2px;
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.15;
   overflow-wrap: break-word;
 }
 .ach-new-desc {
   margin-top: 3px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-dim);
 }
 .ach-new-chip {
@@ -2664,8 +2664,8 @@ textarea::placeholder {
   padding: 4px 10px 4px 4px;
   border-radius: 999px;
   background: var(--surface);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* ── Рецепты во вкладке «Питание» (06.10.2026) ── */
@@ -2709,7 +2709,7 @@ textarea::placeholder {
   background: none;
   color: var(--text-dim);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .recipe-cats {
   display: grid;
@@ -2732,11 +2732,11 @@ textarea::placeholder {
 .recipe-cat-title {
   display: block;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .recipe-cat-count {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-mute);
 }
 .recipe-suggest-head {
@@ -2745,12 +2745,12 @@ textarea::placeholder {
 .recipe-suggest-head b {
   display: block;
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .recipe-suggest-head span {
   display: block;
   margin-top: 1px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-mute);
 }
 .recipe-list {
@@ -2772,7 +2772,7 @@ textarea::placeholder {
 .recipe-row-title {
   display: block;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.3;
   overflow-wrap: break-word;
 }
@@ -2782,7 +2782,7 @@ textarea::placeholder {
   align-items: center;
   gap: 4px 8px;
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-mute);
 }
 .recipe-tag {
@@ -2790,8 +2790,8 @@ textarea::placeholder {
   border-radius: 999px;
   background: var(--tint-green);
   color: var(--plate-green-text);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
 }
 .recipe-chips {
   display: flex;
@@ -2814,13 +2814,13 @@ textarea::placeholder {
 .recipe-macros b {
   display: block;
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 .recipe-macros span {
   display: block;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-mute);
 }
 /* БЖУ — легенда цветов блинов, как в «Питании» (белки красным, жиры синим, углеводы жёлтым); калории — тушью */
@@ -2830,7 +2830,7 @@ textarea::placeholder {
 .recipe-h {
   margin: 18px 0 8px;
   font-size: 16px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .recipe-ingredients > div {
   display: flex;
@@ -2845,7 +2845,7 @@ textarea::placeholder {
 }
 .recipe-ingredients b {
   flex-shrink: 0;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
@@ -2865,7 +2865,7 @@ textarea::placeholder {
     padding: 8px;
   }
   .recipe-cat-title {
-    font-size: 13px;
+    font-size: 14px;
   }
 }
 /* История тренировок в «Плане» (06.10.2026): последние тренировки, сделанные — зелёной плашкой */
@@ -2898,19 +2898,19 @@ textarea::placeholder {
   background: var(--plate-green);
   color: #fff;
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .plan-history-title {
   display: block;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.3;
   overflow-wrap: break-word;
 }
 .plan-history-meta {
   display: block;
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-mute);
 }
 .plan-history-more {
@@ -2922,7 +2922,7 @@ textarea::placeholder {
   background: var(--surface-2);
   color: var(--text);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* ── Восстановление мышц: мини-карта на главной и экран «Тело» (по «Роме», 06.10.2026) ── */
@@ -2933,7 +2933,7 @@ textarea::placeholder {
   height: max(44px, calc(var(--cw) * 9.2)); padding: 0 12px 0 10px; border: 0; border-radius: 999px;
   background: var(--surface); box-shadow: var(--card-shadow); color: var(--text-mute); font: inherit; cursor: pointer;
 }
-.streak-chip b { font-family: var(--font-num); font-size: 24px; font-weight: 800; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.streak-chip b { font-family: var(--font-num); font-size: 24px; font-weight: 650; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
 .streak-chip.on { color: var(--plate-yellow); }
 .streak-chip.on svg { fill: var(--plate-yellow); }
 .streak-chip:not(.on) b { color: var(--text-mute); }
@@ -2941,8 +2941,8 @@ textarea::placeholder {
 .streak-hero-flame { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: var(--surface-2); color: var(--text-mute); flex: none; }
 .streak-hero.on .streak-hero-flame { background: var(--tint-yellow); color: var(--plate-yellow); }
 .streak-hero.on .streak-hero-flame svg { fill: var(--plate-yellow); }
-.streak-hero b { display: block; font-family: var(--font-num); font-size: 64px; font-weight: 800; line-height: 0.85; font-variant-numeric: tabular-nums; }
-.streak-hero span { font-size: 15px; font-weight: 700; color: var(--text-dim); }
+.streak-hero b { display: block; font-family: var(--font-num); font-size: 64px; font-weight: 650; line-height: 0.85; font-variant-numeric: tabular-nums; }
+.streak-hero span { font-size: 15px; font-weight: 600; color: var(--text-dim); }
 .streak-status { margin: 12px 0 0; font-size: 14px; line-height: 1.45; color: var(--text); }
 .streak-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
 .streak-day { display: grid; justify-items: center; gap: 4px; }
@@ -2951,18 +2951,18 @@ textarea::placeholder {
 .streak-day.active i svg { fill: var(--yellow-ink); }
 .streak-day.frozen i { background: var(--tint-blue); color: var(--plate-blue-text); }
 .streak-day.today i { box-shadow: inset 0 0 0 2px var(--plate-yellow); background: transparent; }
-.streak-day small { font-size: 12px; font-weight: 700; color: var(--text-mute); }
+.streak-day small { font-size: 13px; font-weight: 600; color: var(--text-mute); }
 .streak-actions { display: grid; gap: 8px; margin-top: 16px; }
-.streak-actions-label { font-size: 12.5px; font-weight: 700; color: var(--text-mute); }
+.streak-actions-label { font-size: 13.5px; font-weight: 600; color: var(--text-mute); }
 .streak-next { display: grid; gap: 6px; margin-top: 16px; padding: 12px 14px; border-radius: 16px; background: var(--surface-2); }
 .streak-next div { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
-.streak-next b { font-weight: 800; }
-.streak-next div span { font-weight: 700; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.streak-next b { font-weight: 650; }
+.streak-next div span { font-weight: 600; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .streak-bar { height: 8px; border-radius: 4px; background: var(--surface); overflow: hidden; }
 .streak-bar i { display: block; height: 100%; border-radius: 4px; background: var(--plate-yellow); }
 .streak-facts { display: grid; gap: 4px; margin-top: 14px; }
-.streak-facts span { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; margin-top: 6px; }
-.streak-facts small { font-size: 12.5px; line-height: 1.45; color: var(--text-mute); }
+.streak-facts span { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; margin-top: 6px; }
+.streak-facts small { font-size: 13.5px; line-height: 1.45; color: var(--text-mute); }
 /* праздник рубежа — на весь экран поверх затемнения */
 .streak-party { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, 0.5); }
 .streak-party-card {
@@ -2972,8 +2972,8 @@ textarea::placeholder {
 }
 .streak-party-flame { display: grid; place-items: center; width: 132px; height: 132px; border-radius: 50%; background: var(--tint-yellow); color: var(--plate-yellow); animation: streak-flicker 1.6s ease-in-out infinite; }
 .streak-party-flame svg { fill: var(--plate-yellow); }
-.streak-party-num { margin-top: 6px; font-family: var(--font-num); font-size: 96px; font-weight: 800; line-height: 0.85; font-variant-numeric: tabular-nums; }
-.streak-party-title { font-size: 22px; font-weight: 800; }
+.streak-party-num { margin-top: 6px; font-family: var(--font-num); font-size: 96px; font-weight: 650; line-height: 0.85; font-variant-numeric: tabular-nums; }
+.streak-party-title { font-size: 22px; font-weight: 650; }
 .streak-party-card p { margin: 6px 0 14px; font-size: 14px; line-height: 1.45; color: var(--text-dim); }
 @keyframes streak-pop { from { opacity: 0; transform: scale(0.82); } to { opacity: 1; transform: none; } }
 @keyframes streak-flicker { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.06) rotate(-2deg); } }
@@ -2986,17 +2986,17 @@ textarea::placeholder {
   min-height: 44px; margin: -6px 0 -4px; padding: 0; border: 0; background: none;
   color: var(--text); text-align: left; font: inherit; cursor: pointer;
 }
-.result-path-title { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 16px; font-weight: 800; line-height: 1.25; }
-.result-path-title b { color: var(--plate-red-text); font-weight: 800; }
+.result-path-title { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 16px; font-weight: 650; line-height: 1.25; }
+.result-path-title b { color: var(--plate-red-text); font-weight: 650; }
 .result-path-title svg { color: var(--plate-red-text); }
-.result-path-text { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.result-path-text { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text-dim); }
 .result-path-bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .result-path-bar i { display: block; height: 100%; border-radius: 4px; background: var(--plate-green); }
-.result-path-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; font-weight: 700; color: var(--text-mute); font-variant-numeric: tabular-nums; }
+.result-path-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13.5px; font-weight: 600; color: var(--text-mute); font-variant-numeric: tabular-nums; }
 .result-path-photo {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -8px 0;
   padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2);
-  color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
 }
 /* Табло (брендбук 14.10.2026): одно большое число на графите. Железо --iron — #171819 на
    меловом белом и #0b0c0d на графите (самое тёмное место экрана), волосяной кант держит край
@@ -3023,8 +3023,8 @@ textarea::placeholder {
   justify-content: space-between;
   gap: 10px;
   padding-right: 22px;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.2;
   color: rgba(242, 242, 240, 0.72);
 }
@@ -3040,7 +3040,7 @@ textarea::placeholder {
   flex: none;
   font-family: var(--font-num);
   font-size: 84px;
-  font-weight: 800;
+  font-weight: 650;
   line-height: 0.8;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
@@ -3051,7 +3051,7 @@ textarea::placeholder {
   margin-left: 4px;
   font-family: var(--font-ui);
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 650;
   letter-spacing: 0;
   text-decoration: none;
 }
@@ -3061,7 +3061,7 @@ textarea::placeholder {
   flex: 1;
   min-width: 0;
   padding-bottom: 2px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   line-height: 1.3;
   color: rgba(242, 242, 240, 0.86);
@@ -3071,9 +3071,9 @@ textarea::placeholder {
   justify-self: start;
   padding: 5px 8px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 13px;
   font-style: normal;
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1;
 }
 .board-delta.up { background: rgba(76, 196, 131, 0.16); color: #4cc483; }
@@ -3114,8 +3114,8 @@ textarea::placeholder {
 .rec-big-when {
   display: block;
   margin-top: 2px;
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 600;
   color: var(--c-green-text);
 }
 .rec-card,
@@ -3136,7 +3136,7 @@ textarea::placeholder {
 .rec-big {
   display: block;
   font-size: 40px;
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   transition: color 0.4s ease;
@@ -3144,7 +3144,7 @@ textarea::placeholder {
 .rec-big-label {
   display: block;
   margin-top: 3px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-mute);
 }
 .rec-seg {
@@ -3162,7 +3162,7 @@ textarea::placeholder {
   background: transparent;
   color: var(--text-dim);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   transition: background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
 }
 .rec-seg button[aria-pressed='true'] {
@@ -3196,12 +3196,12 @@ textarea::placeholder {
 .rec-slider-head b {
   display: block;
   font-size: 16px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .rec-slider-head span {
   display: block;
   margin-top: 1px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-mute);
 }
 .rec-slider input {
@@ -3253,7 +3253,7 @@ textarea::placeholder {
 .rec-slider-ticks {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-mute);
 }
@@ -3266,12 +3266,12 @@ textarea::placeholder {
   border-radius: 14px;
   background: var(--tint-green);
   color: var(--plate-green-text);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
 }
 .rec-sel-kicker {
   display: block;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-mute);
 }
@@ -3284,17 +3284,17 @@ textarea::placeholder {
 }
 .rec-sel-row b {
   font-size: var(--t-xl);
-  font-weight: 800;
+  font-weight: 650;
 }
 .rec-sel-pct {
   font-size: 30px;
-  font-weight: 800;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 .rec-sel-note {
   display: block;
   margin-top: 6px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-dim);
 }
 .rec-list {
@@ -3303,10 +3303,10 @@ textarea::placeholder {
 .rec-list h3 {
   margin: 0 16px 6px;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .rec-list h3 span {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-mute);
 }
@@ -3330,13 +3330,13 @@ textarea::placeholder {
   width: 42%;
   flex: none;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
 }
 .rec-row-name small {
   display: block;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-mute);
 }
@@ -3516,8 +3516,8 @@ body::before {
   background: var(--surface-2);
   color: var(--text-dim);
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
 }
 .chat-day {
   display: flex;
@@ -3529,8 +3529,8 @@ body::before {
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--text-mute);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
 }
 .chat-msg {
   max-width: 84%;
@@ -3567,7 +3567,7 @@ body::before {
   align-items: center;
   gap: 6px;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   opacity: 0.68;
 }
@@ -3580,7 +3580,7 @@ body::before {
 .chat-error {
   align-self: flex-end;
   max-width: 88%;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--fatigued);
   text-align: right;
 }
@@ -3614,7 +3614,7 @@ body::before {
   border-radius: 999px;
   padding: 0 14px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   background: var(--surface);
   color: var(--text);
@@ -3698,8 +3698,8 @@ body::before {
   /* тон «устал» светлой темы в обеих (как Danger): на графите яркий «устал» белую цифру не держит */
   background: var(--danger);
   color: #fff;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 12px;
+  font-weight: 650;
   line-height: 16px;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -3737,12 +3737,12 @@ body::before {
 .journal-export b {
   display: block;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .journal-export small {
   display: block;
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   line-height: 1.35;
   color: var(--text-mute);
 }
@@ -3785,8 +3785,8 @@ body::before {
   text-align: left;
   font: inherit;
 }
-.gym-pick b { display: block; font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
-.gym-pick small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-mute); line-height: 1.35; }
+.gym-pick b { display: block; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+.gym-pick small { display: block; margin-top: 2px; font-size: 13.5px; color: var(--text-mute); line-height: 1.35; }
 .gym-dot {
   flex: none;
   width: 24px;
@@ -3825,15 +3825,15 @@ body::before {
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--line);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 650;
 }
 /* подсказка у тренажёра в другом зале */
 .gym-hint {
   display: flex;
   gap: 6px;
   margin-top: 6px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   color: var(--text-dim);
   font-weight: 600;
@@ -3911,12 +3911,12 @@ body::before {
   color: var(--text);
   font: inherit;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .re-label {
   margin: 16px 2px 8px;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text-dim);
 }
 .re-stepper {
@@ -3938,7 +3938,7 @@ body::before {
   display: grid;
   place-items: center;
 }
-.re-stepper b { font-size: 18px; font-weight: 800; }
+.re-stepper b { font-size: 18px; font-weight: 650; }
 .re-items {
   border-radius: 14px;
   background: var(--surface-2);
@@ -3952,8 +3952,8 @@ body::before {
   padding: 6px 4px 6px 14px;
 }
 .re-item + .re-item { border-top: 1px solid var(--line); }
-.re-item b { display: block; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
-.re-item small { display: block; font-size: 12px; color: var(--text-mute); }
+.re-item b { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.re-item small { display: block; font-size: 13px; color: var(--text-mute); }
 .re-item input {
   width: 64px;
   height: 40px;
@@ -3963,13 +3963,13 @@ body::before {
   color: var(--text);
   font: inherit;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   text-align: right;
   padding: 0 8px;
   box-shadow: inset 0 0 0 1px var(--line);
   font-variant-numeric: tabular-nums;
 }
-.re-unit { font-size: 13px; color: var(--text-mute); }
+.re-unit { font-size: 14px; color: var(--text-mute); }
 .re-item button {
   width: 40px;
   height: 44px;
@@ -3997,7 +3997,7 @@ body::before {
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--line);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 .re-steps {
@@ -4025,14 +4025,14 @@ body::before {
   font-size: 14px;
   color: var(--text-dim);
 }
-.re-total b { font-size: 18px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
-.re-total small { width: 100%; font-size: 12px; color: var(--text-mute); }
+.re-total b { font-size: 18px; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
+.re-total small { width: 100%; font-size: 13px; color: var(--text-mute); }
 
 /* ── Тарифы (решение владельца 07.10.2026): по числу клиентов, за год −20 % ── */
 .bill-now { padding: 14px; }
 .bill-now-row { display: flex; align-items: center; gap: 12px; }
-.bill-now-row b { display: block; font-size: 16px; font-weight: 800; }
-.bill-now-row small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-mute); line-height: 1.4; }
+.bill-now-row b { display: block; font-size: 16px; font-weight: 650; }
+.bill-now-row small { display: block; margin-top: 2px; font-size: 13.5px; color: var(--text-mute); line-height: 1.4; }
 .bill-now-icon {
   flex: none;
   width: 44px;
@@ -4061,7 +4061,7 @@ body::before {
   border-radius: 14px;
   background: var(--tint-yellow);
   color: var(--text);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
 }
 .bill-founding svg { flex: none; margin-top: 1px; color: var(--plate-yellow-text); }
@@ -4069,7 +4069,7 @@ body::before {
 /* тариф, выбранный в Telegram: та же обводка тушью, что у текущего, и подпись над названием */
 .bill-docs { display: block; margin-top: 8px; }
 .bill-docs a { display: inline-block; padding: 12px 2px; color: var(--text-dim); text-decoration: underline; text-underline-offset: 3px; }
-.bill-picked { margin-bottom: 8px; font-size: 12.5px; font-weight: 700; color: var(--text-dim); }
+.bill-picked { margin-bottom: 8px; font-size: 13.5px; font-weight: 600; color: var(--text-dim); }
 .bill-plan.on { box-shadow: inset 0 0 0 1.5px var(--text), var(--card-shadow); }
 .bill-plan-head {
   display: flex;
@@ -4077,13 +4077,13 @@ body::before {
   align-items: flex-start;
   gap: 12px;
 }
-.bill-plan-name { display: block; font-size: 18px; font-weight: 800; }
-.bill-plan-head small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-mute); }
+.bill-plan-name { display: block; font-size: 18px; font-weight: 650; }
+.bill-plan-head small { display: block; margin-top: 2px; font-size: 13.5px; color: var(--text-mute); }
 .bill-plan-price { text-align: right; }
 .bill-plan-sum { display: flex; justify-content: flex-end; align-items: baseline; gap: 6px; white-space: nowrap; }
-.bill-plan-sum b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.bill-plan-sum s { font-size: 13px; font-weight: 600; color: var(--text-mute); font-variant-numeric: tabular-nums; }
-.bill-plan-price small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-mute); }
+.bill-plan-sum b { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.bill-plan-sum s { font-size: 14px; font-weight: 600; color: var(--text-mute); font-variant-numeric: tabular-nums; }
+.bill-plan-price small { display: block; margin-top: 2px; font-size: 13px; color: var(--text-mute); }
 .bill-features {
   list-style: none;
   margin: 12px 0 14px;
@@ -4094,7 +4094,7 @@ body::before {
 .bill-features li {
   display: flex;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   color: var(--text-dim);
 }
@@ -4108,11 +4108,11 @@ body::before {
   border-radius: 999px;
   background: var(--surface-2);
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .bill-foot {
   margin: 14px 2px 0;
-  font-size: 12.5px;
+  font-size: 13.5px;
   line-height: 1.45;
   color: var(--text-mute);
   text-align: center;
@@ -4129,8 +4129,8 @@ body::before {
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 14px;
+  font-weight: 650;
 }
 
 /* ---------- «Тарифы и условия», оферта, политика (/legal, без входа) ----------
@@ -4146,12 +4146,12 @@ body::before {
 .legal-nav { display: flex; flex-wrap: wrap; gap: 2px; margin-right: -8px; }
 .legal-nav a {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 999px;
-  color: var(--text-dim); font-size: 13px; font-weight: 600; text-decoration: none;
+  color: var(--text-dim); font-size: 14px; font-weight: 600; text-decoration: none;
 }
-.legal-nav a[aria-current='page'] { background: var(--surface-2); color: var(--text); font-weight: 800; }
+.legal-nav a[aria-current='page'] { background: var(--surface-2); color: var(--text); font-weight: 650; }
 .legal-doc { max-width: 712px; margin: 0 auto; padding: 24px 16px calc(56px + env(safe-area-inset-bottom, 0px)); font-size: 15px; line-height: 1.6; }
-.legal-doc h1 { margin: 0 0 8px; font-size: var(--t-display); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
-.legal-doc h2 { margin: 28px 0 8px; font-size: 18px; font-weight: 800; line-height: 1.25; text-wrap: balance; }
+.legal-doc h1 { margin: 0 0 8px; font-size: var(--t-display); font-weight: 650; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
+.legal-doc h2 { margin: 28px 0 8px; font-size: 18px; font-weight: 650; line-height: 1.25; text-wrap: balance; }
 .legal-doc p { margin: 0 0 10px; max-width: 65ch; }
 .legal-doc ul { margin: 0 0 10px; padding-left: 20px; max-width: 65ch; }
 .legal-doc li { margin-bottom: 4px; }
@@ -4161,8 +4161,8 @@ body::before {
 @media (min-width: 620px) { .legal-plans { grid-template-columns: 1fr 1fr; } }
 .legal-plan { padding: 14px 16px; border-radius: 16px; background: var(--surface); box-shadow: var(--card-shadow); }
 .legal-plan-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; margin-bottom: 6px; }
-.legal-plan-head b { font-size: 16px; font-weight: 800; }
-.legal-plan-head span { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.legal-plan-head b { font-size: 16px; font-weight: 650; }
+.legal-plan-head span { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .legal-plan ul { margin: 0; color: var(--text-dim); font-size: 14px; }
 .legal-req {
   display: grid; grid-template-columns: minmax(96px, max-content) 1fr; gap: 6px 16px;
@@ -4187,7 +4187,7 @@ body::before {
 }
 .consent-box.on .consent-mark { background: var(--text); box-shadow: none; }
 .consent-more, .consent-gate a { color: var(--text-dim); text-decoration: underline; text-underline-offset: 3px; }
-.consent-more { justify-self: start; padding: 10px 2px; font-size: 13px; }
+.consent-more { justify-self: start; padding: 10px 2px; font-size: 14px; }
 .consent-gate {
   position: fixed; inset: 0; z-index: 1150; display: grid; place-items: center;
   padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); background: rgba(0, 0, 0, 0.5);
@@ -4197,9 +4197,9 @@ body::before {
   background: var(--surface); color: var(--text); box-shadow: var(--shadow);
 }
 .consent-gate-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--surface-2); margin-bottom: 12px; }
-.consent-gate h2 { margin: 0 0 8px; font-size: 20px; font-weight: 800; line-height: 1.2; }
+.consent-gate h2 { margin: 0 0 8px; font-size: 20px; font-weight: 650; line-height: 1.2; }
 .consent-gate p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--text-dim); }
-.consent-gate .consent-gate-small { font-size: 13px; margin-bottom: 16px; }
+.consent-gate .consent-gate-small { font-size: 14px; margin-bottom: 16px; }
 
 /* ---------- «Лимит кончился — что даст Pro» (UpgradeNudge) ----------
    Вставка на лунке: значок в белом круге, что даст Pro числами, белая таблетка «Тариф».
@@ -4207,11 +4207,11 @@ body::before {
 .upgrade-nudge { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 16px; background: var(--surface-2); }
 .upgrade-nudge-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; background: var(--surface); color: var(--text); }
 .upgrade-nudge-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.upgrade-nudge-text b { font-size: 14px; font-weight: 800; }
-.upgrade-nudge-text small { font-size: 12.5px; line-height: 1.35; color: var(--text-dim); }
+.upgrade-nudge-text b { font-size: 14px; font-weight: 650; }
+.upgrade-nudge-text small { font-size: 13.5px; line-height: 1.35; color: var(--text-dim); }
 .upgrade-nudge-btn {
   flex: none; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--surface); color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; font-weight: 800;
+  box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; font-weight: 650;
 }
 
 /* «Удалить аккаунт и данные»: значок на лунке тоном «устал» (Lists → Warning), строка белая */
@@ -4224,8 +4224,8 @@ body::before {
 .client-connect { margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--surface); box-shadow: var(--card-shadow); display: grid; gap: 12px; }
 .client-connect-head { display: flex; gap: 12px; align-items: flex-start; }
 .client-connect-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--surface-2); color: var(--text-dim); }
-.client-connect-head b { display: block; font-size: 15px; font-weight: 800; }
-.client-connect-head small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.client-connect-head b { display: block; font-size: 15px; font-weight: 650; }
+.client-connect-head small { display: block; margin-top: 3px; font-size: 14px; line-height: 1.45; color: var(--text-dim); }
 .client-connect-actions { display: flex; gap: 8px; }
 
 /* ---------- экран тренировки: заметки, техника, прогресс упражнения (09.10.2026) ---------- */
@@ -4263,7 +4263,7 @@ body::before {
 .wx-note-text small {
   display: block;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-mute);
 }
 .wx-note-del {
@@ -4294,8 +4294,8 @@ body::before {
   border: 0;
   background: none;
   color: var(--text-dim);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 /* «Как выполнять» — строкой-кнопкой, раскрывается шагами */
@@ -4315,7 +4315,7 @@ body::before {
   background: none;
   color: var(--text);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   text-align: left;
 }
 .wx-tech-body {
@@ -4335,13 +4335,13 @@ body::before {
 }
 .wx-tech-warn {
   margin: 12px 0 6px;
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 650;
   color: var(--fatigued);
 }
 .wx-mute {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-mute);
 }
 
@@ -4372,8 +4372,8 @@ body::before {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-mute);
@@ -4385,8 +4385,8 @@ body::before {
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--surface-2);
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--text-mute);
 }
@@ -4414,7 +4414,7 @@ body::before {
   /* как вес в карточке дня («42,5 кг»): у Alumni Sans запятая отъезжала («56 ,7») */
   font-family: var(--font-title);
   font-size: 38px;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -4423,20 +4423,20 @@ body::before {
   margin-left: 4px;
   font-family: var(--font-ui);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-mute);
 }
 .wx-prog-title {
   display: block;
   margin-top: 8px;
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.25;
 }
 .wx-prog-sub {
   display: block;
   margin-top: 2px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.35;
   color: var(--text-mute);
 }
@@ -4496,7 +4496,7 @@ body::before {
   border-radius: 12px;
   background: var(--tint-yellow);
   color: var(--text);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
   text-align: left;
@@ -4504,7 +4504,7 @@ body::before {
 }
 .wx-note-line small {
   color: var(--text-mute);
-  font-size: 12px;
+  font-size: 13px;
 }
 /* мини-графики «Прогресса»: штрих дорисовывается, точка «сегодня» хлопает в конце */
 .spark-draw {
@@ -4555,8 +4555,8 @@ body::before {
   text-align: left;
 }
 .mr-card-kicker {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   opacity: 0.92;
 }
 .mr-card-title {
@@ -4565,7 +4565,7 @@ body::before {
   max-width: 62%;
   font-family: var(--font-title);
   font-size: 34px;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 0.95;
   text-transform: uppercase;
   text-wrap: balance;
@@ -4575,7 +4575,7 @@ body::before {
   z-index: 1;
   max-width: 62%;
   margin-top: 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 .mr-card-cta {
@@ -4591,7 +4591,7 @@ body::before {
   background: #fff;
   color: #171819;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .mr-card-plates,
 .mr-plates {
@@ -4713,14 +4713,14 @@ body::before {
 }
 .mr-kicker {
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 .mr-big {
   font-family: var(--font-title);
   font-size: clamp(120px, 42vw, 220px);
-  font-weight: 900;
+  font-weight: 700;
   line-height: 0.82;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -4728,14 +4728,14 @@ body::before {
 .mr-word {
   font-family: var(--font-title);
   font-size: 34px;
-  font-weight: 900;
+  font-weight: 700;
   text-transform: uppercase;
   line-height: 1;
 }
 .mr-title {
   font-family: var(--font-title);
   font-size: clamp(32px, 10vw, 48px);
-  font-weight: 900;
+  font-weight: 700;
   line-height: 0.98;
   text-transform: uppercase;
   text-wrap: balance;
@@ -4743,7 +4743,7 @@ body::before {
 .mr-line {
   margin-top: 10px;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.3;
 }
 .mr-line.small {
@@ -4756,7 +4756,7 @@ body::before {
   border-radius: 999px;
   background: color-mix(in srgb, currentColor 14%, transparent);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .mr-gains {
   list-style: none;
@@ -4775,7 +4775,7 @@ body::before {
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.14);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   animation: mr-in 0.5s var(--ease-out) both;
 }
 .mr-gains li:nth-child(2) { animation-delay: 0.08s; }
@@ -4789,7 +4789,7 @@ body::before {
 .mr-gains b {
   font-family: var(--font-title);
   font-size: 26px;
-  font-weight: 900;
+  font-weight: 700;
   white-space: nowrap;
 }
 .mr-gains small {
@@ -4821,7 +4821,7 @@ body::before {
   background: var(--hero-red);
   color: #fff;
   font-size: 16px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .mr-done {
   min-height: 52px;
@@ -4830,7 +4830,7 @@ body::before {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
 }
 @media (prefers-reduced-motion: reduce) {
   .mr-story,
@@ -4896,8 +4896,8 @@ body::before {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 600;
   color: var(--text-dim);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -4941,15 +4941,15 @@ body::before {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-mute);
 }
 .lc-sets {
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 600;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
@@ -4959,7 +4959,7 @@ body::before {
   gap: 8px;
   margin: 8px 0 0;
   font-size: 17px;
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.25;
   text-wrap: balance;
 }
@@ -4971,7 +4971,7 @@ body::before {
 }
 .lc-sub {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   color: var(--text-dim);
 }
@@ -5016,7 +5016,7 @@ body::before {
   animation: badge-pop 0.5s var(--ease-quick) 0.9s both;
 }
 .lc-tick {
-  font-size: 11px;
+  font-size: 12px;
   fill: var(--text-mute);
   font-family: var(--font-ui);
 }
@@ -5025,7 +5025,7 @@ body::before {
   flex-wrap: wrap;
   gap: 4px 16px;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-mute);
 }
 .lc-legend span {
@@ -5075,7 +5075,7 @@ body::before {
   background: none;
   color: var(--text-dim);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* срочное одной строкой у тренера (09.10.2026): белая строка 52 px, точка тона повода */
@@ -5149,8 +5149,8 @@ body::before {
   border-radius: 999px;
   background: var(--plate-yellow);
   color: var(--yellow-ink);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 650;
   line-height: 18px;
   box-shadow: 0 0 0 2px var(--bg);
 }
@@ -5194,7 +5194,7 @@ body::before {
   background: var(--surface-2);
   color: var(--text);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
 }
 /* добавить упражнение — кружок с плюсом в конце ленты упражнений */
 .fw-add-ex {
@@ -5232,8 +5232,8 @@ body::before {
   border-radius: 999px;
   background: none;
   color: var(--text-mute);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   white-space: nowrap;
   transition: background 0.2s, color 0.2s, box-shadow 0.2s;
 }
@@ -5252,8 +5252,8 @@ body::before {
 }
 .ag-title {
   margin: 0 2px 8px;
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 650;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text-mute);
@@ -5308,11 +5308,11 @@ body::before {
 }
 .ag-text b {
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.25;
 }
 .ag-text small {
-  font-size: 12.5px;
+  font-size: 13.5px;
   line-height: 1.35;
   color: var(--text-mute);
 }
@@ -5333,7 +5333,7 @@ body::before {
   background: none;
   color: var(--text-dim);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 /* узкий экран (320): подписи без значков — «Упражнение» иначе не помещалось в треть */
 @media (max-width: 360px) {
@@ -5341,7 +5341,7 @@ body::before {
     display: none;
   }
   .wms-opt {
-    font-size: 12.5px;
+    font-size: 13.5px;
     padding: 0 4px;
   }
 }
@@ -5406,10 +5406,10 @@ body::before {
 }
 .more-toggle b {
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .more-toggle small {
-  font-size: 12.5px;
+  font-size: 13.5px;
   line-height: 1.35;
   color: var(--text-mute);
 }
@@ -5428,8 +5428,8 @@ body::before {
   border-radius: 999px;
   background: var(--bg);
   color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
@@ -5462,14 +5462,14 @@ body::before {
 .pk-summary b {
   display: block;
   font-size: 16px;
-  font-weight: 800;
+  font-weight: 650;
   line-height: 1.25;
 }
 .pk-summary span > span,
 .pk-summary div > span {
   display: block;
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   color: var(--text-mute);
 }
@@ -5522,7 +5522,7 @@ body::before {
   background: rgba(255, 255, 255, 0.92);
   color: #171819;
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 650;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
 }
 .first-hero-badge img {

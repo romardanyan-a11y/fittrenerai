@@ -164,7 +164,7 @@ export function CoachChatPanel() {
             </>
           )}
           {error && (
-            <div role="alert" style={{ alignSelf: 'flex-end', maxWidth: '88%', fontSize: 13, color: 'var(--c-red)', textAlign: 'right' }}>{error}</div>
+            <div role="alert" style={{ alignSelf: 'flex-end', maxWidth: '88%', fontSize: 14, color: 'var(--c-red)', textAlign: 'right' }}>{error}</div>
           )}
           <div ref={endRef} />
         </div>
@@ -178,7 +178,7 @@ export function CoachChatPanel() {
             <div style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', margin: '0 0 8px', padding: '0 14px' }}>
               {COACH_QUESTIONS.map((q) => (
                 <button key={q} onClick={() => void send(q)} disabled={left === 0}
-                  style={{ flex: '0 0 auto', border: 0, borderRadius: 999, padding: '8px 13px', fontSize: 13, fontWeight: 500, background: 'var(--surface)', color: 'var(--text)', boxShadow: 'var(--card-shadow)' }}>
+                  style={{ flex: '0 0 auto', border: 0, borderRadius: 999, padding: '8px 13px', fontSize: 14, fontWeight: 500, background: 'var(--surface)', color: 'var(--text)', boxShadow: 'var(--card-shadow)' }}>
                   {q}
                 </button>
               ))}

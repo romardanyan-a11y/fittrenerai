@@ -67,7 +67,7 @@ export function AnalysisSheet() {
 function AnalysisBody({ a, onCopy }: { a: WorkoutAnalysis; onCopy: () => void }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s-4)' }}>
-      <div style={{ fontSize: 'var(--t-lg)', fontWeight: 700, lineHeight: 1.3, letterSpacing: 'var(--tr-snug)' }}>
+      <div style={{ fontSize: 'var(--t-lg)', fontWeight: 600, lineHeight: 1.3, letterSpacing: 'var(--tr-snug)' }}>
         {a.headline}
       </div>
 
@@ -81,7 +81,7 @@ function AnalysisBody({ a, onCopy }: { a: WorkoutAnalysis; onCopy: () => void })
                   <Icon name={t.icon} size={15} strokeWidth={2.2} />
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 'var(--t-md)', fontWeight: 700 }}>{p.exercise}</div>
+                  <div style={{ fontSize: 'var(--t-md)', fontWeight: 600 }}>{p.exercise}</div>
                   <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>{p.comment}</div>
                 </div>
               </div>
@@ -129,7 +129,7 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
     <div>
       <div
         style={{
-          fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--text-mute)', marginBottom: 4,
+          fontSize: 'var(--t-xs)', fontWeight: 600, color: 'var(--text-mute)', marginBottom: 4,
         }}
       >
         {title}

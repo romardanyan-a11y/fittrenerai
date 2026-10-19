@@ -181,7 +181,7 @@ export function ClientProfileScreen() {
     return (
       <>
         <Header back />
-        <div className="screen" style={{ display: 'grid', placeItems: 'center', minHeight: '50vh', color: 'var(--text-mute)', fontSize: 13 }}>
+        <div className="screen" style={{ display: 'grid', placeItems: 'center', minHeight: '50vh', color: 'var(--text-mute)', fontSize: 14 }}>
           Загрузка профиля…
         </div>
       </>
@@ -455,8 +455,8 @@ export function ClientProfileScreen() {
               <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}>
                 <span className="cp-icon"><Icon name="play" size={16} /></span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>{a.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{a.title}</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>
                     {a.exercisesCount} упр. · {a.setsCount} подходов · {a.carryOver ? 'недоделанное с прошлой' : 'ждёт клиента'}
                   </div>
                 </div>
@@ -474,7 +474,7 @@ export function ClientProfileScreen() {
                         toast(errorText(e, 'Не удалось начать'));
                       }
                     }}
-                    style={{ minHeight: 44, padding: '0 14px', fontSize: 13, flexShrink: 0 }}
+                    style={{ minHeight: 44, padding: '0 14px', fontSize: 14, flexShrink: 0 }}
                   >
                     Добить
                   </Button>
@@ -495,12 +495,12 @@ export function ClientProfileScreen() {
             {/* сделанная тренировка — зелёной плашкой с галочкой, как «История тренировок» у клиента */}
             <span className="plan-history-mark cp-done-mark" aria-hidden><Icon name="check" size={16} strokeWidth={2.6} /></span>
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>{w.title}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>{w.title}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>
                 {w.setsCount} подходов · {String(w.tonnage).replace('.', ',')} т
               </div>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{w.daysAgo} дн</div>
+            <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>{w.daysAgo} дн</div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>
         ))}
@@ -521,8 +521,8 @@ export function ClientProfileScreen() {
     <>
       <Card>
         <div style={{ marginBottom: 12 }}>
-          <div style={{ fontWeight: 800, fontSize: 16 }}>Восстановление</div>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>
+          <div style={{ fontWeight: 650, fontSize: 16 }}>Восстановление</div>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>
             {/* словами, без «модели усталости»: откуда цифры и как клиент восстанавливается */}
             {recoveryMult > 1.05 ? 'по нагрузке последних тренировок · восстанавливается медленнее обычного'
               : recoveryMult < 0.95 ? 'по нагрузке последних тренировок · восстанавливается быстрее обычного'
@@ -549,11 +549,11 @@ export function ClientProfileScreen() {
       {/* динамика готовности во времени — снимок после каждой тренировки */}
       {readinessHistory.length >= 2 && (
         <Card style={{ marginTop: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 16, marginBottom: 2 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 650, fontSize: 16, marginBottom: 2 }}>
             <Icon name="chart" size={16} />
             Динамика восстановления
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginBottom: 10, lineHeight: 1.4 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginBottom: 10, lineHeight: 1.4 }}>
             общая готовность сразу после тренировок — тяжёлая тренировка роняет её сильнее
           </div>
           <TrendChart
@@ -652,7 +652,7 @@ export function ClientProfileScreen() {
         )}
 
         <Sheet local open={formatOpen} onClose={() => setFormatOpen(false)} title="Формат занятий">
-          <div style={{ fontSize: 13, color: 'var(--text-mute)', margin: '-2px 0 12px', lineHeight: 1.4 }}>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', margin: '-2px 0 12px', lineHeight: 1.4 }}>
             Как вы работаете с клиентом — отметка видна в карточке и в списке клиентов.
           </div>
           <ListCard style={{ background: 'var(--surface-2)' }}>
@@ -671,7 +671,7 @@ export function ClientProfileScreen() {
                     <Icon name={info.icon} size={18} />
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{info.label}</div>
+                    <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{info.label}</div>
                     <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1, lineHeight: 1.35 }}>{info.hint}</div>
                   </div>
                   {on && <Icon name="check" size={18} color="var(--text)" strokeWidth={2.4} />}
@@ -826,7 +826,7 @@ function SectionTabs({ value, onChange, top, stuck, unread = 0 }: { value: Tab; 
                     <span aria-label={`новых сообщений: ${unread}`} style={{ position: 'absolute', top: -3, right: 0, width: 10, height: 10, borderRadius: 999, background: 'var(--fatigued)', border: '2px solid var(--surface)' }} />
                   )}
                 </span>
-                <span style={{ overflowWrap: 'break-word', fontSize: 12, fontWeight: on ? 700 : 600, maxWidth: '100%' }}>
+                <span style={{ overflowWrap: 'break-word', fontSize: 13, fontWeight: on ? 700 : 600, maxWidth: '100%' }}>
                   {t.label}
                 </span>
               </span>
@@ -868,8 +868,8 @@ function ManageRow({ icon, title, value, onClick, first, warn }: {
     <ListRow first={first} onClick={onClick}>
       <span className="cp-icon" data-warn={warn ? '' : undefined}><Icon name={icon} size={18} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 14 }}>{title}</div>
-        <div style={{ fontSize: 12.5, color: warn ? 'var(--fatigued)' : 'var(--text-mute)', overflowWrap: 'anywhere' }}>{value}</div>
+        <div style={{ fontWeight: 600, fontSize: 14 }}>{title}</div>
+        <div style={{ fontSize: 13.5, color: warn ? 'var(--fatigued)' : 'var(--text-mute)', overflowWrap: 'anywhere' }}>{value}</div>
       </div>
       <Icon name="chevron" size={16} color="var(--text-mute)" />
     </ListRow>
@@ -912,13 +912,13 @@ function ReadinessGrid({ readiness, theme }: { readiness: MuscleReadiness[]; the
             {/* точка тем же цветом, что мышца на карте (статус — точкой, не заливкой) */}
             <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: readinessColor(score, theme) }} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ overflowWrap: 'break-word', fontSize: 12, fontWeight: 700 }}>{m.nameRu}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.3 }}>
+              <div style={{ overflowWrap: 'break-word', fontSize: 13, fontWeight: 600 }}>{m.nameRu}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.3 }}>
                 {/* «через 1 день» убрано: время показывает ползунок над картой (владелец 06.10.2026) */}
                 {score == null ? '—' : `${readinessLabel(score)} · ${score}%`}
               </div>
             </div>
-            <span style={{ fontWeight: 800, fontSize: 15, fontVariantNumeric: 'tabular-nums', color: score != null && score < 50 ? 'var(--text-mute)' : 'var(--text)' }}>
+            <span style={{ fontWeight: 650, fontSize: 15, fontVariantNumeric: 'tabular-nums', color: score != null && score < 50 ? 'var(--text-mute)' : 'var(--text)' }}>
               {score ?? '—'}
             </span>
           </div>
@@ -940,7 +940,7 @@ function MoreRow({ icon, title, hint, onClick, first }: { icon: IconName; title:
         <Icon name={icon} size={18} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 'var(--t-md)' }}>{title}</div>
+        <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{title}</div>
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 1 }}>{hint}</div>
       </div>
       <Icon name="chevron" size={16} color="var(--text-mute)" />

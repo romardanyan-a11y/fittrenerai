@@ -109,12 +109,12 @@ export function Button({
 }) {
   const variants: Record<string, React.CSSProperties> = {
     volt: {
-      background: 'var(--volt-grad)', color: 'var(--volt-ink)', fontWeight: 800,
+      background: 'var(--volt-grad)', color: 'var(--volt-ink)', fontWeight: 650,
       boxShadow: 'var(--volt-glow)', letterSpacing: 0.1,
     },
     ghost: { background: 'transparent', color: 'var(--text)', border: '1px solid var(--line)' },
     surface: { background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' },
-    danger: { background: 'var(--danger)', color: '#fff', fontWeight: 700 },
+    danger: { background: 'var(--danger)', color: '#fff', fontWeight: 600 },
   };
   // главная (красная) кнопка — с бликом, как в «Роме» владельца (06.10.2026); у всех — волна
   const cls = [variant === 'volt' && !disabled ? 'btn-shine' : '', className ?? ''].filter(Boolean).join(' ') || undefined;
@@ -179,8 +179,8 @@ export function Pill({
         gap: 4,
         padding: '3px 8px',
         borderRadius: 8,
-        fontSize: 11,
-        fontWeight: 700,
+        fontSize: 12,
+        fontWeight: 600,
         color: color ?? 'var(--text-dim)',
         background: bg ?? 'var(--surface-2)',
         ...style,
@@ -224,7 +224,7 @@ export function Chip({
         minHeight: 44,
         // таблетка, как все кнопки облика (DESIGN.md, Shapes)
         borderRadius: 999,
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: 600,
         whiteSpace: 'nowrap',
         border: '1px solid',
@@ -297,8 +297,8 @@ export function Segmented<T extends string>({
               minHeight: 44,
               padding: '8px 6px',
               borderRadius: 8,
-              fontSize: 13,
-              fontWeight: 700,
+              fontSize: 14,
+              fontWeight: 600,
               background: 'transparent',
               color: active ? 'var(--text)' : 'var(--text-mute)',
               transition: 'color .2s ease',
@@ -390,7 +390,7 @@ export function Stepper({
           onClick={onTap}
           className="mono"
           style={{
-            minWidth: width, minHeight: 44, textAlign: 'center', fontWeight: 700, fontSize: compact ? 14 : 15,
+            minWidth: width, minHeight: 44, textAlign: 'center', fontWeight: 600, fontSize: compact ? 14 : 15,
             // у <button> есть собственный padding по умолчанию — в плотном ряду
             // подхода эти лишние ~12px на каждый степпер и ломали ширину строки
             padding: 0,
@@ -401,7 +401,7 @@ export function Stepper({
           {format ? format(value) : value}
         </button>
       ) : (
-        <span className="mono" style={{ minWidth: width, textAlign: 'center', fontWeight: 700, fontSize: 15 }}>
+        <span className="mono" style={{ minWidth: width, textAlign: 'center', fontWeight: 600, fontSize: 15 }}>
           {format ? format(value) : value}
         </span>
       )}
@@ -536,7 +536,7 @@ export function Avatar({ name, size = 44, dot, src }: { name: string; size?: num
             display: 'grid',
             placeItems: 'center',
             color: '#fff',
-            fontWeight: 800,
+            fontWeight: 650,
             fontSize: size * 0.36,
           }}
         >
@@ -743,7 +743,7 @@ export function Sheet({
           <div style={{ width: 38, height: 4, borderRadius: 2, background: 'var(--line)', margin: '0 auto' }} />
         </div>
         {title && (
-          <h3 id={titleId} className="display" style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 700 }}>
+          <h3 id={titleId} className="display" style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 600 }}>
             {title}
           </h3>
         )}
@@ -845,10 +845,10 @@ export function Panel({
         {/* без minWidth: 0 длинный заголовок на узком экране раздувал flex-элемент
             и наезжал на кнопку закрытия/right — классическая ловушка (см. HANDOFF) */}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h2 className="display" style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
+          <h2 className="display" style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
             {title}
           </h2>
-          {subtitle && <div style={{ fontSize: 12, color: 'var(--text-mute)' }}>{subtitle}</div>}
+          {subtitle && <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>{subtitle}</div>}
         </div>
         {right}
       </header>
@@ -887,7 +887,7 @@ export function SectionTitle({
           minWidth: 0,
           fontFamily: 'var(--font-display)',
           fontSize: 18,
-          fontWeight: 800,
+          fontWeight: 650,
           lineHeight: 1.2,
           color: 'var(--text)',
         }}
@@ -960,8 +960,8 @@ export function EmptyState({
       <Card style={{ padding: 0, overflow: 'hidden', textAlign: 'center', color: 'var(--text-mute)' }}>
         <img src={photo} alt="" className="empty-photo" />
         <div style={{ padding: '16px 22px 22px' }}>
-          <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--text)', marginBottom: description ? 6 : 0 }}>{title}</div>
-          {description && <div style={{ fontSize: 13, lineHeight: 1.5 }}>{description}</div>}
+          <div style={{ fontSize: 17, fontWeight: 650, color: 'var(--text)', marginBottom: description ? 6 : 0 }}>{title}</div>
+          {description && <div style={{ fontSize: 14, lineHeight: 1.5 }}>{description}</div>}
           {action && <div style={{ marginTop: 14 }}>{action}</div>}
         </div>
       </Card>
@@ -988,8 +988,8 @@ export function EmptyState({
           <Icon name={icon} size={24} />
         </span>
       </div>
-      <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginBottom: description ? 4 : 0 }}>{title}</div>
-      {description && <div style={{ fontSize: 13, lineHeight: 1.5 }}>{description}</div>}
+      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: description ? 4 : 0 }}>{title}</div>
+      {description && <div style={{ fontSize: 14, lineHeight: 1.5 }}>{description}</div>}
       {action && <div style={{ marginTop: 14 }}>{action}</div>}
     </Card>
   );
@@ -1063,8 +1063,8 @@ export function LoadError({
     return (
       <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 2px' }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>{title}</div>
-          <div style={{ fontSize: 13, lineHeight: 1.45, color: 'var(--text-mute)', marginTop: 2 }}>{description}</div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{title}</div>
+          <div style={{ fontSize: 14, lineHeight: 1.45, color: 'var(--text-mute)', marginTop: 2 }}>{description}</div>
         </div>
         {retry}
       </div>
@@ -1088,8 +1088,8 @@ export function LoadError({
         >
           <Icon name="warning" size={24} />
         </div>
-        <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>{title}</div>
-        <div style={{ fontSize: 13, lineHeight: 1.5 }}>{description}</div>
+        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>{title}</div>
+        <div style={{ fontSize: 14, lineHeight: 1.5 }}>{description}</div>
         {retry && <div style={{ marginTop: 14 }}>{retry}</div>}
       </Card>
     </div>

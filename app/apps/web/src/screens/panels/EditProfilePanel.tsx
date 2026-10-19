@@ -126,11 +126,11 @@ export function EditProfilePanel() {
           src={client?.avatarFileId ? photoUrl(client.avatarFileId) : null}
         />
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button variant="surface" disabled={avatarBusy} onClick={() => avatarInputRef.current?.click()} style={{ minHeight: 36, padding: '0 12px', fontSize: 12.5 }}>
+          <Button variant="surface" disabled={avatarBusy} onClick={() => avatarInputRef.current?.click()} style={{ minHeight: 36, padding: '0 12px', fontSize: 13.5 }}>
             {avatarBusy ? '…' : 'Сменить фото'}
           </Button>
           {client?.avatarFileId && (
-            <Button variant="surface" disabled={avatarBusy} onClick={removeAvatar} style={{ minHeight: 36, padding: '0 12px', fontSize: 12.5, color: 'var(--fatigued)' }}>
+            <Button variant="surface" disabled={avatarBusy} onClick={removeAvatar} style={{ minHeight: 36, padding: '0 12px', fontSize: 13.5, color: 'var(--fatigued)' }}>
               Убрать
             </Button>
           )}
@@ -155,7 +155,7 @@ export function EditProfilePanel() {
           aria-label="Дата рождения"
           style={{ ...textFieldStyle, width: 170 }}
         />
-        <span style={{ fontSize: 12.5, color: 'var(--text-mute)', lineHeight: 1.4 }}>возраст — для восстановления, дата — чтобы поздравить</span>
+        <span style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.4 }}>возраст — для восстановления, дата — чтобы поздравить</span>
       </div>
 
       <SectionTitle icon="user">Пол</SectionTitle>
@@ -167,7 +167,7 @@ export function EditProfilePanel() {
           { value: 'female', label: 'Женщина' },
         ]}
       />
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Определяет модель тела на карте восстановления.</div>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6 }}>Определяет модель тела на карте восстановления.</div>
 
       <SectionTitle icon="target">Цель</SectionTitle>
       <input
@@ -184,7 +184,7 @@ export function EditProfilePanel() {
         options={[
           { value: 'beginner', label: 'Новичок' },
           { value: 'intermediate', label: 'Средний' },
-          { value: 'advanced', label: 'Продвинутый' },
+          { value: 'advanced', label: 'Опытный' },
         ]}
       />
 
@@ -194,7 +194,7 @@ export function EditProfilePanel() {
         onChange={setFormat}
         options={TRAIN_FORMAT_ORDER.map((f) => ({ value: f, label: TRAIN_FORMAT_INFO[f].label }))}
       />
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6 }}>
         {format ? TRAIN_FORMAT_INFO[format].hint : 'Отметьте, как вы работаете с клиентом: вместе в зале, онлайн или вперемешку.'}
       </div>
 
@@ -208,7 +208,7 @@ export function EditProfilePanel() {
           { value: 'home', label: 'Дом' },
         ]}
       />
-      <div style={{ fontSize: 11, color: 'var(--text-mute)', marginTop: 6 }}>Влияет на подбор упражнений в программах и AI-генерации.</div>
+      <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6 }}>Влияет на подбор упражнений в программах и AI-генерации.</div>
 
       <SectionTitle icon="warning">Травмы и ограничения</SectionTitle>
       {/* сохраняются сразу, не по «Сохранить»: каждая запись — отдельная строка в базе */}
@@ -217,11 +217,11 @@ export function EditProfilePanel() {
       <SectionTitle>Вес и рост</SectionTitle>
       <Card style={{ padding: '6px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '6px 0' }}>
-          <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>Вес тела — для калорий и рабочих весов</span>
+          <span style={{ fontSize: 14, color: 'var(--text-dim)' }}>Вес тела — для калорий и рабочих весов</span>
           <Stepper value={weightKg} onStep={(d) => setWeightKg((w) => Math.max(0, w + d))} format={(v) => `${v} кг`} width={64} />
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '6px 0', borderTop: '1px solid var(--line-2)' }}>
-          <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>Рост — для нормы калорий</span>
+          <span style={{ fontSize: 14, color: 'var(--text-dim)' }}>Рост — для нормы калорий</span>
           <Stepper value={heightCm ?? 170} onStep={(d) => setHeightCm((h) => Math.min(215, Math.max(130, (h ?? 170) + d)))} format={(v) => `${v} см`} width={64} />
         </div>
       </Card>

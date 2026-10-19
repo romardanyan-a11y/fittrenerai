@@ -130,21 +130,21 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
             value={scope}
             onChange={setScope}
           />
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.4 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.4 }}>
             {scope === 'today' ? 'Программа не изменится — в следующий раз будет прежнее упражнение.' : 'Заменю и сегодня, и во всех следующих тренировках программы.'}
           </div>
         </div>
       )}
 
-      <div style={{ fontSize: 13, fontWeight: 700, margin: '4px 2px 8px' }}>Те же мышцы · вес под твои {work?.r ?? 10} повторов</div>
+      <div style={{ fontSize: 14, fontWeight: 600, margin: '4px 2px 8px' }}>Те же мышцы · вес под твои {work?.r ?? 10} повторов</div>
       {isLoading && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {[0, 1, 2].map((i) => <Skeleton key={i} height={68} radius={14} />)}
         </div>
       )}
-      {isError && <div style={{ fontSize: 13, color: 'var(--text-dim)', padding: '8px 2px' }}>Не удалось подобрать замену — выбери в базе.</div>}
+      {isError && <div style={{ fontSize: 14, color: 'var(--text-dim)', padding: '8px 2px' }}>Не удалось подобрать замену — выбери в базе.</div>}
       {!isLoading && !isError && list.length === 0 && (
-        <div style={{ fontSize: 13, color: 'var(--text-dim)', padding: '8px 2px' }}>Похожих упражнений не нашлось — выбери в базе.</div>
+        <div style={{ fontSize: 14, color: 'var(--text-dim)', padding: '8px 2px' }}>Похожих упражнений не нашлось — выбери в базе.</div>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {list.slice(0, 8).map((alt) => (
@@ -159,22 +159,22 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
           >
             <TechniqueThumb mediaId={alt.mediaId} exerciseId={alt.exerciseId} size={56} radius={12} bordered={false} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{alt.name}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 3 }}>
+              <div style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{alt.name}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3 }}>
                 {[alt.sameLift ? 'то же движение' : null, equipmentRu(alt.equipment) || null].filter(Boolean).join(' · ')}
               </div>
               {/* откуда вес — чтобы ему можно было верить */}
-              <div style={{ fontSize: 12, color: alt.weightSource === 'history' ? 'var(--c-green-text)' : 'var(--text-mute)', marginTop: 2, fontWeight: alt.weightSource === 'history' ? 700 : 500 }}>
+              <div style={{ fontSize: 13, color: alt.weightSource === 'history' ? 'var(--c-green-text)' : 'var(--text-mute)', marginTop: 2, fontWeight: alt.weightSource === 'history' ? 700 : 500 }}>
                 {alt.last ? `в прошлый раз ${fmtKg(alt.last.weightKg)} × ${alt.last.reps}` : sourceLabel(alt)}
               </div>
             </div>
             {alt.weightKg != null && alt.weightKg > 0 && (
-              <span className="mono" style={{ fontSize: 14, fontWeight: 800, flexShrink: 0, textAlign: 'right' }}>
+              <span className="mono" style={{ fontSize: 14, fontWeight: 650, flexShrink: 0, textAlign: 'right' }}>
                 {fmtKg(alt.weightKg)} кг
-                {alt.equipment.includes('dumbbell') || alt.equipment.includes('dumbbells') ? <small style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-mute)' }}>на гантель</small> : null}
+                {alt.equipment.includes('dumbbell') || alt.equipment.includes('dumbbells') ? <small style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-mute)' }}>на гантель</small> : null}
               </span>
             )}
-            {busy === alt.exerciseId && <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>…</span>}
+            {busy === alt.exerciseId && <span style={{ fontSize: 13, color: 'var(--text-mute)' }}>…</span>}
           </button>
         ))}
       </div>

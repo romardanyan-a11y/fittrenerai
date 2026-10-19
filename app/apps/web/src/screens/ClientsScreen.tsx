@@ -1,3 +1,4 @@
+import { Rings } from '../components/AirHome.js';
 import heroCoachClient from '../assets/hero/coach-client.webp';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
@@ -82,35 +83,6 @@ function buildSignals(input: {
 
 
 /**
- * Три мини-блина под именем (референс — три шкалы на главной WHOOP; 09.10.2026): тренировки
- * за неделю — красный, сон сегодня — синий, еда — жёлтый. Весь список читается за секунду:
- * у кого что просело. Нет данных — блин бледный и «—», место не пляшет. Блин — круг с
- * отверстием, как настоящий диск; текст — тушью (Quiet Status), цвет — только у блина.
- */
-function ClientGauges({ week, sleep, food }: {
-  week: number | null;
-  sleep: number | null;
-  food: { flag: string; daysSinceLast: number } | null;
-}) {
-  const foodText = !food ? 'еда —' : food.flag === 'silent' ? `еда: ${food.daysSinceLast} дн. нет` : food.flag === 'lowProtein' ? 'мало белка' : 'еда ✓';
-  const items = [
-    { tone: 'red', on: week != null && week > 0, warn: false, text: week != null ? `${week} трен.` : 'трен. —', spoken: week != null ? `тренировок на неделе: ${week}` : 'тренировок нет данных' },
-    { tone: 'blue', on: sleep != null, warn: sleep != null && sleep <= 2, text: sleep != null ? `сон ${sleep}/5` : 'сон —', spoken: sleep != null ? `сон сегодня ${sleep} из 5` : 'самочувствие сегодня не отмечено' },
-    { tone: 'yellow', on: !!food && food.flag !== 'silent', warn: food?.flag === 'silent', text: foodText, spoken: food ? `питание: ${foodText.replace('✓', 'ведёт')}` : 'питание не ведёт' },
-  ];
-  return (
-    <span className="cg" role="img" aria-label={items.map((i) => i.spoken).join(', ')}>
-      {items.map((i) => (
-        <span key={i.tone} className={`cg-item${i.on ? '' : ' off'}${i.warn ? ' warn' : ''}`} aria-hidden>
-          <i className={`cg-plate ${i.tone}`} />
-          {i.text}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/**
  * Поводы под именем — строками с точкой смыслового тона, как в «Нужно внимание», а не
  * таблетками (DESIGN.md, Lists → Reasons): таблетки читались кнопками. Один самый срочный,
  * остальное — числом: с двумя строка клиента занимала треть экрана, и на 15 клиентов список
@@ -128,7 +100,6 @@ function SignalLines({ list }: { list: Signal[] }) {
         >
           <span aria-hidden style={{ position: 'absolute', left: 0, top: '0.5em', width: 6, height: 6, borderRadius: 999, background: sig.tone }} />
           {sig.text}
-          {j === shown.length - 1 && list.length > 1 && <span style={{ color: 'var(--text-mute)', fontWeight: 500, whiteSpace: 'nowrap' }}> · и ещё {pluralRu(list.length - 1, 'повод', 'повода', 'поводов')}</span>}
         </div>
       ))}
     </div>
@@ -197,6 +168,9 @@ export function ClientsScreen() {
     go(`/clients/${clientId}`);
   }
 
+  const needCount = clients.filter((c) => (signals.get(c.id) ?? []).length > 0).length;
+  const waitCount = Object.values(chatInfo?.byClient ?? {}).filter((n) => n > 0).length;
+
   // сервер уже отдаёт по умолчанию «недавние» (createdAt desc) — сортируем на клиенте
   // только когда тренер явно выбрал другой порядок
   const sortedClients = useMemo(() => {
@@ -218,11 +192,8 @@ export function ClientsScreen() {
             (DESIGN.md: «+» без подписи главным действием не бывает). Пока клиентов мало, главная —
             красная «Добавить клиента» под списком, и вторая наверху не нужна. */}
         {/* подпись — своей строкой: рядом с «Добавить» на 320px она рвалась на две */}
-        <p style={{ margin: '10px 0 4px', fontSize: 13, color: 'var(--text-mute)', fontWeight: 500 }}>
-          {isLoading && !search ? '\u00a0' : `${activeCount} ${plural(activeCount, 'активный', 'активных', 'активных')}${day ? ` · ${day.activeClients} ${plural(day.activeClients, 'был', 'были', 'были')} на неделе` : ''}`}
-        </p>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
-          <h1 className="display" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, margin: 0, minWidth: 0 }}>Клиенты</h1>
+          <h1 className="display" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1, margin: '10px 0 0', minWidth: 0 }}>Клиенты</h1>
           {allClients.length >= FEW_CLIENTS && (
             <Button variant="surface" onClick={() => show('invite')} aria-label="Добавить клиента" style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>
               <Icon name="plus" size={16} strokeWidth={2.4} />
@@ -230,6 +201,18 @@ export function ClientsScreen() {
             </Button>
           )}
         </div>
+
+        {/* три цифры сверху, как у Everfit (правило 7 «Воздуха»: тренеру — сначала люди):
+            были на неделе, кому нужно внимание, кто ждёт ответа в чате */}
+        {!search && activeCount > 0 && (
+          <div style={{ marginBottom: 14 }}>
+            <Rings items={[
+              { key: 'week', tone: 'green', label: 'Были на неделе', value: day ? <>{day.activeClients}<small>/{activeCount}</small></> : '—', frac: day ? day.activeClients / activeCount : null, aria: day ? `На неделе были ${day.activeClients} из ${activeCount}` : 'На неделе: нет данных' },
+              { key: 'attn', tone: 'red', label: 'Нужно внимание', value: <>{needCount}</>, frac: needCount / activeCount, aria: `Нужно внимание: ${needCount}`, onClick: needCount ? () => setSortBy('attention') : undefined },
+              { key: 'chat', tone: 'yellow', label: 'Ждут ответа', value: <>{waitCount}</>, frac: waitCount / activeCount, aria: `Ждут ответа в чате: ${waitCount}` },
+            ]} />
+          </div>
+        )}
 
         {/* записи на сегодня и дни рождения переехали во вкладку «Сегодня» */}
         {/* search (каталог, расписание и аналитика переехали в нижние вкладки) */}
@@ -252,7 +235,7 @@ export function ClientsScreen() {
         {/* подпись столбца над кольцами — одно слово, как в таблице (свежий разбор 08.10.2026:
             кольцо «63%» без подписи не читалось); диктор слышит «готовность» в каждой строке */}
         {sortedClients.length > 0 && (
-          <div aria-hidden style={{ textAlign: 'right', fontSize: 12, fontWeight: 700, color: 'var(--text-mute)', padding: '0 6px 6px', letterSpacing: '0.02em' }}>
+          <div aria-hidden style={{ textAlign: 'right', fontSize: 13, fontWeight: 600, color: 'var(--text-mute)', padding: '0 6px 6px', letterSpacing: '0.02em' }}>
             готовность
           </div>
         )}
@@ -275,10 +258,10 @@ export function ClientsScreen() {
                 <Avatar name={c.fullName} src={c.avatarFileId ? photoUrl(c.avatarFileId) : null} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   {/* имя и кольцо перелетают в шапку профиля (lib/transitions.ts) */}
-                  <div data-vt-name={c.id} style={{ fontSize: 'var(--t-lg)', fontWeight: 700, letterSpacing: 'var(--tr-snug)', viewTransitionName: c.id === flownClientId ? vtName('name', c.id) : undefined, width: 'fit-content', maxWidth: '100%' }}>
+                  <div data-vt-name={c.id} style={{ fontSize: 'var(--t-lg)', fontWeight: 600, letterSpacing: 'var(--tr-snug)', viewTransitionName: c.id === flownClientId ? vtName('name', c.id) : undefined, width: 'fit-content', maxWidth: '100%' }}>
                     {c.fullName}
                     {c.self && (
-                      <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 12, fontWeight: 700, verticalAlign: 'middle' }}>
+                      <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 13, fontWeight: 600, verticalAlign: 'middle' }}>
                         это вы
                       </span>
                     )}
@@ -286,17 +269,12 @@ export function ClientsScreen() {
                   <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>
                     {[c.anketa?.trainFormat ? TRAIN_FORMAT_INFO[c.anketa.trainFormat].label.toLowerCase() : null, c.primaryGoal, c.lastVisit].filter(Boolean).join(' · ') || 'цель не задана'}
                   </div>
-                  <ClientGauges
-                    week={c.weekDays ? c.weekDays.reduce((a, b) => a + b, 0) : null}
-                    sleep={feel.find((f) => f.clientId === c.id)?.sleep ?? null}
-                    food={food.find((f) => f.clientId === c.id) ?? null}
-                  />
                   <SignalLines list={c.pause
                     // на паузе (болеет, отпуск) — не «пропал»: вместо тревог — причина и срок
                     ? [{ text: `пауза: ${PAUSE_INFO[c.pause.reason].short} ${pauseUntil(c.pause.until)}`, tone: 'var(--c-blue)', priority: 1 },
                       ...(signals.get(c.id) ?? []).filter((x) => !/без тренировок|еду не пишет|сегодня в/.test(x.text))]
-                    // сон и еда уже в мини-блинах выше — повод строкой не повторяем
-                    : (signals.get(c.id) ?? []).filter((x) => !/плохой сон сегодня|еду не пишет|мало белка/.test(x.text))} />
+                    // облик «Воздух» (19.10.2026): мини-блины сна и еды ушли — в строке один главный повод
+                    : (signals.get(c.id) ?? [])} />
                 </div>
                 {/* готовность кольцом: цифра одна и та же, но видно «сколько до полной»;
                     под ним — неделя точками Пн–Вс (как активность за 7 дней у Hevy Coach) */}
@@ -313,7 +291,7 @@ export function ClientsScreen() {
                     <span
                       className="num"
                       aria-label={c.avgReadiness != null ? `готовность ${c.avgReadiness}%` : 'готовность: нет данных'}
-                      style={{ fontSize: (c.avgReadiness ?? 0) >= 100 ? 12 : 14, fontWeight: 800, color: 'var(--text)' }}
+                      style={{ fontSize: (c.avgReadiness ?? 0) >= 100 ? 12 : 14, fontWeight: 650, color: 'var(--text)' }}
                     >
                       {c.avgReadiness != null ? <><CountUp value={c.avgReadiness} /><span style={{ fontSize: 'max(11px, 0.72em)' }}>%</span></> : '—'}
                     </span>
@@ -389,7 +367,7 @@ const secondaryAction: React.CSSProperties = {
   background: 'var(--surface)',
   color: 'var(--text-dim)',
   fontSize: 'var(--t-sm)',
-  fontWeight: 700,
+  fontWeight: 600,
 };
 
 /** Последний открытый из списка клиент — его строке нужны имена перелёта на обратном пути. */
