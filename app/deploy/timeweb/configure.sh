@@ -33,7 +33,8 @@ EOT
   # вебхук бота и напоминания — только у рабочего и только после переезда (файл ~/config/prod.live):
   # до этого бот у Render, и два сервера не должны писать людям одно и то же
   if [ -f "$C/prod.live" ]; then
-    echo "TELEGRAM_WEBHOOK_URL=$WORKER/api/telegram/webhook"
+    # напрямую, не через воркер: Telegram не находит адреса *.workers.dev (19.10.2026)
+    echo "TELEGRAM_WEBHOOK_URL=https://setlyfit.ru/api/telegram/webhook"
   else
     echo "NOTIFICATIONS_ENABLED=0"
   fi
