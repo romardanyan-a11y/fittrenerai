@@ -310,6 +310,8 @@ export const liveApi: Api = {
 
   getPlans: () => req('/billing/plans'),
   getSubscription: () => req('/billing/subscription'),
+  getFlags: () => req('/me/flags'),
+  setFlags: (set) => req('/me/flags', { method: 'PATCH', body: JSON.stringify({ set }), keepalive: true }),
   trackEvents: (events) => req('/events', { method: 'POST', body: JSON.stringify({ events }), keepalive: true }),
   adminWhoami: () => req('/admin/whoami'),
   adminStats: (q) => req(`/admin/stats?days=${q.days}${q.src ? `&src=${encodeURIComponent(q.src)}` : ''}`),

@@ -19,7 +19,7 @@ import {
 } from '@fit/shared';
 import { BASE_WEIGHTS, EXERCISES, isCoreExercise, isCommonExercise, popularRank } from '@fit/shared/data';
 import { z } from 'zod';
-import { ok, fail, ctx, canAccessClient, type Ctx } from './http.js';
+import { ok, fail, ctx, canAccessClient, ownClientId, type Ctx } from './http.js';
 import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT, GIFS_ON } from './features.js';
 import { checkAndCountUsage } from './entitlements.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
@@ -50,6 +50,18 @@ const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | n
 };
 const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
 const isCoach = (c: Ctx) => c.role === 'owner' || c.role === 'coach';
+
+/**
+ * Клиент тренера может составить программу себе сам (владелец 19.10.2026: «тренер увидит,
+ * исправит, если что»): только на своей карточке и только пока программы нет или она его
+ * собственная (meta.by === 'client'). Программу, которую назначил тренер, клиент не перепишет.
+ */
+async function canEditProgram(c: Ctx, clientId: string): Promise<boolean> {
+  if (isCoach(c)) return true;
+  if (c.role !== 'client' || (await ownClientId(c)) !== clientId) return false;
+  const p = await prisma.clientProgram.findFirst({ where: { tenantId: c.tenantId, clientId }, select: { meta: true } });
+  return !p || (p.meta as { by?: string } | null)?.by === 'client';
+}
 
 /** Дома нет штанги и тренажёров — тот же список, что в features.ts/server.ts. */
 const HOME_EQUIPMENT = [
@@ -696,7 +708,11 @@ export async function adaptProgramAfterWorkout(tenantId: string, clientId: strin
     if (now1.source !== 'history' && now1.source !== 'coach') continue;
     const shift = (now1.kg - was) / was;
     if (Math.abs(shift) < ADAPT_MIN_SHIFT) continue;
-    if (now1.source === 'history' && (shift < 0 || maxedOut.has(l))) continue;
+    // программа составлена по оценке (анкета, выведено из других движений) — первые тренировки
+    // её калибруют в обе стороны: веса «с потолка» оказались тяжелы — опускаем (владелец 19.10.2026:
+    // «не знал рабочих весов, вся программа с некорректными весами»). Дальше — только вверх.
+    const calibrating = old[l]!.source !== 'history' && old[l]!.source !== 'coach';
+    if (now1.source === 'history' && ((shift < 0 && !calibrating) || (shift > 0 && maxedOut.has(l)))) continue;
     if (now1.source === 'coach' && shift > 0 && maxedOut.has(l)) continue;
     changed.set(l, { from: was, to: now1.kg, reason: now1.source });
   }
@@ -767,6 +783,83 @@ export async function adaptProgramAfterWorkout(tenantId: string, clientId: strin
   return touchedNew ? adjustments : [];
 }
 
+/**
+ * Подстройка по каждому упражнению (19.10.2026). Веса всех упражнений программы считаются от пяти
+ * базовых 1ПМ по коэффициентам — для тренажёров, блоков и изоляции это лишь догадка, а их
+ * результат на программу не влиял. После тренировки сравниваем, что клиент реально сделал,
+ * с тем, что стояло в плане: разница от 5 % — веса этого упражнения во всей программе
+ * умножаются на неё (не больше чем на ±30 % за раз). Рост не берём, если подход был на пределе
+ * (RPE ≥ 9,5). Базовые движения со штангой подстраиваются через 1ПМ выше — здесь их пропускаем.
+ */
+export async function calibrateExercisesAfterWorkout(tenantId: string, clientId: string, now = new Date()): Promise<Array<{ name: string; fromKg: number; toKg: number }>> {
+  const program = await prisma.clientProgram.findFirst({ where: { tenantId, clientId } });
+  const meta = (program?.meta ?? null) as (ProgramDraft['meta'] & { calibrated?: string[] }) | null;
+  const weeks = program?.plan as ProgramWeek[] | undefined;
+  if (!program || !meta || !Array.isArray(weeks)) return [];
+  const last = await prisma.workout.findFirst({
+    where: { tenantId, clientId, status: 'completed' },
+    orderBy: { completedAt: 'desc' },
+    include: { exercises: { include: { exercise: { select: { nameRu: true, nameEn: true, equipment: true } }, sets: true } } },
+  });
+  if (!last?.completedAt || now.getTime() - last.completedAt.getTime() > 2 * 86_400_000) return [];
+  if (meta.calibrated?.includes(last.id)) return [];
+
+  const ratio = new Map<string, { r: number; name: string; step: number }>();
+  for (const we of last.exercises) {
+    const model = loadModelFor(we.exercise);
+    if (!model || usableForBaseline(we.exercise, model)) continue;
+    const done = we.sets.filter((st) => st.completed && Number(st.actualWeightKg ?? 0) > 0 && (st.actualReps ?? 0) > 0);
+    const plan = we.sets.filter((st) => Number(st.plannedWeightKg ?? 0) > 0 && (st.plannedReps ?? 0) > 0);
+    if (!done.length || !plan.length) continue;
+    const act = Math.max(...done.map((st) => e1rmFromSet(Number(st.actualWeightKg), st.actualReps!)));
+    const want = Math.max(...plan.map((st) => e1rmFromSet(Number(st.plannedWeightKg), st.plannedReps!)));
+    if (!want) continue;
+    let r = act / want;
+    if (Math.abs(r - 1) < 0.05) continue;
+    if (r > 1 && done.some((st) => Number(st.rpe ?? 0) >= 9.5)) continue;
+    r = Math.min(1.3, Math.max(0.7, r));
+    ratio.set(we.exerciseId, { r, name: we.exercise.nameRu, step: model.step });
+  }
+  const calibrated = [...(meta.calibrated ?? []), last.id].slice(-20);
+  if (!ratio.size) {
+    await prisma.clientProgram.update({ where: { id: program.id }, data: { meta: { ...meta, calibrated } as object } });
+    return [];
+  }
+  // и в оставшихся днях этой недели: запланированная тренировка берёт упражнения из программы
+  // в момент старта, так что следующий же день получит поправленный вес
+  const seen = new Map<string, { name: string; fromKg: number; toKg: number }>();
+  const nextWeeks = weeks.map((w) => ({
+    ...w,
+    days: w.days.map((d) => ({
+      ...d,
+      exercises: d.exercises.map((ex) => {
+        const c = ratio.get(ex.exerciseId);
+        if (!c || ex.weightKg == null || ex.weightKg <= 0) return ex;
+        const to = Math.max(c.step, Math.round((ex.weightKg * c.r) / c.step) * c.step);
+        if (to === ex.weightKg) return ex;
+        if (!seen.has(ex.exerciseId)) seen.set(ex.exerciseId, { name: c.name, fromKg: ex.weightKg, toKg: to });
+        return { ...ex, weightKg: Math.round(to * 100) / 100 };
+      }),
+    })),
+  }));
+  await prisma.clientProgram.update({
+    where: { id: program.id },
+    data: { plan: (seen.size ? nextWeeks : weeks) as object, meta: { ...meta, calibrated } as object },
+  });
+  return [...seen.values()];
+}
+
+async function tellCoachClientProgram(tenantId: string, clientId: string, title: string, weeks: number) {
+  const cl = await prisma.client.findFirst({ where: { id: clientId, tenantId }, include: { coach: { include: { user: true } } } });
+  const tg = cl?.coach?.user?.telegramUserId;
+  if (!tg || cl!.coach.userId === cl!.userId) return;
+  await tgCall('sendMessage', {
+    chat_id: tg,
+    text: `У клиента ${cl!.fullName} теперь своя программа «${title}» на ${weeks} нед. — составлена в Setly. Посмотрите и поправьте, если нужно, или назначьте свою.`,
+    reply_markup: openAppKeyboard('Открыть карточку', `/clients/${clientId}`),
+  });
+}
+
 /** «Жим лёжа 120 → 126 кг» для сообщений. */
 export function adjustmentsText(list: Adjustment[]): string {
   return list.map((a) => `${LIFT_RU[a.lift as Lift] ?? a.lift} ${String(a.fromKg).replace('.', ',')} → ${String(a.toKg).replace('.', ',')} кг`).join(', ');
@@ -776,6 +869,19 @@ export function adjustmentsText(list: Adjustment[]): string {
 export async function adaptAndNotify(tenantId: string, clientId: string): Promise<Adjustment[]> {
   try {
     const list = await adaptProgramAfterWorkout(tenantId, clientId);
+    const cal = await calibrateExercisesAfterWorkout(tenantId, clientId).catch(() => []);
+    if (cal.length) {
+      const c2 = await prisma.client.findFirst({ where: { id: clientId, tenantId }, include: { coach: { include: { user: true } } } });
+      const tg = c2?.coach?.user?.telegramUserId;
+      if (tg && c2!.coach.userId !== c2!.userId) {
+        const kg = (n: number) => String(n).replace('.', ',');
+        await tgCall('sendMessage', {
+          chat_id: tg,
+          text: `📋 Программа ${c2!.fullName} подстроилась под реальные веса тренировки: ${cal.slice(0, 5).map((x) => `${x.name} ${kg(x.fromKg)} → ${kg(x.toKg)} кг`).join(', ')}${cal.length > 5 ? ` и ещё ${cal.length - 5}` : ''}. Уже в следующих тренировках.`,
+          reply_markup: openAppKeyboard('📅 Открыть программу', `/clients/${clientId}`),
+        }).catch(() => undefined);
+      }
+    }
     if (!list.length) return list;
     const client = await prisma.client.findFirst({ where: { id: clientId, tenantId }, include: { coach: { include: { user: true } } } });
     const coachTg = client?.coach?.user?.telegramUserId;
@@ -1206,7 +1312,7 @@ async function replaceProgram(tenantId: string, clientId: string, data: { templa
     await tx.clientProgram.deleteMany({ where: { clientId, tenantId } });
     return tx.clientProgram.create({ data: { tenantId, clientId, templateKey: data.templateKey, title: data.title.slice(0, 60), plan: data.weeks as object, meta: data.meta } });
   });
-  await carryScheduleToNewProgram(tenantId, clientId, prev?.schedule);
+  await carryScheduleToNewProgram(tenantId, clientId, prev?.schedule, new Date(), (data.meta as { prefs?: { weekdays?: unknown } }).prefs?.weekdays);
   return prisma.clientProgram.findUniqueOrThrow({ where: { id: p.id } });
 }
 
@@ -1341,8 +1447,9 @@ export function registerPrograms(app: FastifyInstance) {
   // черновик программы на любой срок — клиенту не сохраняется, пока тренер не нажмёт «Сохранить»
   app.post('/clients/:id/program/ai', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    /* права — ниже, после id: клиент может править свою программу */
     const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
     const body = parse(ProgramRequestSchema, req.body);
     if (!body) return BAD();
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
@@ -1373,21 +1480,25 @@ export function registerPrograms(app: FastifyInstance) {
   // сохранить черновик клиенту (заменяет текущую программу)
   app.put('/clients/:id/program', { bodyLimit: PROGRAM_BODY_LIMIT }, async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    /* права — ниже, после id: клиент может править свою программу */
     const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
     const body = parse(ProgramDraftSchema, req.body);
     if (!body) return BAD();
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const prev = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId }, select: { schedule: true } });
+    const byClient = !isCoach(c);
     const p = await prisma.$transaction(async (tx) => {
       await tx.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });
       return tx.clientProgram.create({
-        data: { tenantId: c.tenantId, clientId: id, templateKey: body.templateKey, title: body.title, plan: body.weeks, meta: body.meta },
+        data: { tenantId: c.tenantId, clientId: id, templateKey: body.templateKey, title: body.title, plan: body.weeks, meta: byClient ? { ...body.meta, by: 'client' } : body.meta },
       });
     });
-    // новая программа встаёт в те же дни и время, что и прежняя
-    await carryScheduleToNewProgram(c.tenantId, id, prev?.schedule);
+    // клиент составил себе сам — тренеру в Telegram: посмотреть и поправить
+    if (byClient) void tellCoachClientProgram(c.tenantId, id, body.title, body.weeks.length).catch(() => undefined);
+    // новая программа встаёт в дни, выбранные в мастере (иначе — в прежние), в прежнее время
+    await carryScheduleToNewProgram(c.tenantId, id, prev?.schedule, new Date(), (body.meta as { prefs?: { weekdays?: unknown } } | undefined)?.prefs?.weekdays);
     return ok(programDto(await prisma.clientProgram.findUniqueOrThrow({ where: { id: p.id } })));
   });
 
@@ -1437,10 +1548,13 @@ export function registerPrograms(app: FastifyInstance) {
    */
   app.put('/clients/:id/program/schedule', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    /* права — ниже, после id: клиент может править свою программу */
     const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
     const body = parse(ProgramScheduleInputSchema, req.body);
     if (!body) return BAD();
+    // клиент ставит в расписание только свои самостоятельные тренировки
+    if (!isCoach(c)) body.mode = 'self';
     const r = await scheduleProgram(c.tenantId, id, body);
     if ('error' in r) {
       if (r.error === 'WEEKDAYS_MISMATCH') return fail('WEEKDAYS_MISMATCH', `Выберите ${r.perWeek} дн. — по дню на тренировку`);
@@ -1503,8 +1617,9 @@ export function registerPrograms(app: FastifyInstance) {
   // заменить упражнение во всех неделях (в этом дне или везде)
   app.post('/clients/:id/program/swap', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    /* права — ниже, после id: клиент может править свою программу */
     const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
     const body = parse(z.object({
       fromExerciseId: z.string().min(1).max(64),
       toExerciseId: z.string().min(1).max(64),
@@ -1540,8 +1655,9 @@ export function registerPrograms(app: FastifyInstance) {
 
   app.delete('/clients/:id/program/schedule', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
+    /* права — ниже, после id: клиент может править свою программу */
     const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     return ok({ removed: await unscheduleProgram(c.tenantId, id) });

@@ -239,8 +239,12 @@ function mockSwapWeight(
 }
 
 /** Новая программа встаёт в прежнее расписание, если сходится число тренировок в неделю. */
-function mockCarrySchedule(clientId: string, prev: ProgramSchedule | null | undefined) {
+function mockCarrySchedule(clientId: string, prev: ProgramSchedule | null | undefined, chosen?: number[]) {
   if (prev) {
+    // дни из мастера новой программы важнее прежних (как на сервере, 19.10.2026)
+    if (chosen?.length) {
+      try { mockSchedule(clientId, { ...prev, weekdays: chosen, startDate: ymd(new Date()), restart: true }); return; } catch { /* не подошли — прежние */ }
+    }
     try { mockSchedule(clientId, { ...prev, startDate: ymd(new Date()), restart: true }); return; } catch { /* не сошлось — снимаем */ }
   }
   mockUnschedule(clientId);
@@ -2065,6 +2069,12 @@ export const mockApi: Api = {
     const self = useApp.getState().session?.tenant.type === 'self';
     return PLANS.filter((p) => p.public && p.audience === (self ? 'self' : 'coach'));
   },
+  async getFlags() {
+    return { flags: {} };
+  },
+  async setFlags() {
+    return { saved: 0 };
+  },
   async trackEvents() {
     return { saved: 0 };
   },
@@ -3021,7 +3031,7 @@ export const mockApi: Api = {
       createdAt: new Date().toISOString().slice(0, 10), weeks: draft.weeks, meta: draft.meta,
     };
     programs[clientId] = p;
-    mockCarrySchedule(clientId, prev);
+    mockCarrySchedule(clientId, prev, (draft.meta as { prefs?: { weekdays?: number[] } } | undefined)?.prefs?.weekdays);
     return programs[clientId]!;
   },
   async getStrength(clientId) {

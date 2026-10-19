@@ -47,6 +47,9 @@ model User {
   /// согласие на обработку сведений о здоровье (152-ФЗ, ст. 10): когда дано и по какой редакции политики
   healthConsentAt      DateTime?
   healthConsentVersion String?
+  /// «уже видел» интерфейса (экскурсия, «Новое в Setly», праздники, подсказки): на сервере, а не
+  /// только в памяти телефона — webview Telegram её теряет, и экскурсия шла заново (19.10.2026)
+  uiFlags          Json?
   /// откуда пришёл впервые: метка ссылки из ролика (t.me/бот?start=src_ig → «ig»). Ставится один раз
   source           String?
   createdAt        DateTime @default(now())

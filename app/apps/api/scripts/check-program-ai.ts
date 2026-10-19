@@ -118,7 +118,8 @@ expect('черновик НЕ заменил программу клиента',
 const saved = await prisma.client.findUnique({ where: { id: strong.id }, select: { strengthBaselines: true, questionnaire: true } });
 expect('жим 200 запомнен на клиенте', (saved?.strengthBaselines as any)?.bench?.kg, 200);
 expect('параметры мастера запомнены', (saved?.questionnaire as any)?.weeks, 12);
-expect('клиенту составлять нельзя', (await call('POST', `/clients/${strong.id}/program/ai`, clientToken, { weeks: 4, daysPerWeek: 3 })).json?.error?.code, 'FORBIDDEN');
+// с 19.10.2026 клиент тренера составляет себе сам, пока тренер программу не назначил (владелец)
+expect('клиент без программы составляет черновик себе сам', Boolean((await call('POST', `/clients/${strong.id}/program/ai`, clientToken, { weeks: 4, daysPerWeek: 3 })).json?.data?.weeks?.length), true);
 expect('срок больше 16 недель — отказ', (await call('POST', `/clients/${strong.id}/program/ai`, coachToken, { weeks: 40, daysPerWeek: 3 })).json?.error?.code, 'BAD_REQUEST');
 
 console.log('сохранение черновика:');

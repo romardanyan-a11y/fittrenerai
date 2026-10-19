@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import type { ClientProgram, ProgramDay } from '@fit/shared';
-import { useIsSelf } from '../store/app.js';
+import { useApp, useIsSelf } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { useMyClient } from '../lib/me.js';
@@ -29,6 +29,7 @@ import { PlanHero, WeekMuscles, WorkoutHistory, dayGroups } from '../components/
  */
 export function MyProgramScreen() {
   const isSelf = useIsSelf();
+  const viewRole = useApp((s) => s.viewRole);
   const show = useOverlay((s) => s.show);
   const go = useTransitionNav();
   const { clientId, me } = useMyClient();
@@ -103,7 +104,8 @@ export function MyProgramScreen() {
             <Skeleton height={64} radius={18} />
           </div>
         ) : !program ? (
-          isSelf ? (
+          // программы нет — составить может и клиент тренера (владелец 19.10.2026): тренер увидит
+          (isSelf || viewRole === 'client') ? (
             <>
               <button
                 onClick={newProgram}
@@ -242,6 +244,13 @@ export function MyProgramScreen() {
               <Button variant="surface" full onClick={() => setEditOpen(true)} style={{ marginTop: 10 }}>
                 <Icon name="edit" size={15} />
                 Изменить программу
+              </Button>
+            )}
+            {/* клиент тренера составил себе сам — может составить заново; назначенную тренером не трогает */}
+            {!isSelf && program.meta?.by === 'client' && (
+              <Button variant="surface" full onClick={newProgram} style={{ marginTop: 10 }}>
+                <Icon name="sparkles" size={15} />
+                Составить заново
               </Button>
             )}
           </>

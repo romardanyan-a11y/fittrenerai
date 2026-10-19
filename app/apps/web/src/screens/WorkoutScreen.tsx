@@ -576,6 +576,17 @@ export function WorkoutScreen() {
     nav(homeRoute);
     toast('Тренировка на паузе — вернуться можно кнопкой с таймером справа внизу');
   }
+  /**
+   * Выход из режима зала. Ни одного подхода не отмечено (тренировку открыли случайно) —
+   * закрываем сразу, без шторки: крестик или «Назад» — и ты на главной (владелец 19.10.2026:
+   * «случайно нажимаешь на тренировку, потом никак не выйдешь»). Есть отметки — шторка с выбором.
+   */
+  const requestExit = () => {
+    const current = useWorkout.getState().workout;
+    const nothingDone = !current?.exercises.some((e) => e.sets.some((st) => st.done));
+    if (nothingDone) void cancelWorkout();
+    else setSheet('exit');
+  };
   async function cancelWorkout() {
     const current = useWorkout.getState().workout;
     if (!current || cancelling) return;
@@ -1129,7 +1140,7 @@ export function WorkoutScreen() {
       {showFocus && (
         <FocusWorkout
           title={workout.title ?? 'Тренировка'}
-          onExit={() => setSheet('exit')}
+          onExit={requestExit}
           // «Показать списком» — правда список: режим зала включён по умолчанию, и раньше
           // эта кнопка открывала его, а не лист (разбор Impeccable 05.10)
           onList={() => showList(workout.id)}
@@ -1154,7 +1165,7 @@ export function WorkoutScreen() {
       {showGym && (
         <GymMode
           onExit={() => showList(workout.id)}
-          onLeave={() => setSheet('exit')}
+          onLeave={requestExit}
           onMenu={() => setSheet('more')}
           // закрываем только на экране, выбор не сбрасываем: следующая тренировка
           // снова откроется в режиме зала (а баннер «нет связи» не спрячется под ним)

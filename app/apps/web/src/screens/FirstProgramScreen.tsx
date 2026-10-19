@@ -386,7 +386,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
 export function NewProgramOverlay() {
   const close = useOverlay((s) => s.close);
   const { me } = useMyClient();
-  // кнопки ведут сюда только занимающегося сам — у него своя карточка есть всегда
+  // своя карточка есть у занимающегося сам и у клиента тренера (составляет себе, пока тренер не назначил)
   if (!me) return null;
   return <FirstProgramScreen client={me} onDone={close} />;
 }

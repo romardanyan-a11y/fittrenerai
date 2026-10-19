@@ -382,6 +382,33 @@ export function registerAnalytics(app: FastifyInstance) {
     return ok({ saved: body.events.length });
   });
 
+  /**
+   * «Уже видел» интерфейса (экскурсия, «Новое в Setly», праздники, подсказки) — на сервере.
+   * Webview Telegram бывает теряет память телефона, а после переезда на setlyfit.ru она и
+   * вовсе началась с нуля: экскурсия показывалась на каждом заходе (владелец 19.10.2026).
+   */
+  app.get('/me/flags', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const u = await prisma.user.findUnique({ where: { id: c.userId }, select: { uiFlags: true } });
+    return ok({ flags: (u?.uiFlags ?? {}) as Record<string, string> });
+  });
+  app.patch('/me/flags', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const parsed = z.object({ set: z.record(z.string().max(80), z.string().max(120).nullable()) }).safeParse(req.body);
+    if (!parsed.success) return fail('BAD_REQUEST', 'flags');
+    const u = await prisma.user.findUnique({ where: { id: c.userId }, select: { uiFlags: true } });
+    const flags = { ...((u?.uiFlags ?? {}) as Record<string, string>) };
+    for (const [k, v] of Object.entries(parsed.data.set)) {
+      if (!/^fit\.[\w.:-]+$/.test(k)) continue;
+      if (v == null) delete flags[k]; else flags[k] = v;
+    }
+    // не разрастаться без конца: держим последние 300 отметок
+    const keys = Object.keys(flags);
+    for (const k of keys.slice(0, Math.max(0, keys.length - 300))) delete flags[k];
+    await prisma.user.update({ where: { id: c.userId }, data: { uiFlags: flags } });
+    return ok({ saved: Object.keys(parsed.data.set).length });
+  });
+
   app.get('/admin/whoami', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     return ok({ admin: await isAdmin(c.userId) });

@@ -498,14 +498,23 @@ function ClientHomeInner() {
             </div>
           </Card>
         ) : (
+          // клиент тренера без программы — может составить себе сам (владелец 19.10.2026: «тренер
+          // увидит, исправит, если что»); тренеру придёт сообщение, назначит свою — она заменит эту
           <EmptyState
             icon="dumbbell"
             title="Программа ещё не назначена"
-            description="Тренер составит для тебя план — он появится здесь. А пока можно начать свободную тренировку."
+            description="Можно составить её самому за минуту — тренер увидит и поправит, если нужно. Или начни свободную тренировку."
             action={
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <Button full onClick={() => show('newProgram')}>
+                  <Icon name="sparkles" size={15} />
+                  Составить программу
+                </Button>
                 {/* свободная — без вопроса о самочувствии: плановых весов нет, снижать нечего */}
-                <Button full onClick={() => go(`/clients/${clientId}/workout`)}>Начать тренировку</Button>
+                <Button full variant="surface" onClick={() => go(`/clients/${clientId}/workout`)}>
+                  <Icon name="play" size={15} />
+                  Свободная тренировка
+                </Button>
               </div>
             }
           />
