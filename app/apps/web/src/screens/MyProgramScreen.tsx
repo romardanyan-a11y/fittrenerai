@@ -403,7 +403,7 @@ const WEEKDAY_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 
 function scheduleHint(program: ClientProgram): string {
   const sc = program.schedule;
-  if (!sc) return 'Плавающий график: тренируйся, когда удобно — дни идут по порядку.';
+  if (!sc) return 'Без расписания: тренируйся, когда удобно, дни идут по порядку.';
   const days = [...sc.weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => WEEKDAY_SHORT[d]).join(', ');
   return `По расписанию: ${days} в ${sc.time}.`;
 }

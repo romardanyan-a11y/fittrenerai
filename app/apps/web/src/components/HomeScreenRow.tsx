@@ -62,9 +62,7 @@ export function HomeScreenHint({ formal, style }: { formal?: boolean; style?: Re
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 650, fontSize: 'var(--t-md)', lineHeight: 1.3 }}>{APP_NAME} — в одно касание</div>
           <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', lineHeight: 1.45, marginTop: 3 }}>
-            {formal
-              ? 'Добавьте иконку на экран телефона: приложение откроется сразу, без поиска бота в чатах.'
-              : 'Добавь иконку на экран телефона: приложение откроется сразу, без поиска бота в чатах.'}
+            Иконка на экране телефона — открывать в одно касание.
           </div>
         </div>
       </div>
