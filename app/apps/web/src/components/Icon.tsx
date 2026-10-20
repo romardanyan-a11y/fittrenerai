@@ -19,7 +19,9 @@ export type IconName =
   // привычки дня без эмодзи (облик «Мел и гриф», октябрь 2026)
   | 'drop' | 'steps' | 'protein' | 'nope' | 'pill' | 'cup'
   // док «Мел и гриф»: еда — вилка с ножом, прогресс — столбики, сегодня — стопка блинов (как на макете)
-  | 'utensils' | 'bars' | 'stack';
+  | 'utensils' | 'bars' | 'stack'
+  // настройки «Я» — три ползунка (облик «Воздух», 19.10.2026)
+  | 'settings';
 
 const PATHS: Record<IconName, React.ReactNode> = {
   utensils: <><path d="M7 3.5v6.2a2.3 2.3 0 0 0 2.3 2.3h0A2.3 2.3 0 0 0 11.6 9.7V3.5M9.3 3.5V21" /><path d="M17.4 21V3.6c-2.1.6-3.4 2.8-3.4 6.2v3.4h3.4" /></>,
@@ -99,6 +101,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   minus: <><path d="M5.5 12h13" /></>,
   bell: <><path d="M6 9a6 6 0 0 1 12 0c0 4 1.4 5.4 2 6H4c.6-.6 2-2 2-6Z" /><path d="M10 19.5a2 2 0 0 0 4 0" /></>,
   more: <><circle cx="5.5" cy="12" r="1.35" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.35" fill="currentColor" stroke="none" /><circle cx="18.5" cy="12" r="1.35" fill="currentColor" stroke="none" /></>,
+  settings: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
   expand: <><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" /></>,
 };
 

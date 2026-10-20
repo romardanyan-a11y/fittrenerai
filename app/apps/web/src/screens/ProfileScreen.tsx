@@ -47,6 +47,8 @@ export function ProfileScreen() {
   const toast = useApp((s) => s.toast);
   const setSession = useApp((s) => s.setSession);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  // настройки свёрнуты одной строкой (облик «Воздух»): «Я» — про работу, а не про тему и вход
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const { data: coachSettings } = useQuery({ queryKey: ['coach-settings'], queryFn: () => api.getCoachSettings() });
   // тот же запрос, что в «Мой бизнес» и на «Сегодня» — для плиток под именем
   const { data: analytics } = useQuery({ queryKey: ['coach-analytics'], queryFn: () => api.getCoachAnalytics() });
@@ -264,9 +266,14 @@ export function ProfileScreen() {
           </>
         )}
 
-        <SectionTitle>Настройки</SectionTitle>
-        <ListCard>
-          <ListRow first onClick={() => show('appearance')}>
+        <ListCard style={{ marginTop: 14 }}>
+          <ListRow first onClick={() => setSettingsOpen(!settingsOpen)}>
+            <SettingIcon name="settings" />
+            <div style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 'var(--t-md)' }}>Настройки</div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" style={{ transform: settingsOpen ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .2s' }} />
+          </ListRow>
+          {settingsOpen && <>
+          <ListRow onClick={() => show('appearance')}>
             <span
               style={{
                 width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
@@ -365,9 +372,10 @@ export function ProfileScreen() {
               техническая строка, тренеру в работе она не нужна. */}
           {/* на сайте — «Выйти», последней строкой */}
           <LogoutRow icon={<SettingIcon name="back" />} />
+          </>}
         </ListCard>
         {/* удалить аккаунт тренера — запросом владельцу, отдельной карточкой в самом низу */}
-        <div style={{ marginTop: 12 }}><DeleteAccountRow coach /></div>
+        {settingsOpen && <div style={{ marginTop: 12 }}><DeleteAccountRow coach /></div>}
         {/* подпись к картинкам упражнений — в базе упражнений, версия сборки — в «Оформлении»:
             внизу «Я» они только мешали (просьба владельца) */}
       </div>
