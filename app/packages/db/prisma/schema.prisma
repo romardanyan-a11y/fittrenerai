@@ -833,6 +833,8 @@ model Subscription {
   status               String // active | past_due | canceled | payment_failed
   provider             String    @default("yookassa")
   providerCustomerId   String?
+  /// как показать сохранённый способ оплаты: «Bank card *4444» (из ЮKassa); отвязал — null
+  paymentMethodTitle   String?
   providerSubscriptionId String?
   currentPeriodStart   DateTime?
   currentPeriodEnd     DateTime?

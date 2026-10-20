@@ -39,6 +39,8 @@ export interface BillingEvent {
   amountMinor?: number;
   /** сохранённый способ оплаты — для автопродления */
   paymentMethodId?: string;
+  /** «Bank card *4444» — показать в «Тарифах» рядом с «Отвязать карту» */
+  paymentMethodTitle?: string;
 }
 
 /** Автопродление: списание сохранённым способом оплаты, без участия человека. */
@@ -143,7 +145,7 @@ class YooKassaProvider implements BillingProvider {
     if (!res.ok) return null; // unknown payment id → fake webhook
     const p = (await res.json()) as {
       id: string; status?: string; amount?: { value?: string }; metadata?: Record<string, string>;
-      payment_method?: { id?: string; saved?: boolean };
+      payment_method?: { id?: string; saved?: boolean; title?: string; card?: { last4?: string } };
     };
     const type = p.status === 'succeeded' ? 'payment.succeeded'
       : p.status === 'canceled' ? 'payment.canceled' : 'unknown';
@@ -155,6 +157,9 @@ class YooKassaProvider implements BillingProvider {
       period: p.metadata?.period,
       amountMinor: p.amount?.value ? Math.round(Number(p.amount.value) * 100) : undefined,
       paymentMethodId: p.payment_method?.saved ? p.payment_method.id : undefined,
+      paymentMethodTitle: p.payment_method?.saved
+        ? (p.payment_method.card?.last4 ? `Карта •• ${p.payment_method.card.last4}` : p.payment_method.title ?? 'Сохранённый способ оплаты')
+        : undefined,
     };
   }
 }
@@ -214,7 +219,7 @@ async function foundingInfo(tenantId: string, audience: 'coach' | 'self'): Promi
  * Оплата прошла: тариф на месяц или год. Тот же тариф продлевается от конца текущего
  * периода (оплатил заранее — дни не сгорают); пробный период заменяется оплаченным.
  */
-export async function activateSubscription(tenantId: string, planCode: string, period = 'month', paymentMethodId?: string) {
+export async function activateSubscription(tenantId: string, planCode: string, period = 'month', paymentMethodId?: string, paymentMethodTitle?: string) {
   const now = new Date();
   await prisma.subscription.updateMany({ where: { tenantId, status: 'trialing' }, data: { status: 'canceled' } });
   const existing = await prisma.subscription.findFirst({ where: { tenantId, status: 'active' } });
@@ -233,7 +238,7 @@ export async function activateSubscription(tenantId: string, planCode: string, p
     planCode, status: 'active', currentPeriodStart: now, currentPeriodEnd: end, provider: provider.name, cancelAtPeriodEnd: false,
     renewNoticeAt: null, renewTries: 0, renewTriedAt: null,
     // способ оплаты для автопродления и период — в providerCustomerId / providerSubscriptionId
-    ...(paymentMethodId ? { providerCustomerId: paymentMethodId } : {}),
+    ...(paymentMethodId ? { providerCustomerId: paymentMethodId, paymentMethodTitle: paymentMethodTitle ?? null } : {}),
     providerSubscriptionId: period,
   };
   if (existing) await prisma.subscription.update({ where: { id: existing.id }, data });
@@ -281,7 +286,7 @@ async function applySucceeded(event: BillingEvent, log: { info: (o: object, m: s
     log.error({ event }, 'payment succeeded but tenant/plan unknown — manual review needed');
     return 'unknown';
   }
-  await activateSubscription(tenantId, plan.code, event.period ?? 'month', event.paymentMethodId);
+  await activateSubscription(tenantId, plan.code, event.period ?? 'month', event.paymentMethodId, event.paymentMethodTitle);
   track('payment', { tenantId, props: { plan: plan.code, period: event.period ?? 'month', amount: payment ? Math.round(payment.amountMinor / 100) : null } });
   log.info({ tenantId, planCode: plan.code, paymentId: event.providerPaymentId }, 'subscription activated');
   const sub = await prisma.subscription.findFirst({ where: { tenantId, status: 'active' } });
@@ -449,6 +454,8 @@ export function registerBilling(app: FastifyInstance) {
       discountPct: founding.discountPct,
       foundingLeft: founding.left,
       cancelAtPeriodEnd: sub?.cancelAtPeriodEnd ?? false,
+      // сохранённая карта для автопродления — показываем и даём отвязать (требование ЮKassa)
+      savedMethod: sub?.status === 'active' && sub.providerCustomerId ? (sub.paymentMethodTitle ?? 'Сохранённая карта') : null,
     });
   });
 
@@ -501,6 +508,23 @@ export function registerBilling(app: FastifyInstance) {
       where: { tenantId: c.tenantId, status: 'active' },
       data: { cancelAtPeriodEnd: true },
     });
+    return ok({ ok: true });
+  });
+
+  /**
+   * Отвязать карту (требование ЮKassa к автоплатежам: человек сам отвязывает способ оплаты,
+   * без поддержки). Забываем сохранённый способ — списывать больше нечем; тариф доработает
+   * до конца оплаченного, дальше продлить можно новой оплатой.
+   */
+  app.post('/billing/payment-method/unlink', async (req) => {
+    const c = await ctx(req);
+    if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    await prisma.subscription.updateMany({
+      where: { tenantId: c.tenantId, providerCustomerId: { not: null } },
+      data: { providerCustomerId: null, paymentMethodTitle: null, cancelAtPeriodEnd: true },
+    });
+    track('card_unlinked', { userId: c.userId, tenantId: c.tenantId });
     return ok({ ok: true });
   });
 

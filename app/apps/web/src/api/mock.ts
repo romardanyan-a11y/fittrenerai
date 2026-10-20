@@ -419,7 +419,7 @@ const mockHabitsConfig: Record<string, import('@fit/shared/data').HabitsConfig> 
 /* ИИ-тренер в демо: заготовленные ответы по ключевым словам — без сети и без трат */
 /** Переписка с тренером в демо: пара сообщений — экран чата не пустой. */
 /** Тариф в демо: тренер на пробном Pro 25 — видно и тарифы, и пробный период. */
-type MockSub = { planCode: import('@fit/shared').PlanCode; status: string; end: string; cancel: boolean };
+type MockSub = { planCode: import('@fit/shared').PlanCode; status: string; end: string; cancel: boolean; card?: string | null };
 /** Демо-тренер — на пробном Pro 25; демо «сам» — бесплатно, пока не оформит Setly Pro. */
 const mockSub: MockSub = {
   planCode: 'pro25', status: 'trialing', end: new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10), cancel: false,
@@ -2108,6 +2108,7 @@ export const mockApi: Api = {
       discountPct: self ? 0 : 50,
       foundingLeft: self ? 0 : 37,
       cancelAtPeriodEnd: mockSub.cancel,
+      savedMethod: mockSub.status === 'active' ? mockSub.card ?? null : null,
     };
   },
   async createCheckout(planCode, period = 'month') {
@@ -2118,7 +2119,7 @@ export const mockApi: Api = {
   async confirmStubPayment(_paymentId, planCode, period = 'month') {
     await delay(150);
     const end = new Date(); end.setMonth(end.getMonth() + (period === 'year' ? 12 : 1));
-    Object.assign(subFor(), { planCode, status: 'active', end: end.toISOString().slice(0, 10), cancel: false });
+    Object.assign(subFor(), { planCode, status: 'active', end: end.toISOString().slice(0, 10), cancel: false, card: 'Карта •• 4242' });
     return { ok: true as const };
   },
   async cancelSubscription() {
@@ -2154,6 +2155,10 @@ export const mockApi: Api = {
   async resumeSubscription() {
     await delay(100);
     subFor().cancel = false;
+  },
+  async unlinkPaymentMethod() {
+    await delay(150);
+    Object.assign(subFor(), { card: null, cancel: true });
   },
   async syncBilling() {
     await delay(100);
