@@ -47,6 +47,8 @@ export function MyProfileScreen() {
   const qc = useQueryClient();
   const { me, clientId } = useMyClient();
   const [pauseOpen, setPauseOpen] = useState(false);
+  // настройки свёрнуты (облик «Воздух», правило «один экран — одна задача»): «Я» — про тебя
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // «Рассказать о себе подробнее» из «Первых шагов» ведёт сюда с ?anketa=1 — сразу анкета
   const [editing, setEditing] = useState(() => new URLSearchParams(window.location.search).has('anketa'));
 
@@ -67,9 +69,9 @@ export function MyProfileScreen() {
     // ИИ-тренер — только занимающимся сами (решение владельца: у клиента есть живой тренер)
     // «ИИ-тренер», как в чате и на главной: просто «Тренер» путался с живым тренером ниже
     // ИИ-тренер: у занимающегося сам — всегда, у клиента тренера — если тариф тренера платный
-    ...(isSelf || aiCoach?.available ? [{ panel: 'coach' as Overlay, icon: 'sparkles' as IconName, title: 'ИИ-тренер', hint: isSelf ? 'ответит по твоим тренировкам и анкете' : 'ответит сразу, видит программу тренера' }] : []),
+    ...(isSelf || aiCoach?.available ? [{ panel: 'coach' as Overlay, icon: 'sparkles' as IconName, title: 'ИИ-тренер', hint: isSelf ? 'знает твои тренировки' : 'видит программу тренера' }] : []),
     // Setly Pro — у занимающегося сам (решение владельца 07.10.2026: 299 ₽/мес или 1 990 ₽/год)
-    ...(isSelf ? [{ panel: 'billing' as Overlay, icon: 'trophy' as IconName, title: 'Setly Pro', hint: 'больше ИИ: тренер, программы, еда по фото' }] : []),
+    ...(isSelf ? [{ panel: 'billing' as Overlay, icon: 'trophy' as IconName, title: 'Setly Pro', hint: 'больше ИИ и еда по фото' }] : []),
     // «Динамика», «Замеры» и «Фото» переехали во вкладку «Прогресс», «Питание» — своей вкладкой
     // клиенту с тренером журнал тренера не показываем — его сообщения лежат в «Мой тренер»
     ...(isSelf ? [{ panel: 'notes' as Overlay, icon: 'book' as IconName, title: 'Мои заметки', hint: 'самочувствие, травмы, мысли' }] : []),
@@ -225,7 +227,7 @@ export function MyProfileScreen() {
             <RowIcon name="news" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Полезное</div>
-              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>короткие статьи: тренировки, питание, сон</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>статьи о тренировках и еде</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>
@@ -235,7 +237,7 @@ export function MyProfileScreen() {
             <RowIcon name="users" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Позвать друга</div>
-              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>вдвоём бросают реже — ссылка в Telegram</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>вдвоём бросают реже</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>
@@ -290,9 +292,14 @@ export function MyProfileScreen() {
           )}
         </ListCard>
 
-        <SectionTitle>Настройки</SectionTitle>
-        <ListCard>
-          <ListRow first onClick={() => show('appearance')}>
+        <ListCard style={{ marginTop: 14 }}>
+          <ListRow first onClick={() => setSettingsOpen(!settingsOpen)}>
+            <RowIcon name="settings" />
+            <div style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 'var(--t-md)' }}>Настройки</div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" style={{ transform: settingsOpen ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .2s' }} />
+          </ListRow>
+          {settingsOpen && <>
+          <ListRow onClick={() => show('appearance')}>
             <RowIcon name={theme === 'dark' ? 'moon' : 'sun'} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Оформление</div>
@@ -347,10 +354,11 @@ export function MyProfileScreen() {
           )}
           {/* на сайте — «Выйти», последней строкой */}
           <LogoutRow icon={<RowIcon name="back" />} />
+          </>}
         </ListCard>
 
-        {/* удалить аккаунт и данные — отдельной карточкой в самом низу, подальше от частых строк */}
-        <div style={{ marginTop: 12 }}><DeleteAccountRow /></div>
+        {/* удалить аккаунт и данные — внутри настроек, отдельной карточкой в самом низу */}
+        {settingsOpen && <div style={{ marginTop: 12 }}><DeleteAccountRow /></div>}
 
       </div>
       <PauseSheet open={pauseOpen} onClose={() => setPauseOpen(false)} clientId={clientId} pause={me?.pause} forClient />

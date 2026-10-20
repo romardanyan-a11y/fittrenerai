@@ -117,7 +117,8 @@ export function RecipesSection({ clientId, kcalLeft, proteinLeft, goal, canLog, 
             </span>
           </div>
           <div className="recipe-list">
-            {suggest.map((r, i) => <RecipeRow key={r.id} r={r} meal={meal} first={i === 0} mine={pool.ids.has(r.id) ? pool.label.toLowerCase() : null} onOpen={() => setOpen(r)} />)}
+            {/* одно предложение, а не три (облик «Воздух»): остальное — в каталоге */}
+            {suggest.slice(0, 1).map((r, i) => <RecipeRow key={r.id} r={r} meal={meal} first={i === 0} mine={pool.ids.has(r.id) ? pool.label.toLowerCase() : null} onOpen={() => setOpen(r)} />)}
           </div>
         </>
       )}
@@ -129,8 +130,8 @@ export function RecipesSection({ clientId, kcalLeft, proteinLeft, goal, canLog, 
             <span>{pluralRu(pool.coach.length, 'рецепт', 'рецепта', 'рецептов')}</span>
           </div>
           <div className="recipe-list">
-            {pool.coach.slice(0, 2).map((r, i) => <RecipeRow key={r.id} r={r} first={i === 0} onOpen={() => setOpen(r)} />)}
-            {pool.coach.length > 2 && (
+            {pool.coach.slice(0, 1).map((r, i) => <RecipeRow key={r.id} r={r} first={i === 0} onOpen={() => setOpen(r)} />)}
+            {pool.coach.length > 1 && (
               <button className="recipe-more" onClick={() => setBrowse({ meal: null, focus: false, coachOnly: true })}>Все {pool.coach.length}</button>
             )}
           </div>

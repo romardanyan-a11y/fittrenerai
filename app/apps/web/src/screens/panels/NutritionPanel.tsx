@@ -379,7 +379,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
                 Раньше текст прятался в «Другой способ → Написать словами», голоса не было */}
             <div style={{ fontWeight: 650, fontSize: 16 }}>Что съел?</div>
             <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
-              Напиши, скажи или сфотографируй — посчитаю калории и БЖУ. Граммы потом можно поправить.
+              Напиши, скажи или сфотографируй — посчитаю калории и БЖУ.
             </div>
             <form className="food-ask" onSubmit={(e) => { e.preventDefault(); askFood(); }}>
               <input
@@ -555,11 +555,9 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
         {/* вечернее «в дневнике пусто» — выключается и кнопкой под сообщением бота; включить — здесь */}
         {forClient && day.reminders !== undefined && (
           <Card style={{ marginTop: 14, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: 14 }}>Напоминать вечером</div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
-                В 20:00, если за день ничего не записано. Фото еды можно слать прямо в чат бота.
-              </div>
+            {/* одной строкой (облик «Воздух»): подробности — в сообщении бота */}
+            <div style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 15 }}>
+              Напомнить в 20:00, если пусто
             </div>
             <Switch stretch label="Напоминать вечером" on={day.reminders} onChange={(v) => void setReminders(v)} />
           </Card>
@@ -573,10 +571,10 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
           <Card style={{ background: 'var(--surface-2)', boxShadow: 'none' }}>
             <div style={{ fontSize: 14, lineHeight: 1.5, marginBottom: 10 }}>
               {forClient
-                ? 'Соберу примерный рацион на день под твою цель и вес — с калориями и БЖУ. План сохранится здесь, его можно пересобрать.'
+                ? 'Рацион на день под твою цель — с калориями и БЖУ.'
                 : 'Соберу примерный рацион на день под цель и вес клиента — с калориями и БЖУ. Вы скорректируете под предпочтения. План сохранится, и клиент увидит его у себя.'}
             </div>
-            <Button full variant={forClient ? 'surface' : 'volt'} disabled={genLoading} onClick={generatePlan}>
+            <Button full disabled={genLoading} onClick={generatePlan}>
               {genLoading ? 'Составляю…' : (
               <>
                 <Icon name="sparkles" size={16} />
@@ -585,16 +583,14 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
             )}
             </Button>
             {/* или руками: скелет дня под нормы, дальше — свои продукты и цифры */}
-            <Button
-              full
-              variant="surface"
-              style={{ marginTop: 8 }}
+            <button
+              type="button"
               disabled={genLoading}
               onClick={() => setEditingPlan(planTemplate({ kcal: day.targetKcal, protein: day.protein.target, fat: day.fat.target, carbs: day.carbs.target }))}
+              style={{ display: 'block', width: '100%', minHeight: 44, marginTop: 4, border: 0, background: 'none', color: 'var(--text-dim)', fontSize: 15, fontWeight: 600 }}
             >
-              <Icon name="edit" size={15} />
-              Составить вручную
-            </Button>
+              или составить вручную
+            </button>
           </Card>
         )}
 
