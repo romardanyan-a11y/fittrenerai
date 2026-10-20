@@ -31,6 +31,9 @@ export function BillingPanel() {
   const [busy, setBusy] = useState<string | null>(null);
   // тариф, который выбрали в Telegram, — на сайте он подсвечен и прокручен к глазам
   const [picked] = useState<string | null>(() => new URLSearchParams(window.location.search).get('plan'));
+  // ?card_preview=1 — как выглядит сохранённая карта с «Отвязать» (снимки для ЮКассы до того, как
+  // она включит автоплатежи: до этого сохранить карту нельзя). Только показ, без запросов.
+  const [cardPreview] = useState(() => new URLSearchParams(window.location.search).has('card_preview'));
 
   const { data: plans = [], isLoading: plansLoading } = useQuery({ queryKey: ['plans'], queryFn: () => api.getPlans() });
   const { data: sub } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription() });
@@ -124,6 +127,7 @@ export function BillingPanel() {
       confirmLabel: 'Отвязать',
     });
     if (!ok) return;
+    if (cardPreview) { toast('Это пример — карта не сохранена'); return; }
     try {
       await api.unlinkPaymentMethod();
       await qc.invalidateQueries({ queryKey: ['subscription'] });
@@ -160,11 +164,11 @@ export function BillingPanel() {
       )}
 
       {/* способ оплаты для автопродления — видно, какая карта, и отвязать одним касанием */}
-      {sub?.savedMethod && (
+      {(sub?.savedMethod || cardPreview) && (
         <Card style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 12 }}>
           <span className="bill-now-icon"><Icon name="card" size={20} /></span>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <b style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>{sub.savedMethod}</b>
+            <b style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>{sub?.savedMethod ?? 'Карта •• 4242'}</b>
             <small style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', marginTop: 1 }}>для автопродления</small>
           </span>
           <Button variant="surface" onClick={() => void unlink()} style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>Отвязать</Button>
