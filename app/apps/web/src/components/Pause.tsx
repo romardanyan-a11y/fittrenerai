@@ -159,7 +159,7 @@ export function PauseBanner({ clientId, pause }: { clientId: string; pause: NonN
         <span className="cp-icon" aria-hidden><Icon name={info.icon} size={18} /></span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 650, fontSize: 15 }}>Пауза · {info.label.toLowerCase()} {pauseUntil(pause.until)}</div>
-          <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>Серия недель сохранится. Вернёшься раньше — нажми сюда.</div>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>Серия недель сохранится. Вернёшься раньше — нажми сюда.</div>
         </div>
         <Icon name="chevron" size={16} color="var(--text-mute)" />
       </Card>

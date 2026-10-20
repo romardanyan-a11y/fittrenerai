@@ -917,7 +917,7 @@ function Stat({ value, label }: { value: string; label: string }) {
   return (
     <div style={{ padding: 14, borderRadius: 18, background: 'var(--surface)', minWidth: 0 }}>
       <b className="display" style={{ display: 'block', fontSize: 22, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{value}</b>
-      <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.3 }}>{label}</span>
+      <span style={{ display: 'block', fontSize: 14, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.3 }}>{label}</span>
     </div>
   );
 }

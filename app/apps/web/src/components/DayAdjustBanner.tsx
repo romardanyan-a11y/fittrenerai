@@ -49,7 +49,7 @@ export function DayAdjustBanner({ workoutId, adjust, compact }: {
         </div>
         {why && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', lineHeight: 1.35, overflowWrap: 'anywhere' }}>{adjust.applied ? why : `по самочувствию было бы легче: ${why}`}</div>}
       </div>
-      <Button variant="surface" disabled={busy} onClick={() => void toggle()} style={{ minHeight: 36, padding: '0 10px', fontSize: 13.5, flexShrink: 0 }}>
+      <Button variant="surface" disabled={busy} onClick={() => void toggle()} style={{ minHeight: 36, padding: '0 10px', fontSize: 14, flexShrink: 0 }}>
         {busy ? '…' : adjust.applied ? 'Как в плане' : 'Легче'}
       </Button>
     </div>

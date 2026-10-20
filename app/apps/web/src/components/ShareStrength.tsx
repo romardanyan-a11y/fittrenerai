@@ -115,7 +115,7 @@ export function ShareStrengthRow({ clientId, name, momentum }: { clientId: strin
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 600, fontSize: 14 }}>Поделиться силовыми</div>
-          <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 1 }}>картинкой — без скриншотов: {lifts.length} {lifts.length === 1 ? 'упражнение' : lifts.length < 5 ? 'упражнения' : 'упражнений'} и рост</div>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 1 }}>картинкой — без скриншотов: {lifts.length} {lifts.length === 1 ? 'упражнение' : lifts.length < 5 ? 'упражнения' : 'упражнений'} и рост</div>
         </div>
         <Icon name="chevron" size={16} color="var(--text-mute)" />
       </Card>
@@ -162,7 +162,7 @@ export function ShareStrengthRow({ clientId, name, momentum }: { clientId: strin
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{busy === r.id ? 'Готовлю картинку…' : r.title}</div>
-                    <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 1 }}>{r.hint}</div>
+                    <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 1 }}>{r.hint}</div>
                   </div>
                   <Icon name="chevron" size={16} color="var(--text-mute)" />
                 </ListRow>

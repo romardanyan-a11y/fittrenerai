@@ -44,7 +44,7 @@ function LiftTile({ l }: { l: LiftTrend }) {
       <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, lineHeight: 1.15, marginTop: 4, color: tone, fontVariantNumeric: 'tabular-nums' }}>
         {sign}{fmt(Math.abs(l.changePct))}%
       </b>
-      <div style={{ fontSize: 13.5, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>{l.start} → {l.now} кг</div>
+      <div style={{ fontSize: 14, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>{l.start} → {l.now} кг</div>
       <Sparkline points={l.points} />
     </div>
   );

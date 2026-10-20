@@ -179,7 +179,7 @@ export function AdminScreen() {
                     <ListRow key={s.source} first={i === 0} onClick={() => setSrc(src === s.source ? undefined : s.source)}>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontWeight: 600, fontSize: 14 }}>{s.name}</div>
-                        <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2 }}>
+                        <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2 }}>
                           тренеров {s.coaches} · сами {s.self} · с клиентом {s.client} · оплатили {s.paid}
                         </div>
                       </div>
@@ -238,14 +238,14 @@ function Funnel({ steps }: { steps: AdminStep[] }) {
           <div key={s.key}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
               <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600 }}>{s.label}</span>
-              {pct != null && <span style={{ fontSize: 13.5, color: drop ? 'var(--c-red)' : 'var(--text-mute)', fontWeight: drop ? 700 : 500, fontVariantNumeric: 'tabular-nums' }}>{pct}%</span>}
+              {pct != null && <span style={{ fontSize: 14, color: drop ? 'var(--c-red)' : 'var(--text-mute)', fontWeight: drop ? 700 : 500, fontVariantNumeric: 'tabular-nums' }}>{pct}%</span>}
               <span style={{ fontSize: 18, fontWeight: 650, fontVariantNumeric: 'tabular-nums', minWidth: 28, textAlign: 'right' }}>{s.count}</span>
             </div>
             <span style={{ display: 'block', height: 8, borderRadius: 4, background: 'var(--surface-2)', marginTop: 5, overflow: 'hidden' }}>
               <i style={{ display: 'block', height: '100%', width: `${Math.max(s.count ? 3 : 0, Math.round((s.count / top) * 100))}%`, background: i === steps.length - 1 && s.count ? 'var(--plate-green)' : 'var(--text)', borderRadius: 4 }} />
             </span>
             {drop && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 13.5, color: 'var(--c-red)', fontWeight: 600 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 14, color: 'var(--c-red)', fontWeight: 600 }}>
                 <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, background: 'var(--c-red)' }} />
                 Здесь теряем больше всего: {dropN} из {prev}
               </div>
@@ -291,10 +291,10 @@ function PersonRow({ p, first, onOpen }: { p: AdminPerson; first: boolean; onOpe
       <Avatar name={p.name} size={40} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{p.name}</div>
-        <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'anywhere' }}>
+        <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'anywhere' }}>
           {p.username ? `@${p.username} · ` : ''}{SRC_RU[p.source] ?? p.source} · {ago(p.createdAt)}{p.kind === 'coach' ? ` · клиентов ${p.clients}` : ''}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 13.5, fontWeight: 600, color: stuck ? 'var(--c-yellow)' : 'var(--text-dim)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 14, fontWeight: 600, color: stuck ? 'var(--c-yellow)' : 'var(--text-dim)' }}>
           <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, flexShrink: 0, background: p.steps.includes('paid') ? 'var(--c-green)' : stuck ? 'var(--c-yellow)' : 'var(--text-mute)' }} />
           <span style={{ minWidth: 0 }}>
             {p.steps.includes('paid') ? 'Оплатил' : st.next ? `Дальше: ${st.next}` : st.done}
@@ -346,7 +346,7 @@ function PersonSheet({ person, onClose }: { person: AdminPerson | null; onClose:
           {!isLoading && events.length === 0 && <p style={{ fontSize: 14, color: 'var(--text-mute)' }}>Действий пока нет — пришёл до того, как появилась статистика.</p>}
           <div style={{ display: 'grid', gap: 0 }}>
             {events.map((e, i) => (
-              <div key={i} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: i ? '1px solid var(--line-2)' : 'none', fontSize: 13.5 }}>
+              <div key={i} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: i ? '1px solid var(--line-2)' : 'none', fontSize: 14 }}>
                 <span style={{ width: 92, flexShrink: 0, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>{timeOf(e.at)}</span>
                 <span style={{ flex: 1, minWidth: 0 }}>{e.text}{e.n > 1 ? <span style={{ color: 'var(--text-mute)' }}> ×{e.n}</span> : null}</span>
               </div>
@@ -383,7 +383,7 @@ function HowToLinks() {
             >
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{title}</div>
-                <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'anywhere' }}>{url}</div>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'anywhere' }}>{url}</div>
               </div>
               <span style={{ fontSize: 14, fontWeight: 600, color: copied === code ? 'var(--c-green-text)' : 'var(--text-dim)' }}>{copied === code ? 'Скопировано' : 'Копировать'}</span>
             </ListRow>

@@ -185,7 +185,7 @@ export function ReportSheet() {
       <Card style={{ padding: 12 }}>
         {/* клиенту текст сообщения не дублируем: те же цифры уже крупно наверху */}
         {!forClient && <div style={{ fontSize: 13, color: 'var(--text-dim)', whiteSpace: 'pre-line', lineHeight: 1.5 }}>{report.text}</div>}
-        <div style={{ marginTop: forClient ? 0 : 10, display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, fontWeight: 600, color: report.sentToTelegram ? 'var(--ready)' : 'var(--text-mute)' }}>
+        <div style={{ marginTop: forClient ? 0 : 10, display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600, color: report.sentToTelegram ? 'var(--ready)' : 'var(--text-mute)' }}>
           {report.sentToTelegram && <Icon name="check" size={14} strokeWidth={2.4} />}
           {forClient
             // не ушло — значит, бот сейчас не смог написать; сама тренировка при этом сохранена
@@ -365,7 +365,7 @@ function ClientSummary({ report, duel }: { report: WorkoutReport; duel: DuelScor
               </span>
             </div>
           ))}
-          <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-mute)' }}>Расчётный максимум на раз выше, чем когда-либо раньше.</p>
+          <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--text-mute)' }}>Расчётный максимум на раз выше, чем когда-либо раньше.</p>
         </Card>
       )}
     </>
@@ -384,7 +384,7 @@ function Tile({ value, label }: { value: React.ReactNode; label: string }) {
   return (
     <div style={{ background: 'var(--surface)', borderRadius: 18, padding: '13px 12px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}>
       <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
-      <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
+      <span style={{ display: 'block', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
     </div>
   );
 }

@@ -65,7 +65,7 @@ export function ProgramWeeksTable({ program, selected, now, onSelect }: {
                     style={{
                       // цель 44 px (было 32): неделю выбирают пальцем, а таблица и так узкая
                       width: '100%', minHeight: 44, border: 0, background: 'none', padding: '6px 0 2px',
-                      fontSize: 13.5, fontWeight: 650, color: w.week === selected ? 'var(--text)' : 'var(--text-dim)',
+                      fontSize: 14, fontWeight: 650, color: w.week === selected ? 'var(--text)' : 'var(--text-dim)',
                     }}
                   >
                     {w.week}
@@ -185,7 +185,7 @@ export function ProgramVolumeCard({ meta, days, shares, week, deload, edited, le
           const addDay = isOpen && days && shares ? dayForMuscle(days, (id) => shares[id], r.muscle) : 0;
           const head = (
             <>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 13.5 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 14 }}>
                 <span style={{ fontWeight: 600, color: r.focus ? 'var(--text)' : 'var(--text-dim)' }}>{r.label[0]!.toUpperCase() + r.label.slice(1)}</span>
                 {r.focus && <span style={{ padding: '1px 6px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 'var(--t-xs)', fontWeight: 650 }}>акцент</span>}
                 <span style={{ flex: 1 }} />
@@ -274,7 +274,7 @@ export function ProgramWhyCard({ meta }: { meta: NonNullable<ClientProgram['meta
           <span key={f} style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--volt-soft)', color: 'var(--text-dim)', fontSize: 'var(--t-xs)', fontWeight: 650 }}>{f}</span>
         ))}
       </div>
-      {meta.explanation && <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 8 }}>{meta.explanation}</div>}
+      {meta.explanation && <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 8 }}>{meta.explanation}</div>}
       {meta.warnings && meta.warnings.length > 0 && (
         <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
           {meta.warnings.map((w) => (

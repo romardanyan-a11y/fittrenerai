@@ -74,7 +74,7 @@ function PromptBody({
               key={sug}
               type="button"
               onClick={() => setText((t) => (t.trim() ? `${t.trim()} ${sug}` : sug).slice(0, state.maxLength ?? 2000))}
-              style={{ padding: '6px 10px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 13.5, fontWeight: 600, textAlign: 'left' }}
+              style={{ padding: '6px 10px', borderRadius: 999, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 600, textAlign: 'left' }}
             >
               {sug}
             </button>

@@ -78,7 +78,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
           <span aria-hidden style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}><Icon name="target" size={20} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 650, fontSize: 15 }}>Режим дня</div>
-            <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Выбери привычки, которые берёшь в работу: сон, белок, вода или свои</div>
+            <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Выбери привычки, которые берёшь в работу: сон, белок, вода или свои</div>
           </div>
           <Button variant="surface" onClick={() => setConfig(true)} style={{ minHeight: 40, padding: '0 12px', flexShrink: 0, fontSize: 14 }}>Выбрать</Button>
         </Card>

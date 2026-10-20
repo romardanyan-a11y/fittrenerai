@@ -93,13 +93,13 @@ export function WhatsNewCard({ role, eligible }: {
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontWeight: 650, fontSize: 'var(--t-md)' }}>Новое в Setly</span>
-            <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)' }}>{items.length} {items.length === 1 ? 'изменение' : items.length < 5 ? 'изменения' : 'изменений'} · {open ? 'свернуть' : 'посмотреть'}</span>
+            <span style={{ display: 'block', fontSize: 14, color: 'var(--text-mute)' }}>{items.length} {items.length === 1 ? 'изменение' : items.length < 5 ? 'изменения' : 'изменений'} · {open ? 'свернуть' : 'посмотреть'}</span>
           </span>
           <span aria-hidden style={{ color: 'var(--text-mute)', display: 'grid', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)', transition: 'transform .2s' }}><Icon name="chevron" size={16} /></span>
         </button>
         <button
           onClick={() => { haptics.selection(); storageSet(KEY, '1'); setHidden(true); }}
-          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 10px', color: 'var(--text-mute)', fontSize: 13.5, fontWeight: 600 }}
+          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 10px', color: 'var(--text-mute)', fontSize: 14, fontWeight: 600 }}
         >
           Скрыть
         </button>

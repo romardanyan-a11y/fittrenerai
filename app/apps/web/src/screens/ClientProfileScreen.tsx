@@ -868,7 +868,7 @@ function ManageRow({ icon, title, value, onClick, first, warn }: {
       <span className="cp-icon" data-warn={warn ? '' : undefined}><Icon name={icon} size={18} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 600, fontSize: 14 }}>{title}</div>
-        <div style={{ fontSize: 13.5, color: warn ? 'var(--fatigued)' : 'var(--text-mute)', overflowWrap: 'anywhere' }}>{value}</div>
+        <div style={{ fontSize: 14, color: warn ? 'var(--fatigued)' : 'var(--text-mute)', overflowWrap: 'anywhere' }}>{value}</div>
       </div>
       <Icon name="chevron" size={16} color="var(--text-mute)" />
     </ListRow>

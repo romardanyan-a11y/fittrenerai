@@ -184,7 +184,7 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
           {who && <div style={{ fontSize: 'var(--t-sm)', fontWeight: 650, overflowWrap: 'anywhere', marginBottom: 1 }}>{who}</div>}
           <div className="num" style={{ fontSize: 22, fontWeight: 650 }}>
             {formatClock(elapsed)}
-            {idlePaused && <span style={{ marginLeft: 8, fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>пауза</span>}
+            {idlePaused && <span style={{ marginLeft: 8, fontSize: 14, fontWeight: 600, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>пауза</span>}
           </div>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
             подходов {doneCount} из {allSets.length}{exs.length > 1 && exIndex >= 0 ? ` · упражнение ${exIndex + 1} из ${exs.length}` : ''}

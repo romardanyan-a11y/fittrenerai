@@ -169,7 +169,7 @@ export function BillingPanel() {
           <span className="bill-now-icon"><Icon name="card" size={20} /></span>
           <span style={{ flex: 1, minWidth: 0 }}>
             <b style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>{sub?.savedMethod ?? 'Карта •• 4242'}</b>
-            <small style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', marginTop: 1 }}>для автопродления</small>
+            <small style={{ display: 'block', fontSize: 14, color: 'var(--text-mute)', marginTop: 1 }}>для автопродления</small>
           </span>
           <Button variant="surface" onClick={() => void unlink()} style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>Отвязать</Button>
         </Card>

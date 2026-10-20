@@ -47,7 +47,7 @@ export function ActivityCalendar({
         <span style={{ fontWeight: 650, fontSize: 'var(--t-md)' }}>Календарь тренировок</span>
         <span style={{ fontSize: 13, color: 'var(--text-mute)', whiteSpace: 'nowrap' }}>{Math.round(weeks / 4.35)} мес.</span>
       </div>
-      <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.4, marginBottom: 12 }}>
+      <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.4, marginBottom: 12 }}>
         {total === 0
           ? (forClient ? 'Первая тренировка закрасит первую клетку.' : 'Тренировок за это время не было.')
           // клиенту — что сделано, без «7 из 18 недель» и «≈0,8 в неделю»: это читалось упрёком

@@ -94,7 +94,7 @@ export function RewardsSection({ clientId }: { clientId: string }) {
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 650, fontSize: 15, lineHeight: 1.3 }}>Ещё {ton(t.leftKg)} т — до веса {t.next}</div>
-                <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2 }}>поднято за всё время — {ton(game.tonnage)} т{t.done ? ` · вес ${t.done} уже позади` : ''}</div>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2 }}>поднято за всё время — {ton(game.tonnage)} т{t.done ? ` · вес ${t.done} уже позади` : ''}</div>
               </div>
             </div>
             <div style={{ height: 8, borderRadius: 4, background: 'var(--surface-2)', marginTop: 10, overflow: 'hidden' }}>
@@ -113,11 +113,11 @@ export function RewardsSection({ clientId }: { clientId: string }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
               <LevelPlate level={game.level} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)' }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-mute)' }}>
                   уровень {game.level} · {levelPlate(game.level).name} {levelPlate(game.level).kg} кг
                 </div>
                 <div style={{ fontWeight: 650, fontSize: 18, marginTop: 2, overflowWrap: 'break-word' }}>{game.title}</div>
-                <div style={{ fontSize: 13.5, color: 'var(--text-dim)', marginTop: 2 }}>
+                <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 2 }}>
                   {/* очки, а не XP: аббревиатура из игр ничего не говорит тому, кто пришёл тренироваться */}
                   {game.xpToNext != null ? `до следующего — ${pluralRu(game.xpToNext, 'очко', 'очка', 'очков')}` : 'максимальный уровень'}
                 </div>
@@ -208,7 +208,7 @@ export function RewardsSection({ clientId }: { clientId: string }) {
                   <Medal achievement={a} size={40} locked />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.3 }}>{a.title}</div>
-                    <div style={{ fontSize: 13.5, color: 'var(--text-dim)', marginTop: 1 }}>{achievementLeft(a)}</div>
+                    <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 1 }}>{achievementLeft(a)}</div>
                     <div className="ach-bar" style={{ marginTop: 6 }}>
                       <i style={{ width: `${Math.round((a.progress.current / a.progress.target) * 100)}%`, background: medalTone(a.key).bg }} />
                     </div>

@@ -59,7 +59,7 @@ export function AnketaCard({ client, onEdit }: { client: Client; onEdit: () => v
           aria-label="Изменить данные клиента"
           style={{
             display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 34, padding: '0 12px', borderRadius: 999, flexShrink: 0,
-            border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', fontSize: 13.5, fontWeight: 600,
+            border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-dim)', fontSize: 14, fontWeight: 600,
           }}
         >
           <Icon name="edit" size={13} />
@@ -100,7 +100,7 @@ export function AnketaRows({ client }: { client: Client }) {
   return (
     <>
       {noAnketa && (
-        <div style={{ fontSize: 13.5, color: 'var(--text-mute)', margin: '0 0 10px', lineHeight: 1.4 }}>
+        <div style={{ fontSize: 14, color: 'var(--text-mute)', margin: '0 0 10px', lineHeight: 1.4 }}>
           Клиент ещё не рассказал о себе: что подтянуть, чего не делает, как питается — появится после его первого входа
         </div>
       )}

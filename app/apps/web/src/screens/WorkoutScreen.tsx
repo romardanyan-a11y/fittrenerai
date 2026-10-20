@@ -1131,7 +1131,7 @@ export function WorkoutScreen() {
               {sendFailed.text}
             </span>
             {sendFailed.kind === 'lost' && (
-              <Button variant="surface" onClick={discardLost} style={{ minHeight: 34, padding: '0 10px', fontSize: 13.5, flexShrink: 0 }}>
+              <Button variant="surface" onClick={discardLost} style={{ minHeight: 34, padding: '0 10px', fontSize: 14, flexShrink: 0 }}>
                 Закрыть
               </Button>
             )}

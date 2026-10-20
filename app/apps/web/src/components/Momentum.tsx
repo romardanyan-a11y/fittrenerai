@@ -66,7 +66,7 @@ function Rings({ rows, size = 86, stroke = 9 }: { rows: RingRow[]; size?: number
         {rows.map((r) => (
           <div key={r.label} style={{ display: 'grid', gridTemplateColumns: '8px minmax(0, 1fr) auto', gap: 8, alignItems: 'center' }}>
             <i style={{ width: 8, height: 8, borderRadius: 999, background: r.color }} />
-            <span style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.2 }}>{r.label}</span>
+            <span style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.2 }}>{r.label}</span>
             <b className="display" style={{ fontSize: 16, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
               {r.shown}{r.unit && <small style={{ fontFamily: 'var(--font-ui)', fontSize: 13, color: 'var(--text-mute)', fontWeight: 600 }}>{r.unit}</small>}
             </b>

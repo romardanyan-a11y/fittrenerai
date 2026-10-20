@@ -680,7 +680,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               <Icon name="edit" size={18} />
               <span style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ fontWeight: 600 }}>Написать словами</span>
-                <span style={{ fontSize: 13.5, color: 'var(--text-mute)' }}>«гречка с курицей, 300 г» — посчитаю сам</span>
+                <span style={{ fontSize: 14, color: 'var(--text-mute)' }}>«гречка с курицей, 300 г» — посчитаю сам</span>
               </span>
             </ListRow>
             <ListRow onClick={() => { setLogSheet(false); galleryRef.current?.click(); }}>
@@ -694,7 +694,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               <Icon name="plus" size={18} />
               <span style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ fontWeight: 600 }}>Вручную</span>
-                <span style={{ fontSize: 13.5, color: 'var(--text-mute)' }}>название и калории, БЖУ — по желанию</span>
+                <span style={{ fontSize: 14, color: 'var(--text-mute)' }}>название и калории, БЖУ — по желанию</span>
               </span>
             </ListRow>
           </ListCard>
@@ -883,7 +883,7 @@ export const MACRO_TEXT = { protein: 'var(--plate-red-text)', fat: 'var(--plate-
 function Macro({ label, cur, target, color }: { label: string; cur: number; target: number; color: string }) {
   return (
     <div style={{ minWidth: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, fontWeight: 600 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600 }}>
         <i aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: color, flex: 'none' }} />{label}
       </div>
       <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', margin: '2px 0 6px', whiteSpace: 'nowrap' }}>{cur} / {target} г</div>
