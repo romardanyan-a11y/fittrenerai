@@ -320,6 +320,7 @@ export const liveApi: Api = {
   confirmStubPayment: (paymentId, planCode, period = 'month') => req('/billing/confirm-stub', { method: 'POST', body: JSON.stringify({ paymentId, planCode, period }) }),
   cancelSubscription: async () => { await req('/billing/cancel', { method: 'POST', body: '{}' }); },
   resumeSubscription: async () => { await req('/billing/resume', { method: 'POST', body: '{}' }); },
+  unlinkPaymentMethod: async () => { await req('/billing/payment-method/unlink', { method: 'POST', body: '{}' }); },
   getConsent: () => req('/me/consent'),
   giveHealthConsent: async () => { await req('/me/consent', { method: 'POST', body: JSON.stringify({ health: true }) }); },
   deleteMyData: async (confirm) => { await req('/me/delete', { method: 'POST', body: JSON.stringify({ confirm }) }); },

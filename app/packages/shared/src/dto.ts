@@ -441,6 +441,8 @@ export const SubscriptionSchema = z.object({
   foundingLeft: z.number().optional(),
   /** продлится сам или закончится в конце периода */
   cancelAtPeriodEnd: z.boolean().optional(),
+  /** сохранённая карта для автопродления («Карта •• 4444»); null — карты нет */
+  savedMethod: z.string().nullable().optional(),
 });
 export type Subscription = z.infer<typeof SubscriptionSchema>;
 

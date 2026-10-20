@@ -593,6 +593,8 @@ export interface Api {
   cancelSubscription(): Promise<void>;
   /** передумал — автопродление обратно */
   resumeSubscription(): Promise<void>;
+  /** отвязать сохранённую карту: автопродление выключается, списаний больше нет */
+  unlinkPaymentMethod(): Promise<void>;
   /** согласие на обработку сведений о здоровье: нужно ли его спрашивать и когда дано */
   getConsent(): Promise<{ required: boolean; health: string | null }>;
   giveHealthConsent(): Promise<void>;

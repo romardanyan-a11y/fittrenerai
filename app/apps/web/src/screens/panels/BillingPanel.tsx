@@ -116,6 +116,23 @@ export function BillingPanel() {
     }
   }
 
+  // отвязать карту (требование ЮKassa к автоплатежам): списаний больше не будет
+  async function unlink() {
+    const ok = await confirm({
+      title: 'Отвязать карту?',
+      message: `Карта удалится из Setly, автопродление выключится. Тариф доработает до ${sub?.currentPeriodEnd && sub.currentPeriodEnd !== '—' ? fmtDateLong(sub.currentPeriodEnd) : 'конца оплаченного'}, продлить можно будет новой оплатой.`,
+      confirmLabel: 'Отвязать',
+    });
+    if (!ok) return;
+    try {
+      await api.unlinkPaymentMethod();
+      await qc.invalidateQueries({ queryKey: ['subscription'] });
+      toast('Карта отвязана');
+    } catch (e) {
+      toast(errorText(e));
+    }
+  }
+
   const status = sub?.status;
   return (
     <Panel open onClose={close} title={self ? 'Setly Pro' : 'Тарифы'} subtitle={self ? 'ИИ-тренер, программы и еда по фото' : 'платите по числу клиентов, клиентам — бесплатно'}>
@@ -139,6 +156,18 @@ export function BillingPanel() {
           {!self && status !== 'grace' && sub.maxClients > 0 && (
             <div className="bill-meter" aria-hidden><i style={{ width: `${Math.min(100, (sub.currentClients / sub.maxClients) * 100)}%` }} /></div>
           )}
+        </Card>
+      )}
+
+      {/* способ оплаты для автопродления — видно, какая карта, и отвязать одним касанием */}
+      {sub?.savedMethod && (
+        <Card style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span className="bill-now-icon"><Icon name="card" size={20} /></span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <b style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>{sub.savedMethod}</b>
+            <small style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', marginTop: 1 }}>для автопродления</small>
+          </span>
+          <Button variant="surface" onClick={() => void unlink()} style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>Отвязать</Button>
         </Card>
       )}
 
@@ -184,7 +213,7 @@ export function BillingPanel() {
         {self
           ? 'Основа — бесплатно навсегда: журнал, программа, режим зала, привычки, восстановление. Pro добавляет ИИ.'
           : 'Клиентам ничего покупать не нужно.'}
-        {' '}Оплата — картой или СБП через ЮKassa. Тариф продлевается сам тем же способом оплаты, за 3 дня до годового бот напомнит; отключить можно здесь в любой момент.
+        {' '}Оплата — картой или СБП через ЮKassa. Карта сохраняется для автопродления: тариф продлится сам, за 3 дня до годового бот напомнит. Отключить автопродление или отвязать карту можно здесь в любой момент.
         <span className="bill-docs">
           <LegalLink path="/legal">Условия и возврат</LegalLink> · <LegalLink path="/legal/oferta">Оферта</LegalLink> · <LegalLink path="/legal/privacy">Политика</LegalLink>
         </span>
@@ -192,7 +221,7 @@ export function BillingPanel() {
       {status === 'active' && !sub?.cancelAtPeriodEnd && (
         <Button variant="ghost" full onClick={() => void cancel()} style={{ marginTop: 8 }}>Отключить автопродление</Button>
       )}
-      {status === 'active' && sub?.cancelAtPeriodEnd && (
+      {status === 'active' && sub?.cancelAtPeriodEnd && sub?.savedMethod && (
         <Button variant="surface" full onClick={() => void resume()} style={{ marginTop: 8 }}>Включить автопродление</Button>
       )}
     </Panel>
