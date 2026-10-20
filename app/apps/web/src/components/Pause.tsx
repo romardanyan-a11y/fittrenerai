@@ -103,8 +103,8 @@ export function PauseSheet({ open, onClose, clientId, pause, forClient }: {
         <>
           <p style={{ margin: '-4px 0 14px', fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>
             {forClient
-              ? 'Болезнь, травма или отпуск — не страшно. Серия недель не сгорит, бот не будет торопить, а тренер увидит, почему пауза.'
-              : 'Клиент заболел или уехал: серия недель не сгорит, бот не будет звать вернуться, а в списке он не попадёт в «давно не был».'}
+              ? 'Болезнь, травма или отпуск: серия не сгорит, бот не будет торопить.'
+              : 'Клиент заболел или уехал: серия не сгорит, бот не будет звать вернуться.'}
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
             {(Object.keys(PAUSE_INFO) as PauseReason[]).map((r) => (

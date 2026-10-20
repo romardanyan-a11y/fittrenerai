@@ -56,7 +56,7 @@ export function UsualSlotCard({ clientId, program }: { clientId: string; program
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 650, fontSize: 15, lineHeight: 1.3 }}>Ты обычно тренируешься в {days} около {slot.time}</div>
-          <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>Поставить эти дни в расписание? Бот напомнит заранее — так привычка держится лучше.</div>
+          <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>Поставить в расписание? Бот напомнит заранее.</div>
         </div>
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
