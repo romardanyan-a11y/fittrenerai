@@ -318,7 +318,8 @@ export function DayHero({ day, dayNumber, week, phase, minutes, readiness, note,
   onOpen: () => void;
 }) {
   const sets = day.exercises.reduce((a, e) => a + e.sets, 0);
-  const shown = day.exercises.slice(0, 4);
+  // три упражнения, остальное — «и ещё N» (облик «Воздух»: карточка короче)
+  const shown = day.exercises.slice(0, 3);
   const more = day.exercises.length - shown.length;
   const title = day.title.split(':')[0]!.trim();
   // подзаголовок — то, что после двоеточия («Жим: грудь · плечи»), иначе фокус дня,

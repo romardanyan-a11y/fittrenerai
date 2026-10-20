@@ -25,7 +25,7 @@ import { MuscleMap, ReadinessLegend, readinessColor } from '../components/Muscle
 import { ClientConnectCard } from '../components/ClientConnect.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
 import { DayHero } from '../components/Momentum.js';
-import { AnketaRows, bodyLine, hasAnketaAnswers } from '../components/AnketaCard.js';
+import { AnketaRows, hasAnketaAnswers } from '../components/AnketaCard.js';
 import { upcomingProgramDay } from '../lib/program.js';
 import { sessionRoute } from '../lib/startSession.js';
 import { TRAIN_FORMAT_INFO, TRAIN_FORMAT_ORDER } from '../lib/trainFormat.js';
@@ -251,11 +251,10 @@ export function ClientProfileScreen() {
     : feelsBad
     ? 'По нагрузке всё восстановлено, но по самочувствию сегодня клиенту не очень — стоит спросить и не форсировать объём.'
     : 'Большинство групп восстановлено — можно планировать полноценную тренировку.';
-  const body = bodyLine(client);
   // одна строка фактов в шапке — без кнопок: что видно о клиенте с расстояния
   const facts = [
     adherence ? `${adherence.done} из ${adherence.plan} ${adherence.plan % 10 === 1 && adherence.plan % 100 !== 11 ? 'тренировки' : 'тренировок'} за 4 нед.` : null,
-    body || null,
+    // возраст, рост и вес — в анкете («Ещё о клиенте»): в шапке они растягивали её на три строки
     client.pause ? `на паузе: ${PAUSE_INFO[client.pause.reason].short} ${pauseUntil(client.pause.until)}` : null,
   ].filter((f): f is string => !!f);
   const nameWords = client.fullName.trim().split(/\s+/);
@@ -323,7 +322,7 @@ export function ClientProfileScreen() {
               ? 'Онлайн: клиент сделает её сам у себя в приложении — результат придёт вам.'
               : next.session
               ? `По расписанию — ${fmtSession(next.session.scheduledAt)}.`
-              : 'Это следующая тренировка программы: дни у клиента не закреплены.'}
+              : null}
           />
           {/* любой другой день программы — неделя и день на выбор (владелец 09.10.2026) */}
           <button type="button" className="cp-other-day" onClick={() => setOtherOpen(true)}>
@@ -510,8 +509,8 @@ export function ClientProfileScreen() {
           </ListRow>
         )}
       </ListCard>
-      {/* весь журнал клиента файлом Excel — тренеру в чат с ботом */}
-      {recent.length > 0 && <JournalExport clientId={id} standalone />}
+      {/* весь журнал клиента файлом Excel — под «Ещё о клиенте» (облик «Воздух»: редкое — глубже) */}
+      {recent.length > 0 && moreOpen && <JournalExport clientId={id} standalone />}
     </>
   );
 
