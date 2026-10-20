@@ -81,7 +81,7 @@ export function ProgramDayPickSheet({ open, onClose, days, onPick, onWholeProgra
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{d.title}</div>
-              <div style={{ fontSize: 13.5, color: d.status === 'skipped' || d.status === 'next' ? 'var(--partial)' : 'var(--text-mute)', marginTop: 1 }}>
+              <div style={{ fontSize: 14, color: d.status === 'skipped' || d.status === 'next' ? 'var(--partial)' : 'var(--text-mute)', marginTop: 1 }}>
                 {[pluralRu(d.exercises, 'упражнение', 'упражнения', 'упражнений'), d.status === 'today' ? shownLabel : HINT[d.status]].filter(Boolean).join(' · ')}
               </div>
             </div>
@@ -94,7 +94,7 @@ export function ProgramDayPickSheet({ open, onClose, days, onPick, onWholeProgra
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Вся программа</div>
-            <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 1 }}>другая неделя</div>
+            <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 1 }}>другая неделя</div>
           </div>
           <Icon name="chevron" size={16} color="var(--text-mute)" />
         </ListRow>

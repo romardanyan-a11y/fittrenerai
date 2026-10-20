@@ -343,7 +343,7 @@ export function ImportSheet() {
               <Card style={{ padding: 12 }}>
                 <div style={{ fontWeight: 650, fontSize: 'var(--t-sm)', marginBottom: 6 }}>Тренировки</div>
                 {parsed.workouts.slice(0, 8).map((w, i) => (
-                  <div key={i} style={{ display: 'flex', gap: 8, fontSize: 13.5, padding: '4px 0', color: 'var(--text-dim)' }}>
+                  <div key={i} style={{ display: 'flex', gap: 8, fontSize: 14, padding: '4px 0', color: 'var(--text-dim)' }}>
                     <span className="mono" style={{ flexShrink: 0, color: 'var(--text)' }}>{w.date ? fmtDate(w.date) : 'без даты'}</span>
                     <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{w.title} · {pluralRu(w.exercises.length, 'упражнение', 'упражнения', 'упражнений')}</span>
                   </div>

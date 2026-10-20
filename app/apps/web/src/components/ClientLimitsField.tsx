@@ -41,19 +41,19 @@ export function ClientLimitsField({ clientId, name, anketaAvoid, value, onChange
       ) : (
         <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
           {limits.map((c) => (
-            <div key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13.5, lineHeight: 1.4 }}>
+            <div key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, lineHeight: 1.4 }}>
               <span aria-hidden style={{ color: 'var(--c-yellow)', flexShrink: 0, marginTop: 1 }}><Icon name="warning" size={15} /></span>
               <span>{c.description}</span>
             </div>
           ))}
           {fromAnketa.length > 0 && (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13.5, lineHeight: 1.4 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, lineHeight: 1.4 }}>
               <span aria-hidden style={{ color: 'var(--text-mute)', flexShrink: 0, marginTop: 1 }}><Icon name="close" size={15} /></span>
               <span>Не делает (из анкеты): {fromAnketa.join(', ').toLowerCase()}</span>
             </div>
           )}
           {limits.length > 0 && (
-            <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
               Упражнения, которые грузят больные суставы, в программу не попадут.
             </p>
           )}
@@ -96,7 +96,7 @@ export function ClientLimitsField({ clientId, name, anketaAvoid, value, onChange
               style={{ textAlign: 'left', minHeight: 44, padding: '10px 14px', border: 'none', borderTop: i ? '1px solid var(--line-2)' : 'none', background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}
             >
               <span style={{ flex: 1, minWidth: 0 }}>{e.nameRu}</span>
-              <span style={{ fontSize: 13.5, color: 'var(--text-mute)' }}>не включать</span>
+              <span style={{ fontSize: 14, color: 'var(--text-mute)' }}>не включать</span>
             </button>
           ))}
         </div>

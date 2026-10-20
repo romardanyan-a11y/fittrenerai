@@ -67,7 +67,7 @@ export function StepsCard({ storageKey, steps, title = 'Первые шаги', 
         {/* цель 44 px (было ~17) */}
         <button
           onClick={() => { storageSet(storageKey, '1'); onHide?.(); }}
-          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 0 0 12px', color: 'var(--text-mute)', fontSize: 13.5, fontWeight: 600 }}
+          style={{ minHeight: 44, border: 0, background: 'none', padding: '0 0 0 12px', color: 'var(--text-mute)', fontSize: 14, fontWeight: 600 }}
         >
           Скрыть
         </button>
@@ -76,7 +76,7 @@ export function StepsCard({ storageKey, steps, title = 'Первые шаги', 
         <div style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
           <i style={{ display: 'block', height: '100%', background: 'var(--plate-green)', transformOrigin: 'left', transform: `scaleX(${doneCount / steps.length})`, transition: 'transform .6s var(--ease-out)' }} />
         </div>
-        <span className="num" style={{ fontSize: 13.5, fontWeight: 650, color: 'var(--text-dim)' }}>{doneCount} из {steps.length}</span>
+        <span className="num" style={{ fontSize: 14, fontWeight: 650, color: 'var(--text-dim)' }}>{doneCount} из {steps.length}</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {steps.map((s) => {

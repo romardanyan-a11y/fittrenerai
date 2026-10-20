@@ -131,7 +131,7 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
               <>
                 <SectionTitle icon="muscle">Подходы на мышцы · 7 дней</SectionTitle>
                 <Card>
-                  <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>
+                  <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.4 }}>
                     «Норма» — рабочий объём для роста мышцы за неделю: меньше — мало стимула, больше — не успеть восстановиться.
                   </div>
                   <VolumeLandmarks sets={muscleWeek!.sets} />

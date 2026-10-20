@@ -200,7 +200,7 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
             autoFocus
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ flex: 1, fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+            <div style={{ flex: 1, fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
               Вес пиши, если знаешь — без него посчитаю обычную порцию.
             </div>
             {voice.supported && <VoiceButton voice={voice} />}
@@ -225,13 +225,13 @@ export function FoodReviewSheet({ clientId, date, source, onClose }: {
             {phase === 'loading' && (
               <>
                 <div style={{ fontWeight: 600, fontSize: 15 }}>Считаю калории…</div>
-                <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 3 }}>Пара секунд</div>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3 }}>Пара секунд</div>
               </>
             )}
             {phase === 'review' && (
               <>
                 <div style={{ fontWeight: 600, fontSize: 15 }}>{shown?.kind === 'label' ? 'Сколько граммов?' : 'Проверь граммы'}</div>
-                <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.4 }}>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.4 }}>
                   {shown?.kind === 'label'
                     ? `КБЖУ взяты с упаковки${labelPack ? ` (в ней ${labelPack} г)` : ''} — укажи граммы, нажми на число для точного`
                     : 'Вес на глаз ИИ угадывает хуже всего — подвинь, если порция другая'}

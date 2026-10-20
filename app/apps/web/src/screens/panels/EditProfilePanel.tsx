@@ -126,11 +126,11 @@ export function EditProfilePanel() {
           src={client?.avatarFileId ? photoUrl(client.avatarFileId) : null}
         />
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button variant="surface" disabled={avatarBusy} onClick={() => avatarInputRef.current?.click()} style={{ minHeight: 36, padding: '0 12px', fontSize: 13.5 }}>
+          <Button variant="surface" disabled={avatarBusy} onClick={() => avatarInputRef.current?.click()} style={{ minHeight: 36, padding: '0 12px', fontSize: 14 }}>
             {avatarBusy ? '…' : 'Сменить фото'}
           </Button>
           {client?.avatarFileId && (
-            <Button variant="surface" disabled={avatarBusy} onClick={removeAvatar} style={{ minHeight: 36, padding: '0 12px', fontSize: 13.5, color: 'var(--fatigued)' }}>
+            <Button variant="surface" disabled={avatarBusy} onClick={removeAvatar} style={{ minHeight: 36, padding: '0 12px', fontSize: 14, color: 'var(--fatigued)' }}>
               Убрать
             </Button>
           )}
@@ -155,7 +155,7 @@ export function EditProfilePanel() {
           aria-label="Дата рождения"
           style={{ ...textFieldStyle, width: 170 }}
         />
-        <span style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.4 }}>возраст — для восстановления, дата — чтобы поздравить</span>
+        <span style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.4 }}>возраст — для восстановления, дата — чтобы поздравить</span>
       </div>
 
       <SectionTitle icon="user">Пол</SectionTitle>

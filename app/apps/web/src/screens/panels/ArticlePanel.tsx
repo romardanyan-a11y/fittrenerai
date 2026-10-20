@@ -151,7 +151,7 @@ export function ArticlePanel({ asTab }: { asTab?: boolean } = {}) {
               <div
                 data-clamp-ok
                 style={{
-                  fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.45, marginTop: 4,
+                  fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.45, marginTop: 4,
                   display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
                 }}
               >
@@ -213,7 +213,7 @@ function SendArticleSheet({ open, article, onClose }: { open: boolean; article: 
         onChange={(v) => setAsPdf(v === 'pdf')}
         options={[{ value: 'pdf', label: 'Файлом PDF' }, { value: 'link', label: 'Ссылкой' }]}
       />
-      <div style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.45, margin: '10px 0 12px' }}>
+      <div style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45, margin: '10px 0 12px' }}>
         {asPdf
           ? `«${article.title}» придёт в чат с ботом свёрстанным PDF — с вашим именем; клиент сохранит и откроет без интернета.`
           : `«${article.title}» придёт клиенту в Telegram — по кнопке откроется в приложении.`}
@@ -221,7 +221,7 @@ function SendArticleSheet({ open, article, onClose }: { open: boolean; article: 
       <ClientPickList
         onPick={toggle}
         trailing={(id) => (sent[id]
-          ? <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--c-green-text)' }}>отправлено</span>
+          ? <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-green-text)' }}>отправлено</span>
           : (
             // круг выбора: отмечен — тушью с галочкой (Ink Mark Rule)
             <span aria-hidden style={{ width: 24, height: 24, borderRadius: 999, display: 'grid', placeItems: 'center', background: picked.includes(id) ? 'var(--text)' : 'transparent', boxShadow: picked.includes(id) ? undefined : 'inset 0 0 0 1.5px var(--text-mute)', color: 'var(--bg)' }}>
@@ -302,7 +302,7 @@ export function ArticleBody({ article, onBack, aside }: { article: Article; onBa
             <ol key={i} style={{ margin: '4px 0 12px', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
               {(b.items ?? []).map((it, j) => (
                 <li key={j} style={{ display: 'flex', gap: 10, fontSize: 14, lineHeight: 1.5 }}>
-                  <span aria-hidden style={{ width: 24, height: 24, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--plate-red)', color: '#fff', fontSize: 13.5, fontWeight: 650 }}>{j + 1}</span>
+                  <span aria-hidden style={{ width: 24, height: 24, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--plate-red)', color: '#fff', fontSize: 14, fontWeight: 650 }}>{j + 1}</span>
                   <span style={{ color: 'var(--text-dim)', paddingTop: 2 }}>{say(it)}</span>
                 </li>
               ))}

@@ -118,7 +118,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
               <TechniqueThumb mediaId={item.mediaId} exerciseId={item.exerciseId} size={46} radius={12} bordered={false} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{item.name}</div>
-                <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 3 }}>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3 }}>
                   {item.kind === 'weight' && lastSess ? `${kg(lastSess.weightKg).replace(' кг', '')} × ${lastSess.reps} · ${progressValue(item, item.last)}` : progressValue(item, item.last)}
                 </div>
               </div>
@@ -158,7 +158,7 @@ function ExerciseProgressSheet({ item, onClose }: { item: ExerciseProgressItem |
           </div>
           {it.sessions.length >= 2 && (
             <Card style={{ marginBottom: 12 }}>
-              <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginBottom: 6 }}>
+              <div style={{ fontSize: 14, color: 'var(--text-mute)', marginBottom: 6 }}>
                 {it.kind === 'weight' ? 'Максимум на раз по тренировкам' : it.kind === 'time' ? 'Лучшее время по тренировкам' : 'Лучшие повторы по тренировкам'}
               </div>
               <TrendChart points={it.sessions.map((x) => ({ label: x.date.slice(5).split('-').reverse().join('.'), value: x.value }))} unit={it.kind === 'weight' ? ' кг' : it.kind === 'time' ? ' с' : ''} height={140} headline />
@@ -236,7 +236,7 @@ export function RepMaxCalculator({ weight: w0 = 60, reps: r0 = 8 }: { weight?: n
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 650, fontSize: 15 }}>
         <Icon name="bolt" size={16} /> Калькулятор максимума
       </div>
-      <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.45 }}>
+      <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 4, lineHeight: 1.45 }}>
         Введи подход — покажу максимум на раз и тот же уровень силы на другое число повторов.
       </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 12 }}>
@@ -265,7 +265,7 @@ export function RepMaxCalculator({ weight: w0 = 60, reps: r0 = 8 }: { weight?: n
         </div>
       </div>
       <div style={{ textAlign: 'center', margin: '16px 0 10px' }}>
-        <div style={{ fontSize: 13.5, color: 'var(--text-mute)' }}>максимум на раз</div>
+        <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>максимум на раз</div>
         <div className="display" style={{ fontSize: 34, fontWeight: 600, lineHeight: 1.1 }}>≈ {kg(one)}</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))', gap: 6 }}>

@@ -190,7 +190,7 @@ export function NutritionPlanEditor({ initial, auto, coachTargets, saving, onCan
           </Button>
         </div>
         {/* сумма по приёмам — сходится ли с нормой */}
-        <div style={{ marginTop: 10, fontSize: 13.5, lineHeight: 1.45, color: off ? 'var(--partial)' : 'var(--text-mute)' }}>
+        <div style={{ marginTop: 10, fontSize: 14, lineHeight: 1.45, color: off ? 'var(--partial)' : 'var(--text-mute)' }}>
           По приёмам: {sum.kcal} ккал · Б {sum.protein} · Ж {sum.fat} · У {sum.carbs}
           {t.kcal > 0 && (Math.abs(diff) < 1 ? ' — ровно по норме' : ` — ${diff > 0 ? 'больше' : 'меньше'} нормы на ${Math.abs(diff)} ккал`)}
         </div>
@@ -235,4 +235,4 @@ function NumBox({ label, value, onChange, small }: { label: string; value: strin
   );
 }
 
-const link: React.CSSProperties = { border: 0, background: 'transparent', padding: '4px 0', color: 'var(--c-blue)', fontSize: 13.5, fontWeight: 600, minHeight: 32 };
+const link: React.CSSProperties = { border: 0, background: 'transparent', padding: '4px 0', color: 'var(--c-blue)', fontSize: 14, fontWeight: 600, minHeight: 32 };

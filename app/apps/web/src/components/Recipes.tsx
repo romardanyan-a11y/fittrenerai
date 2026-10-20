@@ -100,7 +100,7 @@ export function RecipesSection({ clientId, kcalLeft, proteinLeft, goal, canLog, 
     <section className="recipes" aria-label="Рецепты">
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 650 }}>Рецепты</h2>
-        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)' }}>{pluralRu(pool.all.length, 'рецепт', 'рецепта', 'рецептов')}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-mute)' }}>{pluralRu(pool.all.length, 'рецепт', 'рецепта', 'рецептов')}</span>
       </div>
       {/* Сначала ответ на «что съесть сейчас», потом рецепты своего тренера, каталог — одной
           строкой. Раньше блок был каталогом на пол-экрана: поиск, четыре плитки разделов, свои

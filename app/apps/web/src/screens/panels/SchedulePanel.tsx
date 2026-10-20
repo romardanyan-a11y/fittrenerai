@@ -168,7 +168,7 @@ export function SchedulePanel({ asTab }: { asTab?: boolean } = {}) {
         <div style={{ margin: '10px 0 14px' }}>
           <h1 className="sch-title">Расписание</h1>
           {/* сколько записей — под заголовком, а не подписью над ним (craft floor) */}
-          <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-mute)', fontWeight: 500 }}>
+          <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-mute)', fontWeight: 500 }}>
             {isLoading ? ' ' : weekCount ? `${weekCount} ${plural(weekCount, 'запись', 'записи', 'записей')} на неделе` : 'На неделе записей нет'}
           </p>
         </div>
@@ -661,7 +661,7 @@ function BookingSheet({ open, initial, sessions, onClose, onBooked }: {
       )}
 
       <details style={{ marginTop: 10 }}>
-        <summary style={{ fontSize: 13.5, color: 'var(--text-mute)', cursor: 'pointer', minHeight: 32, display: 'flex', alignItems: 'center' }}>Другое время или название</summary>
+        <summary style={{ fontSize: 14, color: 'var(--text-mute)', cursor: 'pointer', minHeight: 32, display: 'flex', alignItems: 'center' }}>Другое время или название</summary>
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <input type="date" value={date} min={todayStr()} onChange={(e) => { setDate(e.target.value); setTimeTouched(false); }} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
           <input type="time" value={time} onChange={(e) => pickTime(e.target.value)} style={{ ...inputStyle, width: 104, flexShrink: 0 }} />

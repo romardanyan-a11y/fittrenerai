@@ -99,7 +99,7 @@ export function TodayAdvice({
         <span className="num" style={{ fontSize: 20, fontWeight: 650, color: tone }}>{advice.readinessScore}</span>
       </div>
 
-      <div style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+      <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5 }}>
         {advice.reason.charAt(0).toUpperCase() + advice.reason.slice(1)}.
       </div>
 

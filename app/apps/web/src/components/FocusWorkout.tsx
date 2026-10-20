@@ -334,7 +334,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
             <b className="display" style={{ display: 'block', fontSize: 19, fontWeight: 600, overflowWrap: 'anywhere' }}>
               {title.split(' · ')[0]}
             </b>
-            <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums', marginTop: 1 }}>
+            <span style={{ display: 'block', fontSize: 14, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums', marginTop: 1 }}>
               {who ? <b style={{ color: 'var(--text)', fontWeight: 600 }}>{who} · </b> : null}
               {formatClock(elapsed)}
               {/* 30 минут без подходов — секундомер стоит: отметишь подход, пойдёт дальше */}
@@ -427,7 +427,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               <TechniqueThumb mediaId={ex.mediaId} exerciseId={ex.exerciseId} size={72} radius={0} bordered={false} animate icon="dumbbell" />
             </button>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)' }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-mute)' }}>
                 {ex.supersetGroup ? 'Суперсет · ' : ''}{idx + 1} из {exs.length}
               </div>
               <h2 className="display" style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2, margin: '2px 0 0', overflowWrap: 'anywhere' }}>{ex.name}</h2>
@@ -514,7 +514,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           )}
 
           {/* таблица подходов */}
-          <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, margin: '18px 0 6px', padding: '0 2px', fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 8, margin: '18px 0 6px', padding: '0 2px', fontSize: 14, fontWeight: 600, color: 'var(--text-mute)' }}>
             <span>Подход</span>
             <span style={{ textAlign: 'center' }}>кг</span>
             <span style={{ textAlign: 'center' }}>{timed ? 'сек' : 'повт.'}</span>
@@ -645,7 +645,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                         {fb.fb.title}
                       </div>
                     ) : (
-                      <div style={{ fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.3, marginBottom: 2 }}>{fb.fb.title}</div>
+                      <div style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.3, marginBottom: 2 }}>{fb.fb.title}</div>
                     ))}
                     <div style={{ fontSize: 14, fontWeight: 650, lineHeight: 1.3 }}>Как первый подход?</div>
                   </div>
@@ -764,7 +764,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
             {finishing ? 'Сохраняем…' : (
               <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.1 }}>
                 Завершить тренировку
-                <small style={{ fontSize: 13.5, fontWeight: 600 }}>{who ? 'удерживайте' : 'удерживай'}</small>
+                <small style={{ fontSize: 14, fontWeight: 600 }}>{who ? 'удерживайте' : 'удерживай'}</small>
               </span>
             )}
           </HoldButton>

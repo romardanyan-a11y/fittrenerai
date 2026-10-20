@@ -87,9 +87,9 @@ export function BodyWeightCard({ clientId }: { clientId: string }) {
           const at = new Date(Date.now() + 28 * 86_400_000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
           const kg = Math.round((t.avg7 + t.delta * 4) * 10) / 10;
           return (
-            <p style={{ margin: '10px 0 0', padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)', fontSize: 13.5, lineHeight: 1.4, fontWeight: 600 }}>
+            <p style={{ margin: '10px 0 0', padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)', fontSize: 14, lineHeight: 1.4, fontWeight: 600 }}>
               В том же темпе к {at} — около {fmt(kg)} кг
-              <span style={{ display: 'block', fontSize: 13.5, fontWeight: 500, color: 'var(--text-mute)', marginTop: 2 }}>{t.delta > 0 ? '+' : '−'}{fmt(Math.abs(t.delta))} кг в неделю по средним — так держать</span>
+              <span style={{ display: 'block', fontSize: 14, fontWeight: 500, color: 'var(--text-mute)', marginTop: 2 }}>{t.delta > 0 ? '+' : '−'}{fmt(Math.abs(t.delta))} кг в неделю по средним — так держать</span>
             </p>
           );
         })()}
@@ -120,7 +120,7 @@ function Tile({ value, label, tone }: { value: string; label: string; tone?: str
   return (
     <div style={{ background: 'var(--surface-2)', borderRadius: 16, padding: 12, minWidth: 0 }}>
       <b className="display" style={{ display: 'block', fontSize: 24, fontWeight: 600, lineHeight: 1.1, color: tone ?? 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{value}</b>
-      <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', lineHeight: 1.3, marginTop: 3 }}>{label}</span>
+      <span style={{ display: 'block', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.3, marginTop: 3 }}>{label}</span>
     </div>
   );
 }

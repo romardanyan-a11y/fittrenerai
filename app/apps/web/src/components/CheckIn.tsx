@@ -144,7 +144,7 @@ export function useCheckInGate(clientId: string, isSelf: boolean) {
       </p>
       <CheckInScale value={draft} onChange={setDraft} />
       {low && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--surface-2)', fontSize: 13.5, lineHeight: 1.4, color: 'var(--text-dim)' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--surface-2)', fontSize: 14, lineHeight: 1.4, color: 'var(--text-dim)' }}>
           <Icon name="sleep" size={15} style={{ color: 'var(--partial)', flexShrink: 0 }} />
           Сделаем легче: веса снизятся, прогресс это не сломает.
         </div>

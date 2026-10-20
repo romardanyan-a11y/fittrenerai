@@ -472,8 +472,8 @@ function InvoiceRow({ inv, first, onConfirm, onCancel }: { inv: PackageInvoice; 
       </div>
       {open && (
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button variant="ghost" onClick={onCancel} style={{ minHeight: 44, padding: '0 12px', fontSize: 13.5 }}>Отменить счёт</Button>
-          <Button variant={claimed ? 'volt' : 'surface'} onClick={onConfirm} style={{ flex: 1, minWidth: 0, minHeight: 44, padding: '0 12px', fontSize: 13.5 }}>
+          <Button variant="ghost" onClick={onCancel} style={{ minHeight: 44, padding: '0 12px', fontSize: 14 }}>Отменить счёт</Button>
+          <Button variant={claimed ? 'volt' : 'surface'} onClick={onConfirm} style={{ flex: 1, minWidth: 0, minHeight: 44, padding: '0 12px', fontSize: 14 }}>
             <Icon name="check" size={14} strokeWidth={2.4} /> Подтвердить оплату
           </Button>
         </div>

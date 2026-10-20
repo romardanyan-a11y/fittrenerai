@@ -121,7 +121,7 @@ export function GymSheet({ clientId, workoutId, open, onClose }: {
         {gyms.length ? 'Ещё зал' : 'Я в другом зале'}
       </Button>
       {!gyms.length && (
-        <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.4, textAlign: 'center' }}>
+        <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.4, textAlign: 'center' }}>
           Прежние тренировки станут «Основным залом», а эта и следующие — в новом.
         </div>
       )}

@@ -126,7 +126,7 @@ export function WeekMuscles({ program, week, sex }: { program: ClientProgram; we
     <section className="plan-muscles" aria-label={`Что качаем на неделе ${week}`}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
         <h3 style={{ margin: 0, fontSize: 17, fontWeight: 650 }}>Что качаем на неделе</h3>
-        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)' }}>неделя {week}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-mute)' }}>неделя {week}</span>
       </div>
       <p style={{ margin: '4px 0 6px', fontSize: 14, lineHeight: 1.4, color: 'var(--text-dim)' }}>
         Больше всего — {leaders.join(', ')}
@@ -165,7 +165,7 @@ export function WorkoutHistory({ clientId }: { clientId: string }) {
     <section className="plan-history" aria-label="История тренировок">
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
         <h3 style={{ margin: 0, fontSize: 17, fontWeight: 650 }}>История тренировок</h3>
-        {list.length > 0 && <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-mute)' }}>последние {list.length}</span>}
+        {list.length > 0 && <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-mute)' }}>последние {list.length}</span>}
       </div>
       {list.length === 0 ? (
         <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.45, color: 'var(--text-mute)' }}>

@@ -95,7 +95,7 @@ export function NoSessionsCard({ onPlan }: { onPlan: () => void }) {
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 650, fontSize: 15 }}>Сегодня записей нет</div>
-        <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Свободный день — можно записать клиента</div>
+        <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>Свободный день — можно записать клиента</div>
       </div>
       <Button variant="surface" onClick={onPlan} style={{ minHeight: 44, padding: '0 14px', fontSize: 14, flexShrink: 0 }}>
         Записать
@@ -244,7 +244,7 @@ export function StaleWorkoutBanner() {
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 650, fontSize: 15 }}>Тренировка не завершена</div>
-          <div style={{ fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
             {w.title ? `«${w.title}» · ` : ''}
             {clock.paused
               ? `последний подход ${whenRu(clock.endMs)}, шла ${lasted}${doneSets ? ` · подходов ${doneSets}` : ''}`

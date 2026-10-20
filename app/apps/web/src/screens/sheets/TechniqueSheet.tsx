@@ -127,7 +127,7 @@ export function TechniqueSheet() {
               <div style={{ fontSize: 13, fontWeight: 650, color: 'var(--fatigued)', marginBottom: 5 }}>Частые ошибки</div>
               <ul style={{ margin: 0, padding: '0 0 0 18px', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {exercise.techniqueJson.mistakes.map((m, i) => (
-                  <li key={i} style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(m)}</li>
+                  <li key={i} style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(m)}</li>
                 ))}
               </ul>
             </div>
@@ -135,7 +135,7 @@ export function TechniqueSheet() {
           {exercise.techniqueJson.tips && exercise.techniqueJson.tips.length > 0 && (
             <div style={{ marginTop: 10, display: 'flex', gap: 6, alignItems: 'flex-start' }}>
               <Icon name="sparkles" size={14} strokeWidth={1.9} style={{ color: 'var(--text-dim)', marginTop: 1, flexShrink: 0 }} />
-              <span style={{ fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(exercise.techniqueJson.tips.join(' '))}</span>
+              <span style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5 }}>{say(exercise.techniqueJson.tips.join(' '))}</span>
             </div>
           )}
         </Card>
@@ -217,7 +217,7 @@ function MuscleLoadCard({ exercise }: { exercise: Exercise }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {entries.map(([slug, share]) => (
           <div key={slug} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 13.5, color: 'var(--text-dim)', minWidth: 108 }}>
+            <span style={{ fontSize: 14, color: 'var(--text-dim)', minWidth: 108 }}>
               {MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug}
             </span>
             <span style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>

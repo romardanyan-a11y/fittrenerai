@@ -355,7 +355,7 @@ function DayCard({ day, index, done, minutes, today, todayLabel, onStart }: {
             <span style={{ display: 'block', overflowWrap: 'break-word', fontWeight: 600, fontSize: 14, lineHeight: 1.3 }}>
               {day.title}{today ? <span style={{ color: 'var(--plate-red-text)', fontWeight: 650 }}> · {todayLabel}</span> : null}
             </span>
-            <span style={{ display: 'block', fontSize: 13.5, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'break-word' }}>
+            <span style={{ display: 'block', fontSize: 14, color: 'var(--text-mute)', marginTop: 2, overflowWrap: 'break-word' }}>
               {done ? <span style={{ color: 'var(--plate-green-text)', fontWeight: 600 }}>сделана · </span> : null}
               {dayGroups(day)} · {day.exercises.length} упр.{minutes ? ` · ~${minutes} мин` : ''}
             </span>
@@ -461,7 +461,7 @@ function PhaseCards({ program, nowWeek, shownWeek, done, onPick, onOpenDay }: {
                   style={{ flex: 1, minWidth: 0, minHeight: 44, padding: 0, border: 0, background: 'none', color: 'var(--text)', textAlign: 'left', fontSize: 14, lineHeight: 1.25, fontWeight: now ? 700 : 500 }}
                 >
                   Неделя {w.week}
-                  <small style={{ display: 'block', color: 'var(--text-mute)', fontSize: 13.5, fontWeight: 500 }}>
+                  <small style={{ display: 'block', color: 'var(--text-mute)', fontSize: 14, fontWeight: 500 }}>
                     {start ? fmtRange(new Date(start.getTime() + (w.week - 1) * 7 * 86_400_000), 6) : ''}{now ? (start ? ', сейчас' : 'сейчас') : ''}
                   </small>
                 </button>

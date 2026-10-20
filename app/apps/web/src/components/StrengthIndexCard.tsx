@@ -69,7 +69,7 @@ export function StrengthIndexCard({ clientId }: { clientId: string }) {
             <span aria-hidden style={{ height: 6, borderRadius: 999, background: 'var(--surface-2)', overflow: 'hidden' }}>
               {g.score != null && <span style={{ display: 'block', height: '100%', width: `${Math.max(4, g.score)}%`, borderRadius: 999, background: 'var(--plate-yellow)' }} />}
             </span>
-            <span className="mono" style={{ fontSize: 13.5, fontWeight: 650, textAlign: 'right', color: g.score == null ? 'var(--text-mute)' : 'var(--text)' }}>
+            <span className="mono" style={{ fontSize: 14, fontWeight: 650, textAlign: 'right', color: g.score == null ? 'var(--text-mute)' : 'var(--text)' }}>
               {g.score ?? '—'}
             </span>
           </div>
@@ -79,7 +79,7 @@ export function StrengthIndexCard({ clientId }: { clientId: string }) {
       {data.insights.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 12 }}>
           {data.insights.map((t) => (
-            <div key={t} style={{ display: 'flex', gap: 8, fontSize: 13.5, lineHeight: 1.45, color: 'var(--text-dim)' }}>
+            <div key={t} style={{ display: 'flex', gap: 8, fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>
               <Icon name="warning" size={14} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 2 }} />
               <span>{t}</span>
             </div>
