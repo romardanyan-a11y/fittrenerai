@@ -52,7 +52,30 @@ async function reAuth(): Promise<void> {
   if (body.data?.sessionToken) token = body.data.sessionToken;
 }
 
+/**
+ * Для статистики владельца (lib/analytics.ts): отказы и медленные ответы сервера — событием
+ * окна, без импорта аналитики сюда (она сама зовёт api — получился бы круг импортов).
+ */
+function apiSignal(path: string, ms: number, error: string | null) {
+  if (path.startsWith('/events') || path.startsWith('/client-errors')) return;
+  try {
+    window.dispatchEvent(new CustomEvent('setly:api', { detail: { path, ms, error } }));
+  } catch { /* старый webview без CustomEvent — без статистики */ }
+}
+
 async function req<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+  const t0 = Date.now();
+  try {
+    const data = await reqInner<T>(path, init, retried);
+    apiSignal(path, Date.now() - t0, null);
+    return data;
+  } catch (e) {
+    apiSignal(path, Date.now() - t0, e instanceof Error ? e.message : 'ERROR');
+    throw e;
+  }
+}
+
+async function reqInner<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
@@ -86,7 +109,7 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
     if (body.error.code === 'AUTH_REQUIRED' && !retried && !path.startsWith('/auth/')) {
       token = '';
       await reAuth();
-      if (token) return req<T>(path, init, true);
+      if (token) return reqInner<T>(path, init, true);
     }
     throw new Error(body.error.code);
   }
@@ -316,6 +339,7 @@ export const liveApi: Api = {
   adminWhoami: () => req('/admin/whoami'),
   adminStats: (q) => req(`/admin/stats?days=${q.days}${q.src ? `&src=${encodeURIComponent(q.src)}` : ''}`),
   adminPerson: (userId) => req(`/admin/person/${encodeURIComponent(userId)}`),
+  adminFriction: (q) => req(`/admin/friction?days=${q.days}`),
   createCheckout: (planCode, period = 'month') => req('/billing/create-checkout', { method: 'POST', body: JSON.stringify({ planCode, period }) }),
   confirmStubPayment: (paymentId, planCode, period = 'month') => req('/billing/confirm-stub', { method: 'POST', body: JSON.stringify({ paymentId, planCode, period }) }),
   cancelSubscription: async () => { await req('/billing/cancel', { method: 'POST', body: '{}' }); },

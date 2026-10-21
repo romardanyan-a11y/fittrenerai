@@ -2090,6 +2090,36 @@ export const mockApi: Api = {
     await delay(80);
     return mockAdminPerson(userId);
   },
+  async adminFriction() {
+    await delay(80);
+    // демо: как выглядит сводка, когда люди спотыкаются
+    return {
+      from: new Date(Date.now() - 6 * 86_400_000).toISOString(),
+      problems: [
+        { name: 'rage_tap', key: 'Начать', path: '/me', n: 7, users: 3 },
+        { name: 'toast', key: 'Не удалось сохранить', path: '/clients/:id/workout', n: 4, users: 2 },
+        { name: 'api_error', key: '/clients/:id/program/ai · NETWORK_ERROR', path: '/me/program', n: 3, users: 2 },
+        { name: 'dead_tap', key: 'Готовность', path: '/me', n: 5, users: 2 },
+        { name: 'slow', key: '/me/client · 6 с', path: '/me', n: 2, users: 1 },
+        { name: 'js_error', key: "Cannot read properties of undefined (reading 'weeks')", path: '/me/program', n: 1, users: 1 },
+      ],
+      exits: [
+        { name: 'app_hidden', key: '', path: '/role', n: 9, users: 6 },
+        { name: 'app_hidden', key: '', path: '/today', n: 6, users: 4 },
+        { name: 'app_hidden', key: '', path: '/clients', n: 3, users: 2 },
+      ],
+      taps: [
+        { name: 'tap', key: 'Я тренер', path: '/role', n: 14, users: 12 },
+        { name: 'tap', key: 'Добавить клиента', path: '/clients', n: 9, users: 6 },
+        { name: 'tap', key: 'Начать', path: '/me', n: 8, users: 5 },
+      ],
+      screens: [
+        { path: '/role', visits: 20, medianSec: 34 },
+        { path: '/today', visits: 15, medianSec: 12 },
+        { path: '/clients', visits: 11, medianSec: 21 },
+      ],
+    };
+  },
   async getSubscription() {
     await delay(80);
     const self = useApp.getState().session?.tenant.type === 'self';

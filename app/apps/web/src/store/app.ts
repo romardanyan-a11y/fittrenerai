@@ -125,6 +125,8 @@ export const useApp = create<AppState>((set, get) => ({
   toasts: [],
   toast: (text) => {
     const id = Math.random().toString(36).slice(2, 8);
+    // что человеку сказали на экране — в статистику владельца (lib/analytics.ts слушает)
+    try { window.dispatchEvent(new CustomEvent('setly:toast', { detail: { text } })); } catch { /* без статистики */ }
     // одно сообщение за раз (как снекбар Material: новый сначала убирает прежний) —
     // раньше они складывались стопкой и закрывали пол-экрана
     set((st) => ({ toasts: [...st.toasts.map((t) => ({ ...t, leaving: true })), { id, text }] }));
