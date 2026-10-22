@@ -68,6 +68,8 @@ try {
     await prisma.tenantMembership.create({ data: { tenantId: t.id, userId: u.id, role: 'owner', status: 'active' } });
     const coach = await prisma.coachProfile.create({ data: { tenantId: t.id, userId: u.id } });
     const client = await prisma.client.create({ data: { tenantId: t.id, coachId: coach.id, userId: u.id, fullName: 'Анна Тест', primaryGoal: 'сила' } });
+    // пробные 14 дней Setly Pro уже были и кончились — проверяем бесплатный тариф (иначе лимит — 6)
+    if (type === 'self') await prisma.subscription.create({ data: { tenantId: t.id, planCode: 'self_pro', status: 'canceled', provider: 'trial', currentPeriodStart: new Date(Date.now() - 20 * 86_400_000), currentPeriodEnd: new Date(Date.now() - 6 * 86_400_000) } });
     const token = await issueToken({ userId: u.id, tenantId: t.id, role: type === 'self' ? 'client' : 'owner' });
     return { tenantId: t.id, coachId: coach.id, clientId: client.id, token };
   };
@@ -127,6 +129,7 @@ try {
   expect('итоги недели — только тем, кто сам', (c1.error as Json | undefined)?.code, 'FORBIDDEN');
 } finally {
   await prisma.weekAiReview.deleteMany({ where: { tenantId: { in: tenants } } });
+  await prisma.subscription.deleteMany({ where: { tenantId: { in: tenants } } });
   await prisma.aiRequest.deleteMany({ where: { tenantId: { in: tenants } } });
   await prisma.usageCounter.deleteMany({ where: { tenantId: { in: tenants } } });
   await prisma.productEvent.deleteMany({ where: { tenantId: { in: tenants } } });
