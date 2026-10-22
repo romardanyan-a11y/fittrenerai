@@ -13,8 +13,9 @@ describe('Итоги недели', () => {
     expect(reviewWeekStart('2026-10-26')).toBe('2026-10-19'); // пн
     expect(reviewWeekStart('2026-10-22')).toBe('2026-10-12'); // чт
   });
-  it('карточка — с воскресенья по среду', () => {
-    expect(reviewCardVisible('2026-10-25')).toBe(true); // вс
+  it('карточка — с понедельника по среду: в воскресенье неделя ещё идёт', () => {
+    expect(reviewCardVisible('2026-10-25')).toBe(false); // вс
+    expect(reviewCardVisible('2026-10-26')).toBe(true); // пн
     expect(reviewCardVisible('2026-10-28')).toBe(true); // ср
     expect(reviewCardVisible('2026-10-29')).toBe(false); // чт
   });

@@ -97,7 +97,7 @@ try {
   expect('3 тренировки из 3 по умолчанию', [g.review.workouts, g.review.goal], [3, 3]);
   expect('жим вырос', g.review.gains.map((x) => x.name), ['Жим лёжа']);
   expect('есть совет', g.review.tips.length > 0, true);
-  expect('разбора ИИ ещё нет, бесплатно остался 1', [g.ai, g.aiLeft], [null, 1]);
+  expect('разбора ИИ ещё нет, бесплатно остался 1, не Pro', [g.ai, g.aiLeft, (g as unknown as { pro: boolean }).pro], [null, 1, false]);
 
   console.log('разбор ИИ:');
   const a1 = await askAi(self);

@@ -2167,6 +2167,7 @@ export const mockApi: Api = {
       ai: mockWeekAi,
       aiLeft: new URLSearchParams(window.location.search).get('weekai') === '0' ? 0 : mockWeekAi ? 0 : 1,
       aiAvailable: true,
+      pro: false,
     };
   },
   async askWeekReviewAI() {

@@ -15,7 +15,7 @@ import { fmtReportWeek } from './WeeklyReport.js';
  * «Итоги недели» для того, кто занимается сам (22.10.2026, docs/SELF_PRO_STRATEGY.md): тренера нет —
  * в понедельник никто не скажет, как прошла неделя и что менять. Цифры и советы — правилами
  * (domain weekReview), бесплатно; «Разбор ИИ-тренера» — один в месяц бесплатно, в Setly Pro —
- * каждую неделю. Карточка на главной — с воскресенья по среду, панель — 'week-recap'.
+ * каждую неделю. Карточка на главной — с понедельника по среду, панель — 'week-recap'.
  */
 
 const kg = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
@@ -138,6 +138,8 @@ export function WeekReviewPanel() {
             <div className="wr-title"><Icon name="sparkles" size={16} />Разбор ИИ-тренера</div>
             {data.ai ? (
               <p className="wr-ai-text">{data.ai.text}</p>
+            ) : data.aiLeft === 0 && data.pro ? (
+              <p className="wr-ai-hint">Разборы на этот месяц закончились — новые с 1-го числа. Советы выше посчитаны по твоим тренировкам.</p>
             ) : data.aiLeft === 0 ? (
               <>
                 <p className="wr-ai-hint">Бесплатный разбор в этом месяце уже был. В Setly Pro — разбор каждую неделю.</p>

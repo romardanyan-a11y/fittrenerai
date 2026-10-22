@@ -52,10 +52,13 @@ export function reviewWeekStart(today: string): string {
   return weekdayMon(today) === 6 ? monday : shift(monday, -7);
 }
 
-/** Карточку на главной показываем с воскресенья по среду: дальше неделя уже не «прошлая». */
+/**
+ * Карточку на главной показываем с понедельника по среду — неделя уже закрыта, а дальше она уже
+ * не «прошлая». В воскресенье неделя ещё идёт (утром «2 из 3» — неправда): вечером туда ведёт
+ * кнопка воскресных итогов в Telegram, в любой день — «Я» → «Итоги недели».
+ */
 export function reviewCardVisible(today: string): boolean {
-  const d = weekdayMon(today);
-  return d === 6 || d <= 2;
+  return weekdayMon(today) <= 2;
 }
 
 function bestSet(sets: { weight: number; reps: number; done: boolean }[]) {

@@ -230,6 +230,8 @@ export interface WeekReviewData {
   /** сколько разборов ИИ осталось в этом месяце; null — без ограничения */
   aiLeft: number | null;
   aiAvailable: boolean;
+  /** лимит разборов — как в Setly Pro (оплачен, пробный или всё открыто, пока нет оплаты) */
+  pro: boolean;
 }
 
 export interface Api {

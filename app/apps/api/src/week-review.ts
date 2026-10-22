@@ -7,7 +7,7 @@ import { localDate, addDays } from './time.js';
 import { validTimeZone } from './program-schedule.js';
 import { pausesOf } from './pauses.js';
 import { weekReviewAI, aiLive, type AiCallMeta } from './ai.js';
-import { checkAndCountUsage, refundUsage, usageThisMonth } from './entitlements.js';
+import { checkAndCountUsage, refundUsage, usageThisMonth, planForTenant } from './entitlements.js';
 
 /**
  * «Итоги недели» в приложении для того, кто занимается сам (22.10.2026, docs/SELF_PRO_STRATEGY.md).
@@ -74,10 +74,11 @@ export function registerWeekReview(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const r = await selfClient(c, id); if ('error' in r) return r.error;
     const weekStart = weekOf((req.query as { week?: string }).week, validTimeZone(r.client.timeZone));
-    const [review, saved, usage] = await Promise.all([
+    const [review, saved, usage, plan] = await Promise.all([
       reviewFor(c.tenantId, id, weekStart, r.client.pauses),
       prisma.weekAiReview.findUnique({ where: { clientId_weekStart: { clientId: id, weekStart } }, select: { text: true, createdAt: true } }),
       usageThisMonth(c.tenantId, METRIC, LIMIT_KEY),
+      planForTenant(c.tenantId),
     ]);
     return ok({
       weekStart,
@@ -86,6 +87,8 @@ export function registerWeekReview(app: FastifyInstance) {
       // сколько разборов ИИ осталось в этом месяце; null — без ограничения
       aiLeft: usage.limit < 0 ? null : Math.max(0, usage.limit - usage.used),
       aiAvailable: aiLive,
+      // кончились разборы на Pro — предлагать Pro нечего, только «новые с 1-го числа»
+      pro: plan.grace || plan.code === 'self_pro',
     });
   });
 
