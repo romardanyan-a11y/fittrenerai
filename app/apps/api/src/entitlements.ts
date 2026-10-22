@@ -1,6 +1,6 @@
 import { prisma } from '@fit/db';
 import { SELF_TENANT } from '@fit/shared';
-import { PLAN_LIMITS, TRIAL_DAYS, TRIAL_PLAN, planByCode } from '@fit/shared/data';
+import { PLAN_LIMITS, TRIAL_DAYS, TRIAL_PLAN, SELF_TRIAL_PLAN, planByCode } from '@fit/shared/data';
 
 /**
  * Plan entitlements + monthly usage counters (ADR-007, 03_BILLING_STRATEGY).
@@ -43,9 +43,9 @@ export async function planForTenant(tenantId: string) {
   ]);
   const self = tenant?.type === SELF_TENANT;
   let sub = current;
-  // оплату подключили — тренер, у которого подписки ещё не было (в том числе пришедший до
-  // запуска оплаты), сначала получает свои 14 дней Pro, а не сразу бесплатный на 3 клиента
-  if (!sub && !self && billingLive && (await startTrialIfNew(tenantId))) sub = await activeSubscription(tenantId);
+  // оплату подключили — тот, у кого подписки ещё не было (в том числе пришедший до запуска
+  // оплаты), сначала получает свои 14 дней Pro: тренер — Pro 25, занимающийся сам — Setly Pro
+  if (!sub && billingLive && (await startTrialIfNew(tenantId))) sub = await activeSubscription(tenantId);
   const audience: 'coach' | 'self' = self ? 'self' : 'coach';
   const grace = !sub && !billingLive;
   const code = sub?.planCode ?? (self ? 'self_free' : 'start');
@@ -61,17 +61,21 @@ export async function entitlement(tenantId: string, key: string, fallback: numbe
 }
 
 /**
- * Новому тренеру — 14 дней Pro (как у конкурентов). Один раз на кабинет и только когда оплата
- * подключена: пока всё открыто, пробные дни сгорали бы впустую. Вернёт true, если завёл.
+ * Новому — 14 дней Pro (как у конкурентов): тренеру Pro 25, занимающемуся сам — Setly Pro.
+ * Один раз на кабинет и только когда оплата подключена: пока всё открыто, пробные дни сгорали
+ * бы впустую. Вернёт true, если завёл.
  */
 export async function startTrialIfNew(tenantId: string): Promise<boolean> {
   if (!billingLive) return false;
-  const had = await prisma.subscription.count({ where: { tenantId } });
-  if (had) return false;
+  const [had, tenant] = await Promise.all([
+    prisma.subscription.count({ where: { tenantId } }),
+    prisma.tenant.findUnique({ where: { id: tenantId }, select: { type: true } }),
+  ]);
+  if (had || !tenant) return false;
   const now = new Date();
   await prisma.subscription.create({
     data: {
-      tenantId, planCode: TRIAL_PLAN, status: 'trialing', provider: 'trial',
+      tenantId, planCode: tenant.type === SELF_TENANT ? SELF_TRIAL_PLAN : TRIAL_PLAN, status: 'trialing', provider: 'trial',
       currentPeriodStart: now, currentPeriodEnd: new Date(now.getTime() + TRIAL_DAYS * 86_400_000),
     },
   });

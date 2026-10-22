@@ -370,6 +370,8 @@ app.post('/auth/become-self', AUTH_RATE, async (req) => {
     });
     return m;
   });
+  // 14 дней Setly Pro (когда оплата подключена; до этого и так всё открыто)
+  await startTrialIfNew(membership.tenantId).catch(() => undefined);
   track('role_self', { userId: user.id, tenantId: membership.tenantId });
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({

@@ -55,6 +55,12 @@ export const PLAN_LIMITS: Record<string, PlanLimits> = {
 /** 14 дней Pro новому тренеру — как у конкурентов. */
 export const TRIAL_DAYS = 14;
 export const TRIAL_PLAN = 'pro25';
+/**
+ * И занимающемуся сам — 14 дней Setly Pro (23.10.2026, docs/SELF_PRO_STRATEGY.md): за две недели
+ * приходят два «Итога недели» с разбором ИИ — человек видит, за что платить. Пробные 17–32 дня
+ * конвертируют в оплату лучше коротких (RevenueCat 2025); 14 — как у тренеров.
+ */
+export const SELF_TRIAL_PLAN = 'self_pro';
 /** Первым 50 платящим тренерам — −50 % навсегда. */
 export const FOUNDING_SLOTS = 50;
 export const FOUNDING_DISCOUNT_PCT = 50;
