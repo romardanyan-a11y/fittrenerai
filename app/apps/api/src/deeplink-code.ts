@@ -60,12 +60,13 @@ export function readClientInviteCode(code: string): string | null {
   return got.length === want.length && crypto.timingSafeEqual(got, want) ? id : null;
 }
 
-export function makeShortCode(kind: 'inv' | 'ref', id: string): string {
+/** inv — клиентский инвайт тренера, ref — «приведи тренера», fr — «позови друга» у занимающегося сам. */
+export function makeShortCode(kind: 'inv' | 'ref' | 'fr', id: string): string {
   return `${kind}_${packId(id)}${sign(kind, id)}`;
 }
 
 /** id из короткого кода или null (чужой вид кода, битая подпись, старый длинный формат). */
-export function readShortCode(kind: 'inv' | 'ref', code: string): string | null {
+export function readShortCode(kind: 'inv' | 'ref' | 'fr', code: string): string | null {
   if (!code.startsWith(`${kind}_`) || code.includes('.')) return null;
   const body = code.slice(kind.length + 1);
   if (body.length <= SIG_LEN) return null;

@@ -73,6 +73,8 @@ function eventText(name: string, p: Record<string, unknown> | null): string {
     case 'limit_reached': return 'Упёрся в лимит клиентов';
     case 'billing_open': return 'Открыл тарифы';
     case 'checkout_start': return `Начал оплату${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
+    case 'friend_joined': return 'Пришёл по ссылке друга';
+    case 'friend_rewarded': return 'Друг провёл первую тренировку — обоим месяц Setly Pro';
     case 'payment': return `Оплатил${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
     case 'nudge': return `Бот напомнил: ${NUDGE_RU[s('kind')] ?? s('kind')}`;
     case 'session_start': return `Зашёл · ${s('via') === 'telegram' ? 'Telegram' : 'сайт'}${s('os') ? `, ${OS_RU[s('os')] ?? s('os')}` : ''}`;

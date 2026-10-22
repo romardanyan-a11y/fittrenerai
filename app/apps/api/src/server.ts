@@ -22,7 +22,7 @@ import { ok, fail, ctx, canAccessClient, ownClientId } from './http.js';
 import { checkAndCountUsage, entitlement, startTrialIfNew } from './entitlements.js';
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
-import { registerReferral, attachCoachByReferral } from './referral.js';
+import { registerReferral, attachCoachByReferral, noteFriendInvite } from './referral.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
 import { registerMedia } from './media.js';
 import { registerReminders } from './reminders.js';
@@ -198,8 +198,10 @@ async function telegramSession(o: {
   if (viaMainBot && allowsWrite) await markMainBotChat(tgId);
   const isNewUser = found.created;
   // статистика: откуда пришёл (метка ссылки из ролика — один раз) и что открыл приложение
-  const source = startParam?.startsWith('src_') || startParam?.startsWith('ref_') ? sourceFrom(startParam) : null;
+  const source = startParam?.startsWith('src_') || startParam?.startsWith('ref_') || startParam?.startsWith('fr_') ? sourceFrom(startParam) : null;
   await setSourceOnce(user.id, source);
+  // «Позови друга»: новому — запомнить, кто позвал; месяц Setly Pro обоим — после первой тренировки
+  if (isNewUser && startParam?.startsWith('fr_')) await noteFriendInvite(startParam, user.id).catch(() => undefined);
   if (username && username !== user.telegramUsername) {
     await prisma.user.update({ where: { id: user.id }, data: { telegramUsername: username } }).catch(() => undefined);
   }

@@ -34,6 +34,15 @@ const word = (n: number, one: string, few: string, many: string) =>
 
 export function MyProfileScreen() {
   const bot = useBotUsername();
+  const { data: friends } = useQuery({ queryKey: ['friend-link'], queryFn: () => api.getFriendLink(), staleTime: 10 * 60_000 });
+  async function inviteFriend() {
+    haptics.selection();
+    // ссылка с кодом — если сервер не ответил, всё равно зовём, просто без отметки «от друга»
+    const url = friends?.url ?? (await api.getFriendLink().then((r) => r.url).catch(() => `https://t.me/${bot}`));
+    shareToTelegram(url, isSelf
+      ? 'Давай тренироваться вместе! Я занимаюсь в Setly: программа под тебя, веса и прогресс считаются сами. Проведёшь первую тренировку — нам обоим месяц Setly Pro 💪'
+      : 'Давай тренироваться вместе! Я занимаюсь в Setly: программа под тебя, веса и прогресс считаются сами. Присоединяйся 💪');
+  }
   const isSelf = useIsSelf();
   const session = useApp((s) => s.session);
   const theme = useApp((s) => s.theme);
@@ -233,11 +242,15 @@ export function MyProfileScreen() {
           </ListRow>
           {/* вдвоём бросают реже (15.10.2026): с партнёром тренируются дольше и чаще —
               эффект Кёлера (Feltz 2011) и групповая сплочённость (Carron 1996) */}
-          <ListRow onClick={() => { haptics.selection(); shareToTelegram(`https://t.me/${bot}`, 'Давай тренироваться вместе! Я занимаюсь в Setly: программа под тебя, веса и прогресс считаются сами. Присоединяйся 💪'); }}>
+          {/* ссылка с кодом fr_ (23.10.2026): видно, кто кого позвал, и у занимающегося сам — месяц
+              Setly Pro обоим, когда друг проведёт первую тренировку (referral.ts) */}
+          <ListRow onClick={() => void inviteFriend()}>
             <RowIcon name="users" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Позвать друга</div>
-              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>вдвоём бросают реже</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
+                {isSelf ? (friends?.rewarded ? `месяцев Setly Pro за друзей: ${friends.rewarded}` : 'первая тренировка друга — месяц Setly Pro обоим') : 'вдвоём бросают реже'}
+              </div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>
