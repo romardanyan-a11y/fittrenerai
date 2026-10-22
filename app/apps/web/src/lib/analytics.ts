@@ -18,6 +18,8 @@ import { useOverlay } from '../store/ui.js';
 const YM_ID: number | null = null;
 
 type Props = Record<string, string | number | boolean | null>;
+/** Частые события — в Метрику целями не шлём, только к нам. */
+const NOISY = new Set(['screen', 'panel', 'tap', 'dead_tap', 'disabled_tap', 'toast', 'api_error', 'slow', 'app_hidden', 'session_start', 'rage_tap', 'js_error']);
 const queue: Array<{ name: string; props?: Props; at: number }> = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -25,7 +27,7 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 export function track(name: string, props?: Props) {
   if (api.mode !== 'live' || !useApp.getState().session) return;
   queue.push({ name, props, at: Date.now() });
-  if (name !== 'screen' && name !== 'panel') ymCall('reachGoal', name, props);
+  if (!NOISY.has(name)) ymCall('reachGoal', name, props);
   if (!timer) timer = setTimeout(flush, 4000);
 }
 
@@ -64,20 +66,137 @@ export function useAnalytics() {
 
   useEffect(() => {
     if (!session) return;
-    track('screen', { path });
+    // сколько пробыл на прошлом экране — видно, где думают, а где проскакивают
+    const now = Date.now();
+    track('screen', { path, from: cur.path, ms: cur.path ? now - cur.since : null });
+    cur.path = path; cur.since = now;
     ymCall('hit', path);
   }, [session, path]);
+
+  useEffect(() => {
+    if (!session) return;
+    track('session_start', deviceInfo());
+    return installFrictionWatch();
+  }, [session]);
 
   useEffect(() => {
     let prev = useOverlay.getState().open;
     return useOverlay.subscribe((s) => {
       if (s.open && s.open !== prev) {
-        track('panel', { name: s.open });
+        track('panel', { name: s.open, path: cur.path });
         if (s.open === 'billing') track('billing_open');
       }
       prev = s.open;
     });
   }, []);
+}
+
+/* ------------------------------ где спотыкаются ------------------------------ */
+
+/** Текущий экран и с какого момента — для времени на экране и подписи событий. */
+const cur = { path: '', since: Date.now(), panel: '' as string };
+const sessionStart = Date.now();
+
+/** Что за устройство: Telegram или сайт, телефон, ширина — без личных данных. */
+function deviceInfo(): Props {
+  const ua = navigator.userAgent;
+  const os = /iPhone|iPad/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : /Mac/.test(ua) ? 'mac' : /Windows/.test(ua) ? 'windows' : 'other';
+  const tg = (window as unknown as { Telegram?: { WebApp?: { platform?: string; version?: string; initData?: string } } }).Telegram?.WebApp;
+  return {
+    via: tg?.initData ? 'telegram' : 'web',
+    os,
+    tg: tg?.initData ? `${tg.platform ?? ''} ${tg.version ?? ''}`.trim() : null,
+    w: window.innerWidth,
+    theme: document.documentElement.getAttribute('data-theme'),
+  };
+}
+
+/**
+ * Подпись нажатой кнопки: aria-label или текст, коротко. Длинные числа прячем (это суммы,
+ * коды, номера — не то, что нужно видеть в статистике).
+ */
+function labelOf(el: Element): string {
+  // из текста — только первая строка: в строке клиента ниже имени идут сон, травмы и еда,
+  // а это сведения о здоровье — им в статистике не место
+  const text = ((el as HTMLElement).innerText || el.textContent || '').trim().split('\n')[0] ?? '';
+  const raw = el.getAttribute('aria-label') || el.getAttribute('title') || text;
+  return raw.replace(/\s+/g, ' ').replace(/\d{5,}/g, '…').trim().slice(0, 60);
+}
+
+/**
+ * Какую карточку тронули мимо кнопок — по её заголовку, а не по тексту под пальцем:
+ * под пальцем бывает сообщение в чате, еда или самочувствие.
+ */
+function cardTitle(card: Element): string {
+  const h = card.querySelector('h1, h2, h3, h4, [class*=title]');
+  return h ? labelOf(h).slice(0, 40) : card.tagName.toLowerCase();
+}
+
+/** Нажатия, «злые» нажатия, ошибки, отказы сервера, медленные ответы, сообщения на экране. */
+function installFrictionWatch(): () => void {
+  const clicks: Array<{ t: number; x: number; y: number }> = [];
+  let lastRage = 0;
+  const onClick = (e: MouseEvent) => {
+    const target = e.target as Element | null;
+    const el = target?.closest?.('button, a, [role=button], [role=tab], [role=radio], [role=switch], [role=checkbox], input[type=checkbox], select, summary');
+    const now = Date.now();
+    // три касания за секунду в одно место — человек жмёт, а ничего не происходит.
+    // Кроме ступенек ± (data-repeat): «+» три раза подряд — это +7,5 кг, а не злость
+    const card = el ? null : target?.closest?.('section, article, .card, [class*=card]') ?? null;
+    if (!el?.closest('[data-repeat]')) {
+      clicks.push({ t: now, x: e.clientX, y: e.clientY });
+      while (clicks.length && now - clicks[0]!.t > 1000) clicks.shift();
+      const near = clicks.filter((c) => Math.abs(c.x - e.clientX) < 30 && Math.abs(c.y - e.clientY) < 30);
+      if (near.length >= 3 && now - lastRage > 3000) {
+        lastRage = now;
+        track('rage_tap', { path: cur.path, label: el ? labelOf(el) : card ? cardTitle(card) : 'фон', panel: useOverlay.getState().open ?? null });
+      }
+    }
+    if (!el) {
+      // касание мимо кнопок по карточке — «думал, что это кнопка»
+      if (card) track('dead_tap', { path: cur.path, label: cardTitle(card) });
+      return;
+    }
+    if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') {
+      track('disabled_tap', { path: cur.path, label: labelOf(el) });
+      return;
+    }
+    track('tap', { path: cur.path, label: labelOf(el), panel: useOverlay.getState().open ?? null });
+  };
+  const onError = (e: ErrorEvent) => track('js_error', { path: cur.path, message: String(e.message || 'error').slice(0, 120), src: (e.filename || '').split('/').pop()?.slice(0, 40) ?? null });
+  const onRejection = (e: PromiseRejectionEvent) => {
+    const msg = e.reason instanceof Error ? e.reason.message : String(e.reason);
+    // отказы сервера считаем отдельно (api_error) — здесь только сбои кода
+    if (/^(NETWORK_ERROR|HTTP_\d+|RATE_LIMITED|[A-Z_]{3,})$/.test(msg)) return;
+    track('js_error', { path: cur.path, message: msg.slice(0, 120), src: 'promise' });
+  };
+  const onApi = (e: Event) => {
+    const d = (e as CustomEvent<{ path: string; ms: number; error: string | null }>).detail;
+    const route = screenPath(d.path.split('?')[0] ?? d.path);
+    if (d.error) track('api_error', { path: cur.path, route, code: d.error, ms: d.ms });
+    else if (d.ms > 4000) track('slow', { path: cur.path, route, ms: d.ms });
+  };
+  const onToast = (e: Event) => track('toast', { path: cur.path, text: String((e as CustomEvent<{ text: string }>).detail?.text ?? '').slice(0, 120) });
+  const onHide = () => {
+    if (document.visibilityState !== 'hidden') return;
+    // ушёл из приложения: где и через сколько — так видно, на каком экране бросают
+    track('app_hidden', { path: cur.path, ms: Date.now() - cur.since, session_ms: Date.now() - sessionStart, panel: useOverlay.getState().open ?? null });
+    flush();
+  };
+  document.addEventListener('click', onClick, true);
+  window.addEventListener('error', onError);
+  window.addEventListener('unhandledrejection', onRejection);
+  window.addEventListener('setly:api', onApi);
+  window.addEventListener('setly:toast', onToast);
+  document.addEventListener('visibilitychange', onHide);
+  return () => {
+    document.removeEventListener('click', onClick, true);
+    window.removeEventListener('error', onError);
+    window.removeEventListener('unhandledrejection', onRejection);
+    window.removeEventListener('setly:api', onApi);
+    window.removeEventListener('setly:toast', onToast);
+    document.removeEventListener('visibilitychange', onHide);
+  };
 }
 
 /* ------------------------------ Яндекс Метрика ------------------------------ */

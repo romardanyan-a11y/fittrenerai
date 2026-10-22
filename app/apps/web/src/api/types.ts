@@ -629,6 +629,8 @@ export interface Api {
   adminWhoami(): Promise<{ admin: boolean }>;
   adminStats(q: { days: number; src?: string }): Promise<AdminStats>;
   adminPerson(userId: string): Promise<{ events: Array<{ name: string; at: string; props: Record<string, unknown> | null }> }>;
+  /** где спотыкаются: ошибки, отказы, «злые» касания; где уходят; что нажимают */
+  adminFriction(q: { days: number }): Promise<AdminFriction>;
 
   /* meta */
   readonly mode: 'mock' | 'live';
@@ -665,6 +667,15 @@ export interface AdminPerson {
   lastSeen: string;
   clients: number;
 }
+export interface AdminFrictionRow { name: string; key: string; path: string; n: number; users: number }
+export interface AdminFriction {
+  from: string;
+  problems: AdminFrictionRow[];
+  exits: AdminFrictionRow[];
+  taps: AdminFrictionRow[];
+  screens: Array<{ path: string; visits: number; medianSec: number }>;
+}
+
 export interface AdminStats {
   from: string;
   coach: AdminStep[];

@@ -24,7 +24,7 @@ globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestI
 }) as typeof fetch;
 process.env.TELEGRAM_BOT_TOKEN ||= 'test-token';
 
-const { sourceFrom, setSourceOnce, cohort, funnel, bySource, runCoachOnboardingNudges, digestText, track } = await import('../src/analytics.js');
+const { sourceFrom, setSourceOnce, cohort, funnel, bySource, runCoachOnboardingNudges, digestText, track, frictionSummary } = await import('../src/analytics.js');
 
 let failed = 0;
 const expect = (label: string, actual: unknown, want: unknown) => {
@@ -102,6 +102,25 @@ try {
   track('screen', { userId: a.id, props: { path: '/today' } });
   const text = await digestText(new Date(t0.getTime() - 60_000), new Date(t0.getTime() + 86_400_000), 'Тест');
   expect('сводка собирается', /Пришли: \d+/.test(text) && /оплатили: \d+/.test(text), true);
+
+  console.log('где спотыкаются:');
+  const ev = (userId: string, name: string, props: Record<string, unknown>) =>
+    prisma.productEvent.create({ data: { name, userId, at: new Date(), props: props as object } });
+  await ev(a.id, 'rage_tap', { path: '/me', label: `Начать ${tag}` });
+  await ev(b.id, 'rage_tap', { path: '/me', label: `Начать ${tag}` });
+  await ev(b.id, 'rage_tap', { path: '/me', label: `Начать ${tag}` });
+  await ev(a.id, 'api_error', { path: '/me', route: `/x/${tag}`, code: 'NETWORK_ERROR' });
+  await ev(a.id, 'app_hidden', { path: `/role-${tag}` });
+  await ev(a.id, 'tap', { path: '/today', label: `Добавить ${tag}` });
+  await ev(a.id, 'screen', { path: '/clients', from: `/today-${tag}`, ms: 12_000 });
+  await ev(b.id, 'screen', { path: '/clients', from: `/today-${tag}`, ms: 30_000 });
+  const fr = await frictionSummary(new Date(Date.now() - 60_000), new Date(Date.now() + 60_000));
+  const rage = fr.problems.find((r) => r.key === `Начать ${tag}`);
+  expect('«злые» касания: 2 человека, 3 раза', rage && [rage.name, rage.users, rage.n], ['rage_tap', 2, 3]);
+  expect('отказ сервера — с адресом и кодом', fr.problems.some((r) => r.key === `/x/${tag} · NETWORK_ERROR`), true);
+  expect('где вышли', fr.exits.some((r) => r.path === `/role-${tag}` && r.users === 1), true);
+  expect('что нажимают', fr.taps.some((r) => r.key === `Добавить ${tag}`), true);
+  expect('время на экране — медиана', fr.screens.find((r) => r.path === `/today-${tag}`)?.medianSec, 30);
 } finally {
   await new Promise((r) => setTimeout(r, 300));
   await prisma.productEvent.deleteMany({ where: { userId: { in: users } } });

@@ -413,6 +413,7 @@ function StepBtn({ children, onClick, compact }: { children: React.ReactNode; on
   return (
     <button
       onClick={() => { haptics.selection(); onClick(); }}
+      data-repeat
       style={{
         width: compact ? 30 : 44,
         height: 44,

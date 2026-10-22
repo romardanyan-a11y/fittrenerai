@@ -477,7 +477,7 @@ function BigStepper({ label, value, shown, onMinus, onPlus, onTap }: {
   // «57,5», а не «57.5»: в русском дробь пишется через запятую
   const text = shown ?? String(value).replace('.', ',');
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+    <div data-repeat style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
       <button onClick={onMinus} aria-label={`Меньше: ${label}`} style={roundBtn(64)} {...pressHandlers<HTMLButtonElement>(0.9)}>
         <Icon name="minus" size={26} strokeWidth={2.4} />
       </button>

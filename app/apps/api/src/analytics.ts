@@ -268,6 +268,13 @@ export async function digestText(from: Date, to: Date, title: string): Promise<s
   // застряли — тренеры за последние 14 дней без единого клиента дольше суток
   const recent = await cohort(new Date(Date.now() - 14 * DAY), new Date());
   const stuck = recent.filter((p) => p.kind === 'coach' && p.clients === 0 && Date.now() - Date.parse(p.createdAt) > DAY).length;
+  // кто и сколько раз споткнулся: ошибки, «не сработало», сообщения об ошибках
+  const bumps = await prisma.productEvent.findMany({
+    where: { at: { gte: from, lte: to }, name: { in: ['js_error', 'api_error', 'rage_tap', 'dead_tap', 'slow'] } },
+    select: { userId: true },
+  });
+  const bumpPeople = new Set(bumps.map((b) => b.userId).filter(Boolean)).size;
+  const active = await prisma.productEvent.findMany({ where: { at: { gte: from, lte: to }, name: 'session_start' }, select: { userId: true }, distinct: ['userId'] });
   return [
     `${title}`,
     '',
@@ -275,6 +282,7 @@ export async function digestText(from: Date, to: Date, title: string): Promise<s
     `Тренеры: ${coaches.length} · занимаются сами: ${self.length} · роль не выбрали: ${guests.length}`,
     `Добавили клиента: ${n('client')} · клиент вошёл: ${n('connected')}`,
     `Открыли тарифы: ${n('billing')} · начали оплату: ${n('checkout')} · оплатили: ${n('paid')}`,
+    `Заходили в приложение: ${active.length}${bumps.length ? ` · споткнулись: ${bumpPeople} (${bumps.length} раз) — подробно в «Где спотыкаются»` : ''}`,
     stuck ? `\nЗа 2 недели ${stuck} ${stuck === 1 ? 'тренер' : stuck < 5 ? 'тренера' : 'тренеров'} больше суток без клиента — список в статистике.` : '',
   ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
 }
@@ -357,10 +365,62 @@ const EventsBody = z.object({
   })).max(50),
 });
 
+/** События «споткнулся» — их сводка в /admin/friction и красным в истории человека. */
+const PROBLEM = ['js_error', 'api_error', 'rage_tap', 'dead_tap', 'disabled_tap', 'slow', 'toast'];
+
 const RANGE = z.object({
   days: z.coerce.number().int().min(1).max(365).default(7),
   src: z.string().regex(/^[a-z0-9]{1,24}$/).optional(),
 });
+
+/** Сводка «где спотыкаются» за период — для /admin/friction (и проверки на живой базе). */
+export async function frictionSummary(from: Date, to: Date) {
+  // владельца и его проверки не считаем — смотрим на людей
+  const admins = await prisma.user.findMany({ where: { telegramUserId: { in: adminIds() } }, select: { id: true } });
+  const skip = new Set(admins.map((a) => a.id));
+  const rows = await prisma.productEvent.findMany({
+    where: { at: { gte: from, lte: to }, name: { in: [...PROBLEM, 'tap', 'app_hidden', 'screen'] } },
+    orderBy: { at: 'desc' },
+    take: 30_000,
+    select: { name: true, userId: true, props: true },
+  });
+  type Agg = { name: string; key: string; path: string; n: number; users: Set<string> };
+  const group = (list: typeof rows, keyOf: (p: Record<string, unknown>) => string) => {
+    const m = new Map<string, Agg>();
+    for (const r of list) {
+      if (r.userId && skip.has(r.userId)) continue;
+      const p = (r.props ?? {}) as Record<string, unknown>;
+      const key = keyOf(p);
+      const path = String(p.path ?? '');
+      const id = `${r.name}|${key}|${path}`;
+      const a = m.get(id) ?? { name: r.name, key, path, n: 0, users: new Set<string>() };
+      a.n += 1; if (r.userId) a.users.add(r.userId);
+      m.set(id, a);
+    }
+    return [...m.values()].sort((x, y) => y.users.size - x.users.size || y.n - x.n).map((a) => ({ name: a.name, key: a.key, path: a.path, n: a.n, users: a.users.size }));
+  };
+  // что именно: подпись кнопки, текст ошибки или сообщения, адрес запроса с кодом/временем
+  const keyOfProblem = (p: Record<string, unknown>) => String(
+    p.label ?? p.message ?? p.text ?? (p.route ? `${String(p.route)} · ${String(p.code ?? `${Math.round(Number(p.ms ?? 0) / 1000)} с`)}` : ''),
+  );
+  const problems = group(rows.filter((r) => PROBLEM.includes(r.name)), keyOfProblem).slice(0, 40);
+  const exits = group(rows.filter((r) => r.name === 'app_hidden'), () => '').slice(0, 15);
+  const taps = group(rows.filter((r) => r.name === 'tap'), (p) => String(p.label ?? '')).slice(0, 30);
+  // сколько в среднем смотрят экран (медиана): долго — думают или не понимают
+  const times = new Map<string, number[]>();
+  for (const r of rows) {
+    if (r.name !== 'screen' || (r.userId && skip.has(r.userId))) continue;
+    const p = (r.props ?? {}) as Record<string, unknown>;
+    const ms = Number(p.ms); const fromPath = String(p.from ?? '');
+    if (!fromPath || !Number.isFinite(ms) || ms <= 0 || ms > 30 * 60_000) continue;
+    (times.get(fromPath) ?? times.set(fromPath, []).get(fromPath)!).push(ms);
+  }
+  const screens = [...times.entries()].map(([path, arr]) => {
+    const sorted = arr.sort((a, b) => a - b);
+    return { path, visits: arr.length, medianSec: Math.round(sorted[Math.floor(sorted.length / 2)]! / 1000) };
+  }).sort((a, b) => b.visits - a.visits).slice(0, 20);
+  return { problems, exits, taps, screens };
+}
 
 export function registerAnalytics(app: FastifyInstance) {
   // приложение присылает экраны, панели и кнопки пачкой
@@ -434,11 +494,28 @@ export function registerAnalytics(app: FastifyInstance) {
     });
   });
 
+  /**
+   * Где спотыкаются (21.10.2026, владелец: «чтобы я понимал, что они делают и где
+   * спотыкаются»): ошибки, отказы сервера, «злые» и мимо-кнопок касания, сообщения об
+   * ошибках, медленные экраны; где уходят из приложения; что нажимают чаще всего.
+   * Считаем в коде по сырым событиям периода — людей пока немного.
+   */
+  app.get('/admin/friction', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (!(await isAdmin(c.userId))) return fail('FORBIDDEN', 'только для владельца');
+    const q = RANGE.safeParse(req.query);
+    if (!q.success) return fail('BAD_REQUEST', 'days/src');
+    const to = new Date();
+    const from = dayStart(localDate(new Date(to.getTime() - (q.data.days - 1) * DAY), TZ));
+    return ok({ from: from.toISOString(), ...(await frictionSummary(from, to)) });
+  });
+
   app.get('/admin/person/:id', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     if (!(await isAdmin(c.userId))) return fail('FORBIDDEN', 'только для владельца');
     const { id } = req.params as { id: string };
-    const events = await prisma.productEvent.findMany({ where: { userId: id }, orderBy: { at: 'desc' }, take: 400, select: { name: true, at: true, props: true } });
+    // с касаниями событий много: последние 1500 — это несколько дней пользования
+    const events = await prisma.productEvent.findMany({ where: { userId: id }, orderBy: { at: 'desc' }, take: 1500, select: { name: true, at: true, props: true } });
     return ok({ events: events.reverse().map((e) => ({ name: e.name, at: e.at.toISOString(), props: e.props })) });
   });
 

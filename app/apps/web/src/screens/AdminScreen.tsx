@@ -75,9 +75,29 @@ function eventText(name: string, p: Record<string, unknown> | null): string {
     case 'checkout_start': return `Начал оплату${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
     case 'payment': return `Оплатил${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
     case 'nudge': return `Бот напомнил: ${NUDGE_RU[s('kind')] ?? s('kind')}`;
+    case 'session_start': return `Зашёл · ${s('via') === 'telegram' ? 'Telegram' : 'сайт'}${s('os') ? `, ${OS_RU[s('os')] ?? s('os')}` : ''}`;
+    case 'tap': return `Нажал «${s('label')}»${s('panel') ? ` · ${PANEL_RU[s('panel')] ?? s('panel')}` : ''}`;
+    case 'rage_tap': return `Жал несколько раз подряд: «${s('label')}» — похоже, не сработало`;
+    case 'dead_tap': return `Нажал мимо кнопки: «${s('label')}» — думал, что это кнопка`;
+    case 'disabled_tap': return `Нажал на неактивную кнопку «${s('label')}»`;
+    case 'toast': return `Увидел сообщение: «${s('text')}»`;
+    case 'api_error': return `Сервер не ответил: ${s('route')} (${ERR_RU[s('code')] ?? s('code')})`;
+    case 'slow': return `Долго грузилось: ${s('route')} — ${Math.round(Number(p?.ms ?? 0) / 1000)} с`;
+    case 'js_error': return `Сбой в приложении: ${s('message')}`;
+    case 'app_hidden': return `Вышел из приложения на «${SCREEN_RU[s('path')] ?? s('path')}»${p?.session_ms ? ` · был ${minutes(Number(p.session_ms))}` : ''}`;
     default: return name;
   }
 }
+
+const OS_RU: Record<string, string> = { ios: 'iPhone', android: 'Android', mac: 'Mac', windows: 'Windows' };
+const ERR_RU: Record<string, string> = { NETWORK_ERROR: 'нет связи', RATE_LIMITED: 'слишком часто', AUTH_REQUIRED: 'вход слетел', FORBIDDEN: 'нет доступа', BAD_RESPONSE: 'ответ не прочитать' };
+const minutes = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} с` : `${Math.round(ms / 60_000)} мин`);
+/** События «споткнулся» — красной точкой в истории и фильтром «Только проблемы». */
+const PROBLEM = new Set(['js_error', 'api_error', 'rage_tap', 'dead_tap', 'disabled_tap', 'slow', 'toast']);
+const PROBLEM_RU: Record<string, string> = {
+  rage_tap: 'Жмут несколько раз — не срабатывает', dead_tap: 'Жмут мимо — думают, что это кнопка', disabled_tap: 'Жмут неактивную кнопку',
+  toast: 'Видят сообщение', api_error: 'Сервер не ответил', slow: 'Долго грузится', js_error: 'Сбой в приложении',
+};
 
 const ago = (iso: string) => {
   const h = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 3_600_000));
@@ -209,6 +229,8 @@ export function AdminScreen() {
               </div>
             )}
 
+            <Friction days={days} />
+
             <HowToLinks />
           </>
         )}
@@ -313,19 +335,22 @@ function PersonSheet({ person, onClose }: { person: AdminPerson | null; onClose:
     queryFn: () => api.adminPerson(person!.userId),
     enabled: !!person,
   });
+  const [onlyProblems, setOnlyProblems] = useState(false);
   // подряд одинаковые экраны — одной строкой
   const events = useMemo(() => {
-    const out: Array<{ text: string; at: string; n: number }> = [];
+    const out: Array<{ text: string; at: string; n: number; bad: boolean }> = [];
     for (const e of data?.events ?? []) {
+      if (onlyProblems && !PROBLEM.has(e.name)) continue;
       if (e.name === 'app_open' && out.at(-1)?.text === 'Открыл приложение') continue;
       if (e.name === 'screen' && (e.props as { path?: string } | null)?.path === '/') continue;
       const text = eventText(e.name, e.props);
       const last = out.at(-1);
       if (last && last.text === text) { last.n += 1; continue; }
-      out.push({ text, at: e.at, n: 1 });
+      out.push({ text, at: e.at, n: 1, bad: PROBLEM.has(e.name) });
     }
     return out.reverse();
-  }, [data]);
+  }, [data, onlyProblems]);
+  const problemCount = (data?.events ?? []).filter((e) => PROBLEM.has(e.name)).length;
   const link = person?.username ? `https://t.me/${person.username}` : person?.telegramUserId ? `tg://user?id=${person.telegramUserId}` : null;
   return (
     <Sheet local open={!!person} onClose={onClose} title={person?.name ?? ''}>
@@ -341,20 +366,116 @@ function PersonSheet({ person, onClose }: { person: AdminPerson | null; onClose:
               <Icon name="chat" size={16} />Написать в Telegram
             </Button>
           )}
-          <div style={{ fontSize: 14, fontWeight: 650, marginBottom: 8 }}>Что делал</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+            <span style={{ fontSize: 14, fontWeight: 650 }}>Что делал</span>
+            {problemCount > 0 && (
+              <Chip label={onlyProblems ? 'Все действия' : `Только проблемы · ${problemCount}`} active={onlyProblems} onClick={() => setOnlyProblems(!onlyProblems)} />
+            )}
+          </div>
           {isLoading && <Skeleton height={120} />}
           {!isLoading && events.length === 0 && <p style={{ fontSize: 14, color: 'var(--text-mute)' }}>Действий пока нет — пришёл до того, как появилась статистика.</p>}
           <div style={{ display: 'grid', gap: 0 }}>
             {events.map((e, i) => (
               <div key={i} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: i ? '1px solid var(--line-2)' : 'none', fontSize: 14 }}>
                 <span style={{ width: 92, flexShrink: 0, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>{timeOf(e.at)}</span>
-                <span style={{ flex: 1, minWidth: 0 }}>{e.text}{e.n > 1 ? <span style={{ color: 'var(--text-mute)' }}> ×{e.n}</span> : null}</span>
+                <span style={{ flex: 1, minWidth: 0, color: e.bad ? 'var(--fatigued)' : undefined, overflowWrap: 'anywhere' }}>
+                  {e.bad && <span aria-hidden style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 999, background: 'var(--fatigued)', marginRight: 6, verticalAlign: 'middle' }} />}
+                  {e.text}{e.n > 1 ? <span style={{ color: 'var(--text-mute)' }}> ×{e.n}</span> : null}
+                </span>
               </div>
             ))}
           </div>
         </>
       )}
     </Sheet>
+  );
+}
+
+/**
+ * Где спотыкаются (21.10.2026): ошибки и «не сработало», где уходят, что нажимают и сколько
+ * смотрят каждый экран. Строка — что случилось, на каком экране, сколько человек и раз.
+ */
+function Friction({ days }: { days: number }) {
+  const { data, isLoading } = useQuery({ queryKey: ['admin-friction', days], queryFn: () => api.adminFriction({ days }) });
+  const [allTaps, setAllTaps] = useState(false);
+  if (isLoading) return <Skeleton height={160} radius={22} style={{ marginTop: 22 }} />;
+  if (!data) return null;
+  const where = (path: string) => SCREEN_RU[path] ?? (path || '—');
+  const ppl = (r: { users: number; n: number }) => `${pluralRu(r.users, 'человек', 'человека', 'человек')} · ${pluralRu(r.n, 'раз', 'раза', 'раз')}`;
+  const taps = allTaps ? data.taps : data.taps.slice(0, 8);
+  return (
+    <>
+      <h2 style={{ margin: '22px 0 4px', fontSize: 18, fontWeight: 650 }}>Где спотыкаются</h2>
+      <p style={{ margin: '0 0 10px', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+        Сверху — то, на что наткнулось больше всего людей. Касание человека в списке «Люди» покажет всё, что он делал.
+      </p>
+      {data.problems.length === 0 ? (
+        <Card style={{ fontSize: 14, color: 'var(--text-dim)' }}>За этот период никто не споткнулся — или людей пока мало.</Card>
+      ) : (
+        <ListCard>
+          {data.problems.map((r, i) => (
+            <ListRow key={`${r.name}${r.key}${r.path}`} first={i === 0}>
+              <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, flexShrink: 0, background: r.name === 'toast' || r.name === 'dead_tap' ? 'var(--partial)' : 'var(--fatigued)' }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{PROBLEM_RU[r.name] ?? r.name}{r.key ? `: «${r.key.replace(/[A-Z_]{5,}/g, (c) => ERR_RU[c] ?? c)}»` : ''}</div>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2 }}>{where(r.path)} · {ppl(r)}</div>
+              </div>
+            </ListRow>
+          ))}
+        </ListCard>
+      )}
+
+      {data.exits.length > 0 && (
+        <>
+          <h2 style={{ margin: '22px 0 4px', fontSize: 18, fontWeight: 650 }}>Где выходят из приложения</h2>
+          <p style={{ margin: '0 0 10px', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5 }}>На каком экране сворачивают или закрывают. Много на одном — там непонятно или скучно.</p>
+          <ListCard>
+            {data.exits.map((r, i) => (
+              <ListRow key={r.path} first={i === 0}>
+                <div style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14 }}>{where(r.path)}</div>
+                <span style={{ fontSize: 14, color: 'var(--text-mute)' }}>{ppl(r)}</span>
+              </ListRow>
+            ))}
+          </ListCard>
+        </>
+      )}
+
+      {data.screens.length > 0 && (
+        <>
+          <h2 style={{ margin: '22px 0 4px', fontSize: 18, fontWeight: 650 }}>Сколько смотрят экран</h2>
+          <p style={{ margin: '0 0 10px', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.5 }}>Обычное время до перехода дальше. Долго на простом экране — человек не понимает, что делать.</p>
+          <ListCard>
+            {data.screens.map((r, i) => (
+              <ListRow key={r.path} first={i === 0}>
+                <div style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14 }}>{where(r.path)}</div>
+                <span style={{ fontSize: 14, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>{minutes(r.medianSec * 1000)} · {pluralRu(r.visits, 'заход', 'захода', 'заходов')}</span>
+              </ListRow>
+            ))}
+          </ListCard>
+        </>
+      )}
+
+      {data.taps.length > 0 && (
+        <>
+          <h2 style={{ margin: '22px 0 10px', fontSize: 18, fontWeight: 650 }}>Что нажимают</h2>
+          <ListCard>
+            {taps.map((r, i) => (
+              <ListRow key={`${r.key}${r.path}`} first={i === 0}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>«{r.key}»</div>
+                  <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2 }}>{where(r.path)} · {ppl(r)}</div>
+                </div>
+              </ListRow>
+            ))}
+          </ListCard>
+          {data.taps.length > 8 && (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 10 }}>
+              <MoreButton open={allTaps} onClick={() => setAllTaps(!allTaps)}>{allTaps ? 'Свернуть' : `Ещё ${data.taps.length - 8}`}</MoreButton>
+            </div>
+          )}
+        </>
+      )}
+    </>
   );
 }
 
