@@ -23,10 +23,10 @@ import { checkAndCountUsage, entitlement, startTrialIfNew } from './entitlements
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
-import { noteFriendInvite } from './referral.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
 import { registerMedia } from './media.js';
 import { registerReminders } from './reminders.js';
+import { noteFriendInvite } from './referral.js';
 import { transcribe } from './stt.js';
 import { registerInvoices } from './invoices.js';
 import { registerCalendar } from './calendar.js';
