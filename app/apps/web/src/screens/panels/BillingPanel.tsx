@@ -93,6 +93,23 @@ export function BillingPanel() {
     }
   }
 
+  // оплата ещё не подключена: «хочу» — в лист ожидания, бот напишет, когда откроется
+  async function want(plan: Plan) {
+    if (busy) return;
+    haptics.impact('light');
+    setBusy(plan.code);
+    try {
+      await api.joinProWaitlist(plan.code, period);
+      await qc.invalidateQueries({ queryKey: ['subscription'] });
+      haptics.success();
+      toast(self ? 'Записал — бот напишет, как только оплата откроется' : 'Записали — бот напишет, как только оплата откроется');
+    } catch (e) {
+      toast(errorText(e, 'Не получилось записать — попробуй ещё раз'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function resume() {
     try {
       await api.resumeSubscription();
@@ -206,8 +223,10 @@ export function BillingPanel() {
               current={isCurrent}
               tooSmall={tooSmall}
               live={live}
+              self={self}
+              waitlisted={sub?.waitlisted ?? false}
               busy={busy === plan.code}
-              onSubscribe={() => void subscribe(plan)}
+              onSubscribe={() => void (live ? subscribe(plan) : want(plan))}
             />
           );
         })}
@@ -232,8 +251,9 @@ export function BillingPanel() {
   );
 }
 
-function PlanCard({ plan, picked, period, discount, current, tooSmall, live, busy, onSubscribe }: {
-  plan: Plan; picked: boolean; period: Period; discount: number; current: boolean; tooSmall: boolean; live: boolean; busy: boolean; onSubscribe: () => void;
+function PlanCard({ plan, picked, period, discount, current, tooSmall, live, self, waitlisted, busy, onSubscribe }: {
+  plan: Plan; picked: boolean; period: Period; discount: number; current: boolean; tooSmall: boolean; live: boolean;
+  self: boolean; waitlisted: boolean; busy: boolean; onSubscribe: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -275,10 +295,16 @@ function PlanCard({ plan, picked, period, discount, current, tooSmall, live, bus
       </ul>
       {current ? (
         <div className="bill-current"><Icon name="check" size={15} strokeWidth={2.6} />Ваш тариф</div>
-      ) : free ? null : (
-        <Button full onClick={onSubscribe} disabled={busy || tooSmall || !live} variant={tooSmall ? 'surface' : undefined}>
-          {busy ? 'Оформляю…' : tooSmall ? 'Клиентов уже больше' : !live ? 'Оплата — скоро' : `Оформить · ${rub(price)}`}
-        </Button>
+      ) : free ? null : !live && waitlisted ? (
+        // в листе ожидания — вместо кнопки отметка, как «Ваш тариф»
+        <div className="bill-current"><Icon name="check" size={15} strokeWidth={2.6} />{self ? 'Ты в списке — бот напишет первым' : 'Вы в списке — бот напишет первым'}</div>
+      ) : (
+        <>
+          <Button full onClick={onSubscribe} disabled={busy || tooSmall} variant={tooSmall ? 'surface' : undefined}>
+            {busy ? (live ? 'Оформляю…' : 'Записываю…') : tooSmall ? 'Клиентов уже больше' : !live ? (self ? 'Хочу Pro' : 'Хочу этот тариф') : `Оформить · ${rub(price)}`}
+          </Button>
+          {!live && !tooSmall && <div className="bill-wait-note">Оплату подключаем — бот напишет, когда откроется</div>}
+        </>
       )}
     </Card>
     </div>

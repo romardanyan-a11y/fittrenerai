@@ -428,6 +428,8 @@ const mockSelfSub: MockSub = { planCode: 'self_free', status: 'free', end: '—'
 /** Демо — согласие уже дано; ?consent=ask — показать, как его спрашиваем. */
 let mockConsentAt: string | null = new URLSearchParams(window.location.search).get('consent') === 'ask' ? null : '2026-10-01T09:00:00.000Z';
 const subFor = () => (useApp.getState().session?.tenant.type === 'self' ? mockSelfSub : mockSub);
+/** демо листа ожидания Pro: ?waitlisted=1 — уже записан */
+let mockWaitlisted = new URLSearchParams(window.location.search).has('waitlisted');
 
 /** Рецепты тренера в демо: один, чтобы раздел «От тренера» был виден. */
 const mockCoachRecipes: import('./types.js').CoachRecipe[] = [
@@ -2139,7 +2141,13 @@ export const mockApi: Api = {
       foundingLeft: self ? 0 : 37,
       cancelAtPeriodEnd: mockSub.cancel,
       savedMethod: mockSub.status === 'active' ? mockSub.card ?? null : null,
+      waitlisted: mockWaitlisted,
     };
+  },
+  async joinProWaitlist() {
+    await delay(200);
+    mockWaitlisted = true;
+    return { joined: true as const, position: 12 };
   },
   async createCheckout(planCode, period = 'month') {
     await delay(300);

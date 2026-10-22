@@ -73,6 +73,8 @@ function eventText(name: string, p: Record<string, unknown> | null): string {
     case 'limit_reached': return 'Упёрся в лимит клиентов';
     case 'billing_open': return 'Открыл тарифы';
     case 'checkout_start': return `Начал оплату${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
+    case 'pro_waitlist': return `Хочет Pro — в листе ожидания${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
+    case 'upgrade_nudge': return s('action') === 'click' ? 'Нажал «Тариф» у лимита' : 'Увидел лимит и предложение Pro';
     case 'payment': return `Оплатил${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
     case 'nudge': return `Бот напомнил: ${NUDGE_RU[s('kind')] ?? s('kind')}`;
     case 'session_start': return `Зашёл · ${s('via') === 'telegram' ? 'Telegram' : 'сайт'}${s('os') ? `, ${OS_RU[s('os')] ?? s('os')}` : ''}`;

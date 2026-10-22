@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PLAN_LIMITS } from '@fit/shared/data';
 import { api } from '../api/index.js';
@@ -5,6 +6,7 @@ import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { haptics } from '../platform/telegram.js';
 import { Icon } from './Icon.js';
+import { track } from '../lib/analytics.js';
 
 /**
  * «Лимит кончился — вот что даст Pro»: в момент, когда человек упёрся в лимит ИИ на бесплатном.
@@ -38,9 +40,11 @@ export function UpgradeNudge({ kind, onBeforeOpen }: { kind: NudgeKind; onBefore
   const role = useApp((s) => s.session?.role);
   const { show } = useOverlay();
   const { data: sub } = useQuery({ queryKey: ['subscription'], queryFn: () => api.getSubscription(), enabled: role !== 'client' });
-  if (role === 'client' || !sub?.billingLive) return null;
+  const shown = role !== 'client' && !!sub?.billingLive && sub.status === 'free' && (sub.planCode === 'start' || sub.planCode === 'self_free');
+  // сколько раз показали и сколько нажали — так видно, какой лимит продаёт Pro
+  useEffect(() => { if (shown) track('upgrade_nudge', { kind, action: 'view' }); }, [shown, kind]);
   // упёрлись на платном (Pro кончился лимит) — продавать нечего, хватит «с 1-го числа»
-  if (sub.status !== 'free' || (sub.planCode !== 'start' && sub.planCode !== 'self_free')) return null;
+  if (!shown || !sub) return null;
   const self = sub.audience === 'self';
   return (
     <div className="upgrade-nudge">
@@ -52,7 +56,7 @@ export function UpgradeNudge({ kind, onBeforeOpen }: { kind: NudgeKind; onBefore
       <button
         type="button"
         className="upgrade-nudge-btn"
-        onClick={() => { haptics.impact('light'); onBeforeOpen?.(); show('billing'); }}
+        onClick={() => { haptics.impact('light'); track('upgrade_nudge', { kind, action: 'click' }); onBeforeOpen?.(); show('billing'); }}
       >
         {self ? 'Тариф' : 'Тарифы'}
       </button>

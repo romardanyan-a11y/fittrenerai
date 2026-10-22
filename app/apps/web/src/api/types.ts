@@ -587,6 +587,8 @@ export interface Api {
   getPlans(): Promise<Plan[]>;
   getSubscription(): Promise<Subscription>;
   createCheckout(planCode: string, period?: 'month' | 'year'): Promise<{ checkoutUrl: string; paymentId: string; provider: string; amountRub?: number }>;
+  /** пока онлайн-оплата не подключена: «хочу» вместо «оформить» — бот напишет, когда откроется */
+  joinProWaitlist(planCode: string, period?: 'month' | 'year'): Promise<{ joined: true; position: number | null }>;
   /** Dev/тестовый провайдер: завершает «оплату» без реального платёжного шлюза (NOT_AVAILABLE в проде с реальным YooKassa). */
   confirmStubPayment(paymentId: string, planCode: string, period?: 'month' | 'year'): Promise<{ ok: true }>;
   /** не продлевать автоматически — тариф доработает до конца оплаченного */

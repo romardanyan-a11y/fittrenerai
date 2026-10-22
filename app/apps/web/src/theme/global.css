@@ -4111,6 +4111,14 @@ body::before {
   font-size: 14px;
   font-weight: 650;
 }
+/* под «Хочу Pro», пока оплата не подключена: что будет после нажатия */
+.bill-wait-note {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-mute);
+  text-align: center;
+}
 .bill-foot {
   margin: 14px 2px 0;
   font-size: 14px;

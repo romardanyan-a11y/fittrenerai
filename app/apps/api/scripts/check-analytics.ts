@@ -25,6 +25,7 @@ globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestI
 process.env.TELEGRAM_BOT_TOKEN ||= 'test-token';
 
 const { sourceFrom, setSourceOnce, cohort, funnel, bySource, runCoachOnboardingNudges, digestText, track, frictionSummary } = await import('../src/analytics.js');
+const { countWithLimit } = await import('../src/entitlements.js');
 
 let failed = 0;
 const expect = (label: string, actual: unknown, want: unknown) => {
@@ -121,9 +122,25 @@ try {
   expect('где вышли', fr.exits.some((r) => r.path === `/role-${tag}` && r.users === 1), true);
   expect('что нажимают', fr.taps.some((r) => r.key === `Добавить ${tag}`), true);
   expect('время на экране — медиана', fr.screens.find((r) => r.path === `/today-${tag}`)?.medianSec, 30);
+
+  console.log('спрос на Pro:');
+  // Борис записался в лист ожидания: шаг «хотят» есть, а «дальше» — всё ещё оплата
+  await prisma.productEvent.create({ data: { name: 'pro_waitlist', userId: b.id, props: { plan: 'pro10', period: 'year' } } });
+  const after = (await cohort(new Date(t0.getTime() - 60_000), new Date(t0.getTime() + 86_400_000))).filter((p) => users.includes(p.userId));
+  const bw = after.find((p) => p.name === 'Борис Тренер');
+  expect('у Бориса отмечено «хочет тариф»', bw?.steps.includes('want'), true);
+  expect('дальше у Бориса — по-прежнему оплата', bw?.next, 'Начали оплату');
+  expect('в воронке тренеров «хотят» — 1', Object.fromEntries(funnel(after, 'coach').map((s) => [s.key, s.count])).want, 1);
+  // упёрся в лимит — событие limit_hit на кабинет
+  await countWithLimit(bt.tenantId, `ai_coach_chat_count:${tag}`, 0);
+  await new Promise((r) => setTimeout(r, 200));
+  expect('лимит записан событием', await prisma.productEvent.count({ where: { tenantId: bt.tenantId, name: 'limit_hit' } }), 1);
+  const digest = await digestText(new Date(Date.now() - 60_000), new Date(Date.now() + 60_000), 'Тест');
+  expect('в сводке — «Хотят Pro» и лимит', /Хотят Pro: \+\d+/.test(digest) && /упёрлись в лимит ИИ: \d+/.test(digest), true);
 } finally {
   await new Promise((r) => setTimeout(r, 300));
-  await prisma.productEvent.deleteMany({ where: { userId: { in: users } } });
+  await prisma.productEvent.deleteMany({ where: { OR: [{ userId: { in: users } }, { tenantId: { in: tenants } }] } });
+  await prisma.usageCounter.deleteMany({ where: { tenantId: { in: tenants } } });
   await prisma.workout.deleteMany({ where: { tenantId: { in: tenants } } });
   await prisma.client.deleteMany({ where: { tenantId: { in: tenants } } });
   await prisma.coachProfile.deleteMany({ where: { tenantId: { in: tenants } } });
