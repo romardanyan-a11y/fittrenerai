@@ -105,7 +105,7 @@ export function RecipeEditor({ recipe, onClose }: { recipe: CoachRecipe | null; 
         </label>
         <div style={{ flex: 1 }}>
           <div className="re-label" style={{ marginTop: 0 }}>Порций</div>
-          <div className="re-stepper">
+          <div className="re-stepper" data-repeat>
             <button type="button" onClick={() => setServings((v) => Math.max(1, v - 1))} aria-label="Меньше порций"><Icon name="minus" size={18} /></button>
             <b className="num">{servings}</b>
             <button type="button" onClick={() => setServings((v) => Math.min(20, v + 1))} aria-label="Больше порций"><Icon name="plus" size={18} /></button>

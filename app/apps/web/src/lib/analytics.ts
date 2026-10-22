@@ -116,8 +116,20 @@ function deviceInfo(): Props {
  * коды, номера — не то, что нужно видеть в статистике).
  */
 function labelOf(el: Element): string {
-  const raw = el.getAttribute('aria-label') || el.getAttribute('title') || (el as HTMLElement).innerText || el.textContent || '';
+  // из текста — только первая строка: в строке клиента ниже имени идут сон, травмы и еда,
+  // а это сведения о здоровье — им в статистике не место
+  const text = ((el as HTMLElement).innerText || el.textContent || '').trim().split('\n')[0] ?? '';
+  const raw = el.getAttribute('aria-label') || el.getAttribute('title') || text;
   return raw.replace(/\s+/g, ' ').replace(/\d{5,}/g, '…').trim().slice(0, 60);
+}
+
+/**
+ * Какую карточку тронули мимо кнопок — по её заголовку, а не по тексту под пальцем:
+ * под пальцем бывает сообщение в чате, еда или самочувствие.
+ */
+function cardTitle(card: Element): string {
+  const h = card.querySelector('h1, h2, h3, h4, [class*=title]');
+  return h ? labelOf(h).slice(0, 40) : card.tagName.toLowerCase();
 }
 
 /** Нажатия, «злые» нажатия, ошибки, отказы сервера, медленные ответы, сообщения на экране. */
@@ -128,18 +140,21 @@ function installFrictionWatch(): () => void {
     const target = e.target as Element | null;
     const el = target?.closest?.('button, a, [role=button], [role=tab], [role=radio], [role=switch], [role=checkbox], input[type=checkbox], select, summary');
     const now = Date.now();
-    // три касания за секунду в одно место — человек жмёт, а ничего не происходит
-    clicks.push({ t: now, x: e.clientX, y: e.clientY });
-    while (clicks.length && now - clicks[0]!.t > 1000) clicks.shift();
-    const near = clicks.filter((c) => Math.abs(c.x - e.clientX) < 30 && Math.abs(c.y - e.clientY) < 30);
-    if (near.length >= 3 && now - lastRage > 3000) {
-      lastRage = now;
-      track('rage_tap', { path: cur.path, label: el ? labelOf(el) : labelOf(target ?? document.body).slice(0, 40), panel: useOverlay.getState().open ?? null });
+    // три касания за секунду в одно место — человек жмёт, а ничего не происходит.
+    // Кроме ступенек ± (data-repeat): «+» три раза подряд — это +7,5 кг, а не злость
+    const card = el ? null : target?.closest?.('section, article, .card, [class*=card]') ?? null;
+    if (!el?.closest('[data-repeat]')) {
+      clicks.push({ t: now, x: e.clientX, y: e.clientY });
+      while (clicks.length && now - clicks[0]!.t > 1000) clicks.shift();
+      const near = clicks.filter((c) => Math.abs(c.x - e.clientX) < 30 && Math.abs(c.y - e.clientY) < 30);
+      if (near.length >= 3 && now - lastRage > 3000) {
+        lastRage = now;
+        track('rage_tap', { path: cur.path, label: el ? labelOf(el) : card ? cardTitle(card) : 'фон', panel: useOverlay.getState().open ?? null });
+      }
     }
     if (!el) {
-      // касание мимо кнопок по карточке/тексту — «думал, что это кнопка»
-      const card = target?.closest?.('section, article, .card, [class*=card]');
-      if (card) track('dead_tap', { path: cur.path, label: labelOf(target!).slice(0, 40) });
+      // касание мимо кнопок по карточке — «думал, что это кнопка»
+      if (card) track('dead_tap', { path: cur.path, label: cardTitle(card) });
       return;
     }
     if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') {
