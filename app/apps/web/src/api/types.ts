@@ -222,6 +222,16 @@ export interface PackageInvoice {
 /** заметка к упражнению прошлой тренировки: id — упражнение в той тренировке */
 export interface ExerciseNote { id: string; workoutId: string; date: string; text: string }
 
+/** «Итоги недели» (GET /clients/:id/week-review) */
+export interface WeekReviewData {
+  weekStart: string;
+  review: import('@fit/domain').WeekReview | null;
+  ai: { text: string; at: string } | null;
+  /** сколько разборов ИИ осталось в этом месяце; null — без ограничения */
+  aiLeft: number | null;
+  aiAvailable: boolean;
+}
+
 export interface Api {
   /* auth */
   authenticate(): Promise<Session>;
@@ -587,6 +597,10 @@ export interface Api {
   getPlans(): Promise<Plan[]>;
   getSubscription(): Promise<Subscription>;
   createCheckout(planCode: string, period?: 'month' | 'year'): Promise<{ checkoutUrl: string; paymentId: string; provider: string; amountRub?: number }>;
+  /** итоги недели занимающегося сам: цифры и советы правилами + сохранённый разбор ИИ (week-review.ts) */
+  getWeekReview(clientId: string): Promise<WeekReviewData>;
+  /** разбор недели ИИ-тренером: один на неделю, по лимиту тарифа */
+  askWeekReviewAI(clientId: string, weekStart: string): Promise<{ text: string; at: string }>;
   /** пока онлайн-оплата не подключена: «хочу» вместо «оформить» — бот напишет, когда откроется */
   joinProWaitlist(planCode: string, period?: 'month' | 'year'): Promise<{ joined: true; position: number | null }>;
   /** Dev/тестовый провайдер: завершает «оплату» без реального платёжного шлюза (NOT_AVAILABLE в проде с реальным YooKassa). */

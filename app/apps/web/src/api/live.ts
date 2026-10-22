@@ -340,6 +340,8 @@ export const liveApi: Api = {
   adminStats: (q) => req(`/admin/stats?days=${q.days}${q.src ? `&src=${encodeURIComponent(q.src)}` : ''}`),
   adminPerson: (userId) => req(`/admin/person/${encodeURIComponent(userId)}`),
   adminFriction: (q) => req(`/admin/friction?days=${q.days}`),
+  getWeekReview: (clientId) => req(`/clients/${encodeURIComponent(clientId)}/week-review`),
+  askWeekReviewAI: (clientId, weekStart) => req(`/clients/${encodeURIComponent(clientId)}/week-review/ai`, { method: 'POST', body: JSON.stringify({ weekStart }) }),
   joinProWaitlist: (planCode, period = 'month') => req('/billing/waitlist', { method: 'POST', body: JSON.stringify({ planCode, period }) }),
   createCheckout: (planCode, period = 'month') => req('/billing/create-checkout', { method: 'POST', body: JSON.stringify({ planCode, period }) }),
   confirmStubPayment: (paymentId, planCode, period = 'month') => req('/billing/confirm-stub', { method: 'POST', body: JSON.stringify({ paymentId, planCode, period }) }),

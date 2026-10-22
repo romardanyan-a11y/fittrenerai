@@ -1,3 +1,4 @@
+import { SELF_TENANT } from '@fit/shared';
 import { prisma } from '@fit/db';
 import { LIFTS, LIFT_RU, STRENGTH_LEVELS, e1rmFromSet, strengthLevel, type Lift } from '@fit/domain';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
@@ -170,7 +171,7 @@ export async function runWeeklyRecaps(now = new Date()) {
         { OR: [{ workouts: { some: { status: 'completed', completedAt: { gte: weekStart } } } }, { id: { in: eaters } }] },
       ],
     },
-    include: { user: true },
+    include: { user: true, tenant: { select: { type: true } } },
     take: 1000,
   });
 
@@ -190,7 +191,8 @@ export async function runWeeklyRecaps(now = new Date()) {
     const res = (await tgCall('sendMessage', {
       chat_id: client.user!.telegramUserId!,
       text: recapText(client.fullName.split(' ')[0] ?? client.fullName, st, level, food),
-      reply_markup: openAppKeyboard('📈 Мой прогресс', '/me'),
+      // кто занимается сам — сразу в «Итоги недели» с разбором (week-review.ts); клиенту тренера — главная
+      reply_markup: client.tenant.type === SELF_TENANT ? openAppKeyboard('📊 Разбор недели', '/me?week=1') : openAppKeyboard('📈 Мой прогресс', '/me'),
     }).catch(() => null)) as { ok?: boolean } | null;
     if (res?.ok) sent += 1;
   }
