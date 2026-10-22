@@ -22,6 +22,7 @@ import { RoleChoiceScreen } from './screens/RoleChoiceScreen.js';
 import { needsOnboarding } from './screens/ClientOnboardingScreen.js';
 import { useDeepLink } from './lib/deepLink.js';
 import { ConsentGate } from './components/HealthConsent.js';
+import { useOverlay } from './store/ui.js';
 import { APP_NAME } from '@fit/shared';
 
 /**
@@ -329,18 +330,22 @@ function TourHost({ isClient }: { isClient: boolean }) {
   const tourKind = isClient ? 'client' : 'coach';
   const home = isClient ? '/me' : '/today';
   const flagsReady = useFlags((s) => s.ready);
+  // поверх панели («Программа готова» после составления) экскурсия подсвечивала карточку дня под ней
+  // и закрывала «Начать первую тренировку» (разбор 23.10.2026): ждём, пока панель закроют
+  const overlayOpen = useOverlay((s) => s.open);
   useEffect(() => {
     // в автоматическом браузере (проверки вёрстки) сама не стартует — только из «Я»
-    if (kind || !real || !ready || !flagsReady || pathname !== home || tourSeen(tourKind) || navigator.webdriver) return;
+    if (kind || overlayOpen || !real || !ready || !flagsReady || pathname !== home || tourSeen(tourKind) || navigator.webdriver) return;
     const anchor = isClient ? '[data-tour="today-hero"]' : '[data-tour="tab-/today"]';
     let tries = 0;
     const t = window.setInterval(() => {
       tries += 1;
-      if (document.querySelector(anchor)) { window.clearInterval(t); window.setTimeout(() => start(tourKind), 700); }
+      // шторка (самочувствие, «Сделал») тоже закрывает главную — подождём её
+      if (document.querySelector(anchor) && !document.querySelector('.sheet-scrim')) { window.clearInterval(t); window.setTimeout(() => { if (!useOverlay.getState().open) start(tourKind); }, 700); }
       else if (tries > 20) window.clearInterval(t);
     }, 500);
     return () => window.clearInterval(t);
-  }, [kind, real, ready, flagsReady, pathname, home, tourKind, isClient, start]);
+  }, [kind, overlayOpen, real, ready, flagsReady, pathname, home, tourKind, isClient, start]);
   if (!kind) return null;
   return <Tour kind={kind} steps={kind === 'client' ? CLIENT_TOUR(isSelf) : COACH_TOUR} onDone={stop} />;
 }

@@ -95,19 +95,7 @@ export function RoleChoiceScreen() {
 
       {mode === 'choice' ? (
         <div className="stagger-in" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 360, width: '100%', margin: '0 auto' }}>
-          <button onClick={() => { track('role_pick', { choice: 'coach' }); void becomeCoach(); }} disabled={busy} style={cardBtn} {...pressCard}>
-            <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-              <Icon name="dumbbell" size={28} strokeWidth={2} />
-            </span>
-            <div style={{ textAlign: 'left', flex: 1 }}>
-              <div style={{ fontWeight: 650, fontSize: 16 }}>Я тренер</div>
-              <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
-                Завести клиентов, программы и вести тренировки
-              </div>
-            </div>
-            <Icon name="chevron" size={17} color="var(--text-mute)" strokeWidth={2.2} />
-          </button>
-
+          {/* «Занимаюсь сам» — первым: так приходит большинство (владелец 22.10.2026) */}
           <button onClick={() => { track('role_pick', { choice: 'self' }); void becomeSelf(); }} disabled={busy} style={cardBtn} {...pressCard}>
             <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <Icon name="muscle" size={28} strokeWidth={2} />
@@ -116,6 +104,19 @@ export function RoleChoiceScreen() {
               <div style={{ fontWeight: 650, fontSize: 16 }}>Занимаюсь сам</div>
               <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
                 ИИ составит программу, приложение посчитает веса и восстановление
+              </div>
+            </div>
+            <Icon name="chevron" size={17} color="var(--text-mute)" strokeWidth={2.2} />
+          </button>
+
+          <button onClick={() => { track('role_pick', { choice: 'coach' }); void becomeCoach(); }} disabled={busy} style={cardBtn} {...pressCard}>
+            <span style={{ color: 'var(--text)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+              <Icon name="dumbbell" size={28} strokeWidth={2} />
+            </span>
+            <div style={{ textAlign: 'left', flex: 1 }}>
+              <div style={{ fontWeight: 650, fontSize: 16 }}>Я тренер</div>
+              <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
+                Завести клиентов, программы и вести тренировки
               </div>
             </div>
             <Icon name="chevron" size={17} color="var(--text-mute)" strokeWidth={2.2} />
