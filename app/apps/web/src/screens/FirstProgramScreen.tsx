@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import type { Client, ClientProgram } from '@fit/shared';
+import { hasBackToBack } from '@fit/domain';
 import { useApp } from '../store/app.js';
 import { useOnboardingDraft } from '../store/onboarding.js';
 import { useOverlay } from '../store/ui.js';
@@ -308,7 +309,9 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
                 {WEEKDAYS.filter((d) => weekdays.includes(d.value)).map((d) => d.label).join(', ')} · {time}
               </div>
               <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3 }}>
-                {firstLine} · через день, чтобы мышцы успевали восстановиться
+                {/* «через день» — только когда дни и правда не подряд: Пн, Вт, Чт, Пт подписывались «через день»;
+                    подряд программа сама разводит мышцы (splitForWeekdays) */}
+                {firstLine} · {hasBackToBack(weekdays) ? 'в соседние дни — разные мышцы, каждая успевает восстановиться' : 'через день, чтобы мышцы успевали восстановиться'}
               </div>
               <Button variant="surface" full onClick={() => { haptics.selection(); setEditSchedule(true); }} style={{ marginTop: 12, minHeight: 44 }}>
                 Изменить дни и время
@@ -433,7 +436,11 @@ function Ready({ program, clientId, onSwapped, onStart, onHome, laterLabel, done
                   ? <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.exerciseId} size={36} radius={9} />
                   : <span className="mono" aria-hidden style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 9, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)', fontSize: 14, fontWeight: 650 }}>{i + 1}</span>}
                 <span style={{ overflowWrap: 'break-word', flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600 }}>{ex.name}</span>
-                <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', flexShrink: 0 }}>{ex.sets}×{repsLabel(ex)}</span>
+                {/* вес первой тренировки — то, что обещал первый экран анкеты («стартовые веса — не наугад») */}
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', flexShrink: 0, textAlign: 'right' }}>
+                  {ex.sets}×{repsLabel(ex)}
+                  {ex.weightKg ? <><br /><b style={{ color: 'var(--text)', fontWeight: 600 }}>{String(ex.weightKg).replace('.', ',')} кг</b></> : null}
+                </span>
                 <button
                   onClick={() => setSwap({ exerciseId: ex.exerciseId, name: ex.name, week: next?.week ?? 1, day: next?.day ?? 1 })}
                   aria-label={`Заменить «${ex.name}»`}
