@@ -19,7 +19,7 @@ const memory = new Map<string, string>();
  * телефона, а после переезда на setlyfit.ru она началась с нуля — экскурсия шла на каждом
  * заходе. Здесь — какие ключи синхронизировать; отправляет и загружает lib/flags.ts.
  */
-const SYNCED = /^fit\.(tour|whatsNew|ach\.seen|streak\.celebrated|monthRecap|firstSteps|homeScreenHint|installHint|botMove|measure\.later|usualslot\.no|checkin\.skip)/;
+const SYNCED = /^fit\.(tour|whatsNew|ach\.seen|streak\.celebrated|monthRecap|weekReview|firstSteps|homeScreenHint|installHint|botMove|measure\.later|usualslot\.no|checkin\.skip)/;
 let syncer: ((key: string, value: string | null) => void) | null = null;
 export function onSyncedChange(fn: (key: string, value: string | null) => void) { syncer = fn; }
 export function isSynced(key: string) { return SYNCED.test(key); }

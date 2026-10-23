@@ -24,6 +24,8 @@ export type PlanLimits = {
   client_ai_chat_monthly_limit: number;
   /** распознавание еды (фото, текст, этикетка) — на каждого человека в месяц */
   food_ai_monthly_limit: number;
+  /** разбор недели ИИ-тренером — только у занимающегося сам (у клиента тренера неделю разбирает тренер) */
+  ai_week_review_monthly_limit: number;
 };
 
 const COACH_PAID: Omit<PlanLimits, 'max_clients'> = {
@@ -32,20 +34,22 @@ const COACH_PAID: Omit<PlanLimits, 'max_clients'> = {
   ai_coach_chat_monthly_limit: 100,
   client_ai_chat_monthly_limit: 30,
   food_ai_monthly_limit: 120,
+  ai_week_review_monthly_limit: 0,
 };
 
 export const PLAN_LIMITS: Record<string, PlanLimits> = {
   // бесплатный у тренера: до 3 клиентов, ИИ понемногу, ИИ-тренера у клиентов нет
-  start: { max_clients: 3, ai_text_parse_monthly_limit: 10, ai_workout_generation_monthly_limit: 5, ai_coach_chat_monthly_limit: 10, client_ai_chat_monthly_limit: 0, food_ai_monthly_limit: 30 },
+  start: { max_clients: 3, ai_text_parse_monthly_limit: 10, ai_workout_generation_monthly_limit: 5, ai_coach_chat_monthly_limit: 10, client_ai_chat_monthly_limit: 0, food_ai_monthly_limit: 30, ai_week_review_monthly_limit: 0 },
   pro10: { max_clients: 10, ...COACH_PAID },
   pro25: { max_clients: 25, ...COACH_PAID },
   pro50: { max_clients: 50, ...COACH_PAID },
   studio: { max_clients: 200, ...COACH_PAID },
   // прежний «Pro» (подарки по приглашениям до 07.10.2026) — как Pro 50, в продаже нет
   pro: { max_clients: 50, ...COACH_PAID },
-  // занимающийся сам: основа бесплатно, Pro — щедро
-  self_free: { max_clients: 1, ai_text_parse_monthly_limit: 20, ai_workout_generation_monthly_limit: 3, ai_coach_chat_monthly_limit: 10, client_ai_chat_monthly_limit: 0, food_ai_monthly_limit: 30 },
-  self_pro: { max_clients: 1, ai_text_parse_monthly_limit: 60, ai_workout_generation_monthly_limit: 10, ai_coach_chat_monthly_limit: 100, client_ai_chat_monthly_limit: 0, food_ai_monthly_limit: 120 },
+  // занимающийся сам: основа бесплатно, Pro — щедро. Разбор недели бесплатно — один в месяц
+  // (попробовать), в Pro — каждую неделю (22.10.2026, docs/SELF_PRO_STRATEGY.md)
+  self_free: { max_clients: 1, ai_text_parse_monthly_limit: 20, ai_workout_generation_monthly_limit: 3, ai_coach_chat_monthly_limit: 10, client_ai_chat_monthly_limit: 0, food_ai_monthly_limit: 30, ai_week_review_monthly_limit: 1 },
+  self_pro: { max_clients: 1, ai_text_parse_monthly_limit: 60, ai_workout_generation_monthly_limit: 10, ai_coach_chat_monthly_limit: 100, client_ai_chat_monthly_limit: 0, food_ai_monthly_limit: 120, ai_week_review_monthly_limit: 6 },
 };
 
 /** 14 дней Pro новому тренеру — как у конкурентов. */
@@ -82,7 +86,8 @@ export const PLANS: Plan[] = [
   },
   {
     code: 'self_pro', name: 'Setly Pro', audience: 'self', priceMonthlyRub: 299, priceYearlyRub: 1990, maxClients: 1, public: true,
-    features: ['ИИ-тренер — 100 вопросов в месяц', 'ИИ-программы — 10 в месяц', 'Еда по фото и голосом — 120 в месяц', 'Разборы текста — 60 в месяц'],
+    // что получает человек, а не квоты: первым — разбор недели, ради него и платят (как Hevy Trainer, Fitbod)
+    features: ['Разбор недели от ИИ-тренера — каждую неделю', 'ИИ-тренер — 100 вопросов в месяц', 'Еда по фото и голосом — 120 в месяц', 'ИИ-программы — 10 в месяц'],
   },
 ];
 

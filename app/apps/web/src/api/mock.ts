@@ -430,6 +430,7 @@ let mockConsentAt: string | null = new URLSearchParams(window.location.search).g
 const subFor = () => (useApp.getState().session?.tenant.type === 'self' ? mockSelfSub : mockSub);
 /** демо листа ожидания Pro: ?waitlisted=1 — уже записан */
 let mockWaitlisted = new URLSearchParams(window.location.search).has('waitlisted');
+let mockWeekAi: { text: string; at: string } | null = null;
 
 /** Рецепты тренера в демо: один, чтобы раздел «От тренера» был виден. */
 const mockCoachRecipes: import('./types.js').CoachRecipe[] = [
@@ -2143,6 +2144,39 @@ export const mockApi: Api = {
       savedMethod: mockSub.status === 'active' ? mockSub.card ?? null : null,
       waitlisted: mockWaitlisted,
     };
+  },
+  async getWeekReview() {
+    await delay(120);
+    // демо: прошлая неделя — 2 из 3, жим вырос, присед встал; ?weekai=0 — бесплатный разбор уже был
+    const today = new Date();
+    const monday = new Date(today); monday.setDate(today.getDate() - ((today.getDay() + 6) % 7) - (today.getDay() === 0 ? 0 : 7));
+    const weekStart = monday.toLocaleDateString('en-CA');
+    return {
+      weekStart,
+      review: {
+        weekStart, workouts: 2, goal: 3, prevWorkouts: 3, sets: 34, tonnageKg: 9840, prevTonnageKg: 11200,
+        gains: [{ exerciseId: 'bench', name: 'Жим лёжа', best: { weight: 47.5, reps: 8 }, gainKg: 2.5 }],
+        stalls: [{ exerciseId: 'squat', name: 'Присед со штангой', best: { weight: 60, reps: 6 }, sessions: 3 }],
+        paused: false, verdict: 'short' as const,
+        tips: [
+          'Было 2 из 3. Выбери 3 дня, когда точно получится, и поставь тренировки в расписание заранее.',
+          'Присед со штангой — 3 тренировки без роста. Сделай раз полегче: 54 кг на те же повторы, потом снова вверх — так выходят из застоя.',
+          'Жим лёжа: +2,5 кг к максимуму. Работает — продолжай по программе, не торопи веса.',
+        ],
+      },
+      ai: mockWeekAi,
+      aiLeft: new URLSearchParams(window.location.search).get('weekai') === '0' ? 0 : mockWeekAi ? 0 : 1,
+      aiAvailable: true,
+      pro: false,
+    };
+  },
+  async askWeekReviewAI() {
+    await delay(900);
+    mockWeekAi = {
+      text: 'Две тренировки из трёх и +2,5 кг в жиме — жим растёт, программа работает. Присед третью тренировку стоит на 60 × 6: в среду сделай его на 54 кг с теми же повторами, а в пятницу вернись к 60 — после лёгкого раза обычно идёт рост. Главное на этой неделе — три тренировки: поставь их на пн, ср и пт заранее, чтобы не решать каждый день заново.',
+      at: new Date().toISOString(),
+    };
+    return mockWeekAi;
   },
   async joinProWaitlist() {
     await delay(200);

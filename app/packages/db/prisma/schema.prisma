@@ -192,6 +192,7 @@ model Client {
   chatMessages ChatMessage[]
   gyms         ClientGym[]
   weeklyReports WeeklyReport[]
+  weekAiReviews WeekAiReview[]
   workouts     Workout[]
   readiness    ReadinessScore[]
   measurements BodyMeasurement[]
@@ -275,6 +276,22 @@ model WeeklyReport {
 
   @@unique([clientId, weekStart])
   @@index([tenantId, createdAt])
+}
+
+/// Разбор недели ИИ-тренером для занимающегося сам (Pro, 22.10.2026): один на неделю — повторное
+/// открытие не тратит лимит и не зовёт модель.
+model WeekAiReview {
+  id        String   @id @default(uuid())
+  tenantId  String
+  clientId  String
+  weekStart String
+  text      String
+  model     String?
+  createdAt DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, weekStart])
 }
 
 model ClientNote {

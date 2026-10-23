@@ -23,6 +23,7 @@ import { checkAndCountUsage, entitlement, startTrialIfNew } from './entitlements
 import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
+import { registerWeekReview } from './week-review.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
 import { registerMedia } from './media.js';
 import { registerReminders } from './reminders.js';
@@ -1520,6 +1521,7 @@ registerAnalytics(app);
 registerTelegram(app);
 registerReferral(app);
 registerFeatures(app);
+registerWeekReview(app);
 await registerMedia(app);
 // медиа упражнений с кэшем на диске — только на своём сервере (EXMEDIA_DIR); на Render это делает воркер
 registerExmedia(app);

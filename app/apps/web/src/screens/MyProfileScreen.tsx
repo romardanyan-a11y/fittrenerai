@@ -71,7 +71,9 @@ export function MyProfileScreen() {
     // ИИ-тренер: у занимающегося сам — всегда, у клиента тренера — если тариф тренера платный
     ...(isSelf || aiCoach?.available ? [{ panel: 'coach' as Overlay, icon: 'sparkles' as IconName, title: 'ИИ-тренер', hint: isSelf ? 'знает твои тренировки' : 'видит программу тренера' }] : []),
     // Setly Pro — у занимающегося сам (решение владельца 07.10.2026: 299 ₽/мес или 1 990 ₽/год)
-    ...(isSelf ? [{ panel: 'billing' as Overlay, icon: 'trophy' as IconName, title: 'Setly Pro', hint: 'больше ИИ и еда по фото' }] : []),
+    // итоги недели — в любой день (на главной карточка только с вс по ср)
+    ...(isSelf ? [{ panel: 'week-recap' as Overlay, icon: 'chart' as IconName, title: 'Итоги недели', hint: 'что выросло, что встало, что менять' }] : []),
+    ...(isSelf ? [{ panel: 'billing' as Overlay, icon: 'trophy' as IconName, title: 'Setly Pro', hint: 'разбор недели, больше ИИ, еда по фото' }] : []),
     // «Динамика», «Замеры» и «Фото» переехали во вкладку «Прогресс», «Питание» — своей вкладкой
     // клиенту с тренером журнал тренера не показываем — его сообщения лежат в «Мой тренер»
     ...(isSelf ? [{ panel: 'notes' as Overlay, icon: 'book' as IconName, title: 'Мои заметки', hint: 'самочувствие, травмы, мысли' }] : []),

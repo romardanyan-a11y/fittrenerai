@@ -34,6 +34,7 @@ import { PhotoHero, WeekStrip, Rings, dayPhoto, daySummary, type Ring } from '..
 import { useAchievementsBaseline } from '../components/Medals.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
+import { WeekReviewCard } from '../components/WeekReview.js';
 import { Notices } from '../components/Notices.js';
 import { UsualSlotCard } from '../components/UsualSlot.js';
 import { MeasureNudge } from '../components/MeasureNudge.js';
@@ -154,6 +155,12 @@ function ClientHomeInner() {
     if (isSelf || !me || !homeParams.get('chat')) return;
     setHomeParams({}, { replace: true });
     show('chat', { clientId: me.id });
+  }, [isSelf, me, homeParams, setHomeParams, show]);
+  // воскресное «Итоги недели» в Telegram ведёт сюда с ?week=1 — сразу разбор недели (у занимающегося сам)
+  useEffect(() => {
+    if (!isSelf || !me || !homeParams.get('week')) return;
+    setHomeParams({}, { replace: true });
+    show('week-recap', { clientId: me.id });
   }, [isSelf, me, homeParams, setHomeParams, show]);
   // самозапись: карточка есть, только если тренер открыл окна или у клиента уже есть записи
   const { data: booking } = useQuery({ queryKey: ['booking-slots'], queryFn: () => api.getBookingSlots(), staleTime: 60_000, enabled: !isSelf });
@@ -500,6 +507,7 @@ function ClientHomeInner() {
               итоги месяца, первые шаги, значок на экран */}
           <Notices label={['подсказка', 'подсказки', 'подсказок']}>
             {!isSelf && <WeeklyReportCard clientId={clientId} />}
+            {isSelf && <WeekReviewCard clientId={clientId} />}
             {momentum?.month && <MonthRecapCard clientId={clientId} recap={momentum.month} />}
             {momentum && me && (
               <FirstStepsCard

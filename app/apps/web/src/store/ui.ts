@@ -24,7 +24,9 @@ export type Overlay =
   | 'import'
   /** отчёт за неделю: клиенту — заполнить, тренеру — прочитать и ответить */
   | 'weekly-report'
-  | 'weekly-review';
+  | 'weekly-review'
+  /** итоги недели у занимающегося сам: цифры, советы, разбор ИИ-тренера (WeekReview.tsx) */
+  | 'week-recap';
 
 interface OverlayState {
   open: Overlay | null;
