@@ -428,6 +428,8 @@ const mockSelfSub: MockSub = { planCode: 'self_free', status: 'free', end: '—'
 /** Демо — согласие уже дано; ?consent=ask — показать, как его спрашиваем. */
 let mockConsentAt: string | null = new URLSearchParams(window.location.search).get('consent') === 'ask' ? null : '2026-10-01T09:00:00.000Z';
 const subFor = () => (useApp.getState().session?.tenant.type === 'self' ? mockSelfSub : mockSub);
+/** демо листа ожидания Pro: ?waitlisted=1 — уже записан */
+let mockWaitlisted = new URLSearchParams(window.location.search).has('waitlisted');
 
 /** Рецепты тренера в демо: один, чтобы раздел «От тренера» был виден. */
 const mockCoachRecipes: import('./types.js').CoachRecipe[] = [
@@ -2139,7 +2141,13 @@ export const mockApi: Api = {
       foundingLeft: self ? 0 : 37,
       cancelAtPeriodEnd: mockSub.cancel,
       savedMethod: mockSub.status === 'active' ? mockSub.card ?? null : null,
+      waitlisted: mockWaitlisted,
     };
+  },
+  async joinProWaitlist() {
+    await delay(200);
+    mockWaitlisted = true;
+    return { joined: true as const, position: 12 };
   },
   async createCheckout(planCode, period = 'month') {
     await delay(300);
@@ -3376,13 +3384,14 @@ const DEMO_PEOPLE: Array<{ name: string; username: string | null; source: string
   { name: 'Денис Орлов', username: 'denis_pro', source: 'tg', hoursAgo: 20, kind: 'coach', steps: ['came', 'coach', 'client', 'connected', 'workout', 'returned', 'billing'], clients: 4 },
   { name: 'Светлана Петрова', username: 'sveta_coach', source: 'ig', hoursAgo: 26, kind: 'coach', steps: ['came', 'coach', 'client', 'connected', 'returned'], clients: 3 },
   { name: 'Артём Белов', username: null, source: 'yt', hoursAgo: 30, kind: 'self', steps: ['came', 'self', 'program'], clients: 0 },
+  { name: 'Юлия Новикова', username: 'yulia_lifts', source: 'ig', hoursAgo: 33, kind: 'self', steps: ['came', 'self', 'program', 'workout', 'returned', 'billing', 'want'], clients: 0 },
   { name: 'Наталья Лебедева', username: 'nata_lebed', source: 'ig', hoursAgo: 40, kind: 'coach', steps: ['came', 'coach'], clients: 0 },
   { name: 'Кирилл Зайцев', username: 'kirill_z', source: 'none', hoursAgo: 52, kind: 'coach', steps: ['came', 'coach', 'client', 'connected', 'workout', 'returned', 'billing', 'checkout', 'paid'], clients: 6 },
   { name: 'Елена Соколова', username: null, source: 'tg', hoursAgo: 70, kind: 'guest', steps: ['came'], clients: 0 },
   { name: 'Павел Морозов', username: 'pavel_m', source: 'ig', hoursAgo: 96, kind: 'coach', steps: ['came', 'coach', 'client'], clients: 1 },
 ];
-const DEMO_COACH = [['came', 'Пришли'], ['coach', 'Выбрали «Я тренер»'], ['client', 'Добавили клиента'], ['connected', 'Клиент вошёл в Setly'], ['workout', 'Первая тренировка клиента'], ['returned', 'Вернулись на другой день'], ['billing', 'Открыли тарифы'], ['checkout', 'Начали оплату'], ['paid', 'Оплатили']] as const;
-const DEMO_SELF = [['came', 'Пришли'], ['self', 'Выбрали «Занимаюсь сам»'], ['program', 'Получили программу'], ['workout', 'Первая тренировка'], ['returned', 'Вернулись на другой день'], ['billing', 'Открыли Setly Pro'], ['checkout', 'Начали оплату'], ['paid', 'Оплатили']] as const;
+const DEMO_COACH = [['came', 'Пришли'], ['coach', 'Выбрали «Я тренер»'], ['client', 'Добавили клиента'], ['connected', 'Клиент вошёл в Setly'], ['workout', 'Первая тренировка клиента'], ['returned', 'Вернулись на другой день'], ['billing', 'Открыли тарифы'], ['want', 'Хотят тариф (лист ожидания)'], ['checkout', 'Начали оплату'], ['paid', 'Оплатили']] as const;
+const DEMO_SELF = [['came', 'Пришли'], ['self', 'Выбрали «Занимаюсь сам»'], ['program', 'Получили программу'], ['workout', 'Первая тренировка'], ['returned', 'Вернулись на другой день'], ['billing', 'Открыли Setly Pro'], ['want', 'Хотят Pro (лист ожидания)'], ['checkout', 'Начали оплату'], ['paid', 'Оплатили']] as const;
 const DEMO_SRC: Record<string, string> = { ig: 'Instagram', yt: 'YouTube', tg: 'Telegram', none: 'Без метки' };
 
 function mockAdminStats(days: number, src?: string): import('./types.js').AdminStats {
@@ -3394,7 +3403,7 @@ function mockAdminStats(days: number, src?: string): import('./types.js').AdminS
       userId: `demo-${i}`, name: p.name, username: p.username, telegramUserId: null, source: p.source,
       createdAt: new Date(now - p.hoursAgo * 3_600_000).toISOString(), kind: p.kind, steps: p.steps,
       furthest: p.kind === 'guest' ? 'Открыли, роль не выбрали' : done.at(-1)?.[1] ?? 'Пришли',
-      next: p.kind === 'guest' ? 'Выбрать роль' : list.find(([k]) => !p.steps.includes(k))?.[1] ?? null,
+      next: p.kind === 'guest' ? 'Выбрать роль' : list.find(([k]) => !p.steps.includes(k) && k !== 'want')?.[1] ?? null,
       lastSeen: new Date(now - Math.max(1, p.hoursAgo - 2) * 3_600_000).toISOString(), clients: p.clients,
     };
   });

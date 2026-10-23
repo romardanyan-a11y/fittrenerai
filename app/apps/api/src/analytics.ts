@@ -80,6 +80,7 @@ export const COACH_STEPS = [
   { key: 'workout', label: 'Первая тренировка клиента' },
   { key: 'returned', label: 'Вернулись на другой день' },
   { key: 'billing', label: 'Открыли тарифы' },
+  { key: 'want', label: 'Хотят тариф (лист ожидания)' },
   { key: 'checkout', label: 'Начали оплату' },
   { key: 'paid', label: 'Оплатили' },
 ] as const;
@@ -90,6 +91,7 @@ export const SELF_STEPS = [
   { key: 'workout', label: 'Первая тренировка' },
   { key: 'returned', label: 'Вернулись на другой день' },
   { key: 'billing', label: 'Открыли Setly Pro' },
+  { key: 'want', label: 'Хотят Pro (лист ожидания)' },
   { key: 'checkout', label: 'Начали оплату' },
   { key: 'paid', label: 'Оплатили' },
 ] as const;
@@ -166,6 +168,8 @@ export async function cohort(from: Date, to: Date, src?: string | null): Promise
     days.add(localDate(u.createdAt, TZ));
     const returned = days.size >= 2;
     const billing = ev.some((e) => e.name === 'billing_open' || (e.name === 'panel' && (e.props as { name?: string } | null)?.name === 'billing'));
+    // «хочу Pro», пока оплата не подключена (billing.ts → /billing/waitlist)
+    const want = ev.some((e) => e.name === 'pro_waitlist');
     const lastSeen = ev.reduce((m, e) => (e.at > m ? e.at : m), u.createdAt);
     const ct = coachTenant.get(u.id);
     const st = selfTenant.get(u.id);
@@ -181,6 +185,7 @@ export async function cohort(from: Date, to: Date, src?: string | null): Promise
       if ((workoutsBy.get(ct) ?? 0) > 0) steps.push('workout');
       if (returned) steps.push('returned');
       if (billing) steps.push('billing');
+      if (want) steps.push('want');
       if (checkoutSet.has(ct) || ev.some((e) => e.name === 'checkout_start')) steps.push('checkout');
       if (paidSet.has(ct)) steps.push('paid');
     } else if (kind === 'self' && st) {
@@ -189,6 +194,7 @@ export async function cohort(from: Date, to: Date, src?: string | null): Promise
       if ((workoutsBy.get(st) ?? 0) > 0) steps.push('workout');
       if (returned) steps.push('returned');
       if (billing) steps.push('billing');
+      if (want) steps.push('want');
       if (checkoutSet.has(st) || ev.some((e) => e.name === 'checkout_start')) steps.push('checkout');
       if (paidSet.has(st)) steps.push('paid');
     } else if (returned) {
@@ -197,7 +203,8 @@ export async function cohort(from: Date, to: Date, src?: string | null): Promise
     const list = kind === 'self' ? SELF_STEPS : COACH_STEPS;
     // дальний шаг — последний по порядку воронки из пройденных; следующий — первый не пройденный
     const done = list.filter((s) => steps.includes(s.key));
-    const nextStep = kind === 'guest' ? 'Выбрать роль' : list.find((s) => !steps.includes(s.key))?.label ?? null;
+    // «хотят Pro» — не шаг, который надо пройти (после запуска оплаты его не будет), а отметка спроса
+    const nextStep = kind === 'guest' ? 'Выбрать роль' : list.find((s) => !steps.includes(s.key) && s.key !== 'want')?.label ?? null;
     return {
       userId: u.id,
       name: u.displayName ?? 'Без имени',
@@ -275,6 +282,12 @@ export async function digestText(from: Date, to: Date, title: string): Promise<s
   });
   const bumpPeople = new Set(bumps.map((b) => b.userId).filter(Boolean)).size;
   const active = await prisma.productEvent.findMany({ where: { at: { gte: from, lte: to }, name: 'session_start' }, select: { userId: true }, distinct: ['userId'] });
+  // спрос на Pro, пока оплата не подключена: лист ожидания за период и всего, упёрлись в лимит ИИ
+  const [wantNow, wantAll, limitHits] = await Promise.all([
+    prisma.productEvent.count({ where: { at: { gte: from, lte: to }, name: 'pro_waitlist' } }),
+    prisma.productEvent.count({ where: { name: 'pro_waitlist' } }),
+    prisma.productEvent.count({ where: { at: { gte: from, lte: to }, name: 'limit_hit' } }),
+  ]);
   return [
     `${title}`,
     '',
@@ -282,6 +295,7 @@ export async function digestText(from: Date, to: Date, title: string): Promise<s
     `Тренеры: ${coaches.length} · занимаются сами: ${self.length} · роль не выбрали: ${guests.length}`,
     `Добавили клиента: ${n('client')} · клиент вошёл: ${n('connected')}`,
     `Открыли тарифы: ${n('billing')} · начали оплату: ${n('checkout')} · оплатили: ${n('paid')}`,
+    ...(wantAll || limitHits ? [`Хотят Pro: +${wantNow}, всего в листе ожидания ${wantAll}${limitHits ? ` · упёрлись в лимит ИИ: ${limitHits} раз` : ''}`] : []),
     `Заходили в приложение: ${active.length}${bumps.length ? ` · споткнулись: ${bumpPeople} (${bumps.length} раз) — подробно в «Где спотыкаются»` : ''}`,
     stuck ? `\nЗа 2 недели ${stuck} ${stuck === 1 ? 'тренер' : stuck < 5 ? 'тренера' : 'тренеров'} больше суток без клиента — список в статистике.` : '',
   ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');

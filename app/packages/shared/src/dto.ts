@@ -443,6 +443,8 @@ export const SubscriptionSchema = z.object({
   cancelAtPeriodEnd: z.boolean().optional(),
   /** сохранённая карта для автопродления («Карта •• 4444»); null — карты нет */
   savedMethod: z.string().nullable().optional(),
+  /** пока оплата не подключена: человек уже в листе ожидания Pro */
+  waitlisted: z.boolean().optional(),
 });
 export type Subscription = z.infer<typeof SubscriptionSchema>;
 

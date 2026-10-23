@@ -73,6 +73,8 @@ function eventText(name: string, p: Record<string, unknown> | null): string {
     case 'limit_reached': return 'Упёрся в лимит клиентов';
     case 'billing_open': return 'Открыл тарифы';
     case 'checkout_start': return `Начал оплату${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
+    case 'pro_waitlist': return `Хочет Pro — в листе ожидания${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
+    case 'upgrade_nudge': return s('action') === 'click' ? 'Нажал «Тариф» у лимита' : 'Увидел лимит и предложение Pro';
     case 'payment': return `Оплатил${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
     case 'nudge': return `Бот напомнил: ${NUDGE_RU[s('kind')] ?? s('kind')}`;
     case 'session_start': return `Зашёл · ${s('via') === 'telegram' ? 'Telegram' : 'сайт'}${s('os') ? `, ${OS_RU[s('os')] ?? s('os')}` : ''}`;
@@ -108,7 +110,7 @@ const ago = (iso: string) => {
 };
 const timeOf = (iso: string) => new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-type PeopleFilter = 'all' | 'stuck' | 'guest' | 'paid';
+type PeopleFilter = 'all' | 'stuck' | 'guest' | 'want' | 'paid';
 
 export function AdminScreen() {
   const [days, setDays] = useState(7);
@@ -128,6 +130,8 @@ export function AdminScreen() {
     const list = data?.people ?? [];
     if (filter === 'guest') return list.filter((p) => p.kind === 'guest');
     if (filter === 'paid') return list.filter((p) => p.steps.includes('paid'));
+    // лист ожидания Pro, пока оплата не подключена: кому написать первым, когда откроется
+    if (filter === 'want') return list.filter((p) => p.steps.includes('want') && !p.steps.includes('paid'));
     // застрял — не оплатил и не появлялся больше суток
     if (filter === 'stuck') return list.filter((p) => !p.steps.includes('paid') && Date.now() - Date.parse(p.lastSeen) > 86_400_000);
     return list;
@@ -212,7 +216,7 @@ export function AdminScreen() {
 
             <h2 style={{ margin: '22px 0 10px', fontSize: 18, fontWeight: 650 }}>Люди</h2>
             <ScrollRow>
-              {([['all', 'Все'], ['stuck', 'Застряли'], ['guest', 'Без роли'], ['paid', 'Оплатили']] as const).map(([v, l]) => (
+              {([['all', 'Все'], ['stuck', 'Застряли'], ['guest', 'Без роли'], ['want', 'Хотят Pro'], ['paid', 'Оплатили']] as const).map(([v, l]) => (
                 <Chip key={v} label={l} active={filter === v} onClick={() => { setFilter(v); setMore(false); }} />
               ))}
             </ScrollRow>
@@ -319,7 +323,7 @@ function PersonRow({ p, first, onOpen }: { p: AdminPerson; first: boolean; onOpe
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 14, fontWeight: 600, color: stuck ? 'var(--c-yellow)' : 'var(--text-dim)' }}>
           <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, flexShrink: 0, background: p.steps.includes('paid') ? 'var(--c-green)' : stuck ? 'var(--c-yellow)' : 'var(--text-mute)' }} />
           <span style={{ minWidth: 0 }}>
-            {p.steps.includes('paid') ? 'Оплатил' : st.next ? `Дальше: ${st.next}` : st.done}
+            {p.steps.includes('paid') ? 'Оплатил' : p.steps.includes('want') ? 'Хочет Pro — в листе ожидания' : st.next ? `Дальше: ${st.next}` : st.done}
             {stuck ? ` · тишина ${ago(p.lastSeen).replace(' назад', '')}` : ''}
           </span>
         </div>

@@ -122,7 +122,12 @@ export async function countWithLimit(
   const used = existing?.value ?? 0;
 
   // limit < 0 => unlimited
-  if (limit >= 0 && used + count > limit) return { allowed: false, used, limit };
+  if (limit >= 0 && used + count > limit) {
+    // упёрся в лимит — главный сигнал «готов платить»: в статистику владельца. Прямо в таблицу,
+    // а не через analytics.track: тот тянет бота, а бот — сюда (круг импортов)
+    void prisma.productEvent.create({ data: { name: 'limit_hit', tenantId, props: { metric: metric.split(':')[0]!, limit, used } } }).catch(() => undefined);
+    return { allowed: false, used, limit };
+  }
 
   await prisma.usageCounter.upsert({
     where: { tenantId_periodStart_metric: { tenantId, periodStart: start, metric } },

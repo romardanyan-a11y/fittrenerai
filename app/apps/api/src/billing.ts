@@ -441,7 +441,11 @@ export function registerBilling(app: FastifyInstance) {
     if (!c) return fail('AUTH_REQUIRED', 'login');
     if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { code, sub, audience, grace, limits } = await planForTenant(c.tenantId); // expiry-aware (lazy downgrade)
-    const [count, founding] = await Promise.all([countRealClients(c.tenantId), foundingInfo(c.tenantId, audience)]);
+    const [count, founding, waitlisted] = await Promise.all([
+      countRealClients(c.tenantId),
+      foundingInfo(c.tenantId, audience),
+      billingLive ? 0 : prisma.productEvent.count({ where: { userId: c.userId, name: 'pro_waitlist' } }),
+    ]);
     return ok({
       planCode: code,
       status: sub?.status ?? (grace ? 'grace' : 'free'),
@@ -456,7 +460,42 @@ export function registerBilling(app: FastifyInstance) {
       cancelAtPeriodEnd: sub?.cancelAtPeriodEnd ?? false,
       // сохранённая карта для автопродления — показываем и даём отвязать (требование ЮKassa)
       savedMethod: sub?.status === 'active' && sub.providerCustomerId ? (sub.paymentMethodTitle ?? 'Сохранённая карта') : null,
+      waitlisted: waitlisted > 0,
     });
+  });
+
+  /**
+   * Лист ожидания, пока онлайн-оплата не подключена (22.10.2026): вместо мёртвой «Оплата — скоро»
+   * человек говорит «хочу» — так видно спрос до регистрации самозанятости и подключения ЮKassa.
+   * Один раз на человека; владельцу — сообщение в чат тревог, человеку бот напишет, когда
+   * оплата откроется (scripts/notify-pro-waitlist.ts).
+   */
+  app.post('/billing/waitlist', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const c = await ctx(req);
+    if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    const { planCode, period: rawPeriod } = (req.body ?? {}) as { planCode?: string; period?: string };
+    const period = rawPeriod === 'year' ? 'year' : 'month';
+    const plan = planByCode(planCode);
+    const { audience } = await planForTenant(c.tenantId);
+    if (!plan || !plan.public || plan.priceMonthlyRub <= 0 || plan.audience !== audience) return fail('PLAN_NOT_FOUND', 'unknown plan');
+    const already = await prisma.productEvent.count({ where: { userId: c.userId, name: 'pro_waitlist' } });
+    if (already) return ok({ joined: true, position: null });
+    await prisma.productEvent.create({ data: { name: 'pro_waitlist', userId: c.userId, tenantId: c.tenantId, props: { plan: plan.code, period, amount: planPrice(plan, period, 0) } } });
+    const position = await prisma.productEvent.count({ where: { name: 'pro_waitlist' } });
+    const owner = process.env.ALERT_TELEGRAM_CHAT_ID;
+    if (owner) {
+      const [user, workouts] = await Promise.all([
+        prisma.user.findUnique({ where: { id: c.userId }, select: { displayName: true, telegramUsername: true, source: true } }),
+        prisma.workout.count({ where: { tenantId: c.tenantId, status: 'completed' } }),
+      ]);
+      const who = `${user?.displayName ?? 'Без имени'}${user?.telegramUsername ? ` (@${user.telegramUsername})` : ''}`;
+      void tgCall('sendMessage', {
+        chat_id: owner,
+        text: `Хочет ${plan.name} (${period === 'year' ? 'год' : 'месяц'}, ${planPrice(plan, period, 0).toLocaleString('ru-RU')} ₽)\n${who} · тренировок: ${workouts}${user?.source ? ` · пришёл: ${user.source}` : ''}\nВ листе ожидания: ${position}`,
+      }).catch(() => undefined);
+    }
+    return ok({ joined: true, position });
   });
 
   app.post('/billing/create-checkout', async (req) => {
