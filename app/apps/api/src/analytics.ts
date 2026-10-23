@@ -29,6 +29,7 @@ export const SOURCES: Record<string, string> = {
   tg: 'Telegram',
   vk: 'VK',
   ref: 'Приглашение тренера',
+  friend: 'Позвал друг',
   none: 'Без метки',
 };
 
@@ -36,7 +37,7 @@ const SRC_RE = /^[a-z0-9]{1,24}$/;
 /** «src_ig» / «ig» → «ig»; мусор → null. */
 export function sourceFrom(raw: string | undefined | null): string | null {
   if (!raw) return null;
-  const v = raw.startsWith('src_') ? raw.slice(4) : raw.startsWith('ref_') ? 'ref' : raw;
+  const v = raw.startsWith('src_') ? raw.slice(4) : raw.startsWith('ref_') ? 'ref' : raw.startsWith('fr_') ? 'friend' : raw;
   return SRC_RE.test(v) ? v : null;
 }
 

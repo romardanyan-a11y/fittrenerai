@@ -633,6 +633,8 @@ export interface Api {
   getInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string; spokenCode?: string }>;
 
   /* реферальная петля: «приведи тренера → месяц Pro + бейдж» */
+  /** «Позови друга»: ссылка с кодом fr_ — друг провёл первую тренировку → месяц Setly Pro обоим */
+  getFriendLink(): Promise<{ code: string; url: string; joined: number; rewarded: number }>;
   getReferral(): Promise<{
     code: string; deeplink: string; miniAppLink: string;
     referredCount: number; monthsEarned: number; badge: string | null;

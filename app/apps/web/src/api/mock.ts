@@ -2251,6 +2251,10 @@ export const mockApi: Api = {
       miniAppLink: `https://t.me/FitTrenerAIbot/app?startapp=${code}`,
     };
   },
+  async getFriendLink() {
+    await delay(60);
+    return { code: 'fr_demo', url: 'https://t.me/FitTrenerAI_Bot?startapp=fr_demo', joined: 1, rewarded: 0 };
+  },
   async getReferral() {
     await delay(80);
     const code = `ref_${Math.random().toString(36).slice(2, 10)}`;

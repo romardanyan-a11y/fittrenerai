@@ -359,6 +359,7 @@ export const liveApi: Api = {
   getCoachChatAccess: (clientId) => req<{ available: boolean; withCoach: boolean }>(`/clients/${clientId}/coach-chat/access`).catch(() => ({ available: false, withCoach: false })),
 
   getInvite: () => req('/telegram/invite'),
+  getFriendLink: () => req('/me/friend-link'),
   getReferral: () => req('/referral'),
 
   getPackages: (clientId) => req(`/clients/${clientId}/packages`),

@@ -609,6 +609,17 @@ export function registerTelegram(app: FastifyInstance) {
         });
         return ok({ handled: 'referral' });
       }
+      // «Позови друга» (referral.ts): та же дорога — код доводим до Mini App, там он и запомнится
+      if (param.startsWith('fr_') && from?.id) {
+        await tgCall('sendMessage', {
+          chat_id: msg.chat?.id,
+          text: `Тебя позвал друг в ${APP_NAME} 💪 Программа под тебя, веса и прогресс считаются сами. Проведёшь первую тренировку — вам обоим месяц Setly Pro.`,
+          reply_markup: {
+            inline_keyboard: [[{ text: `▶ Открыть ${APP_NAME}`, url: `https://t.me/${botUsername()}?startapp=${param}` }]],
+          },
+        });
+        return ok({ handled: 'friend' });
+      }
       // /start без кода. Такое бывает чаще, чем кажется: Telegram передаёт код только
       // при первом запуске бота ПО ССЫЛКЕ. Если человек уже запускал бота раньше и
       // просто нажал «Начать» ещё раз — код не придёт, и мы про приглашение не узнаем.

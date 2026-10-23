@@ -76,6 +76,8 @@ function eventText(name: string, p: Record<string, unknown> | null): string {
     case 'pro_waitlist': return `Хочет Pro — в листе ожидания${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
     case 'upgrade_nudge': return s('action') === 'click' ? 'Нажал «Тариф» у лимита' : 'Увидел лимит и предложение Pro';
     case 'payment': return `Оплатил${s('amount') ? ` · ${s('amount')} ₽` : ''}`;
+    case 'friend_joined': return 'Пришёл по ссылке друга';
+    case 'friend_rewarded': return 'Друг провёл первую тренировку — обоим месяц Setly Pro';
     case 'nudge': return `Бот напомнил: ${NUDGE_RU[s('kind')] ?? s('kind')}`;
     case 'session_start': return `Зашёл · ${s('via') === 'telegram' ? 'Telegram' : 'сайт'}${s('os') ? `, ${OS_RU[s('os')] ?? s('os')}` : ''}`;
     case 'tap': return `Нажал «${s('label')}»${s('panel') ? ` · ${PANEL_RU[s('panel')] ?? s('panel')}` : ''}`;

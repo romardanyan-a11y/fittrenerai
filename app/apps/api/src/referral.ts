@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
-import { tgCall, botUsername } from './telegram-bot.js';
+import { tgCall, botUsername, openAppKeyboard } from './telegram-bot.js';
+import { track } from './analytics.js';
 import { makeShortCode, readShortCode, readLegacyCode } from './deeplink-code.js';
 import { SELF_TENANT, APP_NAME } from '@fit/shared';
 
@@ -122,6 +123,93 @@ export async function attachCoachByReferral(
   return true;
 }
 
+/* ----------------------- «Позови друга» у занимающегося сам ----------------------- */
+
+/**
+ * «Позови друга» (23.10.2026): занимающийся сам делится ссылкой fr_…; друг, который сам начал
+ * заниматься и провёл первую тренировку с отмеченными подходами, — месяц Setly Pro обоим.
+ * Награда — за тренировку, а не за вход: так её не накрутить вторыми аккаунтами. Как у тренеров:
+ * одна привязка на приглашённого (unique invitedUserId), награда ровно один раз.
+ */
+const FRIEND_REWARD_PLAN = 'self_pro';
+const FRIEND_REWARD_MONTHS = 1;
+
+export function makeFriendCode(userId: string): string {
+  return makeShortCode('fr', userId);
+}
+
+const selfTenantOf = (userId: string) => prisma.tenantMembership.findFirst({
+  where: { userId, role: 'owner', status: 'active', tenant: { type: SELF_TENANT } },
+  select: { tenantId: true },
+});
+
+/**
+ * Новый человек пришёл по ссылке друга: запоминаем, кто позвал (награда — после первой
+ * тренировки). Позвавший должен заниматься сам — у клиента тренера Setly Pro не бывает,
+ * его ссылка только подписывает источник «от друга».
+ */
+export async function noteFriendInvite(code: string, invitedUserId: string): Promise<boolean> {
+  const referrerUserId = readShortCode('fr', code);
+  if (!referrerUserId || referrerUserId === invitedUserId) return false;
+  const [referrer, already] = await Promise.all([
+    selfTenantOf(referrerUserId),
+    prisma.referral.findUnique({ where: { invitedUserId }, select: { id: true } }),
+  ]);
+  if (!referrer || already) return false;
+  try {
+    await prisma.referral.create({
+      data: {
+        referrerTenantId: referrer.tenantId, referrerUserId, invitedUserId,
+        status: 'pending', rewardPlanCode: FRIEND_REWARD_PLAN, rewardMonths: FRIEND_REWARD_MONTHS,
+      },
+    });
+  } catch {
+    return false; // уже кем-то приглашён — вторую привязку не заводим
+  }
+  track('friend_joined', { userId: invitedUserId, props: { by: referrerUserId } });
+  return true;
+}
+
+/**
+ * Первая тренировка того, кого позвал друг: месяц Setly Pro обоим и сообщение каждому.
+ * Зовётся после каждой завершённой тренировки — без ожидающей привязки ничего не делает.
+ */
+export async function rewardFriendOnWorkout(invitedUserId: string): Promise<boolean> {
+  const ref = await prisma.referral.findFirst({ where: { invitedUserId, status: 'pending', rewardPlanCode: FRIEND_REWARD_PLAN } });
+  if (!ref) return false;
+  const invited = await selfTenantOf(invitedUserId);
+  if (!invited) return false; // пришёл по ссылке друга, но стал клиентом тренера — Pro ему не нужен
+  // условно: две тренировки подряд не дадут две награды
+  const claimed = await prisma.referral.updateMany({
+    where: { id: ref.id, status: 'pending' },
+    data: { status: 'rewarded', invitedTenantId: invited.tenantId, rewardGrantedAt: new Date() },
+  });
+  if (claimed.count === 0) return false;
+  await grantRewardMonths(ref.referrerTenantId, FRIEND_REWARD_PLAN, FRIEND_REWARD_MONTHS);
+  await grantRewardMonths(invited.tenantId, FRIEND_REWARD_PLAN, FRIEND_REWARD_MONTHS);
+  track('friend_rewarded', { userId: ref.referrerUserId, props: { friend: invitedUserId } });
+
+  const [referrer, friend] = await Promise.all([
+    prisma.user.findUnique({ where: { id: ref.referrerUserId }, select: { telegramUserId: true, displayName: true } }),
+    prisma.user.findUnique({ where: { id: invitedUserId }, select: { telegramUserId: true, displayName: true } }),
+  ]);
+  if (referrer?.telegramUserId) {
+    await tgCall('sendMessage', {
+      chat_id: referrer.telegramUserId,
+      text: `${friend?.displayName ?? 'Друг'} провёл первую тренировку в ${APP_NAME} по твоей ссылке — тебе месяц Setly Pro. Вдвоём бросают реже 💪`,
+      reply_markup: openAppKeyboard('Setly Pro', '/me/profile?billing=1'),
+    }).catch(() => undefined);
+  }
+  if (friend?.telegramUserId) {
+    await tgCall('sendMessage', {
+      chat_id: friend.telegramUserId,
+      text: `Первая тренировка есть! Тебя позвал ${referrer?.displayName ?? 'друг'} — вам обоим месяц Setly Pro: разбор недели, ИИ-тренер и еда по фото.`,
+      reply_markup: openAppKeyboard('Setly Pro', '/me/profile?billing=1'),
+    }).catch(() => undefined);
+  }
+  return true;
+}
+
 /** Бейдж-уровни за приглашённых тренеров (для геймификации). */
 function badgeFor(count: number): string | null {
   if (count >= 10) return 'Легенда';
@@ -150,5 +238,18 @@ export function registerReferral(app: FastifyInstance) {
       monthsEarned: agg._sum.rewardMonths ?? 0,
       badge: badgeFor(count),
     });
+  });
+
+  // ссылка «Позови друга» — тем, кто занимается сам (и клиентам тренера: у них она лишь
+  // подписывает источник «от друга»); сколько друзей уже пришло и сколько месяцев заработано
+  app.get('/me/friend-link', async (req) => {
+    const c = await ctx(req);
+    if (!c) return fail('AUTH_REQUIRED', 'login');
+    const code = makeFriendCode(c.userId);
+    const [joined, rewarded] = await Promise.all([
+      prisma.referral.count({ where: { referrerUserId: c.userId, rewardPlanCode: FRIEND_REWARD_PLAN } }),
+      prisma.referral.count({ where: { referrerUserId: c.userId, rewardPlanCode: FRIEND_REWARD_PLAN, status: 'rewarded' } }),
+    ]);
+    return ok({ code, url: `https://t.me/${botUsername()}?startapp=${code}`, joined, rewarded });
   });
 }

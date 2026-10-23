@@ -29,6 +29,7 @@ import { analyzeWorkoutAI } from './ai.js';
 import { recordError } from './errors.js';
 import { invalidateReadiness } from './readiness-cache.js';
 import { checkAndCountUsage } from './entitlements.js';
+import { rewardFriendOnWorkout } from './referral.js';
 import type { ResolvedStrength } from './programs.js';
 import { adjustWorkoutForDay, toggleLoadAdjust, loadAdjustDto } from './day-adjust.js';
 import { activePause, pausesOf } from './pauses.js';
@@ -2740,6 +2741,9 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
         reply_markup: openAppKeyboard('Открыть профиль клиента', `/clients/${w.clientId}`),
       }).catch(() => undefined);
     }
+
+    // 6) «Позови друга»: первая тренировка приглашённого — месяц Setly Pro обоим (referral.ts)
+    if (!nothingDone && client.userId) await rewardFriendOnWorkout(client.userId).catch(() => undefined);
 
     return {
       muscles,
