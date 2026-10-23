@@ -119,7 +119,11 @@ created.tenants.push(selfTenant.id); created.users.push(selfUser.id);
 const selfToken = await issueToken({ userId: selfUser.id, tenantId: selfTenant.id, role: 'owner' });
 expect('видит только Setly Pro 299', (await call<Plan[]>(selfToken, 'GET', '/billing/plans')).data.map((p) => [p.code, p.priceMonthlyRub]), [['self_pro', 299]]);
 const selfSub = (await call<Sub>(selfToken, 'GET', '/billing/subscription')).data;
-expect('  бесплатно, без скидки первых тренеров', [selfSub.planCode, selfSub.status, selfSub.discountPct], ['self_free', 'free', 0]);
+expect('  14 дней Setly Pro, без скидки первых тренеров', [selfSub.planCode, selfSub.status, Boolean(selfSub.trialEndsAt), selfSub.discountPct], ['self_pro', 'trialing', true, 0]);
+// пробный кончился — бесплатный, и второй раз пробный не заводится
+await prisma.subscription.updateMany({ where: { tenantId: selfTenant.id }, data: { currentPeriodEnd: new Date(Date.now() - 86_400_000) } });
+const selfAfter = (await call<Sub>(selfToken, 'GET', '/billing/subscription')).data;
+expect('  пробный кончился — бесплатно навсегда, второго пробного нет', [selfAfter.planCode, selfAfter.status], ['self_free', 'free']);
 
 console.log('тренер, пришедший до запуска оплаты:');
 const early = await mkCoach('Пришёл до оплаты', false);

@@ -416,7 +416,9 @@ async function runEndingReminders(now: Date): Promise<number> {
     const end = dayMonth(sub.currentPeriodEnd!);
     await tellOwner(sub.tenantId, (self) => {
       const after = self ? 'дальше — бесплатно, ИИ понемногу' : 'дальше — бесплатный тариф до 3 клиентов';
-      if (sub.status === 'trialing') return `Пробный Pro заканчивается ${end} — ${after}.\n\nЕсли понравилось — продлить можно в «Тарифах».`;
+      if (sub.status === 'trialing') return self
+        ? `Пробный Setly Pro заканчивается ${end} — ${after}: разбор недели раз в месяц, ${PLAN_LIMITS.self_free!.ai_coach_chat_monthly_limit} вопросов ИИ-тренеру.\n\nЕсли пригодилось — продлить можно в «Я» → «Setly Pro».`
+        : `Пробный Pro заканчивается ${end} — ${after}.\n\nЕсли понравилось — продлить можно в «Тарифах».`;
       if (sub.cancelAtPeriodEnd) return `Автопродление выключено: ${plan.name} закончится ${end} — ${after}.\n\nПродлить можно в «Тарифах».`;
       return `${plan.name} заканчивается ${end} — ${after}.\n\nПродлить можно в «Тарифах».`;
     }, 'Тарифы');
