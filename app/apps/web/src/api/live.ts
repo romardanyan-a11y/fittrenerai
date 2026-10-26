@@ -25,14 +25,43 @@ function deviceTz(): string {
   }
 }
 
-// Висящий запрос должен стать видимой ошибкой, а не вечным лоадером.
-// 75с — с запасом на «пробуждение» бесплатного Render (30–60с).
-function reqTimeout(): AbortSignal | undefined {
+// Висящий запрос должен стать видимой ошибкой, а не вечным лоадером. Сервер свой и отвечает
+// за доли секунды (с 19.10.2026 не Render, который «просыпался» до минуты): висит — значит,
+// застряла сеть телефона (метро, слабый LTE). Чтение — 20 с, дальше react-query повторит сам;
+// запись и ИИ — 75 с: модель думает до минуты, а повторять запись вслепую нельзя.
+const READ_TIMEOUT_MS = 20_000;
+const WRITE_TIMEOUT_MS = 75_000;
+function reqTimeout(ms = WRITE_TIMEOUT_MS): AbortSignal | undefined {
   try {
-    return AbortSignal.timeout(75_000);
+    return AbortSignal.timeout(ms);
   } catch {
     return undefined; // очень старый webview — живём без таймаута
   }
+}
+
+/**
+ * Вход из Telegram — с повторами (26.10.2026, «у людей бывает, что не грузит»): первый запрос на
+ * мобильной сети часто застревает, а одна попытка на 75 с держала заставку минуту, и человек
+ * закрывал приложение. Три попытки — 8, 12 и 20 с; повторяем только то, что повтор лечит.
+ * Каждую следующую попытку видно на заставке (событие setly:signin-retry, App.tsx).
+ */
+const SIGN_IN_TIMEOUTS = [8_000, 12_000, 20_000];
+async function signInTelegram<T>(): Promise<T> {
+  let last: unknown = new Error('NETWORK_ERROR');
+  for (const [i, ms] of SIGN_IN_TIMEOUTS.entries()) {
+    if (i > 0) {
+      try { window.dispatchEvent(new CustomEvent('setly:signin-retry', { detail: { attempt: i + 1, of: SIGN_IN_TIMEOUTS.length } })); } catch { /* старый webview */ }
+      await new Promise((r) => setTimeout(r, 400 * i));
+    }
+    try {
+      return await req<T>('/auth/telegram', { method: 'POST', body: JSON.stringify({ initData: getInitData() }), timeoutMs: ms });
+    } catch (e) {
+      last = e;
+      // неверные данные входа, лимит — повтор не поможет
+      if (!(e instanceof Error) || !/^(NETWORK_ERROR|BAD_RESPONSE|HTTP_5\d\d)$/.test(e.message)) throw e;
+    }
+  }
+  throw last;
 }
 
 async function reAuth(): Promise<void> {
@@ -42,14 +71,8 @@ async function reAuth(): Promise<void> {
     window.location.reload();
     return;
   }
-  const res = await fetch(`${BASE}/auth/telegram`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ initData: getInitData() }),
-    signal: reqTimeout(),
-  });
-  const body = (await res.json()) as ApiEnvelope<{ sessionToken: string }>;
-  if (body.data?.sessionToken) token = body.data.sessionToken;
+  const s = await signInTelegram<{ sessionToken: string }>().catch(() => null);
+  if (s?.sessionToken) token = s.sessionToken;
 }
 
 /**
@@ -63,7 +86,10 @@ function apiSignal(path: string, ms: number, error: string | null) {
   } catch { /* старый webview без CustomEvent — без статистики */ }
 }
 
-async function req<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+/** timeoutMs — свой таймаут (вход); иначе чтение — 20 с, запись — 75 с. */
+type ReqInit = RequestInit & { timeoutMs?: number };
+
+async function req<T>(path: string, init?: ReqInit, retried = false): Promise<T> {
   const t0 = Date.now();
   try {
     const data = await reqInner<T>(path, init, retried);
@@ -75,18 +101,20 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
   }
 }
 
-async function reqInner<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+async function reqInner<T>(path: string, reqInit?: ReqInit, retried = false): Promise<T> {
+  const { timeoutMs, ...init } = reqInit ?? {};
+  const write = !!init.method && init.method !== 'GET';
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
       ...init,
       headers: {
         // content-type только когда есть тело — иначе Fastify отклоняет пустое JSON-тело (400)
-        ...(init?.body != null ? { 'content-type': 'application/json' } : {}),
+        ...(init.body != null ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(init?.headers ?? {}),
+        ...(init.headers ?? {}),
       },
-      signal: reqTimeout(),
+      signal: reqTimeout(timeoutMs ?? (write ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS)),
     });
   } catch {
     throw new Error('NETWORK_ERROR'); // сервер недоступен / нет сети / таймаут
@@ -199,10 +227,7 @@ export const liveApi: Api = {
         throw e;
       }
     }
-    const s = await req<import('@fit/shared').Session>('/auth/telegram', {
-      method: 'POST',
-      body: JSON.stringify({ initData: getInitData() }),
-    });
+    const s = await signInTelegram<import('@fit/shared').Session>();
     setToken(s.sessionToken);
     return s;
   },
