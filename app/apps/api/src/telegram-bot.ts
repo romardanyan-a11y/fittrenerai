@@ -36,6 +36,13 @@ interface Bot { key: 'old' | 'new'; token: string; username: string | null; path
  * (worker.js пропускает только наших ботов). В проверках — поддельный Telegram (check-two-bots.ts).
  */
 export const TG_API = (process.env.TELEGRAM_API_BASE ?? 'https://api.telegram.org').replace(/\/$/, '');
+/**
+ * Сколько ждать Telegram (26.10.2026). Запросы идут через Cloudflare, и из России этот путь
+ * иногда подвисает: без таймаута запрос висел до пяти минут, а вместе с ним — ответ человеку,
+ * если его ждали (вход по приглашению, «прислать в чат»). Сообщение — 15 с, файл — 60 с.
+ */
+export const TG_TIMEOUT_MS = 15_000;
+export const TG_FILE_TIMEOUT_MS = 60_000;
 const OLD_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
 const NEW_TOKEN = process.env.TELEGRAM_NEW_BOT_TOKEN ?? '';
 const OLD_BOT: Bot | null = OLD_TOKEN
@@ -165,7 +172,7 @@ export async function tgDownload(fileId: string): Promise<Buffer | null> {
   const gf = (await callBot(bot, 'getFile', { file_id: fileId }).catch(() => null)) as { result?: { file_path?: string } } | null;
   const path = gf?.result?.file_path;
   if (!path) return null;
-  const res = await fetch(`${TG_API}/file/bot${bot.token}/${path}`).catch(() => null);
+  const res = await fetch(`${TG_API}/file/bot${bot.token}/${path}`, { signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) }).catch(() => null);
   if (!res?.ok) return null;
   return Buffer.from(await res.arrayBuffer());
 }
@@ -392,6 +399,7 @@ async function callBot(bot: Bot, method: string, body: Record<string, unknown>) 
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TG_TIMEOUT_MS),
   });
   return res.json();
 }
@@ -426,7 +434,7 @@ export async function tgSendDocument(chatId: string, file: { name: string; bytes
   form.append('chat_id', chatId);
   if (caption) form.append('caption', caption);
   form.append('document', new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
-  const res = await fetch(`${TG_API}/bot${bot.token}/sendDocument`, { method: 'POST', body: form });
+  const res = await fetch(`${TG_API}/bot${bot.token}/sendDocument`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
   return (await res.json()) as { ok?: boolean; skipped?: boolean; description?: string };
 }
 

@@ -61,9 +61,10 @@ function authHint(code: string, bot: string): string {
   if (code === 'AUTH_REQUIRED' || code === 'AUTH_INVALID') {
     return 'Закройте приложение и откройте его заново из Telegram — кнопкой меню бота. Если не поможет, обновите Telegram.';
   }
-  if (code === 'NETWORK_ERROR' || code === 'BAD_RESPONSE') return 'Сервер пока не отвечает — после простоя он просыпается до минуты. Подождите немного и нажмите «Обновить».';
-  if (code === 'RATE_LIMITED') return 'Слишком много попыток подряд. Подождите минуту и нажмите «Обновить».';
-  return 'Нажмите «Обновить». Если не поможет — откройте приложение заново из Telegram.';
+  // сервер свой и отвечает сразу: не дозвались три раза — это связь телефона, а не «сервер спит»
+  if (code === 'NETWORK_ERROR' || code === 'BAD_RESPONSE' || /^HTTP_5\d\d$/.test(code)) return 'Не получается связаться с сервером — похоже, сейчас слабый интернет. Проверьте связь или включите Wi-Fi и нажмите «Повторить».';
+  if (code === 'RATE_LIMITED') return 'Слишком много попыток подряд. Подождите минуту и нажмите «Повторить».';
+  return 'Нажмите «Повторить». Если не поможет — откройте приложение заново из Telegram.';
 }
 
 export function App() {
@@ -73,6 +74,15 @@ export function App() {
   const qc = useQueryClient();
   const [authErr, setAuthErr] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
+  // «Повторить» на экране ошибки — снова войти, без перезагрузки и повторной закачки приложения
+  const [attempt, setAttempt] = useState(0);
+  // вход сам повторяет запрос на слабой сети (api/live.ts) — показываем это на заставке
+  const [retrying, setRetrying] = useState<{ attempt: number; of: number } | null>(null);
+  useEffect(() => {
+    const onRetry = (e: Event) => setRetrying((e as CustomEvent<{ attempt: number; of: number }>).detail);
+    window.addEventListener('setly:signin-retry', onRetry);
+    return () => window.removeEventListener('setly:signin-retry', onRetry);
+  }, []);
   // открыли не в Telegram — подсказать @адрес бота (при переезде — нового), без входа
   const { data: botPublic } = useQuery({
     queryKey: ['bot-public'], queryFn: () => api.getBotPublic(), enabled: authErr === 'AUTH_REQUIRED' && !isTelegram(), retry: false,
@@ -81,8 +91,10 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     setAuthErr(null);
-    // бесплатный хостинг «просыпается» до минуты — покажем, что мы не зависли
-    const slowTimer = setTimeout(() => { if (!cancelled) setSlow(true); }, 6000);
+    setSlow(false);
+    setRetrying(null);
+    // дольше 5 с — сеть медленная: покажем, что мы не зависли
+    const slowTimer = setTimeout(() => { if (!cancelled) setSlow(true); }, 5000);
     api.authenticate()
       .then(async (s) => {
         if (cancelled) return;
@@ -111,7 +123,7 @@ export function App() {
       .catch((e) => { if (!cancelled) setAuthErr(e instanceof Error ? e.message : 'UNKNOWN'); })
       .finally(() => clearTimeout(slowTimer));
     return () => { cancelled = true; clearTimeout(slowTimer); };
-  }, [setSession, qc]);
+  }, [setSession, qc, attempt]);
 
   // Вернулся после паузы — обновить открытые экраны. Обновление «при возврате» выключено
   // для всех запросов (лишняя нагрузка на каждое переключение), а Telegram держит
@@ -147,10 +159,10 @@ export function App() {
           <div style={{ color: 'var(--text)', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Не удалось войти</div>
           <div style={{ color: 'var(--text-mute)', fontSize: 14, lineHeight: 1.5, marginBottom: 18 }}>{authHint(authErr, botPublic?.username ?? 'FitTrenerAI_Bot')}</div>
           <button
-            onClick={() => window.location.reload()}
-            style={{ background: 'var(--volt)', color: 'var(--volt-ink)', border: 'none', borderRadius: 999, padding: '11px 22px', fontWeight: 600, fontSize: 14 }}
+            onClick={() => setAttempt((a) => a + 1)}
+            style={{ background: 'var(--volt)', color: 'var(--volt-ink)', border: 'none', borderRadius: 999, padding: '11px 22px', minHeight: 44, fontWeight: 600, fontSize: 14 }}
           >
-            Обновить
+            Повторить
           </button>
           {/* код — не сообщение, а зацепка для поддержки: мелко и в самом низу */}
           <div style={{ color: 'var(--text-mute)', fontSize: 10, marginTop: 22, overflowWrap: 'anywhere' }}>для поддержки: {authErr}</div>
@@ -168,7 +180,7 @@ export function App() {
           <div className="boot-name">{APP_NAME}</div>
           <div className="boot-bar"><i /></div>
           <div className="boot-tip">
-            {slow ? 'Сервер просыпается — на бесплатном хостинге это до минуты. Не закрывай' : 'Разминаемся…'}
+            {retrying ? `Связь медленная — пробую ещё раз (${retrying.attempt} из ${retrying.of})` : slow ? 'Связь медленная — ещё чуть-чуть' : 'Разминаемся…'}
           </div>
         </div>
       </div>

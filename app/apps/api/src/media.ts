@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx, canAccessClient } from './http.js';
-import { openAppKeyboard, TG_API } from './telegram-bot.js';
+import { openAppKeyboard, TG_API, TG_TIMEOUT_MS, TG_FILE_TIMEOUT_MS } from './telegram-bot.js';
 import { APP_NAME } from '@fit/shared';
 
 /**
@@ -25,11 +25,11 @@ export async function registerMedia(app: FastifyInstance) {
   app.get('/media/:fileId', async (req, reply) => {
     const { fileId } = req.params as { fileId: string };
     if (!BOT_TOKEN || !fileId) return reply.code(404).send('not found');
-    const gf = await fetch(`${TG_API}/bot${BOT_TOKEN}/getFile?file_id=${encodeURIComponent(fileId)}`);
+    const gf = await fetch(`${TG_API}/bot${BOT_TOKEN}/getFile?file_id=${encodeURIComponent(fileId)}`, { signal: AbortSignal.timeout(TG_TIMEOUT_MS) });
     const j = (await gf.json().catch(() => null)) as { result?: { file_path?: string } } | null;
     const path = j?.result?.file_path;
     if (!path) return reply.code(404).send('not found');
-    const fileRes = await fetch(`${TG_API}/file/bot${BOT_TOKEN}/${path}`);
+    const fileRes = await fetch(`${TG_API}/file/bot${BOT_TOKEN}/${path}`, { signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
     if (!fileRes.ok || !fileRes.body) return reply.code(502).send('file unavailable');
     reply.header('Content-Type', fileRes.headers.get('content-type') || 'video/mp4');
     reply.header('Cache-Control', 'public, max-age=86400');
@@ -75,7 +75,7 @@ export async function registerMedia(app: FastifyInstance) {
     form.append('chat_id', chatId);
     form.append('caption', `Техника · ${exerciseId}`);
     form.append('video', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'video/mp4' }), file.filename || 'video.mp4');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendVideo`, { method: 'POST', body: form });
+    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendVideo`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
     const data = (await res.json()) as { ok: boolean; result?: { video?: { file_id: string; file_unique_id: string }; document?: { file_id: string; file_unique_id: string } } };
     const media = data.result?.video ?? data.result?.document;
     if (!data.ok || !media) {
@@ -157,7 +157,7 @@ export async function registerMedia(app: FastifyInstance) {
     form.append('chat_id', chatId);
     form.append('caption', `Прогресс · ${client.fullName}${weightKg ? ` · ${weightKg} кг` : ''}`);
     form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/jpeg' }), file.filename || 'photo.jpg');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
     const data = (await res.json()) as {
       ok: boolean;
       result?: { photo?: { file_id: string; file_unique_id: string }[]; document?: { file_id: string; file_unique_id: string } };
@@ -252,7 +252,7 @@ export async function registerMedia(app: FastifyInstance) {
     form.append('chat_id', chatId);
     form.append('caption', `Аватар · ${user?.displayName ?? 'пользователь'}`);
     form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/jpeg' }), file.filename || 'avatar.jpg');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
     const data = (await res.json()) as {
       ok: boolean;
       result?: { photo?: { file_id: string }[]; document?: { file_id: string } };
@@ -307,7 +307,7 @@ export async function registerMedia(app: FastifyInstance) {
     form.append('chat_id', chatId);
     form.append('caption', `Аватар · ${client.fullName}`);
     form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/jpeg' }), file.filename || 'avatar.jpg');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
     const data = (await res.json()) as {
       ok: boolean;
       result?: { photo?: { file_id: string }[]; document?: { file_id: string } };
@@ -364,7 +364,7 @@ export async function registerMedia(app: FastifyInstance) {
     form.append('caption', caption);
     if (story) form.append('disable_notification', 'true');
     form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/png' }), file.filename || 'report.png');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
     const data = (await res.json()) as {
       ok: boolean;
       result?: { photo?: { file_id: string }[]; document?: { file_id: string } };
@@ -411,7 +411,7 @@ export async function registerMedia(app: FastifyInstance) {
     // кнопка — в приложение, где цифры можно посмотреть подробнее
     form.append('reply_markup', JSON.stringify(openAppKeyboard('📊 Открыть приложение', '/')));
     form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/png' }), file.filename || 'progress.png');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
     const data = (await res.json().catch(() => null)) as { ok?: boolean } | null;
     if (!data?.ok) {
       app.log.error({ data }, 'sendPhoto (progress card) failed');
@@ -471,7 +471,7 @@ export async function registerMedia(app: FastifyInstance) {
     form.append('chat_id', chatId);
     form.append('caption', `Подход · ${set.workoutExercise.workout.title ?? 'Тренировка'}`);
     form.append('video', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'video/mp4' }), file.filename || 'video.mp4');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendVideo`, { method: 'POST', body: form });
+    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendVideo`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
     const data = (await res.json()) as { ok: boolean; result?: { video?: { file_id: string; file_unique_id: string }; document?: { file_id: string; file_unique_id: string } } };
     const media = data.result?.video ?? data.result?.document;
     if (!data.ok || !media) {

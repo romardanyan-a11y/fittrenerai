@@ -14,7 +14,7 @@ import { recognizeFoodAI, readLabelAI, aiLive, type AiCallMeta } from './ai.js';
 import { countWithLimit, entitlement, refundUsage } from './entitlements.js';
 import {
   tgCall, tgDownload, onBotPhoto, onBotCallback, closeButtons, appUrl, openAppKeyboard,
-  type BotPhotoMessage, type BotCallbackQuery, TG_API } from './telegram-bot.js';
+  type BotPhotoMessage, type BotCallbackQuery, TG_API, TG_FILE_TIMEOUT_MS } from './telegram-bot.js';
 
 /**
  * Дневник питания: записи по дням и приёмам пищи, счётчик калорий по фото и тексту
@@ -129,7 +129,7 @@ async function storeMealPhoto(data: Buffer, mime: string, caption: string): Prom
     form.append('caption', caption);
     form.append('disable_notification', 'true');
     form.append('photo', new Blob([new Uint8Array(data)], { type: mime }), 'meal.jpg');
-    const res = await fetch(`${TG_API}/bot${process.env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const res = await fetch(`${TG_API}/bot${process.env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
     const j = (await res.json()) as { ok?: boolean; result?: { photo?: Array<{ file_id: string }> } };
     const sizes = j.result?.photo;
     return j.ok && sizes?.length ? sizes[sizes.length - 1]!.file_id : null;
