@@ -156,6 +156,18 @@ try {
   process.env.ANALYTICS_READ_KEY = 'short';
   expect('короткий ключ на сервере — выключен', (await get('/admin/friction?days=7', 'short')).error?.code, 'AUTH_REQUIRED');
   delete process.env.ANALYTICS_READ_KEY;
+
+  console.log('отчёт «не дозвались»:');
+  const diag = (body: string, ct = 'text/plain;charset=UTF-8') => app.inject({ method: 'POST', url: '/diag/unreachable', headers: { 'content-type': ct }, payload: body }).then((r) => r.json() as { error: { code: string } | null });
+  expect('принят текстом (sendBeacon)', (await diag(JSON.stringify({ path: 'main', attempts: 3, code: 'NETWORK_ERROR', online: true, net: '3g', initData: 'user=%7B%22id%22%3A1%7D&hash=bad' }))).error, null);
+  await new Promise((r) => setTimeout(r, 200));
+  const ue = await prisma.productEvent.findFirst({ where: { name: 'signin_unreachable' }, orderBy: { at: 'desc' } });
+  const props = (ue?.props ?? {}) as Record<string, unknown>;
+  expect('записан без данных входа и без человека (подпись неверна)', [props.via, props.code, 'initData' in props, ue?.userId ?? null], ['main', 'NETWORK_ERROR', false, null]);
+  expect('мусор — отказ', (await diag('{"path":"evil"}')).error?.code, 'BAD_REQUEST');
+  const fr2 = await frictionSummary(new Date(Date.now() - 60_000), new Date(Date.now() + 60_000));
+  expect('в «где спотыкаются»', fr2.problems.some((r) => r.name === 'signin_unreachable' && /не дозвались до сервера · путь main · NETWORK_ERROR · сеть 3g/.test(r.key)), true);
+  if (ue) await prisma.productEvent.delete({ where: { id: ue.id } });
   await app.close();
 } finally {
   await new Promise((r) => setTimeout(r, 300));

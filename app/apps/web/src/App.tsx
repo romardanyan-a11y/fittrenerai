@@ -23,6 +23,7 @@ import { needsOnboarding } from './screens/ClientOnboardingScreen.js';
 import { useDeepLink } from './lib/deepLink.js';
 import { ConsentGate } from './components/HealthConsent.js';
 import { useOverlay } from './store/ui.js';
+import { otherOrigin, switchPath } from './lib/paths.js';
 import { APP_NAME } from '@fit/shared';
 
 /**
@@ -152,18 +153,34 @@ export function App() {
   if (authErr === 'WEB_LOGIN') return <Suspense fallback={null}><WebLoginScreen /></Suspense>;
 
   if (authErr) {
+    // сеть не пустила к серверу: можно попробовать второй путь (lib/paths.ts); уже на втором — честно сказать
+    const network = authErr === 'NETWORK_ERROR' || authErr === 'BAD_RESPONSE' || /^HTTP_5\d\d$/.test(authErr);
+    const triedOther = new URLSearchParams(window.location.search).has('alt');
+    const canSwitch = network && !triedOther && !!otherOrigin();
     return (
       <div className="app-frame" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', padding: 24 }}>
         <div style={{ textAlign: 'center', maxWidth: 320 }}>
           <div className="display" style={{ fontSize: 22, color: 'var(--volt-text)', marginBottom: 10 }}>{APP_NAME}</div>
           <div style={{ color: 'var(--text)', fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Не удалось войти</div>
-          <div style={{ color: 'var(--text-mute)', fontSize: 14, lineHeight: 1.5, marginBottom: 18 }}>{authHint(authErr, botPublic?.username ?? 'FitTrenerAI_Bot')}</div>
+          <div style={{ color: 'var(--text-mute)', fontSize: 14, lineHeight: 1.5, marginBottom: 18 }}>
+            {network && triedOther
+              ? 'Не получилось ни основным, ни запасным путём. Похоже, интернет сейчас ограничен: в части регионов мобильный пускает только на разрешённые сайты. Попробуйте Wi-Fi или включить либо выключить VPN.'
+              : authHint(authErr, botPublic?.username ?? 'FitTrenerAI_Bot')}
+          </div>
           <button
             onClick={() => setAttempt((a) => a + 1)}
             style={{ background: 'var(--volt)', color: 'var(--volt-ink)', border: 'none', borderRadius: 999, padding: '11px 22px', minHeight: 44, fontWeight: 600, fontSize: 14 }}
           >
             Повторить
           </button>
+          {canSwitch && (
+            <button
+              onClick={() => switchPath()}
+              style={{ display: 'block', margin: '10px auto 0', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 999, padding: '11px 22px', minHeight: 44, fontWeight: 600, fontSize: 14 }}
+            >
+              Открыть запасным путём
+            </button>
+          )}
           {/* код — не сообщение, а зацепка для поддержки: мелко и в самом низу */}
           <div style={{ color: 'var(--text-mute)', fontSize: 10, marginTop: 22, overflowWrap: 'anywhere' }}>для поддержки: {authErr}</div>
         </div>

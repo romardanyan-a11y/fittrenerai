@@ -2,6 +2,7 @@ import type { Api } from './types.js';
 import type { ApiEnvelope, FoodRecognition } from '@fit/shared';
 import { getInitData, isTelegram } from '../platform/telegram.js';
 import { webToken, saveWebToken, clearWebToken } from '../lib/webSession.js';
+import { reportUnreachable } from '../lib/paths.js';
 
 // PROD: всегда same-origin '/api' — воркер Cloudflare проксирует на бэкенд.
 // (Прямые запросы на onrender.com из РФ молча душит DPI; same-origin решает и это, и CORS.)
@@ -61,6 +62,8 @@ async function signInTelegram<T>(): Promise<T> {
       if (!(e instanceof Error) || !/^(NETWORK_ERROR|BAD_RESPONSE|HTTP_5\d\d)$/.test(e.message)) throw e;
     }
   }
+  // все попытки — мимо: сервер этого не видел; рассказать ему через другой путь (lib/paths.ts)
+  reportUnreachable({ attempts: SIGN_IN_TIMEOUTS.length, code: last instanceof Error ? last.message : 'UNKNOWN' }, getInitData());
   throw last;
 }
 

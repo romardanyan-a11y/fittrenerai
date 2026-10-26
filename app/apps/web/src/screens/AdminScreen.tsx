@@ -88,6 +88,7 @@ function eventText(name: string, p: Record<string, unknown> | null): string {
     case 'api_error': return `Сервер не ответил: ${s('route')} (${ERR_RU[s('code')] ?? s('code')})`;
     case 'slow': return `Долго грузилось: ${s('route')} — ${Math.round(Number(p?.ms ?? 0) / 1000)} с`;
     case 'js_error': return `Сбой в приложении: ${s('message')}`;
+    case 'signin_unreachable': return `Не дозвался до сервера при входе — путь ${s('via') === 'mirror' ? 'запасной' : 'основной'}${s('net') ? `, сеть ${s('net')}` : ''}${p?.online === false ? ', телефон без сети' : ''}`;
     case 'app_hidden': return `Вышел из приложения на «${SCREEN_RU[s('path')] ?? s('path')}»${p?.session_ms ? ` · был ${minutes(Number(p.session_ms))}` : ''}`;
     default: return name;
   }
@@ -97,10 +98,10 @@ const OS_RU: Record<string, string> = { ios: 'iPhone', android: 'Android', mac: 
 const ERR_RU: Record<string, string> = { NETWORK_ERROR: 'нет связи', RATE_LIMITED: 'слишком часто', AUTH_REQUIRED: 'вход слетел', FORBIDDEN: 'нет доступа', BAD_RESPONSE: 'ответ не прочитать' };
 const minutes = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} с` : `${Math.round(ms / 60_000)} мин`);
 /** События «споткнулся» — красной точкой в истории и фильтром «Только проблемы». */
-const PROBLEM = new Set(['js_error', 'api_error', 'rage_tap', 'dead_tap', 'disabled_tap', 'slow', 'toast']);
+const PROBLEM = new Set(['signin_unreachable', 'js_error', 'api_error', 'rage_tap', 'dead_tap', 'disabled_tap', 'slow', 'toast']);
 const PROBLEM_RU: Record<string, string> = {
   rage_tap: 'Жмут несколько раз — не срабатывает', dead_tap: 'Жмут мимо — думают, что это кнопка', disabled_tap: 'Жмут неактивную кнопку',
-  toast: 'Видят сообщение', api_error: 'Сервер не ответил', slow: 'Долго грузится', js_error: 'Сбой в приложении',
+  toast: 'Видят сообщение', api_error: 'Сервер не ответил', signin_unreachable: 'Не дозвались до сервера при входе', slow: 'Долго грузится', js_error: 'Сбой в приложении',
 };
 
 const ago = (iso: string) => {

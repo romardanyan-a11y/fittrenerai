@@ -14,6 +14,43 @@ const API_ORIGIN = 'https://fittrenerai-api.onrender.com';
  */
 const newOrigin = (env) => (env && env.NEW_ORIGIN ? String(env.NEW_ORIGIN).replace(/\/$/, '') : '');
 /**
+ * Запасной путь (26.10.2026, «работает то с VPN, то без — от страны зависит»). Тот же воркер под
+ * другим именем (wrangler env «mirror», setly-mirror.*.workers.dev) с MODE=mirror — ЗЕРКАЛО: отдаёт
+ * всё — страницы, сборку, API — забирая с основного сервера (NEW_ORIGIN) по каналу «сервер — сервер».
+ * Выручает, когда сеть человека (VPN, страна) не пускает к серверу в России напрямую.
+ * На старом адресе (MIRROR_ORIGIN задан) страницы не перенаправляются вслепую, а открываются через
+ * крошечную страницу-развилку: отвечает основной — туда, нет — в зеркало (smartEntry ниже).
+ */
+const isMirror = (env) => Boolean(env && env.MODE === 'mirror');
+const mirrorOrigin = (env) => (env && env.MIRROR_ORIGIN ? String(env.MIRROR_ORIGIN).replace(/\/$/, '') : '');
+
+/** Зеркало: запрос как есть — на основной сервер; адрес человека — в X-Forwarded-For. */
+function proxy(request, origin, url) {
+  const r = new Request(origin + url.pathname + url.search, request);
+  const ip = request.headers.get('CF-Connecting-IP');
+  if (ip) r.headers.set('X-Forwarded-For', ip);
+  // хешированная сборка не меняется — держим на краю Cloudflare, чтобы не гонять её из Москвы
+  if (url.pathname.startsWith('/assets/')) return fetch(r, { cf: { cacheEverything: true, cacheTtl: 31536000 } });
+  return fetch(r);
+}
+
+/**
+ * Развилка на старом адресе: меньше 2 КБ — проходит даже там, где Cloudflare режут после первых
+ * килобайт. Пробуем основной сервер (no-cors: ответ не читаем, важно — дошли или нет) 3,5 с;
+ * дошли — туда, нет — в зеркало. Данные входа Telegram — в адресе после #, переносятся сами.
+ */
+function smartEntry(main, mirror) {
+  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setly</title></head>
+<body style="margin:0;height:100vh;display:grid;place-items:center;background:#f5f6f8;color:#1d2026;font:600 18px system-ui,sans-serif">Setly
+<script>(function(){var p=location.pathname+location.search,h=location.hash,done=false;
+function go(o,alt){if(done)return;done=true;location.replace(o+p+(alt?(p.indexOf('?')<0?'?':'&')+'alt=1':'')+h);}
+if(!window.fetch){go(${JSON.stringify(main)});return;}
+setTimeout(function(){go(${JSON.stringify(mirror)},true);},3500);
+fetch(${JSON.stringify(main + '/api/health')}+'?t='+Date.now(),{mode:'no-cors',cache:'no-store'}).then(function(){go(${JSON.stringify(main)});},function(){go(${JSON.stringify(mirror)},true);});
+})();</script></body></html>`;
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+/**
  * Почтальон Telegram (16.10.2026). Свой сервер Setly стоит в России, а оттуда api.telegram.org
  * не открывается: сервер шлёт запросы бота сюда — /tgapi/bot<токен>/<метод> и
  * /tgapi/file/bot<токен>/<путь> — а воркер передаёт их в Telegram со стороны Cloudflare.
@@ -59,6 +96,8 @@ export default {
       if (!m || !TG_BOT_IDS.includes(m[2])) return new Response('not found', { status: 404 });
       return fetch(new Request('https://api.telegram.org' + url.pathname.slice(6) + url.search, request));
     }
+    // зеркало: всё — с основного сервера, ничего своего
+    if (isMirror(env) && moved) return proxy(request, moved, url);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       // на своём сервере /api/ остаётся в пути — его снимает Caddy
       const target = moved ? moved + url.pathname + url.search : API_ORIGIN + url.pathname.slice(4) + url.search; // '/api/x' → '/x'
@@ -66,7 +105,12 @@ export default {
     }
     // страницы, картинки упражнений, сборка — уже с нового адреса (хеш с данными Telegram
     // браузер переносит через переадресацию сам)
-    if (moved) return Response.redirect(moved + url.pathname + url.search, 302);
+    if (moved) {
+      // открытие приложения (страница, а не файл сборки) — через развилку, если зеркало есть
+      const page = request.method === 'GET' && (request.headers.get('Accept') || '').includes('text/html') && !url.pathname.startsWith('/assets/');
+      if (page && mirrorOrigin(env)) return smartEntry(moved, mirrorOrigin(env));
+      return Response.redirect(moved + url.pathname + url.search, 302);
+    }
     // Медиа техники упражнений: браузер грузит с того же origin, воркер тянет их с
     // jsDelivr со стороны Cloudflare (edge-to-edge, RU-DPI не мешает) и кэширует на краю.
     // /exmedia/frame/<id>/<n> → кадр старт/финиш из free-exercise-db (public domain).
