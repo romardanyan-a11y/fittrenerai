@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
@@ -69,6 +70,30 @@ async function isAdmin(userId: string): Promise<boolean> {
   if (!ids.length) return false;
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { telegramUserId: true } });
   return Boolean(u?.telegramUserId && ids.includes(u.telegramUserId));
+}
+
+/**
+ * Ключ только на чтение статистики (26.10.2026, владелец: «чтобы ты тоже имел доступ, чтобы делать
+ * анализ»): ANALYTICS_READ_KEY на сервере, заголовок x-setly-read-key в запросе. Открывает три отчёта
+ * /admin (воронка, «где спотыкаются», история человека) — и ничего не меняет. Короче 32 знаков или не
+ * задан — выключен.
+ */
+function readKeyOk(req: { headers: Record<string, unknown> }): boolean {
+  const want = process.env.ANALYTICS_READ_KEY ?? '';
+  const got = req.headers['x-setly-read-key'];
+  if (want.length < 32 || typeof got !== 'string') return false;
+  const a = Buffer.from(got);
+  const b = Buffer.from(want);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/** Отчёты владельца: его вход через Telegram или ключ только на чтение. null — можно. */
+async function adminGate(req: { headers: Record<string, unknown> }) {
+  if (readKeyOk(req)) return null;
+  const c = await ctx(req);
+  if (!c) return fail('AUTH_REQUIRED', 'login');
+  if (!(await isAdmin(c.userId))) return fail('FORBIDDEN', 'только для владельца');
+  return null;
 }
 
 /* ------------------------------- воронка ------------------------------- */
@@ -490,8 +515,7 @@ export function registerAnalytics(app: FastifyInstance) {
   });
 
   app.get('/admin/stats', async (req) => {
-    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!(await isAdmin(c.userId))) return fail('FORBIDDEN', 'только для владельца');
+    const denied = await adminGate(req); if (denied) return denied;
     const q = RANGE.safeParse(req.query);
     if (!q.success) return fail('BAD_REQUEST', 'days/src');
     const to = new Date();
@@ -516,8 +540,7 @@ export function registerAnalytics(app: FastifyInstance) {
    * Считаем в коде по сырым событиям периода — людей пока немного.
    */
   app.get('/admin/friction', async (req) => {
-    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!(await isAdmin(c.userId))) return fail('FORBIDDEN', 'только для владельца');
+    const denied = await adminGate(req); if (denied) return denied;
     const q = RANGE.safeParse(req.query);
     if (!q.success) return fail('BAD_REQUEST', 'days/src');
     const to = new Date();
@@ -526,8 +549,7 @@ export function registerAnalytics(app: FastifyInstance) {
   });
 
   app.get('/admin/person/:id', async (req) => {
-    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!(await isAdmin(c.userId))) return fail('FORBIDDEN', 'только для владельца');
+    const denied = await adminGate(req); if (denied) return denied;
     const { id } = req.params as { id: string };
     // с касаниями событий много: последние 1500 — это несколько дней пользования
     const events = await prisma.productEvent.findMany({ where: { userId: id }, orderBy: { at: 'desc' }, take: 1500, select: { name: true, at: true, props: true } });

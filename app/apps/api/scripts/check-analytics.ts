@@ -137,6 +137,26 @@ try {
   expect('лимит записан событием', await prisma.productEvent.count({ where: { tenantId: bt.tenantId, name: 'limit_hit' } }), 1);
   const digest = await digestText(new Date(Date.now() - 60_000), new Date(Date.now() + 60_000), 'Тест');
   expect('в сводке — «Хотят Pro» и лимит', /Хотят Pro: \+\d+/.test(digest) && /упёрлись в лимит ИИ: \d+/.test(digest), true);
+
+  console.log('ключ только на чтение:');
+  const Fastify = (await import('fastify')).default;
+  const { registerAnalytics } = await import('../src/analytics.js');
+  const app = Fastify();
+  registerAnalytics(app);
+  await app.ready();
+  const KEY = 'k'.repeat(40);
+  const get = (url: string, key?: string) => app.inject({ method: 'GET', url, headers: key ? { 'x-setly-read-key': key } : {} }).then((r) => r.json() as { data: unknown; error: { code: string } | null });
+  process.env.ANALYTICS_READ_KEY = KEY;
+  expect('верный ключ — «где спотыкаются»', (await get('/admin/friction?days=7', KEY)).error, null);
+  expect('верный ключ — воронка', (await get('/admin/stats?days=7', KEY)).error, null);
+  expect('верный ключ — история человека', (await get(`/admin/person/${a.id}`, KEY)).error, null);
+  expect('неверный ключ — нет', (await get('/admin/friction?days=7', 'x'.repeat(40))).error?.code, 'AUTH_REQUIRED');
+  expect('без ключа — нет', (await get('/admin/friction?days=7')).error?.code, 'AUTH_REQUIRED');
+  expect('whoami ключ не открывает', (await get('/admin/whoami', KEY)).error?.code, 'AUTH_REQUIRED');
+  process.env.ANALYTICS_READ_KEY = 'short';
+  expect('короткий ключ на сервере — выключен', (await get('/admin/friction?days=7', 'short')).error?.code, 'AUTH_REQUIRED');
+  delete process.env.ANALYTICS_READ_KEY;
+  await app.close();
 } finally {
   await new Promise((r) => setTimeout(r, 300));
   await prisma.productEvent.deleteMany({ where: { OR: [{ userId: { in: users } }, { tenantId: { in: tenants } }] } });

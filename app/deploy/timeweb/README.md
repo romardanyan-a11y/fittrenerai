@@ -55,6 +55,26 @@ Neon — Postgres 18, общая база сервера — 16. Клиент 18
 таблицы сошлись; единственная ошибка восстановления — настройка `transaction_timeout`, которой
 нет в 16-й, она безвредна.
 
+## Доступ на чтение для анализа
+
+С 26.10.2026: логи и статистика без входа в оболочку — чтобы разбирать «где спотыкаются» и «не грузит»
+не только с экрана `/admin`.
+
+- **Ключ ssh только на чтение.** В `authorized_keys` он стоит с `restrict,command=…setly-logs`.
+  Им можно только: `status` (setly-status), `journal [минут]` (журнал сервиса — каждый запрос с кодом
+  и временем ответа), `errors [минут]` (предупреждения и ошибки), `read-key`. Журнал читается от root
+  только через `setly-journal` с проверенными аргументами (sudoers — `/etc/sudoers.d/setly-logs`).
+- **Ключ статистики только на чтение.** `ANALYTICS_READ_KEY` в `~/config/prod.read.env` (отдельно от
+  `prod.secrets.env`: secrets.sh переписывает тот целиком). Заголовок `x-setly-read-key` открывает три
+  отчёта `/api/admin/stats`, `/friction`, `/person/:id` и ничего не меняет.
+
+Поставить (после выкладки, где есть ключ статистики), один раз:
+```
+~/apps/prod/app/deploy/timeweb/read-access.sh "ssh-ed25519 AAAA… claude-setly-logs"
+```
+С компьютера — `read-access/local.sh logs errors 1440`, `read-access/local.sh stats friction 7`.
+Убрать доступ — удалить строку с `claude-setly-logs` из `~/.ssh/authorized_keys`.
+
 ## Копии базы
 
 Каждую ночь в 03:30 МСК → `~/backups`, 14 дней. Сделать сейчас: `~/apps/prod/app/deploy/timeweb/backup.sh`.
