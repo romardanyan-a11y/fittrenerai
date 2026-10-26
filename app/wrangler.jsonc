@@ -12,7 +12,7 @@
   // сервис круглосуточно (31 × 24 = 744).
   // переезд на свой сервер в Таймвебе (19.10.2026): страницы уводят на setlyfit.ru, /api/* — туда же,
   // будильник воркера молчит (у сервера свой). keep_vars — не стирать переменные из панели Cloudflare.
-  "vars": { "NEW_ORIGIN": "https://setlyfit.ru" },
+  "vars": { "NEW_ORIGIN": "https://setlyfit.ru", "MIRROR_ORIGIN": "https://setly-mirror.romardanyan.workers.dev" },
   "keep_vars": true,
   "triggers": { "crons": ["7 * * * *", "*/10 * * * *"] },
   "assets": {
@@ -23,5 +23,13 @@
     // воркер обрабатывает ВСЕ запросы: /api/* проксирует на Render, а для HTML
     // проставляет Cache-Control: no-store (иначе webview Telegram держит старый бандл)
     "run_worker_first": true
+  },
+  // запасной путь — зеркало (worker.js, MODE=mirror): npx wrangler deploy --env mirror
+  "env": {
+    "mirror": {
+      "name": "setly-mirror",
+      "vars": { "NEW_ORIGIN": "https://setlyfit.ru", "MODE": "mirror" },
+      "triggers": { "crons": [] }
+    }
   }
 }

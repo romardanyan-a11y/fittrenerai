@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
+import { currentPath } from './paths.js';
 
 /**
  * Что человек делает в приложении — для статистики владельца (16.10.2026, перед роликом):
@@ -108,6 +109,9 @@ function deviceInfo(): Props {
     tg: tg?.initData ? `${tg.platform ?? ''} ${tg.version ?? ''}`.trim() : null,
     w: window.innerWidth,
     theme: document.documentElement.getAttribute('data-theme'),
+    // каким путём открыто: основной (Москва) или запасной (зеркало на Cloudflare) — lib/paths.ts
+    path: currentPath(),
+    alt: new URLSearchParams(location.search).has('alt'),
   };
 }
 

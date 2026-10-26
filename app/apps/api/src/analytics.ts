@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@fit/db';
 import { SELF_TENANT, APP_NAME } from '@fit/shared';
 import { ok, fail, ctx } from './http.js';
-import { tgCall, onBotStart, appUrl, openAppKeyboard } from './telegram-bot.js';
+import { tgCall, onBotStart, appUrl, openAppKeyboard, verifyInitData } from './telegram-bot.js';
 import { findOrCreateTelegramUser } from './auth.js';
 import { localDate, localHour, TZ } from './time.js';
 
@@ -303,7 +303,7 @@ export async function digestText(from: Date, to: Date, title: string): Promise<s
   const stuck = recent.filter((p) => p.kind === 'coach' && p.clients === 0 && Date.now() - Date.parse(p.createdAt) > DAY).length;
   // кто и сколько раз споткнулся: ошибки, «не сработало», сообщения об ошибках
   const bumps = await prisma.productEvent.findMany({
-    where: { at: { gte: from, lte: to }, name: { in: ['js_error', 'api_error', 'rage_tap', 'dead_tap', 'slow'] } },
+    where: { at: { gte: from, lte: to }, name: { in: ['signin_unreachable', 'js_error', 'api_error', 'rage_tap', 'dead_tap', 'slow'] } },
     select: { userId: true },
   });
   const bumpPeople = new Set(bumps.map((b) => b.userId).filter(Boolean)).size;
@@ -406,7 +406,16 @@ const EventsBody = z.object({
 });
 
 /** События «споткнулся» — их сводка в /admin/friction и красным в истории человека. */
-const PROBLEM = ['js_error', 'api_error', 'rage_tap', 'dead_tap', 'disabled_tap', 'slow', 'toast'];
+const PROBLEM = ['signin_unreachable', 'js_error', 'api_error', 'rage_tap', 'dead_tap', 'disabled_tap', 'slow', 'toast'];
+
+const DiagSchema = z.object({
+  path: z.enum(['main', 'mirror', 'other']),
+  attempts: z.number().int().min(0).max(10).optional(),
+  code: z.string().max(40).optional(),
+  online: z.boolean().optional(),
+  net: z.string().max(10).nullable().optional(),
+  initData: z.string().max(4096).optional(),
+});
 
 const RANGE = z.object({
   days: z.coerce.number().int().min(1).max(365).default(7),
@@ -440,9 +449,10 @@ export async function frictionSummary(from: Date, to: Date) {
     return [...m.values()].sort((x, y) => y.users.size - x.users.size || y.n - x.n).map((a) => ({ name: a.name, key: a.key, path: a.path, n: a.n, users: a.users.size }));
   };
   // что именно: подпись кнопки, текст ошибки или сообщения, адрес запроса с кодом/временем
-  const keyOfProblem = (p: Record<string, unknown>) => String(
-    p.label ?? p.message ?? p.text ?? (p.route ? `${String(p.route)} · ${String(p.code ?? `${Math.round(Number(p.ms ?? 0) / 1000)} с`)}` : ''),
-  );
+  const keyOfProblem = (p: Record<string, unknown>) => (p.via
+    // не дозвались до сервера (signin_unreachable): каким путём, с каким кодом, какая сеть
+    ? `не дозвались до сервера · путь ${String(p.via)} · ${String(p.code ?? '')}${p.net ? ` · сеть ${String(p.net)}` : ''}`
+    : String(p.label ?? p.message ?? p.text ?? (p.route ? `${String(p.route)} · ${String(p.code ?? `${Math.round(Number(p.ms ?? 0) / 1000)} с`)}` : '')));
   const problems = group(rows.filter((r) => PROBLEM.includes(r.name)), keyOfProblem).slice(0, 40);
   const exits = group(rows.filter((r) => r.name === 'app_hidden'), () => '').slice(0, 15);
   const taps = group(rows.filter((r) => r.name === 'tap'), (p) => String(p.label ?? '')).slice(0, 30);
@@ -554,6 +564,24 @@ export function registerAnalytics(app: FastifyInstance) {
     // с касаниями событий много: последние 1500 — это несколько дней пользования
     const events = await prisma.productEvent.findMany({ where: { userId: id }, orderBy: { at: 'desc' }, take: 1500, select: { name: true, at: true, props: true } });
     return ok({ events: events.reverse().map((e) => ({ name: e.name, at: e.at.toISOString(), props: e.props })) });
+  });
+
+  /**
+   * Вход не удался ни одной из трёх попыток (26.10.2026, «то с VPN, то без»): приложение рассказывает
+   * об этом через ДРУГОЙ путь (основной ↔ зеркало, web/lib/paths.ts) — прямым путём сервер такие
+   * случаи не видит вовсе. Открытая ручка: маленькое тело, жёсткий лимит. Данные входа Telegram
+   * проверяем подписью и только для того, чтобы привязать событие к человеку; не храним.
+   */
+  app.post('/diag/unreachable', { bodyLimit: 8 * 1024, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    let raw: unknown = req.body;
+    if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch { raw = null; } }
+    const p = DiagSchema.safeParse(raw);
+    if (!p.success) return fail('BAD_REQUEST', 'diag');
+    const v = p.data.initData ? verifyInitData(p.data.initData) : null;
+    const user = v ? await prisma.user.findUnique({ where: { telegramUserId: String(v.user.id) }, select: { id: true } }) : null;
+    const { initData: _skip, ...props } = p.data;
+    track('signin_unreachable', { userId: user?.id ?? null, props: { ...props, via: props.path, reported: req.headers['cf-worker'] ? 'mirror' : 'main' } });
+    return ok({ ok: true });
   });
 
   // ссылка из ролика через чат с ботом: t.me/бот?start=src_ig
