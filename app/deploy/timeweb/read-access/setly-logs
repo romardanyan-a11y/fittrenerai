@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Чтение для анализа (26.10.2026): единственное, что может отдельный ssh-ключ (command= в
+# authorized_keys, см. read-access.sh). Ни оболочки, ни записи — только эти команды:
+#   status                       — setly-status: память, процессор, диск, версия
+#   journal [минут] [prod|test]  — журнал сервиса Setly (каждый запрос: адрес, код, время ответа)
+#   errors  [минут] [prod|test]  — только предупреждения и ошибки из журнала
+#   read-key                     — ключ статистики только на чтение (x-setly-read-key)
+# Минут — от 1 до 10080 (неделя), по умолчанию 60; сервис — prod.
+set -uo pipefail
+read -r -a a <<< "${SSH_ORIGINAL_COMMAND:-help}"
+cmd="${a[0]:-help}"
+min="${a[1]:-60}"
+svc="${a[2]:-prod}"
+case "$cmd" in status|journal|errors|read-key) ;; *) sed -n '2,9p' "$0"; exit 0 ;; esac
+[[ "$min" =~ ^[0-9]{1,5}$ ]] && (( min >= 1 && min <= 10080 )) || { echo "минут: число от 1 до 10080" >&2; exit 2; }
+[[ "$svc" == prod || "$svc" == test ]] || { echo "сервис: prod или test" >&2; exit 2; }
+case "$cmd" in
+  status) exec /usr/local/bin/setly-status ;;
+  journal) exec sudo -n /usr/local/bin/setly-journal "$svc" "$min" all ;;
+  errors) exec sudo -n /usr/local/bin/setly-journal "$svc" "$min" errors ;;
+  read-key) grep -E '^ANALYTICS_READ_KEY=' "$HOME/config/prod.read.env" 2>/dev/null | cut -d= -f2- ;;
+esac

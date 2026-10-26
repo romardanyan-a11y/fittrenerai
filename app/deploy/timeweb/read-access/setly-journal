@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Журнал сервиса Setly — от root (через sudo, только этот файл, см. read-access.sh): обычному
+# пользователю журнал системных служб не виден. Аргументы проверяются заново — им не верим.
+#   setly-journal <prod|test> <минут> <all|errors>
+set -uo pipefail
+svc="${1:-}"; min="${2:-}"; what="${3:-all}"
+[[ "$svc" == prod || "$svc" == test ]] || exit 2
+[[ "$min" =~ ^[0-9]{1,5}$ ]] && (( min >= 1 && min <= 10080 )) || exit 2
+[[ "$what" == all || "$what" == errors ]] || exit 2
+export SYSTEMD_PAGER='' PAGER=cat
+out() { journalctl -u "setly-api@$svc" --since "-${min}min" -o cat --no-pager -q; }
+# предупреждения и ошибки pino — level 40/50/60, плюс строки не-JSON (трассы, console.error)
+if [[ "$what" == errors ]]; then out | grep -E '"level":(40|50|60)|^[^{]' | tail -n 20000
+else out | tail -n 200000
+fi
