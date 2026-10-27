@@ -687,7 +687,7 @@ export interface AdminPerson {
   lastSeen: string;
   clients: number;
 }
-export interface AdminFrictionRow { name: string; key: string; path: string; n: number; users: number }
+export interface AdminFrictionRow { name: string; key: string; path: string; n: number; users: number; who?: string[] }
 export interface AdminFriction {
   from: string;
   problems: AdminFrictionRow[];

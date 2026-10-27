@@ -89,6 +89,8 @@ export function AiGeneratorSheet() {
   const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
   const isSelf = useIsSelf();
+  // составляет себе сам (занимающийся сам или клиент тренера), а не тренер клиенту
+  const forSelf = useApp((s) => isSelf || s.session?.role === 'client');
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : '';
   // занимающийся сам составляет себе: «ИИ-тренер для <своё имя>» читалось как
   // тренерский инструмент, открытый по ошибке
@@ -140,10 +142,12 @@ export function AiGeneratorSheet() {
   const [draft, setDraft] = useState<ProgramDraft | null>(null);
   const [workout, setWorkoutResult] = useState<GeneratedWorkout | null>(null);
   const [busy, setBusy] = useState(false);
+  // программа уже записана сама — см. generate()
+  const [saved, setSaved] = useState(false);
 
   const { data: client } = useQuery({ queryKey: ['client', clientId], queryFn: () => api.getClient(clientId), enabled: !!clientId });
   const { data: info } = useQuery({ queryKey: ['strength', clientId], queryFn: () => api.getStrength(clientId), enabled: !!clientId });
-  const { data: current } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId), enabled: !!clientId });
+  const { data: current, isSuccess: currentKnown } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId), enabled: !!clientId });
 
   // Прошлый запуск мастера — открываемся с теми же параметрами. Описание НЕ
   // подставляем: в нём цифры силовых, и старое «жмёт 100» перебило бы свежую
@@ -219,6 +223,12 @@ export function AiGeneratorSheet() {
           avoidExerciseIds: avoid,
           ...(note.trim() ? { note: note.trim() } : {}), equipment,
         });
+        // Своей программы ещё нет — сохраняем сразу, как короткий мастер (FirstProgramScreen).
+        // Раньше готовая программа ждала «Сохранить» в конце длинной шторки: 26.10 человек
+        // пролистал недели, закрыл приложение — и 12 недель пропали. Заменить уже
+        // существующую без вопроса нельзя — там кнопка, как раньше.
+        const auto = forSelf && currentKnown && !current;
+        setSaved(auto ? await persist(d).then(() => true, () => false) : false);
         setDraft(d);
         setPhase('program');
       } else {
@@ -238,13 +248,17 @@ export function AiGeneratorSheet() {
     }
   }
 
+  async function persist(d: ProgramDraft) {
+    await api.saveProgram(clientId, d);
+    // новая программа встаёт в прежнее расписание — записи тоже поменялись
+    await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
+  }
+
   async function saveProgram() {
     if (!draft || busy) return;
     setBusy(true);
     try {
-      await api.saveProgram(clientId, draft);
-      // новая программа встаёт в прежнее расписание — записи тоже поменялись
-      await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
+      await persist(draft);
       toast(`Программа на ${draft.weeks.length} ${weeksWord(draft.weeks.length)} сохранена ✓`);
       show('program', { clientId });
     } catch (e) {
@@ -293,17 +307,28 @@ export function AiGeneratorSheet() {
 
   if (phase === 'program' && draft) {
     return (
-      <Sheet open onClose={close} title="Программа готова">
+      <Sheet open onClose={close} title={saved ? 'Программа сохранена' : 'Программа готова'}>
+        {saved && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 'var(--t-sm)', color: 'var(--text-dim)', margin: '0 2px 12px', lineHeight: 1.45 }}>
+            <Icon name="check" size={15} strokeWidth={2.4} style={{ color: 'var(--c-green-text)', flexShrink: 0 }} />
+            <span>Уже в «Плане» — можно закрыть, она не пропадёт.</span>
+          </div>
+        )}
         <ProgramPreview draft={draft} level={level} />
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', margin: '10px 2px 0', lineHeight: 1.45 }}>
-          Любое упражнение можно будет заменить после сохранения — кнопкой ↻ рядом с ним.
+          {saved ? 'Любое упражнение можно заменить в «Плане»' : 'Любое упражнение можно будет заменить после сохранения'} — кнопкой ↻ рядом с ним.
         </div>
-        {current && (
+        {current && !saved && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 'var(--t-sm)', color: 'var(--text-dim)', margin: '14px 2px 0', lineHeight: 1.45 }}>
             <Icon name="warning" size={15} style={{ color: 'var(--partial)', flexShrink: 0, marginTop: 1 }} />
             <span>Заменит текущую программу «{current.title}».</span>
           </div>
         )}
+        {saved ? (
+          <Button full onClick={() => show('program', { clientId })} style={{ marginTop: 14 }}>
+            К программе
+          </Button>
+        ) : (
         <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
           <Button variant="surface" onClick={() => setPhase('setup')} disabled={busy} style={{ flexShrink: 0 }}>
             <Icon name="edit" size={15} />
@@ -313,6 +338,7 @@ export function AiGeneratorSheet() {
             {busy ? '…' : (<><Icon name="check" size={16} strokeWidth={2.4} />{isSelf ? 'Сохранить программу' : 'Сохранить клиенту'}</>)}
           </Button>
         </div>
+        )}
         <button
           onClick={generate}
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 44, marginTop: 6, background: 'transparent', border: 0, color: 'var(--text-dim)', fontSize: 'var(--t-sm)', fontWeight: 600 }}
