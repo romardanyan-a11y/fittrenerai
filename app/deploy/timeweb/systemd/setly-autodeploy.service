@@ -1,0 +1,15 @@
+# Автовыкладка Setly: новое в main → тестовый → копия базы → рабочий (autodeploy.sh).
+# Не в setly.slice: сборке нужна память сверх потолка, где уже живут рабочий и тестовый, —
+# как и при выкладке руками. Nice — чтобы сборка не мешала соседу (Stop it).
+[Unit]
+Description=Setly — автовыкладка из main
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=setly
+Group=setly
+Nice=10
+TimeoutStartSec=30min
+ExecStart=/home/setly/apps/prod/app/deploy/timeweb/autodeploy.sh
