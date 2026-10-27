@@ -27,6 +27,11 @@ case "${1:-}" in
       person) path="/api/admin/person/$arg" ;;
       *) echo "stats: friction | stats | person" >&2; exit 2 ;;
     esac
-    curl -fsS --max-time 30 -H "x-setly-read-key: $(cat "$KEYF")" "https://setlyfit.ru$path" ;;
+    # с VPN до Москвы бывает не достучаться — тогда тем же запросом через Cloudflare (старый адрес)
+    for base in https://setlyfit.ru https://fittrenerai1.romardanyan.workers.dev; do
+      curl -fsS --connect-timeout 6 --max-time 30 -H "x-setly-read-key: $(cat "$KEYF")" "$base$path" && exit 0
+      echo "($base не ответил — пробую другой путь)" >&2
+    done
+    exit 1 ;;
   *) sed -n '2,10p' "$0" ;;
 esac

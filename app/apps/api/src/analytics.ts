@@ -446,7 +446,8 @@ export async function frictionSummary(from: Date, to: Date) {
       a.n += 1; if (r.userId) a.users.add(r.userId);
       m.set(id, a);
     }
-    return [...m.values()].sort((x, y) => y.users.size - x.users.size || y.n - x.n).map((a) => ({ name: a.name, key: a.key, path: a.path, n: a.n, users: a.users.size }));
+    // who — до трёх id: по ним разбор открывает человека (/admin/person/:id) и видит, что было до сбоя
+    return [...m.values()].sort((x, y) => y.users.size - x.users.size || y.n - x.n).map((a) => ({ name: a.name, key: a.key, path: a.path, n: a.n, users: a.users.size, who: [...a.users].slice(0, 3) }));
   };
   // что именно: подпись кнопки, текст ошибки или сообщения, адрес запроса с кодом/временем
   const keyOfProblem = (p: Record<string, unknown>) => (p.via
