@@ -177,6 +177,16 @@ export async function tgDownload(fileId: string): Promise<Buffer | null> {
   return Buffer.from(await res.arrayBuffer());
 }
 
+/** Скачать файл, не зная, каким ботом он сохранён: file_id у каждого бота свой. */
+export async function tgDownloadAny(fileId: string): Promise<Buffer | null> {
+  for (const bot of [OLD_BOT, NEW_BOT]) {
+    if (!bot) continue;
+    const data = await botScope.run(bot, () => tgDownload(fileId));
+    if (data) return data;
+  }
+  return null;
+}
+
 /** Дописать строку к сообщению с кнопками и убрать сами кнопки — ответ принят. */
 export async function closeButtons(q: BotCallbackQuery, suffix: string) {
   if (!q.message) return;
@@ -526,12 +536,12 @@ export function registerTelegram(app: FastifyInstance) {
       return ok({ handled: 'callback' });
     }
     const msg = update.message;
-    // /id — вернуть chat_id текущего чата (для настройки MEDIA_CHAT_ID: добавьте бота
-    // в приватную группу, напишите /id — бот пришлёт ID, впишите его в переменную на сервере)
+    // /id — вернуть chat_id текущего чата (для настройки чата тревог ALERT_TELEGRAM_CHAT_ID).
+    // Фото и видео в Telegram-чат больше не складываем — они на нашем сервере (storage.ts)
     if (msg?.text && /^\/id(@|\s|$)/.test(msg.text)) {
       await tgCall('sendMessage', {
         chat_id: msg.chat?.id,
-        text: `chat_id этого чата: ${msg.chat?.id}\n\nВпишите это значение в переменную MEDIA_CHAT_ID на сервере — и все видео/фото будут сохраняться сюда.`,
+        text: `chat_id этого чата: ${msg.chat?.id}`,
       });
       return ok({ handled: 'id' });
     }

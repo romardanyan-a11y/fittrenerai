@@ -1,29 +1,73 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx, canAccessClient } from './http.js';
-import { openAppKeyboard, TG_API, TG_TIMEOUT_MS, TG_FILE_TIMEOUT_MS } from './telegram-bot.js';
+import { openAppKeyboard, TG_API, TG_TIMEOUT_MS, TG_FILE_TIMEOUT_MS, tgDownloadAny } from './telegram-bot.js';
 import { APP_NAME } from '@fit/shared';
+import { MediaError, isLocalId, openMedia, parseRange, readMedia, saveMedia, sniff, storageReady, sweepMedia } from './storage.js';
 
 /**
- * Кастомные видео техники на упражнения. Хранилище — Telegram (бесплатно):
- * видео уходит в чат загрузившего через sendVideo, сохраняем file_id.
- * Отдача (стрим) — на стороне Cloudflare-воркера (getFile + proxy), токен там.
- * getFile качает только файлы ≤20 МБ → кэпируем аплоад на 20 МБ.
+ * Фото и видео людей: прогресс «до/после», аватары, видео техники и подходов, фото еды.
+ * С 29.10.2026 — на нашем сервере в России (storage.ts), а не в Telegram-канале владельца.
+ * Старые file_id из Telegram ещё отдаются через бота, пока migrateTelegramMedia их не перенесёт.
  */
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
 const MAX_BYTES = 20 * 1024 * 1024;
-// Выделенный чат-хранилище (приватная группа/канал с ботом-админом): туда уходят
-// все медиа вместо личек тренеров. Не задан → фолбэк в личку загрузившего (как раньше).
-const MEDIA_CHAT_ID = process.env.MEDIA_CHAT_ID?.trim() || null;
+
+const TOO_BIG = { image: 'фото больше 20 МБ', video: 'видео больше 20 МБ — снимите короче' } as const;
+const BAD_KIND = { image: 'нужна картинка JPEG, PNG или WebP', video: 'нужно видео MP4, MOV или WebM' } as const;
+
+/** Принять файл из формы и положить на сервер: id для базы или готовый ответ с ошибкой. */
+async function upload(req: FastifyRequest, kind: 'image' | 'video'): Promise<string | ReturnType<typeof fail>> {
+  if (!storageReady()) return fail('NOT_CONFIGURED', 'хранилище файлов не настроено');
+  const file = await req.file().catch(() => undefined);
+  if (!file) return fail('NO_FILE', 'файл не передан');
+  let buf: Buffer;
+  try {
+    buf = await file.toBuffer();
+  } catch {
+    return fail('FILE_TOO_LARGE', TOO_BIG[kind]);
+  }
+  if (file.file.truncated) return fail('FILE_TOO_LARGE', TOO_BIG[kind]);
+  return saveImageOrVideo(buf, kind);
+}
+
+async function saveImageOrVideo(buf: Buffer, kind: 'image' | 'video'): Promise<string | ReturnType<typeof fail>> {
+  try {
+    return await saveMedia(buf, kind);
+  } catch (e) {
+    if (e instanceof MediaError && e.message === 'BAD_FILE') return fail('BAD_FILE', BAD_KIND[kind]);
+    if (e instanceof MediaError) return fail('NOT_CONFIGURED', 'хранилище файлов не настроено');
+    throw e;
+  }
+}
 
 export async function registerMedia(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: MAX_BYTES, files: 1 } });
 
-  // воспроизведение: /media/<fileId> → getFile + стрим (токен на сервере, не утекает).
-  // Публичный (без auth): file_id непубличен, а <video> не шлёт заголовок Authorization.
+  // показ: /media/<id>. Без входа — <img> и <video> не шлют заголовок Authorization;
+  // ключ — сам id (storage.ts). Видео отдаём кусками: Safari иначе его не играет.
   app.get('/media/:fileId', async (req, reply) => {
     const { fileId } = req.params as { fileId: string };
+    if (isLocalId(fileId)) {
+      const f = await openMedia(fileId);
+      if (!f) return reply.code(404).send('not found');
+      const range = parseRange(req.headers.range, f.size);
+      if (range === 'bad') return reply.code(416).header('Content-Range', `bytes */${f.size}`).send();
+      reply.header('Content-Type', f.type);
+      reply.header('Accept-Ranges', 'bytes');
+      // файл не меняется никогда; private — не класть в общие кэши по дороге
+      reply.header('Cache-Control', 'private, max-age=31536000, immutable');
+      reply.header('X-Content-Type-Options', 'nosniff');
+      if (range) {
+        reply.code(206).header('Content-Range', `bytes ${range.start}-${range.end}/${f.size}`);
+        reply.header('Content-Length', range.end - range.start + 1);
+        return reply.send(readMedia(f.file, range));
+      }
+      reply.header('Content-Length', f.size);
+      return reply.send(readMedia(f.file));
+    }
+    // старый file_id из Telegram — пока не перенесён
     if (!BOT_TOKEN || !fileId) return reply.code(404).send('not found');
     const gf = await fetch(`${TG_API}/bot${BOT_TOKEN}/getFile?file_id=${encodeURIComponent(fileId)}`, { signal: AbortSignal.timeout(TG_TIMEOUT_MS) });
     const j = (await gf.json().catch(() => null)) as { result?: { file_path?: string } } | null;
@@ -47,51 +91,22 @@ export async function registerMedia(app: FastifyInstance) {
     return ok(v ? { fileId: v.telegramFileId } : null);
   });
 
-  // загрузка: multipart video → Telegram sendVideo → сохранить file_id
+  // загрузка: видео → на сервер → id в базу
   // Видео техники — одно на упражнение для всего тенанта: менять его может только тренер,
   // иначе клиент подменил бы эталон у всех клиентов тренера.
   app.post('/exercises/:exerciseId/video', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
-    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
     const { exerciseId } = req.params as { exerciseId: string };
-
-    // хранилище: выделенный чат (если задан) или личка загрузившего (фолбэк)
-    const user = await prisma.user.findUnique({ where: { id: c.userId } });
-    const chatId = MEDIA_CHAT_ID ?? user?.telegramUserId;
-    if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
-
-    const file = await req.file();
-    if (!file) return fail('NO_FILE', 'файл не передан');
-    let buf: Buffer;
-    try {
-      buf = await file.toBuffer();
-    } catch {
-      return fail('FILE_TOO_LARGE', 'видео больше 20 МБ — снимите короче');
-    }
-    if (file.file.truncated) return fail('FILE_TOO_LARGE', 'видео больше 20 МБ — снимите короче');
-
-    const form = new FormData();
-    form.append('chat_id', chatId);
-    form.append('caption', `Техника · ${exerciseId}`);
-    form.append('video', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'video/mp4' }), file.filename || 'video.mp4');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendVideo`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
-    const data = (await res.json()) as { ok: boolean; result?: { video?: { file_id: string; file_unique_id: string }; document?: { file_id: string; file_unique_id: string } } };
-    const media = data.result?.video ?? data.result?.document;
-    if (!data.ok || !media) {
-      app.log.error({ data }, 'sendVideo failed');
-      return fail('UPLOAD_FAILED', 'Telegram не принял видео');
-    }
-
+    const fileId = await upload(req, 'video');
+    if (typeof fileId !== 'string') return fileId;
+    // поле зовётся telegramFileId по истории — теперь в нём id файла на сервере
     await prisma.exerciseVideo.upsert({
       where: { tenantId_exerciseId: { tenantId: c.tenantId, exerciseId } },
-      update: { telegramFileId: media.file_id, telegramUniqueId: media.file_unique_id, uploadedByUserId: c.userId },
-      create: {
-        tenantId: c.tenantId, exerciseId, telegramFileId: media.file_id,
-        telegramUniqueId: media.file_unique_id, uploadedByUserId: c.userId,
-      },
+      update: { telegramFileId: fileId, telegramUniqueId: null, uploadedByUserId: c.userId },
+      create: { tenantId: c.tenantId, exerciseId, telegramFileId: fileId, uploadedByUserId: c.userId },
     });
-    return ok({ fileId: media.file_id });
+    return ok({ fileId });
   });
 
   app.delete('/exercises/:exerciseId/video', async (req) => {
@@ -103,7 +118,6 @@ export async function registerMedia(app: FastifyInstance) {
   });
 
   /* -------------------- Фото-прогресс клиента «до/после» -------------------- */
-  // Хранилище — Telegram (sendPhoto → file_id), отдаётся тем же /media/:fileId.
 
   app.get('/clients/:id/photos', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
@@ -127,7 +141,6 @@ export async function registerMedia(app: FastifyInstance) {
 
   app.post('/clients/:id/photos', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
     const { id } = req.params as { id: string };
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
@@ -138,43 +151,10 @@ export async function registerMedia(app: FastifyInstance) {
       ? Number(q.weightKg) : null;
     const note = typeof q.note === 'string' && q.note.trim() ? q.note.trim().slice(0, 300) : null;
 
-    // хранилище: выделенный чат (если задан) или личка загрузившего (фолбэк)
-    const user = await prisma.user.findUnique({ where: { id: c.userId } });
-    const chatId = MEDIA_CHAT_ID ?? user?.telegramUserId;
-    if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
-
-    const file = await req.file();
-    if (!file) return fail('NO_FILE', 'файл не передан');
-    let buf: Buffer;
-    try {
-      buf = await file.toBuffer();
-    } catch {
-      return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
-    }
-    if (file.file.truncated) return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
-
-    const form = new FormData();
-    form.append('chat_id', chatId);
-    form.append('caption', `Прогресс · ${client.fullName}${weightKg ? ` · ${weightKg} кг` : ''}`);
-    form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/jpeg' }), file.filename || 'photo.jpg');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
-    const data = (await res.json()) as {
-      ok: boolean;
-      result?: { photo?: { file_id: string; file_unique_id: string }[]; document?: { file_id: string; file_unique_id: string } };
-    };
-    // sendPhoto отдаёт массив размеров — берём самый крупный (последний)
-    const sizes = data.result?.photo;
-    const media = (sizes && sizes.length ? sizes[sizes.length - 1] : undefined) ?? data.result?.document;
-    if (!data.ok || !media) {
-      app.log.error({ data }, 'sendPhoto failed');
-      return fail('UPLOAD_FAILED', 'Telegram не принял фото');
-    }
-
+    const fileId = await upload(req, 'image');
+    if (typeof fileId !== 'string') return fileId;
     const photo = await prisma.progressPhoto.create({
-      data: {
-        tenantId: c.tenantId, clientId: id, telegramFileId: media.file_id,
-        telegramUniqueId: media.file_unique_id, weightKg, note, uploadedByUserId: c.userId,
-      },
+      data: { tenantId: c.tenantId, clientId: id, telegramFileId: fileId, weightKg, note, uploadedByUserId: c.userId },
     });
     return ok({
       id: photo.id, fileId: photo.telegramFileId, weightKg, note,
@@ -227,49 +207,19 @@ export async function registerMedia(app: FastifyInstance) {
   });
 
   /* -------------------------------- Аватарки -------------------------------- */
-  // Тот же паттерн, что фото прогресса: sendPhoto → file_id, отдаётся /media/:fileId.
 
   // свой аватар (тренер или клиент со своим Telegram-логином)
   app.post('/me/avatar', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
-
-    const user = await prisma.user.findUnique({ where: { id: c.userId } });
-    const chatId = MEDIA_CHAT_ID ?? user?.telegramUserId;
-    if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
-
-    const file = await req.file();
-    if (!file) return fail('NO_FILE', 'файл не передан');
-    let buf: Buffer;
-    try {
-      buf = await file.toBuffer();
-    } catch {
-      return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
-    }
-    if (file.file.truncated) return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
-
-    const form = new FormData();
-    form.append('chat_id', chatId);
-    form.append('caption', `Аватар · ${user?.displayName ?? 'пользователь'}`);
-    form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/jpeg' }), file.filename || 'avatar.jpg');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
-    const data = (await res.json()) as {
-      ok: boolean;
-      result?: { photo?: { file_id: string }[]; document?: { file_id: string } };
-    };
-    const sizes = data.result?.photo;
-    const media = (sizes && sizes.length ? sizes[sizes.length - 1] : undefined) ?? data.result?.document;
-    if (!data.ok || !media) {
-      app.log.error({ data }, 'sendPhoto (avatar) failed');
-      return fail('UPLOAD_FAILED', 'Telegram не принял фото');
-    }
-    await prisma.user.update({ where: { id: c.userId }, data: { avatarFileId: media.file_id } });
+    const fileId = await upload(req, 'image');
+    if (typeof fileId !== 'string') return fileId;
+    await prisma.user.update({ where: { id: c.userId }, data: { avatarFileId: fileId } });
     // клиент меняет себе — держим в синхроне и Client.avatarFileId, иначе на своей же
     // домашней вкладке (которая показывает Client, не User) фото не появится
     if (c.role === 'client') {
-      await prisma.client.updateMany({ where: { tenantId: c.tenantId, userId: c.userId }, data: { avatarFileId: media.file_id } });
+      await prisma.client.updateMany({ where: { tenantId: c.tenantId, userId: c.userId }, data: { avatarFileId: fileId } });
     }
-    return ok({ fileId: media.file_id });
+    return ok({ fileId });
   });
 
   app.delete('/me/avatar', async (req) => {
@@ -284,42 +234,13 @@ export async function registerMedia(app: FastifyInstance) {
   // аватар клиента — ставит тренер (или сам клиент себе, доступ те же правила, что и на остальные /clients/:id/*)
   app.post('/clients/:id/avatar', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
     const { id } = req.params as { id: string };
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
-
-    const user = await prisma.user.findUnique({ where: { id: c.userId } });
-    const chatId = MEDIA_CHAT_ID ?? user?.telegramUserId;
-    if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
-
-    const file = await req.file();
-    if (!file) return fail('NO_FILE', 'файл не передан');
-    let buf: Buffer;
-    try {
-      buf = await file.toBuffer();
-    } catch {
-      return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
-    }
-    if (file.file.truncated) return fail('FILE_TOO_LARGE', 'фото больше 20 МБ');
-
-    const form = new FormData();
-    form.append('chat_id', chatId);
-    form.append('caption', `Аватар · ${client.fullName}`);
-    form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/jpeg' }), file.filename || 'avatar.jpg');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
-    const data = (await res.json()) as {
-      ok: boolean;
-      result?: { photo?: { file_id: string }[]; document?: { file_id: string } };
-    };
-    const sizes = data.result?.photo;
-    const media = (sizes && sizes.length ? sizes[sizes.length - 1] : undefined) ?? data.result?.document;
-    if (!data.ok || !media) {
-      app.log.error({ data }, 'sendPhoto (client avatar) failed');
-      return fail('UPLOAD_FAILED', 'Telegram не принял фото');
-    }
-    await prisma.client.update({ where: { id }, data: { avatarFileId: media.file_id } });
-    return ok({ fileId: media.file_id });
+    const fileId = await upload(req, 'image');
+    if (typeof fileId !== 'string') return fileId;
+    await prisma.client.update({ where: { id }, data: { avatarFileId: fileId } });
+    return ok({ fileId });
   });
 
   app.delete('/clients/:id/avatar', async (req) => {
@@ -330,19 +251,21 @@ export async function registerMedia(app: FastifyInstance) {
   });
 
   /* ---------------- Открытка с результатом тренировки (Ф4.4.7) ---------------- */
-  // Канвас рисуется на клиенте; сервер только пересылает готовую картинку в
-  // Telegram через sendPhoto — тот же паттерн, что аватар. Личная открытка, поэтому
-  // всегда в собственный чат пользователя, а не в общий MEDIA_CHAT_ID-склад.
+  // Канвас рисуется на клиенте; сервер пересылает готовую картинку человеку в его же
+  // чат с ботом (оттуда её пересылают друзьям) — это его открытка, ему и отправляем.
   app.post('/me/report-card', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
-
     const q = req.query as { caption?: string; story?: string };
     // ?story=1 — картинка для «В историю» Telegram: shareToStory берёт только HTTPS-ссылку,
-    // поэтому кладём в склад медиа (без сообщения человеку) и отдаём file_id → /media/:fileId
-    const story = q.story === '1';
+    // поэтому кладём её на наш сервер (без сообщения человеку) и отдаём id → /media/:id
+    if (q.story === '1') {
+      const fileId = await upload(req, 'image');
+      if (typeof fileId !== 'string') return fileId;
+      return ok({ sent: false, fileId });
+    }
+    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
     const user = await prisma.user.findUnique({ where: { id: c.userId } });
-    const chatId = story ? MEDIA_CHAT_ID ?? user?.telegramUserId : user?.telegramUserId;
+    const chatId = user?.telegramUserId;
     if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
 
     const file = await req.file();
@@ -355,14 +278,11 @@ export async function registerMedia(app: FastifyInstance) {
     }
     if (file.file.truncated) return fail('FILE_TOO_LARGE', 'картинка больше 20 МБ');
 
-    const caption = story
-      ? `Для истории · ${APP_NAME}`
-      : typeof q.caption === 'string' && q.caption.trim() ? q.caption.trim().slice(0, 1024) : `Результат тренировки · ${APP_NAME}`;
+    const caption = typeof q.caption === 'string' && q.caption.trim() ? q.caption.trim().slice(0, 1024) : `Результат тренировки · ${APP_NAME}`;
 
     const form = new FormData();
     form.append('chat_id', chatId);
     form.append('caption', caption);
-    if (story) form.append('disable_notification', 'true');
     form.append('photo', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'image/png' }), file.filename || 'report.png');
     const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
     const data = (await res.json()) as {
@@ -375,7 +295,7 @@ export async function registerMedia(app: FastifyInstance) {
       app.log.error({ data }, 'sendPhoto (report card) failed');
       return fail('UPLOAD_FAILED', 'Telegram не принял картинку');
     }
-    return ok({ sent: !story, fileId: media.file_id });
+    return ok({ sent: true, fileId: media.file_id });
   });
 
   /* ---------------- Отчёт о прогрессе — картинкой клиенту (Н3) ---------------- */
@@ -422,7 +342,6 @@ export async function registerMedia(app: FastifyInstance) {
   });
 
   /* -------------------- Видео к конкретному подходу тренировки -------------------- */
-  // Хранилище — тот же Telegram-паттерн; отдача через /media/:fileId.
 
   app.get('/workout-sets/:setId/media', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
@@ -442,7 +361,6 @@ export async function registerMedia(app: FastifyInstance) {
 
   app.post('/workout-sets/:setId/media', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!BOT_TOKEN) return fail('NOT_CONFIGURED', 'бот не настроен');
     const { setId } = req.params as { setId: string };
 
     const set = await prisma.workoutSet.findFirst({
@@ -453,31 +371,8 @@ export async function registerMedia(app: FastifyInstance) {
     // клиент прикрепляет видео только к своим подходам
     if (!(await canAccessClient(c, set.workoutExercise.workout.clientId))) return fail('FORBIDDEN', 'нельзя менять чужую тренировку');
 
-    const user = await prisma.user.findUnique({ where: { id: c.userId } });
-    const chatId = MEDIA_CHAT_ID ?? user?.telegramUserId;
-    if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
-
-    const file = await req.file();
-    if (!file) return fail('NO_FILE', 'файл не передан');
-    let buf: Buffer;
-    try {
-      buf = await file.toBuffer();
-    } catch {
-      return fail('FILE_TOO_LARGE', 'видео больше 20 МБ — снимите короче');
-    }
-    if (file.file.truncated) return fail('FILE_TOO_LARGE', 'видео больше 20 МБ — снимите короче');
-
-    const form = new FormData();
-    form.append('chat_id', chatId);
-    form.append('caption', `Подход · ${set.workoutExercise.workout.title ?? 'Тренировка'}`);
-    form.append('video', new Blob([new Uint8Array(buf)], { type: file.mimetype || 'video/mp4' }), file.filename || 'video.mp4');
-    const res = await fetch(`${TG_API}/bot${BOT_TOKEN}/sendVideo`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
-    const data = (await res.json()) as { ok: boolean; result?: { video?: { file_id: string; file_unique_id: string }; document?: { file_id: string; file_unique_id: string } } };
-    const media = data.result?.video ?? data.result?.document;
-    if (!data.ok || !media) {
-      app.log.error({ data }, 'sendVideo (set media) failed');
-      return fail('UPLOAD_FAILED', 'Telegram не принял видео');
-    }
+    const fileId = await upload(req, 'video');
+    if (typeof fileId !== 'string') return fileId;
 
     const row = await prisma.workoutSetMedia.create({
       data: {
@@ -485,7 +380,7 @@ export async function registerMedia(app: FastifyInstance) {
         workoutId: set.workoutExercise.workoutId, workoutExerciseId: set.workoutExerciseId,
         source: c.role === 'client' ? 'client_upload' : 'coach_upload', status: 'attached',
         authorUserId: c.userId, authorRole: c.role === 'client' ? 'client' : 'coach',
-        telegramFileId: media.file_id, telegramChatId: String(chatId), mimeType: file.mimetype || 'video/mp4',
+        telegramFileId: fileId, storageProvider: 'local', mimeType: (await openMedia(fileId))?.type ?? 'video/mp4',
         attachedAt: new Date(),
       },
     });
@@ -501,4 +396,86 @@ export async function registerMedia(app: FastifyInstance) {
     await prisma.workoutSetMedia.deleteMany({ where: { id: mediaId, tenantId: c.tenantId } });
     return ok({ ok: true });
   });
+}
+
+/* ------------------- перенос старых файлов из Telegram и уборка ------------------- */
+
+type Row = { id: string; fileId: string | null };
+
+/** Все id наших файлов, на которые ссылается база. */
+async function mediaInUse(): Promise<Set<string>> {
+  const local = { startsWith: 'l_' };
+  const [photos, videos, sets, meals, users, clients] = await Promise.all([
+    prisma.progressPhoto.findMany({ where: { telegramFileId: local }, select: { telegramFileId: true } }),
+    prisma.exerciseVideo.findMany({ where: { telegramFileId: local }, select: { telegramFileId: true } }),
+    prisma.workoutSetMedia.findMany({ where: { telegramFileId: local }, select: { telegramFileId: true } }),
+    prisma.mealPhoto.findMany({ where: { telegramFileId: local }, select: { telegramFileId: true } }),
+    prisma.user.findMany({ where: { avatarFileId: local }, select: { avatarFileId: true } }),
+    prisma.client.findMany({ where: { avatarFileId: local }, select: { avatarFileId: true } }),
+  ]);
+  const ids = [...photos, ...videos, ...sets, ...meals].map((r) => r.telegramFileId)
+    .concat([...users, ...clients].map((r) => r.avatarFileId));
+  return new Set(ids.filter((v): v is string => !!v));
+}
+
+/** Стереть с диска файлы, которых больше нет в базе (раз в сутки). */
+export async function sweepUnusedMedia() {
+  if (!storageReady()) return { removed: 0, kept: 0 };
+  return sweepMedia(await mediaInUse());
+}
+
+/**
+ * Перенести на сервер то, что ещё лежит в Telegram. Идёт само после запуска и до конца;
+ * что не скачалось — попробуем при следующем запуске, а до тех пор оно отдаётся через бота.
+ */
+export async function migrateTelegramMedia(): Promise<{ moved: number; failed: number }> {
+  if (!storageReady()) return { moved: 0, failed: 0 };
+  const done = new Map<string, string>(); // старый file_id → наш id (аватар бывает у User и Client сразу)
+  let moved = 0, failed = 0;
+  const bring = async (old: string): Promise<string | null> => {
+    const known = done.get(old);
+    if (known) return known;
+    const data = await tgDownloadAny(old);
+    const ext = data ? sniff(data) : null;
+    if (!data || !ext) { failed++; return null; }
+    const id = await saveMedia(data, ext === 'mp4' || ext === 'mov' || ext === 'webm' ? 'video' : 'image').catch(() => null);
+    if (!id) { failed++; return null; }
+    done.set(old, id);
+    moved++;
+    return id;
+  };
+  const each = async (rows: Row[], save: (row: Row, id: string) => Promise<unknown>) => {
+    for (const r of rows) {
+      if (!r.fileId || isLocalId(r.fileId)) continue;
+      const id = await bring(r.fileId);
+      if (id) await save(r, id);
+    }
+  };
+  const notLocal = { not: { startsWith: 'l_' } };
+
+  await each(
+    (await prisma.progressPhoto.findMany({ where: { telegramFileId: notLocal }, select: { id: true, telegramFileId: true } })).map((r) => ({ id: r.id, fileId: r.telegramFileId })),
+    (r, id) => prisma.progressPhoto.update({ where: { id: r.id }, data: { telegramFileId: id, telegramUniqueId: null } }),
+  );
+  await each(
+    (await prisma.mealPhoto.findMany({ where: { telegramFileId: notLocal }, select: { id: true, telegramFileId: true } })).map((r) => ({ id: r.id, fileId: r.telegramFileId })),
+    (r, id) => prisma.mealPhoto.update({ where: { id: r.id }, data: { telegramFileId: id } }),
+  );
+  await each(
+    (await prisma.exerciseVideo.findMany({ where: { telegramFileId: notLocal }, select: { id: true, telegramFileId: true } })).map((r) => ({ id: r.id, fileId: r.telegramFileId })),
+    (r, id) => prisma.exerciseVideo.update({ where: { id: r.id }, data: { telegramFileId: id, telegramUniqueId: null } }),
+  );
+  await each(
+    (await prisma.workoutSetMedia.findMany({ where: { telegramFileId: notLocal }, select: { id: true, telegramFileId: true } })).map((r) => ({ id: r.id, fileId: r.telegramFileId })),
+    (r, id) => prisma.workoutSetMedia.update({ where: { id: r.id }, data: { telegramFileId: id, telegramChatId: null, storageProvider: 'local' } }),
+  );
+  await each(
+    (await prisma.user.findMany({ where: { avatarFileId: notLocal }, select: { id: true, avatarFileId: true } })).map((r) => ({ id: r.id, fileId: r.avatarFileId })),
+    (r, id) => prisma.user.update({ where: { id: r.id }, data: { avatarFileId: id } }),
+  );
+  await each(
+    (await prisma.client.findMany({ where: { avatarFileId: notLocal }, select: { id: true, avatarFileId: true } })).map((r) => ({ id: r.id, fileId: r.avatarFileId })),
+    (r, id) => prisma.client.update({ where: { id: r.id }, data: { avatarFileId: id } }),
+  );
+  return { moved, failed };
 }
