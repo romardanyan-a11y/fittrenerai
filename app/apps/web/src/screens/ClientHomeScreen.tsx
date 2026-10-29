@@ -350,7 +350,8 @@ function ClientHomeInner() {
     key: 'week', label: 'Тренировки', tone: 'red',
     value: <>{momentum.week.done}<small>/{goal}</small></>,
     frac: momentum.week.done / goal,
-    aria: `Тренировки на этой неделе: ${momentum.week.done} из ${goal}`,
+    aria: `Тренировки на этой неделе: ${momentum.week.done} из ${goal} — открыть план`,
+    onClick: () => { haptics.selection(); go('/me/program', 'tab'); },
   } : null;
   const readinessRing: Ring | null = avg != null ? {
     key: 'ready', label: 'Готовность', tone: 'green',
@@ -424,7 +425,7 @@ function ClientHomeInner() {
             <BotMoveCard />
           </Notices>
 
-          {momentum && <WeekStrip m={momentum} />}
+          {momentum && <WeekStrip m={momentum} onOpen={() => { haptics.selection(); go('/me/program', 'tab'); }} />}
 
           {/* якорь экскурсии — только когда программа есть: иначе она рассказывала бы про
               тренировку дня, которой на экране нет */}

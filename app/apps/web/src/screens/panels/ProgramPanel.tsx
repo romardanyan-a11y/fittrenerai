@@ -36,6 +36,12 @@ export function ProgramPanel() {
   const prompt = useApp((s) => s.prompt);
   const qc = useQueryClient();
   const isSelf = useIsSelf();
+  // программу смотрит сам человек — занимающийся сам или клиент тренера (с 19.10.2026 он
+  // составляет себе программу сам). Тренерское — отправка, заготовки, копия другому — только тренеру:
+  // клиенту оно отвечало «Нет доступа к этому действию» (29.10.2026)
+  const role = useApp((s) => s.session?.role);
+  const own = isSelf || role === 'client';
+  const coachSide = !own;
   // «Скопировать другому клиенту» — шторка выбора клиента
   const [copyOpen, setCopyOpen] = useState(false);
   const [busyTpl, setBusyTpl] = useState<string | null>(null);
@@ -53,7 +59,7 @@ export function ProgramPanel() {
   const [adding, setAdding] = useState<{ target: AddTarget; onAdded?: (ex: ProgramExercise) => void } | null>(null);
   // занимающемуся сам — тот же короткий поток, что при первом входе (большая форма
   // там по ссылке «Больше настроек»); тренеру — сразу большая форма генератора
-  const openGenerator = () => (isSelf ? show('newProgram') : show('ai', { clientId, mode: 'program' }));
+  const openGenerator = () => (own ? show('newProgram') : show('ai', { clientId, mode: 'program' }));
 
   async function sendToClient() {
     setSending(true);
@@ -69,7 +75,7 @@ export function ProgramPanel() {
 
   const { data: client } = useQuery({ queryKey: ['client', clientId], queryFn: () => api.getClient(clientId) });
   // «Мои заготовки» — только тренеру (у занимающегося сам клиентов нет)
-  const { data: templates = [] } = useQuery({ queryKey: ['program-templates'], queryFn: () => api.listProgramTemplates(), enabled: !isSelf });
+  const { data: templates = [] } = useQuery({ queryKey: ['program-templates'], queryFn: () => api.listProgramTemplates(), enabled: coachSide });
 
   // Заготовка — программа, которую тренер уже собрал и правил, для следующих клиентов:
   // раньше каждую программу составляли заново (владелец 05.10 составлял их клиентам по одной)
@@ -244,7 +250,7 @@ export function ProgramPanel() {
           </Button>
         )}
         {/* свои заготовки — первыми: их тренер уже собрал и проверил на других клиентах */}
-        {!isSelf && templates.length > 0 && (
+        {coachSide && templates.length > 0 && (
           <>
             <div style={{ fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-mute)', margin: '0 2px 8px' }}>Мои заготовки</div>
             <ListCard style={{ marginBottom: 14 }}>
@@ -287,7 +293,7 @@ export function ProgramPanel() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 650, fontSize: 'var(--t-lg)' }}>Составить с ИИ</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.4 }}>
-                {isSelf ? 'два вопроса — и программа на 8 недель с разгрузками' : '1–16 недель, веса от силовых клиента, разгрузки по плану'}
+                {own ? 'два вопроса — и программа на 8 недель с разгрузками' : '1–16 недель, веса от силовых клиента, разгрузки по плану'}
               </div>
             </div>
             <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
@@ -325,7 +331,7 @@ export function ProgramPanel() {
             borderRadius: 'var(--r-md)', padding: '10px var(--s-3)', marginBottom: 'var(--s-3)',
           }}
         >
-          {isSelf ? 'Подстройка из твоей анкеты' : 'Подстройка из карточки клиента'}: <b style={{ color: 'var(--text)' }}>{levelRu(client?.experienceLevel ?? null)}</b>
+          {own ? 'Подстройка из твоей анкеты' : 'Подстройка из карточки клиента'}: <b style={{ color: 'var(--text)' }}>{levelRu(client?.experienceLevel ?? null)}</b>
           {client?.sex ? ` · ${client.sex === 'female' ? 'жен' : 'муж'}` : ''} · {envRu(env)}.
           Веса и повторы растут 3 недели, 4-я — разгрузка. Всё можно править.
         </div>
@@ -429,7 +435,7 @@ export function ProgramPanel() {
                 <div key={`${a.at}-${a.lift}-${i}`} style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', lineHeight: 1.6 }}>
                   {a.at.slice(8, 10)}.{a.at.slice(5, 7)} · {LIFT_RU[a.lift as keyof typeof LIFT_RU] ?? a.lift}{' '}
                   <b className="mono" style={{ color: 'var(--text)' }}>{fmtKg(a.fromKg)} → {fmtKg(a.toKg)} кг</b>
-                  {' '}· {a.reason === 'coach' ? (isSelf ? 'твоя цифра' : 'цифра тренера') : 'по тренировкам'}, с недели {a.fromWeek}
+                  {' '}· {a.reason === 'coach' ? (own ? 'твоя цифра' : 'цифра тренера') : 'по тренировкам'}, с недели {a.fromWeek}
                 </div>
               ))}
             </Card>
@@ -495,7 +501,7 @@ export function ProgramPanel() {
           })()}
 
           <SectionTitle>Управление</SectionTitle>
-          {!isSelf && (
+          {coachSide && (
             <Button full onClick={sendToClient} disabled={sending} style={{ marginBottom: 10 }}>
               {sending ? '…' : (
               <>
@@ -507,15 +513,15 @@ export function ProgramPanel() {
           )}
           {/* четыре равные серые кнопки подряд читались стеной — теперь одним списком (DESIGN.md, Lists) */}
           <ListCard>
-            {!isSelf && <ManageRow first icon="users" title="Скопировать другому клиенту" sub="веса посчитаем под его силовые" onClick={() => setCopyOpen(true)} />}
-            {!isSelf && <ManageRow icon="copy" title="Сохранить как заготовку" sub={templates.length ? `в «Моих заготовках» их ${templates.length}` : 'чтобы выдавать её другим клиентам'} onClick={() => void saveTemplate()} />}
-            <ManageRow first={isSelf} icon="sparkles" title="Новая программа с ИИ" sub="заменит эту" onClick={openGenerator} />
+            {coachSide && <ManageRow first icon="users" title="Скопировать другому клиенту" sub="веса посчитаем под его силовые" onClick={() => setCopyOpen(true)} />}
+            {coachSide && <ManageRow icon="copy" title="Сохранить как заготовку" sub={templates.length ? `в «Моих заготовках» их ${templates.length}` : 'чтобы выдавать её другим клиентам'} onClick={() => void saveTemplate()} />}
+            <ManageRow first={own} icon="sparkles" title="Новая программа с ИИ" sub="заменит эту" onClick={openGenerator} />
             <ManageRow icon="note" title="Перенести из заметок или таблицы" sub="Excel, дневник, другое приложение, фото" onClick={() => show('import', { clientId })} />
             <ManageRow icon="refresh" title="Готовые шаблоны" sub="мои заготовки и шаблоны на 4 недели" onClick={() => { setPicking(true); void qc.invalidateQueries({ queryKey: ['program-templates'] }); }} />
             <ManageRow icon="trash" title="Удалить программу" danger onClick={remove} />
           </ListCard>
           {/* в body, как остальные шторки панели: внутри панели fixed считается от неё */}
-          {!isSelf && createPortal(
+          {coachSide && createPortal(
             <Sheet local open={copyOpen} onClose={() => setCopyOpen(false)} title="Кому скопировать?">
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', lineHeight: 1.45, margin: '-6px 0 10px' }}>
                 Дни, упражнения, подходы и повторы — как здесь; веса посчитаем под силовые выбранного клиента.

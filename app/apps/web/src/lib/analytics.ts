@@ -132,6 +132,10 @@ function labelOf(el: Element): string {
  * под пальцем бывает сообщение в чате, еда или самочувствие.
  */
 function cardTitle(card: Element): string {
+  // подпись самой карточки для диктора («Неделя», «Сегодня») — точнее заголовка внутри;
+  // без неё в отчёте было безымянное «section», и не понять, куда жали
+  const own = card.getAttribute('aria-label');
+  if (own) return own.replace(/\d{5,}/g, '…').trim().slice(0, 40);
   const h = card.querySelector('h1, h2, h3, h4, [class*=title]');
   return h ? labelOf(h).slice(0, 40) : card.tagName.toLowerCase();
 }
@@ -142,7 +146,10 @@ function installFrictionWatch(): () => void {
   let lastRage = 0;
   const onClick = (e: MouseEvent) => {
     const target = e.target as Element | null;
-    const el = target?.closest?.('button, a, [role=button], [role=tab], [role=radio], [role=switch], [role=checkbox], input[type=checkbox], select, summary');
+    // поле веса или повторов — не «мимо кнопки»: человек вписывает цифру (29.10.2026 такие
+    // касания были большей частью «Жмут мимо» в тренировке)
+    if (target?.closest?.('input:not([type=checkbox]):not([type=radio]), textarea, [contenteditable=true]')) return;
+    const el = target?.closest?.('button, a, label, [role=button], [role=tab], [role=radio], [role=switch], [role=checkbox], input[type=checkbox], select, summary');
     const now = Date.now();
     // три касания за секунду в одно место — человек жмёт, а ничего не происходит.
     // Кроме ступенек ± (data-repeat): «+» три раза подряд — это +7,5 кг, а не злость
@@ -167,7 +174,12 @@ function installFrictionWatch(): () => void {
     }
     track('tap', { path: cur.path, label: labelOf(el), panel: useOverlay.getState().open ?? null });
   };
-  const onError = (e: ErrorEvent) => track('js_error', { path: cur.path, message: String(e.message || 'error').slice(0, 120), src: (e.filename || '').split('/').pop()?.slice(0, 40) ?? null });
+  const onError = (e: ErrorEvent) => {
+    // «Script error.» без файла — сбой чужого скрипта (Telegram, расширение браузера), обычно
+    // когда приложение сворачивают; браузер прячет подробности, и чинить у нас нечего
+    if (e.message === 'Script error.' && !e.filename) return;
+    track('js_error', { path: cur.path, message: String(e.message || 'error').slice(0, 120), src: (e.filename || '').split('/').pop()?.slice(0, 40) ?? null });
+  };
   const onRejection = (e: PromiseRejectionEvent) => {
     const msg = e.reason instanceof Error ? e.reason.message : String(e.reason);
     // отказы сервера считаем отдельно (api_error) — здесь только сбои кода

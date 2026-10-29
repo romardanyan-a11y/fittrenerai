@@ -1392,11 +1392,13 @@ export function registerPrograms(app: FastifyInstance) {
     return ok({ done: true });
   });
 
-  // силовые клиента для мастера: полный набор с источниками + лучшее по истории
+  // силовые клиента для мастера: полный набор с источниками + лучшее по истории.
+  // Читать — и самому клиенту: с 19.10.2026 клиент тренера составляет программу себе сам,
+  // и мастер у него падал «Нет доступа» (29.10.2026). Вписывать цифры (PUT) — только тренеру.
   app.get('/clients/:id/strength', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
     const { id } = req.params as { id: string };
+    if (!(await canAccessClient(c, id))) return fail('FORBIDDEN', 'нет доступа к другому клиенту');
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const dto = strengthDto(await resolveStrength(c.tenantId, client));
