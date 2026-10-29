@@ -30,6 +30,7 @@ EOT
   echo "ALLOWED_ORIGINS=https://setlyfit.ru,$WORKER"
   echo "WEB_DIST=$HOME/apps/prod/app/apps/web/dist"
   echo "EXMEDIA_DIR=$HOME/cache/exmedia-prod"
+  echo "MEDIA_DIR=$HOME/media/prod"   # фото и видео людей (storage.ts)
   # вебхук бота и напоминания — только у рабочего и только после переезда (файл ~/config/prod.live):
   # до этого бот у Render, и два сервера не должны писать людям одно и то же
   if [ -f "$C/prod.live" ]; then
@@ -48,6 +49,7 @@ EOT
   echo "ALLOWED_ORIGINS=https://test.setlyfit.ru"
   echo "WEB_DIST=$HOME/apps/test/app/apps/web/dist"
   echo "EXMEDIA_DIR=$HOME/cache/exmedia-test"
+  echo "MEDIA_DIR=$HOME/media/test"   # фото и видео людей (storage.ts)
   echo "NOTIFICATIONS_ENABLED=0"
 } > "$C/test.env"
 ls -l "$C" | tail -n +2 | awk '{print "  " $1, $NF}'

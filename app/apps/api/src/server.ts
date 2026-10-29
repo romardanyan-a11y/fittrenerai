@@ -25,7 +25,7 @@ import { registerTelegram, attachClientByInvite, inviteCodeFull, setupTelegramWe
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerWeekReview } from './week-review.js';
 import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
-import { registerMedia } from './media.js';
+import { registerMedia, migrateTelegramMedia, sweepUnusedMedia } from './media.js';
 import { registerReminders } from './reminders.js';
 import { noteFriendInvite } from './referral.js';
 import { transcribe } from './stt.js';
@@ -1631,4 +1631,17 @@ app.listen({ port: PORT, host: process.env.HOST?.trim() || '0.0.0.0' }).then(asy
   await syncCatalogExtras(prisma)
     .then((n) => { if (n) app.log.info(`catalog extras: +${n} exercises`); })
     .catch((e) => app.log.error({ e }, 'syncCatalogExtras failed'));
+  // Фото и видео людей: старое — из Telegram на наш сервер (media.ts), потом стираем файлы,
+  // на которых больше нет ссылок. Через минуту после старта и в фоне — запуск не ждёт;
+  // уборка ещё и раз в сутки (выкладки бывают чаще — поэтому и при старте)
+  const tidyMedia = () => sweepUnusedMedia()
+    .then((r) => { if (r.removed) app.log.info({ media: r }, 'media sweep'); })
+    .catch((e) => app.log.error({ e }, 'sweepUnusedMedia failed'));
+  setTimeout(() => {
+    void migrateTelegramMedia()
+      .then((r) => { if (r.moved || r.failed) app.log.info({ media: r }, 'media from telegram'); })
+      .catch((e) => app.log.error({ e }, 'migrateTelegramMedia failed'))
+      .then(tidyMedia);
+  }, 60_000).unref();
+  setInterval(() => void tidyMedia(), 24 * 3600_000).unref();
 });

@@ -227,7 +227,8 @@ model Client {
 }
 
 // Кастомное видео техники, загруженное тренером на упражнение (в пределах тенанта).
-// Хранится в Telegram (telegramFileId); отдаётся через Cloudflare-воркер (getFile+stream).
+// Файл — на нашем сервере (storage.ts), id в telegramFileId (имя поля — по истории; старые
+// записи до переноса ещё указывают на Telegram). Отдаётся /media/:id.
 model ExerciseVideo {
   id               String   @id @default(uuid())
   tenantId         String
@@ -646,7 +647,7 @@ model NutritionEntry {
 }
 
 /// Фото тарелки: хранится в Telegram (file_id). Из чата бота — то фото, что прислал человек;
-/// из приложения — копия в чате-хранилище MEDIA_CHAT_ID. Тренер видит его в дневнике клиента.
+/// из приложения — на нашем сервере (apps/api/src/storage.ts). Тренер видит его в дневнике клиента.
 model MealPhoto {
   id             String   @id @default(uuid())
   tenantId       String

@@ -26,7 +26,6 @@ echo "Вставляйте значение (⌘V) и Enter. Символы не
 ask TELEGRAM_BOT_TOKEN "токен бота с Render" 1
 ask INVITE_SECRET "с Render, тот же самый (иначе старые приглашения перестанут работать)" 1
 ask ANTHROPIC_API_KEY "ключ ИИ (provod.ai) с Render" 0
-ask MEDIA_CHAT_ID "с Render, если есть" 0
 ask ALERT_TELEGRAM_CHAT_ID "с Render, если есть" 0
 ask YOOKASSA_SHOP_ID "с Render, если есть" 0
 ask YOOKASSA_SECRET_KEY "с Render, если есть" 0

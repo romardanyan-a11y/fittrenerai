@@ -10,11 +10,12 @@ import { waterGoalGlasses } from '@fit/shared/data';
 import { ok, fail, ctx, ownClientId } from './http.js';
 import { TZ, addDays, localDate, localDayRange, localHour, localInstant, localTime } from './time.js';
 import { validTimeZone } from './program-schedule.js';
+import { saveMedia } from './storage.js';
 import { recognizeFoodAI, readLabelAI, aiLive, type AiCallMeta } from './ai.js';
 import { countWithLimit, entitlement, refundUsage } from './entitlements.js';
 import {
   tgCall, tgDownload, onBotPhoto, onBotCallback, closeButtons, appUrl, openAppKeyboard,
-  type BotPhotoMessage, type BotCallbackQuery, TG_API, TG_FILE_TIMEOUT_MS } from './telegram-bot.js';
+  type BotPhotoMessage, type BotCallbackQuery } from './telegram-bot.js';
 
 /**
  * Дневник питания: записи по дням и приёмам пищи, счётчик калорий по фото и тексту
@@ -45,9 +46,6 @@ async function foodLimit(tenantId: string): Promise<number> {
 }
 const FOOD_PHOTO_MAX = 6 * 1024 * 1024;
 const FOOD_RATE = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
-// чат-хранилище медиа (как у фото прогресса); без него фото из приложения не храним —
-// слать их человеку в его же чат с ботом было бы странно
-const MEDIA_CHAT_ID = process.env.MEDIA_CHAT_ID?.trim() || null;
 /** Вечернее «в дневнике пусто» — в этот час по часам человека (cron ходит раз в час). */
 const REMIND_HOUR = Number(process.env.FOOD_REMIND_HOUR ?? 20);
 
@@ -120,22 +118,9 @@ async function dayKcal(client: Parameters<typeof clientTargets>[0] & { id: strin
   return { consumed: agg._sum.kcal ?? 0, target: clientTargets(client).kcal };
 }
 
-/** Фото из приложения — копией в чат-хранилище (без звука): так его увидит тренер. */
-async function storeMealPhoto(data: Buffer, mime: string, caption: string): Promise<string | null> {
-  if (!MEDIA_CHAT_ID || !process.env.TELEGRAM_BOT_TOKEN) return null;
-  try {
-    const form = new FormData();
-    form.append('chat_id', MEDIA_CHAT_ID);
-    form.append('caption', caption);
-    form.append('disable_notification', 'true');
-    form.append('photo', new Blob([new Uint8Array(data)], { type: mime }), 'meal.jpg');
-    const res = await fetch(`${TG_API}/bot${process.env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
-    const j = (await res.json()) as { ok?: boolean; result?: { photo?: Array<{ file_id: string }> } };
-    const sizes = j.result?.photo;
-    return j.ok && sizes?.length ? sizes[sizes.length - 1]!.file_id : null;
-  } catch {
-    return null;
-  }
+/** Фото тарелки — на наш сервер (storage.ts), его увидит тренер; не вышло — просто без фото. */
+async function storeMealPhoto(data: Buffer): Promise<string | null> {
+  return saveMedia(data, 'image').catch(() => null);
 }
 
 /**
@@ -264,9 +249,13 @@ export async function handleBotFoodPhoto(m: BotPhotoMessage): Promise<void> {
   }
   const tz = validTimeZone(client.timeZone ?? TZ);
   const meal = mealSlotAt(localHour(new Date(), tz));
-  // храним самый крупный размер — его и покажем тренеру
+  // храним на нашем сервере то, что уже скачали (до 1280 px — тренеру хватает), а не file_id
+  // в Telegram: фото еды — сведения о человеке, им место в России (storage.ts)
+  // не сохранилось (хранилище не настроено) — file_id из чата самого человека: кнопки ниже
+  // держатся за запись фото, а перенос (media.ts) позже заберёт его на сервер
+  const stored = await storeMealPhoto(data);
   const photo = await prisma.mealPhoto.create({
-    data: { tenantId: client.tenantId, clientId: client.id, telegramFileId: sizes[sizes.length - 1]!.file_id },
+    data: { tenantId: client.tenantId, clientId: client.id, telegramFileId: stored ?? sizes[sizes.length - 1]!.file_id },
   });
   const loggedAt = new Date();
   await prisma.nutritionEntry.createMany({
@@ -649,12 +638,12 @@ export function registerNutrition(app: FastifyInstance) {
       return fail('FILE_TOO_LARGE', 'фото больше 6 МБ');
     }
     if (data.length > FOOD_PHOTO_MAX) return fail('FILE_TOO_LARGE', 'фото больше 6 МБ');
-    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true, fullName: true } });
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { id: true } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     // копия в хранилище — параллельно с моделью, чтобы не ждать дважды
     const [r, fileId] = await Promise.all([
       recognizeCounted(c.tenantId, c.userId, id, { image: { data, mime } }),
-      storeMealPhoto(data, mime, `Еда · ${client.fullName}`),
+      storeMealPhoto(data),
     ]);
     if (!r.ok) return fail(r.code, r.message);
     const photo = fileId && r.res.items.length
