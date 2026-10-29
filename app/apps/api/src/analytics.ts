@@ -408,6 +408,19 @@ const EventsBody = z.object({
 /** События «споткнулся» — их сводка в /admin/friction и красным в истории человека. */
 const PROBLEM = ['signin_unreachable', 'js_error', 'api_error', 'rage_tap', 'dead_tap', 'disabled_tap', 'slow', 'toast'];
 
+/**
+ * Что в сводку «где спотыкаются» не идёт (29.10.2026: наверху стояло «Отдых окончен» — 31 раз).
+ * Сообщение-подтверждение — «Отмечено», «…добавлено ✓», «Серия: 8 дней», подсказка веса —
+ * значит, всё сработало. «Script error.» — сбой чужого скрипта при сворачивании, без подробностей.
+ * В истории человека они остаются — там видно, что было вокруг.
+ */
+const FINE_TOAST = /✓\s*$|^(Отмечено|Сохранено|Готово|Отправлено|Скопировано|Серия:|Отдых окончен|Следующий подход|Вес в самый раз|Сегодня — |Связь вернулась)/;
+export function notAProblem(name: string, p: Record<string, unknown>): boolean {
+  if (name === 'toast') return FINE_TOAST.test(String(p.text ?? ''));
+  if (name === 'js_error') return String(p.message ?? '') === 'Script error.';
+  return false;
+}
+
 const DiagSchema = z.object({
   path: z.enum(['main', 'mirror', 'other']),
   attempts: z.number().int().min(0).max(10).optional(),
@@ -454,7 +467,10 @@ export async function frictionSummary(from: Date, to: Date) {
     // не дозвались до сервера (signin_unreachable): каким путём, с каким кодом, какая сеть
     ? `не дозвались до сервера · путь ${String(p.via)} · ${String(p.code ?? '')}${p.net ? ` · сеть ${String(p.net)}` : ''}`
     : String(p.label ?? p.message ?? p.text ?? (p.route ? `${String(p.route)} · ${String(p.code ?? `${Math.round(Number(p.ms ?? 0) / 1000)} с`)}` : '')));
-  const problems = group(rows.filter((r) => PROBLEM.includes(r.name)), keyOfProblem).slice(0, 40);
+  const problems = group(rows.filter((r) => PROBLEM.includes(r.name) && !notAProblem(r.name, (r.props ?? {}) as Record<string, unknown>)), (p) => (
+    // нет связи — это сеть человека, а не адрес: одной строкой, а не по строке на каждый запрос главной
+    p.code === 'NETWORK_ERROR' ? 'нет связи с сервером' : keyOfProblem(p)
+  )).slice(0, 40);
   const exits = group(rows.filter((r) => r.name === 'app_hidden'), () => '').slice(0, 15);
   const taps = group(rows.filter((r) => r.name === 'tap'), (p) => String(p.label ?? '')).slice(0, 30);
   // сколько в среднем смотрят экран (медиана): долго — думают или не понимают

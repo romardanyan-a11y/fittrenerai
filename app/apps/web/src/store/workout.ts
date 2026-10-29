@@ -475,7 +475,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
         playSound('go');
         setTimeout(() => haptics.impact('heavy'), 220);
         setTimeout(() => haptics.impact('heavy'), 420);
-        if (typeof document === 'undefined' || !document.hidden) useApp.getState().toast('Отдых окончен — следующий подход 💪');
+        if (typeof document === 'undefined' || !document.hidden) useApp.getState().toast('Отдых окончен — следующий подход');
         patch.rest = { active: false, left: 0, total: st.rest.total };
         patch.restEndsAtMs = null;
         patch.restStartedAtMs = null;

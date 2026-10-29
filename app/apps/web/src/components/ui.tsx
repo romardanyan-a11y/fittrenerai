@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { haptics, backButton, isTelegram } from '../platform/telegram.js';
+import { haptics, backButton, isTelegram, setBackLayerCloser } from '../platform/telegram.js';
 import { useOverlay } from '../store/ui.js';
 import { useCountUp, useMountedFlag } from '../lib/motion.js';
 import { Icon, type IconName } from './Icon.js';
@@ -565,7 +565,16 @@ export function Avatar({ name, size = 44, dot, src }: { name: string; size?: num
 /* ------------------------------- BottomSheet ------------------------------- */
 /** Открытые слои (шторки, окна «подтвердить» и «ввести») по порядку: Esc закрывает только верхний. */
 const escStack: number[] = [];
+const escClose = new Map<number, { current: () => void }>();
 let escSeq = 0;
+// «Назад» Telegram закрывает верхний слой, как Esc, — а не экран или панель под ним
+setBackLayerCloser(() => {
+  const top = escStack[escStack.length - 1];
+  const close = top != null ? escClose.get(top) : undefined;
+  if (!close) return false;
+  close.current();
+  return true;
+});
 
 /**
  * Слой закрывается по Esc, но только когда он верхний: окно «ввести» поверх шторки
@@ -579,6 +588,7 @@ export function useEscLayer(active: boolean, onEsc: () => void) {
     if (!active) return;
     const id = ++escSeq;
     escStack.push(id);
+    escClose.set(id, onEscRef);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || escStack[escStack.length - 1] !== id) return;
       e.preventDefault();
@@ -587,6 +597,7 @@ export function useEscLayer(active: boolean, onEsc: () => void) {
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      escClose.delete(id);
       const i = escStack.indexOf(id);
       if (i >= 0) escStack.splice(i, 1);
     };

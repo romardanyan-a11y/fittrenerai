@@ -398,3 +398,8 @@ button.air-ring-cell:active {
 .home-chalk .air .air-hero {
   margin: 0;
 }
+
+/* неделя на главной ведёт в «План» (29.10.2026): отклик нажатия, как у карточек */
+.air-week.tap { cursor: pointer; border-radius: var(--r-lg); transition: transform .08s ease; -webkit-tap-highlight-color: transparent; }
+.air-week.tap:active { transform: scale(.985); }
+.air-week.tap:focus-visible { outline: 2px solid var(--volt); outline-offset: 4px; }

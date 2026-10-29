@@ -929,7 +929,8 @@ function SetRow({ rowRef, index, set, current, timed, onWeight, onReps, onStepWe
 /** «−» и «+» под полем: шаг подписан для экранного диктора, на экране — только знаки. */
 function StepPair({ what, step, onStep }: { what: string; step: string; onStep: (dir: 1 | -1) => void }) {
   return (
-    <div style={{ display: 'flex', gap: 4, minWidth: 0 }}>
+    // data-repeat: «+» три раза подряд — это +3 повтора, а не «не срабатывает» в статистике
+    <div data-repeat style={{ display: 'flex', gap: 4, minWidth: 0 }}>
       {([-1, 1] as const).map((dir) => (
         <button
           key={dir}

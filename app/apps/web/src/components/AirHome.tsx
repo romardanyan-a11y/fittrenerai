@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import type { ProgramDay } from '@fit/shared';
 import { isTimedExercise } from '@fit/shared';
 import type { Momentum } from '@fit/domain';
@@ -55,14 +55,25 @@ export function daySummary(day: ProgramDay): string {
 
 const WD = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
 
-/** Неделя кружками: сделано — зелёный с галочкой, сегодня — красный с числом. */
-export function WeekStrip({ m }: { m: Momentum }) {
+/**
+ * Неделя кружками: сделано — зелёный с галочкой, сегодня — красный с числом.
+ * С onOpen — вся полоса ведёт в «План»: кружки выглядят нажимаемыми, и по ним жали
+ * мимо (29.10.2026, «Где спотыкаются» — главная, 3 человека, 16 раз).
+ */
+export function WeekStrip({ m, onOpen }: { m: Momentum; onOpen?: () => void }) {
   const start = new Date(`${m.week.start}T12:00:00`);
   const now = new Date();
   const todayIdx = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime() - start.getTime()) / 86_400_000);
   const goal = Math.max(m.week.goal, m.week.done);
   return (
-    <section className="air-week" aria-label={goal ? `Неделя: ${m.week.done} из ${goal} тренировок` : 'Неделя'}>
+    <section
+      className={onOpen ? 'air-week tap' : 'air-week'}
+      aria-label={`${goal ? `Неделя: ${m.week.done} из ${goal} тренировок` : 'Неделя'}${onOpen ? ' — открыть план' : ''}`}
+      {...(onOpen ? {
+        role: 'button', tabIndex: 0, onClick: onOpen,
+        onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } },
+      } : {})}
+    >
       {WD.map((d, i) => {
         const done = (m.week.days[i] ?? 0) > 0;
         const today = i === todayIdx;

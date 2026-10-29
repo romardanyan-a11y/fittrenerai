@@ -208,12 +208,20 @@ export const haptics = {
 // Отслеживаем текущий обработчик, чтобы show() не копил слушатели onClick при
 // повторных вызовах (Header/Panel вызывают show() на каждый маунт/смену пропсов).
 let currentBackHandler: (() => void) | null = null;
+/**
+ * Открыта шторка или окно — «Назад» закрывает их, а не экран под ними (ui.tsx ставит сюда
+ * закрытие верхнего слоя). 29.10.2026: шторка «Заменить» поверх тренировки была не подписана
+ * на «Назад», и он отменял всю тренировку — без вопроса, раз подходов ещё не было.
+ */
+let closeTopLayer: (() => boolean) | null = null;
+export function setBackLayerCloser(fn: () => boolean) { closeTopLayer = fn; }
 export const backButton = {
   show(onClick: () => void) {
     try {
       if (currentBackHandler) WebApp.BackButton.offClick(currentBackHandler);
-      currentBackHandler = onClick;
-      WebApp.BackButton.onClick(onClick);
+      const handler = () => { if (!closeTopLayer?.()) onClick(); };
+      currentBackHandler = handler;
+      WebApp.BackButton.onClick(handler);
       WebApp.BackButton.show();
     } catch {
       /* no-op */
