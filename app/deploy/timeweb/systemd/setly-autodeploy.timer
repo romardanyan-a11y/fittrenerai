@@ -1,0 +1,9 @@
+[Unit]
+Description=Setly — проверить main раз в 3 минуты
+
+[Timer]
+OnCalendar=*:0/3
+RandomizedDelaySec=20
+
+[Install]
+WantedBy=timers.target
