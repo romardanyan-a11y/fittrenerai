@@ -1,3 +1,4 @@
+import { searchExercises } from '@fit/domain';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { EXERCISES } from '@fit/shared/data';
@@ -27,7 +28,7 @@ export function ClientLimitsField({ clientId, name, anketaAvoid, value, onChange
   const found = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (s.length < 2) return [];
-    return EXERCISES.filter((e) => !value.includes(e.id) && e.nameRu.toLowerCase().includes(s)).slice(0, 6);
+    return searchExercises(EXERCISES.filter((e) => !value.includes(e.id)), s).slice(0, 6);
   }, [q, value]);
   const add = (id: string) => { haptics.selection(); if (value.length < 10) onChange([...value, id]); setQ(''); };
   const remove = (id: string) => { haptics.selection(); onChange(value.filter((x) => x !== id)); };

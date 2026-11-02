@@ -1,3 +1,4 @@
+import { ProgramCatalog } from '../../components/ProgramCatalog.js';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -336,50 +337,8 @@ export function ProgramPanel() {
           Веса и повторы растут 3 недели, 4-я — разгрузка. Всё можно править.
         </div>
 
-        {/* Раньше у каждого шаблона была своя большая кнопка «Выбрать» — пять
-            одинаковых кнопок подряд, из них одна ярко-зелёная. Читать было нечего:
-            кнопка перекрикивала название. Теперь выбор — это тап по строке.
-            Неподходящие по месту занятий больше не гасятся до 0.55: гашение
-            читалось как «недоступно», хотя выбрать их можно. Вместо этого
-            подходящие помечены словом. */}
-        <ListCard>
-          {sorted.map((t, i) => (
-            <ListRow
-              key={t.key}
-              first={i === 0}
-              onClick={() => { if (generating == null) void generate(t.key); }}
-              // описание занимает две-три строки, и по центру ряда значок повисал
-              // отдельно от названия — прижимаем к верху, к заголовку
-              style={{ alignItems: 'flex-start' }}
-            >
-              <span
-                style={{
-                  width: 36, height: 36, borderRadius: 'var(--r-md)', flexShrink: 0, display: 'grid', placeItems: 'center',
-                  background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--text-dim)',
-                }}
-              >
-                <Icon name={t.icon as IconName} size={18} />
-              </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                  <span style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>{t.title}</span>
-                  {fits(t) && (
-                    <span style={{ fontSize: 'var(--t-xs)', fontWeight: 600, color: 'var(--ready)' }}>подходит</span>
-                  )}
-                </div>
-                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.4 }}>
-                  {t.description}
-                </div>
-                <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 4 }}>
-                  {t.daysPerWeek} {t.daysPerWeek >= 2 && t.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю · {t.goal} · {envRu(t.environment)}
-                </div>
-              </div>
-              <span style={{ flexShrink: 0, color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 600, marginTop: 9 }}>
-                {generating === t.key ? 'генерирую…' : <Icon name="chevron" size={16} />}
-              </span>
-            </ListRow>
-          ))}
-        </ListCard>
+        {/* каталог с фото и выбором по цели (облик «Монохром»); подходящие по месту занятий — первыми */}
+        <ProgramCatalog templates={sorted} envRu={envRu} busyKey={generating} onPick={(key) => { if (generating == null) void generate(key); }} />
       </Panel>
     );
   }

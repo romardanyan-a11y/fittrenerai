@@ -1,3 +1,4 @@
+import { searchExercises as searchExercisesFuzzy } from '@fit/domain';
 import type { Api } from './types.js';
 import { useApp } from '../store/app.js';
 import {
@@ -1369,14 +1370,13 @@ export const mockApi: Api = {
 
   async searchExercises(q?: string, category?: string) {
     await delay(120);
-    const query = (q ?? '').trim().toLowerCase();
     // тот же порядок, что на сервере: сперва ядро каталога и то, у чего есть превью
-    return sortForCatalog(EXERCISES.filter((e) => {
+    const list = sortForCatalog(EXERCISES.filter((e) => {
       const okCat = !category || category === 'Все' || e.category === category;
-      const okQ = !query || e.nameRu.toLowerCase().includes(query) || e.nameEn.toLowerCase().includes(query);
       // как на сервере: с анимациями в каталоге только упражнения с «негативом»
-      return okCat && okQ && (!xdbEnabled() || !!xdbGifUrl(e.mediaId, e.id));
+      return okCat && (!xdbEnabled() || !!xdbGifUrl(e.mediaId, e.id));
     }).map(withTechnique), isCoreExercise, popularRank);
+    return q?.trim() ? searchExercisesFuzzy(list, q) : list;
   },
   async getFavoriteExerciseIds() {
     await delay(60);

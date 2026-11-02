@@ -1,3 +1,4 @@
+import { searchByName } from '@fit/domain';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ProgressSeries } from '@fit/shared';
@@ -100,7 +101,7 @@ export function ExtraLifts({ clientId, forClient }: { clientId: string; forClien
       return next;
     });
   };
-  const list = all.filter((e) => e.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const list = searchByName(all, q, (e) => e.name);
   return (
     <>
       {rows.length > 0 && (
