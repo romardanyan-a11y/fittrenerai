@@ -11,6 +11,7 @@ const LegalScreen = React.lazy(() => import('./screens/LegalScreen.js').then((m)
 const isLegal = /^\/legal(\/|$)/.test(window.location.pathname);
 import { initPlatform, syncTelegramChrome } from './platform/telegram.js';
 import { captureInstallPrompt } from './lib/install.js';
+import { captureBookLink } from './lib/bookLink.js';
 import { installRipple } from './lib/fx.js';
 import { useApp } from './store/app.js';
 import { errorText } from './lib/errors.js';
@@ -49,6 +50,8 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
 
 installErrorReporting();
 initPlatform();
+// ссылка «Открыть в Setly» из книги «РОСТ» — запомнить программу до конца анкеты
+captureBookLink();
 // сайт: Android присылает «можно установить» рано — ловим до экранов
 captureInstallPrompt();
 installRipple();

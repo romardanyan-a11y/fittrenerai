@@ -865,7 +865,7 @@ export function ProgramPreview({ draft, level }: { draft: ProgramDraft; level: T
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div className="display" style={{ fontSize: 20, fontWeight: 650, minWidth: 0 }}>{draft.title}</div>
           <Pill bg={meta.source === 'ai' ? 'var(--volt-soft)' : 'var(--surface-2)'} color={meta.source === 'ai' ? 'var(--text-dim)' : 'var(--text-mute)'}>
-            {meta.source === 'ai' ? 'ИИ' : meta.source === 'import' ? 'своя' : 'по правилам'}
+            {meta.source === 'ai' ? 'ИИ' : meta.source === 'import' ? 'своя' : meta.source === 'book' ? 'из книги' : 'по правилам'}
           </Pill>
         </div>
         <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 3 }}>

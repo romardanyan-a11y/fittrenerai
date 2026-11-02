@@ -572,8 +572,8 @@ export const ProgramMetaSchema = z.object({
   baselines: z.record(z.object({ kg: z.number(), source: z.string() })).optional(),
   explanation: z.string().optional(),
   warnings: z.array(z.string()).optional(),
-  /** ai — модель, rules — правила без ИИ, import — своя программа из заметок, таблицы или другого приложения */
-  source: z.enum(['ai', 'rules', 'import', 'copy']).optional(),
+  /** ai — модель, rules — правила без ИИ, import — своя программа из заметок, таблицы или другого приложения, book — из книги «РОСТ» */
+  source: z.enum(['ai', 'rules', 'import', 'copy', 'book']).optional(),
   /** copy — с какой заготовки или программы скопирована */
   copiedFrom: z.string().max(80).optional(),
   /** программу составил себе сам клиент тренера (тренер её ещё не назначал) — он может её менять */

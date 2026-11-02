@@ -201,7 +201,7 @@ async function telegramSession(o: {
   if (viaMainBot && allowsWrite) await markMainBotChat(tgId);
   const isNewUser = found.created;
   // статистика: откуда пришёл (метка ссылки из ролика — один раз) и что открыл приложение
-  const source = startParam?.startsWith('src_') || startParam?.startsWith('ref_') || startParam?.startsWith('fr_') ? sourceFrom(startParam) : null;
+  const source = startParam?.startsWith('src_') || startParam?.startsWith('ref_') || startParam?.startsWith('fr_') || startParam?.startsWith('rost_') ? sourceFrom(startParam) : null;
   await setSourceOnce(user.id, source);
   // «Позови друга»: новому — запомнить, кто позвал; месяц Setly Pro обоим — после первой тренировки
   if (isNewUser && startParam?.startsWith('fr_')) await noteFriendInvite(startParam, user.id).catch(() => undefined);

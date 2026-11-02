@@ -20,6 +20,8 @@ import { SwapExerciseSheet, type SwapTarget } from '../components/SwapExerciseSh
 import { WEEKDAYS, SHORT, startOptions, daysFrom, firstSessionDate, effectiveStart } from '../components/ProgramScheduleCard.js';
 import { bySex } from '../lib/gender.js';
 import { rain } from '../lib/confetti.js';
+import { pendingBookProgram, clearBookLink } from '../lib/bookLink.js';
+import type { BookProgram } from '@fit/shared/data';
 
 type Step = 'plan' | 'days' | 'thinking' | 'ready' | 'error';
 
@@ -95,6 +97,11 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
   const [program, setProgram] = useState<ClientProgram | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [limitHit, setLimitHit] = useState(false);
+  // пришёл по ссылке «Открыть в Setly» из книги «РОСТ» — та программа первой, одним шагом.
+  // Ссылку гасим сразу: закрыл или выбрал своё — больше не предлагаем (программы книги есть в «Программе»)
+  const [offered] = useState<BookProgram | null>(() => pendingBookProgram());
+  const [book, setBook] = useState<BookProgram | null>(null);
+  useEffect(() => { if (offered) clearBookLink(); }, [offered]);
 
   function pickDays(n: number) {
     haptics.selection();
@@ -144,10 +151,13 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
     try {
       // оборудование и рабочие веса из анкеты: без них дома в программу попадала бы штанга,
       // а стартовые веса считались бы грубо — от веса тела и опыта
-      const built = await api.draftProgram(client.id, {
-        weeks: PROGRAM_WEEKS, daysPerWeek: days, minutesPerSession: minutes, focus: draft.focus,
-        baselines: draft.baselines, equipment: draft.equipment, avoidExerciseIds: draft.avoidExerciseIds,
-      });
+      const built = book
+        // программа из книги — как в книге; веса — от рабочих весов из анкеты
+        ? await api.bookProgramDraft(client.id, book.key, draft.baselines)
+        : await api.draftProgram(client.id, {
+          weeks: PROGRAM_WEEKS, daysPerWeek: days, minutesPerSession: minutes, focus: draft.focus,
+          baselines: draft.baselines, equipment: draft.equipment, avoidExerciseIds: draft.avoidExerciseIds,
+        });
       await api.saveProgram(client.id, built);
       if (schedule) {
         const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } })();
@@ -223,6 +233,25 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
             </div>
           )}
 
+          {offered && (
+            <>
+              <div style={{ marginTop: 18, padding: '14px 16px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)' }}>
+                <div style={{ fontSize: 13, color: 'var(--text-mute)', fontWeight: 600 }}>Из книги «РОСТ» · {offered.chapter.toLowerCase()}</div>
+                <div style={{ fontWeight: 650, fontSize: 17, marginTop: 4 }}>{offered.short}</div>
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3, lineHeight: 1.45 }}>
+                  {offered.daysPerWeek} {offered.daysPerWeek >= 2 && offered.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю · {offered.weeks} недель · {offered.who}
+                </div>
+                <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.45 }}>
+                  Упражнения, подходы и повторы — как в книге, веса посчитаю по анкете.
+                </div>
+                <Button full onClick={() => { haptics.selection(); setBook(offered); pickDays(offered.daysPerWeek); setStep('days'); }} style={{ marginTop: 12, minHeight: 48 }}>
+                  Взять эту программу
+                </Button>
+              </div>
+              <Label>Или составить свою</Label>
+            </>
+          )}
+
           {!editPlan ? (
             // подобранное — одной строкой, как дни и время на следующем шаге
             <div style={{ marginTop: 18, padding: '14px 16px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)' }}>
@@ -274,7 +303,8 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
           <div style={{ flex: 1, minHeight: 24 }} />
           {/* прилипает к низу: на невысоком экране «Дальше» уходила за край (разбор 05.10) */}
           <div style={{ position: 'sticky', bottom: 0, margin: '0 -24px', padding: '12px 24px 0', background: 'var(--bg)' }}>
-            <Button full onClick={() => setStep('days')} style={{ minHeight: 52 }}>Дальше</Button>
+            {/* главная кнопка экрана одна: при программе из книги «Взять» — в её карточке */}
+            <Button full variant={offered ? 'surface' : undefined} onClick={() => setStep('days')} style={{ minHeight: 52 }}>{offered ? 'Дальше — своя программа' : 'Дальше'}</Button>
             <button onClick={onDone} style={{ display: 'block', width: '100%', marginTop: 6, minHeight: 44, background: 'none', border: 0, color: 'var(--text-mute)', fontSize: 14, fontWeight: 600 }}>
               {onboarding ? 'Пропустить — составить позже' : 'Отмена'}
             </button>
@@ -311,7 +341,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
               <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3 }}>
                 {/* «через день» — только когда дни и правда не подряд: Пн, Вт, Чт, Пт подписывались «через день»;
                     подряд программа сама разводит мышцы (splitForWeekdays) */}
-                {firstLine} · {hasBackToBack(weekdays) ? 'в соседние дни — разные мышцы, каждая успевает восстановиться' : 'через день, чтобы мышцы успевали восстановиться'}
+                {firstLine}{book ? (hasBackToBack(weekdays) ? '' : ' · через день, чтобы мышцы успевали восстановиться') : ` · ${hasBackToBack(weekdays) ? 'в соседние дни — разные мышцы, каждая успевает восстановиться' : 'через день, чтобы мышцы успевали восстановиться'}`}
               </div>
               <Button variant="surface" full onClick={() => { haptics.selection(); setEditSchedule(true); }} style={{ marginTop: 12, minHeight: 44 }}>
                 Изменить дни и время
@@ -357,10 +387,10 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
 
           <div style={{ flex: 1, minHeight: 24 }} />
           <div style={{ position: 'sticky', bottom: 0, margin: '0 -24px', padding: '12px 24px 0', background: 'var(--bg)', display: 'flex', gap: 10 }}>
-            <Button variant="surface" onClick={() => setStep('plan')} style={{ minWidth: 100 }}>Назад</Button>
+            <Button variant="surface" onClick={() => { if (book) { setBook(null); pickDays(advice); } setStep('plan'); }} style={{ minWidth: 100 }}>Назад</Button>
             <Button full disabled={!floatingMode && weekdays.length !== days} onClick={() => void build(!floatingMode)} style={{ minHeight: 52 }}>
-              <Icon name="sparkles" size={16} />
-              Составить программу
+              {!book && <Icon name="sparkles" size={16} />}
+              {book ? 'Поставить программу' : 'Составить программу'}
             </Button>
           </div>
         </div>

@@ -20,6 +20,7 @@ import { photoUrl } from '../lib/media.js';
 import { Icon } from '../components/Icon.js';
 import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
 import { FirstProgramScreen } from './FirstProgramScreen.js';
+import { pendingBookProgram, clearBookLink } from '../lib/bookLink.js';
 import { programProgress, todaysProgramSession, nextProgramDay } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
 import { CheckInScale, CHECKIN_FIELDS, NEUTRAL_CHECKIN, useCheckInGate } from '../components/CheckIn.js';
@@ -151,6 +152,13 @@ function ClientHomeInner() {
     queryKey: ['program', clientId],
     queryFn: () => api.getProgram(clientId),
   });
+  // ссылка «Открыть в Setly» из книги «РОСТ» у того, кто анкету уже прошёл, — сразу короткое
+  // составление, там программа из книги первой. Программу от тренера клиент не меняет — тогда мимо
+  useEffect(() => {
+    if (!me || !programReady || !pendingBookProgram()) return;
+    if (!isSelf && program && program.meta?.by !== 'client') { clearBookLink(); return; }
+    show('newProgram');
+  }, [me, programReady, program, isSelf, show]);
   // переписка с тренером: непрочитанное — числом на кнопке в шапке, последнее сообщение
   // тренера — карточкой «От тренера» (запрос не отмечает прочитанным)
   const { data: chatInfo } = useQuery({
