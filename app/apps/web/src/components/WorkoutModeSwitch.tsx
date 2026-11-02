@@ -4,15 +4,15 @@ import { haptics } from '../platform/telegram.js';
 export type WorkoutView = 'focus' | 'gym' | 'list';
 
 const OPTIONS: Array<{ value: WorkoutView; label: string; icon: IconName }> = [
-  { value: 'focus', label: 'Упражнение', icon: 'dumbbell' },
+  { value: 'focus', label: 'Лента', icon: 'dumbbell' },
   { value: 'gym', label: 'Подход', icon: 'expand' },
   { value: 'list', label: 'Список', icon: 'stack' },
 ];
 
 /**
  * Вид тренировки — всегда на виду, одним касанием (владелец 09.10.2026: «переход сделать
- * проще»). Было: «⋯» → пункт меню, два касания и поиск. Упражнение — по одному упражнению
- * с таблицей подходов, Подход — режим зала (крупно под палец), Список — вся тренировка листом.
+ * проще»). Было: «⋯» → пункт меню, два касания и поиск. Лента — все упражнения одной лентой
+ * с таблицами подходов, Подход — режим зала (крупно под палец), Список — вся тренировка листом.
  */
 export function WorkoutModeSwitch({ value, onChange }: { value: WorkoutView; onChange: (v: WorkoutView) => void }) {
   return (

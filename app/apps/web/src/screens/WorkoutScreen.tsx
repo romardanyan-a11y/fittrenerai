@@ -793,7 +793,6 @@ export function WorkoutScreen() {
             // владелец «делай как лучше»); в «Подходе» и «Списке» переключатель остался — назад
             { title: 'Вид', items: [
               { icon: 'expand', label: 'Крупно по подходу', sub: 'большие цифры — удобно в зале', tone: 'ink', onClick: () => { setSheet(null); setZoneMode('gym'); }, hidden: !showFocus || !has },
-              { icon: 'stack', label: 'Всей тренировкой', sub: 'все упражнения списком', tone: 'ink', onClick: () => { setSheet(null); showList(workout.id); }, hidden: !showFocus },
             ] },
             { title: 'Разбор', items: [
               { icon: 'flame', label: 'Карта нагрузки', sub: 'какие мышцы нагружены сегодня и за неделю', tone: 'red', onClick: () => setSheet('heat'), hidden: !has },
