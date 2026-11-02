@@ -30,7 +30,8 @@ import { HomeScreenHint, InstallAppHint } from '../components/HomeScreenRow.js';
 import { WeeklyReportCard } from '../components/WeeklyReport.js';
 import { whatsNewDot } from '../components/WhatsNew.js';
 import { HomeHead } from '../components/ChalkHome.js';
-import { PhotoHero, WeekStrip, Rings, dayPhoto, daySummary, type Ring } from '../components/AirHome.js';
+import { Rings, daySummary, type Ring } from '../components/AirHome.js';
+import { DayTabs, GymCard, HomeEditSheet, NutritionBoard, dayKey, useHomeLayout, type DayOffset, type HomeBlock } from '../components/DayBoard.js';
 import { useAchievementsBaseline } from '../components/Medals.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
@@ -90,6 +91,10 @@ function ClientHomeInner() {
   const [dayPreview, setDayPreview] = useState(false);
   const [dayPick, setDayPick] = useState(false);
   const [streakOpen, setStreakOpen] = useState(false);
+  // «Вчера · Сегодня · Завтра» и свой порядок блоков (облик «Монохром», 02.11.2026)
+  const [dayOffset, setDayOffset] = useState<DayOffset>(0);
+  const [homeEdit, setHomeEdit] = useState(false);
+  const { layout, setLayout } = useHomeLayout();
 
   // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
@@ -271,18 +276,20 @@ function ClientHomeInner() {
   const workoutsTotal = (momentum?.history ?? []).reduce((n, h) => n + h.count, 0);
   const { ring: checkInRing, sheet: checkInRingSheet } = useCheckInRing(clientId, isSelf);
 
-  // ── карточка дня: фото и одна кнопка (облик «Воздух», вариант Б владельца 19.10.2026) ──
+  // ── карточка дня: белая, с неделей кружками и одной кнопкой (облик «Монохром») ──
   const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   const minutes = program?.meta?.minutesPerSession ?? null;
   const corner = pickDays.length > 1
     ? { label: undone ? 'Есть несделанная' : 'Другой день', warn: !!undone, onClick: () => { haptics.selection(); setDayPick(true); } }
     : undefined;
   const freeWorkout = { label: 'Свободная тренировка', icon: 'play' as const, onClick: () => go(`/clients/${clientId}/workout`) };
+  const toPlan = () => { haptics.selection(); go('/me/program', 'tab'); };
+  const weekProps = { week: momentum ?? null, onWeek: toPlan };
   let hero: React.ReactNode = null;
   if (doneToday) {
     hero = (
-      <PhotoHero
-        photo="done"
+      <GymCard
+        {...weekProps}
         ariaLabel="Сегодня тренировка сделана"
         tag="Сегодня сделано"
         title={workoutsTotal > 1 ? `Это ${workoutsTotal}-я тренировка` : 'Первая тренировка сделана'}
@@ -302,8 +309,8 @@ function ClientHomeInner() {
     );
   } else if (todayDay) {
     hero = (
-      <PhotoHero
-        photo={dayPhoto(todayDay)}
+      <GymCard
+        {...weekProps}
         ariaLabel="Тренировка на сегодня"
         tag={['Тренировка дня', booked ? `в ${timeOf(booked.scheduledAt)}` : minutes ? `~${minutes} мин` : null].filter(Boolean).join(' · ')}
         title={todayDay.title.split(':')[0]!.trim()}
@@ -315,8 +322,8 @@ function ClientHomeInner() {
     );
   } else if (restHero) {
     hero = (
-      <PhotoHero
-        photo="rest"
+      <GymCard
+        {...weekProps}
         ariaLabel="Сегодня отдых — ближайшая тренировка"
         tag="Сегодня отдых"
         title={restHero.day.title.split(':')[0]!.trim()}
@@ -327,13 +334,13 @@ function ClientHomeInner() {
       />
     );
   } else if (scheduled) {
-    hero = <PhotoHero photo="rest" ariaLabel="Сегодня отдых" tag="Сегодня отдых" title="Мышцы растут, пока ты отдыхаешь" />;
+    hero = <GymCard {...weekProps} ariaLabel="Сегодня отдых" tag="Сегодня отдых" title="Мышцы растут, пока ты отдыхаешь" />;
   } else if (programReady) {
     // программы нет: занимающемуся сам её составит ИИ; клиент тренера может составить сам —
     // тренер увидит и поправит (владелец 19.10.2026), назначит свою — она заменит эту
     hero = (
-      <PhotoHero
-        photo="legs"
+      <GymCard
+        {...weekProps}
         ariaLabel="Программы пока нет"
         tag={isSelf ? 'Своя программа' : 'Программа'}
         title={isSelf ? 'Программы пока нет' : 'Программа ещё не назначена'}
@@ -351,7 +358,7 @@ function ClientHomeInner() {
     value: <>{momentum.week.done}<small>/{goal}</small></>,
     frac: momentum.week.done / goal,
     aria: `Тренировки на этой неделе: ${momentum.week.done} из ${goal} — открыть план`,
-    onClick: () => { haptics.selection(); go('/me/program', 'tab'); },
+    onClick: toPlan,
   } : null;
   const readinessRing: Ring | null = avg != null ? {
     key: 'ready', label: 'Готовность', tone: 'green',
@@ -367,13 +374,78 @@ function ClientHomeInner() {
     aria: `Привычки: отмечено ${habits.done} из ${habits.total} — перейти к привычкам`,
     onClick: () => { haptics.selection(); document.querySelector('[data-tour="habits"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
   } : null;
-  const rings = [readinessRing ?? trainingRing, checkInRing, habitsRing ?? (readinessRing ? trainingRing : null)].filter((r): r is Ring => r != null);
+  const rings = [trainingRing, readinessRing, checkInRing, habitsRing].filter((r): r is Ring => r != null);
+
+  // завтра по расписанию: запись на завтрашний день; нет её — отдых
+  const tomorrow = dayKey(1);
+  const nextDaySession = program?.upcoming?.find((u) => {
+    const d = new Date(u.scheduledAt);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` === tomorrow;
+  }) ?? null;
+  const nextDayPlan = nextDaySession ? program?.weeks.find((w) => w.week === nextDaySession.week)?.days[nextDaySession.day - 1] ?? null : null;
+  // вчера: была ли тренировка — из недели «импульса» (в понедельник вчера — уже прошлая неделя, тогда молчим)
+  const yesterdayDone = (() => {
+    if (!momentum) return null;
+    const start = new Date(`${momentum.week.start}T12:00:00`);
+    const now = new Date();
+    const i = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime() - start.getTime()) / 86_400_000) - 1;
+    return i >= 0 ? (momentum.week.days[i] ?? 0) > 0 : null;
+  })();
+  const openFood = () => { haptics.selection(); go('/me/nutrition', 'tab'); };
+  const logFood = () => { haptics.selection(); go('/me/nutrition?log=1', 'tab'); };
+
+  const blocks: Record<HomeBlock, React.ReactNode> = {
+    gym: (
+      <>
+        {/* якорь экскурсии — только когда программа есть: иначе она рассказывала бы про
+            тренировку дня, которой на экране нет */}
+        <div data-tour={program ? 'today-hero' : undefined}>{hero}</div>
+        {/* «Добить» — недоделанное с прошлой тренировки */}
+        {carry.map((a) => (
+          <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 16, overflowWrap: 'anywhere' }}>{a.title}</div>
+              <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2 }}>
+                осталось {a.exercisesCount} упр. · {a.setsCount} подх.
+              </div>
+            </div>
+            <Button onClick={() => void startPlanned(a.id)} style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>Добить</Button>
+          </Card>
+        ))}
+        {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
+        {assigned.map((a) => (
+          <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>От тренера{a.scheduledAt ? ` · на ${a.scheduledAt.slice(8, 10)}.${a.scheduledAt.slice(5, 7)}` : ''}</div>
+              <div style={{ fontWeight: 600, fontSize: 16, overflowWrap: 'anywhere', marginTop: 1 }}>{a.title}</div>
+              <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 1 }}>{a.exercisesCount} упр. · {a.setsCount} подходов</div>
+            </div>
+            <Button onClick={() => startPlanned(a.id)} style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>Начать</Button>
+          </Card>
+        ))}
+      </>
+    ),
+    nutrition: (
+      <>
+        <h2 className="board-title">Питание</h2>
+        <NutritionBoard clientId={clientId} offset={0} onOpen={openFood} onLog={logFood} />
+      </>
+    ),
+    habits: (
+      <div data-tour="habits">
+        {/* привычки дня — есть что отметить каждый день, а не только в дни тренировок */}
+        <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} heightCm={me?.heightCm ?? null} />
+      </div>
+    ),
+  };
+  const shownBlocks = layout.order.filter((b) => !layout.off.includes(b));
 
   return (
     <>
       <Header />
       <div className="screen home-chalk stagger-in">
         <HomeHead
+          logo
           name={clientName}
           avatarSrc={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
           newsDot={newsDot}
@@ -394,6 +466,26 @@ function ClientHomeInner() {
         {streakParty.milestone != null && <StreakCelebration days={streakParty.milestone} onClose={streakParty.close} />}
 
         <div className="hc-flow air">
+          <DayTabs value={dayOffset} onChange={setDayOffset} />
+
+          {dayOffset !== 0 && (
+            <>
+              {dayOffset < 0 && yesterdayDone != null && (
+                <p className="day-note">{yesterdayDone ? 'Вчера тренировка была сделана.' : 'Вчера был день отдыха.'}</p>
+              )}
+              {dayOffset > 0 && (nextDayPlan
+                ? <GymCard ariaLabel="Тренировка на завтра" tag={`Завтра в ${timeOf(nextDaySession!.scheduledAt)}`} title={nextDayPlan.title.split(':')[0]!.trim()} sub={daySummary(nextDayPlan)} />
+                : scheduled ? <p className="day-note">Завтра по расписанию отдых.</p> : null)}
+              <h2 className="board-title">Питание</h2>
+              <NutritionBoard clientId={clientId} offset={dayOffset} onOpen={openFood} onLog={logFood} />
+            </>
+          )}
+
+          {/* сегодня: кольца, срочное, потом блоки в выбранном порядке. Скрыто, а не снято: */}
+          {/* в этих блоках шторки и панели, у которых своё состояние */}
+          <div className="air" style={{ display: dayOffset === 0 ? undefined : 'none' }}>
+          {rings.length > 0 && <Rings items={rings} />}
+
           {/* идёт тренировка — самое важное, что сейчас можно показать */}
           {activeWorkout && (
             <Card onClick={() => go(`/clients/${activeWorkout.clientId}/workout`)}>
@@ -425,14 +517,8 @@ function ClientHomeInner() {
             <BotMoveCard />
           </Notices>
 
-          {momentum && <WeekStrip m={momentum} onOpen={() => { haptics.selection(); go('/me/program', 'tab'); }} />}
-
-          {/* якорь экскурсии — только когда программа есть: иначе она рассказывала бы про
-              тренировку дня, которой на экране нет */}
-          <div data-tour={program ? 'today-hero' : undefined}>{hero}</div>
-
-          {rings.length > 0 && <Rings items={rings} />}
           {checkInRingSheet}
+          {shownBlocks[0] && <div className="air">{blocks[shownBlocks[0]]}</div>}
 
           {todayDay && dayPreview && (
             <DayPreview
@@ -461,31 +547,6 @@ function ClientHomeInner() {
             />
           )}
           <ProgramDayPickSheet open={dayPick} onClose={() => setDayPick(false)} days={pickDays} onPick={pickDay} shownLabel={booked ? 'сегодня по расписанию' : 'следующая по расписанию'} onWholeProgram={() => { setDayPick(false); go('/me/program', 'tab'); }} />
-
-          {/* «Добить» — недоделанное с прошлой тренировки */}
-          {carry.map((a) => (
-            <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, fontSize: 16, overflowWrap: 'anywhere' }}>{a.title}</div>
-                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2 }}>
-                  осталось {a.exercisesCount} упр. · {a.setsCount} подх.
-                </div>
-              </div>
-              <Button onClick={() => void startPlanned(a.id)} style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>Добить</Button>
-            </Card>
-          ))}
-
-          {/* дистанционка: тренер назначил — клиент ведёт сам, со своим таймером */}
-          {assigned.map((a) => (
-            <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>От тренера{a.scheduledAt ? ` · на ${a.scheduledAt.slice(8, 10)}.${a.scheduledAt.slice(5, 7)}` : ''}</div>
-                <div style={{ fontWeight: 600, fontSize: 16, overflowWrap: 'anywhere', marginTop: 1 }}>{a.title}</div>
-                <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 1 }}>{a.exercisesCount} упр. · {a.setsCount} подходов</div>
-              </div>
-              <Button onClick={() => startPlanned(a.id)} style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>Начать</Button>
-            </Card>
-          ))}
 
           {/* последнее сообщение тренера — касание открывает переписку */}
           {!isSelf && lastNote && (
@@ -526,10 +587,7 @@ function ClientHomeInner() {
           </Notices>
           {checkInSheet}
 
-          {/* привычки дня — есть что отметить каждый день, а не только в дни тренировок */}
-          <div data-tour="habits">
-            <HabitsCard clientId={clientId} weightKg={me?.currentWeightKg ?? null} heightCm={me?.heightCm ?? null} />
-          </div>
+          {shownBlocks.slice(1).map((b) => <div key={b} className="air">{blocks[b]}</div>)}
 
           {/* записаться к тренеру самому — без переписки «а в четверг можно?» */}
           {!isSelf && booking && (booking.enabled || nextBooking) && (
@@ -548,6 +606,13 @@ function ClientHomeInner() {
               <Icon name="chevron" size={16} color="var(--text-mute)" />
             </Card>
           )}
+
+          <button type="button" className="home-edit" onClick={() => { haptics.selection(); setHomeEdit(true); }}>
+            <Icon name="stack" size={16} />
+            Настроить главный экран
+          </button>
+          <HomeEditSheet open={homeEdit} onClose={() => setHomeEdit(false)} layout={layout} onChange={setLayout} />
+          </div>
         </div>
       </div>
     </>
@@ -595,7 +660,7 @@ function useCheckInRing(clientId: string, isSelf: boolean): { ring: Ring | null;
   const avg = existing ? Math.round((CHECKIN_FIELDS.reduce((n, f) => n + existing[f.key], 0) / CHECKIN_FIELDS.length) * 10) / 10 : null;
   const ring: Ring | null = isLoading ? null : {
     key: 'checkin',
-    label: existing ? 'Самочувствие' : 'Как ты?',
+    label: 'Как ты?',
     tone: 'blue',
     value: avg != null ? <>{String(avg).replace('.', ',')}<small>/5</small></> : <Icon name="plus" size={22} strokeWidth={2.4} />,
     frac: avg != null ? avg / 5 : null,

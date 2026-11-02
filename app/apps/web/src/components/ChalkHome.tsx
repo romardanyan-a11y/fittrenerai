@@ -27,7 +27,7 @@ const fmtKg = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 const kgSpoken = (n: number) => (Number.isInteger(n) ? pluralRu(n, 'килограмм', 'килограмма', 'килограммов') : `${fmtKg(n)} килограмма`);
 
 /** Дата сверху, крупное приветствие, аватар справа — вход в профиль. */
-export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat, greet = 'Привет', streak }: {
+export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat, greet = 'Привет', streak, logo }: {
   /** подпись над приветствием; в облике «Воздух» у клиента её нет */
   date?: string;
   /** «Привет» у клиента, «Добрый день» у тренера (по часам телефона) */
@@ -40,13 +40,15 @@ export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat, greet
   chat?: { unread: number; onOpen: () => void };
   /** огонёк серии активных дней (DailyStreak) — первым в ряду кнопок шапки */
   streak?: ReactNode;
+  /** имя приложения вместо приветствия — главная клиента в облике «Монохром» */
+  logo?: boolean;
 }) {
   const first = name.split(' ')[0] ?? name;
   return (
     <div className="hc-head">
       <div style={{ minWidth: 0 }}>
         {date && <div className="hc-date">{date}</div>}
-        <h1 className="hc-greet">{greet}, {first}</h1>
+        {logo ? <h1 className="hc-logo">Setly</h1> : <h1 className="hc-greet">{greet}, {first}</h1>}
       </div>
       <div className="hc-head-actions">
         {streak}

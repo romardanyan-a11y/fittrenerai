@@ -45,3 +45,6 @@ app/apps/web/.impeccable/mocks/decision/
 app/apps/web/.impeccable/mocks/home-2*
 app/apps/web/.impeccable/mocks/home-3*
 app/apps/web/.impeccable/mocks/prompts-home-*
+
+# Референсы владельца (видео почти 1 ГБ) — не в репозиторий
+references/

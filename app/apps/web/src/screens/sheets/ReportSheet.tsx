@@ -104,10 +104,13 @@ export function ReportSheet() {
       // четыре кнопки подряд, и до «На главную» надо было долистать (разбор Impeccable 05.10).
       footer={(
         <>
-          <Button variant="surface" style={{ flex: 1, minHeight: 52 }} onClick={() => { haptics.selection(); setShareOpen(true); }}>
-            <Icon name="send" size={16} />
-            Поделиться
-          </Button>
+          {/* клиенту способы поделиться — кнопками под карточками итога */}
+          {!forClient && (
+            <Button variant="surface" style={{ flex: 1, minHeight: 52 }} onClick={() => { haptics.selection(); setShareOpen(true); }}>
+              <Icon name="send" size={16} />
+              Поделиться
+            </Button>
+          )}
           <Button style={{ flex: 1.4, minHeight: 52, fontSize: 15 }} onClick={close}>
             Готово
           </Button>
@@ -118,7 +121,23 @@ export function ReportSheet() {
       {/* новое достижение — первым: самый «дофаминовый» момент тренировки (владелец 06.10.2026) */}
       {forClient && <NewAchievements list={freshAch} />}
       {/* клиенту — как в «Роме»: большая галочка, три плитки, рекорды зелёной карточкой */}
-      {forClient && <ClientSummary report={rep} duel={duel} />}
+      {forClient && (
+        <ClientSummary
+          report={rep}
+          duel={duel}
+          slides={(
+            <ReportSlides
+              report={rep}
+              muscles={shown}
+              theme={theme}
+              onChat={() => { haptics.selection(); shareToTelegram(`https://t.me/${bot}`, `${report.text}\n\n— записано в ${APP_NAME}`); }}
+              onStory={canShareToStory() ? () => { if (!storyBusy) void toStory(); } : undefined}
+              onCard={() => { if (!sendingCard) void sendCard(); }}
+              busy={storyBusy || sendingCard}
+            />
+          )}
+        />
+      )}
       {/* KPI row */}
       {!forClient && <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         <Kpi value={`${report.doneSets}/${report.totalSets}`} label="подходы" />
@@ -162,7 +181,7 @@ export function ReportSheet() {
 
       {/* Что поработало — светофором: сначала всё зелёное, через полсекунды поработавшие мышцы
           становятся охрой и кирпичом — по тому, насколько устали */}
-      {report.muscles && report.muscles.length > 0 && (
+      {!forClient && report.muscles && report.muscles.length > 0 && (
         <>
           <SectionTitle>Что поработало</SectionTitle>
           <Card style={{ padding: '10px 8px' }}>
@@ -275,14 +294,104 @@ function withTodayDone(m: Momentum): Momentum {
 /** Вехи серии недель: первые недели празднуем каждую, дальше — круглые (Strava: 2–5, 10, 15, 25…). */
 const STREAK_MILESTONES = new Set([2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 52, 78, 104, 156]);
 
-function ClientSummary({ report, duel }: { report: WorkoutReport; duel: DuelScore | null }) {
+/**
+ * Итог карточками, которые листаются (облик «Монохром», референс — Onlyfits): сколько поднято
+ * понятным сравнением, что поработало, рекорды. Похвала — числом, как велит BRAND.md.
+ */
+function ReportSlides({ report, muscles, theme, onChat, onStory, onCard, busy }: {
+  report: WorkoutReport;
+  muscles: MuscleReadiness[];
+  theme: 'light' | 'dark';
+  onChat: () => void;
+  onStory?: () => void;
+  onCard: () => void;
+  busy: boolean;
+}) {
+  const [cur, setCur] = useState(0);
+  const fun = tonnageComparison(report.tonnageKg);
+  const tons = report.tonnageKg >= 1000;
+  const stats = (
+    <div className="rs-stats">
+      <div><b>{report.durationMinutes ?? '—'}</b><span>{report.durationMinutes != null ? word(report.durationMinutes, 'минута', 'минуты', 'минут') : 'минут'}</span></div>
+      <div><b>{report.doneSets}</b><span>{word(report.doneSets, 'подход', 'подхода', 'подходов')}</span></div>
+      {report.calories != null && <div><b>{report.calories}</b><span>ккал</span></div>}
+    </div>
+  );
+  const slides: React.ReactNode[] = [
+    <div key="t" className="rs-slide">
+      <div className="rs-brand">{APP_NAME}</div>
+      <div className="rs-center">
+        <div className="rs-label">Поднято за тренировку</div>
+        <div className="rs-big">
+          {tons ? String(Math.round(report.tonnageKg / 100) / 10).replace('.', ',') : <Count value={report.tonnageKg} />}
+          <small> {tons ? 'т' : 'кг'}</small>
+        </div>
+        {fun && <div className="rs-fun">Больше, чем {fun.text}</div>}
+      </div>
+      {stats}
+    </div>,
+  ];
+  if (report.muscles?.length) {
+    slides.push(
+      <div key="m" className="rs-slide">
+        <div className="rs-brand">{APP_NAME}</div>
+        <div className="rs-label" style={{ marginTop: 2 }}>Что поработало</div>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', minWidth: 0 }}>
+          <div style={{ width: '100%' }}><MuscleMap readiness={muscles} sex={null} theme={theme} /></div>
+        </div>
+        {stats}
+      </div>,
+    );
+  }
+  if (report.prs.length > 0) {
+    slides.push(
+      <div key="p" className="rs-slide">
+        <div className="rs-brand">{APP_NAME}</div>
+        <div className="rs-center" style={{ textAlign: 'left', justifyContent: 'flex-start', marginTop: 18 }}>
+          <div className="rs-big" style={{ fontSize: 34, letterSpacing: '-0.03em' }}>{report.prs.length === 1 ? 'Новый рекорд' : `Рекордов: ${report.prs.length}`}</div>
+          <div className="rs-label" style={{ marginBottom: 14 }}>Расчётный максимум на раз выше, чем когда-либо</div>
+          {report.prs.slice(0, 5).map((pr, i) => (
+            <div key={i} className="rs-pr">
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{pr.exercise}</span>
+              <b>{pr.prevE1rm != null ? `+${String(Math.round((pr.e1rm - pr.prevE1rm) * 2) / 2).replace('.', ',')} кг` : `${String(pr.e1rm).replace('.', ',')} кг`}</b>
+            </div>
+          ))}
+        </div>
+      </div>,
+    );
+  }
+  return (
+    <>
+      <div
+        className="rs-scroll"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const w = el.firstElementChild?.clientWidth ?? 1;
+          setCur(Math.min(slides.length - 1, Math.round(el.scrollLeft / (w + 10))));
+        }}
+      >
+        {slides}
+      </div>
+      {slides.length > 1 && (
+        <div className="rs-dots" aria-hidden>
+          {slides.map((_, i) => <i key={i} className={i === cur ? 'on' : undefined} />)}
+        </div>
+      )}
+      <div className="rs-actions" aria-busy={busy}>
+        <button type="button" className="rs-action" onClick={onChat}><span><Icon name="send" size={20} /></span>В чат</button>
+        {onStory && <button type="button" className="rs-action" onClick={onStory}><span><Icon name="camera" size={20} /></span>В историю</button>}
+        <button type="button" className="rs-action" onClick={onCard}><span><Icon name="trophy" size={20} /></span>Открытка</button>
+      </div>
+    </>
+  );
+}
+
+function ClientSummary({ report, duel, slides }: { report: WorkoutReport; duel: DuelScore | null; slides: React.ReactNode }) {
   const all = report.doneSets >= report.totalSets;
   // заголовок по доле сделанного: «Почти всё» после 1 подхода из 11 обманывало (разбор 08.10.2026)
   const share = report.totalSets ? report.doneSets / report.totalSets : 1;
   const most = all || share >= 0.75;
   const milestone = report.firstOfWeek === true && STREAK_MILESTONES.has(report.streakWeeks);
-  const fun = tonnageComparison(report.tonnageKg);
-  const tons = Math.round(report.tonnageKg / 100) / 10;
   // неделя мелом, как на главной: сегодняшняя черта пишется на глазах — это и есть «сделано»
   // (разбор Impeccable 04.10: «Итог» был чужим — галочка, золото, машинки; пик тренировки — в мире)
   const { clientId } = useMyClient();
@@ -301,6 +410,7 @@ function ClientSummary({ report, duel }: { report: WorkoutReport; duel: DuelScor
         <h2 className="display">{all ? 'Тренировка закончена' : most ? 'Почти всё' : 'Начало положено'}</h2>
         <p>{all ? `${report.doneSets} ${word(report.doneSets, 'подход', 'подхода', 'подходов')} — все по плану` : `${report.doneSets} из ${report.totalSets} ${word(report.totalSets, 'подхода', 'подходов', 'подходов')}${most ? '' : ' — остальное в следующий раз'}`}</p>
       </div>
+      {slides}
       <div style={{ textAlign: 'center', padding: '0 0 4px' }}>
         {milestone ? (
           // веха серии — на первой тренировке недели (как у Hevy и Strava: 2–5 недель, потом 10, 15, 25…);
@@ -328,21 +438,6 @@ function ClientSummary({ report, duel }: { report: WorkoutReport; duel: DuelScor
           <ChalkWeek m={week} habits={habitsCount(habitsState)} recovery={avg} />
         </div>
       )}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, margin: '12px 0' }}>
-        {/* цифры добегают с нуля — момент «вот что я сделал» чувствуется, а не просто читается */}
-        <Tile value={report.durationMinutes != null ? <Count value={report.durationMinutes} /> : '—'} label={report.durationMinutes != null ? word(report.durationMinutes, 'минута', 'минуты', 'минут') : 'минут'} />
-        <Tile value={<Count value={report.doneSets} />} label={`${word(report.doneSets, 'подход', 'подхода', 'подходов')} из ${report.totalSets}`} />
-        {/* «0,2 тонны», «1 тонна», «5 тонн» — раньше было «1 минут», «1 подходов», «0,2 тонн» */}
-        <Tile value={<Count value={tons} />} label={`${Number.isInteger(tons) ? word(tons, 'тонна', 'тонны', 'тонн') : 'тонны'} за тренировку`} />
-      </div>
-      {/* тоннаж понятным сравнением (как шуточные сравнения в итогах Hevy) — «6,2 т» не впечатляют,
-          «2 легковушки» — да; словами, без эмодзи-картинки (эмодзи у мира иконками не служат) */}
-      {fun && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '10px 14px', borderRadius: 16, background: 'var(--surface)', boxShadow: 'var(--card-shadow)', fontSize: 14, fontWeight: 600, lineHeight: 1.35, animation: 'rise-in .5s var(--ease-out) .6s both' }}>
-          <Icon name="dumbbell" size={18} style={{ flexShrink: 0, color: 'var(--text-dim)' }} />
-          <span>За тренировку поднято больше, чем {fun.text}</span>
-        </div>
-      )}
       {/* факты из настоящих цифр (как итоги Apple Workout Buddy, но без выдумок) */}
       {(report.facts ?? []).length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 12px' }}>
@@ -354,20 +449,6 @@ function ClientSummary({ report, duel }: { report: WorkoutReport; duel: DuelScor
           ))}
         </div>
       )}
-      {report.prs.length > 0 && (
-        <Card style={{ marginBottom: 12 }}>
-          <h3 style={{ margin: '0 0 8px', fontSize: 17 }}>Новые рекорды</h3>
-          {report.prs.map((p, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0' }}>
-              <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{p.exercise}</span>
-              <span className="mono" style={{ fontSize: 14, fontWeight: 600 }}>
-                {p.prevE1rm != null ? `+${String(Math.round((p.e1rm - p.prevE1rm) * 2) / 2).replace('.', ',')} кг` : `${String(p.e1rm).replace('.', ',')} кг`}
-              </span>
-            </div>
-          ))}
-          <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--text-mute)' }}>Расчётный максимум на раз выше, чем когда-либо раньше.</p>
-        </Card>
-      )}
     </>
   );
 }
@@ -378,13 +459,4 @@ const word = (n: number, one: string, few: string, many: string) => pluralRu(n, 
 /** Число, добегающее с нуля; дробное — с запятой. */
 function Count({ value }: { value: number }) {
   return <>{String(useCountUp(value, 900)).replace('.', ',')}</>;
-}
-
-function Tile({ value, label }: { value: React.ReactNode; label: string }) {
-  return (
-    <div style={{ background: 'var(--surface)', borderRadius: 18, padding: '13px 12px', boxShadow: 'var(--card-shadow)', minWidth: 0 }}>
-      <b className="display" style={{ display: 'block', fontSize: 20, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
-      <span style={{ display: 'block', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.25, marginTop: 4 }}>{label}</span>
-    </div>
-  );
 }

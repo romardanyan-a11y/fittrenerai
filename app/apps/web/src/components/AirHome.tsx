@@ -1,4 +1,4 @@
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import type { ProgramDay } from '@fit/shared';
 import { isTimedExercise } from '@fit/shared';
 import type { Momentum } from '@fit/domain';
@@ -70,7 +70,7 @@ export function WeekStrip({ m, onOpen }: { m: Momentum; onOpen?: () => void }) {
       className={onOpen ? 'air-week tap' : 'air-week'}
       aria-label={`${goal ? `Неделя: ${m.week.done} из ${goal} тренировок` : 'Неделя'}${onOpen ? ' — открыть план' : ''}`}
       {...(onOpen ? {
-        role: 'button', tabIndex: 0, onClick: onOpen,
+        role: 'button', tabIndex: 0, onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); onOpen(); },
         onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } },
       } : {})}
     >
@@ -79,8 +79,8 @@ export function WeekStrip({ m, onOpen }: { m: Momentum; onOpen?: () => void }) {
         const today = i === todayIdx;
         return (
           <div key={d} className="air-day" role="img" aria-label={`${d}${done ? ', тренировка сделана' : today ? ', сегодня' : ''}`}>
-            <span className={done ? 'air-dot done' : today ? 'air-dot today' : 'air-dot'}>
-              {done ? <Icon name="check" size={17} strokeWidth={3} /> : today ? now.getDate() : null}
+            <span className={today ? 'air-dot today' : done ? 'air-dot done' : 'air-dot'}>
+              {done ? <Icon name="check" size={15} strokeWidth={2.6} /> : today ? now.getDate() : null}
             </span>
             <span className={today ? 'air-day-label today' : 'air-day-label'}>{d}</span>
           </div>
@@ -151,22 +151,14 @@ export type Ring = {
   value: ReactNode;
   /** заполнение 0…1; null — пустое кольцо */
   frac: number | null;
-  tone: 'green' | 'blue' | 'yellow' | 'red';
+  tone?: 'green' | 'blue' | 'yellow' | 'red';
   onClick?: () => void;
   aria: string;
   tour?: string;
 };
 
-const TONES: Record<Ring['tone'], [string, string]> = {
-  green: ['#9be15d', '#2e9e5b'],
-  blue: ['#7aa7ff', '#7c5cff'],
-  yellow: ['#ffd76a', '#e09a00'],
-  red: ['#ffb35c', '#d92827'],
-};
-
-/** Три тонких кольца с числом — как у Bevel. Касание кольца ведёт туда, где его меняют. */
+/** Тонкие кольца с числом, чёрной дугой (облик «Монохром»). Касание кольца ведёт туда, где его меняют. */
 export function Rings({ items }: { items: Ring[] }) {
-  const uid = useId().replace(/:/g, '');
   const C = 2 * Math.PI * 26;
   return (
     <section className="air-card air-rings" aria-label="Сегодня">
@@ -175,18 +167,11 @@ export function Rings({ items }: { items: Ring[] }) {
           <>
             <span className="air-ring">
               <svg viewBox="0 0 64 64" aria-hidden>
-                <defs>
-                  <linearGradient id={`${uid}-${r.key}`} x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor={TONES[r.tone][0]} />
-                    <stop offset="1" stopColor={TONES[r.tone][1]} />
-                  </linearGradient>
-                </defs>
                 <circle cx="32" cy="32" r="26" className="air-ring-track" />
                 {r.frac != null && r.frac > 0 && (
                   <circle
                     cx="32" cy="32" r="26"
                     className="air-ring-arc"
-                    stroke={`url(#${uid}-${r.key})`}
                     strokeDasharray={`${Math.max(0.04, Math.min(1, r.frac)) * C} ${C}`}
                   />
                 )}
