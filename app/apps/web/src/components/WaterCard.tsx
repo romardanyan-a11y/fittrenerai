@@ -45,7 +45,7 @@ export function WaterCard({ clientId, date, glasses, goal, editable, style }: {
   async function set(next: number) {
     if (next < 0 || next > 30) return;
     haptics.impact(next > count ? 'light' : 'soft');
-    if (next >= goal && count < goal) { haptics.success(); toast('Норма воды на сегодня выпита 💧'); }
+    if (next >= goal && count < goal) { haptics.success(); toast('Норма воды на сегодня выпита'); }
     setCount(next);
     pending.current += 1;
     try {
@@ -76,7 +76,8 @@ export function WaterCard({ clientId, date, glasses, goal, editable, style }: {
         {Array.from({ length: shown }, (_, i) => <Glass key={i} full={i < count} />)}
       </div>
       {editable && (
-        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        // data-repeat: стакан за стаканом подряд — не «не срабатывает» в статистике
+        <div data-repeat style={{ display: 'flex', gap: 8, marginTop: 10 }}>
           <button
             onClick={() => void set(count - 1)}
             disabled={count === 0}

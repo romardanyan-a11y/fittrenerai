@@ -414,7 +414,7 @@ const PROBLEM = ['signin_unreachable', 'js_error', 'api_error', 'rage_tap', 'dea
  * значит, всё сработало. «Script error.» — сбой чужого скрипта при сворачивании, без подробностей.
  * В истории человека они остаются — там видно, что было вокруг.
  */
-const FINE_TOAST = /✓\s*$|^(Отмечено|Сохранено|Готово|Отправлено|Скопировано|Серия:|Отдых окончен|Следующий подход|Вес в самый раз|Сегодня — |Связь вернулась)/;
+const FINE_TOAST = /✓\s*$|^(Отмечено|Сохранено|Готово|Отправлено|Скопировано|Серия:|Отдых окончен|Следующий подход|Вес в самый раз|Сегодня — |Связь вернулась|Норма воды|Все подходы сделаны)/;
 export function notAProblem(name: string, p: Record<string, unknown>): boolean {
   if (name === 'toast') return FINE_TOAST.test(String(p.text ?? ''));
   if (name === 'js_error') return String(p.message ?? '') === 'Script error.';

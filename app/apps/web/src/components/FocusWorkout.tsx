@@ -5,7 +5,7 @@ import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { formatClock, platesFor, recommendLoad, warmupLadder, pluralRu } from '@fit/domain';
 import { useRecordHint } from './RecordHint.js';
-import { EXERCISES, MUSCLE_GROUPS } from '@fit/shared/data';
+import { MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout } from '../store/workout.js';
 import { burstAtPointer } from '../lib/fx.js';
 import { useApp, useIsSelf } from '../store/app.js';
@@ -21,6 +21,7 @@ import { DayAdjustBanner } from './DayAdjustBanner.js';
 import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
 import { ExerciseNotesButton, TechniqueInline, ExerciseDoneProgress } from './WorkoutExtras.js';
 import { HoldButton } from './HoldButton.js';
+import { LoadedBar, isBarbellExercise } from './LoadedBar.js';
 import { ActionGrid } from './ActionGrid.js';
 
 /**
@@ -64,19 +65,8 @@ const restTxt = (s: number) => (s % 60 === 0 ? `${s / 60} мин` : s > 60 ? `${
 const REST_PRESETS = [60, 90, 120, 180];
 const REST_DEFAULT = 120;
 
-/** Цвета блинов, как на реальных: 25 — красный, 20 — синий, 15 — жёлтый, 10 — зелёный. */
-// настоящие цвета соревновательных дисков (IWF): 25 — красный, 20 — синий, 15 — жёлтый,
-// 10 — зелёный (те же, что в калькуляторе блинов). Это содержание (каким блином нагрузить), а не акцент интерфейса:
-// служебные --c-* после «Мела и грифа» стали серыми и статусными, и блины потеряли цвет
-const PLATE: Record<string, { bg: string; h: number; w?: number }> = {
-  '25': { bg: '#d92827', h: 36 }, '20': { bg: '#3d7bef', h: 36 }, '15': { bg: '#f0b429', h: 31 },
-  '10': { bg: '#3fa96a', h: 26 }, '5': { bg: '#d8dbe2', h: 20 }, '2.5': { bg: '#9aa1ae', h: 16, w: 6 }, '1.25': { bg: '#6b7180', h: 12, w: 5 },
-};
-
 function isBarbell(ex: WorkoutExercise): boolean {
-  const cat = EXERCISES.find((e) => e.id === ex.exerciseId);
-  if (cat) return cat.equipment.includes('barbell');
-  return /штанг/i.test(ex.name);
+  return isBarbellExercise(ex.name, ex.exerciseId);
 }
 
 export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, finishing, onTech, onReplace, onComment, onWorkoutComment, onGymMode, gymLabel, onGyms, who }: Props) {
@@ -110,6 +100,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   const [howFor, setHowFor] = useState<string | null>(null);
   const [restFor, setRestFor] = useState<string | null>(null);
   const [restSheet, setRestSheet] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
+  const moveExercise = useWorkout((s) => s.moveExercise);
   // о тяжести спрашиваем один раз на упражнение — после первого подхода
   const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set());
   // подсказка после подхода — в нижней полосе, не отдельным тостом
@@ -291,6 +283,13 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           <button onClick={onAdd} aria-label="Добавить упражнение" style={iconBtn}>
             <Icon name="plus" size={22} strokeWidth={2} />
           </button>
+          {exs.length > 1 && (
+            <button onClick={() => { haptics.selection(); setOrderOpen(true); }} aria-label="Изменить порядок упражнений" style={iconBtn}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M8 20V5M8 5 4 9M8 5l4 4M16 4v15M16 19l-4-4M16 19l4-4" />
+              </svg>
+            </button>
+          )}
           <button onClick={onMenu} aria-label="Действия с тренировкой" title="Лёгкий день, комментарий, зал, завершить, выйти" style={iconBtn}>
             <Icon name="more" size={22} />
           </button>
@@ -396,21 +395,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                       ))}
                     </div>
                   )}
-                  {plates && plates.perSide.length > 0 && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div aria-hidden style={{ display: 'flex', flexDirection: 'row-reverse', alignItems: 'center', height: 38, position: 'relative', paddingRight: 8, flexShrink: 0 }}>
-                        {/* гриф — тем же тоном, что в калькуляторе блинов */}
-                        <span style={{ position: 'absolute', left: -10, right: 0, top: '50%', height: 6, marginTop: -3, background: 'var(--text-mute)', borderRadius: 3 }} />
-                        {plates.perSide.map((pl, pi) => {
-                          const st = PLATE[String(pl)] ?? PLATE['1.25']!;
-                          return <i key={pi} style={{ position: 'relative', width: st.w ?? 8, height: st.h, borderRadius: 2, marginLeft: 2, background: st.bg, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,.14)' }} />;
-                        })}
-                      </div>
-                      <span style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.35 }}>
-                        <b style={{ color: 'var(--text)' }}>{plates.perSide.map(fmt).join(' + ')}</b> на сторону · гриф 20
-                      </span>
-                    </div>
-                  )}
+                  {plates && plates.perSide.length > 0 && <LoadedBar weightKg={weight} caption />}
                 </div>
               ) : null}
 
@@ -687,6 +672,21 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
         )}
       </Sheet>
 
+      {/* порядок упражнений: занят тренажёр — делаем другое раньше */}
+      <Sheet local open={orderOpen} onClose={() => setOrderOpen(false)} title="Порядок упражнений">
+        {exs.map((e, i) => (
+          <div key={e.id} className="home-edit-row">
+            <span style={{ overflowWrap: 'anywhere' }}>{e.name}</span>
+            <button type="button" disabled={i === 0} onClick={() => { haptics.selection(); moveExercise(e.id, -1); }} aria-label={`${e.name} выше`}>
+              <Icon name="chevron" size={18} style={{ transform: 'rotate(-90deg)' }} />
+            </button>
+            <button type="button" disabled={i === exs.length - 1} onClick={() => { haptics.selection(); moveExercise(e.id, 1); }} aria-label={`${e.name} ниже`}>
+              <Icon name="chevron" size={18} style={{ transform: 'rotate(90deg)' }} />
+            </button>
+          </div>
+        ))}
+      </Sheet>
+
       {/* отдых: идущий — прибавить, убавить, закончить; и между подходами этого упражнения */}
       <Sheet local open={restSheet} onClose={() => setRestSheet(false)} title="Отдых между подходами">
         {overtime != null && !rest.active && (
@@ -721,7 +721,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
             </button>
           ))}
         </div>
-        <p style={{ margin: '12px 2px 0', fontSize: 14.5, color: 'var(--text-mute)', lineHeight: 1.45 }}>
+        <p style={{ margin: '12px 2px 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
           Тяжёлой базе — 2–4 минуты, изоляции — минута-полторы. Таймер запускается сам после каждого подхода.
         </p>
       </Sheet>

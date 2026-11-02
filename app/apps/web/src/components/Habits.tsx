@@ -100,7 +100,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
     if (on) next.add(it.id); else next.delete(it.id);
     qc.setQueryData<HabitsState>(['habits', clientId], (prev) => (prev ? { ...prev, days: { ...prev.days, [prev.today]: [...next] } } : prev));
     if (on) { setPopped(it.id); setTimeout(() => setPopped(null), 600); burstAtPointer({ colors: ['#2e9e5b', '#f0b429', '#ffffff', '#3d7bef'], count: 14, spread: 56 }); }
-    if (on && items.every((i) => next.has(i.id))) { haptics.success(); toast('Все привычки на сегодня выполнены 🔥'); }
+    if (on && items.every((i) => next.has(i.id))) { haptics.success(); toast('Все привычки на сегодня выполнены'); }
     try {
       await api.toggleHabit(clientId, it.id, on);
     } catch (e) {

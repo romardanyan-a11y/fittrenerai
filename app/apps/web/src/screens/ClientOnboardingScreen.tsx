@@ -278,7 +278,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
       setDraft({ equipment: environment === 'gym' ? [] : equipment, baselines: baselines(), relapse, focus, avoidExerciseIds: avoid, trainTime });
       await qc.invalidateQueries({ queryKey: ['me-client'] });
       // занимающемуся сам дальше сразу составление программы — тост только перекрыл бы кнопку
-      if (!isSelf) toast('Спасибо! Профиль заполнен ✓');
+      if (!isSelf) toast('Профиль заполнен ✓');
       onDone();
     } catch (e) {
       toast(errorText(e, 'Не удалось сохранить — попробуй ещё раз'));
