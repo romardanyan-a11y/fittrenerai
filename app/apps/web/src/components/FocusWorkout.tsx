@@ -489,6 +489,9 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           );
         })}
 
+        {/* сводка: сколько уже сделано и куда пошла нагрузка — видно, не завершая тренировку */}
+        {done > 0 && <FeedSummary exs={exs} elapsed={elapsed} />}
+
         {/* в конце ленты: добавить и завершить */}
         <button onClick={onAdd} style={{ width: '100%', minHeight: 52, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 15, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
           <Icon name="plus" size={16} /> Добавить упражнение
@@ -833,6 +836,48 @@ function StepPair({ what, step, onStep }: { what: string; step: string; onStep: 
         </button>
       ))}
     </div>
+  );
+}
+
+/** Итог по ходу: время, поднятый вес и нагрузка по мышцам ранжированным списком. */
+function FeedSummary({ exs, elapsed }: { exs: WorkoutExercise[]; elapsed: number }) {
+  const byMuscle = new Map<string, number>();
+  let total = 0;
+  for (const e of exs) {
+    const kg = e.sets.filter((st) => st.done).reduce((n, st) => n + st.weight * st.reps, 0);
+    total += kg;
+    if (!kg || !e.muscles.length) continue;
+    const share = kg / e.muscles.length;
+    for (const m of e.muscles) byMuscle.set(m, (byMuscle.get(m) ?? 0) + share);
+  }
+  const rows = [...byMuscle.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const top = rows[0]?.[1] ?? 1;
+  return (
+    <section aria-label="Сводка тренировки" style={{ ...card, padding: 16 }}>
+      <div style={{ display: 'flex', gap: 24 }}>
+        <div>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Длительность</div>
+          <div className="num" style={{ fontSize: 22, fontWeight: 650, letterSpacing: '-0.02em' }}>{formatClock(elapsed)}</div>
+        </div>
+        <div>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Поднято</div>
+          <div className="num" style={{ fontSize: 22, fontWeight: 650, letterSpacing: '-0.02em' }}>{Math.round(total).toLocaleString('ru-RU')} кг</div>
+        </div>
+      </div>
+      {rows.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', alignItems: 'center', columnGap: 12, rowGap: 8, marginTop: 12, fontSize: 14 }}>
+          {rows.map(([m, kg]) => (
+            <div key={m} style={{ display: 'contents' }}>
+              <span>{muscleName(m)}</span>
+              <span style={{ display: 'block', height: 4, borderRadius: 2, background: 'var(--ring-track)', overflow: 'hidden' }}>
+                <i style={{ display: 'block', height: '100%', borderRadius: 2, background: 'var(--text)', transformOrigin: 'left', transform: `scaleX(${kg / top})` }} />
+              </span>
+              <span className="num" style={{ color: 'var(--text-mute)', textAlign: 'right' }}>{Math.round(kg).toLocaleString('ru-RU')} кг</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

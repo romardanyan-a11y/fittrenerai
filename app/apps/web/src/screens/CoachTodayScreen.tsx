@@ -23,12 +23,6 @@ import { AttentionList } from '../components/AttentionList.js';
 import { reportSummary } from '../components/WeeklyReport.js';
 import { whatsNewDot } from '../components/WhatsNew.js';
 
-/** «Доброе утро» по часам телефона — приветствие, как у клиента, а не сухое «Сегодня». */
-function greeting(): string {
-  const h = new Date().getHours();
-  return h >= 5 && h < 12 ? 'Доброе утро' : h >= 12 && h < 17 ? 'Добрый день' : h >= 17 && h < 23 ? 'Добрый вечер' : 'Доброй ночи';
-}
-
 /**
  * «Сегодня» — первая вкладка тренера (выбор владельца, сентябрь 2026): день одним
  * экраном. Кто и во сколько тренируется, кто пришёл невыспавшимся, кто пропал и
@@ -119,7 +113,6 @@ export function CoachTodayScreen() {
   const name = session?.user.displayName ?? 'Тренер';
   const hello = (
     <HomeHead
-      greet={greeting()}
       name={name}
       avatarSrc={session?.user.avatarFileId ? photoUrl(session.user.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
       newsDot={newsDot}

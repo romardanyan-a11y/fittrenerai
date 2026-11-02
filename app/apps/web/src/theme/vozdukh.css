@@ -1029,3 +1029,11 @@ button.air-ring-cell:active {
 .wx-note-btn.has::before {
   content: none;
 }
+/* карточка «Итоги месяца»: общий шрифт вместо сжатого прописного; блины остаются — это про зал */
+.mr-card-title {
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: clamp(26px, 7.4vw, 32px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
