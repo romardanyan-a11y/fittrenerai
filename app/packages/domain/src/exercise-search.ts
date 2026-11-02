@@ -33,7 +33,7 @@ const MUSCLE_WORDS: Record<string, string> = {
   triceps: 'трицепс трицуха руки triceps',
   forearms: 'предплечья руки хват forearms',
   quads: 'квадрицепс квадры бедро ноги quads legs',
-  hamstrings: 'бицепс бедра бедро задняя ноги hamstrings legs',
+  hamstrings: 'бедра бедро задняя ноги hamstrings legs',
   glutes: 'ягодицы ягодичные попа булки ноги glutes',
   calves: 'икры голень ноги calves',
   abs: 'пресс живот кубики кор abs',
@@ -131,12 +131,27 @@ export function editDistance(a: string, b: string, limit = 3): number {
   return prev[b.length]!;
 }
 
+type QueryWord = { stem: string; loose: boolean };
+
+/**
+ * Слово запроса. Начало слова считаем совпадением, только если человек, похоже, ещё печатает
+ * (окончания нет) или основа длинная: иначе «попа» → «поп» находила «Попеременную тягу»
+ * (проверка на настоящем каталоге, 02.11.2026).
+ */
+const queryWord = (w: string): QueryWord => {
+  const st = stem(w);
+  return { stem: st, loose: st === w || st.length >= 5 };
+};
+
 /** Насколько слово запроса похоже на слово из упражнения: 0 — никак, 1 — то же самое. */
-function wordScore(q: string, d: string): number {
+function wordScore(word: QueryWord, d: string): number {
+  const q = word.stem;
   if (q === d) return 1;
-  if (d.startsWith(q)) return q.length >= 2 ? 0.92 : 0;
+  if (word.loose) {
+    if (d.startsWith(q)) return q.length >= 2 ? 0.92 : 0;
+    if (q.length >= 3 && d.includes(q)) return 0.7;
+  }
   if (q.startsWith(d) && d.length >= 3) return 0.85;
-  if (q.length >= 3 && d.includes(q)) return 0.7;
   // ошибок прощаем по длине: короткое слово с двумя ошибками — уже другое слово
   const allowed = q.length <= 3 ? 0 : q.length <= 6 ? 1 : 2;
   if (!allowed) return 0;
@@ -150,19 +165,25 @@ function wordScore(q: string, d: string): number {
   return 0;
 }
 
-type Doc = { name: string; fields: Array<[string[], number]> };
-const WEIGHT = { name: 1, alias: 0.9, folk: 0.85, muscle: 0.6, equipment: 0.55 };
+type Doc = { name: string; offTopic: boolean; fields: Array<[string[], number, number?]> };
+// народное название весит как настоящее: «бабочка» — это тренажёр, а не поза из йоги
+const WEIGHT = { name: 1, alias: 0.9, folk: 1, muscle: 0.6, equipment: 0.55 };
+/** Точно названная мышца важнее случайного слова в названии: «пресс» — скручивания, а не «бент-пресс». */
+const MUSCLE_EXACT = 0.99;
+/** Йога и растяжка не обгоняют силовые, пока о них не спросили прямо. */
+const OFF_TOPIC = /йога|растяжк|поза/i;
 
 function buildDoc(e: SearchableExercise): Doc {
   const names = [e.nameRu, e.nameEn ?? ''].join(' ');
   const words = (s: string) => [...new Set(tokens(s).map(stem))];
   return {
     name: norm(e.nameRu),
+    offTopic: OFF_TOPIC.test(e.nameRu),
     fields: [
       [words(names), WEIGHT.name],
       [words((e.aliases ?? []).join(' ')), WEIGHT.alias],
       [words(FOLK.filter(([re]) => re.test(names)).map(([, w]) => w).join(' ')), WEIGHT.folk],
-      [words((e.primaryMuscles ?? []).map((m) => MUSCLE_WORDS[m] ?? '').join(' ')), WEIGHT.muscle],
+      [words((e.primaryMuscles ?? []).map((m) => MUSCLE_WORDS[m] ?? '').join(' ')), WEIGHT.muscle, MUSCLE_EXACT],
       [words((e.equipment ?? []).map((q) => EQUIPMENT_WORDS[q] ?? '').join(' ')), WEIGHT.equipment],
     ],
   };
@@ -175,11 +196,12 @@ const docOf = (e: SearchableExercise) => {
   return d;
 };
 
-function tokenScore(q: string, doc: Doc): number {
+function tokenScore(q: QueryWord, doc: Doc): number {
   let best = 0;
-  for (const [ws, weight] of doc.fields) {
+  for (const [ws, weight, exact] of doc.fields) {
     for (const w of ws) {
-      const s = wordScore(q, w) * weight;
+      const raw = wordScore(q, w);
+      const s = exact && raw === 1 ? exact : raw * weight;
       if (s > best) best = s;
     }
   }
@@ -190,7 +212,8 @@ const MIN_WORD = 0.3;
 
 /** Варианты того, что человек имел в виду: как набрал, другая раскладка, транслит. */
 function queryVariants(query: string): Array<{ text: string; penalty: number }> {
-  const raw = query.toLowerCase().replace(/ё/g, 'е').trim();
+  // «бицепс бедра» — другая мышца: иначе «бицепс гантели» находил выпады
+  const raw = query.toLowerCase().replace(/ё/g, 'е').replace(/бицепс\w* бедр\w*/g, 'задняя бедра').trim();
   const out = [{ text: norm(raw), penalty: 1 }];
   if (/[a-z]/.test(raw)) {
     out.push({ text: norm(swap(raw, toCyr)), penalty: 0.95 }, { text: norm(translit(raw)), penalty: 0.9 });
@@ -200,7 +223,7 @@ function queryVariants(query: string): Array<{ text: string; penalty: number }> 
   return out.filter((v) => v.text);
 }
 
-function scoreDoc(words: string[], doc: Doc, phrase: string): { score: number; hits: number } {
+function scoreDoc(words: QueryWord[], doc: Doc, phrase: string): { score: number; hits: number } {
   let sum = 0, hits = 0;
   for (const w of words) {
     const s = tokenScore(w, doc);
@@ -208,8 +231,10 @@ function scoreDoc(words: string[], doc: Doc, phrase: string): { score: number; h
   }
   if (!hits) return { score: 0, hits: 0 };
   // название начинается с того, что набрано, — самое точное совпадение
-  const bonus = doc.name.startsWith(phrase) ? 0.5 : doc.name.includes(phrase) ? 0.25 : 0;
-  return { score: sum / words.length + bonus, hits };
+  // короткое слово внутри названия — ещё не совпадение («пресс» в «бент-пресс»)
+  const bonus = doc.name.startsWith(phrase) ? 0.5 : phrase.length >= 6 && doc.name.includes(phrase) ? 0.25 : 0;
+  const score = sum / words.length + bonus;
+  return { score: doc.offTopic && !OFF_TOPIC.test(phrase) ? score * 0.7 : score, hits };
 }
 
 /**
@@ -225,7 +250,7 @@ export function searchExercises<T extends SearchableExercise>(items: readonly T[
   const prepared = variants.map((v) => {
     const all = tokens(v.text);
     const content = all.filter((w) => !STOP.has(w));
-    return { words: (content.length ? content : all).map(stem), phrase: v.text, penalty: v.penalty };
+    return { words: (content.length ? content : all).map(queryWord), phrase: v.text, penalty: v.penalty };
   });
   items.forEach((e, i) => {
     const doc = docOf(e);

@@ -14,6 +14,10 @@ const C: SearchableExercise[] = [
   { id: 'thrust', nameRu: 'Ягодичный мост', nameEn: 'Hip Thrust', equipment: ['barbell'], primaryMuscles: ['glutes'] },
   { id: 'crunch', nameRu: 'Скручивания', nameEn: 'Crunch', equipment: ['bodyweight'], primaryMuscles: ['abs'] },
   { id: 'dead', nameRu: 'Становая тяга', nameEn: 'Deadlift', equipment: ['barbell'], primaryMuscles: ['hamstrings', 'lower_back'] },
+  // ловушки с настоящего каталога
+  { id: 'alt', nameRu: 'Попеременная тяга гантелей', equipment: ['dumbbells'], primaryMuscles: ['lats'] },
+  { id: 'yoga', nameRu: 'Поза бабочки (йога)', equipment: ['bodyweight'], primaryMuscles: ['adductors'] },
+  { id: 'bent', nameRu: 'Жим гири в наклоне (бент-пресс)', equipment: ['kettlebell'], primaryMuscles: ['shoulders'] },
 ];
 const ids = (q: string) => searchExercises(C, q).map((e) => e.id);
 
@@ -50,11 +54,20 @@ describe('поиск упражнений', () => {
     expect(ids('верхний блок')[0]).toBe('row');
     expect(ids('мертвая')[0]).toBe('dead');
   });
+  it('ловушки настоящего каталога', () => {
+    expect(ids('попа')).not.toContain('alt');
+    expect(ids('бабочка')[0]).toBe('peck');
+    expect(ids('поза бабочки')[0]).toBe('yoga');
+    expect(ids('пресс')[0]).toBe('crunch');
+    expect(ids('поперем')[0]).toBe('alt');
+  });
   it('мышца и снаряд вместо названия', () => {
     expect(ids('бицепс гантели').slice(0, 2).sort()).toEqual(['curl', 'hammer']);
     expect(ids('на грудь в тренажёре')[0]).toBe('peck');
     expect(ids('пресс')).toContain('crunch');
     expect(ids('бицепс')).not.toContain('row');
+    expect(ids('бицепс')).not.toContain('dead');
+    expect(ids('бицепс бедра')).toContain('dead');
   });
   it('чепуха ничего не находит, пустой запрос — весь список', () => {
     expect(ids('зюзюка')).toEqual([]);
