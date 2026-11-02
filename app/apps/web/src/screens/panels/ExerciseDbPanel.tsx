@@ -1,3 +1,4 @@
+import { ExerciseFilters, ExerciseNotFound, useExerciseFilters } from '../../components/ExerciseFilters.js';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -82,7 +83,9 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
   });
   const { data: favoriteIds = [] } = useQuery({ queryKey: ['favoriteExercises'], queryFn: () => api.getFavoriteExerciseIds() });
   const favoriteSet = new Set(favoriteIds);
-  const exercises = favoritesOnly ? rawExercises.filter((e) => favoriteSet.has(e.id)) : rawExercises;
+  const filters = useExerciseFilters(category);
+  const exercises = filters.apply(favoritesOnly ? rawExercises.filter((e) => favoriteSet.has(e.id)) : rawExercises);
+  useEffect(() => { setLimit(PAGE); }, [filters.muscle, filters.gear]);
 
   async function toggleFavorite(e: React.MouseEvent, exerciseId: string) {
     e.stopPropagation();
@@ -224,13 +227,14 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
         </button>
       ) : undefined}
     >
-      <SearchField value={q} onChange={setQ} placeholder="Поиск упражнения" style={{ marginBottom: 10 }} />
+      <SearchField value={q} onChange={setQ} placeholder="Название, мышца или снаряд" style={{ marginBottom: 10 }} />
 
-      <ScrollRow style={{ marginBottom: 12 }}>
+      <ScrollRow style={{ marginBottom: 8 }}>
         {CATEGORIES.map((c) => (
           <Chip key={c.label} label={c.label} active={category === c.key} onClick={() => setCategory(c.key)} />
         ))}
       </ScrollRow>
+      <ExerciseFilters f={filters} />
 
       {isLoading && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -373,11 +377,16 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
         </button>
       )}
 
-      {!isLoading && exercises.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '40px 0' }}>
-          <Pill>{favoritesOnly ? 'Пока нет избранных упражнений' : 'Ничего не найдено'}</Pill>
-        </div>
-      )}
+      {!isLoading && exercises.length === 0 && (favoritesOnly && !q && !filters.active ? (
+        <div style={{ textAlign: 'center', padding: '20px 0' }}><Pill>Пока нет избранных упражнений</Pill></div>
+      ) : (
+        <ExerciseNotFound
+          q={q.trim()}
+          filtered={filters.active || !!category}
+          onReset={() => { setQ(''); setCategory(''); filters.setMuscle(null); filters.setGear(null); }}
+          sections={(key) => { setQ(''); setCategory(key); }}
+        />
+      ))}
       {/* откуда анимации — там, где их видно (раньше строка жила внизу «Я») */}
       <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, textAlign: 'center', margin: '18px 8px 0' }}>
         Анимации упражнений — ExerciseDB / Gym Visual, с разрешения правообладателя

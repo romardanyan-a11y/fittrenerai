@@ -1,3 +1,4 @@
+import { ExerciseFilters, ExerciseNotFound, useExerciseFilters } from './ExerciseFilters.js';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -107,7 +108,8 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
   });
   const { data: favoriteIds = [] } = useQuery({ queryKey: ['favoriteExercises'], queryFn: () => api.getFavoriteExerciseIds(), enabled: Boolean(target) });
   const fav = new Set(favoriteIds);
-  const list = raw.filter((e) => !NOT_FOR_PROGRAMS.has(e.movementType ?? '') && (!favoritesOnly || fav.has(e.id)));
+  const filters = useExerciseFilters(category);
+  const list = filters.apply(raw.filter((e) => !NOT_FOR_PROGRAMS.has(e.movementType ?? '') && (!favoritesOnly || fav.has(e.id))));
   const inDay = new Set([...(shown?.existing ?? []), ...added]);
   // ходовые идут первыми (так сортирует сервер) — над первым редким ставим подпись
   const firstRare = list.slice(0, limit).findIndex((e) => !isCommonExercise(e.slug));
@@ -146,10 +148,11 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
           />
         </div>
       )}
-      <SearchField value={q} onChange={setQ} placeholder="Найти упражнение" style={{ marginBottom: 10 }} />
-      <ScrollRow style={{ marginBottom: 10 }}>
+      <SearchField value={q} onChange={setQ} placeholder="Название, мышца или снаряд" style={{ marginBottom: 10 }} />
+      <ScrollRow style={{ marginBottom: 8 }}>
         {CATEGORIES.map((c) => <Chip key={c.label} label={c.label} active={category === c.key} onClick={() => setCategory(c.key)} />)}
       </ScrollRow>
+      <ExerciseFilters f={filters} />
 
       {isLoading && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -157,11 +160,17 @@ export function AddProgramExerciseSheet({ clientId, target, onClose, onAdded }: 
         </div>
       )}
       {isError && <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', padding: '12px 2px' }}>Не удалось загрузить базу — проверьте соединение.</div>}
-      {!isLoading && !isError && list.length === 0 && (
+      {!isLoading && !isError && list.length === 0 && (favoritesOnly && !q.trim() && !filters.active ? (
         <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', padding: '12px 2px', lineHeight: 1.45 }}>
-          {favoritesOnly ? 'В избранном пока пусто — звёздочка ставится в базе упражнений.' : 'Ничего не нашлось — попробуйте другое слово.'}
+          В избранном пока пусто — звёздочка ставится в базе упражнений.
         </div>
-      )}
+      ) : (
+        <ExerciseNotFound
+          q={q.trim()}
+          filtered={filters.active || !!category}
+          onReset={() => { setQ(''); setCategory(''); filters.setMuscle(null); filters.setGear(null); }}
+        />
+      ))}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {list.slice(0, limit).map((ex, i) => {
           const isIn = inDay.has(ex.id);

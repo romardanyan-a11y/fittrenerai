@@ -7,6 +7,7 @@ import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
 import { prisma, syncCatalogExtras } from '@fit/db';
 import {
+  searchExercises, type SearchableExercise,
   readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier, habitRecoveryFactor, habitBoostPct, sortForCatalog,
   nutritionTargets, goalFromText, MAX_PROGRAM_WEEKS, type ActivityLevel,
 } from '@fit/domain';
@@ -937,13 +938,43 @@ async function picturedExerciseIds(): Promise<string[]> {
   return ids;
 }
 
+/**
+ * Каталог для поиска — без тяжёлых полей и в порядке каталога (популярные выше): поиск считает
+ * в памяти (domain/exercise-search), потому что SQL `contains` не прощает опечаток, раскладки и
+ * народных названий. Кэш на 10 минут, как у картинок.
+ */
+let searchCache: { at: number; list: Array<SearchableExercise & { slug: string; mediaId: string | null }> } | null = null;
+async function exerciseSearchCatalog() {
+  if (searchCache && Date.now() - searchCache.at < 10 * 60_000) return searchCache.list;
+  const rows = await prisma.exercise.findMany({
+    select: {
+      id: true, slug: true, nameRu: true, nameEn: true, equipment: true,
+      aliases: { select: { alias: true } },
+      muscles: { where: { involvement: 'primary' }, select: { muscleGroup: { select: { slug: true } } } },
+      media: { take: 1, select: { externalUrl: true, storageProvider: true, storageKey: true } },
+    },
+  });
+  const known = new Map<string, string[]>();
+  for (const [alias, id] of Object.entries(EXERCISE_ALIASES)) (known.get(id) ?? known.set(id, []).get(id)!).push(alias);
+  const list = rows.map((e) => ({
+    id: e.id, slug: e.slug, nameRu: e.nameRu, nameEn: e.nameEn, equipment: e.equipment,
+    primaryMuscles: e.muscles.map((m) => m.muscleGroup.slug),
+    aliases: [...e.aliases.map((a) => a.alias), ...(known.get(e.id) ?? [])],
+    mediaId: mediaIdFor(e.id, e.media[0]),
+  }));
+  searchCache = { at: Date.now(), list: sortForCatalog(list, isCoreExercise, popularRank) };
+  return searchCache.list;
+}
+
 app.get('/exercises/search', async (req) => {
   const { q, category } = req.query as { q?: string; category?: string };
+  // порядок найденного — от поиска: лучшее совпадение сверху
+  const ranked = q?.trim() ? searchExercises(await exerciseSearchCatalog(), q).slice(0, 300).map((e) => e.id) : null;
+  const rankOf = ranked ? new Map(ranked.map((id, i) => [id, i])) : null;
   // Фильтр по категории идёт в SQL: раньше брались 200 произвольных упражнений из 1295
   // и только потом фильтровались в памяти — вкладки категорий выглядели пустыми.
   const slugs = category && category !== 'Все' ? CATEGORY_SLUGS[category] : undefined;
   const where = {
-    ...(q ? { OR: [{ nameRu: { contains: q, mode: 'insensitive' as const } }, { nameEn: { contains: q, mode: 'insensitive' as const } }] } : {}),
     ...(slugs ? { muscles: { some: { involvement: 'primary', muscleGroup: { slug: { in: slugs } } } } } : {}),
   };
   const include = { muscles: { include: { muscleGroup: true } }, media: true };
@@ -965,13 +996,13 @@ app.get('/exercises/search', async (req) => {
   const TAKE = GIFS_ON ? 2000 : 200;
   const pictured = await picturedExerciseIds();
   const withMedia = await prisma.exercise.findMany({
-    where: { ...where, id: { in: pictured } },
+    where: { ...where, id: { in: rankOf ? pictured.filter((id) => rankOf.has(id)) : pictured } },
     include,
     orderBy: { nameRu: 'asc' },
     take: TAKE,
   });
   const rest = GIFS_ON || withMedia.length >= TAKE ? [] : await prisma.exercise.findMany({
-    where: { ...where, id: { notIn: pictured } },
+    where: { ...where, id: ranked ? { in: ranked.filter((id) => !pictured.includes(id)) } : { notIn: pictured } },
     include,
     orderBy: { nameRu: 'asc' },
     take: TAKE - withMedia.length,
@@ -994,6 +1025,10 @@ app.get('/exercises/search', async (req) => {
   // public-domain базы, и без пары в ней mediaId выходит null. Поэтому окончательный
   // порядок считаем уже по mediaId — по тому, что пользователь реально увидит.
   const filtered = category && category !== 'Все' ? mapped.filter((m) => m.category === category) : mapped;
+  if (rankOf) {
+    // без картинки в выдаче есть, но с картинкой при равном совпадении не обгоняет: важнее совпадение
+    return ok([...filtered].sort((a, b) => (rankOf.get(a.id) ?? 999) - (rankOf.get(b.id) ?? 999)));
+  }
   return ok(sortForCatalog(filtered, isCoreExercise, popularRank));
 });
 

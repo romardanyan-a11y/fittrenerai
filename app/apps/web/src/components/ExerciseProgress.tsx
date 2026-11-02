@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { estimate1rm, repMaxTable } from '@fit/domain';
+import { estimate1rm, repMaxTable, searchByName } from '@fit/domain';
 import { fmtSeconds } from '@fit/shared';
 import { api } from '../api/index.js';
 import type { ExerciseProgressItem } from '../api/types.js';
@@ -75,7 +75,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
   const list = useMemo(() => {
     const all = data?.exercises ?? [];
     const needle = q.trim().toLowerCase();
-    return needle ? all.filter((x) => x.name.toLowerCase().includes(needle)) : all;
+    return needle ? searchByName(all, needle, (x) => x.name) : all;
   }, [data, q]);
   const all = data?.exercises ?? [];
   const growing = all.filter((x) => (x.monthPct ?? x.changePct ?? 0) > 0.4).length;

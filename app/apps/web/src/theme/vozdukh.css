@@ -19,6 +19,14 @@
 
 :root,
 :root[data-theme='dark'] {
+  /* красный блина больше ничего не красит (Монохром): «сегодня», «следующая» и карточки дня — тоном.
+     Красным остаётся только беда: --fatigued и удаление */
+  --plate-red: #4a515e;
+  --plate-red-text: #f2f3f5;
+  --tint-red: #2b303a;
+  --hero-red: #2f343e;
+  --hero-blue: #2f343e;
+  --volt-text: #f2f3f5;
   --bg: #12151b;
   --bg-elev: #171b22;
   --bg-grad: #12151b;
@@ -66,6 +74,12 @@
 }
 
 :root[data-theme='light'] {
+  --plate-red: #15161a;
+  --plate-red-text: #15161a;
+  --tint-red: #e9e9e7;
+  --hero-red: #1d1f24;
+  --hero-blue: #1d1f24;
+  --volt-text: #15161a;
   --bg: #f1f1f0;
   --bg-elev: #f7f7f6;
   /* ровный серый: неба «Воздуха» больше нет */
@@ -892,4 +906,59 @@ button.air-ring-cell:active {
 .hc-head:has(.hc-logo) ~ .hc-flow {
   margin-top: 2px;
   padding-top: 0;
+}
+/* каталог программ: фото, текст только снизу на затемнении (BRAND.md) */
+.pc-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 168px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: #2a2c30;
+  color: #fff;
+  text-align: left;
+  font: inherit;
+  transition: transform 0.15s var(--ease-out);
+}
+.pc-card:active {
+  transform: scale(0.985);
+}
+.pc-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+.pc-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.82) 100%);
+}
+.pc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+}
+.pc-body b {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.pc-body span {
+  font-size: 14px;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.92);
 }

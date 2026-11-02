@@ -1,3 +1,4 @@
+import { searchByName } from '@fit/domain';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
@@ -44,7 +45,7 @@ export function ShareStrengthRow({ clientId, name, momentum }: { clientId: strin
     setChosen(next);
     try { storageSet(key, JSON.stringify(next)); } catch { /* нет хранилища — выбор живёт до закрытия */ }
   }
-  const list = all.filter((x) => x.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const list = searchByName(all, q, (x) => x.name);
 
   function cardData(): StrengthCardData {
     return {

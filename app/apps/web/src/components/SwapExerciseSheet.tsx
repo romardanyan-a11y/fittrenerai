@@ -171,7 +171,7 @@ export function SwapExerciseSheet({ clientId, target, onClose, onSwapped }: {
           />
         </div>
       )}
-      <SearchField value={q} onChange={setQ} placeholder="Найти любое упражнение" style={{ marginBottom: 10 }} />
+      <SearchField value={q} onChange={setQ} placeholder="Название, мышца или снаряд" style={{ marginBottom: 10 }} />
       <ScrollRow style={{ marginBottom: 10 }}>
         {MODES.map((m) => <Chip key={m.label} label={m.label} active={mode === m.key && (m.key !== 'similar' || !dq)} onClick={() => setMode(m.key)} />)}
       </ScrollRow>
@@ -187,7 +187,7 @@ export function SwapExerciseSheet({ clientId, target, onClose, onSwapped }: {
       {!loading && !failed && options.length === 0 && (
         <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', padding: '12px 2px', lineHeight: 1.45 }}>
           {browsing
-            ? 'Ничего не нашлось — попробуйте другое слово.'
+            ? 'Ничего не нашлось. Напишите иначе или укажите мышцу и снаряд: «бицепс гантели».'
             : 'Похожих нет: нет упражнений на те же мышцы с доступным оборудованием. Выберите раздел выше — там вся база.'}
         </div>
       )}
