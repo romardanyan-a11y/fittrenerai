@@ -455,7 +455,6 @@ function ClientHomeInner() {
       <Header />
       <div className="screen home-chalk stagger-in">
         <HomeHead
-          logo
           name={clientName}
           avatarSrc={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
           newsDot={newsDot}
