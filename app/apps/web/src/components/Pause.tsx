@@ -78,7 +78,7 @@ export function PauseSheet({ open, onClose, clientId, pause, forClient }: {
       await api.endPause(clientId);
       await refresh(qc, clientId);
       haptics.success();
-      toast(forClient ? 'С возвращением! 💪' : 'Пауза снята');
+      toast(forClient ? 'С возвращением' : 'Пауза снята');
       onClose();
     } catch (e) {
       toast(errorText(e, 'Не удалось снять паузу'));

@@ -20,7 +20,7 @@ export function duelWords(verdict: Duel | 'first', isRecord: boolean, forClient:
     if (verdict === 'loss') return { title: 'Слабее прошлого раза', sub: `в прошлый раз ${prevText}` };
     return { title: 'Первый раз', sub: 'это точка отсчёта' };
   }
-  if (isRecord) return { title: 'Рекорд! Сильнее, чем когда-либо', sub: prevText ? `в прошлый раз ${prevText}` : 'лучший результат за всё время' };
+  if (isRecord) return { title: 'Рекорд: сильнее, чем когда-либо', sub: prevText ? `в прошлый раз ${prevText}` : 'лучший результат за всё время' };
   if (verdict === 'win') return { title: 'Сегодня ты впереди себя прошлого', sub: `в прошлый раз ${prevText}` };
   if (verdict === 'tie') return { title: 'Вровень с собой прошлым', sub: `как в прошлый раз: ${prevText}` };
   if (verdict === 'loss') return { title: 'Прошлый раз был сильнее', sub: `в прошлый раз ${prevText} — бывает, догонишь` };

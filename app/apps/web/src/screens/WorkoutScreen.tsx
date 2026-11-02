@@ -304,7 +304,7 @@ export function WorkoutScreen() {
       if (res.report) {
         show('report', { report: res.report, duel });
       } else {
-        toast('Тренировка сохранена 💪');
+        toast('Тренировка сохранена');
       }
       if (res.carryOverId) toast(`Остальное ждёт в «Добить» — ${clientView ? 'начнёшь' : 'начнёте'}, когда будет удобно`);
     } catch (e) {

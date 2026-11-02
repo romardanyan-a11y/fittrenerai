@@ -137,7 +137,7 @@ export function StreakCelebration({ days, onClose }: { days: number; onClose: ()
       <div className="streak-party-card">
         <span className="streak-party-flame" aria-hidden><Icon name="flame" size={88} strokeWidth={1.8} /></span>
         <b className="streak-party-num">{days}</b>
-        <span className="streak-party-title">{daysWord(days)} подряд!</span>
+        <span className="streak-party-title">{daysWord(days)} подряд</span>
         <p>{days >= 30 ? 'Это уже привычка. Таких — единицы.' : days >= 14 ? 'Две недели без перерыва — режим уже держит тебя сам.' : days >= 7 ? 'Неделя без перерыва — так и строится результат.' : 'Хорошее начало. Завтра — ещё один.'}</p>
         <Button full onClick={onClose} style={{ minHeight: 52 }}>Дальше</Button>
       </div>

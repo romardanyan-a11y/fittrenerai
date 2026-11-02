@@ -158,7 +158,7 @@ body {
 .air {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   padding-top: 4px;
 }
 /* отдельные отступы старых карточек не нужны: между блоками — общий gap */
@@ -574,7 +574,7 @@ button.air-ring-cell:active {
   align-items: flex-start;
   gap: 2px;
   min-height: 64px;
-  padding: 9px 8px 8px 10px;
+  padding: 8px 8px 8px 12px;
   border: 0;
   border-radius: var(--r-md);
   background: var(--surface);
@@ -607,7 +607,7 @@ button.air-ring-cell:active {
 }
 /* карточка тренировки: белая, с неделей и кнопкой тушью */
 .gym-card {
-  padding: 14px 14px 12px;
+  padding: 16px 16px 12px;
   border-radius: var(--r-lg);
   background: var(--surface);
   box-shadow: var(--card-shadow);
@@ -770,7 +770,7 @@ button.air-ring-cell:active {
   scroll-snap-align: center;
   display: flex;
   flex-direction: column;
-  padding: 18px;
+  padding: 20px;
   border-radius: var(--r-xl);
   background: var(--surface);
   box-shadow: var(--card-shadow);
@@ -961,4 +961,71 @@ button.air-ring-cell:active {
   font-size: 14px;
   line-height: 1.3;
   color: rgba(255, 255, 255, 0.92);
+}
+
+/* ── Полировка по unslop (02.11.2026): https://github.com/heydamir/unslop ── */
+/* подписи — обычными словами, без прописных с разрядкой */
+.wx-prog-kicker,
+.lc-kicker,
+.ag-title,
+.mr-kicker,
+.mr-card-title {
+  text-transform: none;
+  letter-spacing: 0;
+}
+/* значки — цветом текста: один цвет на всё меню, цвет остаётся у содержания */
+.ag-ico.red,
+.ag-ico.blue,
+.ag-ico.yellow,
+.ag-ico.green,
+.cp-icon[data-tone='blue'],
+.cp-icon[data-tone='red'],
+.cp-icon[data-tone='yellow'] {
+  background: var(--surface);
+  color: var(--text);
+}
+.cp-icon[data-tone] {
+  background: var(--surface-2);
+}
+/* заметки к упражнению — тихо: жёлтый значок на каждой карточке спорил с гантелями и галочками */
+.wx-note-btn.has {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.wx-note-badge {
+  background: var(--text);
+  color: var(--bg);
+}
+/* блик по кругу на кнопке — украшение, которое отвлекает между подходами */
+.btn-shine::after,
+.hc-start::after,
+.plan-next-start::after,
+.day-hero-ring {
+  animation: none;
+  content: none;
+}
+/* заряженный гриф — единственное яркое на экране */
+.loaded-bar svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.gym-card .loaded-bar {
+  margin-top: 12px;
+}
+.lb-shaft { fill: var(--text-mute); }
+.lb-sleeve { fill: var(--text-dim); }
+.loaded-bar-cap {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--text-mute);
+  text-align: center;
+}
+.loaded-bar-cap b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.wx-note-btn.has::before {
+  content: none;
 }

@@ -11,7 +11,7 @@ import { useOverlay } from '../../store/ui.js';
 import { useWorkout } from '../../store/workout.js';
 import { useBuilder } from '../../store/builder.js';
 import { useGroup } from '../../store/group.js';
-import { Panel, Card, Chip, Pill, Skeleton, SearchField, ScrollRow } from '../../components/ui.js';
+import { Panel, Card, Chip, Pill, Skeleton, SearchField, ScrollRow, Button } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { swappedSets, topSet } from '../../lib/swapSets.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
@@ -76,6 +76,9 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
   const [limit, setLimit] = useState(PAGE);
   useEffect(() => { setLimit(PAGE); }, [debouncedQ, category]);
 
+  // сколько добавлено за этот заход — на кнопке «Готово» внизу, под большим пальцем
+  const [addedAtOpen] = useState(addedIds.size);
+  const addedNow = Math.max(0, addedIds.size - addedAtOpen);
   const favoritesOnly = category === '★';
   const { data: rawExercises = [], isLoading } = useQuery({
     queryKey: ['exercises', debouncedQ, favoritesOnly ? '' : category],
@@ -217,6 +220,11 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
       title={title}
       subtitle={subtitle}
       variant={asTab ? 'tab' : 'overlay'}
+      footer={addedNow > 0 && mode !== 'view' && mode !== 'replace' ? (
+        <Button full style={{ minHeight: 52 }} onClick={mode === 'pick' ? () => show('builder') : close}>
+          Готово · добавлено {addedNow}
+        </Button>
+      ) : undefined}
       right={mode === 'pick' ? (
         <button onClick={() => show('builder')} style={{ fontSize: 14, fontWeight: 650, color: 'var(--volt-text)', background: 'none' }}>
           Готово
@@ -242,121 +250,48 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
         </div>
       )}
 
+      {/* списком (облик «Монохром», референс — Onlyfits): в сетке на экране было 4 упражнения и
+          крутились гифки, в списке — 8–9, а значит найти быстрее и меньше трафика на слабой связи */}
       {!isLoading && (
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {exercises.slice(0, limit).map((ex) => {
-          const hasMedia = Boolean(ex.mediaId);
           const isAdded = addedIds.has(ex.id);
           const isFav = favoriteSet.has(ex.id);
           return (
-            <Card
-              key={ex.id}
-              onClick={() => onTap(ex)}
-              style={{
-                // Кадр упирается в края карточки: раньше вокруг него было 10px поля
-                // и своя рамка — рамка в рамке, и сетка выглядела рябой.
-                padding: 0,
-                overflow: 'hidden',
-                border: isAdded ? '1.5px solid var(--text)' : '1px solid var(--line)',
-                // карточки в ряду разной длины по названию — тянем на всю высоту ряда,
-                // тогда плашка «Добавить» у соседей стоит на одной линии
-                height: '100%',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <div style={{ position: 'relative' }}>
-                <button
-                  onClick={(e) => toggleFavorite(e, ex.id)}
-                  title={isFav ? 'Убрать из избранного' : 'В избранное'}
-                  style={{
-                    position: 'absolute', top: 4, left: 4, zIndex: 1, width: 32, height: 32, borderRadius: 9,
-                    display: 'grid', placeItems: 'center', fontSize: 16, background: 'rgba(0,0,0,.45)', border: 'none',
-                    color: isFav ? 'var(--volt)' : '#fff',
-                  }}
-                >
-                  <Icon name="star" size={16} strokeWidth={1.8} style={isFav ? { fill: 'currentColor' } : undefined} />
-                </button>
-                {/* предпросмотр техники — посмотреть, что это за упражнение, НЕ добавляя его.
-                    В «Базе» (просмотр) кнопки нет: там тап по карточке и так открывает
-                    технику, и ▶ был вторым способом сделать то же самое. */}
-                {mode !== 'view' && (
-                  <button
-                    onClick={(e) => { e.stopPropagation(); show('tech', { exercise: ex }); }}
-                    title="Посмотреть технику"
-                    style={{
-                      position: 'absolute', top: 4, right: 4, zIndex: 1, width: 32, height: 32, borderRadius: 9,
-                      display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.45)', border: 'none', color: '#fff',
-                    }}
-                  >
-                    <Icon name="play" size={15} strokeWidth={2} />
-                  </button>
-                )}
-                <TechniqueThumb
-                  mediaId={ex.mediaId ?? null}
-                  exerciseId={ex.id}
-                  label={muscleRu(ex.primaryMuscles[0])}
-                  fluid
-                  // размер коробки в fluid-режиме задаёт колонка, а size остаётся
-                  // подсказкой для запасной иконки, когда картинка не загрузилась
-                  size={130}
-                  radius={0}
-                  bordered={false}
-                  // Раньше на каждой карточке горел вольтовый бейдж «▶ ТЕХНИКА» — техника
-                  // есть почти у всех, и сетка превращалась в рябь. Теперь отмечаем только
-                  // исключение: у упражнения нет видео.
-                  badge={
-                    hasMedia ? undefined : (
-                      <span
-                        style={{
-                          position: 'absolute',
-                          left: 6,
-                          bottom: 6,
-                          padding: '3px 7px',
-                          borderRadius: 7,
-                          fontSize: 'var(--t-xs)',
-                          fontWeight: 650,
-                          background: 'var(--surface-2)',
-                          color: 'var(--text-mute)',
-                          border: '1px solid var(--line)',
-                        }}
-                      >
-                        нет видео
-                      </span>
-                    )
-                  }
-                />
-              </div>
-              <div style={{ padding: '9px var(--s-3) var(--s-3)' }}>
-                <div style={{ fontSize: 'var(--t-md)', fontWeight: 600, lineHeight: 1.25, hyphens: 'auto', overflowWrap: 'anywhere' }} lang="ru">{ex.nameRu}</div>
-                {/* Одна строка: раньше подпись переносилась на вторую у половины
-                    карточек, и ряд превращался в лесенку разной высоты. Но резать
-                    многоточием то, что сами же и написали, — плохой размен: в сетке
-                    показываем ТОЛЬКО главную мышцу и снаряд, они помещаются целиком.
-                    Полный список мышц есть в карточке техники, куда ведёт тап. */}
-                <div className="cat-meta" style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
+            <Card key={ex.id} onClick={() => onTap(ex)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 6px 8px 8px' }}>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); show('tech', { exercise: ex }); }}
+                aria-label={`Техника: ${ex.nameRu}`}
+                style={{ flexShrink: 0, width: 52, height: 52, padding: 0, border: 0, borderRadius: 999, overflow: 'hidden', background: 'var(--surface-2)' }}
+              >
+                <TechniqueThumb mediaId={ex.mediaId ?? null} exerciseId={ex.id} size={52} radius={0} bordered={false} />
+              </button>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{ex.nameRu}</div>
+                <div className="cat-meta" style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2 }}>
                   {muscleRu(ex.primaryMuscles[0])} · {equipmentRu(ex.equipment)}
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={(e) => toggleFavorite(e, ex.id)}
+                aria-label={isFav ? `Убрать из избранного: ${ex.nameRu}` : `В избранное: ${ex.nameRu}`}
+                style={{ flexShrink: 0, width: 40, height: 44, padding: 0, border: 0, background: 'none', display: 'grid', placeItems: 'center', color: isFav ? 'var(--text)' : 'var(--text-mute)' }}
+              >
+                <Icon name="star" size={17} strokeWidth={1.8} style={isFav ? { fill: 'currentColor' } : undefined} />
+              </button>
               {mode !== 'view' && (
-                <div
+                <span
+                  aria-hidden
                   style={{
-                    marginTop: 'auto', padding: '0 var(--s-3) var(--s-3)',
+                    flexShrink: 0, width: 30, height: 30, marginRight: 4, borderRadius: 999, display: 'grid', placeItems: 'center',
+                    background: isAdded ? 'var(--text)' : 'transparent', color: isAdded ? 'var(--bg)' : 'var(--text)',
+                    boxShadow: isAdded ? 'none' : 'inset 0 0 0 1.5px var(--line)',
                   }}
                 >
-                  <div
-                    style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
-                      padding: '5px 0', borderRadius: 8, fontSize: 13, fontWeight: 650,
-                      background: isAdded ? 'var(--text)' : 'var(--surface-2)',
-                      color: isAdded ? 'var(--bg)' : 'var(--text-dim)',
-                      border: isAdded ? 'none' : '1px solid var(--line)',
-                    }}
-                  >
-                    <Icon name={isAdded ? 'check' : 'plus'} size={13} strokeWidth={2.4} />
-                    {isAdded ? 'Добавлено' : 'Добавить'}
-                  </div>
-                </div>
+                  <Icon name={isAdded ? 'check' : mode === 'replace' ? 'refresh' : 'plus'} size={15} strokeWidth={2.4} />
+                </span>
               )}
             </Card>
           );

@@ -103,7 +103,7 @@ export function MyProfileScreen() {
       qc.clear();
       setSession(s);
       go('/me', 'tab');
-      toast('Готово! Ты у тренера ✓');
+      toast('Ты у тренера ✓');
     } catch (e) {
       toast(e instanceof Error && e.message === 'INVALID_INVITE' ? 'Код не подошёл — попроси тренера прислать ссылку заново' : errorText(e, 'Не удалось подключиться'));
     }

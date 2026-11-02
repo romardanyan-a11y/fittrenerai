@@ -130,7 +130,7 @@ export function useFreshAchievements(clientId: string | null): Achievement[] {
   return fresh;
 }
 
-/** «Новое достижение!» в «Итоге»: медаль хлопком, название и за что. */
+/** «Новое достижение» в «Итоге»: медаль хлопком, название и за что. */
 export function NewAchievements({ list }: { list: Achievement[] }) {
   if (!list.length) return null;
   const [first, ...rest] = list;
@@ -138,7 +138,7 @@ export function NewAchievements({ list }: { list: Achievement[] }) {
     <section className="ach-new" aria-live="polite">
       <Medal achievement={first!} size={76} pop />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="ach-new-kicker">{list.length > 1 ? `Новые достижения · ${list.length}` : 'Новое достижение!'}</div>
+        <div className="ach-new-kicker">{list.length > 1 ? `Новые достижения · ${list.length}` : 'Новое достижение'}</div>
         <div className="ach-new-title">{first!.title}</div>
         <div className="ach-new-desc">{first!.description}</div>
         {rest.length > 0 && (

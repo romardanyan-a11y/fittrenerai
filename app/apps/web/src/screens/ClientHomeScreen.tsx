@@ -31,7 +31,9 @@ import { WeeklyReportCard } from '../components/WeeklyReport.js';
 import { whatsNewDot } from '../components/WhatsNew.js';
 import { HomeHead } from '../components/ChalkHome.js';
 import { Rings, daySummary, type Ring } from '../components/AirHome.js';
-import { DayTabs, GymCard, HomeEditSheet, NutritionBoard, dayKey, useHomeLayout, type DayOffset, type HomeBlock } from '../components/DayBoard.js';
+import { isBarbellExercise } from '../components/LoadedBar.js';
+import type { ProgramDay } from '@fit/shared';
+import { DayTabs, GymCard, HomeEditSheet, NutritionBoard, WaterBlock, dayKey, useHomeLayout, type DayOffset, type HomeBlock } from '../components/DayBoard.js';
 import { useAchievementsBaseline } from '../components/Medals.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
@@ -45,6 +47,11 @@ import { ProgramDayPickSheet, programWeekDays, earlierUndone, type PickDay } fro
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
 const FALLBACK_NAME = 'Анна Соколова';
+
+/** Вес первой штанги дня: её и рисуем заряженным грифом. */
+function firstBarKg(day: ProgramDay): number | null {
+  return day.exercises.find((e) => e.weightKg && isBarbellExercise(e.name, e.exerciseId))?.weightKg ?? null;
+}
 
 
 /**
@@ -315,6 +322,7 @@ function ClientHomeInner() {
         tag={['Тренировка дня', booked ? `в ${timeOf(booked.scheduledAt)}` : minutes ? `~${minutes} мин` : null].filter(Boolean).join(' · ')}
         title={todayDay.title.split(':')[0]!.trim()}
         sub={daySummary(todayDay)}
+        barKg={firstBarKg(todayDay)}
         action={{ label: 'Начать', icon: 'play', onClick: () => void startToday() }}
         corner={corner}
         onOpen={() => setDayPreview(true)}
@@ -327,6 +335,7 @@ function ClientHomeInner() {
         ariaLabel="Сегодня отдых — ближайшая тренировка"
         tag="Сегодня отдых"
         title={restHero.day.title.split(':')[0]!.trim()}
+        barKg={firstBarKg(restHero.day)}
         sub={`следующая — ${fmtWhen(restHero.session.scheduledAt)}`}
         action={{ label: 'Сделать сегодня', ghost: true, onClick: () => void startPlanned(restHero.session.id) }}
         corner={corner}
@@ -431,6 +440,7 @@ function ClientHomeInner() {
         <NutritionBoard clientId={clientId} offset={0} onOpen={openFood} onLog={logFood} />
       </>
     ),
+    water: <WaterBlock clientId={clientId} />,
     habits: (
       <div data-tour="habits">
         {/* привычки дня — есть что отметить каждый день, а не только в дни тренировок */}
@@ -471,11 +481,11 @@ function ClientHomeInner() {
           {dayOffset !== 0 && (
             <>
               {dayOffset < 0 && yesterdayDone != null && (
-                <p className="day-note">{yesterdayDone ? 'Вчера тренировка была сделана.' : 'Вчера был день отдыха.'}</p>
+                <p className="day-note">{yesterdayDone ? 'Вчера была тренировка' : 'Вчера был день отдыха'}</p>
               )}
               {dayOffset > 0 && (nextDayPlan
-                ? <GymCard ariaLabel="Тренировка на завтра" tag={`Завтра в ${timeOf(nextDaySession!.scheduledAt)}`} title={nextDayPlan.title.split(':')[0]!.trim()} sub={daySummary(nextDayPlan)} />
-                : scheduled ? <p className="day-note">Завтра по расписанию отдых.</p> : null)}
+                ? <GymCard ariaLabel="Тренировка на завтра" tag={`Завтра в ${timeOf(nextDaySession!.scheduledAt)}`} title={nextDayPlan.title.split(':')[0]!.trim()} sub={daySummary(nextDayPlan)} barKg={firstBarKg(nextDayPlan)} />
+                : scheduled ? <p className="day-note">Завтра по расписанию отдых</p> : null)}
               <h2 className="board-title">Питание</h2>
               <NutritionBoard clientId={clientId} offset={dayOffset} onOpen={openFood} onLog={logFood} />
             </>

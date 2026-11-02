@@ -90,6 +90,8 @@ interface WorkoutState {
   removeSet: (exId: string, setId: string) => void;
   addExercise: (ex: WorkoutExercise) => void;
   removeExercise: (exId: string) => void;
+  /** поднять или опустить упражнение в тренировке */
+  moveExercise: (exId: string, dir: -1 | 1) => void;
   /** заменить упражнение на месте — та же позиция в списке, не в конец */
   replaceExercise: (oldExId: string, newEx: WorkoutExercise) => void;
   attachMedia: (setId: string) => void;
@@ -412,6 +414,17 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     const w = get().workout;
     if (!w) return;
     set({ workout: { ...w, exercises: w.exercises.filter((e) => e.id !== exId) } });
+  },
+  moveExercise: (exId, dir) => {
+    const w = get().workout;
+    if (!w) return;
+    const exs = [...w.exercises].sort((a, b) => a.orderIndex - b.orderIndex);
+    const i = exs.findIndex((e) => e.id === exId);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= exs.length) return;
+    [exs[i], exs[j]] = [exs[j]!, exs[i]!];
+    // номера — подряд с единицы; из суперсета переставленное выходит: связка держится на соседстве
+    set({ workout: { ...w, exercises: exs.map((e, k) => ({ ...e, orderIndex: k + 1, ...(e.id === exId ? { supersetGroup: null } : {}) })) } });
   },
   replaceExercise: (oldExId, newEx) => {
     const w = get().workout;

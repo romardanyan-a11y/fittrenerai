@@ -7,6 +7,8 @@ import { haptics } from '../platform/telegram.js';
 import { Icon, type IconName } from './Icon.js';
 import { Sheet } from './ui.js';
 import { WeekStrip } from './AirHome.js';
+import { WaterCard } from './WaterCard.js';
+import { LoadedBar } from './LoadedBar.js';
 
 /**
  * Главная клиента как сводка дня (облик «Монохром», владелец 02.11.2026, референс — Onlyfits):
@@ -46,7 +48,7 @@ export function DayTabs({ value, onChange }: { value: DayOffset; onChange: (v: D
 type Action = { label: string; onClick: () => void; icon?: IconName; ghost?: boolean };
 
 /** Тренировка дня: что, с чего начать, неделя кружками и одна кнопка тушью. Касание мимо кнопок — тренировка целиком. */
-export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, openLabel, ariaLabel, week, onWeek }: {
+export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, openLabel, ariaLabel, week, onWeek, barKg }: {
   tag: string;
   title: string;
   sub?: string | null;
@@ -58,6 +60,8 @@ export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, op
   ariaLabel: string;
   week?: Momentum | null;
   onWeek?: () => void;
+  /** вес первой штанги дня — заряженный гриф на карточке */
+  barKg?: number | null;
 }) {
   return (
     <section className="gym-card" aria-label={ariaLabel} onClick={onOpen} data-clip-ok>
@@ -74,6 +78,7 @@ export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, op
       </div>
       <h2 className="gym-card-title">{title}</h2>
       {sub && <div className="gym-card-sub">{sub}</div>}
+      {barKg ? <LoadedBar weightKg={barKg} /> : null}
       {week && <WeekStrip m={week} onOpen={onWeek} />}
       {action && (
         <button type="button" className={action.ghost ? 'gym-btn quiet' : 'gym-btn'} onClick={(e) => { e.stopPropagation(); action.onClick(); }}>
@@ -155,11 +160,18 @@ export function NutritionBoard({ clientId, offset, onOpen, onLog }: { clientId: 
   );
 }
 
+/** Вода — стаканами прямо на главной: отмечают чаще, чем открывают «Питание». */
+export function WaterBlock({ clientId }: { clientId: string }) {
+  const { data: day } = useQuery({ queryKey: ['nutrition', clientId, 'today'], queryFn: () => api.getNutrition(clientId) });
+  if (!day?.water) return null;
+  return <WaterCard clientId={clientId} glasses={day.water.glasses} goal={day.water.goal} editable />;
+}
+
 /* ------------------------------ настройка главной ------------------------------ */
 
-export type HomeBlock = 'gym' | 'nutrition' | 'habits';
-const BLOCK_NAMES: Record<HomeBlock, string> = { gym: 'Тренировка', nutrition: 'Питание', habits: 'Привычки' };
-const DEFAULT_ORDER: HomeBlock[] = ['gym', 'nutrition', 'habits'];
+export type HomeBlock = 'gym' | 'nutrition' | 'water' | 'habits';
+const BLOCK_NAMES: Record<HomeBlock, string> = { gym: 'Тренировка', nutrition: 'Питание', water: 'Вода', habits: 'Привычки' };
+const DEFAULT_ORDER: HomeBlock[] = ['gym', 'nutrition', 'water', 'habits'];
 const KEY = 'fit.home.blocks';
 
 type Layout = { order: HomeBlock[]; off: HomeBlock[] };
