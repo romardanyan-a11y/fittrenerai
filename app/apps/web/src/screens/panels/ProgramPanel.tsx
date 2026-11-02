@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.js';
-import { PROGRAM_TEMPLATES } from '@fit/shared/data';
+import { PROGRAM_TEMPLATES, BOOK_PROGRAMS } from '@fit/shared/data';
 import type { ClientProgram, ProgramDay, ProgramExercise } from '@fit/shared';
 import { errorText } from '../../lib/errors.js';
 import { useApp, useIsSelf } from '../../store/app.js';
@@ -122,6 +122,27 @@ export function ProgramPanel() {
       toast('Программа по заготовке готова — веса под силовые клиента ✓');
     } catch (e) {
       toast(errorText(e, 'Не удалось выдать программу'));
+    } finally {
+      setBusyTpl(null);
+    }
+  }
+  // программа из книги «РОСТ»: как в книге, веса — от силовых; сохраняется как черновик мастера
+  async function fromBook(key: string, title: string) {
+    if (busyTpl) return;
+    if (program) {
+      const ok = await confirm({ title: `Заменить программу на «${title}»?`, message: own ? 'Веса посчитаем по твоим силовым. Прогресс по дням текущей программы не сохранится.' : 'Веса посчитаем под силовые клиента. Прогресс по дням текущей программы не сохранится.', confirmLabel: 'Заменить', danger: false });
+      if (!ok) return;
+    }
+    setBusyTpl(key);
+    try {
+      await api.saveProgram(clientId, await api.bookProgramDraft(clientId, key));
+      await Promise.all([qc.invalidateQueries({ queryKey: ['program', clientId] }), qc.invalidateQueries({ queryKey: ['schedule'] })]);
+      setOpenWeek(1);
+      setWeekPicked(false);
+      setPicking(false);
+      toast('Программа из книги готова');
+    } catch (e) {
+      toast(errorText(e, 'Не удалось поставить программу'));
     } finally {
       setBusyTpl(null);
     }
@@ -319,6 +340,26 @@ export function ProgramPanel() {
           </div>
           <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
         </button>
+        {/* программы книги «РОСТ» — как в книге: 12 недель с освоением и лёгкой неделей */}
+        <div style={{ fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-mute)', margin: '4px 2px 8px' }}>
+          Из книги «РОСТ»
+        </div>
+        <ListCard style={{ marginBottom: 14 }}>
+          {BOOK_PROGRAMS.map((b, i) => (
+            <ListRow key={b.key} first={i === 0} onClick={() => void fromBook(b.key, b.short)}>
+              <span style={{ width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)', fontWeight: 650, fontSize: 13 }}>
+                {b.daysPerWeek}×
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)', overflowWrap: 'anywhere' }}>{b.short}</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>
+                  {busyTpl === b.key ? 'считаем веса…' : `${b.weeks} нед · ${b.daysPerWeek} ${b.daysPerWeek >= 2 && b.daysPerWeek <= 4 ? 'раза' : 'раз'} в неделю · ${b.who}`}
+                </div>
+              </div>
+              <Icon name="chevron" size={16} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
+            </ListRow>
+          ))}
+        </ListCard>
         <div style={{ fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-mute)', margin: '4px 2px 8px' }}>
           Или готовый шаблон · 4 недели
         </div>
@@ -476,7 +517,7 @@ export function ProgramPanel() {
             {coachSide && <ManageRow icon="copy" title="Сохранить как заготовку" sub={templates.length ? `в «Моих заготовках» их ${templates.length}` : 'чтобы выдавать её другим клиентам'} onClick={() => void saveTemplate()} />}
             <ManageRow first={own} icon="sparkles" title="Новая программа с ИИ" sub="заменит эту" onClick={openGenerator} />
             <ManageRow icon="note" title="Перенести из заметок или таблицы" sub="Excel, дневник, другое приложение, фото" onClick={() => show('import', { clientId })} />
-            <ManageRow icon="refresh" title="Готовые шаблоны" sub="мои заготовки и шаблоны на 4 недели" onClick={() => { setPicking(true); void qc.invalidateQueries({ queryKey: ['program-templates'] }); }} />
+            <ManageRow icon="refresh" title="Готовые шаблоны" sub="программы книги «РОСТ», заготовки и шаблоны" onClick={() => { setPicking(true); void qc.invalidateQueries({ queryKey: ['program-templates'] }); }} />
             <ManageRow icon="trash" title="Удалить программу" danger onClick={remove} />
           </ListCard>
           {/* в body, как остальные шторки панели: внутри панели fixed считается от неё */}

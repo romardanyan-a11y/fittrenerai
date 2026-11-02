@@ -25,7 +25,7 @@ import {
   isPeriod, periodEnd,
 } from '@fit/domain';
 import { xdbEnabled, xdbGifUrl } from '../lib/exerciseArt.js';
-import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE, PLAN_LIMITS } from '@fit/shared/data';
+import { PROGRAM_TEMPLATES, resolveMuscleSplit, CURATED_TECHNIQUE, PLAN_LIMITS, bookProgram, BOOK_NAME } from '@fit/shared/data';
 
 /** В БД техника хранится строкой ExerciseTechniqueMedia — тут её нет, подставляем то же,
  *  чем сид наполняет прод, чтобы демо-режим не расходился с реальными данными. */
@@ -39,7 +39,7 @@ import type { ClientProgram, ProgramWeek, ProgramExercise, ClientNote, Measureme
 import { ProgramRequestSchema, isTimedExercise, timedSeconds } from '@fit/shared';
 import { DEFAULT_MEASUREMENT_ZONES, SELF_TENANT } from '@fit/shared';
 import { storageGet, storageSet, storageRemove } from '../lib/storage.js';
-import { guardedParts, riskyForParts } from '@fit/domain';
+import { guardedParts, riskyForParts, buildBookWeeks, bookLoadText } from '@fit/domain';
 
 /** Назначенные клиенту тренировки в мок-режиме (в памяти). */
 const assigned: Record<string, import('@fit/shared').AssignedWorkout[]> = {};
@@ -3103,6 +3103,27 @@ export const mockApi: Api = {
     }
     dates.sort();
     return { created: body.workouts.length, skipped: 0, from: dates[0] ?? null, to: dates[dates.length - 1] ?? null };
+  },
+  async bookProgramDraft(clientId, key, baselines) {
+    await delay(600);
+    const book = bookProgram(key);
+    if (!book) throw new Error('TEMPLATE_NOT_FOUND');
+    const strength = resolveMockStrength(clientId, baselines);
+    // в демо-каталоге только кураторские 40 — упражнения ExerciseDB встают своей заменой
+    const fb = new Map(book.days.flatMap((d) => d.exercises).filter((x) => x.fb).map((x) => [x.id, x.fb!]));
+    const pick = (id: string) => exerciseById(id) ?? exerciseById(fb.get(id) ?? '');
+    const weeks = buildBookWeeks(book, {
+      resolve: (id) => { const ex = pick(id); return ex ? { exerciseId: ex.id, name: ex.nameRu, mediaId: ex.mediaId ?? null } : null; },
+      weightFor: (id, reps, rpe, growth) => { const ex = exerciseById(id); const m = ex ? loadModelFor(ex) : null; return m ? workingWeight(m, strength.baselines, reps, rpe, growth) : null; },
+    });
+    return {
+      templateKey: book.key, title: book.title, weeks,
+      meta: {
+        weeks: weeks.length, daysPerWeek: weeks[0]?.days.length ?? book.daysPerWeek, baselines: strength.baselines,
+        source: 'book', copiedFrom: `${BOOK_NAME} · ${book.chapter}`, level: book.level, warnings: [],
+        explanation: `Программа из книги «${BOOK_NAME}» (${book.chapter.toLowerCase()}, ${book.who}): упражнения, подходы, повторы и отдых — как в книге. ${bookLoadText(book.load, weeks.length)} Веса на старт посчитаны по силовым из анкеты и тренировок — первые тренировки их уточнят.`,
+      },
+    };
   },
   async saveProgram(clientId, draft) {
     await delay(200);

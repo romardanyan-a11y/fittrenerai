@@ -12,6 +12,15 @@ export const isTelegram = (): boolean => {
   }
 };
 
+/** Параметр ссылки t.me/<бот>?startapp=XXX — XXX (Telegram кладёт его в initDataUnsafe.start_param). */
+export function startParam(): string | null {
+  try {
+    return WebApp?.initDataUnsafe?.start_param ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function initPlatform(): void {
   try {
     WebApp.ready();

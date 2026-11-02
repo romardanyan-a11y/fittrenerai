@@ -403,6 +403,8 @@ export interface Api {
   draftProgram(clientId: string, req: ProgramRequestInput): Promise<ProgramDraft>;
   /** Сохранить черновик клиенту — заменяет текущую программу. */
   saveProgram(clientId: string, draft: ProgramDraft): Promise<ClientProgram>;
+  /** Программа из книги «РОСТ» → черновик (как в книге, веса от силовых); сохраняется saveProgram. */
+  bookProgramDraft(clientId: string, key: string, baselines?: BaselineInput): Promise<ProgramDraft>;
   /**
    * Перенос тренировок из своих источников: заметки, дневник, ячейки Excel и Google
    * Таблиц, CSV (в том числе выгрузки Strong и Hevy) — текстом; фото и скриншоты — картинкой.

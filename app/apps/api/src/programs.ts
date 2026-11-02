@@ -6,7 +6,7 @@ import {
   balanceWeeklyVolume, emphasisMuscles, workoutPrescription, isCompoundMovement, splitFor, splitFrequency, deloadEvery, SPLIT_RU,
   splitForWeekdays, hasBackToBack, cyclePlan, tempoLoadFactor, MESO_EMPHASIS_RU,
   programBias, describeDays, biasLayoutHint, TEMPLATE_EXERCISE_IDS, strengthIndex, strengthIndexTrend,
-  refineMuscles, muscleShares, programVolumeRows, swapLoad,
+  refineMuscles, muscleShares, programVolumeRows, swapLoad, buildBookWeeks, bookLoadText,
   type SwapHistorySet, type SwapSource,
   type Baselines, type PartialBaselines, type Lift, type LoadModel, type TrainingLevel, type StrengthPersona,
   type RestPref, type EffortPref, type TempoPref, type CycleModel,
@@ -17,11 +17,12 @@ import {
   type GeneratedWorkout, type GeneratedPlan, type ProgramDay, type ProgramExercise,
   isTimedExercise, timedSeconds,
 } from '@fit/shared';
-import { BASE_WEIGHTS, EXERCISES, isCoreExercise, isCommonExercise, popularRank } from '@fit/shared/data';
+import { BASE_WEIGHTS, EXERCISES, isCoreExercise, isCommonExercise, popularRank, bookProgram, BOOK_NAME } from '@fit/shared/data';
 import { z } from 'zod';
 import { ok, fail, ctx, canAccessClient, ownClientId, type Ctx } from './http.js';
 import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT, GIFS_ON } from './features.js';
 import { checkAndCountUsage } from './entitlements.js';
+import { track } from './analytics.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { localDate } from './time.js';
 import { countsForProgress } from './gyms.js';
@@ -1476,6 +1477,58 @@ export function registerPrograms(app: FastifyInstance) {
         model: meta.model ?? `deterministic(${meta.fallback ?? 'no_key'})`, tokenUsage: meta.usage ?? undefined,
       },
     });
+    return ok(draft);
+  });
+
+  /**
+   * Программа из книги «РОСТ» (@fit/shared/data BOOK_PROGRAMS) → черновик: дни, упражнения,
+   * подходы, повторы и отдых — как в книге, веса — от силовых человека (анкета, история).
+   * Сохраняет тот же PUT /program, что и мастер, — с расписанием и «живой программой».
+   * В книге у каждой программы ссылка t.me/<бот>?startapp=<key> (владелец 02.11.2026).
+   */
+  app.post('/clients/:id/program/book', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
+    const body = parse(z.object({ key: z.string().min(1).max(64), baselines: BaselineInputSchema.optional() }), req.body);
+    if (!body) return BAD();
+    const book = bookProgram(body.key);
+    if (!book) return fail('TEMPLATE_NOT_FOUND', 'нет такой программы в книге');
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
+    if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
+    const strength = await resolveStrength(c.tenantId, client, body.baselines);
+    const rows = new Map((await catalogRows()).map((r) => [r.id, r]));
+    // упражнения книги — по id каталога; нет в базе — кураторская замена из данных книги
+    const fallback = new Map(book.days.flatMap((d) => d.exercises).filter((x) => x.fb).map((x) => [x.id, x.fb!]));
+    const pick = (exId: string) => rows.get(exId) ?? rows.get(fallback.get(exId) ?? '') ?? null;
+    const weeks = buildBookWeeks(book, {
+      resolve: (exId) => {
+        const r = pick(exId);
+        return r ? { exerciseId: r.id, name: r.nameRu, mediaId: mediaIdFor(r.id, r.media[0]) } : null;
+      },
+      weightFor: (exId, reps, rpe, growth) => {
+        const r = rows.get(exId);
+        const m = r ? loadModelFor(r) : null;
+        return m ? workingWeight(m, strength.baselines, reps, rpe, growth) : null;
+      },
+    });
+    const level = book.level;
+    const draft: ProgramDraft = {
+      templateKey: book.key,
+      title: book.title,
+      weeks,
+      meta: {
+        weeks: weeks.length,
+        daysPerWeek: weeks[0]?.days.length ?? book.daysPerWeek,
+        baselines: strength.baselines,
+        source: 'book',
+        copiedFrom: `${BOOK_NAME} · ${book.chapter}`,
+        level,
+        explanation: `Программа из книги «${BOOK_NAME}» (${book.chapter.toLowerCase()}, ${book.who}): упражнения, подходы, повторы и отдых — как в книге. ${bookLoadText(book.load, weeks.length)} Веса на старт посчитаны по силовым из анкеты и тренировок — первые тренировки их уточнят.`,
+        warnings: [],
+      },
+    };
+    track('book_program', { userId: c.userId, tenantId: c.tenantId, props: { key: book.key } });
     return ok(draft);
   });
 

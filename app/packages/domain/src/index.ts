@@ -50,3 +50,4 @@ export * from './week-review.js';
 export * from './daily-streak.js';
 export * from './usual-slot.js';
 export * from './exercise-search.js';
+export * from './book-program.js';

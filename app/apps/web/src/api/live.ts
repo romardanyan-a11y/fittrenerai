@@ -590,6 +590,8 @@ export const liveApi: Api = {
     req(`/clients/${clientId}/program/ai`, { method: 'POST', body: JSON.stringify(r) }),
   saveProgram: (clientId, draft) =>
     req(`/clients/${clientId}/program`, { method: 'PUT', body: JSON.stringify(draft) }),
+  bookProgramDraft: (clientId, key, baselines) =>
+    req(`/clients/${clientId}/program/book`, { method: 'POST', body: JSON.stringify({ key, ...(baselines ? { baselines } : {}) }) }),
   importParse: (clientId, text) => req(`/clients/${clientId}/import/parse`, { method: 'POST', body: JSON.stringify({ text }) }),
   importParseImage: (clientId, image) => uploadImportImage(clientId, image),
   importProgram: (clientId, body) => req(`/clients/${clientId}/import/program`, { method: 'POST', body: JSON.stringify(body) }),
