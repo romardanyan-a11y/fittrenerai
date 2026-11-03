@@ -48,3 +48,4 @@ app/apps/web/.impeccable/mocks/prompts-home-*
 
 # Референсы владельца (видео почти 1 ГБ) — не в репозиторий
 references/
+.autopilot/serve.*
