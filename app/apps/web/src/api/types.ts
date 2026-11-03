@@ -284,6 +284,8 @@ export interface Api {
   getWorkout(id: string): Promise<Workout>;
   addExerciseToWorkout(workoutId: string, exerciseId: string): Promise<Workout>;
   saveWorkout(workout: Workout): Promise<Workout>;
+  /** Отметки идущей тренировки — в фоне, чтобы не лежали только на телефоне (lib/workoutSync.ts). */
+  syncWorkout(workout: Workout, opts: { lastActiveAtMs: number | null; keepalive?: boolean }): Promise<{ status: string }>;
   /** carryOver — сохранить сделанное, а несделанные подходы — в тренировку «Добить: …» */
   /** endedAt — когда был последний подход (тренировку забыли завершить), activeSec — сколько шла без простоя */
   completeWorkout(workoutId: string, opts?: { carryOver?: boolean; endedAt?: string; activeSec?: number }): Promise<{ ok: true; report?: WorkoutReport | null; carryOverId?: string | null }>;

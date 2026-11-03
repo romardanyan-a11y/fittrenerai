@@ -1,3 +1,4 @@
+import { MyClientGate } from '../components/MyClientGate.js';
 import { useBotUsername } from '../components/BotMoveCard.js';
 import { shareToTelegram, haptics } from '../platform/telegram.js';
 import { useEffect, useState } from 'react';
@@ -33,6 +34,10 @@ const word = (n: number, one: string, few: string, many: string) =>
   n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many;
 
 export function MyProfileScreen() {
+  return <MyClientGate what="профиль">{() => <MyProfileScreenInner />}</MyClientGate>;
+}
+
+function MyProfileScreenInner() {
   const bot = useBotUsername();
   const { data: friends } = useQuery({ queryKey: ['friend-link'], queryFn: () => api.getFriendLink(), staleTime: 10 * 60_000 });
   async function inviteFriend() {

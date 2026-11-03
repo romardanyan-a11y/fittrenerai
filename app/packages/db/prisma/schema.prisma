@@ -513,6 +513,10 @@ model Workout {
   clientRespondedAt DateTime?
   startedAt   DateTime?
   completedAt DateTime?
+  /// последнее действие в идущей тренировке — приходит с телефона вместе с отметками
+  lastActiveAt DateTime?
+  /// бот написал, что тренировка не завершена, — один раз
+  unfinishedNoticeAt DateTime?
   source      String? // manual | ai_generated | template | copied | program
   /// день программы, из которого запланирована тренировка («программа → расписание»):
   /// упражнения подставляются на старте — из программы, какой она стала к этому дню

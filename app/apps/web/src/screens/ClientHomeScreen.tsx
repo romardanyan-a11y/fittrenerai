@@ -45,6 +45,8 @@ import { MeasureNudge } from '../components/MeasureNudge.js';
 import { StreakChip, StreakSheet, StreakCelebration, useStreakCelebration } from '../components/DailyStreak.js';
 import { ProgramDayPickSheet, programWeekDays, earlierUndone, type PickDay } from '../components/ProgramDayPick.js';
 
+import { SlowLoading } from '../components/MyClientGate.js';
+
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
 const FALLBACK_NAME = 'Анна Соколова';
@@ -67,7 +69,7 @@ export function ClientHomeScreen() {
   const isSelf = useIsSelf();
   const { data: me, isLoading, isError, error, refetch } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
   // пока карточка грузится — ничего не мигаем (иначе мелькнёт домашний экран перед опеннингом)
-  if (isLoading) return null;
+  if (isLoading) return <SlowLoading />;
   // карточка не пришла — честный экран с «Повторить», а не пустая главная без данных
   if (isError && me === undefined) {
     return (

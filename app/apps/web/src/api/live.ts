@@ -83,7 +83,7 @@ async function reAuth(): Promise<void> {
  * окна, без импорта аналитики сюда (она сама зовёт api — получился бы круг импортов).
  */
 function apiSignal(path: string, ms: number, error: string | null) {
-  if (path.startsWith('/events') || path.startsWith('/client-errors')) return;
+  if (path.startsWith('/events') || path.startsWith('/client-errors') || path.includes('?sync=1')) return;
   try {
     window.dispatchEvent(new CustomEvent('setly:api', { detail: { path, ms, error } }));
   } catch { /* старый webview без CustomEvent — без статистики */ }
@@ -92,7 +92,33 @@ function apiSignal(path: string, ms: number, error: string | null) {
 /** timeoutMs — свой таймаут (вход); иначе чтение — 20 с, запись — 75 с. */
 type ReqInit = RequestInit & { timeoutMs?: number };
 
+/**
+ * Очередь чтений (разбор логов 03.11.2026). Главная просит 16 и больше ответов разом, а браузер
+ * ведёт к серверу по HTTP/1.1 около шести соединений: остальные ждут, и таймер 20 с шёл, пока запрос
+ * стоял в очереди. На слабой сети запросы падали пачкой, хотя до сервера даже не доходили. Теперь
+ * чтение стартует, когда есть место, и таймер идёт только с этого момента. Два места остаются
+ * записи: отметка подхода не должна ждать загрузки главной.
+ */
+const MAX_READS = 4;
+/** Без этого экран не построить: их — без очереди по порядку, первыми. */
+const FIRST_READS = /^\/(me\/client|me\/active-workout|me\/coach)(\?|$)|^\/clients\/[^/]+\/program(\?|$)/;
+let readsNow = 0;
+const readsWaiting: Array<() => void> = [];
+
+function takeRead(path: string): Promise<void> {
+  if (readsNow < MAX_READS) { readsNow += 1; return Promise.resolve(); }
+  return new Promise((go) => {
+    if (FIRST_READS.test(path)) readsWaiting.unshift(go); else readsWaiting.push(go);
+  });
+}
+function releaseRead() {
+  const next = readsWaiting.shift();
+  if (next) next(); else readsNow -= 1;
+}
+
 async function req<T>(path: string, init?: ReqInit, retried = false): Promise<T> {
+  const read = !init?.method || init.method === 'GET';
+  if (read) await takeRead(path);
   const t0 = Date.now();
   try {
     const data = await reqInner<T>(path, init, retried);
@@ -101,6 +127,8 @@ async function req<T>(path: string, init?: ReqInit, retried = false): Promise<T>
   } catch (e) {
     apiSignal(path, Date.now() - t0, e instanceof Error ? e.message : 'ERROR');
     throw e;
+  } finally {
+    if (read) releaseRead();
   }
 }
 
@@ -308,6 +336,10 @@ export const liveApi: Api = {
   addExerciseToWorkout: (workoutId, exerciseId) =>
     req(`/workouts/${workoutId}/exercises`, { method: 'POST', body: JSON.stringify({ exerciseId }) }),
   saveWorkout: (w) => req(`/workouts/${w.id}`, { method: 'PATCH', body: JSON.stringify(w) }),
+  syncWorkout: (w, opts) => req(`/workouts/${w.id}?sync=1`, {
+    method: 'PATCH', timeoutMs: READ_TIMEOUT_MS, keepalive: opts.keepalive,
+    body: JSON.stringify({ ...w, ...(opts.lastActiveAtMs ? { lastActiveAt: new Date(opts.lastActiveAtMs).toISOString() } : {}) }),
+  }),
   completeWorkout: (id, opts) => req(`/workouts/${id}/complete`, { method: 'POST', ...(opts && (opts.carryOver || opts.endedAt) ? { body: JSON.stringify({ ...(opts.carryOver ? { carryOver: true } : {}), ...(opts.endedAt ? { endedAt: opts.endedAt, activeSec: opts.activeSec } : {}) }) } : {}) }),
   cancelWorkout: (id) => req(`/workouts/${id}/cancel`, { method: 'POST' }),
   deleteWorkout: (id) => req(`/workouts/${id}`, { method: 'DELETE' }),
@@ -409,7 +441,14 @@ export const liveApi: Api = {
   deleteTemplate: async (id) => { await req(`/templates/${id}`, { method: 'DELETE' }); },
 
   getMyClient: async () => {
-    try { return await req('/me/client'); } catch { return null; }
+    // null — только когда сервер ответил «карточки нет» (превью тренера). Нет связи — ошибка:
+    // раньше сюда попадал и обрыв сети, и человек оказывался в чужой демо-карточке (логи 30.10)
+    try {
+      return await req('/me/client');
+    } catch (e) {
+      if (e instanceof Error && e.message === 'CLIENT_NOT_FOUND') return null;
+      throw e;
+    }
   },
   getMyCoach: async () => {
     try { return await req('/me/coach'); } catch { return null; }

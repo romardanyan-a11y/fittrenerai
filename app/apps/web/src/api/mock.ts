@@ -1621,6 +1621,10 @@ export const mockApi: Api = {
     if (ex) w.exercises.push(makeWorkoutExercise(ex, w.exercises.length + 1, DEFAULT_SET_SCHEME, w.clientId));
     return w;
   },
+  async syncWorkout(workout) {
+    workouts[workout.id] = workout;
+    return { status: workout.status };
+  },
   async saveWorkout(workout) {
     await delay(60);
     workouts[workout.id] = workout;

@@ -1,3 +1,4 @@
+import { runUnfinishedWorkouts, registerUnfinishedWorkouts } from './unfinished-workouts.js';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { birthdayInfo, pluralRu, yearsRu } from '@fit/domain';
@@ -543,6 +544,8 @@ async function runAllNotifications(now: Date, log?: (e: unknown) => void) {
     }),
     weeklyRecap: await safe(() => runWeeklyRecaps(now)),
     comeback: await safe(() => runComebackNudges(now)),
+    // тренировка начата и не завершена — спросить, а через сутки сохранить самим
+    unfinished: await safe(() => runUnfinishedWorkouts(now)),
     // не начавшим — «первая тренировка ждёт» (до первой тренировки теряется больше всего людей)
     firstWorkout: await safe(() => runFirstWorkoutNudges(now)),
     // понедельник и 1-е число — «новый старт» тем, кто пропал на 15–60 дней
@@ -588,6 +591,7 @@ export function registerReminders(app: FastifyInstance) {
   onBotCallback('rr', (q, id) => onReminderAnswer(q, id, 'reschedule'));
   onBotCallback('ms', (q, payload) => onMissedAnswer(q, payload, 'ms'));
   onBotCallback('mt', (q, payload) => onMissedAnswer(q, payload, 'mt'));
+  registerUnfinishedWorkouts();
 
   app.post('/reminders/run', async (req, reply) => {
     // Секрет не задан → функции нет. Отвечаем 404, а не 401: наружу не видно,

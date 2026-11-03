@@ -1,3 +1,4 @@
+import { settleWorkoutSync } from '../lib/workoutSync.js';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { perHandLabel } from '../lib/perHand.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -247,6 +248,7 @@ export function WorkoutScreen() {
     if (!current || completing) return;
     setCompleting(true);
     try {
+      await settleWorkoutSync();
       if (editWorkoutId) {
         // режим правки завершённой тренировки: только сохраняем изменения,
         // НЕ запускаем complete повторно (не жжём занятие пакета, не шлём отчёт заново)
@@ -572,6 +574,7 @@ export function WorkoutScreen() {
     setSheet(null);
     const current = useWorkout.getState().workout;
     // сохранить прогресс на сервер — чтобы и с другого устройства было видно, где остановились
+    await settleWorkoutSync();
     if (current) await api.saveWorkout(current).catch(() => undefined);
     nav(homeRoute);
     toast('Тренировка на паузе — вернуться можно кнопкой с таймером справа внизу');

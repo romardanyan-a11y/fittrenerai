@@ -4,7 +4,7 @@ import { prisma, Prisma } from '@fit/db';
 import { randomUUID } from 'node:crypto';
 import {
   e1rm, caloriesBurned, DEFAULT_SET_SCHEME, buildProgram, buildAchievements,
-  computeReadiness, daysUntilReadiness, recoveryMultiplier, projectReadiness,
+  computeReadiness, fatigueStatusBand, daysUntilReadiness, recoveryMultiplier, projectReadiness,
   xpTotal, levelFromXp, streakWeeks, startOfWeek, readinessStatus, rpeFactor, volumeFactor,
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
   strengthLevel, LIFTS, LIFT_RU, type Lift, type StrengthLevel,
@@ -729,6 +729,8 @@ export function registerFeatures(app: FastifyInstance) {
   });
   const SaveWorkoutSchema = z.object({
     title: cut(200).nullable().optional(),
+    /** последнее действие (фоновое сохранение отметок, ?sync=1) */
+    lastActiveAt: z.string().datetime().optional(),
     /** комментарий к тренировке («новый зал, всё на тренажёрах», «болела голова») */
     note: cut(1000).nullable().optional(),
     exercises: z.array(z.object({
@@ -846,6 +848,10 @@ export function registerFeatures(app: FastifyInstance) {
     if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
     // клиент сохраняет только свою тренировку — иначе переписал бы подходы соседа по залу
     if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя менять чужую тренировку');
+    // Фоновое сохранение отметок с телефона: только в идущую тренировку. Завершённую или отменённую
+    // старый телефон не переписывает — он узнаёт статус и убирает её у себя (lib/workoutSync.ts).
+    const sync = (req.query as { sync?: string }).sync === '1';
+    if (sync && w.status !== 'in_progress') return ok({ status: w.status });
     // validate FK targets up-front → clean 4xx instead of a transaction blow-up
     const ids = [...new Set(body.exercises.map((e) => e.exerciseId))];
     const found = await prisma.exercise.findMany({ where: { id: { in: ids } }, select: { id: true } });
@@ -955,6 +961,11 @@ export function registerFeatures(app: FastifyInstance) {
       }
     }, { maxWait: 10_000, timeout: 30_000 });
     if (w.status === 'completed') invalidateReadiness(c.tenantId, w.clientId);
+    if (sync) {
+      const at = body.lastActiveAt ? new Date(body.lastActiveAt) : new Date();
+      await prisma.workout.update({ where: { id }, data: { lastActiveAt: at.getTime() > Date.now() ? new Date() : at } });
+      return ok({ status: w.status });
+    }
     const fresh = await loadWorkout(id, c.tenantId);
     return ok(workoutDto(fresh!));
   });
@@ -2535,6 +2546,28 @@ function detectLevelUps(
  * Burns one session from the active package, builds the report and (best-effort)
  * sends it to the client's Telegram. Never throws — a report must not fail the workout.
  */
+/** Готовность мышц после завершённой тренировки: считаем по сделанным подходам (06_AI_SYSTEM_SPEC). */
+export async function saveReadinessAfterWorkout(tenantId: string, clientId: string, exercises: Array<{
+  exercise: { muscles: Array<{ contribution: unknown; muscleGroup: { slug: string } }> };
+  sets: Array<{ completed: boolean; rpe: unknown; actualReps: number | null; plannedReps: number | null }>;
+}>) {
+  const fatigueSets = exercises.flatMap((we) =>
+    we.sets.filter((s) => s.completed).map((s) => ({
+      contributions: Object.fromEntries(we.exercise.muscles.map((m) => [m.muscleGroup.slug, Number(m.contribution)])),
+      rpe: s.rpe ? Number(s.rpe) : null, daysSince: 0,
+      reps: s.actualReps ?? s.plannedReps ?? null,
+    })),
+  );
+  const readiness = computeReadiness(fatigueSets);
+  const groups = await prisma.muscleGroup.findMany();
+  // одним запросом: по записи на мышцу — это 20 обращений к базе за океан
+  const rows = Object.entries(readiness).flatMap(([slug, score]) => {
+    const g = groups.find((x) => x.slug === slug);
+    return g ? [{ tenantId, clientId, muscleGroupId: g.id, score, status: fatigueStatusBand(score) }] : [];
+  });
+  if (rows.length) await prisma.readinessScore.createMany({ data: rows });
+}
+
 export async function onWorkoutCompleted(tenantId: string, workoutId: string): Promise<WorkoutReport | null> {
   try {
     const w = await loadWorkout(workoutId, tenantId);

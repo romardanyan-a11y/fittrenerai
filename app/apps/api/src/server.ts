@@ -25,7 +25,7 @@ import { registerBilling } from './billing.js';
 import { registerTelegram, attachClientByInvite, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerWeekReview } from './week-review.js';
-import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
+import { registerFeatures, onWorkoutCompleted, saveReadinessAfterWorkout, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
 import { registerMedia, migrateTelegramMedia, sweepUnusedMedia } from './media.js';
 import { registerReminders } from './reminders.js';
 import { noteFriendInvite } from './referral.js';
@@ -1374,22 +1374,7 @@ app.post('/workouts/:id/complete', async (req) => {
     }
   }
 
-  // recompute readiness from completed sets (06_AI_SYSTEM_SPEC)
-  const fatigueSets = w.exercises.flatMap((we) =>
-    we.sets.filter((s) => s.completed).map((s) => ({
-      contributions: Object.fromEntries(we.exercise.muscles.map((m) => [m.muscleGroup.slug, Number(m.contribution)])),
-      rpe: s.rpe ? Number(s.rpe) : null, daysSince: 0,
-      reps: s.actualReps ?? s.plannedReps ?? null,
-    })),
-  );
-  const readiness = computeReadiness(fatigueSets);
-  const groups = await prisma.muscleGroup.findMany();
-  // одним запросом: по записи на мышцу — это 20 обращений к базе за океан
-  const rows = Object.entries(readiness).flatMap(([slug, score]) => {
-    const g = groups.find((x) => x.slug === slug);
-    return g ? [{ tenantId: c.tenantId, clientId: w.clientId, muscleGroupId: g.id, score, status: fatigueStatusBand(score) }] : [];
-  });
-  if (rows.length) await prisma.readinessScore.createMany({ data: rows });
+  await saveReadinessAfterWorkout(c.tenantId, w.clientId, w.exercises);
 
   // burn a package session + build/send the client report (best-effort, never fails the workout)
   const report = await onWorkoutCompleted(c.tenantId, id);

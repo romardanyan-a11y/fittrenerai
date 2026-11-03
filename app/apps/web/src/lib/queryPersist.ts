@@ -28,6 +28,8 @@ export function restoreQueryCache(qc: QueryClient, owner: string): void {
     const saved = JSON.parse(raw) as { owner?: string; at?: number; state?: unknown };
     if (saved.owner !== owner || !saved.at || Date.now() - saved.at > MAX_AGE_MS || !saved.state) return;
     hydrate(qc, saved.state as Parameters<typeof hydrate>[1]);
+    // пустая карточка могла сохраниться от старого сбоя сети: спросим сервер, а не откроем демо-карточку
+    if (qc.getQueryData(['me-client']) === null) qc.removeQueries({ queryKey: ['me-client'] });
   } catch {
     /* повреждённый кэш — просто грузим с сервера */
   }

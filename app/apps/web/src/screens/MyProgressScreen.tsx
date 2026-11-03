@@ -1,8 +1,7 @@
 import { ProgressPanel } from './panels/ProgressPanel.js';
-import { useMyClient } from '../lib/me.js';
+import { MyClientGate } from '../components/MyClientGate.js';
 
 /** Вкладка «Прогресс» клиента — та же панель, что у тренера в карточке клиента, но экраном. */
 export function MyProgressScreen() {
-  const { clientId } = useMyClient();
-  return <ProgressPanel asTab clientId={clientId} />;
+  return <MyClientGate what="прогресс">{(clientId) => <ProgressPanel asTab clientId={clientId} />}</MyClientGate>;
 }

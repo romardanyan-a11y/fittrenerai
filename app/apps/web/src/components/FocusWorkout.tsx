@@ -20,7 +20,6 @@ import { xdbGifUrl, XRAY_GROUND } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
 import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
 import { ExerciseNotesButton, TechniqueInline, ExerciseDoneProgress } from './WorkoutExtras.js';
-import { HoldButton } from './HoldButton.js';
 import { LoadedBar, isBarbellExercise } from './LoadedBar.js';
 import { ActionGrid } from './ActionGrid.js';
 
@@ -338,17 +337,22 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                 >
                   <TechniqueThumb mediaId={e.mediaId} exerciseId={e.exerciseId} size={48} radius={0} bordered={false} animate={active} icon="dumbbell" />
                 </button>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <h2 className="display" style={{ fontSize: 16, fontWeight: 650, lineHeight: 1.2, margin: 0, overflowWrap: 'anywhere' }}>
+                {/* название ведёт в технику, как и картинка: сюда нажимали чаще всего впустую (логи, 45 раз за неделю) */}
+                <button
+                  type="button"
+                  onClick={() => onTech(e)}
+                  style={{ flex: 1, minWidth: 0, minHeight: 44, padding: 0, border: 0, background: 'none', color: 'inherit', font: 'inherit', textAlign: 'left' }}
+                >
+                  <span className="display" style={{ display: 'block', fontSize: 16, fontWeight: 650, lineHeight: 1.2, overflowWrap: 'anywhere' }}>
                     {e.supersetGroup ? 'Суперсет · ' : ''}{e.name}
-                  </h2>
-                  <p style={{ margin: '2px 0 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.3 }}>
+                  </span>
+                  <span style={{ display: 'block', margin: '2px 0 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.3 }}>
                     {e.sets.length} × {isTimed ? fmtSeconds(planned) : planned}
                     {e.prev && <> · в прошлый раз {isTimed ? fmtSeconds(e.prev.reps) : `${fmt(e.prev.weight)}×${e.prev.reps}`}</>}
                     {/* гантели — вес одной: так считает генератор, так пишем и мы (без этого пара против одной давала ложный рекорд) */}
                     {!isTimed && perHandLabel(e.name) ? ` · ${perHandLabel(e.name)}` : ''}
-                  </p>
-                </div>
+                  </span>
+                </button>
                 {/* заметки — значком с числом, шторка по касанию */}
                 {workout && (
                   <ExerciseNotesButton
@@ -603,16 +607,9 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           return null;
         })()}
         {allDone ? (
-          // удержанием: двойное касание по последней галочке не завершает тренировку случайно
-          <HoldButton onConfirm={onFinish} disabled={finishing} style={cta} hint={who ? 'Удерживайте кнопку' : 'Удерживай кнопку'}>
-            <Icon name="check" size={20} strokeWidth={2.6} />
-            {finishing ? 'Сохраняем…' : (
-              <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.1 }}>
-                Завершить тренировку
-                <small style={{ fontSize: 14, fontWeight: 600 }}>{who ? 'удерживайте' : 'удерживай'}</small>
-              </span>
-            )}
-          </HoldButton>
+          // обычным нажатием: удержание стоило человеку полуторачасовой тренировки (логи 28.10) —
+          // нажал, увидел «удерживай» и закрыл. От двойного касания защищает короткая задержка
+          <FinishButton onFinish={onFinish} finishing={finishing} style={cta} />
         ) : resting ? (
           // таймер отдыха: +15, −15 и выключить — сразу под пальцем, без шторки
           <div style={barStyle}>
@@ -946,4 +943,24 @@ function rirPlain(rpe: number | null): string | null {
   if (rpe == null) return null;
   const rir = Math.max(0, Math.round(10 - rpe));
   return rir === 0 ? 'последний повтор — на пределе, но чисто' : `закончи, когда сможешь ещё ${pluralRu(rir, 'раз', 'раза', 'раз')}`;
+}
+
+/** «Завершить тренировку» — обычным нажатием. Первые 0,8 с кнопка не срабатывает: это второе касание по галочке. */
+function FinishButton({ onFinish, finishing, style }: { onFinish: () => void; finishing: boolean; style: React.CSSProperties }) {
+  const [armedAt] = useState(() => Date.now() + 800);
+  return (
+    <button
+      type="button"
+      disabled={finishing}
+      style={style}
+      onClick={() => {
+        if (Date.now() < armedAt) return;
+        haptics.success();
+        onFinish();
+      }}
+    >
+      <Icon name="check" size={20} strokeWidth={2.6} />
+      {finishing ? 'Сохраняем…' : 'Завершить тренировку'}
+    </button>
+  );
 }

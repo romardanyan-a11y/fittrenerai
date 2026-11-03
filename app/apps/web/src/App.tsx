@@ -1,3 +1,4 @@
+import { useWorkoutSync } from './lib/workoutSync.js';
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAnalytics } from './lib/analytics.js';
@@ -298,6 +299,7 @@ function AppRoutes() {
   usePreloadScreens(isClient);
   // кнопка под сообщением бота («Читать», «Открыть питание») открывает нужную панель
   useDeepLink();
+  useWorkoutSync();
   // тот же запрос, что и на экране клиента — react-query отдаёт его из кэша
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: isClient });
   const onboarding = isClient && needsOnboarding(me);

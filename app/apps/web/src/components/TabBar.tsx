@@ -8,7 +8,7 @@ import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { Icon, type IconName } from './Icon.js';
 import { useEscLayer } from './ui.js';
-import { useIsSelf } from '../store/app.js';
+import { useApp, useIsSelf } from '../store/app.js';
 
 type Tab = { path: string; icon: IconName; label: string };
 /** Пункт меню красной кнопки: что добавить / начать. */
@@ -84,7 +84,8 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
   const [menu, setMenu] = useState(false);
   // своя карточка клиента (тот же запрос, что useMyClient; в превью «глазами клиента» — демо)
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: forClient });
-  const clientId = me?.id ?? PREVIEW_CLIENT_ID;
+  // пока карточка не пришла (нет связи) — пусто, меню «+» в это время не открываем
+  const clientId = me?.id ?? (me === null ? PREVIEW_CLIENT_ID : '');
   const firstItemRef = useRef<HTMLButtonElement | null>(null);
   // открыли с клавиатуры (у нажатия Enter/пробелом detail = 0) — фокус на первый пункт;
   // пальцем — без фокуса, иначе на пункте висела бы красная рамка
@@ -177,6 +178,7 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
             onClick={(e) => {
               haptics.impact('medium');
               if (workout) { go(`/clients/${workout.clientId}/workout`); return; }
+              if (forClient && !clientId) { useApp.getState().toast('Нет связи — попробуй ещё раз через несколько секунд'); return; }
               byKeyboard.current = e.detail === 0;
               if (!menu) setPressBump((b) => b + 1);
               setMenu((m) => !m);

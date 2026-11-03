@@ -1,3 +1,4 @@
+import { MyClientGate } from '../components/MyClientGate.js';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
@@ -28,6 +29,10 @@ import { PlanHero, WeekMuscles, WorkoutHistory, dayGroups } from '../components/
  * расписание и правит (инструменты те же, что у тренера).
  */
 export function MyProgramScreen() {
+  return <MyClientGate what="программу">{() => <MyProgramScreenInner />}</MyClientGate>;
+}
+
+function MyProgramScreenInner() {
   const isSelf = useIsSelf();
   const viewRole = useApp((s) => s.viewRole);
   const show = useOverlay((s) => s.show);

@@ -46,6 +46,7 @@ export * from './workout-clock.js';
 export * from './injury-guard.js';
 export * from './informal.js';
 export * from './duel.js';
+export * from './unfinished-workout.js';
 export * from './week-review.js';
 export * from './daily-streak.js';
 export * from './usual-slot.js';
