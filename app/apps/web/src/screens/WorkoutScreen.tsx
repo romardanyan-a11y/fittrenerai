@@ -1,4 +1,4 @@
-import { settleWorkoutSync } from '../lib/workoutSync.js';
+import { flushWorkoutSync, settleWorkoutSync } from '../lib/workoutSync.js';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { perHandLabel } from '../lib/perHand.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -569,15 +569,16 @@ export function WorkoutScreen() {
     void finishOrSave(opts);
   }
 
-  /** Выйти, не завершая: тренировка остаётся открытой, вернуться — кнопкой в центре меню. */
-  async function leaveForLater() {
+  /**
+   * Выйти, не завершая: без вопросов (владелец 03.11.2026: «хочется выйти и потыкать статистику»).
+   * Тренировка идёт дальше, вернуться — кнопкой с таймером справа внизу. На экран уходим сразу,
+   * отметки догоняют в фоне: на слабой сети раньше ждали ответа сервера.
+   */
+  function leaveForLater() {
     setSheet(null);
-    const current = useWorkout.getState().workout;
-    // сохранить прогресс на сервер — чтобы и с другого устройства было видно, где остановились
-    await settleWorkoutSync();
-    if (current) await api.saveWorkout(current).catch(() => undefined);
+    flushWorkoutSync();
     nav(homeRoute);
-    toast('Тренировка на паузе — вернуться можно кнопкой с таймером справа внизу');
+    toast('Тренировка идёт — вернуться можно по таймеру справа внизу');
   }
   /**
    * Выход из режима зала. Ни одного подхода не отмечено (тренировку открыли случайно) —
@@ -588,7 +589,7 @@ export function WorkoutScreen() {
     const current = useWorkout.getState().workout;
     const nothingDone = !current?.exercises.some((e) => e.sets.some((st) => st.done));
     if (nothingDone) void cancelWorkout();
-    else setSheet('exit');
+    else leaveForLater();
   };
   async function cancelWorkout() {
     const current = useWorkout.getState().workout;
@@ -810,7 +811,8 @@ export function WorkoutScreen() {
             ] },
             { title: 'Закончить', items: [
               { icon: 'check', label: completing ? 'Сохраняем…' : 'Завершить тренировку', sub: 'итог, рекорды и серия — про несделанное спросим', tone: 'green', wide: true, onClick: () => { setSheet(null); setTimeout(() => requestFinish(showGym ? () => setZoneClosed(true) : undefined), 180); }, hidden: !has || !!sendFailed || !!editWorkoutId },
-              { icon: 'back', label: 'Выйти, не завершая', sub: 'продолжить позже или отменить', wide: true, danger: true, onClick: () => setSheet('exit'), hidden: !!editWorkoutId },
+              { icon: 'back', label: 'Выйти, не завершая', sub: 'тренировка идёт, вернуться — по таймеру', wide: true, onClick: leaveForLater, hidden: !!editWorkoutId },
+              { icon: 'trash', label: 'Отменить тренировку', sub: 'отметки не сохранятся', wide: true, danger: true, onClick: () => void cancelWorkout(), hidden: !!editWorkoutId },
             ] },
           ];
           return (

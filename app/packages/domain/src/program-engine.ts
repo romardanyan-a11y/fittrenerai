@@ -112,7 +112,38 @@ export function buildProgram(
 export function isOptionalDay(title: string | null | undefined): boolean {
   return /по\s+желанию|необязательн|опционал|optional/i.test(title ?? '');
 }
+/** День «по желанию»: отмечен человеком или так назван (программы из книги, перенесённые). */
+export function dayIsOptional(d: { title?: string | null; optional?: boolean | null }): boolean {
+  return d.optional ?? isOptionalDay(d.title);
+}
 /** Тренировок в неделю без дней «по желанию». */
-export function requiredDaysPerWeek(days: ReadonlyArray<{ title: string }>): number {
-  return days.filter((d) => !isOptionalDay(d.title)).length;
+export function requiredDaysPerWeek(days: ReadonlyArray<{ title: string; optional?: boolean | null }>): number {
+  return days.filter((d) => !dayIsOptional(d)).length;
+}
+
+/**
+ * Следующая тренировка по порядку: первый несделанный обязательный день недели, где была последняя
+ * тренировка, иначе первый обязательный следующей недели. День «по желанию» в очередь не встаёт
+ * (владелец 03.11.2026: «тренировки А Б В Г, Г — если получится, и из-за неё всё сбивается»), но
+ * сделанный засчитывается. Пройденная программа идёт по кругу.
+ */
+export function nextPlannedDay(
+  weeks: ReadonlyArray<{ week: number; days: ReadonlyArray<{ title: string; optional?: boolean | null }> }>,
+  last: { week: number; day: number } | null | undefined,
+  doneDays: readonly string[] = [],
+): { week: number; day: number } {
+  if (!weeks.length) return { week: 1, day: 1 };
+  const firstRequired = (w: (typeof weeks)[number]) => {
+    const i = w.days.findIndex((d) => !dayIsOptional(d));
+    return { week: w.week, day: (i < 0 ? 0 : i) + 1 };
+  };
+  if (!last) return firstRequired(weeks[0]!);
+  const idx = weeks.findIndex((w) => w.week === last.week);
+  if (idx < 0) return firstRequired(weeks[0]!);
+  const week = weeks[idx]!;
+  const done = new Set(doneDays);
+  done.add(`${last.week}:${last.day}`);
+  const open = week.days.findIndex((d, i) => !dayIsOptional(d) && !done.has(`${week.week}:${i + 1}`));
+  if (open >= 0) return { week: week.week, day: open + 1 };
+  return firstRequired(weeks[(idx + 1) % weeks.length]!);
 }

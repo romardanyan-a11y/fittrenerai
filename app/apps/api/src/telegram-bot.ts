@@ -87,13 +87,17 @@ export async function markMainBotChat(tgId: string | number | undefined | null):
 // web_app-кнопка запускает приложение напрямую и НЕ зависит от Main Mini App (?startapp=).
 export const APP_URL = process.env.APP_URL ?? 'https://fittrenerai1.romardanyan.workers.dev';
 
+/** Запасной вход: зеркало на Cloudflare, когда сеть человека не пускает к серверу в Москве. */
+const MIRROR_URL = process.env.MIRROR_URL ?? 'https://setly-mirror.romardanyan.workers.dev';
+
 /** Адрес экрана приложения — для web_app-кнопок в сообщениях бота. */
 export function appUrl(path = '/'): string {
   return `${APP_URL.replace(/\/$/, '')}${path}`;
 }
 /** Кнопка «открыть приложение» на нужном экране — для уведомлений бота. */
-export function openAppKeyboard(text: string, path = '/') {
-  return { inline_keyboard: [[{ text, web_app: { url: appUrl(path) } }]] };
+export function openAppKeyboard(text: string, path = '/', base?: string) {
+  const url = base ? `${base.replace(/\/$/, '')}${path}` : appUrl(path);
+  return { inline_keyboard: [[{ text, web_app: { url } }]] };
 }
 
 /* ---- Кнопки под сообщениями бота («Приду», «Я оплатил», «Подтвердить оплату») ----
@@ -398,6 +402,10 @@ export async function setupTelegramWebhook(log: (msg: string) => void): Promise<
       log(`Telegram: вебхук @${bot.username ?? bot.key} зарегистрирован → ${url}`);
       // кнопка-меню «Открыть» в чате бота — вход в приложение всегда под рукой
       await callBot(bot, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Открыть', web_app: { url: APP_URL } } }).catch(() => undefined);
+      await callBot(bot, 'setMyCommands', { commands: [
+        { command: 'start', description: 'Начать' },
+        { command: 'open', description: 'Не открывается приложение' },
+      ] }).catch(() => undefined);
     } else {
       log(`Telegram: setWebhook @${bot.username ?? bot.key} не удался (${res.description ?? 'unknown'}) — проверьте URL/токен`);
     }
@@ -544,6 +552,16 @@ export function registerTelegram(app: FastifyInstance) {
         text: `chat_id этого чата: ${msg.chat?.id}`,
       });
       return ok({ handled: 'id' });
+    }
+    // /open — вход запасным путём: с некоторыми VPN сервер в Москве не отвечает, и страница даже не
+    // начинает грузиться, поэтому само приложение тут помочь не может (владелец 03.11.2026)
+    if (msg?.text && /^\/open(@|\s|$)/.test(msg.text) && msg.chat?.id) {
+      await tgCall('sendMessage', {
+        chat_id: msg.chat.id,
+        text: 'Приложение не открывается? Обычно дело в VPN. Открой этой кнопкой: это запасной вход, тренировки и данные те же.',
+        reply_markup: openAppKeyboard('Открыть запасным путём', '/', MIRROR_URL),
+      });
+      return ok({ handled: 'open' });
     }
     // /stats — сводка владельцу (кто пришёл, где застряли); остальным бот молчит про это
     if (msg?.text && /^\/stats(@|\s|$)/.test(msg.text) && msg.from?.id) {

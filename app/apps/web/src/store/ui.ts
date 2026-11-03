@@ -26,7 +26,9 @@ export type Overlay =
   | 'weekly-report'
   | 'weekly-review'
   /** итоги недели у занимающегося сам: цифры, советы, разбор ИИ-тренера (WeekReview.tsx) */
-  | 'week-recap';
+  | 'week-recap'
+  /** подстроить идущую программу: дни, «по желанию», веса */
+  | 'adapt-program';
 
 interface OverlayState {
   open: Overlay | null;

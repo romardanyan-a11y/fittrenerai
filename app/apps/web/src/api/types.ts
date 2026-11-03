@@ -234,6 +234,8 @@ export interface WeekReviewData {
   pro: boolean;
 }
 
+export interface AdaptRequest { weekdays: number[]; optionalDays: number[]; time?: string; tz?: string; weights?: string[] }
+
 export interface Api {
   /* auth */
   authenticate(): Promise<Session>;
@@ -605,6 +607,10 @@ export interface Api {
   createCheckout(planCode: string, period?: 'month' | 'year'): Promise<{ checkoutUrl: string; paymentId: string; provider: string; amountRub?: number }>;
   /** итоги недели занимающегося сам: цифры и советы правилами + сохранённый разбор ИИ (week-review.ts) */
   getWeekReview(clientId: string): Promise<WeekReviewData>;
+  /** Подстроить идущую программу: новые дни, «по желанию», веса по факту (domain/program-adapt.ts). */
+  adaptProgramPreview(clientId: string, body: AdaptRequest): Promise<import('@fit/domain').AdaptPreview>;
+  adaptProgramApply(clientId: string, body: AdaptRequest): Promise<{ first: string | null }>;
+  adaptProgramAi(clientId: string, body: AdaptRequest): Promise<{ text: string }>;
   /** разбор недели ИИ-тренером: один на неделю, по лимиту тарифа */
   askWeekReviewAI(clientId: string, weekStart: string): Promise<{ text: string; at: string }>;
   /** пока онлайн-оплата не подключена: «хочу» вместо «оформить» — бот напишет, когда откроется */

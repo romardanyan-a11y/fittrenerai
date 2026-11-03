@@ -218,6 +218,8 @@ export const WorkoutSchema = z.object({
   note: z.string().nullable().optional(),
   /** зал (ClientGym); null — залов у клиента нет */
   gymId: z.string().nullable().optional(),
+  /** неделя программы: на разгрузке вес ниже специально */
+  programWeek: z.number().int().nullable().optional(),
   exercises: z.array(WorkoutExerciseSchema),
 });
 export type Workout = z.infer<typeof WorkoutSchema>;
@@ -550,6 +552,8 @@ export const ProgramDaySchema = z.object({
   title: z.string(),
   focus: z.array(z.string()),
   exercises: z.array(ProgramExerciseSchema),
+  /** «по желанию»: получится — хорошо, нет — следующая тренировка не сбивается */
+  optional: z.boolean().optional(),
 });
 export const ProgramWeekSchema = z.object({
   week: z.number().int(),

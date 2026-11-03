@@ -1,3 +1,4 @@
+import { AdaptProgramPanel } from '../components/AdaptProgram.js';
 import { lazy, Suspense } from 'react';
 import { useOverlay } from '../store/ui.js';
 // FirstProgramScreen и так в основном файле (первый вход занимающегося сам),
@@ -78,6 +79,7 @@ export function OverlayHost() {
       {open === 'import' && <ImportSheet />}
       {open === 'weekly-report' && <WeeklyReportSheet />}
       {open === 'week-recap' && <WeekReviewPanel />}
+      {open === 'adapt-program' && <AdaptProgramPanel />}
       {open === 'weekly-review' && <WeeklyReviewSheet />}
       {open === 'tech' && <TechniqueSheet />}
       {open === 'attach' && <AttachVideoSheet />}

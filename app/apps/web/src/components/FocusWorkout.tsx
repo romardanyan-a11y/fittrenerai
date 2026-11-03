@@ -1,5 +1,7 @@
 import type React from 'react';
 import { perHandLabel } from '../lib/perHand.js';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../api/index.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
@@ -217,6 +219,12 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
     : recWeight > ex.prev.weight ? `В прошлый раз ${fmt(ex.prev.weight)} × ${ex.prev.reps} — все повторы сделаны, пора прибавить.`
       : recWeight < ex.prev.weight ? `В прошлый раз ${fmt(ex.prev.weight)} × ${ex.prev.reps}. Был перерыв — начни чуть легче.`
         : `В прошлый раз ${fmt(ex.prev.weight)} × ${ex.prev.reps}. Тот же вес — добери до ${plannedReps} повторов во всех подходах.`;
+  // разгрузка: вес ниже прошлого раза специально, совет «прибавь» её бы сломал
+  const { data: programOfDay } = useQuery({
+    queryKey: ['program', workout?.clientId], queryFn: () => api.getProgram(workout!.clientId),
+    enabled: !!workout?.clientId && workout.programWeek != null,
+  });
+  const deloadWeek = workout?.programWeek != null && programOfDay?.weeks.find((w) => w.week === workout.programWeek)?.phase === 'deload';
 
   function applySuggestion() {
     if (!ex || recWeight == null) return;
@@ -229,7 +237,9 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   // прошлому разу не показываем: она этого не знает, и выходило «легче — не восстановился»,
   // а ниже «Сегодня — 35 кг» при 32 в подходах (владелец 09.10.2026)
   const dayLighter = !!workout?.loadAdjust?.applied || lightDay;
-  const showRec = !!ex && !!cur && !dayLighter && doneOfEx === 0 && recWeight != null && cur.weight > 0
+  // другие повторы — другой вес: 60 × 10 ничего не говорит про 15 повторов, там прав план
+  const sameReps = !!ex?.prev && Math.abs(ex.prev.reps - plannedReps) <= 2;
+  const showRec = !!ex && !!cur && !dayLighter && !deloadWeek && sameReps && doneOfEx === 0 && recWeight != null && cur.weight > 0
     && recWeight !== cur.weight && Math.abs(recWeight - cur.weight) / cur.weight <= 0.25;
 
   // совет после подхода («вес лёгкий» / «тяжеловат») — кнопкой, если впереди есть подход с весом
@@ -371,6 +381,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
 
               {/* план из программы: запас и темп — словами; мышцы и зал — только у активного */}
               {active && how && <p style={{ margin: '8px 2px 0', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.4 }}>{how}</p>}
+              {active && deloadWeek && <p style={{ margin: '4px 2px 0', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.4 }}>Лёгкая неделя: вес ниже обычного специально.</p>}
               {gymHint(e) && (
                 <div className={e.gym?.newHere ? 'gym-hint new' : 'gym-hint'}><Icon name="pin" size={15} style={{ flexShrink: 0, marginTop: 2 }} /><span>{gymHint(e)}</span></div>
               )}
@@ -421,10 +432,11 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               {active && showRec && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, padding: '10px 10px 10px 14px', borderRadius: 14, background: 'var(--surface-2)' }}>
                   <span style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.4, color: 'var(--text-dim)' }}>
-                    <b style={{ color: 'var(--text)' }}>Сегодня — {fmt(recWeight!)} кг.</b> {recWhy}
+                    {/* оба числа рядом: подсказка «62,5» над таблицей с «52,5» сбивала (владелец 03.11.2026) */}
+                    <b style={{ color: 'var(--text)' }}>{recWeight! > cur!.weight ? 'Можно' : 'Лучше'} {fmt(recWeight!)} кг, а не {fmt(cur!.weight)}.</b> {recWhy}
                   </span>
                   <button onClick={applySuggestion} style={{ flexShrink: 0, minHeight: 44, padding: '0 16px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 650 }}>
-                    Поставить
+                    Поставить {fmt(recWeight!)}
                   </button>
                 </div>
               )}
@@ -523,19 +535,25 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                   <div style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.3 }}>{fb.fb.title}</div>
                 ))}
                 <div style={{ fontSize: 14, fontWeight: 650, lineHeight: 1.3 }}>Как первый подход?</div>
+                {/* «как надо» без числа непонятно (владелец 03.11.2026): говорим, сколько должно оставаться */}
+                <div style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.35 }}>
+                  {targetRir > 0 ? `По плану после подхода должны оставаться силы ещё на ${pluralRu(targetRir, 'повтор', 'повтора', 'повторов')}` : 'По плану — до отказа: следующий повтор уже не получится'}
+                </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {[
-                    { label: 'Легко', rir: 3, hint: 'Мог бы ещё 3 и больше' },
-                    { label: 'Как надо', rir: targetRir, hint: 'Запас как по плану' },
-                    { label: 'Тяжело', rir: 0, hint: 'Больше ни одного' },
+                    { label: 'Легко', rir: targetRir + 2, hint: `мог ещё ${targetRir + 2}+` },
+                    { label: 'Как надо', rir: targetRir, hint: targetRir > 0 ? `мог ещё ${targetRir}` : 'больше никак' },
+                    // при плане «до отказа» тяжелее некуда: тяжело значит не добрал повторы
+                    { label: 'Тяжело', rir: 0, hint: targetRir > 1 ? 'мог ещё 0–1' : targetRir === 1 ? 'больше никак' : 'не добрал' },
                   ].map((o) => (
                     <button
                       key={o.label}
                       onClick={() => answerFirst(o.rir)}
-                      aria-label={`${o.label}: ${o.hint.toLowerCase()}`}
-                      style={{ flex: 1, minWidth: 0, minHeight: 44, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}
+                      aria-label={`${o.label}: ${o.hint}`}
+                      style={{ flex: 1, minWidth: 0, minHeight: 52, padding: '6px 4px', borderRadius: 18, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}
                     >
-                      {o.label}
+                      <span style={{ display: 'block', lineHeight: 1.2 }}>{o.label}</span>
+                      <span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: 'var(--text-mute)', lineHeight: 1.25 }}>{o.hint}</span>
                     </button>
                   ))}
                 </div>

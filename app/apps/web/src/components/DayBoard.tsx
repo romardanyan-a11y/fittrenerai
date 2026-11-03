@@ -48,7 +48,7 @@ export function DayTabs({ value, onChange }: { value: DayOffset; onChange: (v: D
 type Action = { label: string; onClick: () => void; icon?: IconName; ghost?: boolean };
 
 /** Тренировка дня: что, с чего начать, неделя кружками и одна кнопка тушью. Касание мимо кнопок — тренировка целиком. */
-export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, openLabel, ariaLabel, week, onWeek, barKg }: {
+export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, openLabel, ariaLabel, week, onWeek, barKg, days }: {
   tag: string;
   title: string;
   sub?: string | null;
@@ -62,6 +62,8 @@ export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, op
   onWeek?: () => void;
   /** вес первой штанги дня — заряженный гриф на карточке */
   barKg?: number | null;
+  /** тренировки недели буквами: выбрать нужную прямо здесь, без шторок (владелец 03.11.2026) */
+  days?: Array<{ key: string; label: string; aria: string; done: boolean; selected: boolean; optional: boolean; onClick: () => void }>;
 }) {
   return (
     <section className="gym-card" aria-label={ariaLabel} onClick={onOpen} data-clip-ok>
@@ -78,6 +80,22 @@ export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, op
       </div>
       <h2 className="gym-card-title">{title}</h2>
       {sub && <div className="gym-card-sub">{sub}</div>}
+      {days && days.length > 1 && (
+        <div className="gym-days" role="group" aria-label="Какую тренировку сделать">
+          {days.map((d) => (
+            <button
+              key={d.key}
+              type="button"
+              aria-label={d.aria}
+              aria-pressed={d.selected}
+              className={['gym-day', d.done ? 'done' : '', d.selected ? 'on' : '', d.optional ? 'opt' : ''].filter(Boolean).join(' ')}
+              onClick={(e) => { e.stopPropagation(); d.onClick(); }}
+            >
+              {d.done && !d.selected ? <Icon name="check" size={17} strokeWidth={2.6} /> : d.label}
+            </button>
+          ))}
+        </div>
+      )}
       {barKg ? <LoadedBar weightKg={barKg} /> : null}
       {week && <WeekStrip m={week} onOpen={onWeek} />}
       {action && (
@@ -170,7 +188,7 @@ export function WaterBlock({ clientId }: { clientId: string }) {
 /* ------------------------------ настройка главной ------------------------------ */
 
 export type HomeBlock = 'gym' | 'nutrition' | 'water' | 'habits';
-const BLOCK_NAMES: Record<HomeBlock, string> = { gym: 'Тренировка', nutrition: 'Питание', water: 'Вода', habits: 'Привычки' };
+const BLOCK_NAMES: Record<HomeBlock, string> = { gym: 'Тренировка', nutrition: 'Питание', water: 'Вода', habits: 'Добавки и режим' };
 const DEFAULT_ORDER: HomeBlock[] = ['gym', 'nutrition', 'water', 'habits'];
 const KEY = 'fit.home.blocks';
 

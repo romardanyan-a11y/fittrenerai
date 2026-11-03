@@ -299,6 +299,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
     loadAdjust: loadAdjustDto(w.loadAdjust),
     note: w.notes ?? null,
     gymId: w.gymId ?? null,
+    programWeek: w.programWeek ?? null,
     exercises: w.exercises.map((we) => ({
       id: we.id,
       exerciseId: we.exerciseId,

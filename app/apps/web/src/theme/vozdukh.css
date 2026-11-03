@@ -644,6 +644,33 @@ button.air-ring-cell:active {
   line-height: 1.35;
   color: var(--text-mute);
 }
+.gym-days {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.gym-day {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+.gym-day.done { background: var(--hero-green, #1d7f46); color: #fff; }
+/* «по желанию» — пунктиром: день есть, но его можно пропустить */
+.gym-day.opt:not(.done):not(.on) { background: none; box-shadow: inset 0 0 0 1.5px var(--text-mute); outline: 0; }
+.gym-day.on { background: var(--volt); color: var(--volt-ink); }
+
 .gym-card-corner {
   position: relative;
   z-index: 1;

@@ -16,7 +16,7 @@ import { localHour } from './time.js';
 const HOUR_FROM = 9;
 const HOUR_TO = 21;
 
-const setsWord = (n: number) => `${n} ${pluralRu(n, 'подход', 'подхода', 'подходов')}`;
+const setsWord = (n: number) => pluralRu(n, 'подход', 'подхода', 'подходов');
 const nameOf = (title: string | null) => (title ? `«${title}»` : 'без названия');
 
 /** Закрывает тренировку временем последнего действия: в тот день и без часов простоя. */

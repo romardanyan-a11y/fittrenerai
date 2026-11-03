@@ -54,6 +54,12 @@ function flush(keepalive = false) {
     });
 }
 
+/** Вышли из тренировки или свернули: отправить, что есть, не дожидаясь паузы. */
+export function flushWorkoutSync() {
+  dirty = true;
+  flush();
+}
+
 /** Перед завершением: два сохранения разом создали бы новые подходы дважды. */
 export async function settleWorkoutSync() {
   if (timer != null) { window.clearTimeout(timer); timer = null; }

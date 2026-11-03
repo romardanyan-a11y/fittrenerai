@@ -3,7 +3,7 @@ import type { ProgramWeek, ProgramSchedule, ProgramScheduleInput, ProgramSession
 import { isTimedExercise, timedSeconds } from '@fit/shared';
 import { randomUUID } from 'node:crypto';
 import { TZ, addDays, dateWeekday, localDate, localDayRange, localInstant } from './time.js';
-import { isOptionalDay } from '@fit/domain';
+import { dayIsOptional, nextPlannedDay } from '@fit/domain';
 
 /**
  * «Программа → расписание одной кнопкой».
@@ -63,7 +63,7 @@ export function layoutProgram(
   const days: { week: number; day: number }[] = [];
   for (const w of weeks) {
     w.days.forEach((d, i) => {
-      if (skipOptional && isOptionalDay(d.title)) return;
+      if (skipOptional && dayIsOptional(d)) return;
       if (w.week > from.week || (w.week === from.week && i + 1 >= from.day)) days.push({ week: w.week, day: i + 1 });
     });
   }
@@ -97,7 +97,7 @@ const lockProgram = (tx: Tx, clientId: string) => tx.$executeRaw`SELECT pg_advis
  * программы (их делали по ней же). null — программа пройдена целиком.
  */
 async function continueFrom(tx: Tx, tenantId: string, clientId: string, programCreatedAt: Date, weeks: ProgramWeek[]) {
-  const last = await tx.workout.findFirst({
+  const rows = await tx.workout.findMany({
     where: {
       tenantId, clientId, programWeek: { not: null }, status: { in: ['in_progress', 'completed'] },
       OR: [{ startedAt: { gte: programCreatedAt } }, { source: 'import' }],
@@ -105,10 +105,22 @@ async function continueFrom(tx: Tx, tenantId: string, clientId: string, programC
     orderBy: { startedAt: 'desc' },
     select: { programWeek: true, programDay: true },
   });
-  if (!last?.programWeek || !last.programDay) return { week: 1, day: 1 };
-  const flat = weeks.flatMap((w) => w.days.map((_, i) => ({ week: w.week, day: i + 1 })));
-  const idx = flat.findIndex((x) => x.week === last.programWeek && x.day === last.programDay);
-  return idx < 0 ? { week: 1, day: 1 } : flat[idx + 1] ?? null;
+  const last = rows[0];
+  if (!last?.programWeek || !last.programDay) return nextPlannedDay(weeks, null);
+  const next = nextPlannedDay(weeks, { week: last.programWeek, day: last.programDay }, rows.map((r) => `${r.programWeek}:${r.programDay}`));
+  const at = (w: number) => weeks.findIndex((x) => x.week === w);
+  // последняя неделя закрыта — программа пройдена, по кругу здесь не идём
+  return at(last.programWeek) >= 0 && at(next.week) < at(last.programWeek) ? null : next;
+}
+
+/** Первая дата с выбранным днём недели, когда нужное время ещё впереди. */
+export function firstSlotDate(weekdays: number[], time: string, tz: string | null | undefined, now = new Date()): string {
+  const zone = validTimeZone(tz);
+  let date = localDate(now, zone);
+  for (let i = 0; i < 8; i++, date = addDays(date, 1)) {
+    if (weekdays.includes(dateWeekday(date)) && localInstant(date, time, zone).getTime() > now.getTime()) return date;
+  }
+  return localDate(now, zone);
 }
 
 /** Поставить программу в расписание (или переставить). Будущие тренировки программы пересоздаются. */
@@ -131,7 +143,7 @@ export async function scheduleProgram(tenantId: string, clientId: string, input:
     if (!program) return { error: 'PROGRAM_NOT_FOUND' };
     const weeks = program.plan as ProgramWeek[];
     const perWeek = weeks[0]?.days.length ?? 0;
-    const required = (weeks[0]?.days ?? []).filter((d) => !isOptionalDay(d.title)).length;
+    const required = (weeks[0]?.days ?? []).filter((d) => !dayIsOptional(d)).length;
     // по дню недели на тренировку — тогда в неделе программы ровно одна неделя календаря;
     // дни «по желанию» можно не ставить в календарь
     if (input.weekdays.length !== perWeek && input.weekdays.length !== required) return { error: 'WEEKDAYS_MISMATCH', perWeek };

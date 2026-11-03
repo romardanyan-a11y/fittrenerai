@@ -83,7 +83,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
           <Button variant="surface" onClick={() => setConfig(true)} style={{ minHeight: 40, padding: '0 12px', flexShrink: 0, fontSize: 14 }}>Выбрать</Button>
         </Card>
         {createPortal(
-          <Sheet local open={config} onClose={() => setConfig(false)} title="Мои привычки">
+          <Sheet local open={config} onClose={() => setConfig(false)} title="Что отмечать каждый день">
             <HabitsConfigEditor clientId={clientId} state={state} weightKg={weightKg} heightCm={heightCm} />
           </Sheet>,
           document.body,
@@ -124,7 +124,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
       <Card style={{ marginTop: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
           <div style={{ minWidth: 0 }}>
-            <h3 style={{ margin: '0 0 2px', fontSize: 17 }}>Режим дня</h3>
+            <h3 style={{ margin: '0 0 2px', fontSize: 17 }}>Добавки и режим</h3>
             <p style={{ margin: 0, fontSize: 14, color: 'var(--text-mute)' }}>Сон, белок и вода ускоряют восстановление</p>
           </div>
           {/* «3/5» — уже в плитке «Привычки» в «Неделе»; здесь — полоса ниже (разбор 08.10.2026) */}
@@ -197,7 +197,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
         document.body,
       )}
       {createPortal(
-        <Sheet local open={config} onClose={() => setConfig(false)} title="Мои привычки">
+        <Sheet local open={config} onClose={() => setConfig(false)} title="Что отмечать каждый день">
           <HabitsConfigEditor clientId={clientId} state={state} weightKg={weightKg} heightCm={heightCm} />
         </Sheet>,
         document.body,
@@ -312,7 +312,7 @@ function HabitsConfigEditor({ clientId, state, weightKg, heightCm }: { clientId:
       {/* готовые шаблоны — добавить одним касанием */}
       {HABIT_TEMPLATES.some((t) => !cfg.custom.some((c) => c.id === t.id)) && (
         <>
-          <div style={{ fontSize: 14, color: 'var(--text-mute)', margin: '16px 0 8px 2px' }}>Добавить из готовых</div>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', margin: '16px 0 8px 2px' }}>Добавки и привычки: добавить</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {HABIT_TEMPLATES.filter((t) => !cfg.custom.some((c) => c.id === t.id)).map((t) => (
               <button

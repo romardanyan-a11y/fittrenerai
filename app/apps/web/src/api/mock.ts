@@ -40,6 +40,7 @@ import { ProgramRequestSchema, isTimedExercise, timedSeconds } from '@fit/shared
 import { DEFAULT_MEASUREMENT_ZONES, SELF_TENANT } from '@fit/shared';
 import { storageGet, storageSet, storageRemove } from '../lib/storage.js';
 import { guardedParts, riskyForParts, buildBookWeeks, bookLoadText } from '@fit/domain';
+import { adaptProgram as adaptProgramPlan, applyAdapt } from '@fit/domain';
 
 /** Назначенные клиенту тренировки в мок-режиме (в памяти). */
 const assigned: Record<string, import('@fit/shared').AssignedWorkout[]> = {};
@@ -2660,6 +2661,35 @@ export const mockApi: Api = {
   },
 
   /* ---- monthly client program ---- */
+  async adaptProgramPreview(clientId, body) {
+    await delay(150);
+    const p = programs[clientId];
+    const byId = new Map(EXERCISES.map((e) => [e.id, e]));
+    const weeks = p?.weeks ?? [];
+    const first = weeks[0]?.days[0]?.exercises[0];
+    // демо: по первому упражнению план отстал от последней тренировки
+    const history = first?.weightKg ? { [first.exerciseId]: [{ at: new Date(Date.now() - 2 * 86_400_000).toISOString(), weight: first.weightKg + 10, reps: first.reps, rpe: null }] } : {};
+    const today = new Date().getDay();
+    const offsets = body.weekdays.map((d) => (d - today + 7) % 7);
+    const start = body.weekdays[offsets.indexOf(Math.min(...offsets))] ?? today;
+    return adaptProgramPlan({
+      weeks, lastDone: null, doneDays: [], weekdays: body.weekdays, optionalDays: body.optionalDays, startWeekday: start,
+      musclesOf: (id) => { const e = byId.get(id); return e ? { primary: e.primaryMuscles, secondary: e.secondaryMuscles } : null; },
+      history, notes: [], nowMs: Date.now(),
+    });
+  },
+  async adaptProgramApply(clientId, body) {
+    await delay(150);
+    const p = programs[clientId];
+    if (!p) throw new Error('PROGRAM_NOT_FOUND');
+    const preview = await mockApi.adaptProgramPreview(clientId, body);
+    p.weeks = applyAdapt(p.weeks, preview, body.optionalDays, preview.weights.filter((w) => body.weights?.includes(w.exerciseId) ?? true));
+    return { first: null };
+  },
+  async adaptProgramAi() {
+    await delay(300);
+    return { text: 'Дни разведены так, чтобы одни и те же мышцы не шли подряд. Веса подняты там, где последняя тренировка обогнала план. На ближайшей тренировке проверь новый вес первым подходом.' };
+  },
   async getProgram(clientId) {
     await delay(100);
     const p = programs[clientId];

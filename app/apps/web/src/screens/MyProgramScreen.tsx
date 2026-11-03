@@ -264,7 +264,15 @@ function MyProgramScreenInner() {
       {isSelf && program && (
         <Sheet local open={editOpen} onClose={() => setEditOpen(false)} title="Изменить программу">
           <ListCard style={{ background: 'var(--surface-2)' }}>
-            <ListRow first onClick={() => { setEditOpen(false); show('program', { clientId }); }}>
+            <ListRow first onClick={() => { setEditOpen(false); show('adapt-program', { clientId }); }}>
+              <EditIcon name="calendar" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Подстроить</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>новые дни, «по желанию», веса по факту</div>
+              </div>
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
+            </ListRow>
+            <ListRow onClick={() => { setEditOpen(false); show('program', { clientId }); }}>
               <EditIcon name="edit" />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Настроить эту</div>
@@ -316,7 +324,7 @@ function MyProgramScreenInner() {
 }
 
 /** Значок строки в шторке — белая плашка на лунке (DESIGN.md, Lists). */
-function EditIcon({ name }: { name: 'edit' | 'sparkles' | 'note' }) {
+function EditIcon({ name }: { name: 'edit' | 'sparkles' | 'note' | 'calendar' }) {
   return (
     <span style={{ width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-dim)' }}>
       <Icon name={name} size={17} />

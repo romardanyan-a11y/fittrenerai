@@ -89,6 +89,12 @@ export const DEFAULT_HABITS_CONFIG: HabitsConfig = { off: [], on: [], custom: []
  * постоянные — один шаблон нельзя добавить дважды.
  */
 export const HABIT_TEMPLATES: CustomHabit[] = [
+  // добавки — первыми: их удобнее всего отмечать здесь, рядом с тренировками (владелец 03.11.2026)
+  { id: 'custom_omega3', title: 'Омега-3', emoji: '💊' },
+  { id: 'custom_vitd', title: 'Витамин D', emoji: '💊' },
+  { id: 'custom_magnesium', title: 'Магний', emoji: '💊' },
+  { id: 'custom_whey', title: 'Протеин', emoji: '🥤' },
+  { id: 'custom_multivit', title: 'Витамины', emoji: '💊' },
   { id: 'custom_nosugar', title: 'Без сладкого', emoji: '🍬' },
   { id: 'custom_veggies', title: 'Овощи в каждый приём', emoji: '🥦' },
   { id: 'custom_protbreakfast', title: 'Завтрак с белком', emoji: '🍳' },

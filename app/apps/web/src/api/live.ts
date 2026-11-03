@@ -2,7 +2,7 @@ import type { Api } from './types.js';
 import type { ApiEnvelope, FoodRecognition } from '@fit/shared';
 import { getInitData, isTelegram } from '../platform/telegram.js';
 import { webToken, saveWebToken, clearWebToken } from '../lib/webSession.js';
-import { reportUnreachable } from '../lib/paths.js';
+import { otherPathAlive, reportUnreachable, switchPath } from '../lib/paths.js';
 
 // PROD: всегда same-origin '/api' — воркер Cloudflare проксирует на бэкенд.
 // (Прямые запросы на onrender.com из РФ молча душит DPI; same-origin решает и это, и CORS.)
@@ -60,6 +60,9 @@ async function signInTelegram<T>(): Promise<T> {
       last = e;
       // неверные данные входа, лимит — повтор не поможет
       if (!(e instanceof Error) || !/^(NETWORK_ERROR|BAD_RESPONSE|HTTP_5\d\d)$/.test(e.message)) throw e;
+      // две попытки мимо, а запасной путь на связи: чаще всего VPN не пускает к серверу в Москве.
+      // Переходим сами, а не ждём третью попытку и кнопку на экране ошибки (владелец 03.11.2026)
+      if (i === 1 && (await otherPathAlive()) && switchPath()) return new Promise<T>(() => undefined);
     }
   }
   // все попытки — мимо: сервер этого не видел; рассказать ему через другой путь (lib/paths.ts)
@@ -401,6 +404,9 @@ export const liveApi: Api = {
   adminPerson: (userId) => req(`/admin/person/${encodeURIComponent(userId)}`),
   adminFriction: (q) => req(`/admin/friction?days=${q.days}`),
   getWeekReview: (clientId) => req(`/clients/${encodeURIComponent(clientId)}/week-review`),
+  adaptProgramPreview: (clientId, body) => req(`/clients/${encodeURIComponent(clientId)}/program/adapt/preview`, { method: 'POST', timeoutMs: READ_TIMEOUT_MS, body: JSON.stringify(body) }),
+  adaptProgramApply: (clientId, body) => req(`/clients/${encodeURIComponent(clientId)}/program/adapt/apply`, { method: 'POST', body: JSON.stringify(body) }),
+  adaptProgramAi: (clientId, body) => req(`/clients/${encodeURIComponent(clientId)}/program/adapt/ai`, { method: 'POST', body: JSON.stringify(body) }),
   askWeekReviewAI: (clientId, weekStart) => req(`/clients/${encodeURIComponent(clientId)}/week-review/ai`, { method: 'POST', body: JSON.stringify({ weekStart }) }),
   joinProWaitlist: (planCode, period = 'month') => req('/billing/waitlist', { method: 'POST', body: JSON.stringify({ planCode, period }) }),
   createCheckout: (planCode, period = 'month') => req('/billing/create-checkout', { method: 'POST', body: JSON.stringify({ planCode, period }) }),
