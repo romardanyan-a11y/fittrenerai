@@ -1,10 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
 import { prisma } from '@fit/db';
-import { ok, fail, ctx, canAccessClient } from './http.js';
+import { ok, fail, ctx, canAccessClient, type Ctx } from './http.js';
 import { openAppKeyboard, TG_API, TG_TIMEOUT_MS, TG_FILE_TIMEOUT_MS, tgDownloadAny } from './telegram-bot.js';
 import { APP_NAME } from '@fit/shared';
-import { MediaError, isLocalId, openMedia, parseRange, readMedia, saveMedia, sniff, storageReady, sweepMedia } from './storage.js';
+import { MediaError, deleteMedia, isLocalId, openMedia, parseRange, readMedia, saveMedia, sniff, storageReady, sweepMedia } from './storage.js';
+import { UploadLimiter } from './security.js';
 
 /**
  * Фото и видео людей: прогресс «до/после», аватары, видео техники и подходов, фото еды.
@@ -17,9 +18,26 @@ const MAX_BYTES = 20 * 1024 * 1024;
 const TOO_BIG = { image: 'фото больше 20 МБ', video: 'видео больше 20 МБ — снимите короче' } as const;
 const BAD_KIND = { image: 'нужна картинка JPEG, PNG или WebP', video: 'нужно видео MP4, MOV или WebM' } as const;
 
+/**
+ * Лимит загрузок (аудит 03.11.2026): до 20 МБ за раз при общем потолке 300 запросов в минуту с
+ * адреса наполняли бы диск сервера, где лежит и база. Гостю (ещё не выбрал роль) файлы не нужны.
+ */
+const uploads = new UploadLimiter();
+
+/** Можно ли этому человеку загрузить ещё файл; null — да, и файл уже посчитан. */
+export function uploadRefusal(c: Ctx): ReturnType<typeof fail> | null {
+  if (c.role === 'guest') return fail('FORBIDDEN', 'сначала выберите, тренер вы или занимаетесь');
+  const hit = uploads.take(c.userId);
+  if (hit === 'minute') return fail('RATE_LIMITED', 'слишком много файлов подряд — подождите минуту');
+  if (hit === 'day') return fail('RATE_LIMITED', 'на сегодня файлов уже слишком много — продолжим завтра');
+  return null;
+}
+
 /** Принять файл из формы и положить на сервер: id для базы или готовый ответ с ошибкой. */
-async function upload(req: FastifyRequest, kind: 'image' | 'video'): Promise<string | ReturnType<typeof fail>> {
+async function upload(req: FastifyRequest, c: Ctx, kind: 'image' | 'video'): Promise<string | ReturnType<typeof fail>> {
   if (!storageReady()) return fail('NOT_CONFIGURED', 'хранилище файлов не настроено');
+  const refused = uploadRefusal(c);
+  if (refused) return refused;
   const file = await req.file().catch(() => undefined);
   if (!file) return fail('NO_FILE', 'файл не передан');
   let buf: Buffer;
@@ -29,6 +47,7 @@ async function upload(req: FastifyRequest, kind: 'image' | 'video'): Promise<str
     return fail('FILE_TOO_LARGE', TOO_BIG[kind]);
   }
   if (file.file.truncated) return fail('FILE_TOO_LARGE', TOO_BIG[kind]);
+  uploads.addBytes(c.userId, buf.length);
   return saveImageOrVideo(buf, kind);
 }
 
@@ -98,7 +117,7 @@ export async function registerMedia(app: FastifyInstance) {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const { exerciseId } = req.params as { exerciseId: string };
-    const fileId = await upload(req, 'video');
+    const fileId = await upload(req, c, 'video');
     if (typeof fileId !== 'string') return fileId;
     // поле зовётся telegramFileId по истории — теперь в нём id файла на сервере
     await prisma.exerciseVideo.upsert({
@@ -151,7 +170,7 @@ export async function registerMedia(app: FastifyInstance) {
       ? Number(q.weightKg) : null;
     const note = typeof q.note === 'string' && q.note.trim() ? q.note.trim().slice(0, 300) : null;
 
-    const fileId = await upload(req, 'image');
+    const fileId = await upload(req, c, 'image');
     if (typeof fileId !== 'string') return fileId;
     const photo = await prisma.progressPhoto.create({
       data: { tenantId: c.tenantId, clientId: id, telegramFileId: fileId, weightKg, note, uploadedByUserId: c.userId },
@@ -211,7 +230,7 @@ export async function registerMedia(app: FastifyInstance) {
   // свой аватар (тренер или клиент со своим Telegram-логином)
   app.post('/me/avatar', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-    const fileId = await upload(req, 'image');
+    const fileId = await upload(req, c, 'image');
     if (typeof fileId !== 'string') return fileId;
     await prisma.user.update({ where: { id: c.userId }, data: { avatarFileId: fileId } });
     // клиент меняет себе — держим в синхроне и Client.avatarFileId, иначе на своей же
@@ -237,7 +256,7 @@ export async function registerMedia(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
-    const fileId = await upload(req, 'image');
+    const fileId = await upload(req, c, 'image');
     if (typeof fileId !== 'string') return fileId;
     await prisma.client.update({ where: { id }, data: { avatarFileId: fileId } });
     return ok({ fileId });
@@ -259,7 +278,7 @@ export async function registerMedia(app: FastifyInstance) {
     // ?story=1 — картинка для «В историю» Telegram: shareToStory берёт только HTTPS-ссылку,
     // поэтому кладём её на наш сервер (без сообщения человеку) и отдаём id → /media/:id
     if (q.story === '1') {
-      const fileId = await upload(req, 'image');
+      const fileId = await upload(req, c, 'image');
       if (typeof fileId !== 'string') return fileId;
       return ok({ sent: false, fileId });
     }
@@ -267,6 +286,8 @@ export async function registerMedia(app: FastifyInstance) {
     const user = await prisma.user.findUnique({ where: { id: c.userId } });
     const chatId = user?.telegramUserId;
     if (!chatId) return fail('NO_TELEGRAM', 'нужен вход через Telegram');
+    const refused = uploadRefusal(c);
+    if (refused) return refused;
 
     const file = await req.file();
     if (!file) return fail('NO_FILE', 'файл не передан');
@@ -311,6 +332,8 @@ export async function registerMedia(app: FastifyInstance) {
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     const chatId = client.user?.telegramUserId;
     if (!chatId) return fail('CLIENT_NO_TELEGRAM', 'клиент ещё не подключил Telegram — отправьте ему приглашение');
+    const refused = uploadRefusal(c);
+    if (refused) return refused;
 
     const file = await req.file();
     if (!file) return fail('NO_FILE', 'файл не передан');
@@ -371,7 +394,7 @@ export async function registerMedia(app: FastifyInstance) {
     // клиент прикрепляет видео только к своим подходам
     if (!(await canAccessClient(c, set.workoutExercise.workout.clientId))) return fail('FORBIDDEN', 'нельзя менять чужую тренировку');
 
-    const fileId = await upload(req, 'video');
+    const fileId = await upload(req, c, 'video');
     if (typeof fileId !== 'string') return fileId;
 
     const row = await prisma.workoutSetMedia.create({
@@ -401,6 +424,17 @@ export async function registerMedia(app: FastifyInstance) {
 /* ------------------- перенос старых файлов из Telegram и уборка ------------------- */
 
 type Row = { id: string; fileId: string | null };
+
+/**
+ * Стереть файлы удалённого человека сразу, а не суточной уборкой: адрес /media/<id> открывается
+ * без входа. Файл, на который ссылается другая запись, оставляем.
+ */
+export async function eraseMedia(ids: Array<string | null | undefined>) {
+  const candidates = [...new Set(ids)].filter((id): id is string => !!id && isLocalId(id));
+  if (!candidates.length) return;
+  const inUse = await mediaInUse();
+  await Promise.all(candidates.filter((id) => !inUse.has(id)).map(deleteMedia));
+}
 
 /** Все id наших файлов, на которые ссылается база. */
 async function mediaInUse(): Promise<Set<string>> {

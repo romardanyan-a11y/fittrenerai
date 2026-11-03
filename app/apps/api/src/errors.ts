@@ -57,6 +57,8 @@ export async function recordError(e: {
   userAgent?: string | null;
   build?: string | null;
   userId?: string | null;
+  /** false — только запись: без входа кто угодно слал бы сообщения в чат тревог, меняя текст ошибки */
+  alert?: boolean;
 }): Promise<number | null> {
   try {
     const fingerprint = errorFingerprint(e.kind, e.message, e.stack);
@@ -72,7 +74,7 @@ export async function recordError(e: {
       },
       select: { count: true },
     });
-    if (ALERT_CHAT && ALERT_AT.has(row.count)) {
+    if (e.alert !== false && ALERT_CHAT && ALERT_AT.has(row.count)) {
       const where = e.kind === 'server' ? 'API' : 'приложении';
       const text = [
         `⚠️ Ошибка в ${where}${row.count > 1 ? ` — уже ${pluralRu(row.count, 'раз', 'раза', 'раз')}` : ' (новая)'}`,
@@ -103,6 +105,7 @@ export function registerErrors(app: FastifyInstance) {
       ...r.data,
       userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
       userId: c?.userId ?? null,
+      alert: Boolean(c),
     });
     return ok({ ok: true });
   });

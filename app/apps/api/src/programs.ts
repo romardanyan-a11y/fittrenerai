@@ -20,7 +20,7 @@ import {
 import { adaptProgram as adaptPlan, applyAdapt, type AdaptSession } from '@fit/domain';
 import { BASE_WEIGHTS, EXERCISES, isCoreExercise, isCommonExercise, popularRank, bookProgram, BOOK_NAME } from '@fit/shared/data';
 import { z } from 'zod';
-import { ok, fail, ctx, canAccessClient, ownClientId, type Ctx } from './http.js';
+import { ok, fail, ctx, canAccessClient, canEditProgram, isCoach, ownClientId, type Ctx } from './http.js';
 import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT, GIFS_ON } from './features.js';
 import { checkAndCountUsage, refundUsage } from './entitlements.js';
 import { track } from './analytics.js';
@@ -51,19 +51,6 @@ const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | n
   return r.success ? r.data : null;
 };
 const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
-const isCoach = (c: Ctx) => c.role === 'owner' || c.role === 'coach';
-
-/**
- * Клиент тренера может составить программу себе сам (владелец 19.10.2026: «тренер увидит,
- * исправит, если что»): только на своей карточке и только пока программы нет или она его
- * собственная (meta.by === 'client'). Программу, которую назначил тренер, клиент не перепишет.
- */
-async function canEditProgram(c: Ctx, clientId: string): Promise<boolean> {
-  if (isCoach(c)) return true;
-  if (c.role !== 'client' || (await ownClientId(c)) !== clientId) return false;
-  const p = await prisma.clientProgram.findFirst({ where: { tenantId: c.tenantId, clientId }, select: { meta: true } });
-  return !p || (p.meta as { by?: string } | null)?.by === 'client';
-}
 
 /** Дома нет штанги и тренажёров — тот же список, что в features.ts/server.ts. */
 const HOME_EQUIPMENT = [

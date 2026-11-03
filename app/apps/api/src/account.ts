@@ -5,18 +5,21 @@ import { SELF_TENANT } from '@fit/shared';
 import { ok, fail, ctx } from './http.js';
 import { tgCall } from './telegram-bot.js';
 import { forgetUserSessions } from './auth.js';
+import { eraseMedia } from './media.js';
 
 /**
  * «Удалить мои данные» (152-ФЗ, ст. 14 и 21; политика, раздел 7): человек сам удаляет аккаунт
  * и всё, что о нём хранится, — это же и отзыв согласия на сведения о здоровье. Сразу и целиком,
  * одной транзакцией: карточки клиента во всех кабинетах (и у бывших тренеров), свой кабинет у
  * занимающегося сам, тренировки, замеры, фото, питание, самочувствие, переписка, входы.
- * Остаются только сведения о платежах — их хранить требует закон.
+ * Файлы стираются сразу (адрес файла открывается без входа), история действий и входы на сайт —
+ * вместе со всем (аудит 03.11.2026). Остаются только сведения о платежах — их хранить требует закон;
+ * и резервные копии базы и файлов, пока не истекут 14 дней (deploy/timeweb/backup.sh).
  *
  * Тренер так себя не удаляет: в его кабинете — данные его клиентов, это решается через бота.
  */
 export async function deletePersonalData(userId: string): Promise<{ clients: number; tenants: number; coachesNotified: string[] }> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, displayName: true } });
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, displayName: true, telegramUserId: true, avatarFileId: true } });
   if (!user) return { clients: 0, tenants: 0, coachesNotified: [] };
 
   const memberships = await prisma.tenantMembership.findMany({ where: { userId }, include: { tenant: { select: { id: true, type: true } } } });
@@ -35,6 +38,21 @@ export async function deletePersonalData(userId: string): Promise<{ clients: num
   });
 
   const byClient = { clientId: { in: clientIds } };
+  // какие файлы стереть — узнать можно только до транзакции: ссылки на них уйдут вместе со строками
+  const fileRow = { telegramFileId: true } as const;
+  const [photos, meals, setVideos, tenantVideos, clientAvatars] = await Promise.all([
+    prisma.progressPhoto.findMany({ where: byClient, select: fileRow }),
+    prisma.mealPhoto.findMany({ where: byClient, select: fileRow }),
+    prisma.workoutSetMedia.findMany({ where: byClient, select: fileRow }),
+    selfTenantIds.length ? prisma.exerciseVideo.findMany({ where: { tenantId: { in: selfTenantIds } }, select: fileRow }) : [],
+    prisma.client.findMany({ where: { id: { in: clientIds } }, select: { avatarFileId: true } }),
+  ]);
+  const files = [
+    ...[...photos, ...meals, ...setVideos, ...tenantVideos].map((r) => r.telegramFileId),
+    ...clientAvatars.map((r) => r.avatarFileId),
+    user.avatarFileId,
+  ];
+
   await prisma.$transaction([
     // таблицы без внешнего ключа на клиента — иначе остались бы «сиротами»
     prisma.progressPhoto.deleteMany({ where: byClient }),
@@ -69,11 +87,16 @@ export async function deletePersonalData(userId: string): Promise<{ clients: num
     prisma.session.deleteMany({ where: { userId } }),
     prisma.exerciseFavorite.deleteMany({ where: { userId } }),
     prisma.clientError.deleteMany({ where: { userId } }),
+    // внешних ключей здесь нет: сами не уйдут
+    prisma.productEvent.deleteMany({ where: { OR: [{ userId }, { tenantId: { in: selfTenantIds } }] } }),
+    ...(user.telegramUserId ? [prisma.webLogin.deleteMany({ where: { telegramUserId: user.telegramUserId } })] : []),
     prisma.referral.deleteMany({ where: { OR: [{ invitedUserId: userId }, { referrerUserId: userId }] } }),
     // членства, профили и всё, что ссылается на человека каскадом, — вместе с ним
     prisma.user.delete({ where: { id: userId } }),
   ]);
   forgetUserSessions(userId);
+  // вне транзакции: диск в неё не входит, а не удалось сейчас — подберёт суточная уборка
+  await eraseMedia(files).catch(() => undefined);
 
   const notified: string[] = [];
   for (const coach of coachTargets) {

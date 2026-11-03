@@ -13,16 +13,18 @@ import {
 } from '@fit/domain';
 import { EXERCISE_ALIASES, isCoreExercise, popularRank } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, AnketaSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
-import { issueToken, registerEmail, loginEmail, findOrCreateTelegramUser, revokeToken, extendToken } from './auth.js';
+import { issueToken, findOrCreateTelegramUser, revokeToken, extendToken } from './auth.js';
+import { installClientGate } from './client-gate.js';
+import { installSecurityHeaders, installErrorHandler, trustProxyOption } from './security.js';
 import { registerAnalytics, track, setSourceOnce, sourceFrom } from './analytics.js';
 import { registerWebLogin } from './web-login.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
 } from './ai.js';
 import { ok, fail, ctx, canAccessClient, ownClientId } from './http.js';
-import { checkAndCountUsage, entitlement, startTrialIfNew } from './entitlements.js';
+import { checkAndCountUsage, countWithLimit, refundUsage, entitlement, startTrialIfNew } from './entitlements.js';
 import { registerBilling } from './billing.js';
-import { registerTelegram, attachClientByInvite, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
+import { registerTelegram, requestAttach, promptCoachSwitch, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerWeekReview } from './week-review.js';
 import { registerFeatures, onWorkoutCompleted, saveReadinessAfterWorkout, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
@@ -71,14 +73,16 @@ if (!DEV) {
 const app = Fastify({
   logger: DEV ? true : { level: 'info', redact: ['req.headers.authorization'] },
   bodyLimit: 64 * 1024, // 64 KB — largest legit payload is a parsed workout text
-  // за своим прокси (Caddy на VPS) адрес клиента — в X-Forwarded-For: TRUST_PROXY=1 — верить
-  // одному прокси. Без этого все клиенты для лимита запросов — один адрес прокси, и общий
-  // потолок 300/мин делился бы на всех сразу
-  trustProxy: Number(process.env.TRUST_PROXY ?? 0) > 0 ? Number(process.env.TRUST_PROXY) : false,
+  // за своим прокси (nginx) адрес клиента — в X-Forwarded-For (security.ts). Без этого все клиенты
+  // для лимита запросов — один адрес прокси, и общий потолок 300/мин делился бы на всех сразу
+  trustProxy: trustProxyOption(process.env.TRUST_PROXY),
   // сайт и сервер на одном адресе (Render с WEB_DIST): /api/* — снимаем префикс, как воркер
   // и Caddy; страницы сайта — в раздачу сайта (web-static.ts). Своих маршрутов на /api нет
   rewriteUrl: (req) => rewriteRequestUrl(req.url ?? '/', req.method, req.headers.accept),
 });
+// Заголовки всем ответам и 500 без внутренностей Prisma (security.ts)
+installSecurityHeaders(app, { production: !DEV });
+installErrorHandler(app);
 // Сжатое тело запроса (Content-Encoding: gzip). Из России соединение с Cloudflare рвётся на
 // больших загрузках (~20 КБ+): программа на 13 недель — 90 КБ JSON, сжатая — около 10 КБ.
 // Лимит маршрута (bodyLimit) Fastify считает по уже распакованным байтам — «бомба» не пройдёт.
@@ -112,35 +116,8 @@ function parseBody<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S>
 }
 const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
 
-/* ---- Клиент видит только СВОИ данные ---------------------------------------
- *
- * Все ручки /clients/:id/* проверяли только тенант. Клиент состоит в тенанте
- * своего тренера — значит, подставив чужой id, он прочитал бы замеры, фото,
- * заметки и прогресс других клиентов этого же тренера. Тенант защищает от чужих
- * тренеров, но не от соседа по залу.
- *
- * Заслон один на все маршруты, а не проверка в каждом обработчике: их 34, и
- * забыть в одном — вопрос времени. Новые маршруты закрыты автоматически.
- *
- * Тренеров (owner/coach) хук не трогает: у них доступ ко всем клиентам тенанта
- * законный, и лишнего запроса в базу на каждый вызов не появляется.
- */
-app.addHook('preHandler', async (req, reply) => {
-  const path = req.url.split('?')[0]!;
-  if (!path.startsWith('/clients')) return;
-  const c = await ctx(req);
-  if (!c || c.role !== 'client') return;
-
-  // список клиентов тенанта — это весь список тренера; клиенту его видеть незачем
-  if (path === '/clients' || path === '/clients/') {
-    return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к списку клиентов'));
-  }
-  const own = await ownClientId(c);
-  const requested = path.split('/')[2];
-  if (!own || own !== requested) {
-    return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к данным другого клиента'));
-  }
-});
+// Клиент видит только свои данные — заслон на шаблоне маршрута (client-gate.ts)
+installClientGate(app, { session: ctx, ownClientId });
 
 /* =============================== AUTH =============================== */
 const AUTH_RATE = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
@@ -161,7 +138,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   if (initData && telegramConfigured) {
     // открыть приложение можно из чата прежнего бота и нового — подпись любого из них
     const v = verifyInitData(initData);
-    if (!v) return fail('AUTH_INVALID', 'initData signature invalid');
+    if (!v) return fail('AUTH_INVALID', 'initData invalid or expired');
     const u = v.user;
     viaMainBot = v.viaMain;
     allowsWrite = u.allowsWriteToPm === true;
@@ -192,7 +169,10 @@ async function telegramSession(o: {
   // приглашённый клиент: t.me/<bot>/app?startapp=inv_… → HMAC-проверка + привязка к тенанту тренера
   let invitedTenantId: string | null = null;
   if (startParam?.startsWith('inv_')) {
-    invitedTenantId = (await attachClientByInvite(startParam, tgId, displayName))?.tenantId ?? null;
+    const invited = await requestAttach(startParam, tgId, displayName);
+    if (invited.status === 'attached') invitedTenantId = invited.tenantId;
+    // есть тренер или анкета: вопрос — в чате с ботом, а вход идёт как обычно, ничего не меняя
+    if (invited.status === 'confirm') await promptCoachSwitch(tgId, tgId, invited, true).catch((e) => app.log.warn({ e }, 'coach switch prompt failed'));
   }
 
   const found = await findOrCreateTelegramUser(tgId, { displayName, telegramPhotoUrl: photoUrl ?? null });
@@ -396,7 +376,9 @@ app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
   // короткий код из 6 символов (продиктовал тренер) resolveInviteCode понимает сам
   const code = /inv_/.test(raw) ? raw.replace(/^.*?(inv_[^/?#&\s]+).*$/, '$1') : raw;
   if (await inviteCodeFull(code)) return fail('COACH_FULL', 'У тренера сейчас нет свободных мест — мы сообщили ему.');
-  const attached = await attachClientByInvite(code, user.telegramUserId, user.displayName ?? 'Клиент');
+  // человек сам ввёл код в «Сменить тренера» и подтвердил там же — второй вопрос не нужен
+  const res = await requestAttach(code, user.telegramUserId, user.displayName ?? 'Клиент', { consented: true });
+  const attached = res.status === 'attached' ? res : null;
   if (!attached) return fail('INVALID_INVITE', 'Код приглашения не подошёл. Проверьте ссылку или попросите новую.');
   const membership = await prisma.tenantMembership.findFirst({
     where: { userId: user.id, tenantId: attached.tenantId }, include: { tenant: true },
@@ -407,39 +389,6 @@ app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
     user: { id: user.id, displayName: user.displayName ?? 'Клиент', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role, sessionToken: token,
-  });
-});
-
-/* ---- email/password (Web/PWA fallback, 05_API_SPEC) ---- */
-app.post('/auth/register', AUTH_RATE, async (req) => {
-  const body = parseBody(z.object({
-    email: z.string().email().max(254),
-    password: z.string().min(6).max(128),
-    displayName: z.string().max(100).optional(),
-  }), req.body);
-  if (!body) return fail('BAD_REQUEST', 'email + пароль (мин. 6 символов)');
-  const { email, password, displayName } = body;
-  const r = await registerEmail(email, password, displayName);
-  if (!r.ok) return fail(r.error, 'Email уже занят');
-  const token = await issueToken({ userId: r.user.id, tenantId: r.tenant.id, role: r.role });
-  return ok({
-    user: { id: r.user.id, displayName: r.user.displayName ?? email, telegramUserId: null, avatarFileId: null, telegramPhotoUrl: null },
-    tenant: { id: r.tenant.id, name: r.tenant.name, type: r.tenant.type },
-    role: r.role, sessionToken: token,
-  });
-});
-
-app.post('/auth/login', AUTH_RATE, async (req) => {
-  const body = parseBody(z.object({ email: z.string().email().max(254), password: z.string().min(1).max(128) }), req.body);
-  if (!body) return fail('BAD_REQUEST', 'email + пароль');
-  const { email, password } = body;
-  const r = await loginEmail(email, password);
-  if (!r.ok) return fail(r.error, 'Неверные учётные данные');
-  const token = await issueToken({ userId: r.user.id, tenantId: r.tenant.id, role: r.role });
-  return ok({
-    user: { id: r.user.id, displayName: r.user.displayName ?? email, telegramUserId: r.user.telegramUserId, avatarFileId: null, telegramPhotoUrl: null },
-    tenant: { id: r.tenant.id, name: r.tenant.name, type: r.tenant.type },
-    role: r.role, sessionToken: token,
   });
 });
 
@@ -1416,8 +1365,14 @@ app.post('/ai/parse-workout-text', AI_RATE, async (req) => {
  * (то самое «подтверждение перед записью» из плана — совпадает с уже готовым
  * UI parse-workout-text, отдельного экрана строить не пришлось).
  */
+const TRANSCRIBE_METRIC = 'ai_transcribe_count';
+/** Запись — до минуты, три голосовых заметки в день ≈ 90 в месяц: с запасом для человека. */
+const TRANSCRIBE_MONTHLY_LIMIT = 200;
+
 app.post('/ai/transcribe', AI_RATE, async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  // распознавание платное: у гостя кабинета нет, считать некуда
+  if (c.role === 'guest') return fail('FORBIDDEN', 'сначала выберите, тренер вы или занимаетесь');
   // clientId (в query) идёт только в журнал запросов ИИ — но и туда клиент пишет лишь о себе
   const q = req.query as { clientId?: string };
   if (q.clientId && !(await canAccessClient(c, q.clientId))) return fail('FORBIDDEN', 'нет доступа к другому клиенту');
@@ -1431,7 +1386,13 @@ app.post('/ai/transcribe', AI_RATE, async (req) => {
   }
   if (buf.length > 5 * 1024 * 1024) return fail('FILE_TOO_LARGE', 'запись больше 5 МБ');
 
+  // на человека, как распознавание еды: клиенты тренера не делят один запас
+  const metric = `${TRANSCRIBE_METRIC}:${c.userId}`;
+  const usage = await countWithLimit(c.tenantId, metric, TRANSCRIBE_MONTHLY_LIMIT);
+  if (!usage.allowed) return fail('LIMIT_REACHED', `Голосовые заметки на этот месяц закончились (${usage.limit}). Пока можно писать текстом.`);
   const { text, model } = await transcribe(buf, file.mimetype || 'audio/webm');
+  // ничего не распозналось — списывать не за что
+  if (!text) await refundUsage(c.tenantId, metric).catch(() => undefined);
   if (q.clientId) {
     await prisma.aiRequest.create({
       data: { tenantId: c.tenantId, clientId: q.clientId, type: 'transcribe', status: text ? 'ok' : 'empty', model },

@@ -8,8 +8,8 @@ import { Icon } from '../components/Icon.js';
 /**
  * Вход на сайт Setly — приложение открыто в браузере или значком на экране телефона, а не
  * внутри Telegram (владелец 05.10.2026: «PWA, но с заходом через телегу»). Паролей нет:
- * «Войти через Telegram» открывает чат бота, бот присылает «Вход на сайт, код 4821» с кнопкой
- * «Войти», а эта страница сама замечает подтверждение и входит. Аккаунт тот же, что в Telegram.
+ * «Войти через Telegram» открывает чат бота, бот присылает три кода на кнопках; человек нажимает
+ * тот, что видит здесь, а эта страница сама замечает подтверждение и входит. Аккаунт тот же, что в Telegram.
  */
 
 type Phase =
@@ -92,12 +92,12 @@ export function WebLoginScreen() {
           </h1>
           <p style={{ margin: '10px 0 0', fontSize: 'var(--t-md)', color: 'var(--text-dim)', lineHeight: 1.5 }}>
             {phase.kind === 'denied'
-              ? 'В Telegram нажали «Это не я» — на сайт никто не вошёл. Если это были вы, попробуйте ещё раз.'
+              ? 'В Telegram выбрали другой код или нажали «Это не я»: на сайт никто не вошёл. Если это были вы, попробуйте ещё раз.'
               : phase.kind === 'expired'
-                ? 'Ссылка действует 10 минут. Нажмите ещё раз — бот пришлёт новую кнопку.'
+                ? 'Ссылка действует 10 минут. Нажмите ещё раз — бот пришлёт новые кнопки.'
                 : phase.kind === 'error'
                   ? 'Сервер не ответил — проверьте интернет и нажмите ещё раз.'
-                  : 'Без паролей: бот пришлёт кнопку «Войти» — нажмите её и вернитесь сюда. Клиенты, программы и тренировки — те же, что в Telegram.'}
+                  : 'Без паролей: бот пришлёт три кода — нажмите тот, что будет на этом экране, и вернитесь сюда. Клиенты, программы и тренировки — те же, что в Telegram.'}
           </p>
           <Button full onClick={() => void start()} disabled={phase.kind === 'starting'} style={{ marginTop: 22, minHeight: 52, fontSize: 15 }}>
             <Icon name="send" size={16} />
@@ -112,11 +112,11 @@ export function WebLoginScreen() {
             Подтвердите вход в Telegram
           </h1>
           <p style={{ margin: '10px 0 0', fontSize: 'var(--t-md)', color: 'var(--text-dim)', lineHeight: 1.5 }}>
-            Бот @{waiting.bot} прислал сообщение с кнопкой «Войти». Нажмите её и вернитесь сюда — вход произойдёт сам.
+            Бот @{waiting.bot} прислал три кода. Нажмите тот, что показан здесь, и вернитесь сюда — вход произойдёт сам.
           </p>
           <Card style={{ marginTop: 18, display: 'flex', alignItems: 'center', gap: 14 }}>
             <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-sm)', color: 'var(--text-mute)', lineHeight: 1.45 }}>
-              Код в сообщении бота должен совпасть с этим
+              Выберите в сообщении бота этот код
             </div>
             <div aria-label={`Код ${waiting.code.split('').join(' ')}`} style={{ fontWeight: 650, fontSize: 34, letterSpacing: '0.08em', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
               {waiting.code}
@@ -124,7 +124,7 @@ export function WebLoginScreen() {
           </Card>
           <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 14, fontSize: 'var(--t-sm)', color: 'var(--text-mute)' }}>
             <span className="web-login-dot" aria-hidden />
-            Ждём «Войти» в Telegram…
+            Ждём ваш выбор в Telegram…
           </div>
           <Button variant="surface" full onClick={() => window.open(waiting.url, '_blank', 'noopener')} style={{ marginTop: 18 }}>
             Открыть Telegram ещё раз

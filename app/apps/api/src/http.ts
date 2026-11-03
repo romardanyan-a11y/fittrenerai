@@ -34,6 +34,20 @@ export async function canAccessClient(c: Ctx, clientId: string): Promise<boolean
   return (await ownClientId(c)) === clientId;
 }
 
+export const isCoach = (c: Ctx) => c.role === 'owner' || c.role === 'coach';
+
+/**
+ * Клиент тренера может составить программу себе сам (владелец 19.10.2026: «тренер увидит,
+ * исправит, если что»): только на своей карточке и только пока программы нет или она его
+ * собственная (meta.by === 'client'). Программу, которую назначил тренер, клиент не перепишет.
+ */
+export async function canEditProgram(c: Ctx, clientId: string): Promise<boolean> {
+  if (isCoach(c)) return true;
+  if (c.role !== 'client' || (await ownClientId(c)) !== clientId) return false;
+  const p = await prisma.clientProgram.findFirst({ where: { tenantId: c.tenantId, clientId }, select: { meta: true } });
+  return !p || (p.meta as { by?: string } | null)?.by === 'client';
+}
+
 /**
  * Карточка клиента этого человека в тенанте. Её ищет почти каждый запрос клиента
  * (заслон «только своё»), а база далеко — каждый поиск ~150 мс. Помним минуту и

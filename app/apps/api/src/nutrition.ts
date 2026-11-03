@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
+import { uploadRefusal } from './media.js';
 import {
   nutritionTargets, type NutritionTargets, goalFromText, mealSlotAt, sumFood, frequentFoods, foodWeekSummary, foodAttention, FOOD_FLAG_ORDER, MEAL_SLOTS, MEAL_SLOT_TIME,
   type ActivityLevel, type MealSlot, type FoodItem, type FoodWeekSummary, type NutritionPace, type FoodAttention,
@@ -627,6 +628,9 @@ export function registerNutrition(app: FastifyInstance) {
   app.post('/clients/:id/nutrition/recognize/photo', FOOD_RATE, async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
+    // копия фото ложится на диск — считаем вместе с остальными загрузками
+    const refused = uploadRefusal(c);
+    if (refused) return refused;
     const file = await req.file().catch(() => undefined);
     if (!file) return fail('NO_FILE', 'фото не передано');
     const mime = (file.mimetype || '').toLowerCase();

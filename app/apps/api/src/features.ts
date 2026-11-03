@@ -18,7 +18,7 @@ import {
   CreatePackageSchema, TemplateExerciseSchema, ProgramWeekSchema, AnalyzeWorkoutRequestSchema,
   type WorkoutReport, type TemplateExercise, type ProgramWeek, type ProgramMeta, type ProgramSchedule,
 } from '@fit/shared';
-import { ok, fail, ctx, canAccessClient, ownClientId as ownClientIdOf } from './http.js';
+import { ok, fail, ctx, canAccessClient, ownClientId as ownClientIdOf, canEditProgram, isCoach } from './http.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { sendCoachChatMessage } from './chat.js';
 import { gymOf, gymWhere, gymHints, countsForProgress } from './gyms.js';
@@ -1052,6 +1052,8 @@ export function registerFeatures(app: FastifyInstance) {
 
   app.post('/clients/:id/schedule', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    // расписание ведёт тренер; клиент записывается сам через самозапись (booking.ts), там свои правила
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
     const { id } = req.params as { id: string };
     const body = parse(z.object({ scheduledAt: z.string().min(1).max(40), title: z.string().max(120).optional() }), req.body);
     if (!body) return BAD();
@@ -1429,6 +1431,8 @@ export function registerFeatures(app: FastifyInstance) {
 
   app.post('/clients/:id/packages', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    // продажа — учёт денег тренера: клиент «продал» бы себе пакет, а настоящий ушёл бы в архив
+    if (!isCoach(c)) return fail('FORBIDDEN', 'только для тренера');
     const { id } = req.params as { id: string };
     const body = parse(CreatePackageSchema, req.body);
     if (!body || (!body.totalSessions && !body.periodMonths && !body.periodDays)) return BAD();
@@ -1800,6 +1804,7 @@ export function registerFeatures(app: FastifyInstance) {
   app.post('/clients/:id/program', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
     const body = parse(z.object({ templateKey: z.string().min(1).max(64) }), req.body);
     if (!body) return BAD();
     const tpl = PROGRAM_TEMPLATES.find((t) => t.key === body.templateKey);
@@ -1817,7 +1822,8 @@ export function registerFeatures(app: FastifyInstance) {
     const prev = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId }, select: { schedule: true } });
     await prisma.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });
     const p = await prisma.clientProgram.create({
-      data: { tenantId: c.tenantId, clientId: id, templateKey: tpl.key, title: tpl.title, plan: weeks },
+      // взятая клиентом из шаблонов — его собственная: он и дальше сможет её менять
+      data: { tenantId: c.tenantId, clientId: id, templateKey: tpl.key, title: tpl.title, plan: weeks, ...(c.role === 'client' ? { meta: { by: 'client' } } : {}) },
     });
     await carryScheduleToNewProgram(c.tenantId, id, prev?.schedule);
     return ok(programDto(await prisma.clientProgram.findUniqueOrThrow({ where: { id: p.id } })));
@@ -1829,6 +1835,7 @@ export function registerFeatures(app: FastifyInstance) {
   app.patch('/clients/:id/program', { bodyLimit: PROGRAM_BODY_LIMIT }, async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
     const body = parse(z.object({ weeks: z.array(ProgramWeekSchema).min(1).max(16) }), req.body);
     if (!body) return BAD();
     const existing = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
@@ -1841,6 +1848,7 @@ export function registerFeatures(app: FastifyInstance) {
   app.delete('/clients/:id/program', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
     // будущие тренировки программы уходят вместе с ней — пустые записи в расписании никому не нужны
     await unscheduleProgram(c.tenantId, id);
     await prisma.clientProgram.deleteMany({ where: { clientId: id, tenantId: c.tenantId } });

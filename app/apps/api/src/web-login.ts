@@ -5,6 +5,7 @@ import { prisma } from '@fit/db';
 import { APP_NAME } from '@fit/shared';
 import { ok, fail } from './http.js';
 import { tgCall, onBotCallback, onBotStart, closeButtons, botUsername } from './telegram-bot.js';
+import { loginCodeChoices } from './security.js';
 
 /**
  * Вход на сайт Setly (приложение на экране телефона, не внутри Telegram) — через бота,
@@ -12,12 +13,14 @@ import { tgCall, onBotCallback, onBotStart, closeButtons, botUsername } from './
  *
  *   1. сайт: POST /auth/web/start → id (в ссылке на бота), секрет (знает только этот
  *      браузер) и код из 4 цифр; открывает t.me/<бот>?start=login_<id>;
- *   2. бот: «Вход на сайт Setly. Код 4821. [Войти] [Это не я]»;
- *   3. «Войти» → запись одобрена этим Telegram-аккаунтом;
+ *   2. бот: «Вход на сайт Setly. Какой код на экране?» [4821] [7350] [1296] [Это не я];
+ *   3. верный код → запись одобрена этим Telegram-аккаунтом; неверный → вход отменён;
  *   4. сайт опрашивает POST /auth/web/poll c id и секретом → один раз получает сессию —
  *      ту же, что дал бы вход из Telegram (тот же человек, те же клиенты и программы).
  *
  * id виден в чате с ботом, поэтому сессию по одному id не отдаём: нужен секрет браузера.
+ * Код выбирают, а не просто видят (аудит 03.11.2026): иначе злоумышленник начинал вход у себя,
+ * присылал ссылку человеку, тот жал «Войти», и сессию получал браузер злоумышленника.
  * Запись живёт 10 минут; сессия выдаётся один раз (status → used).
  */
 
@@ -86,13 +89,13 @@ export function registerWebLogin(app: FastifyInstance, telegramSession: Telegram
         `Вход на сайт ${APP_NAME}`,
         '',
         row.device ? `Устройство: ${row.device}` : null,
-        `Код на экране сайта: ${row.code}`,
+        'Какой код показан на экране сайта? Нажмите его. Неверный код отменит вход.',
         '',
-        'Если это вы входите сейчас — нажмите «Войти». Если нет — «Это не я», и никто не войдёт.',
+        'Если вы сейчас не входите или ссылку прислал кто-то другой — нажмите «Это не я», и никто не войдёт.',
       ].filter((x) => x !== null).join('\n'),
       reply_markup: {
         inline_keyboard: [
-          [{ text: 'Войти', callback_data: `wl:${row.id}:ok` }],
+          loginCodeChoices(row.code).map((c) => ({ text: c, callback_data: `wl:${row.id}:${c}` })),
           [{ text: 'Это не я', callback_data: `wl:${row.id}:no` }],
         ],
       },
@@ -101,11 +104,14 @@ export function registerWebLogin(app: FastifyInstance, telegramSession: Telegram
 
   onBotCallback('wl', async (q, payload) => {
     const [id, answer] = payload.split(':');
-    if (!id || (answer !== 'ok' && answer !== 'no')) return 'Кнопка устарела';
+    if (!id || !answer) return 'Кнопка устарела';
     const where = { id, status: 'pending', expiresAt: { gt: new Date() } };
-    if (answer === 'no') {
+    const row = await prisma.webLogin.findFirst({ where, select: { code: true } });
+    // «Это не я» или неверный код: вход закрыт насовсем, вторую попытку угадать не даём
+    if (!row || answer !== row.code) {
       const r = await prisma.webLogin.updateMany({ where, data: { status: 'denied' } });
-      await closeButtons(q, r.count ? 'Вход отменён — на сайт никто не вошёл.' : 'Ссылка уже не действует.');
+      const said = answer === 'no' ? 'Вход отменён: на сайт никто не вошёл.' : 'Код не совпал, вход отменён: на сайт никто не вошёл. Если входили вы, начните на сайте заново.';
+      await closeButtons(q, r.count ? said : 'Ссылка уже не действует.');
       return r.count ? 'Вход отменён' : 'Ссылка уже не действует';
     }
     const name = q.from.first_name?.trim() || 'Тренер';

@@ -12,6 +12,7 @@ import { runStreakReminders } from './streak.js';
 import { runAdminDigest, runCoachOnboardingNudges } from './analytics.js';
 import { NOT_SELF_PROGRAM, holdUntilFirstWorkout, resolveMissed, type MissedAction } from './program-schedule.js';
 import { onWorkoutCompleted } from './features.js';
+import { safeEqual } from './security.js';
 
 /**
  * Уведомления бота по времени: напоминание клиенту за пару часов до тренировки,
@@ -598,7 +599,7 @@ export function registerReminders(app: FastifyInstance) {
     // что такая ручка вообще существует.
     if (!KEY) return reply.code(404).send({ error: 'not found' });
     const given = req.headers['x-reminders-key'];
-    if (typeof given !== 'string' || given !== KEY) return reply.code(404).send({ error: 'not found' });
+    if (typeof given !== 'string' || !safeEqual(given, KEY)) return reply.code(404).send({ error: 'not found' });
 
     const result = await runScheduledNotifications(new Date(), (e) => app.log.error({ e }, 'notifications failed'));
     app.log.info({ reminders: result }, 'reminders run');
