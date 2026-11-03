@@ -535,8 +535,9 @@ button.air-ring-cell:active {
 }
 .nb-macro-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 6px;
+  column-gap: 6px;
   font-size: 13px;
   font-weight: 500;
   color: var(--text-dim);
@@ -546,6 +547,11 @@ button.air-ring-cell:active {
   color: var(--text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* узкий телефон (320 px): «Углеводы 137/190 г» не влезал в половину строки и обрезался */
+@media (max-width: 359px) {
+  .nb-macros { padding: 12px 10px; }
+  .nb-macro-head { font-size: 12px; column-gap: 4px; }
 }
 .nb-macro-bar {
   display: block;

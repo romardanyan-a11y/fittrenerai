@@ -42,7 +42,8 @@ export function MonthRecapCard({ clientId, recap, style }: { clientId: string; r
   return (
     <>
       <div className="mr-card" style={style}>
-        <button type="button" className="mr-card-open" onClick={() => { haptics.impact('light'); setOpen(true); }} aria-label={`Итоги ${GEN[mi]}: смотреть`}>
+        {/* блины за правым краем — намеренно, как на карточке дня */}
+        <button type="button" className="mr-card-open" data-clip-ok onClick={() => { haptics.impact('light'); setOpen(true); }} aria-label={`Итоги ${GEN[mi]}: смотреть`}>
           <span className="mr-card-kicker">Месяц позади</span>
           <span className="mr-card-title">Итоги {GEN[mi]}</span>
           <span className="mr-card-meta">
