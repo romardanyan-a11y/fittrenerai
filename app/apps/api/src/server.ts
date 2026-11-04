@@ -168,11 +168,18 @@ async function telegramSession(o: {
   const { tgId, displayName, startParam, photoUrl, username, isDevFallback = false, viaMainBot = false, allowsWrite = false } = o;
   // приглашённый клиент: t.me/<bot>/app?startapp=inv_… → HMAC-проверка + привязка к тенанту тренера
   let invitedTenantId: string | null = null;
+  let coachSwitch: { code: string; coachName: string; leaving: string | null } | undefined;
   if (startParam?.startsWith('inv_')) {
     const invited = await requestAttach(startParam, tgId, displayName);
     if (invited.status === 'attached') invitedTenantId = invited.tenantId;
     // есть тренер или анкета: вопрос — в чате с ботом, а вход идёт как обычно, ничего не меняя
-    if (invited.status === 'confirm') await promptCoachSwitch(tgId, tgId, invited, true).catch((e) => app.log.warn({ e }, 'coach switch prompt failed'));
+    if (invited.status === 'confirm') {
+      // не ждём: таймаут отправки 15 с, а первая попытка входа — 8 с
+      void promptCoachSwitch(tgId, tgId, invited, true).catch((e) => app.log.warn({ e }, 'coach switch prompt failed'));
+      // бот может не суметь написать (человек его не запускал или заблокировал), а человек уже в приложении:
+      // тот же вопрос там. Согласие — только нажатием, через /auth/redeem-invite
+      coachSwitch = { code: invited.code, coachName: invited.coachName, leaving: invited.leaving };
+    }
   }
 
   const found = await findOrCreateTelegramUser(tgId, { displayName, telegramPhotoUrl: photoUrl ?? null });
@@ -245,6 +252,7 @@ async function telegramSession(o: {
       tenant: { id: '', name: '', type: 'guest' },
       role: 'guest',
       sessionToken: token,
+      ...(coachSwitch ? { coachSwitch } : {}),
     };
   }
 
@@ -259,6 +267,7 @@ async function telegramSession(o: {
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role,
     sessionToken: token,
+    ...(coachSwitch ? { coachSwitch } : {}),
   };
 }
 
@@ -367,7 +376,9 @@ app.post('/auth/become-self', AUTH_RATE, async (req) => {
 
 app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-  const body = parseBody(z.object({ code: z.string().min(1).max(256) }), req.body);
+  // consented — только когда человек сам ввёл код в форме или нажал «Перейти». Автоматический вызов его
+  // не передаёт: тогда при риске ответ несёт вопрос (coachSwitch), а человек остаётся, где был
+  const body = parseBody(z.object({ code: z.string().min(1).max(256), consented: z.boolean().optional() }), req.body);
   if (!body) return BAD();
   const user = await prisma.user.findUnique({ where: { id: c.userId } });
   if (!user?.telegramUserId) return fail('AUTH_REQUIRED', 'нужен вход через Telegram');
@@ -376,8 +387,17 @@ app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
   // короткий код из 6 символов (продиктовал тренер) resolveInviteCode понимает сам
   const code = /inv_/.test(raw) ? raw.replace(/^.*?(inv_[^/?#&\s]+).*$/, '$1') : raw;
   if (await inviteCodeFull(code)) return fail('COACH_FULL', 'У тренера сейчас нет свободных мест — мы сообщили ему.');
-  // человек сам ввёл код в «Сменить тренера» и подтвердил там же — второй вопрос не нужен
-  const res = await requestAttach(code, user.telegramUserId, user.displayName ?? 'Клиент', { consented: true });
+  const res = await requestAttach(code, user.telegramUserId, user.displayName ?? 'Клиент', { consented: body.consented === true });
+  const userDto = { id: user.id, displayName: user.displayName ?? 'Клиент', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl };
+  if (res.status === 'confirm') {
+    const tenant = c.tenantId ? await prisma.tenant.findUnique({ where: { id: c.tenantId } }) : null;
+    return ok({
+      user: userDto,
+      tenant: tenant ? { id: tenant.id, name: tenant.name, type: tenant.type } : { id: '', name: '', type: 'guest' },
+      role: c.role, sessionToken: await issueToken({ userId: user.id, tenantId: c.tenantId, role: c.role }),
+      coachSwitch: { code: res.code, coachName: res.coachName, leaving: res.leaving },
+    });
+  }
   const attached = res.status === 'attached' ? res : null;
   if (!attached) return fail('INVALID_INVITE', 'Код приглашения не подошёл. Проверьте ссылку или попросите новую.');
   const membership = await prisma.tenantMembership.findFirst({
@@ -386,7 +406,7 @@ app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
   if (!membership) return fail('INVALID_INVITE', 'not attached');
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
-    user: { id: user.id, displayName: user.displayName ?? 'Клиент', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
+    user: userDto,
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role, sessionToken: token,
   });
@@ -838,7 +858,7 @@ app.post('/clients/:id/measurements', async (req) => {
     armCm: z.number().min(10).max(100).nullish(),
     thighCm: z.number().min(20).max(150).nullish(),
     // произвольные зоны тренера: ключ → значение в см
-    extra: z.record(z.number().min(0).max(400)).nullish(),
+    extra: z.record(z.string(), z.number().min(0).max(400)).nullish(),
   }), req.body);
   if (!b) return BAD();
   await prisma.bodyMeasurement.create({
@@ -1102,6 +1122,8 @@ app.post('/clients/:id/workouts', async (req) => {
      *  заново (прежней на сервере нет): иначе длительность и калории были бы нулевыми */
     startedAt: z.string().datetime().optional(),
   }).passthrough(), req.body);
+  // назначить и поставить на время — дело тренера: так клиент писал бы в его расписание
+  if (c.role === 'client' && (body?.assign || body?.scheduledAt)) return fail('FORBIDDEN', 'расписание ведёт тренер');
   const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
   if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
   // клиент может стартовать тренировку только для себя (домашка)

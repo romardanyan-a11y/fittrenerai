@@ -42,10 +42,34 @@ export function InvitePanel() {
 /* ------------------------------- приглашение по ссылке ------------------------------- */
 function InviteTab() {
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.confirm);
+  const qc = useQueryClient();
+  const [rotating, setRotating] = useState(false);
   const { data: invite, isLoading } = useQuery({ queryKey: ['invite'], queryFn: () => api.getInvite() });
   // deeplink (?start=) вместо ?startapp=: открывает чат с ботом → «Запустить» → привязка
   // на сервере. Надёжнее Main Mini App, который у части клиентов даёт «Произошла ошибка».
   const link = invite?.deeplink ?? invite?.miniAppLink ?? '…';
+
+  // ссылка утекла или ушла не тому: по старой больше никто не подключится
+  async function rotate() {
+    const ok = await confirm({
+      title: 'Сменить ссылку?',
+      message: 'Старая ссылка и код перестанут работать: по ним никто больше не подключится. Клиенты, которые уже у вас, останутся. Тем, кого ещё ждёте, отправьте новую.',
+      confirmLabel: 'Сменить',
+      cancelLabel: 'Оставить',
+      danger: false,
+    });
+    if (!ok) return;
+    setRotating(true);
+    try {
+      qc.setQueryData(['invite'], await api.rotateInvite());
+      toast('Ссылка сменена, старая больше не работает');
+    } catch {
+      toast('Не удалось сменить ссылку');
+    } finally {
+      setRotating(false);
+    }
+  }
 
   return (
     <>
@@ -91,6 +115,14 @@ function InviteTab() {
           </div>
         </>
       )}
+
+      <Button variant="surface" full disabled={isLoading || rotating} onClick={() => void rotate()} style={{ marginTop: 14 }}>
+        <Icon name="refresh" size={15} />
+        {rotating ? 'Меняю…' : 'Сменить ссылку'}
+      </Button>
+      <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.45 }}>
+        Если ссылка попала не к тем людям. Старая перестанет работать, клиенты останутся.
+      </div>
 
       {/* Код доезжает до нас, только когда клиент открывает ИМЕННО эту ссылку.
           Если он уже запускал бота раньше и просто нажал «Начать» в чате — код

@@ -104,7 +104,7 @@ function MyProfileScreenInner() {
     });
     if (!code?.trim()) return;
     try {
-      const s = await api.redeemInvite(code.trim());
+      const s = await api.redeemInvite(code.trim(), { consented: true });
       qc.clear();
       setSession(s);
       go('/me', 'tab');

@@ -161,6 +161,9 @@ export function ProgramPanel() {
     queryKey: ['program', clientId],
     queryFn: () => api.getProgram(clientId),
   });
+  // Программу назначил тренер: клиент смотрит и занимается, менять её может только тренер (canEditProgram на сервере).
+  // Своя (meta.by === 'client') — как раньше
+  const assigned = role === 'client' && !isSelf && !!program && program.meta?.by !== 'client';
 
   // по умолчанию открыта неделя, которая идёт сейчас, а не первая
   const nowWeek = currentProgramWeek(program);
@@ -413,7 +416,7 @@ export function ProgramPanel() {
             <ProgramWeeksTable program={program} selected={shownWeek} now={nowWeek} onSelect={(w) => { setOpenWeek(w); setWeekPicked(true); }} />
           </Card>
           {program.meta && <ProgramWhyCard meta={program.meta} />}
-          <ProgramScheduleCard clientId={clientId} program={program} />
+          {!assigned && <ProgramScheduleCard clientId={clientId} program={program} />}
           {program.meta?.baselines && (
             <div style={{ display: 'flex', gap: 6, overflowX: 'auto', margin: '0 0 10px', paddingBottom: 2, scrollbarWidth: 'none' }}>
               {LIFTS.filter((l) => program.meta?.baselines?.[l]).map((l) => (
@@ -449,6 +452,7 @@ export function ProgramPanel() {
                 day={d}
                 week={shownWeek}
                 laterWeeks={laterWeeks(shownWeek)}
+                readOnly={assigned}
                 onStart={() => startDay(shownWeek, di + 1)}
                 onSave={(updated, fwd) => saveDay(shownWeek, di, updated, fwd)}
                 onSwap={(ex, onSwapped) => {
@@ -490,7 +494,7 @@ export function ProgramPanel() {
                   edited={Object.keys(drafts).length > 0}
                   level={(client?.experienceLevel as 'beginner' | 'intermediate' | 'advanced' | null) ?? undefined}
                   // мышце мало — «Добавить упражнение» сразу в нужный день и раздел базы
-                  onAdd={(muscle, di) => {
+                  onAdd={assigned ? undefined : (muscle, di) => {
                     const d = w.days[di];
                     if (!d) return;
                     setAdding({ target: { week: shownWeek, day: di + 1, dayTitle: d.title, focus: d.focus, existing: d.exercises.map((e) => e.exerciseId), laterWeeks: laterWeeks(shownWeek), category: MUSCLE_CATEGORY[muscle] } });
@@ -500,7 +504,12 @@ export function ProgramPanel() {
             );
           })()}
 
-          <SectionTitle>Управление</SectionTitle>
+          {assigned && (
+            <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', lineHeight: 1.45, margin: '14px 2px 0' }}>
+              Эту программу ведёт тренер. Хочешь что-то поменять — напиши ему в переписке.
+            </div>
+          )}
+          {!assigned && <SectionTitle>Управление</SectionTitle>}
           {coachSide && (
             <Button full onClick={sendToClient} disabled={sending} style={{ marginBottom: 10 }}>
               {sending ? '…' : (
@@ -512,14 +521,14 @@ export function ProgramPanel() {
             </Button>
           )}
           {/* четыре равные серые кнопки подряд читались стеной — теперь одним списком (DESIGN.md, Lists) */}
-          <ListCard>
+          {!assigned && <ListCard>
             {coachSide && <ManageRow first icon="users" title="Скопировать другому клиенту" sub="веса посчитаем под его силовые" onClick={() => setCopyOpen(true)} />}
             {coachSide && <ManageRow icon="copy" title="Сохранить как заготовку" sub={templates.length ? `в «Моих заготовках» их ${templates.length}` : 'чтобы выдавать её другим клиентам'} onClick={() => void saveTemplate()} />}
             <ManageRow first={own} icon="sparkles" title="Новая программа с ИИ" sub="заменит эту" onClick={openGenerator} />
             <ManageRow icon="note" title="Перенести из заметок или таблицы" sub="Excel, дневник, другое приложение, фото" onClick={() => show('import', { clientId })} />
             <ManageRow icon="refresh" title="Готовые шаблоны" sub="программы книги «РОСТ», заготовки и шаблоны" onClick={() => { setPicking(true); void qc.invalidateQueries({ queryKey: ['program-templates'] }); }} />
             <ManageRow icon="trash" title="Удалить программу" danger onClick={remove} />
-          </ListCard>
+          </ListCard>}
           {/* в body, как остальные шторки панели: внутри панели fixed считается от неё */}
           {coachSide && createPortal(
             <Sheet local open={copyOpen} onClose={() => setCopyOpen(false)} title="Кому скопировать?">
@@ -530,10 +539,12 @@ export function ProgramPanel() {
             </Sheet>,
             document.body,
           )}
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
-            Разверните день: «Добавить упражнение» — из базы (1300+) во все недели или в одну. Карандаш — поправить
-            название, подходы, повторы и вес, поменять порядок стрелками, заменить на любое упражнение или убрать.
-          </div>
+          {!assigned && (
+            <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.5 }}>
+              Разверните день: «Добавить упражнение» — из базы (1300+) во все недели или в одну. Карандаш — поправить
+              название, подходы, повторы и вес, поменять порядок стрелками, заменить на любое упражнение или убрать.
+            </div>
+          )}
         </>
       )}
     </Panel>
@@ -556,9 +567,11 @@ function insertBeforeCore(list: ProgramExercise[], ex: ProgramExercise): Program
   return [...list.slice(0, at), ex, ...list.slice(at)];
 }
 
-function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraft }: {
+function DayCard({ day, week, laterWeeks, readOnly = false, onStart, onSave, onSwap, onAdd, onDraft }: {
   day: ProgramDay;
   week: number;
+  /** программа тренера у клиента: только посмотреть и начать день */
+  readOnly?: boolean;
   /** недель программы после этой — от этого зависит выбор «убрать везде / только здесь» */
   laterWeeks: number;
   onStart: () => void;
@@ -730,7 +743,7 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
         </span>
         {/* видимая плашка 36 px внутри цели 44 px (DESIGN.md, Icon button): раньше цель была 36 —
             промахом по «пуску» открывалась правка дня. Отрицательные поля держат ряд прежним */}
-        <button
+        {!readOnly && <button
           onClick={startEdit}
           aria-label="Редактировать день"
           style={{ width: 44, height: 44, margin: -4, padding: 0, border: 0, background: 'none', display: 'grid', placeItems: 'center', flexShrink: 0 }}
@@ -738,7 +751,7 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
           <span style={{ width: 36, height: 36, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text-mute)', display: 'grid', placeItems: 'center' }}>
             <Icon name="edit" size={15} />
           </span>
-        </button>
+        </button>}
         {/* Кнопка дня была залитой акцентной — на экране их выходило три подряд
             плюс зелёная «Отправить клиенту». Четыре одинаково громких пятна, и
             выбирать не помогает ни одно: дни различаются названием, а не цветом.
@@ -773,16 +786,16 @@ function DayCard({ day, week, laterWeeks, onStart, onSave, onSwap, onAdd, onDraf
                 {ex.tempo && ex.tempo !== dayTempo && <span className="mono" style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>{tempoLabel(ex.tempo)}</span>}
               </span>
               {/* замена в один тап: те же мышцы, вес пересчитан во всех неделях */}
-              <button
+              {!readOnly && <button
                 onClick={() => onSwap(ex)}
                 aria-label={`Заменить «${ex.name}»`}
                 style={{ width: 34, height: 34, flexShrink: 0, borderRadius: 9, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
               >
                 <Icon name="refresh" size={15} />
-              </button>
+              </button>}
             </div>
           ))}
-          <AddExerciseButton onClick={() => onAdd(day.exercises.map((e) => e.exerciseId))} />
+          {!readOnly && <AddExerciseButton onClick={() => onAdd(day.exercises.map((e) => e.exerciseId))} />}
         </div>
       )}
     </Card>

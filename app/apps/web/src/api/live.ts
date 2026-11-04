@@ -3,6 +3,7 @@ import type { ApiEnvelope, FoodRecognition } from '@fit/shared';
 import { getInitData, isTelegram } from '../platform/telegram.js';
 import { webToken, saveWebToken, clearWebToken } from '../lib/webSession.js';
 import { otherPathAlive, reportUnreachable, switchPath } from '../lib/paths.js';
+import { rememberPeople } from '../lib/privateNames.js';
 
 // PROD: всегда same-origin '/api' — воркер Cloudflare проксирует на бэкенд.
 // (Прямые запросы на onrender.com из РФ молча душит DPI; same-origin решает и это, и CORS.)
@@ -47,6 +48,13 @@ function reqTimeout(ms = WRITE_TIMEOUT_MS): AbortSignal | undefined {
  * Каждую следующую попытку видно на заставке (событие setly:signin-retry, App.tsx).
  */
 const SIGN_IN_TIMEOUTS = [8_000, 12_000, 20_000];
+
+/** Данные входа из Telegram старше суток (с запасом на часы телефона): сервер их не примет. */
+function initDataExpired(): boolean {
+  const at = Number(new URLSearchParams(getInitData()).get('auth_date'));
+  return at > 0 && Date.now() / 1000 - at > 24 * 3600 - 300;
+}
+
 async function signInTelegram<T>(): Promise<T> {
   let last: unknown = new Error('NETWORK_ERROR');
   for (const [i, ms] of SIGN_IN_TIMEOUTS.entries()) {
@@ -58,6 +66,8 @@ async function signInTelegram<T>(): Promise<T> {
       return await req<T>('/auth/telegram', { method: 'POST', body: JSON.stringify({ initData: getInitData() }), timeoutMs: ms });
     } catch (e) {
       last = e;
+      // свёрнутое мини-приложение перезагрузилось: Telegram отдаёт прежние данные входа, они живут сутки
+      if (e instanceof Error && e.message === 'AUTH_INVALID' && initDataExpired()) throw new Error('AUTH_EXPIRED');
       // неверные данные входа, лимит — повтор не поможет
       if (!(e instanceof Error) || !/^(NETWORK_ERROR|BAD_RESPONSE|HTTP_5\d\d)$/.test(e.message)) throw e;
       // две попытки мимо, а запасной путь на связи: чаще всего VPN не пускает к серверу в Москве.
@@ -175,6 +185,7 @@ async function reqInner<T>(path: string, reqInit?: ReqInit, retried = false): Pr
     }
     throw new Error(body.error.code);
   }
+  try { rememberPeople(body.data); } catch { /* только для статистики: ответу не мешает */ }
   return body.data as T;
 }
 
@@ -294,8 +305,8 @@ export const liveApi: Api = {
     setToken(s.sessionToken);
     return s;
   },
-  async redeemInvite(code) {
-    const s = await req<import('@fit/shared').Session>('/auth/redeem-invite', { method: 'POST', body: JSON.stringify({ code }) });
+  async redeemInvite(code, opts) {
+    const s = await req<import('@fit/shared').Session>('/auth/redeem-invite', { method: 'POST', body: JSON.stringify({ code, ...opts }) });
     setToken(s.sessionToken);
     return s;
   },
@@ -425,6 +436,7 @@ export const liveApi: Api = {
   getCoachChatAccess: (clientId) => req<{ available: boolean; withCoach: boolean }>(`/clients/${clientId}/coach-chat/access`).catch(() => ({ available: false, withCoach: false })),
 
   getInvite: () => req('/telegram/invite'),
+  rotateInvite: () => req('/telegram/invite/rotate', { method: 'POST' }),
   getFriendLink: () => req('/me/friend-link'),
   getReferral: () => req('/referral'),
 

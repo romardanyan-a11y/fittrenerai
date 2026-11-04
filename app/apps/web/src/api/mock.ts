@@ -575,6 +575,17 @@ let mockLeagueVisible = false;
 /** демо входа на сайт: сколько раз сайт спросил «вошёл ли» */
 let mockWebPolls = 0;
 /** демо «Мои заготовки» */
+/** Ссылка тренера в демо: одна, пока её не сменят. */
+function makeMockInvite() {
+  const code = `inv_${Math.random().toString(36).slice(2, 10)}`;
+  return {
+    code,
+    spokenCode: Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X'),
+    deeplink: `https://t.me/FitTrenerAIbot?start=${code}`,
+    miniAppLink: `https://t.me/FitTrenerAIbot/app?startapp=${code}`,
+  };
+}
+let mockInvite = makeMockInvite();
 let mockTemplates: Array<{ id: string; title: string; weeks: ProgramWeek[]; meta: ClientProgram['meta'] | null; createdAt: string }> = [];
 
 /** История упражнений демо (вкладка «Сила» → «Все упражнения»): от и до за восемь тренировок. */
@@ -986,6 +997,8 @@ export const mockApi: Api = {
     await delay(120);
     // ?weblogin=1 — экран входа на сайт через бота (демо): пока «не вошли» — он
     if (new URLSearchParams(window.location.search).get('weblogin') === '1' && storageGet('fit.mock.webIn') !== '1') throw new Error('WEB_LOGIN');
+    // ?authexpired=1 — свёрнутое мини-приложение перезагрузилось с данными входа старше суток
+    if (new URLSearchParams(window.location.search).has('authexpired')) throw new Error('AUTH_EXPIRED');
     // ?mock=guest — экран выбора роли, ?mock=self — «занимаюсь сам», ?mock=coach — обратно.
     // Запоминается, чтобы переходы внутри приложения не сбрасывали режим.
     const asked = new URLSearchParams(window.location.search).get('mock');
@@ -994,7 +1007,12 @@ export const mockApi: Api = {
     if (as === 'guest') {
       return { user: { id: 'u_guest', displayName: 'Анна Соколова', telegramUserId: '200300400' }, tenant: { id: '', name: '', type: 'guest' }, role: 'guest', sessionToken: 'demo-token-guest' };
     }
-    if (as === 'self') return SELF_SESSION;
+    // ?coachswitch=1 — открыл ссылку другого тренера: вопрос в приложении (демо: ?mock=self&coachswitch=1)
+    if (as === 'self') {
+      return new URLSearchParams(window.location.search).has('coachswitch')
+        ? { ...SELF_SESSION, coachSwitch: { code: 'inv_demo_switch', coachName: 'Илья Тренер', leaving: 'Мария' } }
+        : SELF_SESSION;
+    }
     return {
       user: { id: 'u_demo', displayName: 'Илья Тренер', telegramUserId: '100200300' },
       tenant: { id: 't_demo', name: 'Илья · Персональный тренинг', type: 'solo_coach' },
@@ -1032,7 +1050,7 @@ export const mockApi: Api = {
     storageSet('fit-mock-as', 'self');
     return SELF_SESSION;
   },
-  async redeemInvite(_code: string): Promise<Session> {
+  async redeemInvite(_code: string, _opts?: { consented?: boolean }): Promise<Session> {
     await delay(150);
     return {
       user: { id: 'u_client', displayName: 'Анна Соколова', telegramUserId: '200300400' },
@@ -2248,13 +2266,12 @@ export const mockApi: Api = {
   },
   async getInvite() {
     await delay(80);
-    const code = `inv_${Math.random().toString(36).slice(2, 10)}`;
-    return {
-      code,
-      spokenCode: 'K7M2QX',
-      deeplink: `https://t.me/FitTrenerAIbot?start=${code}`,
-      miniAppLink: `https://t.me/FitTrenerAIbot/app?startapp=${code}`,
-    };
+    return mockInvite;
+  },
+  async rotateInvite() {
+    await delay(120);
+    mockInvite = makeMockInvite();
+    return mockInvite;
   },
   async getFriendLink() {
     await delay(60);

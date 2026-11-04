@@ -244,7 +244,8 @@ export interface Api {
   /** guest выбрал «занимаюсь сам» — своё пространство, где он и владелец, и клиент */
   becomeSelf(): Promise<Session>;
   /** guest ввёл код/ссылку приглашения — привязка к тренеру, возвращает клиентскую сессию */
-  redeemInvite(code: string): Promise<Session>;
+  /** consented — только из формы ввода кода и кнопки «Перейти». Без него при риске ответ несёт coachSwitch. */
+  redeemInvite(code: string, opts?: { consented?: boolean }): Promise<Session>;
   /** Открепиться от тренера: история остаётся у него, человек переходит в «занимаюсь сам». */
   leaveCoach(): Promise<Session>;
   /** тренер убирает клиента у себя: карточка в архив, доступ клиента закрыт */
@@ -641,6 +642,8 @@ export interface Api {
 
   /* telegram invite deeplink */
   getInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string; spokenCode?: string }>;
+  /** «Сменить ссылку»: старая ссылка и код перестают работать, подключённые клиенты остаются. */
+  rotateInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string; spokenCode?: string }>;
 
   /* реферальная петля: «приведи тренера → месяц Pro + бейдж» */
   /** «Позови друга»: ссылка с кодом fr_ — друг провёл первую тренировку → месяц Setly Pro обоим */

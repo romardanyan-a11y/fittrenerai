@@ -195,5 +195,22 @@ console.log('конфиг nginx:');
   expect('  …и без /api', (active.match(/location = \/cron\/tick \{ deny all; \}/g) ?? []).length, 2);
 }
 
+console.log('имена в подписях статистики:');
+{
+  const { rememberPeople, scrubPeople } = await import('../../web/src/lib/privateNames.js');
+  rememberPeople({ items: [{ id: 'c1', fullName: 'Анна Соколова' }, { clientName: 'Михаил Орлов' }], coachName: 'Илья' });
+  rememberPeople([{ displayName: 'Тренер' }, { fullName: 'Клиент' }]);
+  expect('полное имя', scrubPeople('Анна Соколова'), 'имя');
+  expect('только имя', scrubPeople('Анна'), 'имя');
+  expect('имя в падеже внутри подписи', scrubPeople('Записать Анну'), 'Записать имя');
+  expect('фамилия', scrubPeople('Соколовой'), 'имя');
+  expect('незнакомое «Имя Ф.» из расписания', scrubPeople('Пётр К.'), 'имя');
+  expect('незнакомое имя с фамилией', scrubPeople('Начать Пётр Кузнецов'), 'имя');
+  expect('подпись кнопки не трогаем', scrubPeople('Начать тренировку'), 'Начать тренировку');
+  expect('слова «Тренер» и «Клиент» — не имена', scrubPeople('Тренировка · Клиенты'), 'Тренировка · Клиенты');
+  expect('похожее слово с заглавной остаётся', scrubPeople('Аннотация'), 'Аннотация');
+  expect('латиница не считается именем', scrubPeople('Setly Pro'), 'Setly Pro');
+}
+
 console.log(failed === 0 ? '\nВсё сошлось.' : `\nНе сошлось: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);

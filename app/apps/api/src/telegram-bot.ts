@@ -241,7 +241,9 @@ export async function resolveInviteCode(code: string): Promise<Invite | null> {
   // приглашение конкретной карточки: к её тренеру, и привязать именно её
   const cid = readClientInviteCode(code);
   if (cid) {
-    const card = await prisma.client.findUnique({ where: { id: cid }, select: { tenantId: true, coachId: true, userId: true } });
+    const card = await prisma.client.findUnique({ where: { id: cid }, select: { tenantId: true, coachId: true, userId: true, status: true } });
+    // тренер удалил карточку без Telegram: старая ссылка не должна поднимать её из архива
+    if (card?.status === 'archived' && !card.userId) return null;
     return card ? { tenantId: card.tenantId, coachId: card.coachId, clientId: cid, claimed: Boolean(card.userId) } : null;
   }
   const spoken = spokenCode(code);
@@ -309,8 +311,9 @@ async function coachNameOf(invite: Invite): Promise<string> {
  * анкету (сведения о здоровье, 152-ФЗ): если есть что терять, сначала спрашиваем (status 'confirm').
  * consented — человек уже согласился: нажал «Перейти» или сам ввёл код в «Сменить тренера».
  * Удалённого тренером не привязываем: спрашиваем тренера, вернуть ли (status 'removed').
+ * waitForBot — дождаться отправки в Telegram: это про сам чат с ботом, вход её не ждёт.
  */
-export async function requestAttach(code: string, tgId: string, displayName: string, opts: { consented?: boolean } = {}): Promise<AttachOutcome> {
+export async function requestAttach(code: string, tgId: string, displayName: string, opts: { consented?: boolean; waitForBot?: boolean } = {}): Promise<AttachOutcome> {
   const invite = await resolveInviteCode(code);
   if (!invite) return { status: 'failed' };
   const user = await prisma.user.findUnique({ where: { telegramUserId: tgId }, select: { id: true } });
@@ -319,7 +322,9 @@ export async function requestAttach(code: string, tgId: string, displayName: str
       where: { tenantId_userId: { tenantId: invite.tenantId, userId: user.id } }, select: { status: true, role: true },
     });
     if (here?.status === 'removed') {
-      await askCoachToReturn(invite, user.id, tgId, displayName).catch(() => undefined);
+      // при входе ответ Telegram не ждём: таймаут отправки 15 с, а первая попытка входа — 8 с
+      const asking = askCoachToReturn(invite, user.id, tgId, displayName).catch(() => undefined);
+      if (opts.waitForBot) await asking;
       return { status: 'removed' };
     }
     const alreadyHere = here?.status === 'active' && here.role === 'client';
@@ -363,20 +368,20 @@ export async function promptCoachSwitch(chatId: string | number, tgId: string, o
   });
 }
 
-/** Тренера не заваливаем: удалённый может жать ссылку сколько угодно, вопрос — раз в сутки. */
+/** Удалённый может жать ссылку сколько угодно: ему и тренеру — по одному сообщению в сутки. */
 const returnAsked = new Map<string, number>();
 
 /** Удалённый тренером снова открыл его ссылку: вернуть решает тренер, а не ссылка. */
 async function askCoachToReturn(invite: Invite, userId: string, tgId: string, displayName: string) {
-  await tgCall('sendMessage', {
-    chat_id: tgId,
-    text: 'Тренер завершил с вами работу, поэтому по этой ссылке подключиться нельзя. Мы спросили его: если он согласен, бот пришлёт новую ссылку.',
-  }).catch(() => undefined);
   const key = `${invite.tenantId}:${userId}`;
   const now = Date.now();
   if (now - (returnAsked.get(key) ?? 0) < 24 * 3600_000) return;
   if (returnAsked.size > 5000) returnAsked.clear();
   returnAsked.set(key, now);
+  await tgCall('sendMessage', {
+    chat_id: tgId,
+    text: 'Тренер завершил с вами работу, поэтому по этой ссылке подключиться нельзя. Мы спросили его: если он согласен, бот пришлёт новую ссылку.',
+  }).catch(() => undefined);
   const [card, owner] = await Promise.all([
     prisma.client.findFirst({ where: { tenantId: invite.tenantId, userId }, select: { id: true, fullName: true } }),
     prisma.tenantMembership.findFirst({ where: { tenantId: invite.tenantId, role: 'owner', status: 'active' }, include: { user: { select: { telegramUserId: true } } } }),
@@ -460,7 +465,7 @@ async function attachOnce(
   // мест на тарифе тренера нет (только когда онлайн-оплата подключена — иначе тренеру
   // некуда заплатить): новый клиент не встаёт, тренеру — сообщение, что его ждут
   if ((!client || client.status !== 'active') && (await inviteFull(invite.tenantId))) {
-    await notifyCoachFull(invite.tenantId, displayName).catch(() => undefined);
+    void notifyCoachFull(invite.tenantId, displayName).catch(() => undefined);
     await prisma.tenantMembership.updateMany({ where: { tenantId: invite.tenantId, userId: user.id, role: 'client' }, data: { status: 'inactive' } });
     return null;
   }
@@ -623,7 +628,7 @@ export function registerTelegram(app: FastifyInstance) {
       await closeButtons(q, 'У тренера сейчас нет свободных мест. Всё остаётся как было.');
       return 'Нет мест';
     }
-    const res = await requestAttach(code, String(q.from.id), name, { consented: true });
+    const res = await requestAttach(code, String(q.from.id), name, { consented: true, waitForBot: true });
     if (res.status !== 'attached') {
       await closeButtons(q, res.status === 'removed' ? 'По этой ссылке подключиться нельзя.' : 'Ссылка уже не действует. Попросите тренера прислать новую.');
       return 'Не получилось';
@@ -788,7 +793,7 @@ export function registerTelegram(app: FastifyInstance) {
       if (param && from?.id) {
         // привязываем клиента СРАЗУ — тренер видит его ещё до открытия Mini App
         const full = await inviteCodeFull(param);
-        const outcome = full ? null : await requestAttach(param, String(from.id), from.first_name ?? 'Клиент');
+        const outcome = full ? null : await requestAttach(param, String(from.id), from.first_name ?? 'Клиент', { waitForBot: true });
         // у человека уже есть тренер или анкета — сначала спросить; пока не ответит, ничего не меняем
         if (outcome?.status === 'confirm') {
           await promptCoachSwitch(msg.chat?.id ?? from.id, String(from.id), outcome);

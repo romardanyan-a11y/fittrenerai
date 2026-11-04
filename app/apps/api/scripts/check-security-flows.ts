@@ -41,6 +41,7 @@ const { registerMedia } = await import('../src/media.js');
 const { deletePersonalData } = await import('../src/account.js');
 const { issueToken, resolveToken, extendToken, revokeToken } = await import('../src/auth.js');
 const { saveMedia, openMedia } = await import('../src/storage.js');
+const { makeClientInviteCode } = await import('../src/deeplink-code.js');
 const { installErrorHandler } = await import('../src/security.js');
 
 let failed = 0;
@@ -174,6 +175,7 @@ console.log('удалённый тренером:');
   sent.length = 0;
   await start(annaTg, ilya.code);
   expect('второй раз тренера не дёргаем', lastTo(1001), undefined);
+  expect('  и ему за сутки второе сообщение не шлём', lastTo(annaTg), undefined);
   expect('вход с тем же кодом — тоже нет', (await requestAttach(ilya.code, String(annaTg), 'Анна', { consented: true })).status, 'removed');
   await press(1002, buttons(ask)[0]!.callback_data!);
   expect('чужой тренер кнопкой не вернёт', await statusIn(ilya.tenant.id, anna.id), 'removed');
@@ -182,6 +184,20 @@ console.log('удалённый тренером:');
   expect('тренер согласился — клиенту новая ссылка', invite?.url?.endsWith(ilya.code), true);
   expect('сам он ещё не подключён', await statusIn(ilya.tenant.id, anna.id), 'left');
   expect('теперь вернуться можно', (await requestAttach(ilya.code, String(annaTg), 'Анна', { consented: true })).status, 'attached');
+}
+
+console.log('карточка без Telegram, которую тренер удалил:');
+{
+  const token = await issueToken({ userId: ilya.user.id, tenantId: ilya.tenant.id, role: 'owner' });
+  const card = await db.client.create({ data: { tenantId: ilya.tenant.id, coachId: ilya.coach.id, userId: null, fullName: 'Без Telegram', status: 'active' } });
+  const code = makeClientInviteCode(card.id);
+  await app.inject({ method: 'POST', url: `/clients/${card.id}/remove`, headers: { authorization: `Bearer ${token}` } });
+  expect('в архиве', (await db.client.findUnique({ where: { id: card.id } })).status, 'archived');
+  expect('старая ссылка не сработала', (await requestAttach(code, '3010', 'Новый')).status, 'failed');
+  const after = await db.client.findUnique({ where: { id: card.id } });
+  expect('  карточка осталась в архиве и ничья', [after.status, after.userId], ['archived', null]);
+  const live = await db.client.create({ data: { tenantId: ilya.tenant.id, coachId: ilya.coach.id, userId: null, fullName: 'Ждёт', status: 'active' } });
+  expect('действующая карточка привязывается как раньше', (await requestAttach(makeClientInviteCode(live.id), '3011', 'Ждёт')).status, 'attached');
 }
 
 console.log('вход на сайт:');

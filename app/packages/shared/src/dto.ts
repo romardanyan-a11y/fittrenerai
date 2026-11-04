@@ -28,6 +28,8 @@ export const SessionSchema = z.object({
   tenant: z.object({ id: z.string(), name: z.string(), type: z.string() }),
   role: z.enum(ROLES),
   sessionToken: z.string(),
+  /** Открыл ссылку другого тренера: спросить. До ответа человек остаётся, где был. */
+  coachSwitch: z.object({ code: z.string(), coachName: z.string(), leaving: z.string().nullable() }).optional(),
 });
 export type Session = z.infer<typeof SessionSchema>;
 
@@ -251,7 +253,7 @@ export const BodyMeasurementSchema = z.object({
   armCm: z.number().nullable().optional(),
   thighCm: z.number().nullable().optional(),
   /** значения нестандартных зон: { z_shoulders: 121.5 } */
-  extra: z.record(z.number()).nullable().optional(),
+  extra: z.record(z.string(), z.number()).nullable().optional(),
 });
 export type BodyMeasurement = z.infer<typeof BodyMeasurementSchema>;
 
@@ -573,7 +575,7 @@ export const ProgramMetaSchema = z.object({
   style: z.enum(['strength', 'hypertrophy', 'endurance']).optional(),
   minutesPerSession: z.number().int().optional(),
   /** 1ПМ по базовым движениям на момент составления и откуда они. */
-  baselines: z.record(z.object({ kg: z.number(), source: z.string() })).optional(),
+  baselines: z.record(z.string(), z.object({ kg: z.number(), source: z.string() })).optional(),
   explanation: z.string().optional(),
   warnings: z.array(z.string()).optional(),
   /** ai — модель, rules — правила без ИИ, import — своя программа из заметок, таблицы или другого приложения, book — из книги «РОСТ» */
@@ -625,7 +627,7 @@ export const ProgramMetaSchema = z.object({
    * Неделя, которая шла во время подстройки и потому осталась на прежних 1ПМ
    * (её не трогаем, пока она идёт). Когда она перестанет быть текущей — догоняем.
    */
-  lagging: z.object({ week: z.number().int(), baselines: z.record(z.object({ kg: z.number() })) }).nullable().optional(),
+  lagging: z.object({ week: z.number().int(), baselines: z.record(z.string(), z.object({ kg: z.number() })) }).nullable().optional(),
 });
 export type ProgramMeta = z.infer<typeof ProgramMetaSchema>;
 /**
@@ -662,7 +664,7 @@ const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 /** Рабочие часы тренера: по дням недели (0 — вс … 6 — сб), длина слота, за сколько часов можно записаться. */
 export const AvailabilitySchema = z.object({
   enabled: z.boolean(),
-  days: z.record(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.object({ from: HHMM, to: HHMM }).nullable()),
+  days: z.partialRecord(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.object({ from: HHMM, to: HHMM }).nullable()),
   slotMinutes: z.union([z.literal(45), z.literal(60), z.literal(90)]),
   minNoticeHours: z.number().int().min(0).max(72),
 });
