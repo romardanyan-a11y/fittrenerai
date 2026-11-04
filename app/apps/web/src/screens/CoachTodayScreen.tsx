@@ -170,7 +170,7 @@ export function CoachTodayScreen() {
       <div className="screen home-chalk stagger-in">
         {hello}
 
-        {/* облик «Воздух» (вариант Б, 19.10.2026): ближайшая тренировка фотокарточкой → срочное →
+        {/* ближайшая тренировка белой карточкой (Монохром) → срочное →
             неделя и три кольца → остальные записи → кому нужно внимание → лента */}
         <div className="hc-flow air">
           <BotMoveCard />
@@ -179,7 +179,7 @@ export function CoachTodayScreen() {
           <StaleWorkoutBanner />
 
           {today$.isLoading ? (
-            <Skeleton height={300} radius={26} />
+            <Skeleton height={257} radius={22} />
           ) : today$.next ? (
             <NextSessionHero
               s={today$.next}

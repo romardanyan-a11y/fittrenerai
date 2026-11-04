@@ -11,9 +11,12 @@ import { validTimeZone } from './program-schedule.js';
  * Незавершённая тренировка: бот спрашивает, сохранить ли её, а через сутки сохраняем сами (правила —
  * domain/unfinished-workout.ts). Отметки подходов приходят с телефона в фоне (lib/workoutSync.ts).
  *
- * Только те, кто ведёт тренировку сам: занимающийся сам и клиент, который начал её сам или получил
- * назначенной (mode online, server.ts). Тренировку, которую тренер ведёт очно, не трогаем: завершение
- * списывает занятие из пакета, это решает тренер.
+ * Только те, кто ведёт тренировку сам: занимающийся сам, клиент, который начал её сам или получил
+ * назначенной (mode online, server.ts), и клиент, начавший запись тренера на своём телефоне
+ * (startedByClient): для тренера она остаётся очной. Очную, которую начал тренер, не трогаем.
+ *
+ * Автосохранение занятие из пакета не списывает: человек ничего не подтверждал, а занятие оплачено.
+ * Было ли оно, решает тренер (onWorkoutCompleted). Ответ «Сохранить» в боте — обычное завершение.
  *
  * Пишем с 9 до 21 по часам человека, как напоминание о серии; пояс неизвестен — по Москве.
  */
@@ -23,8 +26,11 @@ const HOUR_TO = 21;
 const setsWord = (n: number) => pluralRu(n, 'подход', 'подхода', 'подходов');
 const nameOf = (title: string | null) => (title ? `«${title}»` : 'без названия');
 
-/** Закрывает тренировку временем последнего действия: в тот день и без часов простоя. */
-async function finishAt(tenantId: string, workoutId: string, lastActiveAtMs: number | null) {
+/**
+ * Закрывает тренировку временем последнего действия: в тот день и без часов простоя.
+ * autoSaved пишем одним обновлением со статусом: по нему решается списание (onWorkoutCompleted).
+ */
+async function finishAt(tenantId: string, workoutId: string, lastActiveAtMs: number | null, autoSaved: boolean) {
   const w = await prisma.workout.findFirst({
     where: { id: workoutId, tenantId },
     include: { exercises: { include: { exercise: { include: { muscles: { include: { muscleGroup: true } } } }, sets: true } } },
@@ -32,7 +38,7 @@ async function finishAt(tenantId: string, workoutId: string, lastActiveAtMs: num
   if (!w || w.status !== 'in_progress') return false;
   const completedAt = new Date(lastActiveAtMs ?? Date.now());
   // могли завершить в ту же секунду с телефона — засчитываем один раз
-  const claimed = await prisma.workout.updateMany({ where: { id: workoutId, status: 'in_progress' }, data: { status: 'completed', completedAt } });
+  const claimed = await prisma.workout.updateMany({ where: { id: workoutId, status: 'in_progress' }, data: { status: 'completed', completedAt, autoSaved } });
   if (claimed.count === 0) return false;
   invalidateReadiness(tenantId, w.clientId);
   await saveReadinessAfterWorkout(tenantId, w.clientId, w.exercises);
@@ -52,7 +58,7 @@ export async function runUnfinishedWorkouts(now = new Date()) {
       status: 'in_progress',
       startedAt: { gte: new Date(now.getTime() - UNFINISHED_WINDOW_MS) },
       client: { user: { telegramUserId: { not: null } } },
-      OR: [{ mode: 'online' }, { client: { tenant: { type: SELF_TENANT } } }],
+      OR: [{ mode: 'online' }, { startedByClient: true }, { client: { tenant: { type: SELF_TENANT } } }],
     },
     select: {
       id: true, tenantId: true, title: true, startedAt: true, lastActiveAt: true, unfinishedNoticeAt: true,
@@ -74,7 +80,7 @@ export async function runUnfinishedWorkouts(now = new Date()) {
       startedAtMs: w.startedAt.getTime(), lastActiveAtMs, doneSets, noticed: !!w.unfinishedNoticeAt, nowMs: now.getTime(),
     });
     if (action === 'save') {
-      if (!(await finishAt(w.tenantId, w.id, lastActiveAtMs))) continue;
+      if (!(await finishAt(w.tenantId, w.id, lastActiveAtMs, true))) continue;
       saved += 1;
       await tgCall('sendMessage', {
         chat_id: chat,
@@ -108,15 +114,17 @@ async function onSaveAnswer(q: BotCallbackQuery, workoutId: string) {
   const w = await prisma.workout.findUnique({
     where: { id: workoutId },
     select: {
-      id: true, tenantId: true, status: true, lastActiveAt: true,
-      client: { select: { user: { select: { telegramUserId: true } } } },
+      id: true, tenantId: true, status: true, lastActiveAt: true, mode: true, startedByClient: true, unfinishedNoticeAt: true,
+      client: { select: { tenant: { select: { type: true } }, user: { select: { telegramUserId: true } } } },
       exercises: { select: { sets: { where: { completed: true }, select: { updatedAt: true } } } },
     },
   });
   if (!w) { await closeButtons(q, 'Этой тренировки уже нет.'); return 'Неактуально'; }
   if (w.client.user?.telegramUserId !== String(q.from.id)) return 'Эта кнопка не для вас';
-  if (w.status !== 'in_progress') { await closeButtons(q, 'Эта тренировка уже закрыта.'); return 'Уже закрыта'; }
-  const ok = await finishAt(w.tenantId, w.id, lastActiveOf(w));
+  // кнопка от прошлого запуска: запись отменили, и теперь её ведёт тренер. Отмена стирает отметку о вопросе
+  const rescued = w.mode === 'online' || w.startedByClient || w.client.tenant.type === SELF_TENANT;
+  if (w.status !== 'in_progress' || !rescued || !w.unfinishedNoticeAt) { await closeButtons(q, 'Эта тренировка уже закрыта.'); return 'Уже закрыта'; }
+  const ok = await finishAt(w.tenantId, w.id, lastActiveOf(w), false);
   await closeButtons(q, ok ? '✅ Сохранена — засчитана в неделю и серию.' : 'Эта тренировка уже закрыта.');
   return ok ? 'Сохранена' : 'Уже закрыта';
 }

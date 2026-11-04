@@ -261,12 +261,14 @@ export function plannedRange(te: { repsMin?: number | null; repsMax?: number | n
  * Старт запланированной тренировки: planned → in_progress ровно один раз, и тот,
  * кто перевёл, подставляет упражнения дня программы. В одной транзакции: второй
  * одновременный старт (двойной тап) ждёт на строке и видит уже заполненную.
+ * Кто начал — пишем здесь же: кто первым перевёл, тот и начал, повторный вызов сюда не дойдёт.
+ * Пишем всегда, а не только true: отменённая запись возвращается в planned, и начать её может уже тренер.
  */
-export async function claimAndFillPlanned(tenantId: string, workoutId: string, now = new Date()): Promise<boolean> {
+export async function claimAndFillPlanned(tenantId: string, workoutId: string, now = new Date(), startedByClient = false): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     const claimed = await tx.workout.updateMany({
       where: { id: workoutId, tenantId, status: 'planned' },
-      data: { status: 'in_progress', startedAt: now },
+      data: { status: 'in_progress', startedAt: now, startedByClient },
     });
     if (claimed.count === 0) return false;
     const w = await tx.workout.findUnique({ where: { id: workoutId }, select: { clientId: true, programWeek: true, programDay: true, title: true } });

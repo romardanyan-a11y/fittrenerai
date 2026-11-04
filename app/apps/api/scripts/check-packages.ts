@@ -27,7 +27,7 @@ const expect = (label: string, actual: unknown, want: unknown) => {
 };
 
 /** Клиент + пакет + завершённая тренировка; возвращает, сколько занятий списалось. */
-async function runOne(name: string, totalSessions: number, autoDeduct: boolean, doneSets = 1) {
+async function runOne(name: string, totalSessions: number, autoDeduct: boolean, doneSets = 1, autoSaved = false) {
   const client = await prisma.client.create({
     data: { tenantId: tenant.id, coachId: coach.id, fullName: name },
   });
@@ -37,7 +37,7 @@ async function runOne(name: string, totalSessions: number, autoDeduct: boolean, 
   const workout = await prisma.workout.create({
     data: {
       tenantId: tenant.id, clientId: client.id, coachId: coach.id, title: 'Проверочная',
-      status: 'completed', startedAt: new Date(Date.now() - 3600_000), completedAt: new Date(),
+      status: 'completed', startedAt: new Date(Date.now() - 3600_000), completedAt: new Date(), autoSaved,
     },
   });
   // занятие — это хотя бы один сделанный подход; остальные — несделанные
@@ -72,6 +72,11 @@ console.log('ни одного сделанного подхода — это н
 const empty = await runOne('Пустая', 10, true, 0);
 expect('использовано', empty.used, 0);
 expect('статус', empty.status, 'active');
+
+console.log('автосохранение через сутки — человек не подтверждал, пакет не трогаем:');
+const saved = await runOne('Автосохранённая', 10, true, 1, true);
+expect('использовано', saved.used, 0);
+expect('статус', saved.status, 'active');
 
 console.log('последнее занятие закрывает пакет:');
 const last = await runOne('Последнее', 1, true);

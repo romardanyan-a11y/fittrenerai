@@ -1,4 +1,3 @@
-import { PHOTOS, dayPhoto } from './AirHome.js';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ProgramDay } from '@fit/shared';
@@ -66,22 +65,21 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
       aria-label={`Тренировка дня: ${title}`}
       style={{ position: 'fixed', inset: 0, zIndex: 860, maxWidth: 'var(--frame-w)', margin: '0 auto', overflowY: 'auto', background: 'var(--bg)', paddingBottom: 'calc(110px + env(safe-area-inset-bottom, 0px))', animation: 'panel-in .3s var(--ease-out)' }}
     >
-      {/* шапка — тот же гриф, что у тренировки дня на главной (Bar Band): тренировка дня
-          выбита на грифе, а не на цветной заливке фазы; фаза — словом в строке над названием */}
-      {/* облик «Воздух» (19.10.2026): шапка — фото «Живого зала» под тренировку, текст снизу на затемнении */}
-      <div style={{ position: 'relative', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 22px', color: '#fff', overflow: 'hidden', minHeight: 260, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: `linear-gradient(180deg, rgba(0,0,0,.25) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,.55) 65%, rgba(0,0,0,.82) 100%), url(${PHOTOS[dayPhoto(day)].src}) ${PHOTOS[dayPhoto(day)].pos} / cover no-repeat, #2a2c30` }}>
-        <button onClick={onClose} aria-label="Закрыть" style={{ position: 'relative', width: 40, height: 40, marginLeft: -8, border: 0, borderRadius: 12, background: 'rgba(255,255,255,.9)', color: '#121417', display: 'grid', placeItems: 'center' }}>
-          <Icon name="back" size={20} strokeWidth={2.2} />
+      {/* шапка — как у панелей (Монохром, решение владельца 04.11.2026): фото ушло — BRAND.md не
+          велит фото перед тренировкой и текст поверх тела, а кадр по названию дня часто был не о том */}
+      <header className="panel-head" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 'calc(14px + env(safe-area-inset-top, 0px)) var(--gutter) 10px', position: 'sticky', top: 0, zIndex: 2 }}>
+        <button onClick={onClose} aria-label="Закрыть" style={{ color: 'var(--text)', width: 44, height: 44, margin: -6, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+          <Icon name="back" size={22} strokeWidth={2} />
         </button>
-        <div style={{ position: 'relative', marginTop: 26, textShadow: '0 1px 12px rgba(0,0,0,.35)' }}>
-          <div style={{ fontSize: 14, fontWeight: 600, opacity: 0.85 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>
             Неделя {week} · день {dayNumber}{phase && PHASE_RU[phase] ? ` · ${PHASE_RU[phase]}` : ''}
           </div>
-          <h1 className="display" style={{ margin: '8px 0 0', fontSize: 30, fontWeight: 600, lineHeight: 1.08, overflowWrap: 'anywhere' }}>{title}</h1>
+          <h2 className="display" style={{ margin: '2px 0 0', overflowWrap: 'anywhere' }}>{title}</h2>
         </div>
-      </div>
+      </header>
 
-      <div style={{ padding: '16px 16px 0' }}>
+      <div style={{ padding: '8px var(--gutter) 0' }}>
         {/* минуты и мышцы — как строка «60 min | Arms, Chest +1» */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 15, color: 'var(--text-dim)' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
@@ -148,7 +146,7 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
                 <button
                   onClick={() => { haptics.selection(); setSwap({ exerciseId: ex.exerciseId, name: ex.name, week, day: dayNumber }); }}
                   aria-label={`Заменить: ${ex.name}`}
-                  style={{ flexShrink: 0, width: 42, height: 42, border: 0, borderRadius: 12, background: 'transparent', color: 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
+                  style={{ flexShrink: 0, width: 44, height: 44, border: 0, borderRadius: 12, background: 'transparent', color: 'var(--text-dim)', display: 'grid', placeItems: 'center' }}
                 >
                   <Icon name="refresh" size={19} />
                 </button>
@@ -159,10 +157,10 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
         </div>
       </div>
 
-      <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 'var(--frame-w)', padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)', zIndex: 2 }}>
+      <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 'var(--frame-w)', padding: '14px var(--gutter) calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)', zIndex: 2 }}>
         <button
           onClick={() => { haptics.impact('medium'); setPendingTimeBox(box && !box.unchanged ? boxMinutes : null, week, dayNumber, planPace); onStart(); }}
-          // главное действие экрана — красной таблеткой, как кнопка тренировки в доке (One Plate)
+          // главное действие экрана — чёрной таблеткой
           style={{ width: '100%', height: 58, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9 }}
         >
           <Icon name="play" size={17} strokeWidth={2.4} />

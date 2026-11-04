@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { unfinishedAction } from './unfinished-workout.js';
+import { sessionOnComplete, sessionOnDelete, unfinishedAction } from './unfinished-workout.js';
 
 const H = 3_600_000;
 const NOW = Date.parse('2026-11-03T12:00:00Z');
@@ -28,5 +28,33 @@ describe('unfinishedAction', () => {
   });
   it('старше двух недель не трогает', () => {
     expect(unfinishedAction({ ...base, startedAtMs: NOW - 15 * 24 * H, lastActiveAtMs: NOW - 15 * 24 * H })).toBe('none');
+  });
+});
+
+describe('sessionOnComplete', () => {
+  const done = { carryover: false, workDone: true, autoSaved: false };
+  it('обычное завершение списывает', () => {
+    expect(sessionOnComplete(done)).toBe('burn');
+  });
+  it('автосохранение не списывает, а спрашивает тренера', () => {
+    expect(sessionOnComplete({ ...done, autoSaved: true })).toBe('ask_coach');
+  });
+  it('«Добить» и одна разминка — не занятие, и у автосохранённой спрашивать не о чем', () => {
+    expect(sessionOnComplete({ ...done, carryover: true })).toBe('none');
+    expect(sessionOnComplete({ ...done, workDone: false })).toBe('none');
+    expect(sessionOnComplete({ carryover: true, workDone: true, autoSaved: true })).toBe('none');
+    expect(sessionOnComplete({ carryover: false, workDone: false, autoSaved: true })).toBe('none');
+  });
+});
+
+describe('sessionOnDelete', () => {
+  it('записанный на тренировке пакет возвращает занятие', () => {
+    expect(sessionOnDelete({ endsAt: null })).toBe('session');
+  });
+  it('записанный абонемент на срок откатывает посещение', () => {
+    expect(sessionOnDelete({ endsAt: new Date('2026-12-01T00:00:00Z') })).toBe('visit');
+  });
+  it('записи нет — ничего не списывали, пакет не меняется', () => {
+    expect(sessionOnDelete(null)).toBe('none');
   });
 });

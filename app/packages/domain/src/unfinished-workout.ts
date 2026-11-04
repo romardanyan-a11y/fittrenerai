@@ -26,3 +26,28 @@ export function unfinishedAction(a: {
   if (!a.noticed && idle >= UNFINISHED_NOTICE_AFTER_MS) return 'ask';
   return 'none';
 }
+
+/**
+ * Занятие из пакета при завершении. Автосохранение — решение сервера, а не человека, занятие же
+ * оплачено (владелец 04.11.2026): не списываем, а спрашиваем тренера. Ответ «Сохранить» в боте —
+ * действие человека, это обычное завершение. «Добить» — продолжение той же тренировки, одна
+ * разминка — не занятие: там и спрашивать не о чем.
+ */
+export type SessionOnComplete = 'burn' | 'ask_coach' | 'none';
+
+export function sessionOnComplete(a: { carryover: boolean; workDone: boolean; autoSaved: boolean }): SessionOnComplete {
+  if (a.carryover || !a.workDone) return 'none';
+  return a.autoSaved ? 'ask_coach' : 'burn';
+}
+
+/**
+ * Пара к sessionOnComplete: что вернуть, когда тренировку удаляют. Пакет сюда приходит только тот, что
+ * записан на самой тренировке (Workout.packageId), — иначе пакет вырос бы на ровном месте. Нет записи —
+ * ничего не списывали, возвращать нечего. У абонемента на срок откатывается посещение, у пакета — занятие.
+ */
+export type SessionOnDelete = 'session' | 'visit' | 'none';
+
+export function sessionOnDelete(pkg: { endsAt: Date | null } | null): SessionOnDelete {
+  if (!pkg) return 'none';
+  return pkg.endsAt ? 'visit' : 'session';
+}

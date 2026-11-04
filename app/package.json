@@ -33,6 +33,7 @@
     "check:food-bot": "pnpm --filter @fit/api exec tsx scripts/check-food-bot.ts",
     "check:save": "pnpm --filter @fit/api exec tsx scripts/check-workout-save.ts",
     "check:packages": "pnpm --filter @fit/api exec tsx scripts/check-packages.ts",
+    "check:unfinished": "pnpm --filter @fit/api exec tsx scripts/check-unfinished-package.ts",
     "check:live": "pnpm --filter @fit/api exec tsx scripts/check-live-workout.ts",
     "check:live-history": "pnpm --filter @fit/api exec tsx scripts/check-exercise-history.ts",
     "check:live-analysis": "pnpm --filter @fit/api exec tsx scripts/check-workout-analysis.ts",
