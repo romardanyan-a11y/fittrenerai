@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateMinutes, fitWorkout, workoutPace } from './time-box.js';
+import { estimateMinutes, fitWorkout, timeBoxPlan, workoutPace } from './time-box.js';
 
 // Модель: подход = 15 с + 3 с на повтор; отдых между подходами; 60 с на переход к упражнению.
 // main 4×8, отдых 180: 4×39 + 3×180 + 60 = 756 с. acc 3×12, отдых 90: 3×51 + 2×90 + 60 = 393 с.
@@ -191,5 +191,78 @@ describe('workoutPace', () => {
     const r = workoutPace([t(60, 20), t(60, 20), t(60, 20), t(420, 12), t(Number.NaN, 20), t(-60, 20), t(60, Number.NaN), t(1, 20)]);
     expect(r).toEqual({ secPerSet: 180 });
     expect(workoutPace([t(60, 20), t(60, 20), t(420, 12)])).toBeNull();
+  });
+});
+
+describe('timeBoxPlan', () => {
+  const sets = (n: number, done = 0) => Array.from({ length: n }, (_, i) => ({ done: i < done, reps: 10 }));
+  const ex = (id: string, n: number, done = 0, role?: string, restSeconds = 90) => ({ id, role, restSeconds, sets: sets(n, done) });
+
+  it('укладывается — ничего не меняет и честно об этом говорит', () => {
+    const plan = timeBoxPlan([ex('a', 3), ex('b', 3)], 60);
+    expect(plan.alreadyFits).toBe(true);
+    expect(plan.removedExercises).toEqual([]);
+    expect(plan.removedSets).toEqual({});
+    expect(plan.minutesAfter).toBe(plan.minutesBefore);
+  });
+
+  it('сначала снимает подходы вспомогательных с конца, основные держит', () => {
+    const plan = timeBoxPlan([ex('m', 4, 0, 'main', 180), ex('a', 4, 0, 'accessory')], 18);
+    expect(plan.removedSets.a).toEqual([3, 2]);
+    expect(plan.removedSets.m).toBeUndefined();
+    expect(plan.setsAfter).toBe(6);
+    expect(plan.setsBefore).toBe(8);
+  });
+
+  it('отмеченные подходы не удаляет: даже у выброшенного упражнения', () => {
+    const plan = timeBoxPlan([ex('m1', 4, 0, 'main', 180), ex('m2', 4, 0, 'main', 180), ex('a', 3, 1, 'accessory')], 20);
+    expect(plan.removedExercises).not.toContain('a');
+    expect(plan.removedSets.a).toEqual([2, 1]);
+    // сделанный подход остаётся в счёте
+    expect(plan.setsAfter).toBeGreaterThanOrEqual(1);
+  });
+
+  it('всё вспомогательное без отметок можно убрать целиком', () => {
+    const plan = timeBoxPlan([ex('m', 3, 0, 'main', 120), ex('a', 3, 0, 'accessory')], 8);
+    expect(plan.removedExercises).toEqual(['a']);
+    expect(plan.removedSets.a).toBeUndefined();
+  });
+
+  it('не влезает — fits:false, основные не режет ниже трёх подходов', () => {
+    const plan = timeBoxPlan([ex('m1', 3, 0, 'main', 120), ex('m2', 3, 0, 'main', 120)], 5);
+    expect(plan.fits).toBe(false);
+    expect(plan.removedSets).toEqual({});
+    expect(plan.removedExercises).toEqual([]);
+    // убирать нечего, но и «укладывается» было бы неправдой
+    expect(plan.unchanged).toBe(true);
+    expect(plan.alreadyFits).toBe(false);
+  });
+
+  it('сокращает отдых только там, где он меняется', () => {
+    const plan = timeBoxPlan([ex('m', 3, 0, 'main', 180)], 8);
+    expect(plan.rest.m).toBeLessThan(180);
+    expect(plan.rest.m).toBeGreaterThanOrEqual(120);
+  });
+
+  it('разминка в расчёт не идёт и не удаляется, полностью сделанные упражнения не трогаются', () => {
+    const plan = timeBoxPlan([
+      { id: 'a', restSeconds: 90, sets: [{ done: false, reps: 5, warmup: true }, ...sets(3)] },
+      ex('done', 3, 3),
+    ], 60);
+    expect(plan.setsBefore).toBe(3 + 3);
+    expect(plan.removedSets).toEqual({});
+    // оценка по оставшимся подходам: сделанных в ней нет
+    expect(plan.minutesBefore).toBeLessThan(10);
+  });
+
+  it('темп человека учитывается в обеих оценках', () => {
+    const plan = timeBoxPlan([ex('m', 4, 0, 'main'), ex('a', 3, 0, 'accessory')], 60, { secPerSet: 180 });
+    expect(plan.minutesBefore).toBe(21); // 7 × 180 = 21 мин
+  });
+
+  it('пустая тренировка и мусор не падают', () => {
+    const plan = timeBoxPlan([], 30);
+    expect(plan.alreadyFits).toBe(true);
+    expect(plan.minutesBefore).toBe(0);
   });
 });

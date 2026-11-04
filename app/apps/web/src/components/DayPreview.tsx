@@ -1,5 +1,5 @@
 import { PHOTOS, dayPhoto } from './AirHome.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ProgramDay } from '@fit/shared';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
@@ -10,6 +10,9 @@ import { Icon } from './Icon.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { PHASE_RU } from './Momentum.js';
 import { SwapExerciseSheet, type SwapTarget } from './SwapExerciseSheet.js';
+import { TimeBoxSheet } from './TimeBoxSheet.js';
+import { dayMinutes, dayPlanInput, setPendingTimeBox, useWorkoutPace } from '../lib/timeBox.js';
+import { timeBoxPlan } from '@fit/domain';
 
 const fmt = (n: number) => String(n).replace('.', ',');
 
@@ -33,6 +36,13 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
 }) {
   const show = useOverlay((s) => s.show);
   const [swap, setSwap] = useState<SwapTarget | null>(null);
+  // «Мало времени»: сжимается только эта тренировка, при старте; программа не трогается
+  const [boxOpen, setBoxOpen] = useState(false);
+  const [boxMinutes, setBoxMinutes] = useState<number | null>(null);
+  const pace = useWorkoutPace(clientId);
+  const planInput = useMemo(() => dayPlanInput(day), [day]);
+  const planNames = useMemo(() => Object.fromEntries(day.exercises.map((e, i) => [`${i}`, e.name])), [day.exercises]);
+  const box = useMemo(() => (boxMinutes ? timeBoxPlan(planInput, boxMinutes, pace) : null), [planInput, boxMinutes, pace]);
 
   useEffect(() => {
     backButton.show(onClose);
@@ -41,8 +51,9 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
 
   const title = day.title.split(':')[0]!.trim();
   const sets = day.exercises.reduce((a, e) => a + e.sets, 0);
-  // без длительности из анкеты — по подходам: ~2,5 минуты на подход с отдыхом
-  const mins = minutes ?? Math.max(20, Math.round((sets * 2.5) / 5) * 5);
+  // по своему темпу, если он есть; иначе из анкеты; без неё — ~2,5 минуты на подход с отдыхом
+  const planned = dayMinutes(day, pace, minutes ?? Math.max(20, Math.round((sets * 2.5) / 5) * 5))!;
+  const mins = box && !box.unchanged ? box.minutesAfter : planned;
   const groups = day.focus;
   const shownGroups = groups.slice(0, 2).map((g) => MUSCLE_GROUPS.find((m) => m.slug === g)?.nameRu ?? g);
   const moreGroups = groups.length - shownGroups.length;
@@ -83,12 +94,34 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
           </span>
         </div>
 
+        {/* мало времени: минуты выбираются в шторке, до старта видно, что уйдёт, и можно вернуть */}
+        {box && !box.unchanged ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, padding: '10px 12px', borderRadius: 14, background: 'var(--surface)', boxShadow: 'var(--card-shadow)' }}>
+            <Icon name="timer" size={17} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />
+            <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, lineHeight: 1.3 }}>
+              {box.fits ? `Сжато под ${boxMinutes} мин` : `Сжато до ~${box.minutesAfter} мин`}
+              <span style={{ display: 'block', fontWeight: 400, color: 'var(--text-mute)' }}>только эта тренировка, программа прежняя</span>
+            </span>
+            <button onClick={() => { haptics.selection(); setBoxMinutes(null); }} style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}>Вернуть</button>
+          </div>
+        ) : (
+          <button
+            onClick={() => { haptics.selection(); setBoxOpen(true); }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 12, padding: '0 16px', borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}
+          >
+            <Icon name="timer" size={16} /> Мало времени
+          </button>
+        )}
+
         <h2 style={{ margin: '22px 0 10px', fontSize: 17, fontWeight: 600 }}>
           Упражнения <span style={{ color: 'var(--text-mute)', fontWeight: 600 }}>({day.exercises.length})</span>
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {day.exercises.map((ex, i) => (
-            <div key={`${ex.exerciseId}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '8px 0' }}>
+          {day.exercises.map((ex, i) => {
+            const gone = !!box?.removedExercises.includes(`${i}`);
+            const setsNow = gone ? ex.sets : ex.sets - (box?.removedSets[`${i}`]?.length ?? 0);
+            return (
+            <div key={`${ex.exerciseId}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '8px 0', opacity: gone ? 0.55 : 1 }}>
               <button
                 onClick={() => show('tech', {
                   exercise: {
@@ -103,7 +136,9 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
               </button>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 14, color: 'var(--text-mute)', fontVariantNumeric: 'tabular-nums' }}>
-                  {ex.sets} × {repsLabel(ex)}{ex.weightKg ? ` · ${fmt(ex.weightKg)} кг` : ''}
+                  {gone
+                    ? 'убрано на сегодня'
+                    : <>{setsNow !== ex.sets ? `${ex.sets} → ${setsNow}` : setsNow} × {repsLabel(ex)}{ex.weightKg ? ` · ${fmt(ex.weightKg)} кг` : ''}</>}
                 </div>
                 <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.25, marginTop: 2, overflowWrap: 'anywhere' }}>{ex.name}</div>
               </div>
@@ -117,13 +152,14 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
                 </button>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
       <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 'var(--frame-w)', padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)', zIndex: 2 }}>
         <button
-          onClick={() => { haptics.impact('medium'); onStart(); }}
+          onClick={() => { haptics.impact('medium'); setPendingTimeBox(box && !box.unchanged ? boxMinutes : null, week, dayNumber); onStart(); }}
           // главное действие экрана — красной таблеткой, как кнопка тренировки в доке (One Plate)
           style={{ width: '100%', height: 58, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9 }}
         >
@@ -133,6 +169,15 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
       </div>
 
       {canSwap && <SwapExerciseSheet clientId={clientId} target={swap} onClose={() => setSwap(null)} />}
+      <TimeBoxSheet
+        open={boxOpen}
+        onClose={() => setBoxOpen(false)}
+        input={planInput}
+        names={planNames}
+        pace={pace}
+        initial={boxMinutes}
+        onApply={(m) => setBoxMinutes(m)}
+      />
     </div>,
     document.body,
   );

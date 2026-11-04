@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Workout, WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise } from '@fit/shared';
-import { stepWeight, stepReps, cycleRpe, loadStep } from '@fit/domain';
+import { stepWeight, stepReps, cycleRpe, loadStep, type TimeBoxPlan } from '@fit/domain';
 import { perHandWeight } from '../lib/perHand.js';
 import { haptics } from '../platform/telegram.js';
 import { useApp } from './app.js';
@@ -15,6 +15,17 @@ interface RestTimer {
   active: boolean;
   left: number;
   total: number;
+}
+
+/** Что сделало «Мало времени»: хватает, чтобы вернуть всё как было. */
+export interface TimeBoxState {
+  minutes: number;
+  minutesAfter: number;
+  fits: boolean;
+  /** sets: null — упражнение снято целиком, иначе снятые подходы */
+  removed: Array<{ exercise: WorkoutExercise; sets: WorkoutSet[] | null }>;
+  /** отдых до сжатия */
+  rest: Record<string, number | null>;
 }
 
 interface WorkoutState {
@@ -48,6 +59,8 @@ interface WorkoutState {
    * веса этих подходов, чтобы «Как в плане» вернул их; null — веса как в плане.
    */
   lightDay: Record<string, number> | null;
+  /** «Мало времени»: под сколько минут сжата и что снято; null — тренировка как есть */
+  timeBox: TimeBoxState | null;
   attachedMedia: Record<string, boolean>; // setId -> has media
   /** если включено — когда отдых заканчивается со свёрнутым приложением, бот шлёт сообщение в Telegram */
   restNotifyEnabled: boolean;
@@ -122,6 +135,10 @@ interface WorkoutState {
   lightenDay: () => void;
   /** вернуть веса как в плане (только у подходов, которые ещё не делали и не правили) */
   undoLightDay: () => void;
+  /** сжать эту тренировку под время: программа не меняется, отмеченные подходы остаются */
+  applyTimeBox: (minutes: number, plan: TimeBoxPlan) => void;
+  /** вернуть как было: снятое встаёт на место, отметки и веса, сделанные с тех пор, не теряются */
+  undoTimeBox: () => void;
   /** несделанные подходы одного упражнения легче (×factor, до блина) — «вес тяжеловат»; вернёт новый вес */
   lightenExercise: (exId: string, factor: number) => number | null;
   /** «вес лёгкий» — оставшиеся подходы на шаг блина тяжелее; вернёт вес следующего */
@@ -135,12 +152,9 @@ interface WorkoutState {
 
 const REST_DEFAULT = 120;
 
-/**
- * Разминочный подход (кнопка «Добавить подходами» у разминки штанги). В типе WorkoutSet поля
- * setType нет (это общий тип с сервером) — читаем его отсюда, одним местом.
- */
+/** Разминочный подход (кнопка «Добавить подходами» у разминки штанги). */
 export function isWarmupSet(st: WorkoutSet): boolean {
-  return (st as { setType?: string }).setType === 'warmup';
+  return st.setType === 'warmup';
 }
 
 function mapExercise(
@@ -193,6 +207,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   rest: { active: false, left: 0, total: REST_DEFAULT },
   restDoneAtMs: null,
   lightDay: null,
+  timeBox: null,
   attachedMedia: {},
   lastDone: null,
   focusActiveId: null,
@@ -201,7 +216,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
 
   setWorkout: (w) => set({
     workout: w, elapsedSec: 0, startedAtMs: Date.now(), lastActiveAtMs: Date.now(), idlePaused: false,
-    rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: null, lightDay: null,
+    rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: null, lightDay: null, timeBox: null,
     focusActiveId: null, askedFirst: [], lastDone: null,
   }),
   mergeLoadAdjust: (fresh) => {
@@ -221,7 +236,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   },
   clear: () => set({
     workout: null, elapsedSec: 0, startedAtMs: null, lastActiveAtMs: null, idlePaused: false, restEndsAtMs: null, restStartedAtMs: null,
-    rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {}, restDoneAtMs: null, lightDay: null,
+    rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {}, restDoneAtMs: null, lightDay: null, timeBox: null,
     focusActiveId: null, askedFirst: [], lastDone: null,
   }),
 
@@ -401,7 +416,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     set({
       workout: mapExercise(w, exId, (ex) => {
         const rnd = () => Math.random().toString(36).slice(2, 8);
-        // разминочные помечаем setType — модель усталости считает их в 0.4 силы
+        // разминочные помечаем setType: в тоннаж, усталость и рекорды они не идут
         const warmSets = warm.map((s, i) => ({
           id: `set_${rnd()}`, setIndex: i + 1, weight: s.weight, reps: s.reps,
           rpe: null, done: false, setType: 'warmup' as const,
@@ -668,6 +683,63 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
       lightDay: null,
     });
   },
+  applyTimeBox: (minutes, plan) => {
+    const st = get();
+    const w = st.workout;
+    if (!w || plan.unchanged) return;
+    // повторное сжатие считается от того, что есть сейчас, а вернуть можно к самому началу
+    const was = st.timeBox;
+    const removed: TimeBoxState['removed'] = was ? [...was.removed] : [];
+    const restored: TimeBoxState['rest'] = was ? { ...was.rest } : {};
+    const exercises: WorkoutExercise[] = [];
+    for (const ex of w.exercises) {
+      if (plan.removedExercises.includes(ex.id)) {
+        removed.push({ exercise: ex, sets: null });
+        continue;
+      }
+      const drop = new Set(plan.removedSets[ex.id] ?? []);
+      const nextRest = plan.rest[ex.id];
+      if (nextRest != null && restored[ex.id] === undefined) restored[ex.id] = ex.restSeconds ?? null;
+      if (!drop.size && nextRest == null) { exercises.push(ex); continue; }
+      if (drop.size) removed.push({ exercise: ex, sets: ex.sets.filter((_, i) => drop.has(i)) });
+      exercises.push({
+        ...ex,
+        ...(nextRest != null ? { restSeconds: nextRest } : {}),
+        sets: ex.sets.filter((_, i) => !drop.has(i)).map((x, i) => ({ ...x, setIndex: i + 1 })),
+      });
+    }
+    haptics.selection();
+    set({
+      workout: { ...w, exercises },
+      timeBox: { minutes, minutesAfter: plan.minutesAfter, fits: plan.fits, removed, rest: restored },
+    });
+  },
+  undoTimeBox: () => {
+    const st = get();
+    const w = st.workout;
+    const box = st.timeBox;
+    if (!w || !box) return;
+    let exercises = w.exercises.map((ex) => {
+      const backRest = box.rest[ex.id];
+      return backRest !== undefined ? { ...ex, restSeconds: backRest } : ex;
+    });
+    // с конца: упражнение, у которого сняли подходы, а потом убрали целиком, вернётся со всеми
+    for (const item of [...box.removed].reverse()) {
+      const at = exercises.findIndex((e) => e.id === item.exercise.id);
+      if (!item.sets) {
+        if (at >= 0) continue;
+        const pos = exercises.findIndex((e) => e.orderIndex > item.exercise.orderIndex);
+        const back = box.rest[item.exercise.id] !== undefined ? { ...item.exercise, restSeconds: box.rest[item.exercise.id] } : item.exercise;
+        exercises = pos < 0 ? [...exercises, back] : [...exercises.slice(0, pos), back, ...exercises.slice(pos)];
+        continue;
+      }
+      if (at < 0) continue;
+      const cur = exercises[at]!;
+      exercises = exercises.map((e, i) => (i === at ? { ...cur, sets: [...cur.sets, ...item.sets!].map((x, n) => ({ ...x, setIndex: n + 1 })) } : e));
+    }
+    haptics.selection();
+    set({ workout: { ...w, exercises }, timeBox: null });
+  },
   toggleRestNotify: () => { haptics.selection(); set((st) => ({ restNotifyEnabled: !st.restNotifyEnabled })); },
   setFocusActive: (exId) => { if (get().focusActiveId !== exId) set({ focusActiveId: exId }); },
   markAskedFirst: (exId) => set((st) => (st.askedFirst.includes(exId) ? st : { askedFirst: [...st.askedFirst, exId] })),
@@ -692,6 +764,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     restExId: st.restExId,
     rest: st.rest,
     lightDay: st.lightDay,
+    timeBox: st.timeBox,
     attachedMedia: st.attachedMedia,
     restNotifyEnabled: st.restNotifyEnabled,
     focusActiveId: st.focusActiveId,

@@ -25,6 +25,7 @@ import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToas
 import { ExerciseNotesButton, TechniqueInline, ExerciseDoneProgress } from './WorkoutExtras.js';
 import { LoadedBar, isBarbellExercise } from './LoadedBar.js';
 import { Odometer } from './Odometer.js';
+import { TimeBoxBanner } from './TimeBoxSheet.js';
 import { ActionGrid } from './ActionGrid.js';
 
 /**
@@ -78,26 +79,19 @@ function isBarbell(ex: WorkoutExercise): boolean {
 
 export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, finishing, onTech, onReplace, onRemove, onComment, onWorkoutComment, onGymMode, gymLabel, onGyms, who }: Props) {
   const workout = useWorkout((s) => s.workout);
-  const rest = useWorkout((s) => s.rest);
   // занимается сам — тренера нет: комментарий «для себя», а не «тренер увидит»
   const isSelf = useIsSelf();
   // нижняя полоса (главная кнопка и строка над ней) — на её высоту отступает содержимое
   // (lib/bottomStack): строка текущего подхода не прячется под ней
   const ctaRef = useRef<HTMLDivElement>(null);
   useBottomStack(ctaRef);
-  const elapsed = useWorkout((s) => s.elapsedSec);
-  const idlePaused = useWorkout((s) => s.idlePaused);
   const toggleSetDone = useWorkout((s) => s.toggleSetDone);
   const setSetWeight = useWorkout((s) => s.setSetWeight);
   const stepSetWeight = useWorkout((s) => s.stepSetWeight);
   const addSet = useWorkout((s) => s.addSet);
   const setExerciseRest = useWorkout((s) => s.setExerciseRest);
-  const addRest = useWorkout((s) => s.addRest);
-  const skipRest = useWorkout((s) => s.skipRest);
-  const restDoneAtMs = useWorkout((s) => s.restDoneAtMs);
   const lightDay = useWorkout((s) => s.lightDay);
   const undoLightDay = useWorkout((s) => s.undoLightDay);
-  const dismissRestDone = useWorkout((s) => s.dismissRestDone);
   const removeSet = useWorkout((s) => s.removeSet);
   const prependWarmup = useWorkout((s) => s.prependWarmup);
   const startRest = useWorkout((s) => s.startRest);
@@ -256,9 +250,6 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   }
   const warm = ex && warmDecided.current.get(ex.id) && doneOfEx === 0 && !ex.sets.some(isWarm) ? warmupLadder(weight, 20) : [];
   const restSec = restEx?.restSeconds ?? REST_DEFAULT;
-  // перерендер раз в секунду даёт секундомер тренировки (elapsed) — отсюда и «+0:23»
-  const overtimeSec = !rest.active && restDoneAtMs ? Math.floor((Date.now() - restDoneAtMs) / 1000) : null;
-  const overtime = overtimeSec != null && overtimeSec < 180 && elapsed >= 0 ? overtimeSec : null;
   // комментарий упражнения и заметка текущего подхода — под названием
   const setNote = cur?.note ?? null;
   const noteTarget = cur ?? ex?.sets[ex.sets.length - 1];
@@ -319,7 +310,6 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
     applyRirAnswer(ex.id, firstDone.id, rir);
   }
 
-  const resting = rest.active || overtime != null;
 
   return (
     <div
@@ -383,6 +373,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           </div>
         </div>
       )}
+
+      <TimeBoxBanner style={{ margin: '4px 16px 8px' }} />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '4px 10px 0' }}>
         {exs.map((e) => {
@@ -610,7 +602,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
         })}
 
         {/* сводка: сколько уже сделано и куда пошла нагрузка — видно, не завершая тренировку */}
-        {done > 0 && <FeedSummary exs={exs} elapsed={elapsed} />}
+        {done > 0 && <FeedSummary exs={exs} />}
 
         {/* в конце ленты: добавить и завершить */}
         <button onClick={onAdd} style={{ width: '100%', minHeight: 52, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontSize: 15, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
@@ -733,61 +725,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           // обычным нажатием: удержание стоило человеку полуторачасовой тренировки (логи 28.10) —
           // нажал, увидел «удерживай» и закрыл. От двойного касания защищает короткая задержка
           <FinishButton onFinish={onFinish} finishing={finishing} style={cta} />
-        ) : resting ? (
-          // таймер отдыха: +15, −15 и выключить — сразу под пальцем, без шторки; ниже — сколько сделано и «Завершить»
-          <div className={rest.active && rest.left <= 10 ? 'rest-bar warn' : 'rest-bar'} style={{ ...barStyle, flexWrap: 'wrap' }}>
-            <RestFill />
-            <button
-              onClick={() => { haptics.selection(); setRestFor(null); setRestSheet(true); }}
-              aria-label={overtime != null ? `Отдых закончился ${formatClock(overtime)} назад. Настроить отдых` : `Отдых ${formatClock(Math.max(0, rest.left))}. Настроить отдых`}
-              style={{ flex: 1, minWidth: 0, minHeight: 52, padding: '0 4px 0 8px', border: 0, background: 'none', textAlign: 'left', color: overtime != null || rest.left <= 5 ? 'var(--fatigued)' : 'var(--text)' }}
-            >
-              <span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: 'var(--text-mute)' }}>{overtime != null ? 'Отдых окончен' : 'Таймер отдыха'}</span>
-              <span className="num" style={{ display: 'block', fontSize: 26, fontWeight: 650, lineHeight: 1.1, letterSpacing: '-0.02em' }}>
-                <Odometer decorative value={overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))} />
-              </span>
-            </button>
-            {/* «+15» нужен и после конца отдыха: не отдохнул — добавил, а не нажимай «Убрать» и запускай заново */}
-            <RestBtn icon="plus" label="15 сек" aria="Прибавить 15 секунд" onClick={() => { haptics.selection(); addRest(15); }} />
-            {rest.active && (
-              <RestBtn icon="minus" label="15 сек" aria="Убавить 15 секунд" onClick={() => { haptics.selection(); addRest(-15); }} />
-            )}
-            <RestBtn
-              icon="close"
-              label={rest.active ? 'Выкл' : 'Убрать'}
-              aria={rest.active ? 'Выключить таймер отдыха' : 'Убрать таймер'}
-              danger={rest.active}
-              onClick={() => { haptics.selection(); if (rest.active) skipRest(); else dismissRestDone(); }}
-            />
-            {/* на отдыхе тоже видно, сколько сделано, и можно закончить: раньше «Завершить» прятался, пока не нажмёшь «Выкл» */}
-            {done > 0 && (
-              <div style={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--line)', marginTop: 2, paddingLeft: 8 }}>
-                <span className="num" style={{ flex: 1, minWidth: 0, fontSize: 14, color: 'var(--text-mute)' }}>{done} из {allSets.length}</span>
-                <button onClick={onFinish} disabled={finishing} style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', border: 0, background: 'none', color: 'var(--text)', fontSize: 14, fontWeight: 650 }}>
-                  {finishing ? 'Сохраняем…' : 'Завершить'}
-                </button>
-              </div>
-            )}
-          </div>
         ) : (
-          // нет отдыха — время тренировки и сколько сделано; завершить можно с первого подхода
-          <div style={barStyle}>
-            <div style={{ flex: 1, minWidth: 0, padding: '0 4px 0 8px' }}>
-              <span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: 'var(--text-mute)' }}>
-                {idlePaused ? 'Пауза' : 'Идёт'} · {done} из {allSets.length}
-              </span>
-              <span className="num" style={{ display: 'block', fontSize: 26, fontWeight: 650, lineHeight: 1.1, letterSpacing: '-0.02em' }}><Odometer value={formatClock(elapsed)} /></span>
-            </div>
-            {/* после случайного «Выкл» таймер возвращается отсюда: выбрал время — пошёл отсчёт */}
-            {done > 0 && (
-              <RestBtn icon="timer" label="Отдых" aria="Запустить таймер отдыха" onClick={() => { haptics.selection(); setRestFor(null); setRestSheet(true); }} />
-            )}
-            {done > 0 && (
-              <button onClick={onFinish} disabled={finishing} style={{ flexShrink: 0, minHeight: 48, padding: '0 20px', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 15, fontWeight: 650 }}>
-                {finishing ? 'Сохраняем…' : 'Завершить'}
-              </button>
-            )}
-          </div>
+          <FocusRestBar done={done} total={allSets.length} finishing={finishing} onFinish={onFinish} onRestSheet={() => { haptics.selection(); setRestFor(null); setRestSheet(true); }} />
         )}
       </div>
 
@@ -827,22 +766,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
 
       {/* отдых: идущий — прибавить, убавить, закончить; и между подходами этого упражнения */}
       <Sheet local open={restSheet} onClose={() => setRestSheet(false)} title="Отдых между подходами">
-        {overtime != null && !rest.active && (
-          <button onClick={() => { haptics.selection(); dismissRestDone(); setRestSheet(false); }} style={{ ...restBtn, width: '100%', marginBottom: 14 }}>
-            Убрать таймер
-          </button>
-        )}
-        {rest.active && (
-          <>
-            <div style={sheetLabel}>Сейчас · <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatClock(Math.max(0, rest.left))}</span></div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 16 }}>
-              <button onClick={() => { haptics.selection(); addRest(-15); }} style={restBtn}>−15 с</button>
-              <button onClick={() => { haptics.selection(); addRest(30); }} style={restBtn}>+30 с</button>
-              <button onClick={() => { haptics.selection(); skipRest(); setRestSheet(false); }} style={{ ...restBtn, fontWeight: 650 }}>Закончить</button>
-            </div>
-            <div style={sheetLabel}>Для этого упражнения</div>
-          </>
-        )}
+        <RestSheetNow onClose={() => setRestSheet(false)} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
           {(REST_PRESETS.includes(restSec) ? REST_PRESETS : [...REST_PRESETS, restSec].sort((a, b) => a - b)).map((sec) => (
             <button
@@ -850,7 +774,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               onClick={() => {
                 if (restEx) setExerciseRest(restEx.id, sec);
                 // шторка открыта с полосы (restFor пуст) и таймер выключен — выбор времени его запускает (№12)
-                if (restFor == null && !rest.active) startRest(restEx?.id ?? null, sec);
+                if (restFor == null && !useWorkout.getState().rest.active) startRest(restEx?.id ?? null, sec);
                 setRestSheet(false);
               }}
               aria-pressed={restSec === sec}
@@ -1061,6 +985,123 @@ function NumberField({ rolling, shown, done, children }: { rolling?: boolean; sh
   );
 }
 
+/** Сколько прошло после конца отдыха: «+0:23» живёт три минуты; тикает от секундомера тренировки. */
+function useRestOvertime(): number | null {
+  const active = useWorkout((s) => s.rest.active);
+  const doneAt = useWorkout((s) => s.restDoneAtMs);
+  // подписка ради тика: число меняется раз в секунду, только пока показываем «+0:23»
+  useWorkout((s) => (!active && doneAt ? s.elapsedSec : 0));
+  const sec = !active && doneAt ? Math.floor((Date.now() - doneAt) / 1000) : null;
+  return sec != null && sec < 180 ? sec : null;
+}
+
+/**
+ * Нижняя полоса: отдых или время тренировки. Только здесь и в сводке живут подписки на таймер:
+ * вся лента упражнений раз в секунду не перерисовывается (разбор 03.11.2026, слабый телефон).
+ */
+function FocusRestBar({ done, total, finishing, onFinish, onRestSheet }: { done: number; total: number; finishing?: boolean; onFinish: () => void; onRestSheet: () => void }) {
+  const rest = useWorkout((s) => s.rest);
+  const elapsed = useWorkout((s) => (s.rest.active ? 0 : s.elapsedSec));
+  const idlePaused = useWorkout((s) => s.idlePaused);
+  const addRest = useWorkout((s) => s.addRest);
+  const skipRest = useWorkout((s) => s.skipRest);
+  const dismissRestDone = useWorkout((s) => s.dismissRestDone);
+  const overtime = useRestOvertime();
+  if (rest.active || overtime != null) {
+    return (
+      // таймер отдыха: +15, −15 и выключить — сразу под пальцем, без шторки; ниже — сколько сделано и «Завершить»
+      <div className={rest.active && rest.left <= 10 ? 'rest-bar warn' : 'rest-bar'} style={{ ...barStyle, flexWrap: 'wrap' }}>
+        <RestFill />
+        <button
+          onClick={onRestSheet}
+          aria-label={overtime != null ? `Отдых закончился ${formatClock(overtime)} назад. Настроить отдых` : `Отдых ${formatClock(Math.max(0, rest.left))}. Настроить отдых`}
+          style={{ flex: 1, minWidth: 0, minHeight: 52, padding: '0 4px 0 8px', border: 0, background: 'none', textAlign: 'left', color: overtime != null || rest.left <= 5 ? 'var(--fatigued)' : 'var(--text)' }}
+        >
+          <span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: 'var(--text-mute)' }}>{overtime != null ? 'Отдых окончен' : 'Таймер отдыха'}</span>
+          <span className="num" style={{ display: 'block', fontSize: 26, fontWeight: 650, lineHeight: 1.1, letterSpacing: '-0.02em' }}>
+            <Odometer decorative value={overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))} />
+          </span>
+        </button>
+        {/* «+15» нужен и после конца отдыха: не отдохнул — добавил, а не нажимай «Убрать» и запускай заново */}
+        <RestBtn icon="plus" label="15 сек" aria="Прибавить 15 секунд" onClick={() => { haptics.selection(); addRest(15); }} />
+        {rest.active && (
+          <RestBtn icon="minus" label="15 сек" aria="Убавить 15 секунд" onClick={() => { haptics.selection(); addRest(-15); }} />
+        )}
+        <RestBtn
+          icon="close"
+          label={rest.active ? 'Выкл' : 'Убрать'}
+          aria={rest.active ? 'Выключить таймер отдыха' : 'Убрать таймер'}
+          danger={rest.active}
+          onClick={() => { haptics.selection(); if (rest.active) skipRest(); else dismissRestDone(); }}
+        />
+        {/* на отдыхе тоже видно, сколько сделано, и можно закончить: раньше «Завершить» прятался, пока не нажмёшь «Выкл» */}
+        {done > 0 && (
+          <div style={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--line)', marginTop: 2, paddingLeft: 8 }}>
+            <span className="num" style={{ flex: 1, minWidth: 0, fontSize: 14, color: 'var(--text-mute)' }}>{done} из {total}</span>
+            <button onClick={onFinish} disabled={finishing} style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', border: 0, background: 'none', color: 'var(--text)', fontSize: 14, fontWeight: 650 }}>
+              {finishing ? 'Сохраняем…' : 'Завершить'}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+      // нет отдыха — время тренировки и сколько сделано; завершить можно с первого подхода
+      <div style={barStyle}>
+        <div style={{ flex: 1, minWidth: 0, padding: '0 4px 0 8px' }}>
+          <span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: 'var(--text-mute)' }}>
+            {idlePaused ? 'Пауза' : 'Идёт'} · {done} из {total}
+          </span>
+          <span className="num" style={{ display: 'block', fontSize: 26, fontWeight: 650, lineHeight: 1.1, letterSpacing: '-0.02em' }}><Odometer value={formatClock(elapsed)} /></span>
+        </div>
+        {/* после случайного «Выкл» таймер возвращается отсюда: выбрал время — пошёл отсчёт */}
+        {done > 0 && (
+          <RestBtn icon="timer" label="Отдых" aria="Запустить таймер отдыха" onClick={onRestSheet} />
+        )}
+        {done > 0 && (
+          <button onClick={onFinish} disabled={finishing} style={{ flexShrink: 0, minHeight: 48, padding: '0 20px', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 15, fontWeight: 650 }}>
+            {finishing ? 'Сохраняем…' : 'Завершить'}
+          </button>
+        )}
+      </div>
+  );
+}
+
+function FeedClock() {
+  return <>{formatClock(useWorkout((s) => s.elapsedSec))}</>;
+}
+
+/** Идущий отдых в шторке: цифры тикают здесь, а не во всей ленте. */
+function RestSheetNow({ onClose }: { onClose: () => void }) {
+  const active = useWorkout((s) => s.rest.active);
+  const left = useWorkout((s) => s.rest.left);
+  const addRest = useWorkout((s) => s.addRest);
+  const skipRest = useWorkout((s) => s.skipRest);
+  const dismissRestDone = useWorkout((s) => s.dismissRestDone);
+  const overtime = useRestOvertime();
+  return (
+    <>
+      {overtime != null && !active && (
+        <button onClick={() => { haptics.selection(); dismissRestDone(); onClose(); }} style={{ ...restBtn, width: '100%', marginBottom: 14 }}>
+          Убрать таймер
+        </button>
+      )}
+      {active && (
+        <>
+          <div style={sheetLabel}>Сейчас · <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatClock(Math.max(0, left))}</span></div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 16 }}>
+            <button onClick={() => { haptics.selection(); addRest(-15); }} style={restBtn}>−15 с</button>
+            <button onClick={() => { haptics.selection(); addRest(30); }} style={restBtn}>+30 с</button>
+            <button onClick={() => { haptics.selection(); skipRest(); onClose(); }} style={{ ...restBtn, fontWeight: 650 }}>Закончить</button>
+          </div>
+          <div style={sheetLabel}>Для этого упражнения</div>
+        </>
+      )}
+    </>
+  );
+}
+
 /**
  * Отдых всей полосой (разбор облика 03.11.2026, приём 5): фон полосы убывает справа налево и читается
  * боковым зрением со скамьи. Один CSS-переход на весь отдых, React в нём не участвует; источник
@@ -1153,11 +1194,11 @@ function scaleOf(el: HTMLElement): number {
 }
 
 /** Итог по ходу: время, поднятый вес и нагрузка по мышцам ранжированным списком. */
-function FeedSummary({ exs, elapsed }: { exs: WorkoutExercise[]; elapsed: number }) {
+function FeedSummary({ exs }: { exs: WorkoutExercise[] }) {
   const byMuscle = new Map<string, number>();
   let total = 0;
   for (const e of exs) {
-    const kg = e.sets.filter((st) => st.done).reduce((n, st) => n + st.weight * st.reps, 0);
+    const kg = e.sets.filter((st) => st.done && !isWarm(st)).reduce((n, st) => n + st.weight * st.reps, 0);
     total += kg;
     if (!kg || !e.muscles.length) continue;
     const share = kg / e.muscles.length;
@@ -1170,7 +1211,7 @@ function FeedSummary({ exs, elapsed }: { exs: WorkoutExercise[]; elapsed: number
       <div style={{ display: 'flex', gap: 24 }}>
         <div>
           <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Длительность</div>
-          <div className="num" style={{ fontSize: 22, fontWeight: 650, letterSpacing: '-0.02em' }}>{formatClock(elapsed)}</div>
+          <div className="num" style={{ fontSize: 22, fontWeight: 650, letterSpacing: '-0.02em' }}><FeedClock /></div>
         </div>
         <div>
           <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>Поднято</div>

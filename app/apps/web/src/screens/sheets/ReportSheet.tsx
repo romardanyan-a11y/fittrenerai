@@ -14,6 +14,7 @@ import { useCountUp } from '../../lib/motion.js';
 import { APP_NAME } from '@fit/shared';
 import { pluralRu, tonnageComparison, averageReadiness, type Momentum, type DuelScore } from '@fit/domain';
 import { PastSelfSummary } from '../../components/PastSelf.js';
+import { WorkoutPrint } from '../../components/WorkoutPrint.js';
 import { useQuery } from '@tanstack/react-query';
 import { ChalkWeek } from '../../components/ChalkHome.js';
 import { habitsCount } from '../../components/Habits.js';
@@ -145,6 +146,12 @@ export function ReportSheet() {
         {report.durationMinutes != null && <CountUpKpi target={report.durationMinutes} label="минут" />}
         {report.calories != null && <CountUpKpi target={report.calories} label="ккал" prefix="~" />}
       </div>}
+      {/* отпечаток: форма тренировки одним взглядом; в старых отчётах его нет */}
+      {!forClient && !!report.print?.bars.length && (
+        <Card style={{ padding: 14, marginBottom: 12 }}>
+          <WorkoutPrint print={report.print} height={72} animate />
+        </Card>
+      )}
       {/* тренеру — тот же счёт обычными словами: сегодня против прошлого раза */}
       {!forClient && duel && duel.win + duel.tie + duel.loss > 0 && <PastSelfSummary score={duel} forClient={false} />}
 
@@ -191,8 +198,10 @@ export function ReportSheet() {
         </>
       )}
 
+      {!forClient && <NextLoads report={report} forClient={false} />}
+
       {report.recovery && (
-        <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, padding: 12 }}>
+        <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, marginBottom: 12, padding: 12 }}>
           <span style={{ color: 'var(--ready)', display: 'grid', placeItems: 'center' }}><Icon name="refresh" size={22} /></span>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
             {report.recovery.replace(/^🔄\s*/, '')}
@@ -317,19 +326,38 @@ function ReportSlides({ report, muscles, theme, onChat, onStory, onCard, busy }:
       {report.calories != null && <div><b>{report.calories}</b><span>ккал</span></div>}
     </div>
   );
+  const hasPrint = !!report.print?.bars.length;
+  const verdict = printVerdict(report);
   const slides: React.ReactNode[] = [
-    <div key="t" className="rs-slide">
-      <div className="rs-brand">{APP_NAME}</div>
-      <div className="rs-center">
-        <div className="rs-label">Поднято за тренировку</div>
+    hasPrint ? (
+      <div key="t" className="rs-slide">
+        <div className="rs-brand">{APP_NAME}</div>
+        <div className="rs-label" style={{ marginTop: 12 }}>Поднято за тренировку</div>
         <div className="rs-big">
           {tons ? String(Math.round(report.tonnageKg / 100) / 10).replace('.', ',') : <Count value={report.tonnageKg} />}
           <small> {tons ? 'т' : 'кг'}</small>
         </div>
-        {fun && <div className="rs-fun">Больше, чем {fun.text}</div>}
+        {/* столбики занимают всё свободное место слайда: пустоты под выводом нет */}
+        <div className="rs-print"><WorkoutPrint print={report.print} height={124} animate /></div>
+        <div className="rs-verdict">{verdict.main}</div>
+        {verdict.sub && <div className="rs-sub">{verdict.sub}</div>}
+        {stats}
       </div>
-      {stats}
-    </div>,
+    ) : (
+      // старый отчёт без подходов: как раньше, ничего не падает
+      <div key="t" className="rs-slide">
+        <div className="rs-brand">{APP_NAME}</div>
+        <div className="rs-center">
+          <div className="rs-label">Поднято за тренировку</div>
+          <div className="rs-big">
+            {tons ? String(Math.round(report.tonnageKg / 100) / 10).replace('.', ',') : <Count value={report.tonnageKg} />}
+            <small> {tons ? 'т' : 'кг'}</small>
+          </div>
+          {fun && <div className="rs-fun">Больше, чем {fun.text}</div>}
+        </div>
+        {stats}
+      </div>
+    ),
   ];
   if (report.muscles?.length) {
     slides.push(
@@ -353,7 +381,7 @@ function ReportSlides({ report, muscles, theme, onChat, onStory, onCard, busy }:
           {report.prs.slice(0, 5).map((pr, i) => (
             <div key={i} className="rs-pr">
               <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{pr.exercise}</span>
-              <b>{pr.prevE1rm != null ? `+${String(Math.round((pr.e1rm - pr.prevE1rm) * 2) / 2).replace('.', ',')} кг` : `${String(pr.e1rm).replace('.', ',')} кг`}</b>
+              <b>{prGain(pr)}</b>
             </div>
           ))}
         </div>
@@ -386,6 +414,57 @@ function ReportSlides({ report, muscles, theme, onChat, onStory, onCard, busy }:
   );
 }
 
+/** Прирост рекорда: «+2,5 кг», а без прошлого значения — само значение. */
+const prGain = (pr: WorkoutReport['prs'][number]) => (pr.prevE1rm != null
+  ? `+${String(Math.round((pr.e1rm - pr.prevE1rm) * 2) / 2).replace('.', ',')} кг`
+  : `${String(pr.e1rm).replace('.', ',')} кг`);
+
+/**
+ * Вывод под отпечатком — числом, как велит BRAND.md: рекорд, потом сколько упражнений готовы к
+ * прибавке, потом честный счёт подходов. Сравнение с лабрадорами — подпись, а не похвала.
+ */
+function printVerdict(report: WorkoutReport): { main: string; sub: string | null } {
+  const fun = tonnageComparison(report.tonnageKg);
+  const funLine = fun ? `Больше, чем ${fun.text}` : null;
+  const first = report.prs[0];
+  if (first) {
+    return {
+      main: `${prGain(first)} к рекорду: ${first.exercise}`,
+      sub: report.prs.length > 1 ? `и ещё ${pluralRu(report.prs.length - 1, 'рекорд', 'рекорда', 'рекордов')}` : funLine,
+    };
+  }
+  const loads = report.nextLoads ?? [];
+  const up = loads.filter((l) => l.kind === 'up').length;
+  if (up > 0) return { main: `В следующий раз прибавка в ${up} из ${pluralRu(loads.length, 'упражнения', 'упражнений', 'упражнений')}`, sub: funLine };
+  return { main: `${report.doneSets} из ${pluralRu(report.totalSets, 'подхода', 'подходов', 'подходов')}`, sub: funLine };
+}
+
+const fmtKg = (n: number) => String(n).replace('.', ',');
+const NEXT_ICON = { up: 'up', same: 'check', down: 'down' } as const;
+const NEXT_WORD = { up: 'прибавка', same: 'тот же вес', down: 'полегче' } as const;
+
+/**
+ * Что ставить в следующий раз. Клиенту — с объяснением (оно на «ты»), тренеру — вес и одно
+ * слово: тренер сам решает, как сказать клиенту. В старых отчётах этого блока нет.
+ */
+function NextLoads({ report, forClient }: { report: WorkoutReport; forClient: boolean }) {
+  const loads = report.nextLoads ?? [];
+  if (!loads.length) return null;
+  return (
+    <section className="next-loads" aria-label="На следующий раз">
+      <h3>На следующий раз</h3>
+      {loads.map((l, i) => (
+        <div key={`${l.exercise}-${i}`} className={`next-load ${l.kind}`}>
+          <Icon name={NEXT_ICON[l.kind]} size={18} strokeWidth={2.2} />
+          <span className="next-load-name">{l.exercise}</span>
+          <span className="next-load-kg">{fmtKg(l.weight)} кг × {l.reps}</span>
+          <span className="next-load-why">{forClient ? l.why : NEXT_WORD[l.kind]}</span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function ClientSummary({ report, duel, slides }: { report: WorkoutReport; duel: DuelScore | null; slides: React.ReactNode }) {
   const all = report.doneSets >= report.totalSets;
   // заголовок по доле сделанного: «Почти всё» после 1 подхода из 11 обманывало (разбор 08.10.2026)
@@ -411,6 +490,8 @@ function ClientSummary({ report, duel, slides }: { report: WorkoutReport; duel: 
         <p>{all ? `${report.doneSets} ${word(report.doneSets, 'подход', 'подхода', 'подходов')} — все по плану` : `${report.doneSets} из ${report.totalSets} ${word(report.totalSets, 'подхода', 'подходов', 'подходов')}${most ? '' : ' — остальное в следующий раз'}`}</p>
       </div>
       {slides}
+      {/* главное после отпечатка: что ставить в следующий раз */}
+      <NextLoads report={report} forClient />
       <div style={{ textAlign: 'center', padding: '0 0 4px' }}>
         {milestone ? (
           // веха серии — на первой тренировке недели (как у Hevy и Strava: 2–5 недель, потом 10, 15, 25…);

@@ -18,6 +18,7 @@ import { weeksWord } from './sheets/AiGeneratorSheet.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
 import { DayPreview } from '../components/DayPreview.js';
+import { dayMinutes, useWorkoutPace } from '../lib/timeBox.js';
 import { useCheckInGate } from '../components/CheckIn.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
 import { PlanHero, WeekMuscles, WorkoutHistory, dayGroups } from '../components/PlanParts.js';
@@ -39,6 +40,7 @@ function MyProgramScreenInner() {
   const go = useTransitionNav();
   const { clientId, me } = useMyClient();
   const { data: program, isLoading } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId) });
+  const pace = useWorkoutPace(clientId);
   const [picked, setPicked] = useState<number | null>(null);
   // ▶ у дня — сначала «Тренировка дня» (упражнения, минуты, замена), из неё — старт
   const [preview, setPreview] = useState<{ week: number; day: number } | null>(null);
@@ -166,7 +168,7 @@ function MyProgramScreenInner() {
               done={doneSet}
               next={heroNext}
               nextLabel={heroLabel}
-              minutes={program.meta?.minutesPerSession ?? null}
+              minutes={dayMinutes(heroNext ? program.weeks.find((w) => w.week === heroNext.week)?.days[heroNext.day - 1] : null, pace, program.meta?.minutesPerSession ?? null)}
               onStart={() => { if (heroNext) startDay(heroNext.week, heroNext.day); }}
             />
             <p style={{ margin: '10px 2px 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
@@ -188,7 +190,7 @@ function MyProgramScreenInner() {
                   day={d}
                   index={i}
                   done={doneSet.has(`${shownWeek}:${i + 1}`)}
-                  minutes={program.meta?.minutesPerSession ?? null}
+                  minutes={dayMinutes(d, pace, program.meta?.minutesPerSession ?? null)}
                   today={booked ? booked.week === shownWeek && booked.day === i + 1 : floating && nextSeq.week === shownWeek && nextSeq.day === i + 1}
                   todayLabel={floating ? 'следующая' : 'сегодня'}
                   onStart={() => setPreview({ week: shownWeek, day: i + 1 })}

@@ -173,6 +173,8 @@ export const WorkoutSetSchema = z.object({
   /** заметка к подходу: «левое плечо щёлкает», «последний в раскачку».
    *  Свободный комментарий — то, чем таблица берёт и чего не было в приложении. */
   note: z.string().max(280).nullable().optional(),
+  /** разминка: в подсчётах подходов, тоннажа, усталости и рекордов не участвует */
+  setType: z.string().optional(),
 });
 export type WorkoutSet = z.infer<typeof WorkoutSetSchema>;
 
@@ -222,9 +224,17 @@ export const WorkoutSchema = z.object({
   gymId: z.string().nullable().optional(),
   /** неделя программы: на разгрузке вес ниже специально */
   programWeek: z.number().int().nullable().optional(),
+  /** день этой недели: по нему «Мало времени» узнаёт основные упражнения */
+  programDay: z.number().int().nullable().optional(),
   exercises: z.array(WorkoutExerciseSchema),
 });
 export type Workout = z.infer<typeof WorkoutSchema>;
+
+/** Отпечаток тренировки: столбик на сделанный подход, высота 0..1; разминки в нём нет. */
+export const WorkoutPrintSchema = z.object({
+  bars: z.array(z.object({ h: z.number(), exercise: z.number(), record: z.boolean() })),
+});
+export type WorkoutPrintData = z.infer<typeof WorkoutPrintSchema>;
 
 export const WorkoutSummarySchema = z.object({
   id: z.string(),
@@ -240,6 +250,9 @@ export const WorkoutSummarySchema = z.object({
   at: z.string().optional(),
   /** день программы, если тренировка по ней */
   program: z.object({ week: z.number(), day: z.number() }).optional(),
+  /** длительность в минутах: по ней считается темп человека (нет у забытых и старых) */
+  minutes: z.number().nullable().optional(),
+  print: WorkoutPrintSchema.optional(),
 });
 export type WorkoutSummary = z.infer<typeof WorkoutSummarySchema>;
 
@@ -524,6 +537,16 @@ export const WorkoutReportSchema = z.object({
   recovery: z.string().nullable().optional(),
   /** готовность мышц СРАЗУ после тренировки — для карты тела в отчёте */
   muscles: z.array(MuscleReadinessSchema).optional(),
+  /** отпечаток тренировки; в старых отчётах его нет */
+  print: WorkoutPrintSchema.optional(),
+  /** что ставить в следующий раз, по упражнениям; в старых отчётах этого нет */
+  nextLoads: z.array(z.object({
+    exercise: z.string(),
+    weight: z.number(),
+    reps: z.number(),
+    why: z.string(),
+    kind: z.enum(['up', 'same', 'down']),
+  })).optional(),
   sentToTelegram: z.boolean(),
   text: z.string(),
 });

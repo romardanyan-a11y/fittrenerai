@@ -163,6 +163,98 @@ export function fitWorkout(exercises: readonly TimeBoxExercise[], minutes: numbe
   return result(fits());
 }
 
+/** Подход упражнения в расчёте «Мало времени». */
+export interface TimeBoxSet {
+  done: boolean;
+  reps: number;
+  warmup?: boolean;
+}
+
+export interface TimeBoxPlanExercise {
+  id: string;
+  role?: string | undefined;
+  restSeconds: number;
+  sets: readonly TimeBoxSet[];
+}
+
+export interface TimeBoxPlan {
+  /** сколько займёт то, что ещё не сделано, как есть и после сжатия */
+  minutesBefore: number;
+  minutesAfter: number;
+  /** рабочих подходов всего, вместе со сделанными */
+  setsBefore: number;
+  setsAfter: number;
+  fits: boolean;
+  /** и так укладывается: менять нечего */
+  alreadyFits: boolean;
+  /** сжимать нечего: либо уже укладывается, либо всё уже на минимуме */
+  unchanged: boolean;
+  /** упражнения, которые уходят целиком: в них ничего не отмечено */
+  removedExercises: string[];
+  /** номера подходов (индексы в sets), которые уходят из оставшихся упражнений */
+  removedSets: Record<string, number[]>;
+  /** новый отдых там, где он меняется */
+  rest: Record<string, number>;
+}
+
+/**
+ * «Мало времени» для живой тренировки и для дня программы. Сжимается только то, что ещё не
+ * сделано: отмеченные подходы остаются, разминка в расчёт не идёт. Упражнение, у которого
+ * что-то уже отмечено, целиком не уходит: у него снимаются только несделанные подходы.
+ */
+export function timeBoxPlan(exercises: readonly TimeBoxPlanExercise[], minutes: number, pace?: WorkoutPace | null): TimeBoxPlan {
+  const rows = exercises.map((ex) => {
+    const open: number[] = [];
+    let done = 0;
+    ex.sets.forEach((s, i) => {
+      if (s.warmup) return;
+      if (s.done) done += 1;
+      else open.push(i);
+    });
+    return { ex, open, done };
+  });
+  const remaining = rows.filter((r) => r.open.length > 0).map((r) => ({
+    id: r.ex.id,
+    ...(r.ex.role ? { role: r.ex.role } : {}),
+    sets: r.open.length,
+    restSeconds: r.ex.restSeconds,
+    reps: r.ex.sets[r.open[0]!]?.reps ?? DEFAULT_REPS,
+  }));
+  const fit = fitWorkout(remaining, minutes, pace);
+  const keep = new Map(fit.keep.map((k) => [k.id, k]));
+  const removedExercises: string[] = [];
+  const removedSets: Record<string, number[]> = {};
+  const rest: Record<string, number> = {};
+  let removed = 0;
+  for (const r of rows) {
+    if (!r.open.length) continue;
+    const kept = keep.get(r.ex.id);
+    const left = kept?.sets ?? 0;
+    removed += r.open.length - left;
+    if (!kept && r.done === 0) {
+      removedExercises.push(r.ex.id);
+      continue;
+    }
+    if (left < r.open.length) removedSets[r.ex.id] = r.open.slice(left).reverse();
+    if (kept && kept.restSeconds !== r.ex.restSeconds) rest[r.ex.id] = kept.restSeconds;
+  }
+  const setsBefore = rows.reduce((a, r) => a + r.done + r.open.length, 0);
+  const minutesBefore = estimateMinutes(remaining, pace);
+  const unchanged = removed === 0 && Object.keys(rest).length === 0;
+  return {
+    minutesBefore,
+    minutesAfter: unchanged ? minutesBefore : fit.estimatedMin,
+    setsBefore,
+    setsAfter: setsBefore - removed,
+    fits: fit.fits,
+    alreadyFits: unchanged && fit.fits,
+    unchanged,
+    removedExercises,
+    removedSets,
+    rest,
+  };
+}
+
 /**
  * Темп человека: медиана секунд на подход. Нужно 3 завершённых тренировки по 5 подходов и больше;
  * иначе темпа нет, и минуты берутся из программы. Медиана — чтобы одна длинная не сдвинула всё.

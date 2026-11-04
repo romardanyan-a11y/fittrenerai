@@ -60,3 +60,4 @@ export * from './time-box.js';
 export * from './next-session.js';
 export * from './rep-records.js';
 export * from './workout-print.js';
+export * from './workout-report.js';

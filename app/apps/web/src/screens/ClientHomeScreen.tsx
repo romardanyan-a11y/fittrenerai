@@ -15,6 +15,7 @@ import { Header } from '../components/Header.js';
 import { Card, Avatar, ProgressBar, Button, LoadError, Sheet } from '../components/ui.js';
 import { HabitsCard, habitsCount } from '../components/Habits.js';
 import { DayPreview } from '../components/DayPreview.js';
+import { dayMinutes, useWorkoutPace } from '../lib/timeBox.js';
 import { StaleWorkoutBanner } from '../components/CoachDay.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon } from '../components/Icon.js';
@@ -322,6 +323,8 @@ function ClientHomeInner() {
   // ── карточка дня: белая, с неделей кружками и одной кнопкой (облик «Монохром») ──
   const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   const minutes = program?.meta?.minutesPerSession ?? null;
+  // минуты на карточке — по своему темпу, когда есть три настоящие тренировки; иначе из программы
+  const pace = useWorkoutPace(clientId);
   const dayChips = pickDays.length > 1 ? pickDays.map((d) => {
     const selected = picked?.week === d.week && picked.day === d.day;
     return {
@@ -365,7 +368,7 @@ function ClientHomeInner() {
       <GymCard
         {...weekProps}
         ariaLabel="Тренировка на сегодня"
-        tag={pickedTag ?? ['Тренировка дня', booked ? `в ${timeOf(booked.scheduledAt)}` : minutes ? `~${minutes} мин` : null].filter(Boolean).join(' · ')}
+        tag={pickedTag ?? ['Тренировка дня', booked ? `в ${timeOf(booked.scheduledAt)}` : ((m) => (m ? `~${m} мин` : null))(dayMinutes(pickedPlan ?? todayDay, pace, minutes))].filter(Boolean).join(' · ')}
         title={(pickedPlan ?? todayDay).title.split(':')[0]!.trim()}
         sub={daySummary(pickedPlan ?? todayDay)}
         barKg={firstBarKg(pickedPlan ?? todayDay)}

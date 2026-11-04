@@ -10,6 +10,7 @@ import { useWorkoutComment } from '../../components/CoachFeed.js';
 import { useOverlay } from '../../store/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { GymSheet } from '../../components/GymSheet.js';
+import { WorkoutPrint } from '../../components/WorkoutPrint.js';
 import { useApp } from '../../store/app.js';
 import { useWorkout } from '../../store/workout.js';
 import { errorText } from '../../lib/errors.js';
@@ -105,6 +106,8 @@ export function PastWorkoutSheet() {
           daysAgoLabel(workout.daysAgo),
         ].filter(Boolean).join(' · ')}
       </div>
+      {/* тот же отпечаток, что в «Итоге»: открыл прошлую — узнал её по форме */}
+      <WorkoutPrint print={workout.print} height={64} style={{ marginBottom: 14 }} />
 
       {isLoading && (
         <div style={{ display: 'grid', gap: 10 }} aria-busy="true"><Skeleton height={64} radius={16} /><Skeleton height={64} radius={16} /><Skeleton height={64} radius={16} /></div>

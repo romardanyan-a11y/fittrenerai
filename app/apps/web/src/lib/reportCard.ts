@@ -5,7 +5,7 @@ import heroPlatesWebp from '../../assets/plates/hero-plates.webp';
 import heroPlatesPng from '../../assets/plates/hero-plates.png';
 
 const W = 1080;
-const MAX_H = 1500;
+const MAX_H = 1900;
 const STORY_H = 1920;
 /** поле кадра и внутреннее поле карточек */
 export const PAD = 48;
@@ -35,6 +35,7 @@ export const CARD = {
   /** спад — тон «устал» */
   tired: '#b32a22',
   /** рекорды */
+  record: '#f0b429',
   yellowText: '#8a5b00',
   tintYellow: '#fdf4dc',
 } as const;
@@ -267,6 +268,30 @@ export function finishCanvas(content: HTMLCanvasElement, height: number, story =
 const comma = (n: number) => String(n).replace('.', ',');
 
 /**
+ * Отпечаток на холсте: те же столбики, что в «Итоге». Столбик держится не тоньше 4 px, а зазоры
+ * ужимаются: 60 подходов всё равно должны влезть в ширину карточки.
+ */
+export function drawWorkoutPrint(ctx: CanvasRenderingContext2D, print: NonNullable<WorkoutReport['print']>, x: number, y: number, w: number, h: number) {
+  const bars = print.bars;
+  if (!bars.length) return;
+  const breaks = bars.filter((b, i) => i > 0 && bars[i - 1]!.exercise !== b.exercise).length;
+  const dense = bars.length > 28;
+  const gap = dense ? 4 : 8;
+  const extra = dense ? 8 : 18;
+  const room = w - gap * (bars.length - 1) - extra * breaks;
+  const barW = Math.min(80, Math.max(4, room / bars.length));
+  let cx = x;
+  bars.forEach((b, i) => {
+    if (i > 0 && bars[i - 1]!.exercise !== b.exercise) cx += extra;
+    const bh = Math.max(8, b.h * h);
+    roundRect(ctx, cx, y + h - bh, barW, bh, Math.min(8, barW / 2));
+    ctx.fillStyle = b.record ? CARD.record : CARD.ink;
+    ctx.fill();
+    cx += barW + gap;
+  });
+}
+
+/**
  * Рисует открытку-итог тренировки на офскрин-канвасе — для отправки в Telegram
  * (item Ф4.4.7). Облик «Монохром»: шапка тушью с блинами, под ней цифры
  * тушью на белых карточках, рекорды — жёлтым («рекорды»). Высота — по
@@ -283,7 +308,9 @@ export async function renderReportCard(report: WorkoutReport, opts: { story?: bo
 
   const date = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
   const streak = report.streakWeeks > 1 ? `${report.streakWeeks} ${pluralRu(report.streakWeeks, 'неделя', 'недели', 'недель').replace(/^\S+ /, '')} подряд` : null;
-  const heroH = report.prs.length > 0 ? 560 : HERO_H;
+  const hasPrint = !!report.print?.bars.length;
+  // отпечаток — главное на открытке: шапка уступает ему место
+  const heroH = hasPrint ? 440 : report.prs.length > 0 ? 560 : HERO_H;
   drawHeroCard(ctx, plates, PAD, PAD, inner, heroH);
   drawHeroText(ctx, PAD, PAD, inner, heroH, { kicker: 'Тренировка сделана', title: report.title, meta: [date, streak].filter(Boolean).join(' · ') });
 
@@ -302,6 +329,21 @@ export async function renderReportCard(report: WorkoutReport, opts: { story?: bo
   const tileW = (inner - gap * (cols - 1)) / cols;
   const tileH = 168;
   let y = PAD + heroH + gap;
+  if (hasPrint) {
+    const printH = 260;
+    const cardH = printH + 92 + (report.prs.length ? 44 : 0) + IN;
+    whiteCard(ctx, PAD, y, inner, cardH);
+    ctx.fillStyle = CARD.ink2;
+    ctx.font = f(600, 30);
+    ctx.fillText('Отпечаток тренировки', PAD + IN, y + 68);
+    drawWorkoutPrint(ctx, report.print!, PAD + IN, y + 92, inner - IN * 2, printH);
+    if (report.prs.length) {
+      ctx.fillStyle = CARD.ink3;
+      ctx.font = f(500, 26);
+      ctx.fillText('Жёлтый столбик — рекорд', PAD + IN, y + 92 + printH + 44);
+    }
+    y += cardH + gap;
+  }
   kpis.forEach(([val, label], i) => {
     const x = PAD + (i % cols) * (tileW + gap);
     const ty = y + Math.floor(i / cols) * (tileH + gap);
@@ -320,7 +362,7 @@ export async function renderReportCard(report: WorkoutReport, opts: { story?: bo
   if (report.prs.length > 0) {
     // высоту карточки рекордов узнаём, только разложив строки
     ctx.font = f(500, 30);
-    const rows = report.prs.slice(0, 4).map((pr) => splitLines(ctx, `${pr.exercise} — ${comma(pr.e1rm)} кг на раз`, inner - IN * 2));
+    const rows = report.prs.slice(0, hasPrint ? 3 : 4).map((pr) => splitLines(ctx, `${pr.exercise} — ${comma(pr.e1rm)} кг на раз`, inner - IN * 2));
     const cardH = IN + 64 + 24 + rows.reduce((s, r) => s + r.length * 42 + 8, 0) + IN - 24;
     whiteCard(ctx, PAD, y, inner, cardH);
     iconBadge(ctx, 'trophy', PAD + IN + 32, y + IN + 32, 64, CARD.tintYellow, CARD.yellowText);

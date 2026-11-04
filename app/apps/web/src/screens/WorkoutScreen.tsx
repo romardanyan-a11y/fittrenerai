@@ -4,10 +4,10 @@ import { perHandLabel } from '../lib/perHand.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
-import { computeDelta, caloriesBurned, formatClock, rpeColor, rpeWord, workoutToTsv, workoutTotals, roundToPlate, pluralRu, duelScore } from '@fit/domain';
+import { computeDelta, caloriesBurned, formatClock, rpeColor, rpeWord, workoutToTsv, workoutTotals, roundToPlate, pluralRu, duelScore, timeBoxPlan, workoutPace } from '@fit/domain';
 import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
-import type { ParsedWorkout, WorkoutExercise, WorkoutSet } from '@fit/shared';
+import type { ClientProgram, ParsedWorkout, Workout, WorkoutExercise, WorkoutSet, WorkoutSummary } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { useApp, useIsSelf } from '../store/app.js';
 import { burstAtPointer } from '../lib/fx.js';
@@ -31,6 +31,8 @@ import { FocusWorkout } from '../components/FocusWorkout.js';
 import { WorkoutModeSwitch } from '../components/WorkoutModeSwitch.js';
 import { exerciseDuel } from '../components/WorkoutExtras.js';
 import { ActionGrid, type ActionGroup } from '../components/ActionGrid.js';
+import { TimeBoxBanner, WorkoutTimeBoxSheet } from '../components/TimeBoxSheet.js';
+import { setPendingTimeBox, takePendingTimeBox, workoutPlanInput, workoutRoles } from '../lib/timeBox.js';
 import { CommentSheet, type CommentTarget } from '../components/CommentSheet.js';
 import { GymSheet } from '../components/GymSheet.js';
 import { WorkoutSwapSheet } from '../components/WorkoutSwapSheet.js';
@@ -102,8 +104,6 @@ export function WorkoutScreen() {
     queryFn: () => api.getMuscleWeek(id),
   });
   // док сам сворачивается через несколько секунд: время видно, но подходы не закрыты
-  // настройки отдыха (длина, «написать в Telegram») — по тапу, а не восемь кнопок разом
-  const [restSettings, setRestSettings] = useState(false);
   // Во время тренировки на экране только подходы. Всё, что нужно раз за сессию
   // (вид, разбор, копия таблицей, шаблон, заметки, карта нагрузки), — в «Ещё».
   const [sheet, setSheet] = useState<'more' | 'text' | 'heat' | 'exit' | 'finish' | null>(null);
@@ -175,10 +175,13 @@ export function WorkoutScreen() {
   const gymLabel = gymNow && !gymNow.home ? gymNow.name : null;
   const showFocus = inZone && zoneMode === 'focus';
   const showGym = inZone && (workout?.exercises.length ?? 0) > 0 && zoneMode === 'gym';
-  const elapsedSec = useWorkout((s) => s.elapsedSec);
-  const rest = useWorkout((s) => s.rest);
+  // Секундомер и отдых тикают раз в секунду, а экран со всеми упражнениями дорог: здесь только
+  // «идёт отдых или нет», сами числа читают ElapsedStat, KcalStat и RestDock
+  const restActive = useWorkout((s) => s.rest.active);
   const setWorkout = useWorkout((s) => s.setWorkout);
   const lightDay = useWorkout((s) => s.lightDay);
+  const timeBoxOn = useWorkout((s) => s.timeBox);
+  const [timeBoxOpen, setTimeBoxOpen] = useState(false);
   const lightenDay = useWorkout((s) => s.lightenDay);
   const stepSetWeight = useWorkout((s) => s.stepSetWeight);
   const stepSetReps = useWorkout((s) => s.stepSetReps);
@@ -191,11 +194,6 @@ export function WorkoutScreen() {
   const removeSet = useWorkout((s) => s.removeSet);
   const addExercise = useWorkout((s) => s.addExercise);
   const removeExercise = useWorkout((s) => s.removeExercise);
-  const addRest = useWorkout((s) => s.addRest);
-  const setRestPreset = useWorkout((s) => s.setRestPreset);
-  const skipRest = useWorkout((s) => s.skipRest);
-  const restNotifyEnabled = useWorkout((s) => s.restNotifyEnabled);
-  const toggleRestNotify = useWorkout((s) => s.toggleRestNotify);
   const toggleSupersetWithPrev = useWorkout((s) => s.toggleSupersetWithPrev);
 
   const { data: client } = useQuery({ queryKey: ['client', id], queryFn: () => api.getClient(id) });
@@ -210,27 +208,38 @@ export function WorkoutScreen() {
       nav(-1);
       return;
     }
-    if (active) return;
+    if (active) {
+      // уже идёт другая: выбор минут в превью дня к ней не относится
+      setPendingTimeBox(null);
+      return;
+    }
     let cancelled = false;
+    // выбрал минуты в превью дня: сжимаем только что начатую, программа остаётся как есть
+    const applyPendingTimeBox = (w: Workout) => {
+      const minutes = takePendingTimeBox(w);
+      if (!minutes) return;
+      const program = qc.getQueryData<ClientProgram>(['program', id]);
+      const recent = qc.getQueryData<WorkoutSummary[]>(['recent', id, 30]) ?? [];
+      const pace = workoutPace(recent.map((r) => ({ minutes: r.minutes ?? 0, sets: r.setsCount })));
+      const plan = timeBoxPlan(workoutPlanInput(w.exercises, workoutRoles(program, w.programWeek, w.programDay)), minutes, pace);
+      useWorkout.getState().applyTimeBox(minutes, plan);
+    };
     const load = editWorkoutId
       ? api.getWorkout(editWorkoutId)
       : sessionId
         ? api.startAssignedWorkout(sessionId)
         : api.startWorkout(id, { templateId, programWeek, programDay, repeatWorkoutId });
     void load.then((w) => {
-      if (!cancelled) useWorkout.getState().setWorkout(w);
+      if (!cancelled) {
+        useWorkout.getState().setWorkout(w);
+        applyPendingTimeBox(w);
+      }
       if (sessionId) void qc.invalidateQueries({ queryKey: ['schedule'] });
     }).catch(() => toast(editWorkoutId ? 'Не удалось открыть тренировку' : 'Не удалось начать тренировку — проверьте соединение'));
     return () => {
       cancelled = true;
     };
   }, [id, templateId, programWeek, programDay, repeatWorkoutId, editWorkoutId, sessionId, toast, qc]);
-
-  // Док отдыха больше не сжимается через 6 секунд до кольца 34 px с цифрами 10 px —
-  // из зала их было не прочесть (разбор Impeccable). Настройки — свёрнуты к новому отдыху.
-  useEffect(() => {
-    if (!rest.active) setRestSettings(false);
-  }, [rest.active]);
 
   // Прогресс тренировки хранится только локально (стор) до «Завершить» — случайный
   // свайп вниз или закрытие мини-аппа посреди тренировки унёс бы всё без следа.
@@ -379,7 +388,7 @@ export function WorkoutScreen() {
     return () => { for (const el of els) if (el) el.inert = false; };
   }, [overlayOpen]);
   useBottomStack(barRef, listShown);
-  useBottomStack(dockRef, listShown && rest.active);
+  useBottomStack(dockRef, listShown && restActive);
 
   if (!workout) {
     return (
@@ -399,7 +408,6 @@ export function WorkoutScreen() {
   const doneSets = allSets.filter((s) => s.done).length;
   const totalSets = allSets.length;
   const anySetDone = doneSets > 0;
-  const kcal = caloriesBurned({ bodyKg, elapsedSec, doneSets });
 
   // метки суперсетов: буква на группу (A, B…), номер участника внутри группы (A1, A2…)
   const supersetInfo = (() => {
@@ -501,7 +509,8 @@ export function WorkoutScreen() {
         })),
       })),
     };
-    const t = workoutTotals(payload);
+    // разминка в таблице остаётся строкой, а в итог и тоннаж не идёт
+    const t = workoutTotals({ ...payload, exercises: w.exercises.map((ex) => ({ name: ex.name, sets: ex.sets.filter((st) => !isWarmupSet(st)).map((st, i) => ({ setIndex: st.setIndex || i + 1, weight: st.weight, reps: st.reps, rpe: st.rpe, done: st.done, note: st.note })) })) });
     const text = `${workoutToTsv(payload)}\n\nПодходов отмечено: ${t.doneSets} из ${t.sets} · тоннаж ${t.tonnage} кг`;
     copyText(text, toast, 'Таблица');
   }
@@ -668,11 +677,11 @@ export function WorkoutScreen() {
         {/* Session bar */}
         <Card style={{ padding: '14px 14px 12px', marginBottom: 14 }}>
           <div style={{ display: 'flex' }}>
-            <Stat icon="timer" label="время" value={formatClock(elapsedSec)} />
+            <ElapsedStat />
             <Divider />
             <Stat icon="check" label="подходы" value={`${doneSets}/${totalSets}`} pop />
             <Divider />
-            <Stat icon="flame" label="ккал" value={String(kcal)} />
+            <KcalStat bodyKg={bodyKg} doneSets={doneSets} />
           </div>
           {totalSets > 0 && (
             <div style={{ marginTop: 12 }}>
@@ -688,6 +697,7 @@ export function WorkoutScreen() {
         </Card>
 
         {workout.loadAdjust && !editWorkoutId && <DayAdjustBanner workoutId={workout.id} adjust={workout.loadAdjust} />}
+        {!editWorkoutId && <TimeBoxBanner style={{ marginBottom: 14 }} />}
 
         {view === 'sheet' && workout.exercises.length > 0 && (
           <WorkoutSheet
@@ -791,6 +801,7 @@ export function WorkoutScreen() {
             { title: 'По ходу', items: [
               { icon: 'plus', label: 'Добавить упражнение', sub: 'из базы — в конец тренировки', tone: 'red', onClick: () => fromMenu(() => show('db', { mode: 'add', workoutId: workout.id })) },
               { icon: 'moon', label: 'Лёгкий день', sub: 'оставшиеся подходы на 10 % легче', tone: 'blue', onClick: () => { setSheet(null); lightenDay(); }, hidden: !has || !!lightDay || !!workout.loadAdjust?.applied || !!editWorkoutId },
+              { icon: 'timer', label: timeBoxOn ? `Сжата под ${timeBoxOn.minutes} мин` : 'Мало времени', sub: timeBoxOn ? 'вернуть как было или сжать иначе' : 'сжать под 20, 30 или 45 минут', tone: 'ink', onClick: () => fromMenu(() => setTimeBoxOpen(true)), hidden: !has || !!editWorkoutId },
               { icon: 'chat', label: workout.note ? 'Комментарий' : 'Написать комментарий', sub: workout.note ? 'написан — изменить или стереть' : (isSelf ? 'самочувствие, зал — для себя' : 'самочувствие, зал — тренер увидит'), tone: 'yellow', onClick: () => fromMenu(() => setComment({ level: 'workout' })), hidden: !!editWorkoutId },
               { icon: 'pin', label: gymLabel ? `Зал: ${gymLabel}` : 'Другой зал', sub: 'у тренажёров в каждом зале свои веса', tone: 'ink', onClick: () => fromMenu(() => setGymsOpen(true)), hidden: !!editWorkoutId },
             ] },
@@ -935,121 +946,8 @@ export function WorkoutScreen() {
           через 6 секунд сжимался до кольца 34 px с цифрами 10 px — из зала не прочесть, а
           развёрнутый давал восемь кнопок разом (разбор Impeccable). Длина отдыха и «написать
           в Telegram» — по «Настроить». */}
-      {rest.active && !overlayOpen && (
-        <div
-          ref={dockRef}
-          style={{
-            position: 'fixed',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            bottom: 76,
-            width: '100%',
-            maxWidth: 'var(--frame-w)',
-            padding: '0 14px',
-            zIndex: 40,
-            // своя анимация, а не panel-in: та перезаписывала transform целиком,
-            // и док на время появления съезжал вправо на полширины
-            animation: 'dock-in .42s var(--ease-quick)',
-          }}
-        >
-          <Card
-            style={{
-              // белая карточка без «стекла» и красноватой рамки (The One Plate / No-Gloss Rule):
-              // красный — только у главной кнопки под доком
-              padding: '12px 12px 6px',
-              background: 'var(--surface)',
-              border: `1px solid ${rest.left <= 5 ? 'var(--fatigued)' : 'var(--line)'}`,
-              boxShadow: 'var(--shadow)',
-            }}
-          >
-            <div role="timer" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {/* то же синее кольцо отдыха, что в «Упражнении» и «Подходе» (разбор 12.10.2026:
-                  три вида — три разных таймера); последние секунды — тоном «устал» */}
-              <svg width={36} height={36} viewBox="0 0 40 40" aria-hidden style={{ transform: 'rotate(-90deg)', flexShrink: 0, color: rest.left <= 5 ? 'var(--fatigued)' : 'var(--plate-blue)' }}>
-                <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={4} />
-                <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round"
-                  strokeDasharray={100.53} strokeDashoffset={100.53 * (1 - Math.max(0, rest.left) / Math.max(1, rest.total))}
-                  style={{ transition: 'stroke-dashoffset .3s linear' }} />
-              </svg>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div
-                  className="display"
-                  style={{
-                    fontSize: 28, fontWeight: 600, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
-                    color: rest.left <= 5 ? 'var(--fatigued)' : 'var(--text)',
-                    animation: rest.left > 0 && rest.left <= 5 ? 'ring-pulse 1s ease infinite' : undefined,
-                  }}
-                >
-                  {formatClock(rest.left)}
-                </div>
-                <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5 }}>
-                  {nextUp ? `дальше: ${nextUp.ex.name} · ${nextUp.label}` : 'отдых'}
-                </div>
-              </div>
-              <Button variant="surface" onClick={() => addRest(15)} style={{ minHeight: 44, padding: '0 14px', flexShrink: 0 }}>
-                +15 с
-              </Button>
-              {/* второстепенная: была красной в 60 px над красной главной — промах пальцем пропускал отдых */}
-              <Button variant="surface" onClick={skipRest} style={{ minHeight: 44, padding: '0 14px', flexShrink: 0 }}>
-                Пропустить
-              </Button>
-            </div>
-            <div aria-hidden style={{ height: 4, borderRadius: 999, background: 'var(--surface-2)', marginTop: 10, overflow: 'hidden' }}>
-              <div
-                style={{
-                  height: '100%', borderRadius: 999, transformOrigin: 'left',
-                  background: rest.left <= 5 ? 'var(--fatigued)' : 'var(--plate-blue)',
-                  transform: `scaleX(${Math.max(0, Math.min(1, rest.left / Math.max(1, rest.total)))})`,
-                  transition: 'transform 1s linear',
-                }}
-              />
-            </div>
-            <button
-              onClick={() => setRestSettings((v) => !v)}
-              aria-expanded={restSettings}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: 0, background: 'none', border: 'none',
-                color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 600,
-              }}
-            >
-              Настроить отдых · {rest.total} с
-              <Icon name="chevron" size={12} style={{ transform: restSettings ? 'rotate(-90deg)' : 'rotate(90deg)' }} />
-            </button>
-            {restSettings && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 6 }}>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  {/* назначенный программой отдых (например, 150с) — тоже кнопкой, чтобы было видно, какой идёт */}
-                  {(REST_PRESETS.includes(rest.total) ? REST_PRESETS : [...REST_PRESETS, rest.total].sort((x, y) => x - y)).map((sec) => (
-                    <button
-                      key={sec}
-                      onClick={() => setRestPreset(sec)}
-                      style={{
-                        flex: 1, minHeight: 40, borderRadius: 10, fontSize: 'var(--t-sm)', fontWeight: 600,
-                        border: rest.total === sec ? '1px solid var(--text)' : '1px solid var(--line)',
-                        background: rest.total === sec ? 'var(--volt-soft)' : 'var(--surface)',
-                        color: rest.total === sec ? 'var(--text)' : 'var(--text-mute)',
-                      }}
-                    >
-                      {sec}с
-                    </button>
-                  ))}
-                </div>
-                {/* WebApp не даёт push — если свернуть приложение, единственный способ
-                    узнать, что отдых кончился, это сообщение от бота (Ф4.4.8) */}
-                <button
-                  onClick={toggleRestNotify}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: 0, background: 'none', border: 'none', alignSelf: 'flex-start',
-                    color: restNotifyEnabled ? 'var(--text)' : 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 600,
-                  }}
-                >
-                  <Icon name="bell" size={13} />
-                  {restNotifyEnabled ? 'Напишем в Telegram, если свернёшь' : 'Уведомить в Telegram, если свернёшь'}
-                </button>
-              </div>
-            )}
-          </Card>
-        </div>
+      {restActive && !overlayOpen && (
+        <RestDock dockRef={dockRef} next={nextUp ? `${nextUp.ex.name} · ${nextUp.label}` : null} />
       )}
 
       {/* Bottom bar */}
@@ -1194,12 +1092,155 @@ export function WorkoutScreen() {
         />
       )}
 
+      <WorkoutTimeBoxSheet clientId={id} open={timeBoxOpen} onClose={() => setTimeBoxOpen(false)} />
       <CommentSheet target={comment} onClose={() => setComment(null)} />
       <GymSheet clientId={id} workoutId={editWorkoutId ? null : workout.id} open={gymsOpen} onClose={() => setGymsOpen(false)} />
     </>
   );
 }
 
+
+/* --------------------- Секундомер, ккал и отдых: тикают сами --------------------- */
+function ElapsedStat() {
+  const elapsedSec = useWorkout((s) => s.elapsedSec);
+  return <Stat icon="timer" label="время" value={formatClock(elapsedSec)} />;
+}
+function KcalStat({ bodyKg, doneSets }: { bodyKg: number; doneSets: number }) {
+  const elapsedSec = useWorkout((s) => s.elapsedSec);
+  return <Stat icon="flame" label="ккал" value={String(caloriesBurned({ bodyKg, elapsedSec, doneSets }))} />;
+}
+
+/**
+ * Док отдыха в листе. Живёт только пока идёт отдых, поэтому настройки сворачиваются к новому
+ * отдыху сами. Док больше не сжимается через 6 секунд до кольца 34 px с цифрами 10 px: из зала
+ * их было не прочесть (разбор Impeccable).
+ */
+function RestDock({ dockRef, next }: { dockRef: React.RefObject<HTMLDivElement>; next: string | null }) {
+  const rest = useWorkout((s) => s.rest);
+  const addRest = useWorkout((s) => s.addRest);
+  const setRestPreset = useWorkout((s) => s.setRestPreset);
+  const skipRest = useWorkout((s) => s.skipRest);
+  const restNotifyEnabled = useWorkout((s) => s.restNotifyEnabled);
+  const toggleRestNotify = useWorkout((s) => s.toggleRestNotify);
+  // настройки отдыха (длина, «написать в Telegram») — по тапу, а не восемь кнопок разом
+  const [restSettings, setRestSettings] = useState(false);
+  return (
+    <div
+      ref={dockRef}
+      style={{
+        position: 'fixed',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        bottom: 76,
+        width: '100%',
+        maxWidth: 'var(--frame-w)',
+        padding: '0 14px',
+        zIndex: 40,
+        // своя анимация, а не panel-in: та перезаписывала transform целиком,
+        // и док на время появления съезжал вправо на полширины
+        animation: 'dock-in .42s var(--ease-quick)',
+      }}
+    >
+      <Card
+        style={{
+          // белая карточка без «стекла» и красноватой рамки (The One Plate / No-Gloss Rule):
+          // красный — только у главной кнопки под доком
+          padding: '12px 12px 6px',
+          background: 'var(--surface)',
+          border: `1px solid ${rest.left <= 5 ? 'var(--fatigued)' : 'var(--line)'}`,
+          boxShadow: 'var(--shadow)',
+        }}
+      >
+        <div role="timer" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {/* то же синее кольцо отдыха, что в «Упражнении» и «Подходе» (разбор 12.10.2026:
+              три вида — три разных таймера); последние секунды — тоном «устал» */}
+          <svg width={36} height={36} viewBox="0 0 40 40" aria-hidden style={{ transform: 'rotate(-90deg)', flexShrink: 0, color: rest.left <= 5 ? 'var(--fatigued)' : 'var(--plate-blue)' }}>
+            <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={4} />
+            <circle cx={20} cy={20} r={16} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round"
+              strokeDasharray={100.53} strokeDashoffset={100.53 * (1 - Math.max(0, rest.left) / Math.max(1, rest.total))}
+              style={{ transition: 'stroke-dashoffset .3s linear' }} />
+          </svg>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              className="display"
+              style={{
+                fontSize: 28, fontWeight: 600, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
+                color: rest.left <= 5 ? 'var(--fatigued)' : 'var(--text)',
+                animation: rest.left > 0 && rest.left <= 5 ? 'ring-pulse 1s ease infinite' : undefined,
+              }}
+            >
+              {formatClock(rest.left)}
+            </div>
+            <div style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 5 }}>
+              {next ? `дальше: ${next}` : 'отдых'}
+            </div>
+          </div>
+          <Button variant="surface" onClick={() => addRest(15)} style={{ minHeight: 44, padding: '0 14px', flexShrink: 0 }}>
+            +15 с
+          </Button>
+          {/* второстепенная: была красной в 60 px над красной главной — промах пальцем пропускал отдых */}
+          <Button variant="surface" onClick={skipRest} style={{ minHeight: 44, padding: '0 14px', flexShrink: 0 }}>
+            Пропустить
+          </Button>
+        </div>
+        <div aria-hidden style={{ height: 4, borderRadius: 999, background: 'var(--surface-2)', marginTop: 10, overflow: 'hidden' }}>
+          <div
+            style={{
+              height: '100%', borderRadius: 999, transformOrigin: 'left',
+              background: rest.left <= 5 ? 'var(--fatigued)' : 'var(--plate-blue)',
+              transform: `scaleX(${Math.max(0, Math.min(1, rest.left / Math.max(1, rest.total)))})`,
+              transition: 'transform 1s linear',
+            }}
+          />
+        </div>
+        <button
+          onClick={() => setRestSettings((v) => !v)}
+          aria-expanded={restSettings}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: 0, background: 'none', border: 'none',
+            color: 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 600,
+          }}
+        >
+          Настроить отдых · {rest.total} с
+          <Icon name="chevron" size={12} style={{ transform: restSettings ? 'rotate(-90deg)' : 'rotate(90deg)' }} />
+        </button>
+        {restSettings && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 6 }}>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {/* назначенный программой отдых (например, 150с) — тоже кнопкой, чтобы было видно, какой идёт */}
+              {(REST_PRESETS.includes(rest.total) ? REST_PRESETS : [...REST_PRESETS, rest.total].sort((x, y) => x - y)).map((sec) => (
+                <button
+                  key={sec}
+                  onClick={() => setRestPreset(sec)}
+                  style={{
+                    flex: 1, minHeight: 40, borderRadius: 10, fontSize: 'var(--t-sm)', fontWeight: 600,
+                    border: rest.total === sec ? '1px solid var(--text)' : '1px solid var(--line)',
+                    background: rest.total === sec ? 'var(--volt-soft)' : 'var(--surface)',
+                    color: rest.total === sec ? 'var(--text)' : 'var(--text-mute)',
+                  }}
+                >
+                  {sec}с
+                </button>
+              ))}
+            </div>
+            {/* WebApp не даёт push — если свернуть приложение, единственный способ
+                узнать, что отдых кончился, это сообщение от бота (Ф4.4.8) */}
+            <button
+              onClick={toggleRestNotify}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: 0, background: 'none', border: 'none', alignSelf: 'flex-start',
+                color: restNotifyEnabled ? 'var(--text)' : 'var(--text-mute)', fontSize: 'var(--t-xs)', fontWeight: 600,
+              }}
+            >
+              <Icon name="bell" size={13} />
+              {restNotifyEnabled ? 'Напишем в Telegram, если свернёшь' : 'Уведомить в Telegram, если свернёшь'}
+            </button>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
 
 /* ------------------------------- Session-bar stat ------------------------------- */
 function Stat({ icon, label, value, pop }: { icon: IconName; label: string; value: string; pop?: boolean }) {

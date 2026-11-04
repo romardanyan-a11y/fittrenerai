@@ -9,7 +9,7 @@ import {
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
   strengthLevel, LIFTS, LIFT_RU, type Lift, type StrengthLevel,
   computeMomentum, type MomentumWorkout, liftTrends, estimate1rm, exerciseTrend, comparable,
-  refineMuscles, muscleShares,
+  refineMuscles, muscleShares, workoutPrint, workoutReportExtras,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP, CURATED_PD_MEDIA, CORE_XDB_MEDIA } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
@@ -300,6 +300,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
     note: w.notes ?? null,
     gymId: w.gymId ?? null,
     programWeek: w.programWeek ?? null,
+    programDay: w.programDay ?? null,
     exercises: w.exercises.map((we) => ({
       id: we.id,
       exerciseId: we.exerciseId,
@@ -326,10 +327,15 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
         done: s.completed,
         hasMedia: s.media.length > 0,
         note: s.notes ?? null,
+        setType: s.setType,
       })),
     })),
   };
 }
+
+/** Разминка — не работа: в тоннаж, подходы и рекорды она не идёт. Записи без типа — рабочие. */
+const WORKING_SET = { setType: { not: 'warmup' } } as const;
+const isWorkingDone = (s: { completed: boolean; setType?: string | null }) => s.completed && s.setType !== 'warmup';
 
 /**
  * Best done-set e1RM for an exercise in workouts completed BEFORE the given date.
@@ -338,7 +344,7 @@ function workoutDto(w: NonNullable<PrismaWorkout>) {
 export async function prevBest(tenantId: string, clientId: string, exerciseId: string, before: Date, gym?: { gymId: string | null; dependent: boolean; homeGymId?: string | null }) {
   const rows = await prisma.workoutSet.findMany({
     where: {
-      tenantId, completed: true,
+      tenantId, completed: true, ...WORKING_SET,
       workoutExercise: {
         exerciseId,
         workout: { clientId, status: 'completed', completedAt: { lt: before }, ...(gym?.dependent ? gymWhere(gym.gymId, gym.homeGymId ?? null) : {}) },
@@ -727,6 +733,8 @@ export function registerFeatures(app: FastifyInstance) {
     rpe: z.preprocess((v) => (typeof v === 'number' && Number.isFinite(v) ? (v < 1 || v > 10 ? null : v) : v), z.number().nullable().optional()),
     done: z.boolean().default(false),
     note: cut(280).nullable().optional(),
+    // разминка приходит из приложения; старые версии поля не шлют, неизвестное значение подход не роняет
+    setType: z.preprocess((v) => (v === 'warmup' || v === 'working' ? v : undefined), z.enum(['warmup', 'working']).optional()),
   });
   const SaveWorkoutSchema = z.object({
     title: cut(200).nullable().optional(),
@@ -877,11 +885,11 @@ export function registerFeatures(app: FastifyInstance) {
       where: { workoutId: id },
       select: {
         id: true, exerciseId: true, orderIndex: true, supersetGroup: true, restSeconds: true, notes: true,
-        sets: { select: { id: true, setIndex: true, actualWeightKg: true, actualReps: true, rpe: true, completed: true, notes: true } },
+        sets: { select: { id: true, setIndex: true, actualWeightKg: true, actualReps: true, rpe: true, completed: true, notes: true, setType: true } },
       },
     });
     const exById = new Map(existingEx.map((e) => [e.id, e]));
-    type SetRow = { id: string; weId: string; setIndex: number; weight: number; reps: number; rpe: number | null; done: boolean; note: string | null };
+    type SetRow = { id: string; weId: string; setIndex: number; weight: number; reps: number; rpe: number | null; done: boolean; note: string | null; setType: string | null };
     const keepEx = new Set<string>();
     const keepSets = new Set<string>();
     const exCreates: Prisma.WorkoutExerciseCreateManyInput[] = [];
@@ -920,18 +928,20 @@ export function registerFeatures(app: FastifyInstance) {
         // создании подходов — раньше каждое сохранение затирало его фактом, и сравнить
         // «план / сделано» было не с чем. Новый подход сверх плана плана не имеет.
         const prev = known && st.id ? known.sets.find((x) => x.id === st.id) : undefined;
-        const row = { weId, setIndex: st.setIndex, weight: st.weight, reps: st.reps, rpe: st.rpe ?? null, done: st.done, note: st.note ?? null };
+        const row = { weId, setIndex: st.setIndex, weight: st.weight, reps: st.reps, rpe: st.rpe ?? null, done: st.done, note: st.note ?? null, setType: st.setType ?? null };
         if (!prev) {
           setCreates.push({
             tenantId: c.tenantId, workoutExerciseId: weId, setIndex: row.setIndex,
             actualWeightKg: row.weight, actualReps: row.reps, rpe: row.rpe, completed: row.done, notes: row.note,
+            ...(row.setType ? { setType: row.setType } : {}),
           });
           continue;
         }
         keepSets.add(prev.id);
         const same = prev.setIndex === row.setIndex && prev.actualWeightKg != null && Number(prev.actualWeightKg) === row.weight
           && prev.actualReps === row.reps && (prev.rpe == null ? null : Number(prev.rpe)) === row.rpe
-          && prev.completed === row.done && (prev.notes ?? null) === row.note;
+          && prev.completed === row.done && (prev.notes ?? null) === row.note
+          && (row.setType == null || row.setType === prev.setType);
         if (!same) setUpdates.push({ id: prev.id, ...row });
       }
     }
@@ -952,12 +962,12 @@ export function registerFeatures(app: FastifyInstance) {
       if (setCreates.length) await tx.workoutSet.createMany({ data: setCreates });
       if (setUpdates.length) {
         // все изменённые подходы — одним UPDATE … FROM (VALUES …)
-        const rows = setUpdates.map((u) => Prisma.sql`(${u.id}, ${u.weId}, ${u.setIndex}::int, ${u.weight}::numeric, ${u.reps}::int, ${u.rpe}::numeric, ${u.done}::boolean, ${u.note}::text)`);
+        const rows = setUpdates.map((u) => Prisma.sql`(${u.id}, ${u.weId}, ${u.setIndex}::int, ${u.weight}::numeric, ${u.reps}::int, ${u.rpe}::numeric, ${u.done}::boolean, ${u.note}::text, ${u.setType}::text)`);
         await tx.$executeRaw`
           UPDATE "WorkoutSet" AS s SET
             "workoutExerciseId" = v.we, "setIndex" = v.i, "actualWeightKg" = v.w, "actualReps" = v.r,
-            "rpe" = v.rpe, "completed" = v.c, "notes" = v.n, "updatedAt" = NOW()
-          FROM (VALUES ${Prisma.join(rows)}) AS v(id, we, i, w, r, rpe, c, n)
+            "rpe" = v.rpe, "completed" = v.c, "notes" = v.n, "setType" = COALESCE(v.t, s."setType"), "updatedAt" = NOW()
+          FROM (VALUES ${Prisma.join(rows)}) AS v(id, we, i, w, r, rpe, c, n, t)
           WHERE s."id" = v.id AND s."tenantId" = ${c.tenantId}`;
       }
     }, { maxWait: 10_000, timeout: 30_000 });
@@ -1214,12 +1224,19 @@ export function registerFeatures(app: FastifyInstance) {
       where: { tenantId: c.tenantId, clientId: id, status: 'completed' },
       orderBy: { completedAt: 'desc' },
       take: limit,
-      include: { exercises: { include: { sets: true } } },
+      include: {
+        exercises: {
+          orderBy: { orderIndex: 'asc' },
+          include: { exercise: { select: { nameEn: true, equipment: true } }, sets: { orderBy: { setIndex: 'asc' } } },
+        },
+      },
     });
+    const records = await historyRecords(c.tenantId, id, list);
     const now = Date.now();
     return ok(list.map((w) => {
-      const sets = w.exercises.flatMap((e) => e.sets).filter((s) => s.completed);
+      const sets = w.exercises.flatMap((e) => e.sets).filter(isWorkingDone);
       const tonnage = sets.reduce((t, s) => t + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
+      const minutes = w.startedAt && w.completedAt ? Math.max(1, Math.round((w.completedAt.getTime() - w.startedAt.getTime()) / 60_000)) : null;
       return {
         id: w.id, title: w.title ?? 'Тренировка', setsCount: sets.length,
         // в тоннах, как ждёт экран («5,4 т»): раньше уходили килограммы — «4250 т»
@@ -1228,6 +1245,12 @@ export function registerFeatures(app: FastifyInstance) {
         date: w.completedAt ? localDate(w.completedAt) : undefined,
         at: w.startedAt?.toISOString() ?? w.completedAt?.toISOString(),
         program: w.programWeek && w.programDay ? { week: w.programWeek, day: w.programDay } : undefined,
+        // забытая на сутки — не темп человека
+        minutes: minutes != null && minutes <= 300 ? minutes : null,
+        print: workoutPrint(w.exercises.map((e) => ({
+          record: records.get(e.id) ?? false,
+          sets: e.sets.filter((s) => s.setType !== 'warmup').map((s) => ({ weight: Number(s.actualWeightKg ?? 0), reps: s.actualReps ?? 0, done: s.completed })),
+        }))),
       };
     }));
   });
@@ -1254,7 +1277,7 @@ export function registerFeatures(app: FastifyInstance) {
     const starts = Array.from({ length: 10 }, (_, i) => addDays(monday, (i - 9) * 7));
     const from = localDayRange(starts[0]!).gte;
     const sets = await prisma.workoutSet.findMany({
-      where: { tenantId: c.tenantId, completed: true, workoutExercise: { workout: { clientId: id, status: 'completed', completedAt: { gte: from } } } },
+      where: { tenantId: c.tenantId, completed: true, ...WORKING_SET, workoutExercise: { workout: { clientId: id, status: 'completed', completedAt: { gte: from } } } },
       select: { actualWeightKg: true, actualReps: true, workoutExercise: { select: { workout: { select: { completedAt: true } } } } },
       take: 20000,
     });
@@ -1276,7 +1299,7 @@ export function registerFeatures(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     if (!(await canAccessClient(c, id))) return fail('FORBIDDEN', 'нет доступа к другому клиенту');
     const [sets, owner] = await Promise.all([prisma.workoutSet.findMany({
-      where: { tenantId: c.tenantId, completed: true, workoutExercise: { workout: { clientId: id, status: 'completed' } } },
+      where: { tenantId: c.tenantId, completed: true, ...WORKING_SET, workoutExercise: { workout: { clientId: id, status: 'completed' } } },
       select: {
         actualWeightKg: true, actualReps: true, rpe: true,
         // медиа — ради анимации: без строки медиа у упражнений ExerciseDB вместо гифки был значок
@@ -1334,7 +1357,7 @@ export function registerFeatures(app: FastifyInstance) {
         where: { tenantId: c.tenantId, clientId: id }, orderBy: { measuredAt: 'asc' }, take: 24,
       }),
       prisma.workoutSet.findMany({
-        where: { tenantId: c.tenantId, completed: true, workoutExercise: { workout: { clientId: id, status: 'completed' } } },
+        where: { tenantId: c.tenantId, completed: true, ...WORKING_SET, workoutExercise: { workout: { clientId: id, status: 'completed' } } },
         include: { workoutExercise: { include: { exercise: true, workout: true } } },
         orderBy: { createdAt: 'desc' }, take: 300,
       }).then(async (rows) => {
@@ -1877,7 +1900,7 @@ export function registerFeatures(app: FastifyInstance) {
         where: { tenantId: c.tenantId, clientId: id, status: 'completed', completedAt: { gte: since } },
         select: {
           completedAt: true,
-          exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true } }, sets: { select: { actualWeightKg: true, actualReps: true, completed: true } } } },
+          exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true } }, sets: { where: WORKING_SET, select: { actualWeightKg: true, actualReps: true, completed: true } } } },
         },
       }),
       prisma.workout.findMany({
@@ -1918,7 +1941,7 @@ export function registerFeatures(app: FastifyInstance) {
         take: 200,
         select: {
           completedAt: true, gymId: true,
-          exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true, nameEn: true, equipment: true } }, sets: { select: { actualWeightKg: true, actualReps: true, completed: true } } } },
+          exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true, nameEn: true, equipment: true } }, sets: { where: WORKING_SET, select: { actualWeightKg: true, actualReps: true, completed: true } } } },
         },
       }),
     ]);
@@ -1948,7 +1971,7 @@ export function registerFeatures(app: FastifyInstance) {
       // мини-лига: тоннаж клиентов тренера за текущую неделю
       prisma.workoutSet.findMany({
         where: {
-          tenantId: c.tenantId, completed: true,
+          tenantId: c.tenantId, completed: true, ...WORKING_SET,
           workoutExercise: { workout: { status: 'completed', completedAt: { gte: weekStart } } },
         },
         select: { actualWeightKg: true, actualReps: true, workoutExercise: { select: { workout: { select: { clientId: true } } } } },
@@ -1958,7 +1981,7 @@ export function registerFeatures(app: FastifyInstance) {
     if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
     // серия активных дней (как в Duolingo): привычки и самочувствие тоже держат серию
     const daily = await clientDailyStreak(c.tenantId, id, client.pauses);
-    const doneSets = workouts.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter((s) => s.completed)));
+    const doneSets = workouts.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter(isWorkingDone)));
     const tonnage = doneSets.reduce((t, s) => t + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
     const streak = streakWeeks(workouts.map((w) => w.completedAt!).filter(Boolean), new Date());
 
@@ -1967,7 +1990,7 @@ export function registerFeatures(app: FastifyInstance) {
     for (const w of workouts) {
       for (const we of w.exercises) {
         for (const st of we.sets) {
-          if (!st.completed) continue;
+          if (!isWorkingDone(st)) continue;
           const v = e1rm(Number(st.actualWeightKg ?? 0), st.actualReps ?? 0);
           if (v <= 0) continue;
           const cur = byEx.get(we.exerciseId);
@@ -2028,7 +2051,7 @@ export function registerFeatures(app: FastifyInstance) {
       include: { exercises: { include: { sets: true } } },
       orderBy: { completedAt: 'asc' },
     });
-    const doneSets = workouts.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter((s) => s.completed)));
+    const doneSets = workouts.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter(isWorkingDone)));
     const tonnage = doneSets.reduce((t, s) => t + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
     const streak = weekStreak(workouts.map((w) => w.completedAt!).filter(Boolean));
     // рост e1RM: у какого-нибудь упражнения последний лучший сет сильнее первого
@@ -2036,7 +2059,7 @@ export function registerFeatures(app: FastifyInstance) {
     for (const w of workouts) {
       for (const we of w.exercises) {
         for (const s of we.sets) {
-          if (!s.completed) continue;
+          if (!isWorkingDone(s)) continue;
           const v = e1rm(Number(s.actualWeightKg ?? 0), s.actualReps ?? 0);
           if (v <= 0) continue;
           const cur = byEx.get(we.exerciseId);
@@ -2084,9 +2107,9 @@ export function registerFeatures(app: FastifyInstance) {
       }),
     ]);
 
-    const tonnageOf = (ws: { exercises: { sets: { completed: boolean; actualWeightKg: unknown; actualReps: number | null }[] }[] }[]) =>
+    const tonnageOf = (ws: { exercises: { sets: { completed: boolean; setType: string; actualWeightKg: unknown; actualReps: number | null }[] }[] }[]) =>
       ws.reduce((t, w) => t + w.exercises.reduce((tt, e) =>
-        tt + e.sets.filter((s) => s.completed).reduce((ttt, s) => ttt + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0), 0), 0);
+        tt + e.sets.filter(isWorkingDone).reduce((ttt, s) => ttt + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0), 0), 0);
 
     const insights: { emoji: string; icon: string; text: string; clientId?: string | null }[] = [];
     // рекорды недели: лучший done-сет тренировки против истории ДО неё
@@ -2275,7 +2298,7 @@ export function registerFeatures(app: FastifyInstance) {
       select: {
         id: true, clientId: true, title: true, mode: true, startedAt: true, completedAt: true, coachReaction: true, coachComment: true, notes: true,
         client: { select: { fullName: true, avatarFileId: true } },
-        exercises: { select: { notes: true, sets: { select: { completed: true, actualWeightKg: true, actualReps: true, notes: true } } } },
+        exercises: { select: { notes: true, sets: { select: { completed: true, actualWeightKg: true, actualReps: true, notes: true, setType: true } } } },
       },
     });
     // какая это по счёту тренировка клиента — круглую (10, 25, 50, 100…) тренер поздравляет
@@ -2289,7 +2312,7 @@ export function registerFeatures(app: FastifyInstance) {
     const perClient = new Map<string, number>();
     for (const w of all) { const n = (perClient.get(w.clientId) ?? 0) + 1; perClient.set(w.clientId, n); ordinal.set(w.id, n); }
     return ok(list.map((w) => {
-      const sets = w.exercises.flatMap((e) => e.sets);
+      const sets = w.exercises.flatMap((e) => e.sets).filter((x) => x.setType !== 'warmup');
       const done = sets.filter((x) => x.completed);
       const tonnageKg = Math.round(done.reduce((t, x) => t + Number(x.actualWeightKg ?? 0) * (x.actualReps ?? 0), 0));
       const n = ordinal.get(w.id) ?? null;
@@ -2577,6 +2600,79 @@ export async function saveReadinessAfterWorkout(tenantId: string, clientId: stri
   if (rows.length) await prisma.readinessScore.createMany({ data: rows });
 }
 
+/**
+ * Какие упражнения истории дали рекорд — то же правило, что в отчёте: сравнение с предыдущими
+ * подходами, у тренажёра только в том же зале, скачок больше 30 % рекордом не считается.
+ * Одним запросом на весь список: история стоит на вкладке «План», база далеко.
+ */
+async function historyRecords(
+  tenantId: string,
+  clientId: string,
+  list: ReadonlyArray<{
+    completedAt: Date | null;
+    gymId: string | null;
+    exercises: ReadonlyArray<{
+      id: string;
+      exerciseId: string;
+      exercise: { nameEn: string | null; equipment: readonly string[] };
+      sets: ReadonlyArray<{ completed: boolean; setType: string; actualWeightKg: unknown; actualReps: number | null }>;
+    }>;
+  }>,
+): Promise<Map<string, boolean>> {
+  const result = new Map<string, boolean>();
+  const oldest = list[list.length - 1]?.completedAt;
+  if (!oldest) return result;
+  // как в prevBest: смотрим на 30 последних подходов упражнения
+  const WINDOW = 30;
+  const [client, earlier] = await Promise.all([
+    prisma.client.findFirst({ where: { id: clientId, tenantId }, select: { homeGymId: true } }),
+    prisma.workoutSet.findMany({
+      where: {
+        tenantId, completed: true, ...WORKING_SET,
+        workoutExercise: {
+          exerciseId: { in: [...new Set(list.flatMap((w) => w.exercises.map((e) => e.exerciseId)))] },
+          workout: { clientId, status: 'completed', completedAt: { lt: oldest } },
+        },
+      },
+      select: {
+        actualWeightKg: true, actualReps: true,
+        workoutExercise: { select: { exerciseId: true, exercise: { select: { nameEn: true, equipment: true } }, workout: { select: { gymId: true } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20000,
+    }),
+  ]);
+  const home = client?.homeGymId ?? null;
+  const keyOf = (exerciseId: string, ex: { nameEn: string | null; equipment: readonly string[] }, gymId: string | null) =>
+    (isGymDependent(ex) ? `${exerciseId}:${gymOf(gymId, home) ?? ''}` : exerciseId);
+  const seen = new Map<string, number[]>();
+  const push = (key: string, v: number) => {
+    const row = seen.get(key) ?? [];
+    row.push(v);
+    if (row.length > WINDOW) row.shift();
+    seen.set(key, row);
+  };
+  for (const s of [...earlier].reverse()) {
+    const v = e1rm(Number(s.actualWeightKg ?? 0), s.actualReps ?? 0);
+    const we = s.workoutExercise;
+    if (v > 0) push(keyOf(we.exerciseId, we.exercise, we.workout.gymId), v);
+  }
+  for (const w of [...list].reverse()) {
+    for (const e of w.exercises) {
+      const key = keyOf(e.exerciseId, e.exercise, w.gymId);
+      const now = e.sets.filter(isWorkingDone).map((s) => e1rm(Number(s.actualWeightKg ?? 0), s.actualReps ?? 0)).filter((v) => v > 0);
+      const before = seen.get(key);
+      if (before?.length && now.length) {
+        const prev = Math.max(...before);
+        const best = Math.max(...now);
+        if (best > prev && comparable(best, prev)) result.set(e.id, true);
+      }
+      for (const v of now) push(key, v);
+    }
+  }
+  return result;
+}
+
 export async function onWorkoutCompleted(tenantId: string, workoutId: string): Promise<WorkoutReport | null> {
   try {
     const w = await loadWorkout(workoutId, tenantId);
@@ -2595,7 +2691,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     // Ни одного сделанного подхода — это не занятие: не списываем и отчёт клиенту не шлём
     // (раньше случайное «Завершить» при 0 из 6 сжигало оплаченное занятие; приложение теперь
     // такое не пускает, а это — страховка для старых версий и других путей)
-    const nothingDone = !w.exercises.some((e) => e.sets.some((s) => s.completed));
+    const nothingDone = !w.exercises.some((e) => e.sets.some(isWorkingDone));
     const pkg = w.source === 'carryover' || nothingDone ? null : await prisma.clientPackage.findFirst({
       where: { tenantId, clientId: w.clientId, status: 'active', autoDeduct: true },
     });
@@ -2615,8 +2711,9 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     }
 
     // 2) build the report
-    const doneSets = w.exercises.flatMap((e) => e.sets).filter((s) => s.completed);
-    const totalSets = w.exercises.reduce((t, e) => t + e.sets.length, 0);
+    // разминка — не работа: ни в счёт подходов, ни в тоннаж, ни в рекорды (разбор 03.11.2026)
+    const doneSets = w.exercises.flatMap((e) => e.sets).filter(isWorkingDone);
+    const totalSets = w.exercises.reduce((t, e) => t + e.sets.filter((s) => s.setType !== 'warmup').length, 0);
     const tonnage = doneSets.reduce((t, s) => t + Number(s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
     const durationMin = w.startedAt && w.completedAt
       ? Math.max(1, Math.round((w.completedAt.getTime() - w.startedAt.getTime()) / 60000)) : null;
@@ -2626,7 +2723,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
 
     const prs: WorkoutReport['prs'] = [];
     for (const ex of w.exercises) {
-      const bestNow = ex.sets.filter((s) => s.completed)
+      const bestNow = ex.sets.filter(isWorkingDone)
         .map((s) => e1rm(Number(s.actualWeightKg ?? 0), s.actualReps ?? 0))
         .reduce((m, v) => Math.max(m, v), 0);
       if (bestNow <= 0) continue;
@@ -2648,7 +2745,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       }),
       prisma.workout.findMany({
         where: { tenantId, clientId: w.clientId, status: 'completed', id: { not: w.id }, completedAt: { gte: new Date(Date.now() - 31 * 86_400_000) } },
-        select: { startedAt: true, completedAt: true, exercises: { select: { sets: { where: { completed: true }, select: { actualWeightKg: true, actualReps: true } } } } },
+        select: { startedAt: true, completedAt: true, exercises: { select: { sets: { where: { completed: true, ...WORKING_SET }, select: { actualWeightKg: true, actualReps: true } } } } },
       }),
     ]);
     // серия — той же логикой, что на главной: местные даты, недели на паузе не рвут
@@ -2679,7 +2776,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     const recovery = recoveryForecast(w.exercises, age, client.experienceLevel);
     // карта тела в отчёте: готовность мышц сразу после этой тренировки
     const postSets = w.exercises.flatMap((we) =>
-      we.sets.filter((st) => st.completed).map((st) => ({
+      we.sets.filter(isWorkingDone).map((st) => ({
         contributions: Object.fromEntries(
           we.exercise.muscles.map((m) => [m.muscleGroup.slug, Number(m.contribution)]),
         ),
@@ -2787,9 +2884,26 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     // 6) «Позови друга»: первая тренировка приглашённого — месяц Setly Pro обоим (referral.ts)
     if (!nothingDone && client.userId) await rewardFriendOnWorkout(client.userId).catch(() => undefined);
 
+    // отпечаток и «на следующий раз»: только из записанных подходов, поэтому у той же тренировки всегда то же
+    const { print, nextLoads } = workoutReportExtras(w.exercises.map((we) => ({
+      name: we.exercise.nameRu,
+      record: prs.some((p) => p.exercise === we.exercise.nameRu),
+      timed: isTimedExercise(we.exercise.nameRu, we.exercise.nameEn),
+      equipment: we.exercise.equipment,
+      targetReps: we.plannedRepsMax,
+      targetRepsMin: we.plannedRepsMin,
+      targetRpe: we.plannedRpe != null ? Number(we.plannedRpe) : null,
+      sets: we.sets.map((s) => ({
+        weight: Number(s.actualWeightKg ?? 0), reps: s.actualReps ?? 0, rpe: s.rpe != null ? Number(s.rpe) : null,
+        done: s.completed, warmup: s.setType === 'warmup', plannedReps: s.plannedReps,
+      })),
+    })));
+
     return {
       muscles,
       facts,
+      print,
+      nextLoads,
       workoutId: w.id, clientName: client.fullName, title: w.title ?? 'Тренировка',
       doneSets: doneSets.length, totalSets, tonnageKg: Math.round(tonnage),
       calories, durationMinutes: durationMin, prs, streakWeeks: streak, firstOfWeek,

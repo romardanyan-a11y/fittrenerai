@@ -37,7 +37,8 @@ export function effortFactor(rpe: number | null): number {
 
 export const SET_TYPE_FACTOR: Record<string, number> = {
   working: 1.0,
-  warmup: 0.4,
+  // разминка не утомляет мышцу: иначе лесенка перед жимом отнимала готовность, как рабочие подходы
+  warmup: 0,
   amrap: 1.3,
   backoff: 0.8,
   rest_pause: 1.2,
