@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { estimate1rm, repMaxTable, searchByName } from '@fit/domain';
+import { estimate1rm, liftTrend, pluralRu, repMaxTable, searchByName, type LiftTrendReading } from '@fit/domain';
 import { fmtSeconds } from '@fit/shared';
 import { api } from '../api/index.js';
 import type { ExerciseProgressItem } from '../api/types.js';
 import { haptics } from '../platform/telegram.js';
 import { useOverlay } from '../store/ui.js';
-import { Button, Card, Sheet, Skeleton, SearchField, Stepper, EmptyState, MoreButton } from './ui.js';
+import { Button, Card, LoadError, Sheet, Skeleton, SearchField, Stepper, EmptyState, MoreButton } from './ui.js';
+import { toFormal } from './energy/insights.js';
 import { TrendChart } from './TrendChart.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { Icon } from './Icon.js';
@@ -63,6 +64,108 @@ export function Sparkline({ values, width = 64, height = 26 }: { values: number[
     </svg>
   );
 }
+
+const VERDICT_WORD: Record<'up' | 'flat' | 'down', string> = { up: 'растёт', flat: 'стоит', down: 'падает' };
+const VERDICT_ORDER = { up: 0, flat: 1, down: 2, few: 3 } as const;
+const VERDICT_SHOWN = 4;
+
+/**
+ * «Расту ли я»: какие упражнения растут, а какие стоят, — наклоном максимума по последним
+ * тренировкам. Сначала рост, потом то, с чем делать: один совет, чтобы не читать лекцию.
+ */
+export function LiftVerdictCard({ clientId, forClient }: { clientId: string; forClient: boolean }) {
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['exercise-progress', clientId], queryFn: () => api.getExerciseProgress(clientId) });
+  const [all, setAll] = useState(false);
+  const rows = useMemo(() => {
+    const today = new Date().toLocaleDateString('en-CA');
+    return (data?.exercises ?? [])
+      .filter((e) => e.kind === 'weight')
+      .map((item) => ({ item, trend: liftTrend(item.sessions.map((x) => ({ at: x.date, e1rm: x.value })), { today }) }));
+  }, [data]);
+
+  const title = 'Что растёт, а что стоит';
+  const head = <div style={{ fontWeight: 650, fontSize: 16 }}>{title}</div>;
+  if (isError) return <Card style={{ marginTop: 12 }}>{head}<LoadError compact what="рост упражнений" error={error} onRetry={() => void refetch()} /></Card>;
+  if (isLoading) return <Skeleton height={140} radius={22} style={{ marginTop: 12 }} />;
+
+  const known = rows
+    .filter((r): r is { item: ExerciseProgressItem; trend: LiftTrendReading & { verdict: 'up' | 'flat' | 'down' } } => r.trend.verdict !== 'few')
+    .sort((a, b) => VERDICT_ORDER[a.trend.verdict] - VERDICT_ORDER[b.trend.verdict] || Math.abs(b.trend.pctPerMonth ?? 0) - Math.abs(a.trend.pctPerMonth ?? 0));
+  const few = rows.length - known.length;
+  if (!known.length) {
+    return (
+      <Card style={{ marginTop: 12 }}>
+        {head}
+        <div style={{ fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.45, marginTop: 4 }}>
+          {rows.length
+            ? 'Для вывода нужно три тренировки одного упражнения за неделю или дольше.'
+            : forClient
+              ? 'Заверши три тренировки с одним упражнением и весом: здесь появится, что растёт, а что стоит.'
+              : 'После трёх тренировок с одним упражнением и весом здесь появится, что растёт, а что стоит.'}
+        </div>
+      </Card>
+    );
+  }
+
+  const up = known.filter((r) => r.trend.verdict === 'up');
+  // сверху не только победы: то, с чем можно что-то сделать, тоже должно быть видно сразу
+  const shown = all || known.length <= VERDICT_SHOWN
+    ? known
+    : [...up.slice(0, 2), ...known.filter((r) => r.trend.verdict !== 'up').slice(0, 2)].concat(up.slice(2)).slice(0, VERDICT_SHOWN);
+  const advice = known.find((r) => r.trend.advice);
+
+  return (
+    <Card style={{ marginTop: 12, paddingBottom: 8 }}>
+      {head}
+      <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 2 }}>
+        {up.length
+          ? `${up.length % 10 === 1 && up.length % 100 !== 11 ? 'Растёт' : 'Растут'} ${up.length} из ${pluralRu(known.length, 'упражнения', 'упражнений', 'упражнений')}`
+          : `Пока без роста: ${pluralRu(known.length, 'упражнение', 'упражнения', 'упражнений')}`}
+      </div>
+      <div style={{ marginTop: 6 }}>
+        {shown.map(({ item, trend }, i) => (
+          <button
+            key={item.exerciseId}
+            type="button"
+            onClick={() => useOverlay.getState().show('exercise-stats', { clientId, exerciseId: item.exerciseId, name: item.name })}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 52, padding: '6px 0', border: 0, borderTop: i ? '1px solid var(--line)' : 'none', background: 'none', color: 'var(--text)', textAlign: 'left' }}
+          >
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 'var(--t-md)', fontWeight: 600, overflowWrap: 'anywhere' }}>{item.name}</span>
+              <span style={{ display: 'block', fontSize: 'var(--t-sm)', color: trend.verdict === 'up' ? 'var(--c-green-text)' : 'var(--text-mute)', marginTop: 1 }}>{VERDICT_WORD[trend.verdict]}</span>
+            </span>
+            <span className="mono" style={{ flexShrink: 0, fontSize: 'var(--t-sm)', fontWeight: 650, color: trend.verdict === 'up' ? 'var(--c-green-text)' : 'var(--text)', textAlign: 'right' }}>
+              {pct(trend.pctPerMonth)}
+              <span style={{ display: 'block', fontWeight: 500, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>в месяц</span>
+            </span>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </button>
+        ))}
+      </div>
+      {known.length > VERDICT_SHOWN && (
+        <MoreButton full open={all} onClick={() => setAll((v) => !v)} style={{ marginTop: 4 }}>
+          {all ? 'Свернуть' : `Показать все · ${known.length}`}
+        </MoreButton>
+      )}
+      {advice && (
+        <div style={{ margin: '8px 0 6px', padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)', fontSize: 14, lineHeight: 1.45, overflowWrap: 'anywhere' }}>
+          <b style={{ fontWeight: 650 }}>{advice.item.name}.</b> {forClient ? advice.trend.advice : toFormal(advice.trend.advice!)}
+        </div>
+      )}
+      {few > 0 && (
+        <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', margin: '6px 0 6px', lineHeight: 1.4 }}>
+          Ещё {pluralRu(few, 'упражнение', 'упражнения', 'упражнений')}: пока мало тренировок для вывода.
+        </div>
+      )}
+    </Card>
+  );
+}
+
+const pct = (v: number | null) => {
+  if (v == null) return '';
+  const n = String(Math.abs(Math.round(v * 10) / 10)).replace('.', ',');
+  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${n}\u00a0%`;
+};
 
 /** Все упражнения из истории: поиск, мини-график, рост; тап — подробно и калькулятор. */
 const SHOWN = 5;

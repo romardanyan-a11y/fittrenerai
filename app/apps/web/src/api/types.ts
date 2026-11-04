@@ -146,6 +146,18 @@ export interface ExerciseProgressItem {
   count: number;
 }
 
+/** Сырьё для карточек «Прогресса» и «Питания»: выводы считает домен на экране. */
+export interface ClientInsights {
+  /** сегодня по часам телефона, YYYY-MM-DD */
+  today: string;
+  goal: 'lose' | 'gain' | 'keep';
+  level: 'beginner' | 'intermediate' | 'advanced';
+  /** съедено по дням за 28 дней, дней без записей нет */
+  foodDays: Array<{ date: string; kcal: number }>;
+  /** подходы по мышцам за 4 недели, старые первыми */
+  muscleWeeks: Array<Record<string, number>>;
+}
+
 /** «Сегодня» тренера в цифрах: кольца и полоса недели, как у клиента. */
 export interface CoachDay {
   /** сегодня по часам тренера, YYYY-MM-DD */
@@ -520,6 +532,8 @@ export interface Api {
   ensureSelfClient(): Promise<{ id: string; created: boolean }>;
   /** Прогресс по каждому упражнению из истории (1ПМ / повторы / секунды по тренировкам). */
   getExerciseProgress(clientId: string): Promise<{ exercises: ExerciseProgressItem[] }>;
+  /** еда по дням и подходы по мышцам за 4 недели — для расхода и баланса мышц */
+  getInsights(clientId: string): Promise<ClientInsights>;
   /** сделанные подходы и тоннаж по неделям (10 недель, текущая последней) — «коридор нагрузки» */
   getLoadWeeks(clientId: string): Promise<{ today: string; weeks: Array<{ start: string; sets: number; tonnageKg: number }> }>;
   /** заметки к упражнениям из прошлых тренировок клиента: по id упражнения, новые сверху */

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
-import { LIFTS, LIFT_RU, BASELINE_SOURCE_RU, strengthLevel, STRENGTH_LEVELS, pluralRu, type Lift } from '@fit/domain';
+import { LIFTS, LIFT_RU, BASELINE_SOURCE_RU, strengthLevel, STRENGTH_LEVELS, pluralRu, type Lift, type Momentum } from '@fit/domain';
 
 /** Базовое движение → упражнение ядра каталога (рост за месяц берём по нему). */
 const LIFT_EXERCISE: Record<Lift, string> = { bench: 'ex_bench_press', squat: 'ex_squat', deadlift: 'ex_deadlift', ohp: 'ex_ohp', row: 'ex_barbell_row' };
@@ -12,12 +12,13 @@ const LIFT_EXERCISE: Record<Lift, string> = { bench: 'ex_bench_press', squat: 'e
 const MONTH_GEN: Record<string, string> = { январь: 'январю', февраль: 'февралю', март: 'марту', апрель: 'апрелю', май: 'маю', июнь: 'июню', июль: 'июлю', август: 'августу', сентябрь: 'сентябрю', октябрь: 'октябрю', ноябрь: 'ноябрю', декабрь: 'декабрю' };
 import type { BaselineInput, StrengthInfo } from '@fit/shared';
 import { Panel, Card, Segmented, SectionTitle, Button, Sheet, ListCard, ListRow } from '../../components/ui.js';
-import { ExerciseProgressList, RepMaxCalculator } from '../../components/ExerciseProgress.js';
+import { ExerciseProgressList, LiftVerdictCard, RepMaxCalculator } from '../../components/ExerciseProgress.js';
 import { MeasurePanel } from './MeasurePanel.js';
 import { ProgressPhotosPanel } from './ProgressPhotosPanel.js';
 import { haptics } from '../../platform/telegram.js';
 import { StrengthEditor } from '../../components/StrengthEditor.js';
-import { BodyWeightCard } from '../../components/BodyWeightCard.js';
+import { BodyWeightCard, WeightTrendCard } from '../../components/BodyWeightCard.js';
+import { MuscleBalanceCard } from '../../components/energy/MuscleBalanceCard.js';
 import { SleepInsightCard } from '../../components/SleepInsightCard.js';
 import { Icon, type IconName } from '../../components/Icon.js';
 import { ActivityCalendar } from '../../components/ActivityCalendar.js';
@@ -54,6 +55,8 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
   // силовые — данные тренера: клиенту ручка отвечает «нет доступа», и без этого
   // условия он видел бы тост об ошибке при каждом открытии «Прогресса»
   const isCoach = useApp((s) => s.session?.role === 'owner' || s.session?.role === 'coach');
+  // своя вкладка «Прогресс» — клиенту и занимающемуся сам: на «ты»; из карточки клиента — тренеру
+  const forClient = !!asTab || !isCoach;
   const { data: strength } = useQuery({
     queryKey: ['strength', clientId],
     queryFn: () => api.getStrength(clientId),
@@ -85,7 +88,7 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
         value={tab}
         onChange={(t) => { haptics.selection(); setTab(t); }}
         options={[
-          { value: 'strength', label: 'Сила' },
+          { value: 'strength', label: 'Главное' },
           { value: 'body', label: 'Тело' },
           { value: 'photos', label: 'Фото' },
           ...(asTab ? [{ value: 'rewards' as const, label: 'Награды' }] : []),
@@ -94,36 +97,36 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
       <div key={tab} className="stagger-in" style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
         {tab === 'strength' && (
           <>
-            {/* Порядок — от главного (разбор Impeccable 05.10: «Прогресс» был на три экрана, и
-                победы тонули): что выросло за месяц → свои упражнения → «а я сильный?» →
-                постоянство → графики и нормы → инструменты в самом конце. */}
-            {/* прирост в весах за месяц — то, чего не видно в зеркале (раньше — на главной клиента) */}
-            {/* Три главных блока — что выросло, свои упражнения, нагрузка по неделям; остальное
-                (индекс силы, календарь, силовые, графики, инструменты) — за «Подробнее»: вкладка
-                была на 8 блоков и два с лишним экрана (разбор 12.10.2026, «минимализм») */}
-            {asTab && momentum && <ProgressMomentumCard m={momentum} />}
+            {/* Первый экран отвечает на один вопрос: расту ли я (BRAND: «Цифры — сколько», одно табло).
+                Рост за месяц → что растёт и стоит → баланс мышц → вес. Остальное за «Подробнее»:
+                ничего не убрано, только порядок (04.11.2026). */}
+            {momentum && momentum.progress.length > 0 && <ProgressMomentumCard m={{ ...momentum, progress: momentum.progress.slice(0, 1) }} />}
+            <LiftVerdictCard clientId={clientId} forClient={forClient} />
+            <MuscleBalanceCard clientId={clientId} forClient={forClient} />
+            <WeightTrendCard clientId={clientId} onOpen={() => { haptics.selection(); setTab('body'); }} />
             {/* силовые картинкой — показать другу без скриншотов (владелец 15.10.2026) */}
             {asTab && <ShareStrengthRow clientId={clientId} name={myCard?.fullName ?? 'Мои силовые'} momentum={momentum} />}
-            <SectionTitle icon="chart">Упражнения</SectionTitle>
-            <ExerciseProgressList clientId={clientId} />
-            {/* коридор нагрузки — ровно, перебор или недобор одной картинкой (09.10.2026) */}
-            <LoadCorridorCard clientId={clientId} forClient={asTab || !isCoach} />
             {!moreStrength && (
               <button type="button" className="more-toggle" onClick={() => setMoreStrength(true)} aria-expanded={false}>
                 <span>
                   <b>Подробнее</b>
-                  <small>индекс силы, календарь, графики, калькулятор</small>
+                  <small>все упражнения, нагрузка, индекс силы, графики</small>
                 </span>
                 <Icon name="chevron" size={18} style={{ transform: 'rotate(90deg)' }} />
               </button>
             )}
             {moreStrength && (
             <>
+            {momentum && momentum.progress.length > 1 && <MonthGrowthRows progress={momentum.progress.slice(1)} />}
+            <SectionTitle icon="chart">Упражнения</SectionTitle>
+            <ExerciseProgressList clientId={clientId} />
+            {/* коридор нагрузки — ровно, перебор или недобор одной картинкой (09.10.2026) */}
+            <LoadCorridorCard clientId={clientId} forClient={forClient} />
             {/* индекс силы и баланс мышц — главный ответ на «а я сильный?» (как у Caliber) */}
             <div style={{ marginTop: 12 }}><StrengthIndexCard clientId={clientId} /></div>
             {/* своя вкладка «Прогресс» (клиент и занимающийся сам) — подпись без упрёка, как клиенту;
                 занимающийся сам формально владелец, и раньше видел тренерскую «5 из 18 недель» */}
-            {momentum?.history && <div style={{ marginBottom: 12 }}><ActivityCalendar history={momentum.history} forClient={asTab || !isCoach} /></div>}
+            {momentum?.history && <div style={{ marginBottom: 12 }}><ActivityCalendar history={momentum.history} forClient={forClient} /></div>}
             {strength && <StrengthCard clientId={clientId} info={strength} />}
             {/* график: максимум любого упражнения, объём по неделям или вес тела — на выбор */}
             <DynamicsCard clientId={clientId} series={series} />
@@ -194,9 +197,36 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
   // в карточке клиента у тренера — вкладкой, без своей шапки
   if (embedded) return body;
   return (
-    <Panel open onClose={close} title="Прогресс" subtitle={asTab ? undefined : 'сила · тело · фото'} variant={asTab ? 'tab' : 'overlay'}>
+    <Panel open onClose={close} title="Прогресс" subtitle={asTab ? undefined : 'главное · тело · фото'} variant={asTab ? 'tab' : 'overlay'}>
       {body}
     </Panel>
+  );
+}
+
+/** Остальной рост за месяц: первое упражнение уже на табло сверху. */
+function MonthGrowthRows({ progress }: { progress: Momentum['progress'] }) {
+  return (
+    <Card style={{ marginTop: 12 }}>
+      <div style={{ fontWeight: 650, fontSize: 16, marginBottom: 10 }}>Рост за месяц</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {progress.map((p) => (
+          <div key={p.exerciseId} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ overflowWrap: 'break-word', fontWeight: 600, fontSize: 'var(--t-md)' }}>{p.name}</div>
+              <div className="mono" style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 2 }}>
+                {fmt(p.before.weight)}×{p.before.reps} → <b style={{ color: 'var(--text)' }}>{fmt(p.after.weight)}×{p.after.reps}</b>
+              </div>
+            </div>
+            <span className="mono" style={{ flexShrink: 0, padding: '5px 9px', borderRadius: 999, fontWeight: 650, fontSize: 'var(--t-sm)', background: 'var(--surface-2)', color: 'var(--c-green-text)' }}>
+              +{fmt(p.gainKg)} кг
+            </span>
+          </div>
+        ))}
+      </div>
+      <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 10, lineHeight: 1.4 }}>
+        «+ кг» — насколько выросла сила: расчётный максимум на один раз по лучшему подходу.
+      </div>
+    </Card>
   );
 }
 

@@ -49,6 +49,7 @@ import { registerJournal } from './journal.js';
 import { registerNutrition, clientTargets, anketaField } from './nutrition.js';
 import { registerCoachLink, countRealClients } from './coach-link.js';
 import { registerCoachDay } from './coach-day.js';
+import { registerInsights } from './insights.js';
 import { localDate, localDayRange, addDays, dateWeekday } from './time.js';
 import { activePause, pausesOf } from './pauses.js';
 import { readinessCache, READINESS_TTL_MS, invalidateReadiness, type LiveReadiness } from './readiness-cache.js';
@@ -1316,7 +1317,7 @@ app.post('/workouts/:id/complete', async (req) => {
   let carryOverId: string | null = null;
   if (carry && w.status !== 'completed') {
     const left = w.exercises
-      .map((we) => ({ we, sets: we.sets.filter((st) => !st.completed).sort((a, b) => a.setIndex - b.setIndex) }))
+      .map((we) => ({ we, sets: we.sets.filter((st) => !st.completed && st.setType !== 'warmup').sort((a, b) => a.setIndex - b.setIndex) }))
       .filter((x) => x.sets.length > 0)
       .sort((a, b) => a.we.orderIndex - b.we.orderIndex);
     if (left.length) {
@@ -1556,6 +1557,7 @@ registerNutrition(app);
 registerStreak();
 registerCoachLink(app);
 registerCoachDay(app);
+registerInsights(app);
 registerErrors(app);
 
 app.get('/health', async (req) => {

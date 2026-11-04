@@ -19,6 +19,8 @@ import { haptics, backButton } from '../../platform/telegram.js';
 import { createPortal } from 'react-dom';
 import { NutritionPlanEditor, planTemplate } from '../../components/NutritionPlanEditor.js';
 import { RecipesSection } from '../../components/Recipes.js';
+import { AdaptiveEnergyCard } from '../../components/energy/AdaptiveEnergyCard.js';
+import { YesterdayMeals } from '../../components/energy/YesterdayMeals.js';
 
 /**
  * Питание: дневник по дням и приёмам пищи, счётчик калорий по фото и тексту,
@@ -158,7 +160,11 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
     enabled: forClient,
   });
   const [quickBusy, setQuickBusy] = useState<string | null>(null);
+  // состояние обновится только после перерисовки, а второе касание придёт раньше
+  const quickLock = useRef(false);
   async function logQuick(key: string, items: FoodItem[], meal: MealSlot, label: string) {
+    if (quickLock.current) return;
+    quickLock.current = true;
     setQuickBusy(key);
     try {
       await api.addNutritionItems(clientId, { items, meal, source: 'repeat' });
@@ -168,6 +174,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
     } catch (e) {
       toast(errorText(e, 'Не удалось записать'));
     } finally {
+      quickLock.current = false;
       setQuickBusy(null);
     }
   }
@@ -302,6 +309,8 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
     );
   }
 
+  // занимающийся сам ставит норму себе сам: на сервере она лежит там же, где тренерская
+  const coachTargets = day.targetsSource === 'coach' && !isSelf;
   const remaining = Math.max(0, day.targetKcal - day.consumedKcal);
   const over = day.consumedKcal - day.targetKcal;
   // Б/Ж/У вписывают не всегда — полоски показываем, когда за день есть что показать
@@ -346,13 +355,15 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 2 }}>
                 из {day.targetKcal} ккал
                 {/* нормы задал тренер в плане питания — не расчёт по анкете */}
-                {day.targetsSource === 'coach' && <span style={{ color: 'var(--text-mute)' }}> · норма от тренера</span>}
+                {coachTargets && <span style={{ color: 'var(--text-mute)' }}> · норма от тренера</span>}
               </div>
               {!hasMacros && (
                 <div style={{ fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.4, marginTop: 8 }}>
                   {/* норму поставил тренер — «по анкете» здесь было неправдой и спорило с подписью выше */}
                   {day.targetsSource !== 'coach'
                     ? `Норма — по ${forClient ? 'твоей анкете' : 'анкете клиента'}: вес, рост, активность и цель`
+                    : isSelf
+                    ? 'Это твоя норма, не по анкете'
                     : day.protein.target + day.fat.target + day.carbs.target > 0
                     ? `Б ${day.protein.target} · Ж ${day.fat.target} · У ${day.carbs.target} г — ${forClient ? 'так поставил тренер' : 'из вашего плана питания'}`
                     : forClient ? 'Эту норму поставил тренер' : 'Норма из вашего плана питания'}
@@ -370,6 +381,9 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
             </div>
           )}
         </Card>
+
+        {/* вчерашний приём — одним касанием: без фото и без лимита ИИ */}
+        {forClient && isToday && <YesterdayMeals clientId={clientId} />}
 
         {/* счётчик калорий — тому, кто ест: клиенту и занимающемуся самому */}
         {forClient && (
@@ -541,6 +555,17 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
           </Button>
         ) : null}
 
+        {/* сколько человек тратит на самом деле; норма меняется только по кнопке */}
+        {isToday && (
+          <AdaptiveEnergyCard
+            clientId={clientId}
+            target={{ kcal: day.targetKcal, protein: day.protein.target, fat: day.fat.target, carbs: day.carbs.target }}
+            forClient={forClient}
+            canSet={canGenerate}
+            coachSet={coachTargets}
+          />
+        )}
+
         {/* рецепты: поиск, категории и «что съесть сейчас» под остаток дня (владелец 06.10.2026) */}
         <RecipesSection
           clientId={clientId}
@@ -674,6 +699,31 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
       {forClient && <FoodReviewSheet clientId={clientId} date={date} source={source} onClose={() => setSource(null)} />}
       {forClient && (
         <Sheet local open={logSheet} onClose={() => setLogSheet(false)} title="Записать еду">
+          {/* в один тап: частая еда и «как вчера» — без фото и без лимита ИИ */}
+          {forClient && isToday && quick && (quick.yesterday.length > 0 || quick.frequent.length > 0) && (
+            <div style={{ marginBottom: 14 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dim)', margin: '0 2px 8px' }}>В один тап</div>
+              <ScrollRow gap={8}>
+                {quick.yesterday.map((y) => (
+                  <button key={`y-${y.meal}`} onClick={() => void repeatYesterday(y)} disabled={!!quickBusy} style={quickChip}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                      <Icon name="refresh" size={14} /> {MEAL_RU[y.meal]} как вчера
+                    </span>
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>{y.kcal} ккал</span>
+                  </button>
+                ))}
+                {quick.frequent.map((f) => (
+                  <button key={`f-${f.name}`} onClick={() => void addFrequent(f)} disabled={!!quickBusy} aria-label={`Записать: ${f.name}`} style={quickChip}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, maxWidth: 170 }}>
+                      <Icon name="plus" size={14} strokeWidth={2.4} />
+                      <span style={{ overflowWrap: 'break-word', textAlign: 'left' }}>{f.name}</span>
+                    </span>
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>{f.grams ? `${f.grams} г · ` : ''}{f.kcal} ккал</span>
+                  </button>
+                ))}
+              </ScrollRow>
+            </div>
+          )}
           <ListCard style={{ background: 'var(--surface-2)' }}>
             <ListRow first onClick={() => { setLogSheet(false); setSource({ kind: 'text' }); }}>
               <Icon name="edit" size={18} />
@@ -697,32 +747,6 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
               </span>
             </ListRow>
           </ListCard>
-          {/* в один тап: частая еда и «как вчера» — без фото и без лимита ИИ */}
-          {forClient && isToday && quick && (quick.yesterday.length > 0 || quick.frequent.length > 0) && (
-            <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dim)', margin: '0 2px 8px' }}>В один тап</div>
-              <ScrollRow gap={8}>
-                {quick.yesterday.map((y) => (
-                  <button key={`y-${y.meal}`} onClick={() => void repeatYesterday(y)} disabled={!!quickBusy} style={quickChip}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
-                      <Icon name="refresh" size={14} /> {MEAL_RU[y.meal]} как вчера
-                    </span>
-                    <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>{y.kcal} ккал</span>
-                  </button>
-                ))}
-                {quick.frequent.map((f) => (
-                  <button key={`f-${f.name}`} onClick={() => void addFrequent(f)} disabled={!!quickBusy} aria-label={`Записать: ${f.name}`} style={quickChip}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, maxWidth: 170 }}>
-                      <Icon name="plus" size={14} strokeWidth={2.4} />
-                      <span style={{ overflowWrap: 'break-word', textAlign: 'left' }}>{f.name}</span>
-                    </span>
-                    <span className="mono" style={{ fontSize: 13, color: 'var(--text-mute)' }}>{f.grams ? `${f.grams} г · ` : ''}{f.kcal} ккал</span>
-                  </button>
-                ))}
-              </ScrollRow>
-            </div>
-          )}
-
         </Sheet>
       )}
       {viewPhoto && <PhotoView src={viewPhoto} onClose={() => setViewPhoto(null)} />}
