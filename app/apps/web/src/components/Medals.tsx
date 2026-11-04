@@ -26,9 +26,6 @@ const FAMILY_TONE: Record<AchievementFamily, MedalTone> = {
 };
 export const medalTone = (key: string) => FAMILY_TONE[achievementFamily(key)];
 
-/** Название без восклицания на конце: в интерфейсе их нет (BRAND.md), а в данных достижений одно осталось. */
-export const plainTitle = (title: string) => title.replace(/!+$/, '');
-
 /** Круглая медаль: серая подложка, значок и кольцо тушью (рекорд — жёлтая). Закрытая — подложка без кольца. */
 export function Medal({ achievement, size = 56, locked = false, pop = false }: {
   achievement: Pick<Achievement, 'key'>;
@@ -139,14 +136,14 @@ export function NewAchievements({ list }: { list: Achievement[] }) {
       <Medal achievement={first!} size={76} pop />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="ach-new-kicker">{list.length > 1 ? `Новые достижения · ${list.length}` : 'Новое достижение'}</div>
-        <div className="ach-new-title">{plainTitle(first!.title)}</div>
+        <div className="ach-new-title">{first!.title}</div>
         <div className="ach-new-desc">{first!.description}</div>
         {rest.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
             {rest.map((a) => (
               <span key={a.key} className="ach-new-chip">
                 <Medal achievement={a} size={20} />
-                {plainTitle(a.title)}
+                {a.title}
               </span>
             ))}
           </div>

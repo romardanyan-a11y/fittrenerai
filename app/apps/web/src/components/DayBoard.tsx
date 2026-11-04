@@ -6,7 +6,7 @@ import { storageGet, storageSet } from '../lib/storage.js';
 import { prefersReducedMotion } from '../lib/motion.js';
 import { haptics } from '../platform/telegram.js';
 import { Icon, type IconName } from './Icon.js';
-import { Sheet } from './ui.js';
+import { Card, LoadError, Sheet } from './ui.js';
 import { WeekStrip } from './AirHome.js';
 import { WaterCard } from './WaterCard.js';
 import { LoadedBar } from './LoadedBar.js';
@@ -156,7 +156,9 @@ const n0 = (v: number) => Math.round(v).toLocaleString('ru-RU');
  */
 export function NutritionBoard({ clientId, offset, onOpen, onLog }: { clientId: string; offset: DayOffset; onOpen: () => void; onLog: () => void }) {
   const date = offset === 0 ? undefined : dayKey(offset);
-  const { data: day } = useQuery({ queryKey: ['nutrition', clientId, date ?? 'today'], queryFn: () => api.getNutrition(clientId, date) });
+  const { data: day, isError, error, refetch } = useQuery({ queryKey: ['nutrition', clientId, date ?? 'today'], queryFn: () => api.getNutrition(clientId, date) });
+  // не загрузилось — говорим об этом: под заголовком «Питание» иначе оставалась пустота
+  if (!day && isError) return <Card style={{ padding: '12px 14px' }}><LoadError compact error={error} what="питание" onRetry={() => void refetch()} /></Card>;
   if (!day) return null;
   const left = Math.round(day.targetKcal - day.consumedKcal);
   const over = day.targetKcal > 0 && left < 0;
@@ -213,9 +215,9 @@ export function WaterBlock({ clientId }: { clientId: string }) {
 
 /* ------------------------------ настройка главной ------------------------------ */
 
-export type HomeBlock = 'gym' | 'nutrition' | 'water' | 'habits';
-const BLOCK_NAMES: Record<HomeBlock, string> = { gym: 'Тренировка', nutrition: 'Питание', water: 'Вода', habits: 'Добавки и режим' };
-const DEFAULT_ORDER: HomeBlock[] = ['gym', 'nutrition', 'water', 'habits'];
+export type HomeBlock = 'gym' | 'nutrition' | 'water' | 'weight' | 'habits';
+const BLOCK_NAMES: Record<HomeBlock, string> = { gym: 'Тренировка', nutrition: 'Питание', water: 'Вода', weight: 'Вес', habits: 'Добавки и режим' };
+const DEFAULT_ORDER: HomeBlock[] = ['gym', 'nutrition', 'water', 'weight', 'habits'];
 const KEY = 'fit.home.blocks';
 
 type Layout = { order: HomeBlock[]; off: HomeBlock[] };

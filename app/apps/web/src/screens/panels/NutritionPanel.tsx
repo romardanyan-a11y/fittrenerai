@@ -9,7 +9,7 @@ import { errorText } from '../../lib/errors.js';
 import { fmtDateLong } from '../../lib/dates.js';
 import { useApp, useIsSelf } from '../../store/app.js';
 import { useOverlay } from '../../store/ui.js';
-import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField, ListCard, ListRow, Segmented, Switch, ScrollRow, Sheet } from '../../components/ui.js';
+import { Panel, Card, Button, Ring, ProgressBar, SectionTitle, Skeleton, EmptyState, TextField, ListCard, ListRow, Segmented, Switch, ScrollRow, Sheet, LoadError } from '../../components/ui.js';
 import { WaterCard } from '../../components/WaterCard.js';
 import { photoUrl } from '../../lib/media.js';
 import { Icon } from '../../components/Icon.js';
@@ -59,7 +59,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
   // полоска недели заканчивается weekEnd; выбранный день — date (внутри этой недели)
   const [weekEnd, setWeekEnd] = useState(today);
   const [date, setDate] = useState(today);
-  const { data: day, isLoading } = useQuery({
+  const { data: day, isLoading, isError: dayFailed, error: dayError, refetch: refetchDay } = useQuery({
     queryKey: ['nutrition', clientId, date],
     queryFn: () => api.getNutrition(clientId, date === today ? undefined : date),
     placeholderData: keepPreviousData,
@@ -299,6 +299,13 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
   // у клиента вкладка и так «Питание» — подпись под заголовком повторяла экран (облик «Воздух»)
   const subtitle = forClient ? undefined : 'дневник клиента';
 
+  if (!day && dayFailed) {
+    return (
+      <PanelOrInline embedded={embedded} onClose={close} subtitle={subtitle} asTab={asTab}>
+        <LoadError error={dayError} what="питание" onRetry={() => void refetchDay()} />
+      </PanelOrInline>
+    );
+  }
   if (isLoading || !day) {
     return (
       <PanelOrInline embedded={embedded} onClose={close} subtitle={subtitle} asTab={asTab}>
@@ -878,7 +885,7 @@ function grams(v: string): number | undefined {
 /** «Б 30 · Ж 10 · У 45 г» — только если у приёма вписано хоть что-то из Б/Ж/У. */
 function mealMacros(m: { protein?: number; fat?: number; carbs?: number }): string | null {
   const p = m.protein ?? 0, f = m.fat ?? 0, c = m.carbs ?? 0;
-  return p + f + c > 0 ? `Б ${p} · Ж ${f} · У ${c} г` : null;
+  return p + f + c > 0 ? `Б\u00a0${p} · Ж\u00a0${f} · У\u00a0${c}\u00a0г` : null;
 }
 
 function MacroPill({ label, value, color }: { label: string; value: number; color: string }) {

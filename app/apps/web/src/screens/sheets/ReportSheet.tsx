@@ -143,7 +143,7 @@ export function ReportSheet() {
       {!forClient && <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         <Kpi value={`${report.doneSets}/${report.totalSets}`} label="подходы" />
         <CountUpKpi target={report.tonnageKg} label="кг тоннаж" />
-        {report.durationMinutes != null && <CountUpKpi target={report.durationMinutes} label="минут" />}
+        {report.durationMinutes != null && <CountUpKpi target={report.durationMinutes} label={word(report.durationMinutes, 'минута', 'минуты', 'минут')} />}
         {report.calories != null && <CountUpKpi target={report.calories} label="ккал" prefix="~" />}
       </div>}
       {/* отпечаток: форма тренировки одним взглядом; в старых отчётах его нет */}
@@ -338,7 +338,7 @@ function ReportSlides({ report, muscles, theme, onChat, onStory, onCard, busy }:
           <small> {tons ? 'т' : 'кг'}</small>
         </div>
         {/* столбики занимают всё свободное место слайда: пустоты под выводом нет */}
-        <div className="rs-print"><WorkoutPrint print={report.print} height={124} animate /></div>
+        <div className="rs-print"><WorkoutPrint print={report.print} height={96} animate /></div>
         <div className="rs-verdict">{verdict.main}</div>
         {verdict.sub && <div className="rs-sub">{verdict.sub}</div>}
         {stats}

@@ -37,6 +37,9 @@ import { isBarbellExercise } from '../components/LoadedBar.js';
 import type { ProgramDay } from '@fit/shared';
 import { DayTabs, GymCard, HomeEditSheet, NutritionBoard, WaterBlock, dayKey, useHomeLayout, type DayOffset, type HomeBlock } from '../components/DayBoard.js';
 import { useAchievementsBaseline } from '../components/Medals.js';
+import { YesterdayMeals } from '../components/energy/YesterdayMeals.js';
+import { HomeWeightBlock } from '../components/BodyWeightCard.js';
+import { Odometer } from '../components/Odometer.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
 import { WeekReviewCard } from '../components/WeekReview.js';
@@ -153,7 +156,7 @@ function ClientHomeInner() {
       toast('Не удалось начать тренировку');
     }
   }
-  const { data: program, isFetched: programReady } = useQuery({
+  const { data: program, isFetched: programReady, isError: programFailed, error: programError, refetch: refetchProgram } = useQuery({
     queryKey: ['program', clientId],
     queryFn: () => api.getProgram(clientId),
   });
@@ -393,6 +396,9 @@ function ClientHomeInner() {
     );
   } else if (scheduled) {
     hero = <GymCard {...weekProps} ariaLabel="Сегодня отдых" tag="Сегодня отдых" title="Мышцы растут, пока ты отдыхаешь" />;
+  } else if (programFailed && program === undefined) {
+    // сервер не ответил — это не «программы нет»: иначе человек составил бы новую поверх своей
+    hero = <LoadError error={programError} what="программу" onRetry={() => void refetchProgram()} />;
   } else if (programReady) {
     // программы нет: занимающемуся сам её составит ИИ; клиент тренера может составить сам —
     // тренер увидит и поправит (владелец 19.10.2026), назначит свою — она заменит эту
@@ -413,21 +419,21 @@ function ClientHomeInner() {
   const goal = momentum ? Math.max(momentum.week.goal, momentum.week.done) : 0;
   const trainingRing: Ring | null = momentum && goal > 0 ? {
     key: 'week', label: 'Тренировки', tone: 'red',
-    value: <>{momentum.week.done}<small>/{goal}</small></>,
+    value: <><Odometer value={momentum.week.done} decorative /><small>/{goal}</small></>,
     frac: momentum.week.done / goal,
     aria: `Тренировки на этой неделе: ${momentum.week.done} из ${goal} — открыть план`,
     onClick: toPlan,
   } : null;
   const readinessRing: Ring | null = avg != null ? {
     key: 'ready', label: 'Готовность', tone: 'green',
-    value: <>{avg}<small>%</small></>,
+    value: <><Odometer value={avg} decorative /><small>%</small></>,
     frac: avg / 100,
     aria: `Готовность мышц ${avg} процентов — открыть карту тела`,
     onClick: () => { haptics.selection(); show('body', { clientId }); },
   } : null;
   const habitsRing: Ring | null = habits ? {
     key: 'habits', label: 'Привычки', tone: 'yellow',
-    value: <>{habits.done}<small>/{habits.total}</small></>,
+    value: <><Odometer value={habits.done} decorative /><small>/{habits.total}</small></>,
     frac: habits.total ? habits.done / habits.total : 0,
     aria: `Привычки: отмечено ${habits.done} из ${habits.total} — перейти к привычкам`,
     onClick: () => { haptics.selection(); document.querySelector('[data-tour="habits"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
@@ -487,9 +493,12 @@ function ClientHomeInner() {
       <>
         <h2 className="board-title">Питание</h2>
         <NutritionBoard clientId={clientId} offset={0} onOpen={openFood} onLog={logFood} />
+        {/* вчерашний приём — одним касанием прямо с главной (R05.3) */}
+        <YesterdayMeals clientId={clientId} />
       </>
     ),
     water: <WaterBlock clientId={clientId} />,
+    weight: <HomeWeightBlock clientId={clientId} />,
     habits: (
       <div data-tour="habits">
         {/* привычки дня — есть что отметить каждый день, а не только в дни тренировок */}

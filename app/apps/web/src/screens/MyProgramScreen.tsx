@@ -9,7 +9,7 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { useMyClient } from '../lib/me.js';
 import { programProgress, todaysProgramSession, nextProgramDay, legacyPhase, repsLabel, phaseAbout, type ProgramPhase } from '../lib/program.js';
 import { Header } from '../components/Header.js';
-import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton, Sheet, ListCard, ListRow } from '../components/ui.js';
+import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton, Sheet, ListCard, ListRow, LoadError } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
 import { PHASE_RU } from '../components/PhaseChart.js';
 import { ProgramWeeksTable } from '../components/ProgramOverview.js';
@@ -39,7 +39,7 @@ function MyProgramScreenInner() {
   const show = useOverlay((s) => s.show);
   const go = useTransitionNav();
   const { clientId, me } = useMyClient();
-  const { data: program, isLoading } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId) });
+  const { data: program, isLoading, isError, error, refetch } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId) });
   const pace = useWorkoutPace(clientId);
   const [picked, setPicked] = useState<number | null>(null);
   // ▶ у дня — сначала «Тренировка дня» (упражнения, минуты, замена), из неё — старт
@@ -110,6 +110,9 @@ function MyProgramScreenInner() {
             <Skeleton height={64} radius={18} />
             <Skeleton height={64} radius={18} />
           </div>
+        ) : isError && program === undefined ? (
+          // сервер не ответил — это не «программы нет»: иначе человек составил бы новую поверх своей
+          <LoadError error={error} what="программу" onRetry={() => void refetch()} />
         ) : !program ? (
           // программы нет — составить может и клиент тренера (владелец 19.10.2026): тренер увидит
           (isSelf || viewRole === 'client') ? (

@@ -170,7 +170,7 @@ function MyProfileScreenInner() {
               {/* уровень — когда есть опыт, как и на главной: «Уровень 1» с нулём XP ни о чём */}
               {game && game.xp > 0 ? `Уровень ${game.level} · ${game.title}` : isSelf ? 'Занимаюсь сам' : coach?.name ? `Тренер: ${coach.name}` : 'Профиль'}
             </p>
-            <h1 className="display" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1, margin: 0, overflowWrap: 'anywhere' }}>{name}</h1>
+            <h1 className="display" style={{ fontSize: 'var(--t-display)', fontWeight: 'var(--w-black)' as unknown as number, letterSpacing: 'var(--tr-tight)', lineHeight: 1.05, margin: 0, overflowWrap: 'anywhere' }}>{name}</h1>
           </div>
           {/* тап по аватару — анкета: там фото, имя и дата рождения */}
           <button

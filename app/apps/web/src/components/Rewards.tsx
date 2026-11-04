@@ -5,7 +5,7 @@ import { Icon } from './Icon.js';
 import { api } from '../api/index.js';
 import { Card, SectionTitle } from './ui.js';
 import { MonthRecapCard } from './MonthRecap.js';
-import { Medal, LevelPlate, levelPlate, plainTitle } from './Medals.js';
+import { Medal, LevelPlate, levelPlate } from './Medals.js';
 
 /**
  * «Награды» — вкладка «Прогресса»: итоги месяца, уровень и достижения.
@@ -129,9 +129,9 @@ export function RewardsSection({ clientId }: { clientId: string }) {
           {unlocked.length > 0 && (
             <div className="ach-grid">
               {unlocked.map((a) => (
-                <div key={a.key} className="ach-cell" role="img" aria-label={`${plainTitle(a.title)}: ${a.description}`}>
+                <div key={a.key} className="ach-cell" role="img" aria-label={`${a.title}: ${a.description}`}>
                   <Medal achievement={a} />
-                  <div className="ach-cell-title">{plainTitle(a.title)}</div>
+                  <div className="ach-cell-title">{a.title}</div>
                   <div className="ach-cell-desc">{a.description}</div>
                 </div>
               ))}
@@ -143,7 +143,7 @@ export function RewardsSection({ clientId }: { clientId: string }) {
                 <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: i ? '1px solid var(--line)' : undefined }}>
                   <Medal achievement={a} size={40} locked />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.3 }}>{plainTitle(a.title)}</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.3 }}>{a.title}</div>
                     <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 1 }}>{achievementLeft(a)}</div>
                     <div className="ach-bar" style={{ marginTop: 6 }}>
                       <i style={{ width: `${Math.round((a.progress.current / a.progress.target) * 100)}%`, background: 'var(--text)' }} />

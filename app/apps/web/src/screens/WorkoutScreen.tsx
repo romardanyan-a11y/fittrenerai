@@ -9,6 +9,7 @@ import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import type { ClientProgram, ParsedWorkout, Workout, WorkoutExercise, WorkoutSet, WorkoutSummary } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
+import { withTransition } from '../lib/transitions.js';
 import { useApp, useIsSelf } from '../store/app.js';
 import { burstAtPointer } from '../lib/fx.js';
 import { useOverlay } from '../store/ui.js';
@@ -17,7 +18,7 @@ import { haptics, setClosingConfirmation, setVerticalSwipesEnabled } from '../pl
 import { copyText } from '../lib/clipboard.js';
 import { storageGet, storageSet } from '../lib/storage.js';
 import { Header } from '../components/Header.js';
-import { errorText, isNetworkError } from '../lib/errors.js';
+import { errorText, inClientVoice, isNetworkError } from '../lib/errors.js';
 import { reportError } from '../lib/errorReport.js';
 import { useBottomStack } from '../lib/bottomStack.js';
 import { LoadHeatmap } from '../components/LoadHeatmap.js';
@@ -204,7 +205,7 @@ export function WorkoutScreen() {
     const active = useWorkout.getState().workout;
     // правка прошлой при идущей другой: не подменяем идущую (её бы сохранило и стёрло) — назад
     if (editWorkoutId && active && active.id !== editWorkoutId) {
-      toast('Сначала завершите текущую тренировку');
+      toast(inClientVoice('Сначала завершите текущую тренировку'));
       nav(-1);
       return;
     }
@@ -368,10 +369,8 @@ export function WorkoutScreen() {
   useEffect(() => {
     if (!allDoneEdge || editWorkoutId) return;
     haptics.success();
-    // в «по одному упражнению» главная кнопка уже говорит «Завершить тренировку» — тост
-    // только наезжал на подсказку; эмодзи иконкой не служит
-    if (!showFocus) toast('Все подходы сделаны — можно завершать');
-  }, [allDoneEdge, editWorkoutId, toast, showFocus]);
+    // без уведомления: главная кнопка уже говорит «Завершить тренировку», а уведомление ложилось прямо на неё
+  }, [allDoneEdge, editWorkoutId]);
 
   // низ листа — опора для подсказки после подхода (lib/bottomStack): нижняя панель и док
   // отдыха; когда лист закрыт режимом зала или «по одному упражнению», опора — у них
@@ -587,7 +586,8 @@ export function WorkoutScreen() {
   function leaveForLater() {
     setSheet(null);
     flushWorkoutSync();
-    nav(homeRoute);
+    // гриф летит обратно на карточку дня; нет поддержки или грифа — обычный переход
+    withTransition(() => { nav(homeRoute); }, 'back', 'to-home');
     toast('Тренировка идёт — вернуться можно по таймеру справа внизу');
   }
   /**
@@ -809,6 +809,7 @@ export function WorkoutScreen() {
             // владелец «делай как лучше»); в «Подходе» и «Списке» переключатель остался — назад
             { title: 'Вид', items: [
               { icon: 'expand', label: 'Крупно по подходу', sub: 'большие цифры — удобно в зале', tone: 'ink', onClick: () => { setSheet(null); setZoneMode('gym'); }, hidden: !showFocus || !has },
+              { icon: 'stack', label: 'Списком', sub: 'вся тренировка одним листом', tone: 'ink', onClick: () => { setSheet(null); showList(workout.id); }, hidden: !showFocus || !has },
             ] },
             { title: 'Разбор', items: [
               { icon: 'flame', label: 'Карта нагрузки', sub: 'какие мышцы нагружены сегодня и за неделю', tone: 'red', onClick: () => setSheet('heat'), hidden: !has },
@@ -1728,7 +1729,7 @@ function TextParser({ clientId, onApply }: { clientId: string; onApply: (p: Pars
     try {
       const { text: said } = await api.transcribeAudio(clientId, blob);
       if (said) setText((t) => (t ? `${t}, ${said}` : said));
-      else toast('Не расслышал — попробуйте ещё раз');
+      else toast(inClientVoice('Не расслышал — попробуйте ещё раз'));
     } catch {
       toast('Не удалось распознать — проверьте соединение');
     } finally {

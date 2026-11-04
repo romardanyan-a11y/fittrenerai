@@ -153,6 +153,23 @@ export function QuickWeight({ clientId, onSaved }: { clientId: string; onSaved?:
 }
 
 /**
+ * Вес на главной: поле уже с прошлым весом, одно касание — записано (R05.3). Сегодня записан —
+ * блока нет: повторно на главной его делать нечего, поправить можно в «Прогрессе».
+ */
+export function HomeWeightBlock({ clientId }: { clientId: string }) {
+  const { data: list } = useQuery({ queryKey: ['measurements', clientId], queryFn: () => api.getMeasurements(clientId) });
+  if (!list) return null;
+  const today = localDay(new Date());
+  if (bodyWeightTrend(weighInsOf(list), today).last?.date === today) return null;
+  return (
+    <Card style={{ padding: '12px 14px' }}>
+      <div style={{ fontWeight: 650, fontSize: 15, marginBottom: 8 }}>Вес сегодня</div>
+      <QuickWeight clientId={clientId} />
+    </Card>
+  );
+}
+
+/**
  * «Вес тела» из «Ромы»: среднее за 7 дней, изменение к прошлой неделе, кривая за
  * три недели и запись веса в одно касание. Разовое взвешивание врёт на ±1 кг из-за
  * воды — решать по нему, идёт ли набор, нельзя; по средним за неделю — можно.

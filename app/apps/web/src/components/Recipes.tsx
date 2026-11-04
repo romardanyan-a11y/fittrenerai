@@ -40,18 +40,19 @@ function useRecipePool() {
  * Калории считаются кодом из граммов продуктов (domain/recipes.ts).
  */
 
-const MEAL_LOOK: Record<RecipeMeal, { icon: IconName; bg: string; ink: string; plural: string }> = {
-  breakfast: { icon: 'sun', bg: 'var(--tint-yellow)', ink: 'var(--plate-yellow-text)', plural: 'Завтраки' },
-  lunch: { icon: 'utensils', bg: 'var(--tint-red)', ink: 'var(--plate-red-text)', plural: 'Обеды' },
-  dinner: { icon: 'moon', bg: 'var(--tint-blue)', ink: 'var(--plate-blue-text)', plural: 'Ужины' },
-  snack: { icon: 'apple', bg: 'var(--tint-green)', ink: 'var(--plate-green-text)', plural: 'Перекусы' },
+// значок приёма — тушью на серой подложке: цвет у приёма пищи ничего не значит («Монохром»)
+const MEAL_LOOK: Record<RecipeMeal, { icon: IconName; plural: string }> = {
+  breakfast: { icon: 'sun', plural: 'Завтраки' },
+  lunch: { icon: 'utensils', plural: 'Обеды' },
+  dinner: { icon: 'moon', plural: 'Ужины' },
+  snack: { icon: 'apple', plural: 'Перекусы' },
 };
 const MEALS: RecipeMeal[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 
 function MealTile({ meal, size = 44 }: { meal: RecipeMeal; size?: number }) {
   const l = MEAL_LOOK[meal];
   return (
-    <span aria-hidden style={{ width: size, height: size, borderRadius: Math.round(size / 3.2), flexShrink: 0, display: 'grid', placeItems: 'center', background: l.bg, color: l.ink }}>
+    <span aria-hidden style={{ width: size, height: size, borderRadius: Math.round(size / 3.2), flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
       <Icon name={l.icon} size={Math.round(size * 0.45)} strokeWidth={2.1} />
     </span>
   );

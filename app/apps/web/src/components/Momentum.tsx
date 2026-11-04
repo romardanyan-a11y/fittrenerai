@@ -413,7 +413,7 @@ export function ProgressMomentumCard({ m }: { m: Momentum }) {
   return (
     <>
       <Board
-        label="РОСТ ЗА МЕСЯЦ"
+        label="Рост за месяц"
         aside={top!.name}
         value={top!.gainKg}
         decimals={Number.isInteger(top!.gainKg) ? 0 : 1}

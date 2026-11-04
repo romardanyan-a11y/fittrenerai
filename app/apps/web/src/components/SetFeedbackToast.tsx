@@ -107,7 +107,7 @@ export function useSetFeedback({ quiet = false }: { quiet?: boolean } = {}) {
       sessionRepBest.current.set(key, Math.max(sessionRepBest.current.get(key) ?? 0, st.weight));
     }
 
-    if (feedback.kind === 'record') { playSound('record'); rain(); haptics.success(); }
+    if (feedback.kind === 'record') { playSound('record'); rain(110, 'record'); haptics.success(); }
     else if (feedback.kind === 'better' || feedback.kind === 'easy') { playSound('better'); burstAtPointer(18); }
     else { playSound('set'); burstAtPointer(8); }
     // «сколько ещё мог бы» — когда есть что пересчитать: впереди подход с весом

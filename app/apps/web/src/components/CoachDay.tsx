@@ -6,6 +6,7 @@ import type { CoachDay, ScheduledSession } from '../api/types.js';
 import type { ClientProgram, ProgramDay } from '@fit/shared';
 import { Icon } from './Icon.js';
 import { Card, ListCard, ListRow, Button, SectionTitle } from './ui.js';
+import { Odometer } from './Odometer.js';
 import { PhotoHero, dayPhoto, Rings, type Ring } from './AirHome.js';
 import { fmtTime } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
@@ -151,9 +152,9 @@ export function CoachWeekCard({ day, onPick, onStats }: { day: CoachDay; onPick:
   const stats = () => { haptics.selection(); onStats(); };
   // облик «Воздух» (вариант Б, 19.10.2026): неделя кружками с числом записей, ниже — три кольца
   const rings: Ring[] = [
-    { key: 'today', tone: 'red', label: 'Сегодня', value: day.todayTotal ? <>{day.todayDone}<small>/{day.todayTotal}</small></> : '—', frac: day.todayTotal ? day.todayDone / day.todayTotal : null, aria: `Сегодня проведено ${day.todayDone} из ${day.todayTotal}. Открыть «Мой бизнес»`, onClick: stats },
-    { key: 'active', tone: 'green', label: 'Занимались', value: day.clients ? <>{day.activeClients}<small>/{day.clients}</small></> : '—', frac: day.clients ? day.activeClients / day.clients : null, aria: `На неделе были ${day.activeClients} из ${day.clients} клиентов. Открыть «Мой бизнес»`, onClick: stats },
-    { key: 'food', tone: 'yellow', label: 'Питание', value: day.clients ? <>{day.foodTrackers}<small>/{day.clients}</small></> : '—', frac: day.clients ? day.foodTrackers / day.clients : null, aria: `Ведут питание ${day.foodTrackers} из ${day.clients}. Открыть «Мой бизнес»`, onClick: stats },
+    { key: 'today', tone: 'red', label: 'Сегодня', value: day.todayTotal ? <><Odometer value={day.todayDone} decorative /><small>/{day.todayTotal}</small></> : '—', frac: day.todayTotal ? day.todayDone / day.todayTotal : null, aria: `Сегодня проведено ${day.todayDone} из ${day.todayTotal}. Открыть «Мой бизнес»`, onClick: stats },
+    { key: 'active', tone: 'green', label: 'Занимались', value: day.clients ? <><Odometer value={day.activeClients} decorative /><small>/{day.clients}</small></> : '—', frac: day.clients ? day.activeClients / day.clients : null, aria: `На неделе были ${day.activeClients} из ${day.clients} клиентов. Открыть «Мой бизнес»`, onClick: stats },
+    { key: 'food', tone: 'yellow', label: 'Питание', value: day.clients ? <><Odometer value={day.foodTrackers} decorative /><small>/{day.clients}</small></> : '—', frac: day.clients ? day.foodTrackers / day.clients : null, aria: `Ведут питание ${day.foodTrackers} из ${day.clients}. Открыть «Мой бизнес»`, onClick: stats },
   ];
   return (
     <>

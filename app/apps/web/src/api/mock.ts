@@ -1370,7 +1370,9 @@ export const mockApi: Api = {
     // тренировки, сделанные в этом демо-сеансе: после «Итога» неделя и гриф «Сегодня сделано»
     // видят их (раньше демо «Мел и гриф» оставалось на статичных «0/3»)
     const doneNow: MomentumWorkout[] = Object.values(workouts)
-      .filter((w) => w.clientId === clientId && w.status === 'completed' && w.completedAt)
+      // прошлые демо-тренировки создаются при первом открытии: они уже есть в списке ниже, второй раз не считаем
+      .filter((w) => w.clientId === clientId && w.status === 'completed' && w.completedAt
+        && !(DEMO_RECENT[clientId] ?? []).some((r) => r.id === w.id) && !DEMO_FEED.some((f) => f.id === w.id))
       .map((w) => ({
         date: local(Date.parse(w.completedAt!)),
         exercises: w.exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.name, sets: e.sets.map((st) => ({ weight: st.weight, reps: st.reps, done: st.done })) })),
@@ -1391,6 +1393,8 @@ export const mockApi: Api = {
       const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
       m.month = {
         month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, workouts: 13, prevWorkouts: 10, tonnageKg: 18_640, prevTonnageKg: 15_200,
+        // те же 13 тренировок, что в числе: сетка дней не должна спорить со слайдом
+        days: [2, 4, 6, 9, 11, 13, 16, 18, 20, 23, 25, 27, 28].map((n) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(n).padStart(2, '0')}`),
         gains: [
           { exerciseId: 'ex_bench_press', name: 'Жим лёжа', gainKg: 5 },
           { exerciseId: 'ex_squat', name: 'Приседания со штангой', gainKg: 7.5 },

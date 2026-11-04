@@ -167,6 +167,8 @@ body {
   padding-top: 4px;
 }
 /* отдельные отступы старых карточек не нужны: между блоками — общий gap */
+/* блок, которому нечего показать (вес уже записан), не оставляет пустого места */
+.air:empty { display: none; }
 .air > * {
   margin-top: 0;
   margin-bottom: 0;
@@ -804,7 +806,8 @@ button.air-ring-cell:active {
 .rs-slide {
   flex: 0 0 88%;
   min-width: 0;
-  min-height: 400px;
+  /* кнопки «В чат · В историю · Открытка» должны быть видны без прокрутки и на низком телефоне */
+  min-height: min(360px, 44vh);
   scroll-snap-align: center;
   display: flex;
   flex-direction: column;

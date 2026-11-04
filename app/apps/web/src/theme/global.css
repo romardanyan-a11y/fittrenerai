@@ -2775,8 +2775,8 @@ textarea::placeholder {
 .recipe-tag {
   padding: 1px 8px;
   border-radius: 999px;
-  background: var(--tint-green);
-  color: var(--plate-green-text);
+  background: var(--surface-2);
+  color: var(--text-dim);
   font-size: 13px;
   font-weight: 600;
 }
@@ -3015,7 +3015,6 @@ textarea::placeholder {
   line-height: 1.2;
   color: rgba(242, 242, 240, 0.72);
 }
-.board-label { letter-spacing: 0.06em; }
 .board-aside { text-align: right; }
 .board-main {
   display: flex;

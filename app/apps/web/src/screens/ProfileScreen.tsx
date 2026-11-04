@@ -156,7 +156,7 @@ export function ProfileScreen() {
               {/* название тарифа словами («Pro 25»), а не код «PRO25»; пока оплата не подключена — «всё открыто» */}
               {sub ? `${sub.status === 'grace' ? 'Тренер · всё открыто' : `Тариф ${sub.status === 'trialing' ? 'пробный ' : ''}${planByCode(sub.planCode)?.name ?? 'Бесплатный'}`}${periodEnd ? ` · до ${periodEnd}` : ''}` : 'Тренер'}
             </p>
-            <h1 className="display" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1, margin: 0, overflowWrap: 'anywhere' }}>
+            <h1 className="display" style={{ fontSize: 'var(--t-display)', fontWeight: 'var(--w-black)' as unknown as number, letterSpacing: 'var(--tr-tight)', lineHeight: 1.05, margin: 0, overflowWrap: 'anywhere' }}>
               {session?.user.displayName ?? 'Тренер'}
             </h1>
           </div>
@@ -193,7 +193,7 @@ export function ProfileScreen() {
           return (
             <div style={{ marginBottom: 16 }}>
               <Board
-                label={`ВЫРУЧКА${analytics?.periodLabel ? ` · ${monthWord(analytics.periodLabel).toUpperCase()}` : ''}`}
+                label={`Выручка${analytics?.periodLabel ? ` · ${monthWord(analytics.periodLabel)}` : ''}`}
                 aside="Мой бизнес"
                 value={v}
                 decimals={thousands && !Number.isInteger(v) ? 1 : 0}

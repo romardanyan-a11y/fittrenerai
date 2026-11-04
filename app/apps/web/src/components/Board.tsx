@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CountUpText } from '../lib/fx.js';
+import { Odometer } from './Odometer.js';
 import { Icon } from './Icon.js';
 
 /**
@@ -36,7 +36,7 @@ export function Board({
       </span>
       <span className="board-main">
         <span className="board-num">
-          {prefix}<CountUpText value={value} decimals={decimals} />{unit && <u>{unit}</u>}
+          {prefix}<Odometer value={decimals ? value.toFixed(decimals).replace('.', ',') : String(Math.round(value))} />{unit && <u>{unit}</u>}
         </span>
         {(caption != null || delta) && (
           <span className="board-cap">

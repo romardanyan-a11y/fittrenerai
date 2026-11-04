@@ -18,8 +18,9 @@ import { swappedSets, topSet } from '../lib/swapSets.js';
 const fmtKg = (n: number) => String(n).replace('.', ',');
 
 /** Подпись под заменой: откуда вес (своя история показывается «в прошлый раз …»). */
-function sourceLabel(alt: ExerciseAlternative): string {
-  if (alt.weightSource === 'transfer') return 'вес — от твоего веса в этом упражнении';
+function sourceLabel(alt: ExerciseAlternative): string | null {
+  // о пересчёте говорит шапка шторки: эта строка стояла у каждой замены одним и тем же текстом
+  if (alt.weightSource === 'transfer') return null;
   if (alt.weightSource === 'program') return 'вес — по силовым из программы';
   if (alt.weightKg == null) return alt.equipment.length && !alt.equipment.every((e) => e === 'bodyweight') ? 'вес подбери по ощущениям' : 'со своим весом';
   return 'стартовый вес';
@@ -165,9 +166,11 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
                 {[alt.sameLift ? 'то же движение' : null, equipmentRu(alt.equipment) || null].filter(Boolean).join(' · ')}
               </div>
               {/* откуда вес — чтобы ему можно было верить */}
-              <div style={{ fontSize: 13, color: alt.weightSource === 'history' ? 'var(--c-green-text)' : 'var(--text-mute)', marginTop: 2, fontWeight: alt.weightSource === 'history' ? 700 : 500 }}>
-                {alt.last ? `в прошлый раз ${fmtKg(alt.last.weightKg)} × ${alt.last.reps}` : sourceLabel(alt)}
-              </div>
+              {(alt.last || sourceLabel(alt)) && (
+                <div style={{ fontSize: 13, color: alt.weightSource === 'history' ? 'var(--c-green-text)' : 'var(--text-mute)', marginTop: 2, fontWeight: alt.weightSource === 'history' ? 700 : 500 }}>
+                  {alt.last ? `в прошлый раз ${fmtKg(alt.last.weightKg)} × ${alt.last.reps}` : sourceLabel(alt)}
+                </div>
+              )}
             </div>
             {alt.weightKg != null && alt.weightKg > 0 && (
               <span className="mono" style={{ fontSize: 14, fontWeight: 650, flexShrink: 0, textAlign: 'right' }}>

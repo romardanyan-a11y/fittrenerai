@@ -140,10 +140,10 @@ export function CoachFeed() {
             <Avatar name={w.clientName} size={40} src={w.avatarFileId ? photoUrl(w.avatarFileId) : null} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 6px', minWidth: 0 }}>
-                {/* переносится, а не обрезается: на 320px «Дмитрий Кузнецов» не влезал рядом с «сам» */}
+                {/* переносится, а не обрезается: на 320px «Дмитрий Кузнецов» не влезал рядом с «без вас» */}
                 <span style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere', minWidth: 0 }}>{w.clientName}</span>
                 {w.mode === 'online' && (
-                  <span style={{ flexShrink: 0, padding: '1px 7px', borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 12, fontWeight: 600 }}>сам</span>
+                  <span style={{ flexShrink: 0, padding: '1px 7px', borderRadius: 999, background: 'var(--surface-2)', color: 'var(--text-mute)', fontSize: 12, fontWeight: 600 }}>без вас</span>
                 )}
               </div>
               <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2, lineHeight: 1.35 }}>

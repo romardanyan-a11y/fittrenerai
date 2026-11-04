@@ -356,8 +356,8 @@ export async function promptCoachSwitch(chatId: string | number, tgId: string, o
     chat_id: chatId,
     text: [
       `Перейти к тренеру ${o.coachName}? Анкета будет передана: рост, вес, цель, ограничения.`,
-      o.leaving ? `\nОт нынешнего тренера (${o.leaving}) вы открепитесь. История тренировок останется у него.` : null,
-      '\nЕсли ссылку прислал незнакомый человек, нажмите «Остаться».',
+      o.leaving ? `\nОт нынешнего тренера (${o.leaving}) ты открепишься. История тренировок останется у него.` : null,
+      '\nЕсли ссылку прислал незнакомый человек, нажми «Остаться».',
     ].filter((x) => x !== null).join('\n'),
     reply_markup: {
       inline_keyboard: [
@@ -380,7 +380,7 @@ async function askCoachToReturn(invite: Invite, userId: string, tgId: string, di
   returnAsked.set(key, now);
   await tgCall('sendMessage', {
     chat_id: tgId,
-    text: 'Тренер завершил с вами работу, поэтому по этой ссылке подключиться нельзя. Мы спросили его: если он согласен, бот пришлёт новую ссылку.',
+    text: 'Тренер завершил с тобой работу, поэтому по этой ссылке подключиться нельзя. Мы спросили его: если он согласен, бот пришлёт новую ссылку.',
   }).catch(() => undefined);
   const [card, owner] = await Promise.all([
     prisma.client.findFirst({ where: { tenantId: invite.tenantId, userId }, select: { id: true, fullName: true } }),
@@ -630,13 +630,13 @@ export function registerTelegram(app: FastifyInstance) {
     }
     const res = await requestAttach(code, String(q.from.id), name, { consented: true, waitForBot: true });
     if (res.status !== 'attached') {
-      await closeButtons(q, res.status === 'removed' ? 'По этой ссылке подключиться нельзя.' : 'Ссылка уже не действует. Попросите тренера прислать новую.');
+      await closeButtons(q, res.status === 'removed' ? 'По этой ссылке подключиться нельзя.' : 'Ссылка уже не действует. Попроси тренера прислать новую.');
       return 'Не получилось';
     }
-    await closeButtons(q, 'Готово: вы перешли к новому тренеру.');
+    await closeButtons(q, 'Готово: новый тренер подключён.');
     await tgCall('sendMessage', {
       chat_id: q.from.id,
-      text: 'Откройте приложение: новый тренер уже видит вас.',
+      text: 'Открой приложение: новый тренер уже тебя видит.',
       reply_markup: { inline_keyboard: [[{ text: `▶ Открыть ${APP_NAME}`, web_app: { url: APP_URL } }]] },
     }).catch(() => undefined);
     return 'Готово';
@@ -662,7 +662,7 @@ export function registerTelegram(app: FastifyInstance) {
       const code = makeInviteCode(coach.id, coach.inviteVersion);
       await tgCall('sendMessage', {
         chat_id: client.telegramUserId,
-        text: 'Тренер согласен: вы можете вернуться. Нажмите кнопку, чтобы подключиться.',
+        text: 'Тренер согласен: можно вернуться. Нажми кнопку, чтобы подключиться.',
         reply_markup: { inline_keyboard: [[{ text: 'Подключиться', url: `https://t.me/${botUsername()}?start=${code}` }]] },
       }).catch(() => undefined);
     }
@@ -820,7 +820,7 @@ export function registerTelegram(app: FastifyInstance) {
           // ни клиенту, ни тренеру, ни по логам.
           await tgCall('sendMessage', {
             chat_id: msg.chat?.id,
-            text: 'Ссылка-приглашение не сработала: она устарела или повреждена.\n\nПопросите тренера прислать новую — по ней вы привяжетесь автоматически, ничего выбирать не придётся.',
+            text: 'Ссылка-приглашение не сработала: она устарела или повреждена.\n\nПопроси тренера прислать новую — по ней ты привяжешься автоматически, ничего выбирать не придётся.',
           });
           return ok({ handled: 'invite-failed' });
         }
@@ -828,7 +828,7 @@ export function registerTelegram(app: FastifyInstance) {
           const tenant = await prisma.tenant.findUnique({ where: { id: attached.tenantId } });
           await tgCall('sendMessage', {
             chat_id: msg.chat?.id,
-            text: moveNote(`Вас пригласил тренер (${tenant?.name ?? APP_NAME}) — вы добавлены! Откройте приложение 💪`),
+            text: moveNote(`Тебя пригласил тренер (${tenant?.name ?? APP_NAME}). Всё готово, открой приложение`),
             reply_markup: {
               // web_app-кнопка открывает приложение напрямую (клиент уже привязан выше),
               // не завися от Main Mini App / ?startapp=. Код передаём ещё и в URL (?redeem=…):

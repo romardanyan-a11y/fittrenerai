@@ -136,7 +136,7 @@ export function LiftVerdictCard({ clientId, forClient }: { clientId: string; for
             </span>
             <span className="mono" style={{ flexShrink: 0, fontSize: 'var(--t-sm)', fontWeight: 650, color: trend.verdict === 'up' ? 'var(--c-green-text)' : 'var(--text)', textAlign: 'right' }}>
               {pct(trend.pctPerMonth)}
-              <span style={{ display: 'block', fontWeight: 500, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>в месяц</span>
+              <span style={{ display: 'block', fontWeight: 500, color: 'var(--text-mute)', fontFamily: 'var(--font-ui)' }}>темп в месяц</span>
             </span>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </button>

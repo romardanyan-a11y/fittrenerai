@@ -11,6 +11,7 @@ import { MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout, isWarmupSet } from '../store/workout.js';
 import { burstAtPointer } from '../lib/fx.js';
 import { useApp, useIsSelf } from '../store/app.js';
+import { useOverlay } from '../store/ui.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { playSound } from '../lib/sound.js';
 import { prefersReducedMotion } from '../lib/motion.js';
@@ -630,17 +631,28 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                 ) : (
                   <div style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.3 }}>{fb.fb.title}</div>
                 ))}
-                <div style={{ fontSize: 14, fontWeight: 650, lineHeight: 1.3 }}>Как первый подход?</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 2, minHeight: 32 }}>
+                  <div style={{ fontSize: 14, fontWeight: 650, lineHeight: 1.3 }}>Как первый подход?</div>
+                  {/* что значит «запас» — одним касанием, не выходя из тренировки */}
+                  <button
+                    type="button"
+                    onClick={() => { haptics.selection(); useOverlay.getState().show('glossary', { term: 'reserve' }); }}
+                    aria-label="Что значит запас повторов"
+                    style={{ width: 44, height: 44, margin: '-6px 0', display: 'grid', placeItems: 'center', border: 0, background: 'none', color: 'var(--text-mute)' }}
+                  >
+                    <span aria-hidden style={{ width: 22, height: 22, borderRadius: 999, display: 'grid', placeItems: 'center', background: 'var(--surface-2)', fontSize: 13, fontWeight: 650, lineHeight: 1 }}>?</span>
+                  </button>
+                </div>
                 {/* «как надо» без числа непонятно (владелец 03.11.2026): говорим, сколько должно оставаться */}
                 <div style={{ fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.35 }}>
                   {targetRir > 0 ? `По плану после подхода должны оставаться силы ещё на ${pluralRu(targetRir, 'повтор', 'повтора', 'повторов')}` : 'По плану — до отказа: следующий повтор уже не получится'}
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {[
-                    { label: 'Легко', rir: targetRir + 2, hint: `мог ещё ${targetRir + 2}+` },
-                    { label: 'Как надо', rir: targetRir, hint: targetRir > 0 ? `мог ещё ${targetRir}` : 'больше никак' },
+                    { label: 'Легко', rir: targetRir + 2, hint: `запас ${targetRir + 2}+` },
+                    { label: 'Как надо', rir: targetRir, hint: targetRir > 0 ? `запас ${targetRir}` : 'больше никак' },
                     // при плане «до отказа» тяжелее некуда: тяжело значит не добрал повторы
-                    { label: 'Тяжело', rir: 0, hint: targetRir > 1 ? 'мог ещё 0–1' : targetRir === 1 ? 'больше никак' : 'не добрал' },
+                    { label: 'Тяжело', rir: 0, hint: targetRir > 1 ? 'запас 0–1' : targetRir === 1 ? 'больше никак' : 'повторы не вышли' },
                   ].map((o) => (
                     <button
                       key={o.label}

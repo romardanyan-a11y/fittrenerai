@@ -796,7 +796,6 @@ export type ClientNote = z.infer<typeof ClientNoteSchema>;
 /* ------------------------------ Achievements (client) ------------------------ */
 export const AchievementSchema = z.object({
   key: z.string(),
-  emoji: z.string(),
   title: z.string(),
   description: z.string(),
   unlocked: z.boolean(),

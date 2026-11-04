@@ -18,9 +18,10 @@ import { errorText } from '../lib/errors.js';
 import { TrendChart } from '../components/TrendChart.js';
 import { Header } from '../components/Header.js';
 import { Icon, type IconName } from '../components/Icon.js';
+import { dayMinutes, useWorkoutPace } from '../lib/timeBox.js';
 import { TodayAdvice } from '../components/TodayAdvice.js';
 import { haptics } from '../platform/telegram.js';
-import { Card, Button, Pill, Segmented, SectionTitle, ListCard, ListRow, Sheet, Skeleton, MoreButton } from '../components/ui.js';
+import { Card, Button, Pill, Segmented, SectionTitle, ListCard, ListRow, Sheet, Skeleton, MoreButton, LoadError } from '../components/ui.js';
 import { MuscleMap, ReadinessLegend, readinessColor } from '../components/MuscleMap.js';
 import { ClientConnectCard } from '../components/ClientConnect.js';
 import { useTransitionNav, vtName } from '../lib/transitions.js';
@@ -45,12 +46,12 @@ const NutritionPanel = lazy(() => loadNutrition().then((m) => ({ default: m.Nutr
 const NotesPanel = lazy(() => loadNotes().then((m) => ({ default: m.NotesPanel })));
 
 type Tab = 'overview' | 'progress' | 'nutrition' | 'notes';
-const TABS: Array<{ value: Tab; label: string; icon: IconName }> = [
-  { value: 'overview', label: 'Обзор', icon: 'user' },
-  { value: 'progress', label: 'Прогресс', icon: 'chart' },
-  { value: 'nutrition', label: 'Питание', icon: 'apple' },
+const TABS: Array<{ value: Tab; label: string }> = [
+  { value: 'overview', label: 'Обзор' },
+  { value: 'progress', label: 'Прогресс' },
+  { value: 'nutrition', label: 'Питание' },
   // переписка с клиентом и личные заметки о нём (вкладка «Чат» с 06.10.2026, по «Роме» владельца)
-  { value: 'notes', label: 'Чат', icon: 'chat' },
+  { value: 'notes', label: 'Чат' },
 ];
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.value === v);
 
@@ -129,7 +130,7 @@ export function ClientProfileScreen() {
   // Пока карточка грузится, шапку рисуем по строке из списка клиентов: имя и
   // готовность там уже есть. Без этого переход из списка приземлялся на
   // «Загрузка профиля…», и кольцу с именем некуда было перелететь.
-  const { data: client } = useQuery({
+  const { data: client, isError: clientFailed, error: clientError, refetch: refetchClient } = useQuery({
     queryKey: ['client', id],
     queryFn: () => api.getClient(id),
     placeholderData: () =>
@@ -143,6 +144,8 @@ export function ClientProfileScreen() {
   const { data: recent = [] } = useQuery({ queryKey: ['recent', id], queryFn: () => api.getRecentWorkouts(id) });
   const { data: assigned = [] } = useQuery({ queryKey: ['assigned', id], queryFn: () => api.getAssignedWorkouts(id) });
   const { data: program, isSuccess: programLoaded } = useQuery({ queryKey: ['program', id], queryFn: () => api.getProgram(id) });
+  // минуты — те же, что клиент видит у себя: по его настоящему темпу, а не по записи в программе
+  const pace = useWorkoutPace(id);
   // выполнение плана за 4 недели — главное, что тренер хочет знать о клиенте на расстоянии
   const { data: momentum } = useQuery({ queryKey: ['momentum', id], queryFn: () => api.getMomentum(id) });
   const adherence = adherenceOf(momentum);
@@ -177,6 +180,14 @@ export function ClientProfileScreen() {
   const pkgLeft = activePkg && pkgDays == null ? activePkg.totalSessions - activePkg.usedSessions : null;
   const pkgEnds = activePkg?.endsAt ? new Date(`${activePkg.endsAt}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : null;
 
+  if (!client && clientFailed) {
+    return (
+      <>
+        <Header back />
+        <div className="screen"><LoadError error={clientError} what="карточку клиента" onRetry={() => void refetchClient()} /></div>
+      </>
+    );
+  }
   if (!client) {
     return (
       <>
@@ -314,7 +325,7 @@ export function ClientProfileScreen() {
             dayNumber={next.dayNumber}
             week={next.week}
             phase={next.phase}
-            minutes={program?.meta?.minutesPerSession ?? null}
+            minutes={dayMinutes(next.day, pace, program?.meta?.minutesPerSession ?? null)}
             readiness={null}
             onStart={() => void startNext()}
             onOpen={() => show('program', { clientId: id })}
@@ -570,7 +581,7 @@ export function ClientProfileScreen() {
         {/* Шапка — кто и как дела: цель и уровень, имя (карандаш правит данные), одна строка
             фактов и готовность числом тушью. Кнопок-чипов здесь больше нет: «Формат», «Пауза»
             и «Анкета» — строками в «Ведении клиента», где видно и что сейчас, и куда нажать. */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 'var(--s-3)', margin: '6px 0 0' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 'var(--s-3)', margin: '-6px 0 0' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             {/* overflowWrap — страховка: имя может оказаться длиннее любого расчёта
                 («Константинопольская»), а сломанное слово читается, обрезанное нет. */}
@@ -624,10 +635,11 @@ export function ClientProfileScreen() {
         <div hidden={tab !== 'overview'}>{overview}</div>
         {visited.includes('progress') && (
           <div hidden={tab !== 'progress'}>
-            {recovery}
+            {/* сначала «растёт ли клиент», восстановление — ниже: раньше до роста было два экрана карты мышц */}
             <Suspense fallback={<TabSkeleton />}>
               <ProgressPanel embedded clientId={id} />
             </Suspense>
+            <div style={{ marginTop: 12 }}>{recovery}</div>
             <ListCard style={{ marginTop: 16 }}>
               <MoreRow first icon="doc" title="Отчёт о прогрессе" hint="карточка для клиента: сила, тело, посещения" onClick={() => show('progressReport', { clientId: id })} />
             </ListCard>
@@ -787,7 +799,7 @@ export function ClientProfileScreen() {
  */
 function SectionTabs({ value, onChange, top, stuck, unread = 0 }: { value: Tab; onChange: (t: Tab) => void; top: number; stuck: boolean; unread?: number }) {
   return (
-    <div style={{ position: 'sticky', top, zIndex: 30, margin: '0 -14px', padding: '14px 14px 10px', background: 'var(--bg)' }}>
+    <div style={{ position: 'sticky', top, zIndex: 30, margin: '0 -14px', padding: '10px 14px 8px', background: 'var(--bg)' }}>
       <div
         role="tablist"
         aria-label="Разделы карточки клиента"
@@ -809,25 +821,22 @@ function SectionTabs({ value, onChange, top, stuck, unread = 0 }: { value: Tab; 
               <span
                 key={on ? 'on' : 'off'}
                 style={{
-                  minHeight: 54, padding: '6px 2px', borderRadius: 14, display: 'flex', flexDirection: 'column',
-                  alignItems: 'center', justifyContent: 'center', gap: 4,
+                  // подпись без значка, 44 px: занятие в «Обзоре» начинается раньше (R05.4)
+                  minHeight: 44, padding: '4px 2px', borderRadius: 14, display: 'flex',
+                  alignItems: 'center', justifyContent: 'center', gap: 2,
                   // активная — как вкладка дока: лунка и красная подпись (активное состояние, One Plate);
                   // чёрная таблетка спорила с тёмной полосой тренировки прямо под ней
                   background: on ? 'var(--surface-2)' : 'transparent', color: on ? 'var(--volt-text)' : 'var(--text-mute)',
                   animation: on ? 'tab-pill-in .42s var(--ease-quick)' : undefined,
                 }}
               >
-                {/* поля по бокам — место точке: иконка остаётся по центру, точка не вылезает за край */}
-                <span style={{ position: 'relative', display: 'grid', padding: '0 6px' }}>
-                  <Icon name={t.icon} size={19} strokeWidth={on ? 2.1 : 1.8} />
-                  {/* новое от клиента — точкой тоном «устал» (Quiet Status), как «Новое в Setly» */}
-                  {t.value === 'notes' && unread > 0 && (
-                    <span aria-label={`новых сообщений: ${unread}`} style={{ position: 'absolute', top: -3, right: 0, width: 10, height: 10, borderRadius: 999, background: 'var(--fatigued)', border: '2px solid var(--surface)' }} />
-                  )}
-                </span>
-                <span style={{ overflowWrap: 'break-word', fontSize: 13, fontWeight: on ? 700 : 600, maxWidth: '100%' }}>
+                <span style={{ fontSize: 13, fontWeight: on ? 650 : 600, maxWidth: '100%' }}>
                   {t.label}
                 </span>
+                {/* новое от клиента — точкой тоном «устал» (Quiet Status), как «Новое в Setly» */}
+                {t.value === 'notes' && unread > 0 && (
+                  <span aria-label={`новых сообщений: ${unread}`} style={{ width: 8, height: 8, borderRadius: 999, background: 'var(--fatigued)', flexShrink: 0 }} />
+                )}
               </span>
             </button>
           );

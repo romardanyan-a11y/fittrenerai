@@ -318,9 +318,8 @@ function MeasureRow({ m, prev, zones, first, onDelete }: { m: BodyMeasurement; p
   const w = m.weightKg;
   const pw = prev?.weightKg ?? null;
   const delta = w != null && pw != null ? Math.round((w - pw) * 10) / 10 : null;
-  // weight-loss feel: lower weight = green (−), higher = red (+)
-  const down = delta != null && delta < 0;
-  const deltaColor = delta == null ? 'var(--text-mute)' : down ? 'var(--ready)' : delta > 0 ? 'var(--fatigued)' : 'var(--text-mute)';
+  // без цвета: кому-то +0,3 кг — беда, а кому-то цель; красный только у беды, а колебания воды ею не бывают
+  const deltaColor = 'var(--text-mute)';
   const deltaText = delta == null ? '—' : delta === 0 ? '0' : `${delta > 0 ? '+' : '−'}${String(Math.abs(delta)).replace('.', ',')}`;
 
   return (
