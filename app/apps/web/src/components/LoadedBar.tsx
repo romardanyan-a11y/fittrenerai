@@ -1,10 +1,16 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { platesFor } from '@fit/domain';
 import { EXERCISES } from '@fit/shared/data';
+import { prefersReducedMotion } from '../lib/motion.js';
 
 /**
  * Заряженный гриф — знак Setly (unslop, 02.11.2026: один яркий предмет на спокойном экране, и такой,
  * какого нет ни у кого другого). Настоящие цвета соревновательных блинов (IWF) — единственное
  * яркое на экране и прямое указание, что вешать. Рисуем кодом: блин — плоский цилиндр с бликом.
+ *
+ * Гриф вешается сам (разбор облика 03.11.2026, приём 1): прибавка — блин едет от края втулки к замку,
+ * упирается, чуть отскакивает, гриф коротко прогибается; сняли — блин съезжает, и гриф распрямляется.
+ * Анимация здесь ещё и инструкция: снимать снаружи, вешать изнутри — как руками в зале.
  */
 // как на помосте: от 10 кг и выше блины одного диаметра (450 мм), отличаются цветом и толщиной
 const PLATE: Record<string, { color: string; h: number; w: number }> = {
@@ -19,6 +25,17 @@ const PLATE: Record<string, { color: string; h: number; w: number }> = {
 const FALLBACK = PLATE['1.25']!;
 const fmt = (n: number) => String(n).replace('.', ',');
 
+const W = 240;
+const H = 60;
+const MID = H / 2;
+const SLEEVE_FROM = 62;
+/** когда едущий блин упирается: столько же в кривой .lb-plate (motion.css, 52 % от 460 мс) */
+const IMPACT_MS = 240;
+const ENTER_STAGGER_MS = 70;
+const LEAVE_STAGGER_MS = 40;
+const LEAVE_MS = 300;
+const FLEX_MS = 350;
+
 export function isBarbellExercise(name: string, exerciseId?: string | null): boolean {
   const cat = exerciseId ? EXERCISES.find((e) => e.id === exerciseId) : undefined;
   if (cat) return cat.equipment.includes('barbell');
@@ -32,38 +49,173 @@ export function barPlates(weightKg: number | null | undefined): number[] | null 
   return perSide.length ? [...perSide] : null;
 }
 
+/**
+ * Место блина. Ключ — весь путь от замка («25+5»): один и тот же блин на том же месте остаётся
+ * собой, а смена внутреннего блина снимает и все внешние, как и в зале.
+ */
+type Slot = { key: string; kg: number; x: number; p: typeof FALLBACK; out: number };
+type Ghost = Slot & { until: number };
+
+function slotsFor(plates: number[]): Slot[] {
+  const slots: Slot[] = [];
+  let next = SLEEVE_FROM + 4; // от середины наружу: втулка — тяжёлый блин у самого замка — лёгкие к краю
+  let path = '';
+  for (const kg of plates) {
+    const p = PLATE[String(kg)] ?? FALLBACK;
+    path = path ? `${path}+${kg}` : String(kg);
+    // зеркально: у левого края тяжёлые ближе к середине
+    const x = SLEEVE_FROM - (next - SLEEVE_FROM) - p.w;
+    // от торца втулки; у внешних блинов путь короткий — хотя бы 18 единиц, чтобы движение читалось
+    slots.push({ key: path, kg, x, p, out: -Math.max(18, x - 2) });
+    next += p.w + 1;
+  }
+  return slots;
+}
+
+/** Прогиб половины: сильнее от тяжёлого блина, не больше 0,5°; затухает за 350 мс. */
+function flexHalf(el: SVGGElement, side: -1 | 1, angle: number, delay: number) {
+  try {
+    // прошлый прогиб не дрогает: следующий стартует с того угла, где тот остановился
+    const from = getComputedStyle(el).transform;
+    el.getAnimations().forEach((a) => a.cancel());
+    const a = angle * side;
+    el.animate(
+      [
+        { transform: from === 'none' ? 'rotate(0deg)' : from, easing: 'ease-out' },
+        { transform: `rotate(${a}deg)`, offset: 0.24, easing: 'ease-in-out' },
+        { transform: `rotate(${-a * 0.42}deg)`, offset: 0.56, easing: 'ease-in-out' },
+        { transform: `rotate(${a * 0.14}deg)`, offset: 0.8, easing: 'ease-in-out' },
+        { transform: 'rotate(0deg)' },
+      ],
+      { duration: FLEX_MS, delay, fill: 'backwards' },
+    );
+  } catch { /* нет анимаций — гриф просто не прогнётся */ }
+}
+
 export function LoadedBar({ weightKg, caption }: { weightKg: number; caption?: boolean }) {
   const plates = barPlates(weightKg);
-  if (!plates) return null;
-  const W = 240, H = 60, mid = H / 2;
-  // от середины наружу: втулка — тяжёлый блин у самого замка — лёгкие к краю
-  const sleeveFrom = 62;
-  const side = plates.reduce<Array<{ x: number; p: typeof FALLBACK }>>((acc, kg) => {
-    const p = PLATE[String(kg)] ?? FALLBACK;
-    const last = acc[acc.length - 1];
-    acc.push({ x: last ? last.x + last.p.w + 1 : sleeveFrom + 4, p });
-    return acc;
+  const path = plates?.join('+') ?? '';
+  const slots = useMemo(() => (plates ? slotsFor(plates) : []), [path]);
+  const prev = useRef<Slot[] | null>(null);
+  const [ghosts, setGhosts] = useState<Ghost[]>([]);
+  const svg = useRef<SVGSVGElement>(null);
+  const halves = useRef<Array<SVGGElement | null>>([null, null]);
+  const timers = useRef(new Set<number>());
+  // снятый блин остаётся тем же узлом, только с классом .out: иначе переходу не с чего было бы начаться.
+  // Поэтому призраки считаются прямо при отрисовке, а не после неё
+  const [seen, setSeen] = useState(slots);
+  const returning = useRef(new Set<string>());
+  if (seen !== slots) {
+    setSeen(slots);
+    const nowKeys = new Set(slots.map((s) => s.key));
+    returning.current = new Set(ghosts.filter((g) => nowKeys.has(g.key)).map((g) => g.key));
+    if (!slots.length || !seen.length || prefersReducedMotion()) {
+      if (ghosts.length) setGhosts([]);
+    } else {
+      const removed = seen.filter((s) => !nowKeys.has(s.key));
+      const until = Date.now() + LEAVE_MS + removed.length * LEAVE_STAGGER_MS;
+      setGhosts([
+        ...ghosts.filter((g) => !nowKeys.has(g.key) && !removed.some((r) => r.key === g.key)),
+        ...removed.map((r) => ({ ...r, until })),
+      ]);
+    }
+  }
+
+  useEffect(() => {
+    const own = timers.current;
+    return () => { own.forEach((t) => window.clearTimeout(t)); own.clear(); };
   }, []);
+
+  useLayoutEffect(() => {
+    const before = prev.current;
+    // первое появление грифа ничего не вешает: он просто стоит; пустой гриф — новое первое появление
+    prev.current = slots.length ? slots : null;
+    if (!before || !slots.length || prefersReducedMotion()) return;
+    const nowKeys = new Set(slots.map((s) => s.key));
+    const wasKeys = new Set(before.map((s) => s.key));
+    const added = slots.filter((s) => !wasKeys.has(s.key));
+    const removed = before.filter((s) => !nowKeys.has(s.key));
+    if (!added.length && !removed.length) return;
+
+    if (removed.length) {
+      const t = window.setTimeout(() => {
+        timers.current.delete(t);
+        const stamp = Date.now();
+        setGhosts((cur) => {
+          const left = cur.filter((g) => g.until > stamp);
+          return left.length === cur.length ? cur : left;
+        });
+      }, LEAVE_MS + removed.length * LEAVE_STAGGER_MS + 20);
+      timers.current.add(t);
+    }
+
+    // сначала снимаем снаружи: внешний уходит первым
+    removed.forEach((r, i) => {
+      svg.current?.querySelectorAll<SVGGElement>(`[data-plate="${r.key}"]`).forEach((el) => {
+        el.style.setProperty('--lb-leave-delay', `${(removed.length - 1 - i) * LEAVE_STAGGER_MS}ms`);
+      });
+    });
+    // потом вешаем изнутри: начальное положение — без перехода, затем его снимаем, и блин едет сам.
+    // Блин, что ещё съезжал, просто разворачивается с того места, где был
+    const wait = removed.length ? 140 + (removed.length - 1) * LEAVE_STAGGER_MS : 0;
+    added.forEach((s, i) => {
+      const back = returning.current.has(s.key);
+      svg.current?.querySelectorAll<SVGGElement>(`[data-plate="${s.key}"]`).forEach((el) => {
+        el.style.setProperty('--lb-delay', back ? '0ms' : `${wait + i * ENTER_STAGGER_MS}ms`);
+        if (back) return;
+        el.classList.add('lb-from');
+        void el.getBoundingClientRect();
+        el.classList.remove('lb-from');
+      });
+    });
+
+    const [left, right] = halves.current;
+    if (!left || !right) return;
+    if (added.length) {
+      // прогиб — в момент удара последнего блина и по его весу
+      const heaviest = Math.max(...added.map((s) => s.kg));
+      const angle = 0.2 + 0.3 * Math.min(1, heaviest / 25);
+      const delay = wait + (added.length - 1) * ENTER_STAGGER_MS + IMPACT_MS;
+      flexHalf(left, -1, angle, delay);
+      flexHalf(right, 1, angle, delay);
+    } else {
+      // сняли — гриф распрямляется вверх, слабее, чем гнулся
+      const heaviest = Math.max(...removed.map((s) => s.kg));
+      const angle = 0.12 + 0.18 * Math.min(1, heaviest / 25);
+      flexHalf(left, 1, angle, 80);
+      flexHalf(right, -1, angle, 80);
+    }
+  }, [slots]);
+
+  if (!plates) return null;
   const text = `${fmt(weightKg)} кг: на сторону ${plates.map(fmt).join(' + ')}, гриф 20`;
+  const liveKeys = new Set(slots.map((s) => s.key));
+  const drawn: Array<Slot & { leaving?: boolean }> = [
+    ...slots,
+    ...ghosts.filter((g) => !liveKeys.has(g.key)).map((g) => ({ ...g, leaving: true })),
+  ];
   return (
     <div className="loaded-bar">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={text}>
-        {/* гриф и втулки */}
-        <rect x={sleeveFrom} y={mid - 1.5} width={W - sleeveFrom * 2} height={3} rx={1.5} className="lb-shaft" />
-        <rect x={4} y={mid - 2.5} width={sleeveFrom} height={5} rx={2} className="lb-sleeve" />
-        <rect x={W - 4 - sleeveFrom} y={mid - 2.5} width={sleeveFrom} height={5} rx={2} className="lb-sleeve" />
-        {[-1, 1].map((dir) => (
-          <g key={dir} transform={dir < 0 ? undefined : `translate(${W} 0) scale(-1 1)`}>
-            {[...side].map(({ x, p }, i) => {
-              // зеркально: у левого края тяжёлые ближе к середине
-              const px = sleeveFrom - (x - sleeveFrom) - p.w;
-              return (
-                <g key={i}>
-                  <rect x={px} y={mid - p.h / 2} width={p.w} height={p.h} rx={2} fill={p.color} />
-                  <rect x={px + 1} y={mid - p.h / 2 + 2} width={Math.max(1, p.w * 0.28)} height={p.h - 4} rx={1} fill="#fff" opacity={0.22} />
+      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={text}>
+        {/* гриф целиком, его концы спрятаны во втулках: прогиб в полградуса он не выдаёт, а шва посередине нет */}
+        <rect x={SLEEVE_FROM} y={MID - 1.5} width={W - SLEEVE_FROM * 2} height={3} rx={1.5} className="lb-shaft" />
+        {/* половины порознь: гнётся от середины — втулка и блины на ней */}
+        {([0, 1] as const).map((half) => (
+          <g key={half} className="lb-half" ref={(el) => { halves.current[half] = el; }}>
+            <g transform={half === 0 ? undefined : `translate(${W} 0) scale(-1 1)`}>
+              <rect x={4} y={MID - 2.5} width={SLEEVE_FROM} height={5} rx={2} className="lb-sleeve" />
+              {drawn.map((s) => (
+                <g
+                  key={s.key}
+                  data-plate={s.key}
+                  className={s.leaving ? 'lb-plate out' : 'lb-plate'}
+                  style={{ '--lb-out': `${s.out}px` } as CSSProperties}
+                >
+                  <rect x={s.x} y={MID - s.p.h / 2} width={s.p.w} height={s.p.h} rx={2} fill={s.p.color} />
+                  <rect x={s.x + 1} y={MID - s.p.h / 2 + 2} width={Math.max(1, s.p.w * 0.28)} height={s.p.h - 4} rx={1} fill="#fff" opacity={0.22} />
                 </g>
-              );
-            })}
+              ))}
+            </g>
           </g>
         ))}
       </svg>

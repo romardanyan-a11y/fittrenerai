@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, QueryCache } from '@tanstack/react-qu
 import { BrowserRouter } from 'react-router-dom';
 import './theme/global.css';
 import './theme/vozdukh.css';
+import './theme/motion.css';
 import { App } from './App.js';
 
 // «Тарифы и условия», оферта и политика — открыты без входа (их смотрит ЮKassa); код отдельным файлом

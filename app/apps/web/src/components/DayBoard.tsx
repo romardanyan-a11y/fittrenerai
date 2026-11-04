@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Momentum } from '@fit/domain';
 import { api } from '../api/index.js';
 import { storageGet, storageSet } from '../lib/storage.js';
+import { prefersReducedMotion } from '../lib/motion.js';
 import { haptics } from '../platform/telegram.js';
 import { Icon, type IconName } from './Icon.js';
 import { Sheet } from './ui.js';
 import { WeekStrip } from './AirHome.js';
 import { WaterCard } from './WaterCard.js';
 import { LoadedBar } from './LoadedBar.js';
+import { Odometer } from './Odometer.js';
 
 /**
  * Главная клиента как сводка дня (облик «Монохром», владелец 02.11.2026, референс — Onlyfits):
@@ -27,8 +29,31 @@ export function dayKey(offset: number): string {
 
 export function DayTabs({ value, onChange }: { value: DayOffset; onChange: (v: DayOffset) => void }) {
   const tabs: Array<[DayOffset, string]> = [[-1, 'Вчера'], [0, 'Сегодня'], [1, 'Завтра']];
+  const root = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLElement>(null);
+  const shown = useRef(value);
+  // сменили день: черта на бегу чуть растягивается, новый день въезжает со стороны перехода
+  useLayoutEffect(() => {
+    const was = shown.current;
+    shown.current = value;
+    if (was === value || prefersReducedMotion()) return;
+    const dir = value > was ? 1 : -1;
+    try {
+      line.current?.animate(
+        [{ transform: 'scaleX(1)' }, { transform: 'scaleX(1.22)', offset: 0.4 }, { transform: 'scaleX(1)' }],
+        { duration: 380, easing: 'ease-out' },
+      );
+      for (const el of Array.from(root.current?.parentElement?.children ?? [])) {
+        if (el === root.current || !(el as HTMLElement).offsetParent) continue;
+        el.animate(
+          [{ transform: `translateX(${dir * 14}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+          { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)' },
+        );
+      }
+    } catch { /* нет анимаций — день просто сменится */ }
+  }, [value]);
   return (
-    <div className="day-tabs" role="tablist" aria-label="День">
+    <div ref={root} className="day-tabs" role="tablist" aria-label="День">
       {tabs.map(([v, label]) => (
         <button
           key={v}
@@ -41,6 +66,7 @@ export function DayTabs({ value, onChange }: { value: DayOffset; onChange: (v: D
           {label}
         </button>
       ))}
+      <span className="day-tabs-line" aria-hidden style={{ transform: `translateX(${(value + 1) * 100}%)` }}><i ref={line} /></span>
     </div>
   );
 }
@@ -150,7 +176,7 @@ export function NutritionBoard({ clientId, offset, onOpen, onLog }: { clientId: 
             <path d="M 8 52 A 44 44 0 0 1 96 52" className="nb-gauge-track" />
             {frac > 0 && <path d="M 8 52 A 44 44 0 0 1 96 52" className={over ? 'nb-gauge-arc over' : 'nb-gauge-arc'} strokeDasharray={`${Math.max(0.02, frac) * ARC} ${ARC}`} />}
           </svg>
-          <span className="nb-gauge-num">{n0(big)}</span>
+          <span className="nb-gauge-num"><Odometer value={n0(big)} decorative /></span>
           <span className="nb-gauge-sub">{caption}</span>
         </button>
         <button type="button" className="nb-macros" onClick={onOpen} aria-label="Белки, жиры и углеводы — открыть питание">

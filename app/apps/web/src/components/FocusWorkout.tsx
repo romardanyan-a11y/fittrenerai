@@ -2,7 +2,7 @@ import type React from 'react';
 import { perHandLabel, perHandWeight } from '../lib/perHand.js';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { formatClock, platesFor, nearestAchievable, recommendLoad, warmupLadder, pluralRu, loadStep, loadStepLabel } from '@fit/domain';
@@ -24,6 +24,7 @@ import { DayAdjustBanner } from './DayAdjustBanner.js';
 import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
 import { ExerciseNotesButton, TechniqueInline, ExerciseDoneProgress } from './WorkoutExtras.js';
 import { LoadedBar, isBarbellExercise } from './LoadedBar.js';
+import { Odometer } from './Odometer.js';
 import { ActionGrid } from './ActionGrid.js';
 
 /**
@@ -534,6 +535,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                     warm={isWarm(st)}
                     set={st}
                     current={active && si === curIdx}
+                    rolling={active}
                     timed={isTimed}
                     perHand={perHandWeight(e.name)}
                     // касание поля делает упражнение активным: «−/+», совет и блины появляются сразу (№7)
@@ -733,7 +735,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           <FinishButton onFinish={onFinish} finishing={finishing} style={cta} />
         ) : resting ? (
           // таймер отдыха: +15, −15 и выключить — сразу под пальцем, без шторки; ниже — сколько сделано и «Завершить»
-          <div style={{ ...barStyle, flexWrap: 'wrap' }}>
+          <div className={rest.active && rest.left <= 10 ? 'rest-bar warn' : 'rest-bar'} style={{ ...barStyle, flexWrap: 'wrap' }}>
+            <RestFill />
             <button
               onClick={() => { haptics.selection(); setRestFor(null); setRestSheet(true); }}
               aria-label={overtime != null ? `Отдых закончился ${formatClock(overtime)} назад. Настроить отдых` : `Отдых ${formatClock(Math.max(0, rest.left))}. Настроить отдых`}
@@ -741,7 +744,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
             >
               <span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: 'var(--text-mute)' }}>{overtime != null ? 'Отдых окончен' : 'Таймер отдыха'}</span>
               <span className="num" style={{ display: 'block', fontSize: 26, fontWeight: 650, lineHeight: 1.1, letterSpacing: '-0.02em' }}>
-                {overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))}
+                <Odometer decorative value={overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))} />
               </span>
             </button>
             {/* «+15» нужен и после конца отдыха: не отдохнул — добавил, а не нажимай «Убрать» и запускай заново */}
@@ -773,7 +776,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               <span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: 'var(--text-mute)' }}>
                 {idlePaused ? 'Пауза' : 'Идёт'} · {done} из {allSets.length}
               </span>
-              <span className="num" style={{ display: 'block', fontSize: 26, fontWeight: 650, lineHeight: 1.1, letterSpacing: '-0.02em' }}>{formatClock(elapsed)}</span>
+              <span className="num" style={{ display: 'block', fontSize: 26, fontWeight: 650, lineHeight: 1.1, letterSpacing: '-0.02em' }}><Odometer value={formatClock(elapsed)} /></span>
             </div>
             {/* после случайного «Выкл» таймер возвращается отсюда: выбрал время — пошёл отсчёт */}
             {done > 0 && (
@@ -887,9 +890,9 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
  * клавиатуру, стереть и набрать число заново — в зале, между подходами. Вес тянет за собой
  * следующие подходы с тем же весом (как в тренировке списком); повторы — только этот подход.
  */
-function SetRow({ rowRef, index, set, warm, current, timed, perHand, onActivate, onWeight, onReps, onStepWeight, onStepReps, onToggle }: {
+function SetRow({ rowRef, index, set, warm, current, rolling, timed, perHand, onActivate, onWeight, onReps, onStepWeight, onStepReps, onToggle }: {
   rowRef?: React.MutableRefObject<HTMLDivElement | null>;
-  index: number; set: WorkoutSet; warm?: boolean; current: boolean; timed?: boolean; perHand?: boolean;
+  index: number; set: WorkoutSet; warm?: boolean; current: boolean; rolling?: boolean; timed?: boolean; perHand?: boolean;
   onActivate: () => void;
   onWeight: (v: number) => void; onReps: (v: number) => void;
   onStepWeight: (dir: 1 | -1) => void; onStepReps: (dir: 1 | -1) => void; onToggle: () => void;
@@ -927,6 +930,7 @@ function SetRow({ rowRef, index, set, warm, current, timed, perHand, onActivate,
         }}>
           {warm ? 'Р' : index + 1}
         </span>
+        <NumberField rolling={rolling} shown={weightShown} done={set.done}>
         <input
           key={`w-${set.weight}`}
           defaultValue={weightShown}
@@ -939,6 +943,8 @@ function SetRow({ rowRef, index, set, warm, current, timed, perHand, onActivate,
           onBlur={(e) => commit(e.currentTarget, weightShown, set.weight, onWeight, false)}
           style={cell(set.done)}
         />
+        </NumberField>
+        <NumberField rolling={rolling} shown={repsShown} done={set.done}>
         <input
           key={`r-${set.reps}`}
           defaultValue={repsShown}
@@ -950,6 +956,7 @@ function SetRow({ rowRef, index, set, warm, current, timed, perHand, onActivate,
           onBlur={(e) => commit(e.currentTarget, repsShown, set.reps, onReps, true)}
           style={cell(set.done)}
         />
+        </NumberField>
         <button
           onClick={onToggle}
           aria-pressed={set.done}
@@ -1037,6 +1044,112 @@ function StepPair({ what, step, onStep }: { what: string; step: string; onStep: 
       ))}
     </div>
   );
+}
+
+/**
+ * Поле числа: само поле не меняется — вводят, стирают и читает диктор его. Пока оно не в фокусе, его
+ * текст прозрачен, а значение рисует одометр поверх (касания проходят сквозь). Обёртка стоит всегда:
+ * иначе смена активного упражнения пересоздала бы поле и забрала клавиатуру посреди ввода.
+ */
+function NumberField({ rolling, shown, done, children }: { rolling?: boolean; shown: string; done: boolean; children: React.ReactNode }) {
+  const roll = !!rolling && !prefersReducedMotion();
+  return (
+    <span className={roll ? 'odo-field roll' : 'odo-field'} style={{ color: done ? 'var(--c-green-text)' : 'var(--text)', fontSize: 17, fontWeight: 600 }}>
+      {children}
+      {roll && shown && <span className="odo-field-view"><Odometer value={shown} decorative /></span>}
+    </span>
+  );
+}
+
+/**
+ * Отдых всей полосой (разбор облика 03.11.2026, приём 5): фон полосы убывает справа налево и читается
+ * боковым зрением со скамьи. Один CSS-переход на весь отдых, React в нём не участвует; источник
+ * истины — restEndsAtMs, поэтому после сворачивания значение верное.
+ *
+ * Два слоя: внешний всегда ровно показывает оставшееся время и едет к нулю; внутренний снимает рывок.
+ * «+15» мгновенно ставит внешний на новое место, а внутренний на те же кадры компенсирует разницу
+ * и за 0,28 с приходит к единице, поэтому поверхность плавно дорастает и убывает дальше.
+ */
+function RestFill() {
+  const endsAt = useWorkout((s) => s.restEndsAtMs);
+  const startedAt = useWorkout((s) => s.restStartedAtMs);
+  const total = useWorkout((s) => s.rest.total);
+  const left = useWorkout((s) => s.rest.left);
+  const doneAt = useWorkout((s) => s.restDoneAtMs);
+  const outer = useRef<HTMLSpanElement>(null);
+  const inner = useRef<HTMLSpanElement>(null);
+  const breath = useRef<HTMLSpanElement>(null);
+  const span = useRef({ of: '', ms: 0 });
+  const reduced = prefersReducedMotion();
+
+  const play = (smooth: boolean) => {
+    const a = outer.current;
+    const b = inner.current;
+    if (!a || !b) return;
+    const now = Date.now();
+    const remaining = endsAt ? Math.max(0, endsAt - now) : 0;
+    const of = `${startedAt}:${total}`;
+    if (span.current.of !== of) span.current = { of, ms: total * 1000 };
+    // +15 сверх начала отдыха: полоса полная, шкала растягивается, и дальше считаем от новой длины
+    span.current.ms = Math.max(span.current.ms, remaining, 1);
+    const target = Math.min(1, remaining / span.current.ms);
+    const visual = smooth ? scaleOf(a) * scaleOf(b) : target;
+    a.style.transition = 'none';
+    a.style.transform = `scaleX(${target})`;
+    b.style.transition = 'none';
+    b.style.transform = `scaleX(${target > 0 ? visual / target : 1})`;
+    if (reduced) { b.style.transform = 'scaleX(1)'; return; }
+    void a.offsetWidth;
+    a.style.transition = `transform ${remaining}ms linear`;
+    a.style.transform = 'scaleX(0)';
+    b.style.transition = 'transform .28s var(--ease-out)';
+    b.style.transform = 'scaleX(1)';
+  };
+
+  // при «меньше движения» полоса шагает раз в секунду вместе с цифрами, иначе едет сама
+  useLayoutEffect(() => { play(true); }, [endsAt, total, reduced ? left : 0]);
+  // свёрнутое приложение могло стоять: вернулись — на место сразу, без догоняющего движения
+  useEffect(() => {
+    const sync = () => { if (!document.hidden) play(false); };
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('pageshow', sync);
+    return () => { document.removeEventListener('visibilitychange', sync); window.removeEventListener('pageshow', sync); };
+  });
+  // отдых дошёл до нуля на глазах: полоса один раз «выдыхает» (вибрация — в сторе, в момент конца)
+  const wasDone = useRef(doneAt);
+  useEffect(() => {
+    const before = wasDone.current;
+    wasDone.current = doneAt;
+    if (!doneAt || before || reduced || Date.now() - doneAt > 1500) return;
+    try {
+      breath.current?.animate([{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: 720, easing: 'ease-in-out' });
+      breath.current?.parentElement?.animate(
+        [{ transform: 'scale(1)' }, { transform: 'scale(1.012, 1.05)', offset: 0.3 }, { transform: 'scale(1)' }],
+        { duration: 720, easing: 'ease-in-out' },
+      );
+    } catch { /* нет анимаций — хватит вибрации и цифр */ }
+  }, [doneAt]);
+
+  return (
+    <>
+      <span ref={breath} className="rest-breath" aria-hidden />
+      <span ref={outer} className="rest-fill" aria-hidden style={INITIAL_FILL}>
+        <span ref={inner} className="rest-fill-adjust" style={INITIAL_FILL}>
+          <span className="rest-fill-warn" />
+        </span>
+      </span>
+    </>
+  );
+}
+
+const INITIAL_FILL: React.CSSProperties = { transform: 'scaleX(0)' };
+
+function scaleOf(el: HTMLElement): number {
+  try {
+    return new DOMMatrixReadOnly(getComputedStyle(el).transform).a;
+  } catch {
+    return 1;
+  }
 }
 
 /** Итог по ходу: время, поднятый вес и нагрузка по мышцам ранжированным списком. */
