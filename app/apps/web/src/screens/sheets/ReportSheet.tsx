@@ -512,7 +512,7 @@ function ClientSummary({ report, duel, slides }: { report: WorkoutReport; duel: 
             }}
           >
             <Icon name="flame" size={17} />
-            {report.streakWeeks} {word(report.streakWeeks, 'неделя', 'недели', 'недель')} подряд — новая веха!
+            {report.streakWeeks} {word(report.streakWeeks, 'неделя', 'недели', 'недель')} подряд — новая веха
           </div>
         ) : report.streakWeeks > 1 && (
           <p style={{ color: 'var(--text-mute)', margin: '6px 0 0', display: 'inline-flex', alignItems: 'center', gap: 5 }}>

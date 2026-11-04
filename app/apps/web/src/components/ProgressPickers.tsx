@@ -72,7 +72,7 @@ export function DynamicsCard({ clientId, series }: { clientId: string; series: P
             </select>
           </label>
         )}
-        <TrendChart points={points} height={150} headline />
+        <TrendChart points={points} height={150} headline deltaNote={cur === 'max' && lift ? (lift.sessions.length > 12 ? 'за 12 тренировок' : 'с начала') : undefined} />
         <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 6, lineHeight: 1.4 }}>{caption}</div>
       </Card>
     </>

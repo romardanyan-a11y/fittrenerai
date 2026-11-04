@@ -1008,7 +1008,12 @@ function chalkDemoWorkouts(): MomentumWorkout[] {
   };
   const days = [0, 2].filter((o) => monday.getTime() + o * 86_400_000 <= now.getTime());
   for (let w = 1; w <= 5; w++) days.push(-7 * w, -7 * w + 2, -7 * w + 4);
-  return days.map((o) => ({ date: at(o), exercises: [] }));
+  // те же подходы, что в обычном демо: иначе у «Мел и гриф» нет ни «Рост за месяц», ни роста в итогах месяца
+  const lifted = (bench: number, squat: number) => [
+    { exerciseId: 'ex_bench_press', name: 'Жим лёжа', sets: [{ weight: bench, reps: 8, done: true }] },
+    { exerciseId: 'ex_squat', name: 'Приседания со штангой', sets: [{ weight: squat, reps: 6, done: true }] },
+  ];
+  return days.map((o) => ({ date: at(o), exercises: o <= -28 ? lifted(47.5, 62.5) : o >= -7 ? lifted(52.5, 70) : [] }));
 }
 
 export const mockApi: Api = {
@@ -1388,8 +1393,9 @@ export const mockApi: Api = {
     ];
     const goal = programs[clientId]?.weeks[0]?.days.length ?? 3;
     const m = computeMomentum(CHALK_DEMO && clientId === 'cl_anna' ? [...chalkDemoWorkouts(), ...doneNow] : list, today, goal);
-    // ?recap=1 — «Итоги месяца» в демо в любой день (по-настоящему — первые 7 дней месяца)
-    if (!m.month && RECAP_DEMO) {
+    // ?recap=1 — полные «Итоги месяца» в демо в любой день (по-настоящему — первые 7 дней месяца;
+    // в эти дни расчёт уже дал итоги, но у демо нет упражнений за позапрошлый месяц и слайд роста пропадал)
+    if (RECAP_DEMO) {
       const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
       m.month = {
         month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, workouts: 13, prevWorkouts: 10, tonnageKg: 18_640, prevTonnageKg: 15_200,
@@ -1808,12 +1814,12 @@ export const mockApi: Api = {
       // «самый большой тоннаж» — только когда тоннаж настоящий (было и при 0,3 т)
       facts: tonnage >= 3000 ? ['Самый большой тоннаж за месяц'] : [],
       // день — через двое суток от сегодня (было всегда «к четвергу», и в четверг тоже)
-      recovery: `🔄 Нагруженные мышцы восстановятся ${['к воскресенью', 'к понедельнику', 'ко вторнику', 'к среде', 'к четвергу', 'к пятнице', 'к субботе'][(new Date().getDay() + 2) % 7]} — тогда и вернёмся сильнее!`,
+      recovery: `🔄 Нагруженные мышцы восстановятся ${['к воскресенью', 'к понедельнику', 'ко вторнику', 'к среде', 'к четвергу', 'к пятнице', 'к субботе'][(new Date().getDay() + 2) % 7]} — тогда и вернёмся сильнее.`,
       sentToTelegram: false, // mock: нет реального бота
       text: '',
     };
     report.text = [
-      `💪 Тренировка «${report.title}» завершена!`,
+      `💪 Тренировка «${report.title}» завершена`,
       `Подходы: ${report.doneSets}/${report.totalSets} · Тоннаж: ${report.tonnageKg} кг · ${durationMin} мин${calories ? ` · ~${calories} ккал` : ''}`,
       ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — ≈ ${p.e1rm} кг на раз${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
       `🔥 Серия: ${report.streakWeeks} нед. подряд`,

@@ -72,7 +72,9 @@ export function nextSessionLoad(ex: NextSessionInput): NextSessionLoad | null {
   const typicalReps = median(working.map((s) => s.reps));
 
   if (!skipped && allReps && enoughReserve) {
-    return { weight: round2(top + step), reps: low, kind: 'up', why: `Все подходы по плану и с запасом: можно прибавить ${fmt(step)} кг.` };
+    // про запас говорим, только если человек о нём сказал: 8 с телефона — это «ответа нет»
+    const plan = reserves.length ? 'по плану и с запасом' : 'по плану';
+    return { weight: round2(top + step), reps: low, kind: 'up', why: `Все подходы ${plan}: можно прибавить ${fmt(step)} кг.` };
   }
 
   const fewReps = typicalReps <= low - 2;

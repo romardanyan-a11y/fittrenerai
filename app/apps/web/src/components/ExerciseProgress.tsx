@@ -33,16 +33,21 @@ export function progressValue(item: Pick<ExerciseProgressItem, 'kind'>, v: numbe
 function TrendBadge({ item }: { item: ExerciseProgressItem }) {
   const pct = item.monthPct ?? item.changePct;
   if (pct == null) return <span style={{ fontSize: 13, color: 'var(--text-mute)', fontWeight: 600 }}>первые разы</span>;
+  // период словами: рядом на других экранах «темп в месяц» и «с начала» — числа разные, и это не спор
+  const period = item.monthPct != null ? 'за месяц' : 'с начала';
   const up = pct > 0.4;
   const down = pct < -0.4;
   const color = up ? 'var(--c-green-text)' : down ? 'var(--c-red)' : 'var(--text-mute)';
   return (
-    <span className="mono" style={{
-      display: 'inline-flex', alignItems: 'center', gap: 3, padding: '3px 8px', borderRadius: 999, fontSize: 13, fontWeight: 650,
-      // статус — тоном подписи на лунке, без цветной заливки (Quiet Status)
-      color, background: 'var(--surface-2)',
-    }}>
-      {up ? '▲' : down ? '▼' : '='} {pct > 0 ? '+' : ''}{String(pct).replace('.', ',')}%
+    <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+      <span className="mono" style={{
+        display: 'inline-flex', alignItems: 'center', gap: 3, padding: '3px 8px', borderRadius: 999, fontSize: 13, fontWeight: 650,
+        // статус — тоном подписи на лунке, без цветной заливки (Quiet Status)
+        color, background: 'var(--surface-2)',
+      }}>
+        {up ? '▲' : down ? '▼' : '='} {pct > 0 ? '+' : ''}{String(pct).replace('.', ',')}%
+      </span>
+      <span style={{ fontSize: 12, color: 'var(--text-mute)' }}>{period}</span>
     </span>
   );
 }
@@ -271,7 +276,7 @@ function ExerciseProgressSheet({ item, clientId, onClose }: { item: ExerciseProg
               <div style={{ fontSize: 14, color: 'var(--text-mute)', marginBottom: 6 }}>
                 {it.kind === 'weight' ? 'Максимум на раз по тренировкам' : it.kind === 'time' ? 'Лучшее время по тренировкам' : 'Лучшие повторы по тренировкам'}
               </div>
-              <TrendChart points={it.sessions.map((x) => ({ label: x.date.slice(5).split('-').reverse().join('.'), value: x.value }))} unit={it.kind === 'weight' ? ' кг' : it.kind === 'time' ? ' с' : ''} height={140} headline />
+              <TrendChart points={it.sessions.map((x) => ({ label: x.date.slice(5).split('-').reverse().join('.'), value: x.value }))} unit={it.kind === 'weight' ? ' кг' : it.kind === 'time' ? ' с' : ''} height={140} headline deltaNote="с начала" />
             </Card>
           )}
           {it.kind === 'weight' && <RepRecords sessions={it.sessions} />}

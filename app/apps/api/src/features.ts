@@ -213,7 +213,7 @@ function recoveryForecast(
     .sort((a, b) => b.eta - a.eta);
   if (!fatigued.length) return '';
   const names = fatigued.slice(0, 2).map((x) => (nameBySlug.get(x.slug) ?? x.slug).toLowerCase());
-  return `🔄 Нагруженные мышцы (${names.join(', ')}) восстановятся ${recoveryEtaRu(fatigued[0]!.eta)} — тогда и вернёмся сильнее!`;
+  return `🔄 Нагруженные мышцы (${names.join(', ')}) восстановятся ${recoveryEtaRu(fatigued[0]!.eta)} — тогда и вернёмся сильнее.`;
 }
 
 /**
@@ -2839,10 +2839,10 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     const levelUps = detectLevelUps(strengthBefore, strengthAfter);
 
     const lines = [
-      `💪 Тренировка «${w.title ?? 'Без названия'}» завершена!`,
+      `💪 Тренировка «${w.title ?? 'Без названия'}» завершена`,
       `Подходы: ${doneSets.length}/${totalSets} · Тоннаж: ${Math.round(tonnage)} кг${durationMin ? ` · ${durationMin} мин` : ''}${calories ? ` · ~${calories} ккал` : ''}`,
       ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — ≈ ${p.e1rm} кг на раз${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
-      ...levelUps.map((u) => `🎉 Новый уровень силы: «${LIFT_RU[u.lift]}» теперь ${u.to.label}!`),
+      ...levelUps.map((u) => `🎉 Новый уровень силы: «${LIFT_RU[u.lift]}» теперь ${u.to.label}`),
       streak > 1 ? `🔥 Серия: ${streak} нед. подряд` : '',
       ...facts.map((f) => `✨ ${f}`),
       recovery,

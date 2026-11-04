@@ -97,6 +97,7 @@ function Stats({ item, say, forClient }: { item: ExerciseProgressItem; say: (t: 
             unit={weighted ? ' кг' : item.kind === 'time' ? ' с' : ''}
             height={150}
             headline
+            deltaNote="с начала"
           />
         </Card>
       ) : (
