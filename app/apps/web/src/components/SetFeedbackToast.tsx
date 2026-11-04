@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { perHandWeight } from '../lib/perHand.js';
 import { useQuery } from '@tanstack/react-query';
-import { estimate1rm, setFeedback, nextSetWeight, pluralRu, type SetFeedback } from '@fit/domain';
+import { estimate1rm, setFeedback, nextSetWeight, pluralRu, loadStep, type SetFeedback } from '@fit/domain';
 import { isTimedExercise } from '@fit/shared';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
@@ -87,6 +87,8 @@ export function useSetFeedback({ quiet = false }: { quiet?: boolean } = {}) {
       compound: (ex.muscles?.length ?? 0) >= 2 || COMPOUND.test(ex.name),
       setIndex: ex.sets.filter((x) => x.done).length,
       perHand: perHandWeight(ex.name),
+      // последний подход упражнения: совета про «следующий подход» не даём (разбор 03.11.2026)
+      last: !ex.sets.some((x) => !x.done && x.id !== st.id),
     });
     const value = weighted ? estimate1rm(st.weight, st.reps, rirOf(st.rpe)) : st.reps;
     sessionBest.current.set(ex.exerciseId, Math.max(sb ?? 0, value));
@@ -100,7 +102,7 @@ export function useSetFeedback({ quiet = false }: { quiet?: boolean } = {}) {
       if (byReps && byReps.size > 0 && was > 0 && st.weight > was) {
         const kg = (n: number) => String(n).replace('.', ',');
         // «вес лёгкий» + рекорд — празднуем, но совет прибавить не теряем
-        feedback = { kind: 'record', title: `Рекорд: ${kg(st.weight)} кг на ${pluralRu(st.reps, 'повтор', 'повтора', 'повторов')}!`, hint: `было ${kg(was)} кг`, ...(fb.adjust ? { adjust: fb.adjust } : {}) };
+        feedback = { kind: 'record', title: `Рекорд: ${kg(st.weight)} кг на ${pluralRu(st.reps, 'повтор', 'повтора', 'повторов')}`, hint: `было ${kg(was)} кг`, ...(fb.adjust ? { adjust: fb.adjust } : {}) };
       }
       sessionRepBest.current.set(key, Math.max(sessionRepBest.current.get(key) ?? 0, st.weight));
     }
@@ -164,7 +166,7 @@ export function SetFeedbackToast() {
   const nextSet = exId ? workout?.exercises.find((e) => e.id === exId)?.sets.find((s) => !s.done && s.weight > 0) : undefined;
   // точный пересчёт по запасу заменяет грубое «+2,5 кг» / «−5 %»
   const canAdjust = !!adjust && !!exId && !!nextSet && !shown.rir;
-  const upStep = nextSet && nextSet.weight < 10 ? '1' : '2,5';
+  const upStep = nextSet ? String(loadStep(nextSet.weight, perHandWeight(workout?.exercises.find((e) => e.id === exId)?.name ?? ''))).replace('.', ',') : '2,5';
 
   function answerRir(rir: number) {
     const { exId: ex, setId } = shown!;

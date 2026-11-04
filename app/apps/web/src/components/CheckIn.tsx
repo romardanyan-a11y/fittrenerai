@@ -101,6 +101,8 @@ export function useCheckInGate(clientId: string, isSelf: boolean) {
   });
   const [pending, setPending] = useState<null | (() => void)>(null);
   const [draft, setDraft] = useState<DailyCheckIn>(NEUTRAL_CHECKIN);
+  // тронул ли человек шкалы: нейтральные «3 из 5» сами по себе ответом не считаются (разбор 03.11.2026, №6)
+  const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const skipKey = `fit.checkin.skip.${clientId}`;
 
@@ -108,10 +110,14 @@ export function useCheckInGate(clientId: string, isSelf: boolean) {
     // уже отмечено, отказались сегодня или ответ ещё не пришёл — не задерживаем старт
     if (today || !isFetched || storageGet(skipKey) === localDay()) { run(); return; }
     setDraft(NEUTRAL_CHECKIN);
+    setTouched(false);
     setPending(() => run);
   }
 
   async function submitAndStart() {
+    // ничего не выбрано — это «Пропустить»: иначе на главной появляется «Как ты? 3/5», которого человек не отмечал,
+    // а тренер получает выдуманную отметку
+    if (!touched) { skip(); return; }
     const run = pending;
     setSaving(true);
     try {
@@ -142,7 +148,7 @@ export function useCheckInGate(clientId: string, isSelf: boolean) {
       <p style={{ margin: '-4px 0 14px', fontSize: 14, lineHeight: 1.45, color: 'var(--text-dim)' }}>
         {isSelf ? 'Веса на сегодня подстроятся под самочувствие.' : 'Веса на сегодня подстроятся под самочувствие, а тренер увидит отметку.'}
       </p>
-      <CheckInScale value={draft} onChange={setDraft} />
+      <CheckInScale value={draft} onChange={(v) => { setTouched(true); setDraft(v); }} />
       {low && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--surface-2)', fontSize: 14, lineHeight: 1.4, color: 'var(--text-dim)' }}>
           <Icon name="sleep" size={15} style={{ color: 'var(--partial)', flexShrink: 0 }} />

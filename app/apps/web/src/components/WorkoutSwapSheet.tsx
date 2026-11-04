@@ -74,7 +74,8 @@ export function WorkoutSwapSheet({ clientId, exercise, otherExerciseIds, canFore
     const ex = shown;
     if (!ex || busy) return;
     if (ex.sets.some((s) => s.done)) {
-      const ok = await confirm({ title: `Заменить «${ex.name}»?`, message: 'Отметки сделанных подходов этого упражнения сбросятся.' });
+      // кнопка называется по действию: это замена, а не удаление (разбор 03.11.2026, №14)
+      const ok = await confirm({ title: `Заменить «${ex.name}»?`, message: 'Отметки сделанных подходов этого упражнения сбросятся, вес пересчитаем под новое.', confirmLabel: 'Заменить', danger: false });
       if (!ok) return;
     }
     setBusy(alt.exerciseId);

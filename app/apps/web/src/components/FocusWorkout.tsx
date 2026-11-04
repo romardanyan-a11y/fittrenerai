@@ -1,22 +1,23 @@
 import type React from 'react';
-import { perHandLabel } from '../lib/perHand.js';
+import { perHandLabel, perHandWeight } from '../lib/perHand.js';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
-import { formatClock, platesFor, recommendLoad, warmupLadder, pluralRu } from '@fit/domain';
+import { formatClock, platesFor, nearestAchievable, recommendLoad, warmupLadder, pluralRu, loadStep, loadStepLabel } from '@fit/domain';
 import { useRecordHint } from './RecordHint.js';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
-import { useWorkout } from '../store/workout.js';
+import { useWorkout, isWarmupSet } from '../store/workout.js';
 import { burstAtPointer } from '../lib/fx.js';
 import { useApp, useIsSelf } from '../store/app.js';
 import { backButton, haptics } from '../platform/telegram.js';
 import { playSound } from '../lib/sound.js';
+import { prefersReducedMotion } from '../lib/motion.js';
 import { useBottomStack } from '../lib/bottomStack.js';
 import { Icon, type IconName } from './Icon.js';
 import { gymHint } from '../lib/gymHint.js';
-import { Sheet, ListCard, ListRow, pressHandlers } from './ui.js';
+import { Sheet, ListCard, ListRow, Switch, pressHandlers } from './ui.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
 import { xdbGifUrl, XRAY_GROUND } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
@@ -45,6 +46,8 @@ type Props = {
   finishing: boolean;
   onTech: (ex: WorkoutExercise) => void;
   onReplace: (ex: WorkoutExercise) => void;
+  /** убрать упражнение из тренировки (с вопросом — он живёт на экране тренировки) */
+  onRemove: (ex: WorkoutExercise) => void;
   /** комментарий к подходу/упражнению (шторка CommentSheet) */
   onComment: (exId: string, setId: string | null) => void;
   onWorkoutComment: () => void;
@@ -57,6 +60,8 @@ type Props = {
   who?: string | null;
 };
 
+// зачёт — рабочие подходы; разминка (setType 'warmup') в счёт «N из M» и рекордов не идёт
+const isWarm = isWarmupSet;
 const byOrder = (a: WorkoutExercise, b: WorkoutExercise) => a.orderIndex - b.orderIndex;
 const fmt = (n: number) => String(n).replace('.', ',');
 const muscleName = (slug: string) => MUSCLE_GROUPS.find((m) => m.slug === slug)?.nameRu ?? slug;
@@ -70,7 +75,7 @@ function isBarbell(ex: WorkoutExercise): boolean {
   return isBarbellExercise(ex.name, ex.exerciseId);
 }
 
-export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, finishing, onTech, onReplace, onComment, onWorkoutComment, onGymMode, gymLabel, onGyms, who }: Props) {
+export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, finishing, onTech, onReplace, onRemove, onComment, onWorkoutComment, onGymMode, gymLabel, onGyms, who }: Props) {
   const workout = useWorkout((s) => s.workout);
   const rest = useWorkout((s) => s.rest);
   // занимается сам — тренера нет: комментарий «для себя», а не «тренер увидит»
@@ -92,22 +97,42 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   const lightDay = useWorkout((s) => s.lightDay);
   const undoLightDay = useWorkout((s) => s.undoLightDay);
   const dismissRestDone = useWorkout((s) => s.dismissRestDone);
+  const removeSet = useWorkout((s) => s.removeSet);
+  const prependWarmup = useWorkout((s) => s.prependWarmup);
+  const startRest = useWorkout((s) => s.startRest);
+  const restNotifyEnabled = useWorkout((s) => s.restNotifyEnabled);
+  const toggleRestNotify = useWorkout((s) => s.toggleRestNotify);
 
   const exs = useMemo(() => [...(workout?.exercises ?? [])].sort(byOrder), [workout?.exercises]);
-  const anyDone = exs.some((e) => e.sets.some((st) => st.done));
-  // активное упражнение — где отметили подход последним, пока в нём есть несделанные; потом — первое несделанное
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const anyDone = exs.some((e) => e.sets.some((st) => st.done && !isWarm(st)));
+  // активное упражнение — где отметили подход последним, пока в нём есть несделанные; потом — первое несделанное.
+  // Живёт в сторе: после перезагрузки экран возвращается туда же (разбор 03.11.2026, №11)
+  const activeId = useWorkout((s) => s.focusActiveId);
+  const setActiveId = useWorkout((s) => s.setFocusActive);
   const [exMenuFor, setExMenuFor] = useState<string | null>(null);
   const [howFor, setHowFor] = useState<string | null>(null);
   const [restFor, setRestFor] = useState<string | null>(null);
   const [restSheet, setRestSheet] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
   const moveExercise = useWorkout((s) => s.moveExercise);
-  // о тяжести спрашиваем один раз на упражнение — после первого подхода
-  const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set());
+  // о тяжести спрашиваем один раз на упражнение — после первого подхода; ответ переживает перезагрузку
+  const askedFirst = useWorkout((s) => s.askedFirst);
+  const markAskedFirst = useWorkout((s) => s.markAskedFirst);
+  // где человек правил вес и повторы: совет «лучше 42,5» там больше не показываем (№1)
+  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
+  const touch = (exId: string) => setTouched((prev) => (prev.has(exId) ? prev : new Set(prev).add(exId)));
+  // разминка показывается или нет — решается один раз, когда упражнение впервые на виду: иначе набор
+  // «60» в поле веса вставлял блок и двигал поле на 69 px (№1)
+  const warmDecided = useRef(new Map<string, boolean>());
+  const planAtStart = useRef(new Map<string, number>());
+  // первый подход, который ещё предстоит: разминка идёт первой, но пропущенная после начала работы не держит упражнение
+  const openIdx = (e: WorkoutExercise) => {
+    const workStarted = e.sets.some((st) => st.done && !isWarm(st));
+    return e.sets.findIndex((st) => !st.done && !(workStarted && isWarm(st)));
+  };
   // подсказка после подхода — в нижней полосе, не отдельным тостом
   const { shown: fbAny, dismiss: dismissFb } = useSetFeedback({ quiet: true });
-  const hasOpen = (e: WorkoutExercise) => e.sets.some((st) => !st.done);
+  const hasOpen = (e: WorkoutExercise) => openIdx(e) >= 0;
   const ex = exs.find((e) => e.id === activeId && hasOpen(e)) ?? exs.find(hasOpen) ?? exs[exs.length - 1];
   const idx = ex ? exs.indexOf(ex) : 0;
   const exMenuEx = exs.find((e) => e.id === exMenuFor) ?? null;
@@ -131,13 +156,29 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
     return () => { lock?.release?.().catch(() => undefined); };
   }, []);
 
-  const allSets = exs.flatMap((e) => e.sets);
+  const allSets = exs.flatMap((e) => e.sets.filter((st) => !isWarm(st)));
   const done = allSets.filter((s) => s.done).length;
   const allDone = allSets.length > 0 && done === allSets.length;
-  const curIdx = ex ? ex.sets.findIndex((s) => !s.done) : -1;
+  const curIdx = ex ? openIdx(ex) : -1;
   const cur = ex && curIdx >= 0 ? ex.sets[curIdx] : undefined;
   // «до рекорда»: сколько повторов с этим весом дадут новый максимум на раз
   const recordHint = useRecordHint(workout?.clientId ?? '', ex, cur);
+
+  // добавили упражнение — лента едет к его карточке, и оно становится активным (№4): раньше
+  // карточка оставалась за экраном, а видно было только уведомление «добавлено»
+  const prevCount = useRef<number | null>(null);
+  useEffect(() => {
+    const was = prevCount.current;
+    prevCount.current = exs.length;
+    if (was == null || exs.length <= was) return;
+    const added = exs[exs.length - 1];
+    if (!added) return;
+    setActiveId(added.id);
+    const t = window.setTimeout(() => {
+      document.querySelector(`[data-ex="${added.id}"]`)?.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    }, 260);
+    return () => window.clearTimeout(t);
+  }, [exs.length]);
 
   // после отметки следующий подход сам встаёт над нижней полосой — не надо листать мокрым пальцем
   const curRowRef = useRef<HTMLDivElement | null>(null);
@@ -151,14 +192,25 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   // сводка отметки: подход в любом упражнении ленты делает его активным
   function toggleSet(e: WorkoutExercise, st: WorkoutSet) {
     if (!st.id) return;
+    // ноль повторов — не подход: сначала нужно ввести число (в поле, а не галочкой «вслепую»)
+    if (!st.done && !(st.reps > 0)) {
+      haptics.selection();
+      setActiveId(e.id);
+      useApp.getState().toast(isTimedExercise(e.name) ? 'Сначала впиши секунды' : 'Сначала впиши повторы');
+      return;
+    }
     haptics.impact('medium');
-    if (!st.done) burstAtPointer({ count: 18, spread: 80 });
+    if (!st.done && !isWarm(st)) burstAtPointer({ count: 18, spread: 80 });
+    // сняли отметку — плашка «рекорд» / «лучше прошлого» вместе с ней уходит (таймер гасит стор)
+    if (st.done) dismissFb();
     setActiveId(e.id);
     toggleSetDone(e.id, st.id);
   }
 
-  const doneOfEx = ex ? ex.sets.filter((s) => s.done).length : 0;
-  const plannedReps = cur?.reps ?? ex?.sets[ex.sets.length - 1]?.reps ?? 0;
+  const workSets = ex ? ex.sets.filter((st) => !isWarm(st)) : [];
+  const curWork = workSets.find((st) => !st.done);
+  const doneOfEx = workSets.filter((s) => s.done).length;
+  const plannedReps = curWork?.reps ?? workSets[workSets.length - 1]?.reps ?? 0;
   // упражнение на время (планка): секунды вместо повторов, вес — только если есть
   const timed = ex ? isTimedExercise(ex.name) : false;
   const recordSetReps = useWorkout((s) => s.recordSetReps);
@@ -192,11 +244,16 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
     }
     setWatch({ setId: cur.id, startedAt: Date.now() });
   }
-  const weight = cur?.weight ?? ex?.sets[0]?.weight ?? 0;
+  const weight = curWork?.weight ?? workSets[0]?.weight ?? 0;
   const bar = ex ? isBarbell(ex) : false;
   const plates = bar && weight > 20 ? platesFor(weight, 20) : null;
+  // вес не собрать из блинов — говорим ближайший, а не молча рисуем меньший (разбор 03.11.2026)
+  const nearestKg = plates?.approximate ? (() => { const n = nearestAchievable(weight, 20); return Math.abs(n.up - weight) < Math.abs(weight - n.down) ? n.up : n.down; })() : null;
   // до 60 кг лесенка выходит бессмысленной (22,5×3 к рабочим 40) — там хватает пустого грифа
-  const warm = bar && doneOfEx === 0 && weight >= 60 ? warmupLadder(weight, 20) : [];
+  if (ex && !warmDecided.current.has(ex.id)) {
+    warmDecided.current.set(ex.id, bar && doneOfEx === 0 && !ex.sets.some(isWarm) && weight >= 60);
+  }
+  const warm = ex && warmDecided.current.get(ex.id) && doneOfEx === 0 && !ex.sets.some(isWarm) ? warmupLadder(weight, 20) : [];
   const restSec = restEx?.restSeconds ?? REST_DEFAULT;
   // перерендер раз в секунду даёт секундомер тренировки (elapsed) — отсюда и «+0:23»
   const overtimeSec = !rest.active && restDoneAtMs ? Math.floor((Date.now() - restDoneAtMs) / 1000) : null;
@@ -229,7 +286,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   function applySuggestion() {
     if (!ex || recWeight == null) return;
     haptics.success();
-    for (const s of ex.sets) if (!s.done && s.id) setSetWeight(ex.id, s.id, recWeight);
+    for (const s of ex.sets) if (!s.done && s.id && !isWarm(s)) setSetWeight(ex.id, s.id, recWeight);
   }
   // вес на сегодня — строкой до первого подхода, только если он другой и не дальше 25 % от
   // поставленного: иначе это, скорее всего, другой снаряд (гантель против пары), а не прогрессия
@@ -239,23 +296,24 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   const dayLighter = !!workout?.loadAdjust?.applied || lightDay;
   // другие повторы — другой вес: 60 × 10 ничего не говорит про 15 повторов, там прав план
   const sameReps = !!ex?.prev && Math.abs(ex.prev.reps - plannedReps) <= 2;
-  const showRec = !!ex && !!cur && !dayLighter && !deloadWeek && sameReps && doneOfEx === 0 && recWeight != null && cur.weight > 0
-    && recWeight !== cur.weight && Math.abs(recWeight - cur.weight) / cur.weight <= 0.25;
+  // правил вес или повторы сам — совет молчит: карточка выпрыгивала под палец и сбивала второе «+» (№1)
+  const showRec = !!ex && !!curWork && !touched.has(ex.id) && !dayLighter && !deloadWeek && sameReps && doneOfEx === 0 && recWeight != null && curWork.weight > 0
+    && recWeight !== curWork.weight && Math.abs(recWeight - curWork.weight) / curWork.weight <= 0.25;
 
   // совет после подхода («вес лёгкий» / «тяжеловат») — кнопкой, если впереди есть подход с весом
   const fbEx = fb ? exs.find((e) => e.id === fb.exId) : undefined;
   const fbNext = fbEx?.sets.find((s) => !s.done && s.weight > 0);
-  const fbAdjust = fb?.fb.adjust && fbNext ? { up: fb.fb.adjust === 'up', step: fbNext.weight < 10 ? '1' : '2,5' } : null;
+  const fbAdjust = fb?.fb.adjust && fbNext ? { up: fb.fb.adjust === 'up', step: String(loadStep(fbNext.weight, perHandWeight(fbEx!.name))).replace('.', ',') } : null;
 
   // «Как первый подход?» — один раз на упражнение, когда впереди есть подход с весом
-  const firstDone = ex?.sets.find((s) => s.done);
+  const firstDone = workSets.find((s) => s.done);
   const askFirst = !!ex && !timed && doneOfEx === 1 && !!firstDone?.id && firstDone.weight > 0
-    && !asked.has(ex.id) && ex.sets.some((s) => !s.done && s.weight > 0);
+    && !askedFirst.includes(ex.id) && workSets.some((s) => !s.done && s.weight > 0);
   const targetRir = ex?.targetRpe != null ? Math.max(0, Math.round(10 - ex.targetRpe)) : 2;
   function answerFirst(rir: number) {
     if (!ex || !firstDone?.id) return;
     haptics.selection();
-    setAsked((prev) => new Set(prev).add(ex.id));
+    markAskedFirst(ex.id);
     dismissFb();
     applyRirAnswer(ex.id, firstDone.id, rir);
   }
@@ -329,12 +387,17 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
         {exs.map((e) => {
           const active = e === ex;
           const isTimed = isTimedExercise(e.name);
-          const firstOpenSet = e.sets.findIndex((st) => !st.done);
-          const eDone = e.sets.filter((st) => st.done).length;
-          const planned = e.sets[Math.max(0, firstOpenSet)]?.reps ?? e.sets[e.sets.length - 1]?.reps ?? 0;
+          const eWork = e.sets.filter((st) => !isWarm(st));
+          const eDone = eWork.filter((st) => st.done).length;
+          // план в заголовке — наибольшее плановое число повторов: правка повторов в первом подходе
+          // не переписывает «4 × 8» в «4 × 9» (разбор 03.11.2026, №15)
+          // у сета без plannedReps план — число повторов, каким оно было, когда упражнение впервые легло на экран
+          if (!planAtStart.current.has(e.id)) planAtStart.current.set(e.id, Math.max(0, ...eWork.map((st) => st.plannedReps ?? st.reps)));
+          const planned = Math.max(planAtStart.current.get(e.id) ?? 0, ...eWork.map((st) => st.plannedReps ?? 0));
+          const warmN = e.sets.length - eWork.length;
           const how = isTimed ? '' : [rirPlain(e.targetRpe ?? null), tempoWords(e.tempo)].filter(Boolean).join(' · ');
           return (
-            <article key={e.id} style={{ ...card, padding: '12px 12px 6px' }}>
+            <article key={e.id} data-ex={e.id} style={{ ...card, padding: '12px 12px 6px' }}>
               {/* упражнение: техника миниатюрой, название, план; «⋯» — заменить, отдых, заметка */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <button
@@ -357,7 +420,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                     {e.supersetGroup ? 'Суперсет · ' : ''}{e.name}
                   </span>
                   <span style={{ display: 'block', margin: '2px 0 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.3 }}>
-                    {e.sets.length} × {isTimed ? fmtSeconds(planned) : planned}
+                    {eWork.length} × {isTimed ? fmtSeconds(planned) : planned}
                     {e.prev && <> · в прошлый раз {isTimed ? fmtSeconds(e.prev.reps) : `${fmt(e.prev.weight)}×${e.prev.reps}`}</>}
                     {/* гантели — вес одной: так считает генератор, так пишем и мы (без этого пара против одной давала ложный рекорд) */}
                     {!isTimed && perHandLabel(e.name) ? ` · ${perHandLabel(e.name)}` : ''}
@@ -374,7 +437,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                     forCoach={!!who}
                   />
                 )}
-                <button onClick={() => setExMenuFor(e.id)} aria-label={`${e.name}: заменить, отдых, заметка к подходу`} style={{ ...iconBtn, marginRight: -6 }}>
+                <button onClick={() => setExMenuFor(e.id)} aria-label={`${e.name}: заменить, отдых, убрать, заметка к подходу`} style={{ ...iconBtn, marginRight: -6 }}>
                   <Icon name="more" size={20} />
                 </button>
               </div>
@@ -397,8 +460,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                 </button>
               )}
 
-              {/* разминка и блины — сворачиваемой строкой у активного упражнения */}
-              {active && (plates?.perSide.length || warm.length > 0) ? (
+              {/* разминка и блины — у активного упражнения */}
+              {active && (plates?.perSide.length || warm.length > 0 || nearestKg != null) ? (
                 <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {warm.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
@@ -408,9 +471,23 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                           {fmt(w.weightKg)}×{w.reps}
                         </span>
                       ))}
+                      {/* разминку можно отметить подходами — не держать в голове (разбор 03.11.2026) */}
+                      <button
+                        type="button"
+                        onClick={() => { haptics.selection(); prependWarmup(e.id, warm.map((w) => ({ weight: w.weightKg, reps: w.reps }))); }}
+                        style={{ minHeight: 44, padding: '0 14px', borderRadius: 999, border: 0, background: 'var(--surface)', color: 'var(--text)', fontSize: 14, fontWeight: 650 }}
+                      >
+                        Добавить подходами
+                      </button>
                     </div>
                   )}
-                  {plates && plates.perSide.length > 0 && <LoadedBar weightKg={weight} caption />}
+                  {plates && (plates.perSide.length > 0 || nearestKg != null) && <LoadedBar weightKg={nearestKg ?? weight} caption={nearestKg == null} />}
+                  {nearestKg != null && (
+                    <div className="loaded-bar-cap">
+                      {fmt(weight)} из блинов не собрать — ближайшее <b>{fmt(nearestKg)}</b>
+                      {nearestKg > 20 ? <> ({platesFor(nearestKg, 20).perSide.map(fmt).join(' + ')} на сторону · гриф 20)</> : null}
+                    </div>
+                  )}
                 </div>
               ) : null}
 
@@ -453,20 +530,27 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                   <SetRow
                     key={st.id ?? si}
                     rowRef={active && si === curIdx ? curRowRef : undefined}
-                    index={si}
+                    index={si - (isWarm(st) ? 0 : warmN)}
+                    warm={isWarm(st)}
                     set={st}
                     current={active && si === curIdx}
                     timed={isTimed}
-                    onWeight={(v) => st.id && setSetWeight(e.id, st.id, v)}
+                    perHand={perHandWeight(e.name)}
+                    // касание поля делает упражнение активным: «−/+», совет и блины появляются сразу (№7)
+                    onActivate={() => setActiveId(e.id)}
+                    onWeight={(v) => { if (!st.id) return; touch(e.id); setSetWeight(e.id, st.id, v); }}
                     // повторы — факт этого подхода, а не новый план: раньше «сделал 2 из 10»
                     // переписывало цель следующих подходов на 2, а с «+2,5 кг» выходила двойная прибавка
-                    onReps={(v) => st.id && recordSetReps(e.id, st.id, v)}
-                    onStepWeight={(dir) => { if (!st.id) return; haptics.selection(); stepSetWeight(e.id, st.id, dir); }}
+                    onReps={(v) => { if (!st.id) return; touch(e.id); recordSetReps(e.id, st.id, v); }}
+                    onStepWeight={(dir) => { if (!st.id) return; touch(e.id); haptics.selection(); stepSetWeight(e.id, st.id, dir); }}
                     onStepReps={(dir) => {
                       if (!st.id) return;
+                      touch(e.id);
                       haptics.selection();
                       // на время — шагом 5 с (планка по секунде не прибавляется)
-                      recordSetReps(e.id, st.id, isTimed ? Math.max(5, Math.round(st.reps) + dir * 5) : Math.max(0, st.reps + dir));
+                      // свежее значение из стора: при удержании замыкание не обновляется
+                      const now = useWorkout.getState().workout?.exercises.find((x) => x.id === e.id)?.sets.find((x) => x.id === st.id)?.reps ?? st.reps;
+                      recordSetReps(e.id, st.id, isTimed ? Math.max(5, Math.round(now) + dir * 5) : Math.max(0, now + dir));
                     }}
                     onToggle={() => toggleSet(e, st)}
                   />
@@ -474,7 +558,25 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               </div>
               {/* «+ Сет» и отдых упражнения — одной строкой под таблицей */}
               <div style={{ display: 'flex', alignItems: 'stretch', marginTop: 4 }}>
-                <button onClick={() => { haptics.selection(); addSet(e.id); }} style={rowAction}>
+                {/* убрать лишний подход: нажали «+ Сет» зря — последний несделанный уходит одним касанием (№5) */}
+                {(() => {
+                  const last = e.sets[e.sets.length - 1];
+                  const canDrop = !!last?.id && !last.done && eWork.length > 1;
+                  return (
+                    <>
+                      <button
+                        onClick={() => { if (canDrop && last?.id) { haptics.selection(); removeSet(e.id, last.id); } }}
+                        disabled={!canDrop}
+                        aria-label="Убрать последний подход"
+                        style={{ ...rowAction, opacity: canDrop ? 1 : 0.35 }}
+                      >
+                        <Icon name="minus" size={16} /> Сет
+                      </button>
+                      <span aria-hidden style={{ width: 1, margin: '10px 0', background: 'var(--line)' }} />
+                    </>
+                  );
+                })()}
+                <button onClick={() => { haptics.selection(); addSet(e.id); }} aria-label="Добавить подход" style={rowAction}>
                   <Icon name="plus" size={16} /> Сет
                 </button>
                 <span aria-hidden style={{ width: 1, margin: '10px 0', background: 'var(--line)' }} />
@@ -560,7 +662,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               </div>
             );
           }
-          if (fb) {
+          // всё отмечено — «Все подходы записаны» важнее подсказки (кроме рекорда: он короткий и праздничный)
+          if (fb && !(allDone && fb.fb.kind !== 'record')) {
             // рекорд — жёлтой плашкой с хлопком прямо в момент подхода (как живой PR у Hevy;
             // жёлтый — «рекорды»): награда в момент усилия, а не потом в «Итоге»
             const pr = fb.fb.kind === 'record';
@@ -629,8 +732,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           // нажал, увидел «удерживай» и закрыл. От двойного касания защищает короткая задержка
           <FinishButton onFinish={onFinish} finishing={finishing} style={cta} />
         ) : resting ? (
-          // таймер отдыха: +15, −15 и выключить — сразу под пальцем, без шторки
-          <div style={barStyle}>
+          // таймер отдыха: +15, −15 и выключить — сразу под пальцем, без шторки; ниже — сколько сделано и «Завершить»
+          <div style={{ ...barStyle, flexWrap: 'wrap' }}>
             <button
               onClick={() => { haptics.selection(); setRestFor(null); setRestSheet(true); }}
               aria-label={overtime != null ? `Отдых закончился ${formatClock(overtime)} назад. Настроить отдых` : `Отдых ${formatClock(Math.max(0, rest.left))}. Настроить отдых`}
@@ -641,11 +744,10 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                 {overtime != null ? `+${formatClock(overtime)}` : formatClock(Math.max(0, rest.left))}
               </span>
             </button>
+            {/* «+15» нужен и после конца отдыха: не отдохнул — добавил, а не нажимай «Убрать» и запускай заново */}
+            <RestBtn icon="plus" label="15 сек" aria="Прибавить 15 секунд" onClick={() => { haptics.selection(); addRest(15); }} />
             {rest.active && (
-              <>
-                <RestBtn icon="plus" label="15 сек" aria="Прибавить 15 секунд" onClick={() => { haptics.selection(); addRest(15); }} />
-                <RestBtn icon="minus" label="15 сек" aria="Убавить 15 секунд" onClick={() => { haptics.selection(); addRest(-15); }} />
-              </>
+              <RestBtn icon="minus" label="15 сек" aria="Убавить 15 секунд" onClick={() => { haptics.selection(); addRest(-15); }} />
             )}
             <RestBtn
               icon="close"
@@ -654,6 +756,15 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               danger={rest.active}
               onClick={() => { haptics.selection(); if (rest.active) skipRest(); else dismissRestDone(); }}
             />
+            {/* на отдыхе тоже видно, сколько сделано, и можно закончить: раньше «Завершить» прятался, пока не нажмёшь «Выкл» */}
+            {done > 0 && (
+              <div style={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--line)', marginTop: 2, paddingLeft: 8 }}>
+                <span className="num" style={{ flex: 1, minWidth: 0, fontSize: 14, color: 'var(--text-mute)' }}>{done} из {allSets.length}</span>
+                <button onClick={onFinish} disabled={finishing} style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', border: 0, background: 'none', color: 'var(--text)', fontSize: 14, fontWeight: 650 }}>
+                  {finishing ? 'Сохраняем…' : 'Завершить'}
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           // нет отдыха — время тренировки и сколько сделано; завершить можно с первого подхода
@@ -664,6 +775,10 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               </span>
               <span className="num" style={{ display: 'block', fontSize: 26, fontWeight: 650, lineHeight: 1.1, letterSpacing: '-0.02em' }}>{formatClock(elapsed)}</span>
             </div>
+            {/* после случайного «Выкл» таймер возвращается отсюда: выбрал время — пошёл отсчёт */}
+            {done > 0 && (
+              <RestBtn icon="timer" label="Отдых" aria="Запустить таймер отдыха" onClick={() => { haptics.selection(); setRestFor(null); setRestSheet(true); }} />
+            )}
             {done > 0 && (
               <button onClick={onFinish} disabled={finishing} style={{ flexShrink: 0, minHeight: 48, padding: '0 20px', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 15, fontWeight: 650 }}>
                 {finishing ? 'Сохраняем…' : 'Завершить'}
@@ -681,10 +796,12 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
             groups={[{ items: [
               // техника и заметка к упражнению — уже на экране (анимация, «Как выполнять», значок
               // заметки): здесь только то, чего на экране нет (разбор 12.10.2026)
-              { icon: 'refresh', label: 'Заменить', sub: 'другое упражнение, подходы сохранятся', tone: 'ink', onClick: () => onReplace(exMenuEx) },
+              { icon: 'refresh', label: 'Заменить', sub: 'другое упражнение, вес пересчитаем', tone: 'ink', onClick: () => onReplace(exMenuEx) },
               { icon: 'timer', label: 'Отдых', sub: `между подходами · ${restTxt(exMenuEx.restSeconds ?? REST_DEFAULT)}`, tone: 'blue', onClick: () => { setRestFor(exMenuEx.id); setRestSheet(true); } },
               { icon: 'note', label: 'Заметка к подходу', sub: 'к этому подходу: «последний в раскачку»', tone: 'yellow', onClick: () => onComment(exMenuEx.id, (exMenuEx.sets.find((st) => !st.done) ?? exMenuEx.sets[exMenuEx.sets.length - 1])?.id ?? null), wide: true },
               { icon: 'video', label: 'Техника целиком', sub: 'видео тренера, мышцы и прошлые подходы', tone: 'red', onClick: () => onTech(exMenuEx), wide: true },
+              // перепутал или тренажёр занят надолго: убрать упражнение вместе с подходами (спросим, если есть отметки)
+              { icon: 'trash', label: 'Убрать упражнение', sub: 'вместе с подходами', onClick: () => onRemove(exMenuEx), wide: true, danger: true },
             ] }]}
           />
         )}
@@ -727,7 +844,12 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           {(REST_PRESETS.includes(restSec) ? REST_PRESETS : [...REST_PRESETS, restSec].sort((a, b) => a - b)).map((sec) => (
             <button
               key={sec}
-              onClick={() => { if (restEx) setExerciseRest(restEx.id, sec); setRestSheet(false); }}
+              onClick={() => {
+                if (restEx) setExerciseRest(restEx.id, sec);
+                // шторка открыта с полосы (restFor пуст) и таймер выключен — выбор времени его запускает (№12)
+                if (restFor == null && !rest.active) startRest(restEx?.id ?? null, sec);
+                setRestSheet(false);
+              }}
               aria-pressed={restSec === sec}
               style={{
                 // выбранное значение — чип, красным блина (DESIGN.md: Chips)
@@ -738,6 +860,16 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               {restTxt(sec)}
             </button>
           ))}
+        </div>
+        {/* свёрнутое приложение вибрации не слышит: единственный способ узнать, что отдых кончился, —
+            сообщение от бота; раньше переключатель был только в «Списке» (разбор 03.11.2026, №13) */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, padding: '10px 14px', borderRadius: 14, background: 'var(--surface-2)' }}>
+          <Icon name="bell" size={18} style={{ flexShrink: 0, color: 'var(--text-dim)' }} />
+          <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, lineHeight: 1.3 }}>
+            Написать в Telegram, если сверну
+            <span style={{ display: 'block', fontSize: 14, fontWeight: 400, color: 'var(--text-mute)' }}>{restNotifyEnabled ? 'Включено' : 'Выключено'}</span>
+          </span>
+          <Switch on={restNotifyEnabled} onChange={() => toggleRestNotify()} label="Написать в Telegram, когда отдых кончится, если приложение свёрнуто" />
         </div>
         <p style={{ margin: '12px 2px 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
           Тяжёлой базе — 2–4 минуты, изоляции — минута-полторы. Таймер запускается сам после каждого подхода.
@@ -755,54 +887,73 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
  * клавиатуру, стереть и набрать число заново — в зале, между подходами. Вес тянет за собой
  * следующие подходы с тем же весом (как в тренировке списком); повторы — только этот подход.
  */
-function SetRow({ rowRef, index, set, current, timed, onWeight, onReps, onStepWeight, onStepReps, onToggle }: {
+function SetRow({ rowRef, index, set, warm, current, timed, perHand, onActivate, onWeight, onReps, onStepWeight, onStepReps, onToggle }: {
   rowRef?: React.MutableRefObject<HTMLDivElement | null>;
-  index: number; set: WorkoutSet; current: boolean; timed?: boolean;
+  index: number; set: WorkoutSet; warm?: boolean; current: boolean; timed?: boolean; perHand?: boolean;
+  onActivate: () => void;
   onWeight: (v: number) => void; onReps: (v: number) => void;
   onStepWeight: (dir: 1 | -1) => void; onStepReps: (dir: 1 | -1) => void; onToggle: () => void;
 }) {
-  const commit = (raw: string, apply: (v: number) => void, int: boolean) => {
-    const v = Number(raw.replace(',', '.'));
-    if (Number.isFinite(v) && v >= 0) apply(int ? Math.round(v) : Math.round(v * 4) / 4);
+  const name = warm ? `Разминка ${index + 1}` : `Подход ${index + 1}`;
+  /**
+   * Поле числа теряло данные (разбор 03.11.2026, №2): стёр вес и ушёл — все подходы становились
+   * 0×8; стёр повторы — подход «0» отмечался сделанным; 41,25 округлялось до 41,3. Теперь пустое
+   * или негодное поле возвращает прежнее значение, остальное сохраняется до сотых.
+   */
+  const commit = (el: HTMLInputElement, shown: string, was: number, apply: (v: number) => void, int: boolean) => {
+    const raw = el.value.trim().replace(',', '.');
+    const v = raw === '' ? NaN : Number(raw);
+    if (!Number.isFinite(v) || v < 0) { el.value = shown; return; }
+    const next = int ? Math.round(v) : Math.round(v * 100) / 100;
+    if (next === was) { el.value = shown; return; }
+    apply(next);
   };
+  // Enter — «готово»: убирает клавиатуру и применяет число
+  const enter = (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') e.currentTarget.blur(); };
   const steppers = current && !set.done;
+  const weightShown = set.weight > 0 ? fmt(set.weight) : '';
+  const repsShown = String(set.reps);
   return (
     <div ref={rowRef ? (el) => { rowRef.current = el; } : undefined} style={{
       // прокрутка к подходу учитывает липкую шапку и нижнюю полосу
       scrollMarginTop: 90, scrollMarginBottom: 'calc(var(--bottom-stack, 120px) + 12px)',
     }}>
       <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 6 }}>
-        {/* сделан — номер, поля и галочка зелёные: строка видна издалека */}
-        <span style={{
+        {/* сделан — номер, поля и галочка зелёные: строка видна издалека; разминка — «Р» вместо номера */}
+        <span aria-hidden={warm ? undefined : true} aria-label={warm ? name : undefined} style={{
           justifySelf: 'center', width: 32, height: 32, borderRadius: 999, display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 600,
           background: set.done ? 'var(--plate-green)' : current ? 'var(--volt)' : 'var(--surface-2)',
           color: set.done ? '#fff' : current ? 'var(--volt-ink)' : 'var(--text-dim)',
         }}>
-          {index + 1}
+          {warm ? 'Р' : index + 1}
         </span>
         <input
           key={`w-${set.weight}`}
-          defaultValue={set.weight > 0 ? fmt(set.weight) : ''}
+          defaultValue={weightShown}
           placeholder="—"
           inputMode="decimal"
-          aria-label={`Подход ${index + 1}: вес, кг`}
-          onFocus={(e) => e.currentTarget.select()}
-          onBlur={(e) => commit(e.currentTarget.value || '0', onWeight, false)}
+          enterKeyHint="done"
+          aria-label={`${name}: вес, кг`}
+          onFocus={(e) => { e.currentTarget.select(); onActivate(); }}
+          onKeyDown={enter}
+          onBlur={(e) => commit(e.currentTarget, weightShown, set.weight, onWeight, false)}
           style={cell(set.done)}
         />
         <input
           key={`r-${set.reps}`}
-          defaultValue={String(set.reps)}
+          defaultValue={repsShown}
           inputMode="numeric"
-          aria-label={`Подход ${index + 1}: ${timed ? 'секунды' : 'повторы'}`}
-          onFocus={(e) => e.currentTarget.select()}
-          onBlur={(e) => commit(e.currentTarget.value || '0', onReps, true)}
+          enterKeyHint="done"
+          aria-label={`${name}: ${timed ? 'секунды' : 'повторы'}`}
+          onFocus={(e) => { e.currentTarget.select(); onActivate(); }}
+          onKeyDown={enter}
+          onBlur={(e) => commit(e.currentTarget, repsShown, set.reps, onReps, true)}
           style={cell(set.done)}
         />
         <button
           onClick={onToggle}
           aria-pressed={set.done}
-          aria-label={set.done ? `Подход ${index + 1} сделан — снять отметку` : `Отметить подход ${index + 1}`}
+          aria-label={set.done ? `${name} сделан — снять отметку` : `Отметить ${warm ? 'разминку' : 'подход'} ${index + 1}`}
           style={{
             // отметка подхода — главный жест тренировки: цель 44 px
             justifySelf: 'center', width: 44, height: 44, padding: 0, borderRadius: 999, border: 0, display: 'grid', placeItems: 'center',
@@ -820,9 +971,9 @@ function SetRow({ rowRef, index, set, current, timed, onWeight, onReps, onStepWe
           <span />
           {/* на время без веса (планка) — вес не прибавляют, только секунды */}
           {!timed || set.weight > 0
-            ? <StepPair what={`Подход ${index + 1}: вес`} step="2,5 кг" onStep={onStepWeight} />
+            ? <StepPair what={`${name}: вес`} step={loadStepLabel(loadStep(set.weight, perHand))} onStep={onStepWeight} />
             : <span />}
-          <StepPair what={`Подход ${index + 1}: ${timed ? 'секунды' : 'повторы'}`} step={timed ? '5 с' : '1'} onStep={onStepReps} />
+          <StepPair what={`${name}: ${timed ? 'секунды' : 'повторы'}`} step={timed ? '5 с' : '1'} onStep={onStepReps} />
           <span />
         </div>
       )}
@@ -830,21 +981,55 @@ function SetRow({ rowRef, index, set, current, timed, onWeight, onReps, onStepWe
   );
 }
 
-/** «−» и «+» под полем: шаг подписан для экранного диктора, на экране — только знаки. */
+/**
+ * «−» и «+» под полем: шаг подписан для экранного диктора, на экране — только знаки. Касание — один шаг;
+ * удержание — шаги подряд с вибрацией выбора (разбор 03.11.2026: до 20 нажатий, чтобы набрать десять килограммов).
+ */
 function StepPair({ what, step, onStep }: { what: string; step: string; onStep: (dir: 1 | -1) => void }) {
+  const latest = useRef(onStep);
+  latest.current = onStep;
+  const wait = useRef<number | null>(null);
+  const every = useRef<number | null>(null);
+  const held = useRef(false);
+  const stop = () => {
+    if (wait.current != null) window.clearTimeout(wait.current);
+    if (every.current != null) window.clearInterval(every.current);
+    wait.current = null;
+    every.current = null;
+  };
+  useEffect(() => stop, []);
+  const press = pressHandlers<HTMLButtonElement>();
   return (
     // data-repeat: «+» три раза подряд — это +3 повтора, а не «не срабатывает» в статистике
     <div data-repeat style={{ display: 'flex', gap: 4, minWidth: 0 }}>
       {([-1, 1] as const).map((dir) => (
         <button
           key={dir}
-          onClick={() => onStep(dir)}
+          onClick={() => {
+            // после удержания шаги уже сделаны — отпускание не должно добавить ещё один
+            if (held.current) { held.current = false; return; }
+            onStep(dir);
+          }}
           aria-label={`${what} ${dir < 0 ? '−' : '+'}${step}`}
-          {...pressHandlers<HTMLButtonElement>()}
+          onPointerDown={(e) => {
+            press.onPointerDown(e);
+            held.current = false;
+            stop();
+            wait.current = window.setTimeout(() => {
+              held.current = true;
+              latest.current(dir);
+              every.current = window.setInterval(() => latest.current(dir), 140);
+            }, 420);
+          }}
+          onPointerUp={(e) => { press.onPointerUp(e); stop(); }}
+          onPointerLeave={(e) => { press.onPointerLeave(e); stop(); }}
+          onPointerCancel={(e) => { press.onPointerCancel(e); stop(); }}
+          onContextMenu={(e) => e.preventDefault()}
           style={{
             // 44 px (было 36): ± веса и повторов — самые частые нажатия в зале, мокрым пальцем
             flex: 1, minWidth: 0, height: 44, borderRadius: 12, border: 0, padding: 0,
             background: 'var(--surface-2)', color: 'var(--text-dim)', display: 'grid', placeItems: 'center',
+            userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'manipulation',
           }}
         >
           <Icon name={dir < 0 ? 'minus' : 'plus'} size={16} strokeWidth={2.6} />

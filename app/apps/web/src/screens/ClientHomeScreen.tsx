@@ -138,7 +138,8 @@ function ClientHomeInner() {
   // «Добить: …» — недоделанное с прошлой тренировки: наверху, отдельно от назначенного тренером
   const carry = assignedAll.filter((a) => a.carryOver);
   const assigned = assignedAll.filter((a) => !a.carryOver);
-  function startPlanned(id: string) {
+  function startPlanned(id: string, dayTitle?: string | null) {
+    if (blockedByRunning(dayTitle)) return;
     checkInGate(() => void startPlannedNow(id));
   }
   async function startPlannedNow(id: string) {
@@ -205,6 +206,25 @@ function ClientHomeInner() {
     refetchOnWindowFocus: true,
   });
 
+  // Идёт тренировка (в телефоне или на сервере): «Начать» не подменяет её другой, а возвращает в неё;
+  // другой день — уведомление «Сначала заверши …». Раньше открывалась идущая — без единого слова (разбор 03.11.2026, №9).
+  const storedWorkout = useWorkout((s) => s.workout);
+  const runningNow = storedWorkout && storedWorkout.status !== 'completed' ? storedWorkout : null;
+  const dayName = (t?: string | null) => (t ?? '').split(':')[0]!.split(' · ')[0]!.trim().toLowerCase();
+  const runningTitle = runningNow?.title ?? activeWorkout?.title ?? null;
+  const isRunning = !!runningNow || !!activeWorkout;
+  const sameAsRunning = (dayTitle: string) => isRunning && !!runningTitle && dayName(dayTitle) === dayName(runningTitle);
+  /** true — старт перехвачен: либо вернули в идущую, либо объяснили, почему другую нельзя */
+  function blockedByRunning(dayTitle?: string | null): boolean {
+    if (!isRunning) return false;
+    if (dayTitle && sameAsRunning(dayTitle)) {
+      go(`/clients/${runningNow?.clientId ?? activeWorkout?.clientId ?? clientId}/workout`);
+    } else {
+      toast(`Сначала заверши «${runningTitle ? dayName(runningTitle).replace(/^./, (c) => c.toUpperCase()) : 'тренировку'}»`);
+    }
+    return true;
+  }
+
   const lastNote = chatInfo?.last ?? null;
   // «сегодняшний» день программы: по расписанию — тренировка, назначенная на сегодня
   // (нет её — сегодня отдых); без расписания (плавающий график) — следующая по порядку
@@ -241,6 +261,7 @@ function ClientHomeInner() {
       : null;
 
   function startToday() {
+    if (blockedByRunning(todayDay?.title)) return;
     checkInGate(() => void startTodayNow());
   }
   async function startTodayNow() {
@@ -266,6 +287,7 @@ function ClientHomeInner() {
   // день выбран буквой — на карточке он: название, состав, гриф и кнопка
   const pickedPlan = pickedDay ? program?.weeks.find((w) => w.week === pickedDay.week)?.days[pickedDay.day - 1] ?? null : null;
   function pickDay(d: PickDay) {
+    if (blockedByRunning(d.title)) return;
     if (booked && d.week === booked.week && d.day === booked.day) { startToday(); return; }
     if (!booked && restHero && d.week === restHero.session.week && d.day === restHero.session.day) { startPlanned(restHero.session.id); return; }
     // пропущенную свою тренировку — переносим на сегодня: следующие сдвигаются, и расписание
@@ -347,7 +369,7 @@ function ClientHomeInner() {
         title={(pickedPlan ?? todayDay).title.split(':')[0]!.trim()}
         sub={daySummary(pickedPlan ?? todayDay)}
         barKg={firstBarKg(pickedPlan ?? todayDay)}
-        action={{ label: 'Начать', icon: 'play', onClick: () => { if (pickedDay) pickDay(pickedDay); else void startToday(); } }}
+        action={{ label: sameAsRunning((pickedPlan ?? todayDay).title) ? 'Вернуться к тренировке' : 'Начать', icon: 'play', onClick: () => { if (pickedDay) pickDay(pickedDay); else void startToday(); } }}
         days={dayChips}
         onOpen={() => setDayPreview(true)}
       />
@@ -361,7 +383,7 @@ function ClientHomeInner() {
         title={(pickedPlan ?? restHero.day).title.split(':')[0]!.trim()}
         barKg={firstBarKg(pickedPlan ?? restHero.day)}
         sub={pickedPlan ? daySummary(pickedPlan) : `следующая — ${fmtWhen(restHero.session.scheduledAt)}`}
-        action={{ label: 'Сделать сегодня', ghost: true, onClick: () => { if (pickedDay) pickDay(pickedDay); else void startPlanned(restHero.session.id); } }}
+        action={{ label: sameAsRunning((pickedPlan ?? restHero.day).title) ? 'Вернуться к тренировке' : 'Сделать сегодня', ghost: true, onClick: () => { if (pickedDay) pickDay(pickedDay); else void startPlanned(restHero.session.id, restHero.day.title); } }}
         days={dayChips}
         onOpen={() => setDayPreview(true)}
       />
@@ -588,7 +610,7 @@ function ClientHomeInner() {
               minutes={minutes}
               clientId={clientId}
               canSwap={isSelf}
-              onStart={() => { setDayPreview(false); void startPlanned(restHero.session.id); }}
+              onStart={() => { setDayPreview(false); void startPlanned(restHero.session.id, restHero.day.title); }}
               onClose={() => setDayPreview(false)}
             />
           )}

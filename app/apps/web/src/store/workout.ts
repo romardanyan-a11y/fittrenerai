@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Workout, WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise } from '@fit/shared';
-import { stepWeight, stepReps, cycleRpe } from '@fit/domain';
+import { stepWeight, stepReps, cycleRpe, loadStep } from '@fit/domain';
+import { perHandWeight } from '../lib/perHand.js';
 import { haptics } from '../platform/telegram.js';
 import { useApp } from './app.js';
 import { api } from '../api/index.js';
@@ -52,6 +53,13 @@ interface WorkoutState {
   restNotifyEnabled: boolean;
   /** последний отмеченный подход — для подсказки «лучше прошлого / рекорд» (не сохраняется) */
   lastDone: { exId: string; setId: string; at: number } | null;
+  /**
+   * Упражнение, на котором человек остановился в ленте (разбор 03.11.2026, №11): после
+   * перезагрузки экран возвращается к нему, а не к первому с несделанными подходами.
+   */
+  focusActiveId: string | null;
+  /** упражнения, о тяжести первого подхода которых уже спросили — второй раз не спрашиваем */
+  askedFirst: string[];
 
   setWorkout: (w: Workout) => void;
   clear: () => void;
@@ -119,9 +127,21 @@ interface WorkoutState {
   /** «вес лёгкий» — оставшиеся подходы на шаг блина тяжелее; вернёт вес следующего */
   heavierExercise: (exId: string) => number | null;
   toggleRestNotify: () => void;
+  setFocusActive: (exId: string | null) => void;
+  markAskedFirst: (exId: string) => void;
+  /** запустить отдых заново — после случайного «Выкл» (выбор длительности в шторке отдыха) */
+  startRest: (exId: string | null, sec: number) => void;
 }
 
 const REST_DEFAULT = 120;
+
+/**
+ * Разминочный подход (кнопка «Добавить подходами» у разминки штанги). В типе WorkoutSet поля
+ * setType нет (это общий тип с сервером) — читаем его отсюда, одним местом.
+ */
+export function isWarmupSet(st: WorkoutSet): boolean {
+  return (st as { setType?: string }).setType === 'warmup';
+}
 
 function mapExercise(
   w: Workout,
@@ -175,11 +195,14 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   lightDay: null,
   attachedMedia: {},
   lastDone: null,
+  focusActiveId: null,
+  askedFirst: [],
   restNotifyEnabled: false,
 
   setWorkout: (w) => set({
     workout: w, elapsedSec: 0, startedAtMs: Date.now(), lastActiveAtMs: Date.now(), idlePaused: false,
     rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: null, lightDay: null,
+    focusActiveId: null, askedFirst: [], lastDone: null,
   }),
   mergeLoadAdjust: (fresh) => {
     const w = get().workout;
@@ -199,6 +222,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   clear: () => set({
     workout: null, elapsedSec: 0, startedAtMs: null, lastActiveAtMs: null, idlePaused: false, restEndsAtMs: null, restStartedAtMs: null,
     rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {}, restDoneAtMs: null, lightDay: null,
+    focusActiveId: null, askedFirst: [], lastDone: null,
   }),
 
   /**
@@ -213,7 +237,9 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     set({
       workout: mapExercise(w, exId, (ex) => {
         const cur = ex.sets.find((s) => s.id === setId);
-        return cur ? spreadFrom(ex, setId, 'weight', stepWeight(cur.weight, dir)) : ex;
+        // шаг под снаряд: гантели, гири и лёгкие веса — по килограмму, остальное — 2,5 кг;
+        // вниз шаг считаем от веса чуть ниже, чтобы 10 → 9, а не 7,5 (и обратно 9 → 10)
+        return cur ? spreadFrom(ex, setId, 'weight', stepWeight(cur.weight, dir, loadStep(dir < 0 ? cur.weight - 0.01 : cur.weight, perHandWeight(ex.name)))) : ex;
       }),
     });
   },
@@ -235,7 +261,8 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     const w = get().workout;
     if (!w || !Number.isFinite(value) || value < 0) return;
     haptics.selection();
-    const to = Math.round(value * 10) / 10;
+    // до сотых: 41,25 остаётся 41,25 (было до десятых — 41,3)
+    const to = Math.round(value * 100) / 100;
     set({ workout: mapExercise(w, exId, (ex) => spreadFrom(ex, setId, 'weight', to)) });
   },
   setSetReps: (exId, setId, value) => {
@@ -326,33 +353,47 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
         return { ...s, done: nowDone, rpe: nowDone && s.rpe == null ? 8 : s.rpe };
       }),
     );
-    set({ workout: next, ...(nowDone ? { lastDone: { exId, setId, at: Date.now() } } : {}) });
-    if (nowDone) {
-      haptics.impact('medium');
-      // суперсет: если у упражнения есть «пара» дальше по связке — отдыха нет,
-      // тренер сразу переходит к следующему упражнению. Отдых — только после
-      // последнего упражнения связки (или у обычного одиночного упражнения).
-      const cur = next.exercises.find((e) => e.id === exId);
-      const grp = cur?.supersetGroup ?? null;
-      const hasNextInGroup = grp != null
-        && next.exercises.some((e) => e.supersetGroup === grp && e.orderIndex > (cur?.orderIndex ?? 0));
-      // отдых — свой у каждого упражнения: из программы (3 мин после тяжёлой базы,
-      // минута после пресса) или тот, что человек выбрал в таймере в прошлый раз.
-      // Раньше всегда было 2 минуты, а назначенный программой отдых терялся.
-      const dur = cur?.restSeconds ?? REST_DEFAULT;
-      // последний подход тренировки — отдыхать уже не перед чем: таймер не запускаем
-      // (он ложился поверх «Все подходы записаны» и карточки прогресса — разбор 12.10.2026)
-      const allDoneNow = next.exercises.every((e) => e.sets.every((x) => x.done));
-      set(hasNextInGroup || allDoneNow
-        ? { rest: { active: false, left: 0, total: dur }, restEndsAtMs: null, restExId: null, restDoneAtMs: null }
-        : {
-            rest: { active: true, left: dur, total: dur },
-            restEndsAtMs: Date.now() + dur * 1000,
-            restStartedAtMs: Date.now(),
-            restExId: exId,
-            restDoneAtMs: null,
-          });
+    const marked = next.exercises.find((e) => e.id === exId)?.sets.find((x) => x.id === setId);
+    // разминка — не зачёт: без подсказки «рекорд», без частиц, отдых короче
+    const isWarm = !!marked && isWarmupSet(marked);
+    set({ workout: next, ...(nowDone && !isWarm ? { lastDone: { exId, setId, at: Date.now() } } : {}) });
+    if (!nowDone) {
+      // сняли отметку (случайное касание) — вместе с ней уходят её последствия: таймер отдыха
+      // этого упражнения и подсказка «рекорд» / «лучше прошлого» (разбор 03.11.2026, №3)
+      const st = get();
+      const patch: Partial<WorkoutState> = {};
+      if (st.lastDone?.setId === setId) patch.lastDone = null;
+      if (st.restExId === exId && (st.rest.active || st.restDoneAtMs != null)) {
+        Object.assign(patch, { rest: { active: false, left: 0, total: st.rest.total }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: null, restExId: null });
+      }
+      if (Object.keys(patch).length) set(patch);
+      return;
     }
+    haptics.impact('medium');
+    // суперсет: если у упражнения есть «пара» дальше по связке — отдыха нет,
+    // тренер сразу переходит к следующему упражнению. Отдых — только после
+    // последнего упражнения связки (или у обычного одиночного упражнения).
+    const cur = next.exercises.find((e) => e.id === exId);
+    const grp = cur?.supersetGroup ?? null;
+    const hasNextInGroup = grp != null
+      && next.exercises.some((e) => e.supersetGroup === grp && e.orderIndex > (cur?.orderIndex ?? 0));
+    // отдых — свой у каждого упражнения: из программы (3 мин после тяжёлой базы,
+    // минута после пресса) или тот, что человек выбрал в таймере в прошлый раз.
+    // Раньше всегда было 2 минуты, а назначенный программой отдых терялся.
+    const dur = isWarm ? Math.min(cur?.restSeconds ?? REST_DEFAULT, 60) : (cur?.restSeconds ?? REST_DEFAULT);
+    // последний подход тренировки — отдыхать уже не перед чем: таймер не запускаем
+    // (он ложился поверх «Все подходы записаны» и карточки прогресса — разбор 12.10.2026);
+    // неотмеченная разминка в счёт не идёт
+    const allDoneNow = next.exercises.every((e) => e.sets.every((x) => x.done || isWarmupSet(x)));
+    set(hasNextInGroup || allDoneNow
+      ? { rest: { active: false, left: 0, total: dur }, restEndsAtMs: null, restExId: null, restDoneAtMs: null }
+      : {
+          rest: { active: true, left: dur, total: dur },
+          restEndsAtMs: Date.now() + dur * 1000,
+          restStartedAtMs: Date.now(),
+          restExId: exId,
+          restDoneAtMs: null,
+        });
   },
   prependWarmup: (exId, warm) => {
     const w = get().workout;
@@ -492,7 +533,9 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
         patch.rest = { active: false, left: 0, total: st.rest.total };
         patch.restEndsAtMs = null;
         patch.restStartedAtMs = null;
-        patch.restDoneAtMs = now;
+        // от настоящего конца отдыха, а не от момента, когда приложение проснулось: свернули на минуту —
+        // «Отдых окончен +1:00», а не «+0:03» (разбор 03.11.2026, №10)
+        patch.restDoneAtMs = Math.min(now, st.restEndsAtMs);
         // свёрнутое приложение — вибрации и звука не видно, а push Telegram Mini
         // App не даёт: единственный способ достучаться — сообщение от бота
         if (st.restNotifyEnabled && typeof document !== 'undefined' && document.hidden) {
@@ -563,8 +606,8 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
       ...ex,
       sets: ex.sets.map((s) => {
         if (s.done || !(s.weight > 0) || !s.id) return s;
-        // лёгкие веса (гантели до 10 кг) — шагом 1 кг, штанга — 2,5 кг
-        const step = s.weight < 10 ? 1 : 2.5;
+        // лёгкие веса и гантели — шагом 1 кг, штанга — 2,5 кг
+        const step = loadStep(s.weight, perHandWeight(ex.name));
         const next = Math.max(step, Math.round((s.weight * 0.9) / step) * step);
         if (next >= s.weight) return s;
         original[s.id] = s.weight;
@@ -583,8 +626,8 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
       ...ex,
       sets: ex.sets.map((s) => {
         if (s.done || !(s.weight > 0)) return s;
-        // шаг как у «−5 %»: гантели до 10 кг — по килограмму, остальное — по 2,5
-        const next = +(s.weight + (s.weight < 10 ? 1 : 2.5)).toFixed(2);
+        // шаг как у кнопок «−/+»: гантели и лёгкие веса — по килограмму, остальное — по 2,5
+        const next = +(s.weight + loadStep(s.weight, perHandWeight(ex.name))).toFixed(2);
         first ??= next;
         return { ...s, weight: next };
       }),
@@ -602,7 +645,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
       ...ex,
       sets: ex.sets.map((s) => {
         if (s.done || !(s.weight > 0)) return s;
-        const step = s.weight < 10 ? 1 : 2.5;
+        const step = loadStep(s.weight, perHandWeight(ex.name));
         const next = Math.max(step, Math.round((s.weight * factor) / step) * step);
         if (next >= s.weight) return s;
         first ??= next;
@@ -626,6 +669,12 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     });
   },
   toggleRestNotify: () => { haptics.selection(); set((st) => ({ restNotifyEnabled: !st.restNotifyEnabled })); },
+  setFocusActive: (exId) => { if (get().focusActiveId !== exId) set({ focusActiveId: exId }); },
+  markAskedFirst: (exId) => set((st) => (st.askedFirst.includes(exId) ? st : { askedFirst: [...st.askedFirst, exId] })),
+  startRest: (exId, sec) => {
+    const now = Date.now();
+    set({ rest: { active: true, left: sec, total: sec }, restEndsAtMs: now + sec * 1000, restStartedAtMs: now, restExId: exId, restDoneAtMs: null });
+  },
 }), {
   name: 'fit.workout.draft',
   storage: createJSONStorage(() => ({
@@ -645,6 +694,8 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     lightDay: st.lightDay,
     attachedMedia: st.attachedMedia,
     restNotifyEnabled: st.restNotifyEnabled,
+    focusActiveId: st.focusActiveId,
+    askedFirst: st.askedFirst,
   }),
 }));
 

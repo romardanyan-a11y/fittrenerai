@@ -11,6 +11,20 @@ export function stepWeight(weight: number, dir: 1 | -1, step = 2.5): number {
   return Math.max(0, +(weight + dir * step).toFixed(2));
 }
 
+/**
+ * Шаг кнопок «−/+» у веса в тренировке (разбор 03.11.2026, №8): у гантелей и гирь вес пишется
+ * на одну штуку, и блины там не при чём — шаг 1 кг; лёгкие веса (до 10 кг) тоже по килограмму,
+ * иначе «9 → 11,5». Остальное — 2,5 кг: по 1,25 кг блину на сторону.
+ */
+export function loadStep(weight: number, perHand = false): 1 | 2.5 {
+  return perHand || weight < 10 ? 1 : 2.5;
+}
+
+/** Шаг веса подписью для экранного диктора: «1 кг», «2,5 кг». */
+export function loadStepLabel(step: number): string {
+  return `${String(step).replace('.', ',')} кг`;
+}
+
 /** Stepper: reps ±1, never below 0. */
 export function stepReps(reps: number, dir: 1 | -1): number {
   return Math.max(0, reps + dir);

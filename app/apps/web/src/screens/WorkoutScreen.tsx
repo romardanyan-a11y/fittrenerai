@@ -12,7 +12,7 @@ import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { useApp, useIsSelf } from '../store/app.js';
 import { burstAtPointer } from '../lib/fx.js';
 import { useOverlay } from '../store/ui.js';
-import { useWorkout, workoutClock } from '../store/workout.js';
+import { useWorkout, workoutClock, isWarmupSet } from '../store/workout.js';
 import { haptics, setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
 import { copyText } from '../lib/clipboard.js';
 import { storageGet, storageSet } from '../lib/storage.js';
@@ -553,7 +553,8 @@ export function WorkoutScreen() {
   function requestFinish(before?: () => void) {
     const cur = useWorkout.getState().workout;
     if (!cur || completing) return;
-    const all = cur.exercises.flatMap((e) => e.sets);
+    // неотмеченная разминка в счёт не идёт (как в ленте): всё рабочее сделано — завершаем сразу
+    const all = cur.exercises.flatMap((e) => e.sets.filter((st) => !isWarmupSet(st)));
     if (editWorkoutId || (all.length > 0 && all.every((st) => st.done))) {
       before?.();
       void finishOrSave();
@@ -1162,6 +1163,7 @@ export function WorkoutScreen() {
           finishing={completing}
           onTech={(ex) => show('tech', { exercise: ex, clientId: id })}
           onReplace={replaceExercise}
+          onRemove={(ex) => void confirmRemoveExercise(ex.id)}
           onComment={(exId, setId) => setComment({ exId, setId })}
           onWorkoutComment={() => setComment({ level: 'workout' })}
           gymLabel={gymLabel}

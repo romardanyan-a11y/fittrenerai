@@ -1,6 +1,6 @@
 import { ExerciseFilters, ExerciseNotFound, useExerciseFilters } from '../../components/ExerciseFilters.js';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/index.js';
 import { BASE_WEIGHTS, resolveMuscleSplit } from '@fit/shared/data';
@@ -149,10 +149,45 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
       return;
     }
     if (mode === 'add') {
-      // добавляем в СТОР тренировки (клиентски) — так упражнение сразу видно на экране
-      // и попадёт в сохранение при завершении (saveWorkout шлёт снимок стора)
+      void addToWorkout(ex);
+      return;
+    }
+    if (mode === 'replace' && replaceExerciseId) {
+      void replaceWith(ex);
+      return;
+    }
+    show('tech', { exercise: ex });
+  }
+
+  /**
+   * Добавить в идущую тренировку (клиентски, в стор): упражнение сразу видно на экране и попадёт
+   * в сохранение при завершении (saveWorkout шлёт снимок стора). Вес и «в прошлый раз» — из
+   * истории этого человека (разбор 03.11.2026, №4: присед вставал 90×10 из общей таблицы
+   * у того, кто жмёт 42,5); истории нет — вес пустой, подберёт сам.
+   */
+  const adding = useRef(new Set<string>());
+  async function addToWorkout(ex: Exercise) {
+    if (adding.current.has(ex.id)) return;
+    adding.current.add(ex.id);
+    try {
+      const cid = useWorkout.getState().workout?.clientId ?? clientId;
+      let last: { weightKg: number; reps: number } | null = null;
+      let kind: 'weight' | 'reps' | 'time' = 'weight';
+      if (cid) {
+        // история уже в кэше «Прогресса» — чаще всего ждать не придётся; сеть не отвечает — идём без неё
+        const data = await Promise.race([
+          qc.fetchQuery({ queryKey: ['exercise-progress', cid], queryFn: () => api.getExerciseProgress(cid), staleTime: 5 * 60_000 }),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1800)),
+        ]).catch(() => null);
+        const item = data?.exercises.find((x) => x.exerciseId === ex.id);
+        const session = item?.sessions[item.sessions.length - 1];
+        if (item && session) { last = { weightKg: session.weightKg, reps: session.reps }; kind = item.kind; }
+      }
+      // могли убрать, пока ждали ответ
+      if (useWorkout.getState().workout?.exercises.some((e) => e.exerciseId === ex.id)) return;
       const scheme = DEFAULT_SET_SCHEME;
-      const base = BASE_WEIGHTS[ex.id] ?? 0;
+      const base = kind === 'weight' && last ? last.weightKg : 0;
+      const reps = kind === 'time' && last ? last.reps : scheme.reps;
       const rnd = () => Math.random().toString(36).slice(2, 8);
       const we: WorkoutExercise = {
         id: `we_${rnd()}`,
@@ -165,20 +200,16 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
           .map(([slug, contribution]) => ({ slug: slug as MuscleSlug, contribution })),
         mediaId: ex.mediaId ?? null,
         orderIndex: (useWorkout.getState().workout?.exercises.length ?? 0) + 1,
-        prev: null,
+        prev: last ? { weight: kind === 'weight' ? last.weightKg : 0, reps: last.reps } : null,
         sets: Array.from({ length: scheme.sets }, (_, i) => ({
-          id: `set_${rnd()}`, setIndex: i + 1, weight: base, reps: scheme.reps, rpe: null, done: false,
+          id: `set_${rnd()}`, setIndex: i + 1, weight: base, reps, rpe: null, done: false,
         })),
       };
       useWorkout.getState().addExercise(we);
-      toast(`${ex.nameRu} добавлено ✓`);
-      return;
+      toast(`${ex.nameRu} добавлено`);
+    } finally {
+      adding.current.delete(ex.id);
     }
-    if (mode === 'replace' && replaceExerciseId) {
-      void replaceWith(ex);
-      return;
-    }
-    show('tech', { exercise: ex });
   }
 
   /**
@@ -189,6 +220,11 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
     if (!replaceExerciseId) return;
     {
       const old = useWorkout.getState().workout?.exercises.find((e) => e.id === replaceExerciseId);
+      // отметки сделанных подходов при замене сбросятся — предупреждаем, как в шторке замены (№14)
+      if (old?.sets.some((s) => s.done)) {
+        const ok = await useApp.getState().confirm({ title: `Заменить «${old.name}»?`, message: 'Отметки сделанных подходов этого упражнения сбросятся, вес пересчитаем под новое.', confirmLabel: 'Заменить', danger: false });
+        if (!ok) return;
+      }
       const top = old ? topSet(old.sets) : null;
       const sw = clientId
         ? await api.getSwapWeight(clientId, { from: old?.exerciseId ?? null, to: ex.id, reps: top?.reps || 10, weightKg: top?.weight || null }).catch(() => null)
