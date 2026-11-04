@@ -2,7 +2,8 @@ import type React from 'react';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { HABITS, HABIT_TEMPLATES, activeHabits, habitTitle, type HabitDef, type HabitsConfig } from '@fit/shared/data';
+import { HABITS, HABIT_TEMPLATES, SUPPLEMENT_INFO, activeHabits, habitTitle, type HabitDef, type HabitsConfig } from '@fit/shared/data';
+import { toInformal } from '@fit/domain';
 import { api } from '../api/index.js';
 import type { HabitsState } from '../api/types.js';
 import { useApp } from '../store/app.js';
@@ -248,6 +249,14 @@ function HabitGuide({ item, state, all, onPick }: { item: Item; state: HabitsSta
             <p style={para}>{item.def.why}</p>
             <p style={{ ...para, color: 'var(--text-dim)' }}><b style={{ color: 'var(--text)' }}>Исследования.</b> {item.def.evidence}</p>
             <p style={para}><b>Как.</b> {item.def.how}</p>
+          </>
+        ) : SUPPLEMENT_INFO[item.id] ? (
+          // справка о добавке (таск 08): зачем, что известно честно и как принимать — без обещаний лечения
+          <>
+            <p style={para}>{toInformal(SUPPLEMENT_INFO[item.id]!.why)}</p>
+            <p style={{ ...para, color: 'var(--text-dim)' }}><b style={{ color: 'var(--text)' }}>Что известно.</b> {toInformal(SUPPLEMENT_INFO[item.id]!.known)}</p>
+            <p style={para}><b>Как.</b> {toInformal(SUPPLEMENT_INFO[item.id]!.how)}</p>
+            <p style={{ ...para, color: 'var(--text-mute)' }}>Это общая справка, не рекомендация врача. При болезнях и приёме лекарств сначала спроси врача.</p>
           </>
         ) : (
           <p style={{ ...para, color: 'var(--text-mute)' }}>Своя привычка — отмечай её каждый день, чтобы держать серию.</p>

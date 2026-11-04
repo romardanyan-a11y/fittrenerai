@@ -5,6 +5,7 @@ import { fmtSeconds } from '@fit/shared';
 import { api } from '../api/index.js';
 import type { ExerciseProgressItem } from '../api/types.js';
 import { haptics } from '../platform/telegram.js';
+import { useOverlay } from '../store/ui.js';
 import { Button, Card, Sheet, Skeleton, SearchField, Stepper, EmptyState, MoreButton } from './ui.js';
 import { TrendChart } from './TrendChart.js';
 import { TechniqueThumb } from './TechniqueThumb.js';
@@ -135,13 +136,13 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
           <MoreButton full onClick={() => setExpanded(true)}>Показать все · {list.length}</MoreButton>
         )}
       </div>
-      <ExerciseProgressSheet item={open} onClose={() => setOpen(null)} />
+      <ExerciseProgressSheet item={open} clientId={clientId} onClose={() => setOpen(null)} />
     </>
   );
 }
 
 /** Одно упражнение: график по тренировкам, старт / лучшее / сейчас, лучшие подходы, калькулятор. */
-function ExerciseProgressSheet({ item, onClose }: { item: ExerciseProgressItem | null; onClose: () => void }) {
+function ExerciseProgressSheet({ item, clientId, onClose }: { item: ExerciseProgressItem | null; clientId: string; onClose: () => void }) {
   // шторка доигрывает уход — держим последнее упражнение
   const kept = useRef<ExerciseProgressItem | null>(item);
   if (item) kept.current = item;
@@ -156,6 +157,9 @@ function ExerciseProgressSheet({ item, onClose }: { item: ExerciseProgressItem |
             <Stat label="лучшее" value={progressValue(it, it.best)} />
             <Stat label="сейчас" value={progressValue(it, it.last)} accent />
           </div>
+          <Button full variant="surface" style={{ marginBottom: 12 }} onClick={() => { onClose(); useOverlay.getState().show('exercise-stats', { clientId, exerciseId: it.exerciseId, name: it.name }); }}>
+            Страница упражнения
+          </Button>
           {it.sessions.length >= 2 && (
             <Card style={{ marginBottom: 12 }}>
               <div style={{ fontSize: 14, color: 'var(--text-mute)', marginBottom: 6 }}>

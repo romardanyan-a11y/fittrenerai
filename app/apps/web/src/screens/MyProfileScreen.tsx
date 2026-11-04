@@ -247,6 +247,14 @@ function MyProfileScreenInner() {
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>
+          <ListRow onClick={() => show('glossary')}>
+            <RowIcon name="search" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Словарик</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>запас, суперсет, разгрузка простыми словами</div>
+            </div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </ListRow>
           {/* вдвоём бросают реже (15.10.2026): с партнёром тренируются дольше и чаще —
               эффект Кёлера (Feltz 2011) и групповая сплочённость (Carron 1996) */}
           {/* ссылка с кодом fr_ (23.10.2026): видно, кто кого позвал, и у занимающегося сам — месяц

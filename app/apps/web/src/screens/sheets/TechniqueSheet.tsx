@@ -19,7 +19,7 @@ export function TechniqueSheet() {
   const forClient = useApp((st) => st.viewRole === 'client');
   // клиенту — на «ты», как всё приложение: тексты каталога написаны на «вы» (разбор 12.10.2026)
   const say = (t: string) => (forClient ? toInformal(t) : t);
-  const { ctx, close } = useOverlay();
+  const { ctx, close, show } = useOverlay();
   const toast = useApp((s) => s.toast);
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : null;
   const [imgFailed, setImgFailed] = useState(false);
@@ -152,6 +152,11 @@ export function TechniqueSheet() {
       {/* история по упражнению: тренеру — клиента, клиенту и себе-тренеру — своя */}
       {clientId && (
         <>
+          {/* страница упражнения (таск 08): график, рекорды и вся история одним экраном */}
+          <Button full variant="surface" style={{ marginTop: 14 }} onClick={() => show('exercise-stats', { clientId, exerciseId: exercise.id, name: exercise.nameRu })}>
+            <Icon name="chart" size={16} />
+            {forClient ? 'Вся моя статистика' : 'Вся статистика клиента'}
+          </Button>
           <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dim)', margin: '18px 2px 8px' }}>
             {forClient ? 'Моя история' : 'История клиента'}
           </div>
