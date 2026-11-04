@@ -2,8 +2,8 @@
 
 **Требования:** R11
 **Зависит от:** 03
-**Зона:** `apps/web/src/screens/panels/ExerciseStatsPanel.tsx` · `apps/web/src/screens/panels/GlossaryPanel.tsx` · `apps/web/src/screens/OverlayHost.tsx` · `apps/web/src/store/ui.ts` · `packages/shared/src/data/glossary.ts` · `packages/shared/src/data/articles.ts` · `packages/shared/src/data/habits.ts` · `apps/web/src/screens/sheets/TechniqueSheet.tsx` · `apps/web/src/screens/panels/ArticlePanel.tsx` · `apps/web/src/components/FocusWorkout.tsx`
-**Волна:** 3
+**Зона:** `apps/web/src/screens/panels/ExerciseStatsPanel.tsx` · `apps/web/src/screens/panels/GlossaryPanel.tsx` · `apps/web/src/screens/OverlayHost.tsx` · `apps/web/src/store/ui.ts` · `packages/shared/src/data/glossary.ts` · `packages/shared/src/data/articles.ts` · `packages/shared/src/data/habits.ts` · `apps/web/src/screens/sheets/TechniqueSheet.tsx` · `apps/web/src/screens/panels/ArticlePanel.tsx`
+**Волна:** 2
 **Ревью:** нет
 **Модель:** обычная
 
@@ -22,7 +22,7 @@
 ## Критерии приёмки
 
 - [ ] Страница упражнения: график, рекорды 1/3/5/8/10 (расчёт подписан), лучший день, история, техника; открывается из техники и «Прогресса»; пусто — что сделать
-- [ ] Словарик открывается из «Я» и «?» у термина в вопросе о подходе
+- [ ] Словарик открывается из «Я»; «?» в вопросе о подходе подключает таск 09
 - [ ] Шесть материалов 300–700 слов на «вы» (клиенту переводятся), без выдуманных ссылок
 - [ ] Справка у шести добавок без медицинских обещаний
 - [ ] Проверено: на узком экране без обрезки

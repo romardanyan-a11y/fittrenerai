@@ -34,3 +34,41 @@
 
 ## Что построили готовые тикеты
 (дополняется по ходу)
+
+### T03 (домен)
+- `adaptiveEnergy(input)`: `{ ready, missing:{foodDays,weighIns,spanDays}, tdeeKcal, suggestedKcal, weeklyChangeKg, confidence, note }`. `ready:false` при нулевом `missing` — цифры не сходятся, показать `note`. Сегодняшняя еда не считается.
+- `weightTrendLine(entries)`, `weeklyRateKg(line, {days?,minWeighIns?,today?})`, `dayNumber(date)`: передавать всю линию.
+- `liftTrend(sessions, {today?})`: `{verdict, pctPerMonth, advice}`.
+- `muscleBalance(weeks, {level?,emphasis?})`: `{rows, pushPull, pushPullOff, quadHam, quadHamOff, advice}`.
+- `fitWorkout(exercises, minutes, pace?)`: `{keep, estimatedMin, dropped, fits}`; `workoutPace(history)`; `estimateMinutes(exercises, pace?)`.
+- `nextSessionLoad({name,sets,targetReps,targetRepsMin?,targetRpe,equipment?})`: `{weight,reps,why,kind}|null`; передавать `targetRepsMin`, иначе нижняя граница диапазона даст −5 %.
+- `repRecords(sets)`: `{byReps:[{reps,weight,at,estimated}], best:{weight,reps,e1rm,at}|null}`.
+- `workoutPrint(exercises:[{record?,sets:[{weight,reps,done?,record?}]}])`: `{bars:[{h,exercise,record}]}`.
+
+### T01 (безопасность)
+- `installClientGate(app, {session, ownClientId})`; `requestAttach(code, tgId, name, {consented?})` → `{status:'attached'|'confirm'|'removed'|'failed',…}`; `promptCoachSwitch(chatId, tgId, outcome, once?)`; `POST /telegram/invite/rotate` → как `GET /telegram/invite`; `makeShortCode(kind, id, version=0)`, `readVersionedCode('inv', code)`; `canEditProgram`, `isCoach` в http.ts; `uploadRefusal(c)`, `eraseMedia(ids)` в media.ts; `trustProxyOption(env)`; колбэки бота `cs:<код>:y|n`, `cr:<clientId>:y|n`, `wl:<id>:<код|no>`; `Membership.status 'removed'`; `CoachProfile.inviteVersion`.
+- Проверки без базы: `pnpm check:client-gate`, `check:security`, `check:security-flows`, `check:server`.
+
+### T08 (знания)
+- Оверлеи `'exercise-stats'` ctx `{clientId, exerciseId, name}` и `'glossary'` ctx `{term?}`. Для «?»: `useOverlay.getState().show('glossary', { term: 'reserve' })`. Id терминов: reserve, working-set, warmup, failure, superset, deload, double-progression, one-rep-max, set, rest, tonnage, volume, plateau, tempo, progression.
+- `GLOSSARY`, `glossaryTerm(key)`, `SUPPLEMENT_INFO` в `@fit/shared/data`. Статьи: working-weight, reps-in-reserve, plateau, deload-why, pain-vs-fatigue, supplements.
+
+### T02 (тренировка)
+- `loadStep(weight, perHand?)`, `loadStepLabel(step)`; `SetFeedbackInput.last?`; `techniqueCues({..., last?})`; store: `isWarmupSet(st)`, `focusActiveId`, `askedFirst`, `setFocusActive`, `markAskedFirst`, `startRest(exId|null, sec)`; `FocusWorkout` проп `onRemove(ex)`.
+- Разминка ставит `setType:'warmup'`, но сервер поле не принимает: чинит таск 07 (SaveSetSchema, WorkoutSetSchema).
+
+### T10
+- `Session.coachSwitch?: {code, coachName, leaving}`; `api.rotateInvite()`; `api.redeemInvite(code, {consented?})`; `requestAttach(..., {consented?, waitForBot?})`; `rememberPeople(data)`, `scrubPeople(text)` в lib/privateNames.ts; код входа `AUTH_EXPIRED`; демо `?coachswitch=1`, `?authexpired=1`.
+
+### T04 (облик)
+- `MonthRecap.days?: string[]`; `<MonthDots month days mini?>`; `rain(count?, kind?: 'done'|'record')`, `burstAtPointer(count?, kind?)`, `ParticleKind`; `DONE_COLORS`, `RECORD_COLORS`; reportCard: `CARD` (hero, ink, good, tired), `f(weight,size)`, `setTracking`; `plainTitle()` в Medals; токены `--t-display:26px`, `--gutter:14px`; класс `.panel-head`.
+- БЖУ, вода, самочувствие — тушь; привычка — плоский зелёный круг; медали — тушь на подложке, жёлтая только рекорды; жёлтый только рекорды и награды; зелёный сделано и прирост.
+
+### T05 (движение)
+- `<Odometer value decorative? className? />`; `<LoadedBar weightKg caption? />`; `withTransition(update, kind?, barFlight?: 'to-workout'|'to-home')`, `BarFlight`; имя перелёта `setly-bar`; ключ `fit.ring.closed.<key>`; `.air-rings-home`.
+
+### T06
+- `GET /clients/:id/insights?tz` → `ClientInsights {today, goal, level, foodDays, muscleWeeks}`; `api.getInsights`; `useInsights(id)`, `weighInsOf(list)`, `toFormal(text)`, `rescaleMacros(cur,kcal)`, `signed(n)`; `<AdaptiveEnergyCard/>`, `<MuscleBalanceCard/>`, `<YesterdayMeals clientId/>`, `<LiftVerdictCard/>`, `<WeightTrendCard/>`, `<QuickWeight clientId onSaved?/>`.
+
+### T07
+- `workoutReportExtras(exercises): {print, nextLoads}`; `timeBoxPlan(exercises, minutes, pace?)`; `SET_TYPE_FACTOR.warmup = 0`; dto: `WorkoutReport.print?`, `.nextLoads?`, `WorkoutSummary.print?`, `.minutes?`, `WorkoutSet.setType?`, `Workout.programDay?`; web: `<WorkoutPrint print height animate mini />`, `<TimeBoxSheet>`, `<WorkoutTimeBoxSheet>`, `<TimeBoxBanner>`, `useWorkoutPace`, `dayMinutes`, `applyTimeBox`, `undoTimeBox`, `drawWorkoutPrint`.
