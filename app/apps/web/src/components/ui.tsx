@@ -829,16 +829,15 @@ export function Panel({
         pointerEvents: closing ? 'none' : undefined,
       }}
     >
+      {/* шапка — цвета фона, без блюра и линии (Монохром): блюр тормозил слабые телефоны, а
+          нейтральное стекло на синеватом графите давало другой тон; детали — .panel-head в vozdukh.css */}
       <header
+        className="panel-head"
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: 10,
-          padding: 'calc(14px + env(safe-area-inset-top, 0px)) 14px 12px',
-          borderBottom: '1px solid var(--line-2)',
-          background: 'var(--glass)',
-          backdropFilter: 'blur(18px) saturate(160%)',
-          WebkitBackdropFilter: 'blur(18px) saturate(160%)',
+          padding: 'calc(14px + env(safe-area-inset-top, 0px)) var(--gutter, 14px) 10px',
           position: 'sticky',
           top: 0,
           zIndex: 2,
@@ -857,7 +856,7 @@ export function Panel({
         {/* без minWidth: 0 длинный заголовок на узком экране раздувал flex-элемент
             и наезжал на кнопку закрытия/right — классическая ловушка (см. HANDOFF) */}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h2 className="display" style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
+          <h2 className="display" style={{ margin: 0 }}>
             {title}
           </h2>
           {subtitle && <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>{subtitle}</div>}

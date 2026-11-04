@@ -69,6 +69,11 @@
   --font-display: 'Onest', system-ui, sans-serif;
   --font-ui: 'Onest', system-ui, sans-serif;
   --font-num: 'Onest', system-ui, sans-serif;
+
+  /* единые заголовок экрана и боковое поле (разбор 03.11.2026, A11 и A13): заголовки были
+     27, 26,5, 28 и 20 px, поля — 12, 14 и 10 px; общее поле — 14 px, как у «Плана» */
+  --t-display: 26px;
+  --gutter: 14px;
   /* --font-title (сжатый Fira для крупных заголовков «Мела и грифа») пока не трогаем: на
      широком Onest они не влезают в 320 px; уйдёт вместе с последними экранами грифа */
 }
@@ -416,7 +421,7 @@ button.air-ring-cell:active {
 
 /* фотокарточка вне колонки .air (главная тренера) — с теми же полями, что у соседних блоков */
 .home-chalk .air-hero {
-  margin: 12px calc(var(--cw) * 3.13) 0;
+  margin: 12px var(--gutter) 0;
 }
 .home-chalk .air .air-hero {
   margin: 0;
@@ -432,9 +437,9 @@ button.air-ring-cell:active {
 .hc-logo {
   display: block;
   font-family: var(--font-display);
-  font-size: 27px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
+  font-size: var(--t-display);
+  font-weight: 650;
+  letter-spacing: -0.03em;
   line-height: 44px;
 }
 /* «Вчера · Сегодня · Завтра» — вкладки чертой */
@@ -1062,11 +1067,37 @@ button.air-ring-cell:active {
 .wx-note-btn.has::before {
   content: none;
 }
-/* карточка «Итоги месяца»: общий шрифт вместо сжатого прописного; блины остаются — это про зал */
-.mr-card-title {
-  font-family: var(--font-display);
+
+/* ── Единый вид экранов (04.11.2026) ── */
+/* заголовок экрана — 26 px, 650: у «Клиентов» и имени в «Я» он был 28 px прямо в разметке */
+.screen h1.display {
+  font-size: var(--t-display) !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.02em;
+}
+/* боковое поле — одно на все экраны */
+.screen {
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+}
+/* шапка панели: цвет фона без блюра и линии, заголовок как у «Плана» */
+.panel-head {
+  background: var(--bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 0;
+}
+.panel-head h2 {
+  font-size: var(--t-display);
   font-weight: 650;
-  font-size: clamp(26px, 7.4vw, 32px);
   line-height: 1.1;
   letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+/* «Потренируйся ещё N раз» вне главной (во вкладке «Прогресс») оставалась плоским блоком без
+   скругления: своя белая карточка, как у всех */
+.result-path {
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
 }

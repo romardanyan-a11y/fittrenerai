@@ -8,22 +8,28 @@ import { haptics } from '../platform/telegram.js';
 import { Icon, ACHIEVEMENT_ICON } from './Icon.js';
 
 /**
- * Медали достижений цветом блина (владелец 06.10.2026: «достижения сделать более
- * дофаминовыми»). Цвет — по семейству: тренировки и подходы — красный (тренировка),
- * тонны и рост силы — жёлтый (рекорды), недели подряд — зелёный (сделано), особые случаи —
- * синий. Жёлтый блин под белым значком не держит контраст — на нём значок тёмный.
+ * Медали достижений в «Монохроме» (04.11.2026): тушь на серой подложке, тот же вид у всех
+ * семейств. Жёлтый — только у рекордов. Цвета блинов на медалях были случайными вперемешку
+ * (красный стал серым, остальные остались яркими), поэтому по семействам медали не красятся:
+ * семейство видно по значку и подписи.
  */
-const FAMILY_TONE: Record<AchievementFamily, { bg: string; ink: string; tint: string }> = {
-  workouts: { bg: 'var(--plate-red)', ink: '#fff', tint: 'var(--tint-red)' },
-  sets: { bg: 'var(--plate-red)', ink: '#fff', tint: 'var(--tint-red)' },
-  tonnage: { bg: 'var(--plate-yellow)', ink: 'var(--yellow-ink)', tint: 'var(--tint-yellow)' },
-  records: { bg: 'var(--plate-yellow)', ink: 'var(--yellow-ink)', tint: 'var(--tint-yellow)' },
-  streak: { bg: 'var(--plate-green)', ink: '#fff', tint: 'var(--tint-green)' },
-  special: { bg: 'var(--plate-blue)', ink: '#fff', tint: 'var(--tint-blue)' },
+type MedalTone = { bg: string; ink: string; ring: string };
+const INK_TONE: MedalTone = { bg: 'var(--surface-2)', ink: 'var(--text)', ring: 'var(--text)' };
+const RECORD_TONE: MedalTone = { bg: 'var(--plate-yellow)', ink: 'var(--yellow-ink)', ring: 'var(--tint-yellow)' };
+const FAMILY_TONE: Record<AchievementFamily, MedalTone> = {
+  workouts: INK_TONE,
+  sets: INK_TONE,
+  tonnage: INK_TONE,
+  records: RECORD_TONE,
+  streak: INK_TONE,
+  special: INK_TONE,
 };
 export const medalTone = (key: string) => FAMILY_TONE[achievementFamily(key)];
 
-/** Круглая медаль: заливка цветом семейства, кольцо подложкой, значок. Закрытая — лунка. */
+/** Название без восклицания на конце: в интерфейсе их нет (BRAND.md), а в данных достижений одно осталось. */
+export const plainTitle = (title: string) => title.replace(/!+$/, '');
+
+/** Круглая медаль: серая подложка, значок и кольцо тушью (рекорд — жёлтая). Закрытая — подложка без кольца. */
 export function Medal({ achievement, size = 56, locked = false, pop = false }: {
   achievement: Pick<Achievement, 'key'>;
   size?: number;
@@ -40,7 +46,7 @@ export function Medal({ achievement, size = 56, locked = false, pop = false }: {
         width: size, height: size,
         background: locked ? 'var(--surface-2)' : tone.bg,
         color: locked ? 'var(--text-mute)' : tone.ink,
-        boxShadow: locked ? 'inset 0 0 0 1.5px var(--line)' : `0 0 0 ${Math.round(size / 14)}px ${tone.tint}`,
+        boxShadow: locked ? 'inset 0 0 0 1.5px var(--line)' : `0 0 0 ${Math.max(1.5, Math.round(size / 28))}px ${tone.ring}`,
       }}
     >
       <Icon name={ACHIEVEMENT_ICON[achievement.key] ?? 'trophy'} size={Math.round(size * 0.44)} strokeWidth={2.2} />
@@ -49,17 +55,13 @@ export function Medal({ achievement, size = 56, locked = false, pop = false }: {
 }
 
 /**
- * Уровень — блин: чем выше уровень, тем тяжелее блин (10 → 15 → 20 → 25 кг, как цвета
- * соревновательных блинов). Число уровня — в середине, кольцо — край блина.
+ * Уровень — число на круге тушью: уровни различает число, а не цвет блина (10 → 25 кг на
+ * зелёном, жёлтом, синем и красном были четырьмя случайными цветами рядом с медалями).
+ * Вес блина остаётся словами: чем выше уровень, тем тяжелее («10 → 15 → 20 → 25 кг»).
  */
-const LEVEL_PLATES = [
-  { kg: 10, bg: 'var(--plate-green)', ink: '#fff', name: 'зелёный блин' },
-  { kg: 15, bg: 'var(--plate-yellow)', ink: 'var(--yellow-ink)', name: 'жёлтый блин' },
-  { kg: 20, bg: 'var(--plate-blue)', ink: '#fff', name: 'синий блин' },
-  { kg: 25, bg: 'var(--plate-red)', ink: '#fff', name: 'красный блин' },
-] as const;
+const LEVEL_KG = [10, 15, 20, 25] as const;
 export function levelPlate(level: number) {
-  return LEVEL_PLATES[Math.min(LEVEL_PLATES.length - 1, Math.floor(Math.max(0, level - 1) / 2))]!;
+  return { kg: LEVEL_KG[Math.min(LEVEL_KG.length - 1, Math.floor(Math.max(0, level - 1) / 2))]!, bg: 'var(--text)', ink: 'var(--bg)' };
 }
 export function LevelPlate({ level, size = 64 }: { level: number; size?: number }) {
   const p = levelPlate(level);
@@ -68,9 +70,7 @@ export function LevelPlate({ level, size = 64 }: { level: number; size?: number 
       aria-hidden
       style={{
         width: size, height: size, flexShrink: 0, borderRadius: '50%', display: 'grid', placeItems: 'center',
-        background: p.bg, color: p.ink, fontWeight: 700, fontSize: Math.round(size * 0.36), fontVariantNumeric: 'tabular-nums',
-        // край блина — кольцо чуть темнее, середина — «втулка»
-        boxShadow: `inset 0 0 0 ${Math.round(size * 0.1)}px rgba(0, 0, 0, 0.12)`,
+        background: p.bg, color: p.ink, fontWeight: 650, fontSize: Math.round(size * 0.36), fontVariantNumeric: 'tabular-nums',
       }}
     >
       {level}
@@ -139,14 +139,14 @@ export function NewAchievements({ list }: { list: Achievement[] }) {
       <Medal achievement={first!} size={76} pop />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="ach-new-kicker">{list.length > 1 ? `Новые достижения · ${list.length}` : 'Новое достижение'}</div>
-        <div className="ach-new-title">{first!.title}</div>
+        <div className="ach-new-title">{plainTitle(first!.title)}</div>
         <div className="ach-new-desc">{first!.description}</div>
         {rest.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
             {rest.map((a) => (
               <span key={a.key} className="ach-new-chip">
                 <Medal achievement={a} size={20} />
-                {a.title}
+                {plainTitle(a.title)}
               </span>
             ))}
           </div>

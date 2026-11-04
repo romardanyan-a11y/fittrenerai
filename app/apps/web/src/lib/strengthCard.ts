@@ -1,9 +1,9 @@
-import { CARD, UI_FONT, PAD, loadPlates, loadCardFonts, drawHeroCard, drawHeroText, whiteCard, iconBadge, fit, finishCanvas } from './reportCard.js';
+import { CARD, f, PAD, loadPlates, loadCardFonts, drawHeroCard, drawHeroText, whiteCard, iconBadge, fit, finishCanvas } from './reportCard.js';
 
 /**
  * Картинка «Силовые» — показать другу, сколько поднимаешь (владелец 15.10.2026: «хотел
- * скинуть другу свои силовые, но пришлось делать скриншоты экрана»). Тот же облик, что
- * открытка тренировки и отчёт о прогрессе: красная шапка с блинами, ниже цифры тушью на
+ * скинуть другу свои силовые, но пришлось делать скриншоты экрана»). Тот же облик «Монохром», что
+ * открытка тренировки и отчёт о прогрессе: шапка тушью с блинами, ниже цифры тушью на
  * белых карточках. Только настоящие цифры — оценки «около» на картинку не идут: другу
  * незачем показывать догадку.
  */
@@ -21,7 +21,6 @@ const W = 1080;
 const MAX_H = 2400;
 const IN = 56;
 const GAP = 24;
-const FONT = UI_FONT;
 
 export async function renderStrengthCard(d: StrengthCardData, opts: { story?: boolean } = {}): Promise<Blob> {
   const [plates] = await Promise.all([loadPlates(), loadCardFonts()]);
@@ -32,8 +31,8 @@ export async function renderStrengthCard(d: StrengthCardData, opts: { story?: bo
   if (!ctx) throw new Error('canvas 2d context unavailable');
   const inner = W - PAD * 2;
 
-  const heroH = 480;
-  drawHeroCard(ctx, plates, PAD, PAD, inner, heroH, CARD.heroRed);
+  const heroH = 540;
+  drawHeroCard(ctx, plates, PAD, PAD, inner, heroH);
   drawHeroText(ctx, PAD, PAD, inner, heroH, { kicker: 'Силовые · максимум на раз', title: d.name, meta: d.subtitle });
   let y = PAD + heroH + GAP;
 
@@ -49,25 +48,25 @@ export async function renderStrengthCard(d: StrengthCardData, opts: { story?: bo
         ctx.fillRect(PAD + IN, ry - 22, inner - IN * 2, 2);
       }
       const val = `${num(l.kg)}`;
-      ctx.font = `800 76px ${FONT}`;
+      ctx.font = f(700, 76);
       const vw = ctx.measureText(val).width;
-      ctx.font = `700 34px ${FONT}`;
+      ctx.font = f(650, 34);
       const uw = ctx.measureText(' кг').width;
       ctx.textAlign = 'right';
       ctx.fillStyle = CARD.ink;
-      ctx.font = `700 34px ${FONT}`;
+      ctx.font = f(650, 34);
       ctx.fillText(' кг', W - PAD - IN, ry + 66);
-      ctx.font = `800 76px ${FONT}`;
+      ctx.font = f(700, 76);
       ctx.fillText(val, W - PAD - IN - uw, ry + 66);
       ctx.textAlign = 'left';
       const textW = inner - IN * 2 - vw - uw - 32;
       ctx.fillStyle = CARD.ink;
-      ctx.font = `800 38px ${FONT}`;
-      ctx.fillText(fit(ctx, l.label, textW), PAD + IN, ry + 34);
+      ctx.font = f(700, 38);
+      ctx.fillText(fit(ctx, l.label, textW), PAD + IN, ry + (l.sub ? 34 : 54));
       const sub = l.sub ?? '';
       if (sub) {
         ctx.fillStyle = CARD.ink2;
-        ctx.font = `500 28px ${FONT}`;
+        ctx.font = f(500, 28);
         ctx.fillText(fit(ctx, sub, textW), PAD + IN, ry + 80);
       }
       ry += rowH;
@@ -82,19 +81,19 @@ export async function renderStrengthCard(d: StrengthCardData, opts: { story?: bo
     whiteCard(ctx, PAD, y, inner, h);
     iconBadge(ctx, 'star', PAD + IN + 32, y + IN + 32, 64, CARD.tintGreen, CARD.good);
     ctx.fillStyle = CARD.ink;
-    ctx.font = `800 34px ${FONT}`;
+    ctx.font = f(650, 34);
     ctx.fillText('Рост за месяц', PAD + IN + 88, y + IN + 44);
     let ry = y + IN + 64 + 20 + 36;
     for (const g of rows) {
       const v = `+${num(g.kg)} кг`;
-      ctx.font = `800 36px ${FONT}`;
+      ctx.font = f(700, 36);
       const vw = ctx.measureText(v).width;
       ctx.fillStyle = CARD.good;
       ctx.textAlign = 'right';
       ctx.fillText(v, W - PAD - IN, ry);
       ctx.textAlign = 'left';
       ctx.fillStyle = CARD.ink2;
-      ctx.font = `500 32px ${FONT}`;
+      ctx.font = f(500, 32);
       ctx.fillText(fit(ctx, g.label, inner - IN * 2 - vw - 32), PAD + IN, ry);
       ry += 58;
     }
@@ -103,7 +102,7 @@ export async function renderStrengthCard(d: StrengthCardData, opts: { story?: bo
 
   y += 8;
   ctx.fillStyle = CARD.ink3;
-  ctx.font = `500 28px ${FONT}`;
+  ctx.font = f(500, 28);
   ctx.fillText('Максимум на раз — по лучшему подходу (вес × повторы)', PAD + 8, y + 20);
   y += 20 + PAD + 8;
 

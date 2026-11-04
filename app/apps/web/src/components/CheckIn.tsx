@@ -9,22 +9,18 @@ import { haptics } from '../platform/telegram.js';
 import { Button, Sheet } from './ui.js';
 import { Icon, type IconName } from './Icon.js';
 
-/** Цвет отметки: от «плохо» к «отлично» — та же шкала, что у готовности. */
-export const MOOD_TONE = ['var(--fatigued)', 'var(--partial)', 'var(--text-mute)', 'var(--ready)', 'var(--ready)'];
-
-/** tone — цвет блина строки (макет главной из ChatGPT владельца, 06.10.2026): сон — синий,
- *  мышцы — красный, энергия — жёлтый; закрашенные блоки и значок — этим цветом. */
-export const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; icon: IconName; tone: 'blue' | 'red' | 'yellow'; lowHint: string; highHint: string }[] = [
-  { key: 'sleepQuality', label: 'Сон', icon: 'sleep', tone: 'blue', lowHint: 'не выспался', highHint: 'выспался' },
-  { key: 'soreness', label: 'Мышцы', icon: 'muscle', tone: 'red', lowHint: 'болят', highHint: 'свежие' },
-  { key: 'energy', label: 'Энергия', icon: 'bolt', tone: 'yellow', lowHint: 'нет сил', highHint: 'полно сил' },
+/** Три строки самочувствия. Монохром: значок на серой подложке, закрашенные блоки — тушью, цвета строк нет. */
+export const CHECKIN_FIELDS: { key: 'sleepQuality' | 'soreness' | 'energy'; label: string; icon: IconName; lowHint: string; highHint: string }[] = [
+  { key: 'sleepQuality', label: 'Сон', icon: 'sleep', lowHint: 'не выспался', highHint: 'выспался' },
+  { key: 'soreness', label: 'Мышцы', icon: 'muscle', lowHint: 'болят', highHint: 'свежие' },
+  { key: 'energy', label: 'Энергия', icon: 'bolt', lowHint: 'нет сил', highHint: 'полно сил' },
 ];
 
 export const NEUTRAL_CHECKIN: DailyCheckIn = { sleepQuality: 3, soreness: 3, energy: 3, note: null };
 
 /**
  * Три вопроса самочувствия — строка на вопрос, пять полосок: чем лучше, тем больше
- * закрашено цветом строки (облик «Мел и гриф», октябрь 2026; цвет — 06.10.2026). Было: пять смайликов в ряд — эмодзи
+ * закрашено тушью (Монохром, 04.11.2026; цвет строк 06.10.2026 ушёл). Было: пять смайликов в ряд — эмодзи
  * разбор Impeccable насчитал 61 на экран, и они читались как игрушка, а не шкала.
  * Каждая полоска — кнопка во всю высоту строки (44 px под палец). Под названием — что
  * значит отметка сейчас («не выспался / нормально / выспался»): без подписи края шкалы
@@ -42,7 +38,7 @@ export function CheckInScale({ value, onChange, readOnly = false }: {
         const v = value[f.key];
         const hint = v <= 2 ? f.lowHint : v >= 4 ? f.highHint : 'нормально';
         return (
-          <div key={f.key} className={`checkin-row ${f.tone}`}>
+          <div key={f.key} className="checkin-row">
             <span className="checkin-icon" aria-hidden><Icon name={f.icon} size={18} strokeWidth={2.2} /></span>
             <span className="checkin-label">
               {f.label}
@@ -151,7 +147,7 @@ export function useCheckInGate(clientId: string, isSelf: boolean) {
       <CheckInScale value={draft} onChange={(v) => { setTouched(true); setDraft(v); }} />
       {low && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--surface-2)', fontSize: 14, lineHeight: 1.4, color: 'var(--text-dim)' }}>
-          <Icon name="sleep" size={15} style={{ color: 'var(--partial)', flexShrink: 0 }} />
+          <Icon name="sleep" size={15} style={{ color: 'var(--text-mute)', flexShrink: 0 }} />
           Сделаем легче: веса снизятся, прогресс это не сломает.
         </div>
       )}

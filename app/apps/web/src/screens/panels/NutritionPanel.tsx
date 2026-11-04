@@ -164,7 +164,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
       await api.addNutritionItems(clientId, { items, meal, source: 'repeat' });
       await qc.invalidateQueries({ queryKey: ['nutrition', clientId] });
       haptics.success();
-      toast(`${MEAL_RU[meal]}: ${label} ✓`);
+      toast(`${MEAL_RU[meal]}: ${label}`);
     } catch (e) {
       toast(errorText(e, 'Не удалось записать'));
     } finally {
@@ -236,7 +236,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
       await qc.invalidateQueries({ queryKey: ['nutrition', clientId] });
       setMealName(''); setMealKcal(''); setMealProtein(''); setMealFat(''); setMealCarbs('');
       setAdding(false);
-      toast(`${MEAL_RU[mealSlot]}: +${Math.round(kcal)} ккал ✓`);
+      toast(`${MEAL_RU[mealSlot]}: +${Math.round(kcal)} ккал`);
     } catch (e) {
       toast(errorText(e, 'Не удалось добавить'));
     } finally {
@@ -333,8 +333,8 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
 
         <Card style={{ marginTop: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            {/* съедено к норме дня — зелёным, как полоса привычек (Plate Meaning: «сделано»); перебор — тоном «частично» */}
-            <Ring value={day.consumedKcal} max={day.targetKcal || 1} size={116} stroke={10} color={over > 0 ? 'var(--partial)' : 'var(--plate-green)'}>
+            {/* съедено к норме дня — чёрной дугой, как кольца на главной (Монохром); перебор — тоном «устал» */}
+            <Ring value={day.consumedKcal} max={day.targetKcal || 1} size={116} stroke={10} color={over > 0 ? 'var(--fatigued)' : 'var(--text)'}>
               <div>
                 <div className="display" style={{ fontSize: 24, fontWeight: 650, lineHeight: 1 }}>{over > 0 ? `+${over}` : remaining}</div>
                 <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 3 }}>{over > 0 ? 'сверх нормы' : 'осталось ккал'}</div>
@@ -363,8 +363,7 @@ export function NutritionPanel({ asTab, embedded, clientId: ownId }: { asTab?: b
           {/* Б/Ж/У — тремя колонками под кольцом: рядом с ним на узком телефоне цифры налезали на подписи */}
           {hasMacros && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginTop: 14 }}>
-              {/* БЖУ — легендой из цветов блинов: белки красным (как «Мышцы»), углеводы жёлтым (как
-                  «Энергия»), жиры синим; одни и те же цвета везде, где есть БЖУ */}
+              {/* БЖУ — полосками тушью, как на главной: цвета легенды ушли (Монохром, 04.11.2026) */}
               <Macro label="Белки" cur={day.protein.current} target={day.protein.target} color={MACRO_COLOR.protein} />
               <Macro label="Жиры" cur={day.fat.current} target={day.fat.target} color={MACRO_COLOR.fat} />
               <Macro label="Углеводы" cur={day.carbs.current} target={day.carbs.target} color={MACRO_COLOR.carbs} />
@@ -816,8 +815,8 @@ function WeekStrip({ week, target, selected, today, onPick, onPrev, onNext }: {
           const on = d.date === selected;
           const dt = new Date(`${d.date}T12:00:00`);
           const share = target > 0 ? Math.min(1, d.kcal / target) : 0;
-          // съедено к норме — зелёным («сделано»), перебор больше 10% — тоном «частично»: видно без цифр
-          const color = d.kcal > target * 1.1 ? 'var(--partial)' : 'var(--plate-green)';
+          // съедено к норме — тушью, перебор больше 10% — тоном «устал»: видно без цифр
+          const color = d.kcal > target * 1.1 ? 'var(--fatigued)' : 'var(--text)';
           return (
             <button
               key={d.date}
@@ -870,22 +869,20 @@ function goalRu(goal: string): string {
   return goal === 'loss' ? 'снижение веса' : goal === 'gain' ? 'набор массы' : 'поддержание формы';
 }
 function planToText(plan: NutritionPlan): string {
-  const lines = [`🍎 План питания · ${plan.targetKcal} ккал (Б${plan.protein}/Ж${plan.fat}/У${plan.carbs})`];
+  const lines = [`План питания · ${plan.targetKcal} ккал (Б${plan.protein}/Ж${plan.fat}/У${plan.carbs})`];
   for (const m of plan.meals) lines.push(`\n${m.name} ${m.time} — ${m.kcal} ккал\n${m.items.join(', ')}`);
   if (plan.notes) lines.push(`\n${plan.notes}`);
   return lines.join('\n');
 }
 
-/** Цвета БЖУ: полосы — заливкой блина, числа — его тоном для текста (держит контраст). */
-export const MACRO_COLOR = { protein: 'var(--plate-red)', fat: 'var(--plate-blue)', carbs: 'var(--plate-yellow)' } as const;
-export const MACRO_TEXT = { protein: 'var(--plate-red-text)', fat: 'var(--plate-blue-text)', carbs: 'var(--plate-yellow-text)' } as const;
+/** БЖУ — одним цветом, тушью (Монохром): белки, жиры и углеводы различает подпись, а не цвет. */
+export const MACRO_COLOR = { protein: 'var(--text)', fat: 'var(--text)', carbs: 'var(--text)' } as const;
+export const MACRO_TEXT = MACRO_COLOR;
 
 function Macro({ label, cur, target, color }: { label: string; cur: number; target: number; color: string }) {
   return (
     <div style={{ minWidth: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600 }}>
-        <i aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: color, flex: 'none' }} />{label}
-      </div>
+      <div style={{ fontSize: 14, fontWeight: 600 }}>{label}</div>
       <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', margin: '2px 0 6px', whiteSpace: 'nowrap' }}>{cur} / {target} г</div>
       <ProgressBar value={cur} max={target} color={color} />
     </div>

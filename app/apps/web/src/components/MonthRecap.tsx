@@ -8,8 +8,6 @@ import { shareToTelegram, haptics } from '../platform/telegram.js';
 import { CountUp } from './ui.js';
 import { Icon } from './Icon.js';
 import { useBotUsername } from './BotMoveCard.js';
-import heroPlatesPng from '../../assets/plates/hero-plates.png';
-import heroPlatesWebp from '../../assets/plates/hero-plates.webp';
 
 const GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -27,11 +25,41 @@ function deltaText(now: number, before: number, prevMi: number, unit = ''): stri
   return `на ${fmt(Math.abs(d))}${unit} ${d > 0 ? 'больше' : 'меньше'}, чем в ${PREP[prevMi]}`;
 }
 
+const WEEKDAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+
+/**
+ * Месяц точками: сетка дней, понедельник слева; день с тренировкой — светлая точка, остальные
+ * тусклые (ритм и пропуски видны без упрёка). Точки зажигаются по очереди (40 мс, только
+ * opacity и transform); при «меньше движения» стоят сразу. Нет дат — нет сетки (null).
+ */
+export function MonthDots({ month, days, mini = false }: { month: string; days: string[] | undefined; mini?: boolean }) {
+  if (!days?.length) return null;
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  // JS: 0 — воскресенье; сетка с понедельника
+  const offset = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+  const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const done = new Set(days.filter((d) => d.startsWith(month)).map((d) => Number(d.slice(8, 10))));
+  let lit = 0;
+  const cells = Array.from({ length: offset + count }, (_, k) => {
+    const day = k - offset + 1;
+    if (day < 1) return <i key={`o${k}`} className="mr-dot gap" />;
+    const on = done.has(day);
+    return <i key={day} className={on ? 'mr-dot on' : 'mr-dot'} style={on ? { animationDelay: `${(lit++) * 40 + 200}ms` } : undefined} />;
+  });
+  const list = [...done].sort((a, b) => a - b).join(', ');
+  return (
+    <div className={mini ? 'mr-month mini' : 'mr-month'} role="img" aria-label={`Дни с тренировками в ${PREP[m - 1]}: ${list}`}>
+      {!mini && <div className="mr-wd" aria-hidden>{WEEKDAYS.map((d) => <span key={d}>{d}</span>)}</div>}
+      <div className="mr-dots" aria-hidden>{cells}</div>
+    </div>
+  );
+}
+
 /**
  * «Итоги сентября» — в первые 7 дней месяца (как месячный отчёт Hevy). На главной и в
- * «Наградах» — цветная карточка-приглашение; касание открывает сторис на весь экран:
- * тренировки (красный), тонны (жёлтый — рекорды), что выросло (зелёный — сделано),
- * «поделиться». Крестик убирает до следующего месяца.
+ * «Наградах» — графитовая карточка-приглашение; касание открывает сторис на весь экран:
+ * тренировки с сеткой дней, тонны, что выросло, «поделиться». Все слайды — графит и Onest,
+ * цвет только у числа роста (Монохром). Крестик убирает до следующего месяца.
  */
 export function MonthRecapCard({ clientId, recap, style }: { clientId: string; recap: MonthRecap; style?: React.CSSProperties }) {
   const key = `fit.monthRecap.${clientId}.${recap.month}`;
@@ -42,8 +70,7 @@ export function MonthRecapCard({ clientId, recap, style }: { clientId: string; r
   return (
     <>
       <div className="mr-card" style={style}>
-        {/* блины за правым краем — намеренно, как на карточке дня */}
-        <button type="button" className="mr-card-open" data-clip-ok onClick={() => { haptics.impact('light'); setOpen(true); }} aria-label={`Итоги ${GEN[mi]}: смотреть`}>
+        <button type="button" className={recap.days?.length ? 'mr-card-open has-dots' : 'mr-card-open'} data-clip-ok onClick={() => { haptics.impact('light'); setOpen(true); }} aria-label={`Итоги ${GEN[mi]}: смотреть`}>
           <span className="mr-card-kicker">Месяц позади</span>
           <span className="mr-card-title">Итоги {GEN[mi]}</span>
           <span className="mr-card-meta">
@@ -51,10 +78,7 @@ export function MonthRecapCard({ clientId, recap, style }: { clientId: string; r
             {recap.gains.length ? ` · ${pluralRu(recap.gains.length, 'упражнение выросло', 'упражнения выросли', 'упражнений выросло')}` : ''}
           </span>
           <span className="mr-card-cta">Смотреть <Icon name="chevron" size={16} strokeWidth={2.6} /></span>
-          <picture aria-hidden="true">
-            <source srcSet={heroPlatesWebp} type="image/webp" />
-            <img className="mr-card-plates" src={heroPlatesPng} alt="" draggable={false} />
-          </picture>
+          <MonthDots month={recap.month} days={recap.days} mini />
         </button>
         <button type="button" className="mr-card-close" onClick={() => { storageSet(key, '1'); setHidden(true); }} aria-label="Скрыть итоги месяца">
           <Icon name="close" size={14} strokeWidth={2.4} />
@@ -75,12 +99,12 @@ export function MonthStory({ recap, onClose }: { recap: MonthRecap; onClose: () 
   const tons = Math.round(recap.tonnageKg / 100) / 10;
   const prevTons = Math.round(recap.prevTonnageKg / 100) / 10;
   const fun = tonnageComparison(recap.tonnageKg);
-  type Slide = { tone: 'red' | 'yellow' | 'green' | 'ink'; key: string };
+  type Slide = { key: 'workouts' | 'tons' | 'gains' | 'share' };
   const slides: Slide[] = [
-    { tone: 'red', key: 'workouts' },
-    ...(tons > 0 ? [{ tone: 'yellow' as const, key: 'tons' }] : []),
-    ...(recap.gains.length ? [{ tone: 'green' as const, key: 'gains' }] : []),
-    { tone: 'ink', key: 'share' },
+    { key: 'workouts' },
+    ...(tons > 0 ? [{ key: 'tons' as const }] : []),
+    ...(recap.gains.length ? [{ key: 'gains' as const }] : []),
+    { key: 'share' },
   ];
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -118,9 +142,9 @@ export function MonthStory({ recap, onClose }: { recap: MonthRecap; onClose: () 
     haptics.selection();
     const lines = [
       `Мои итоги ${GEN[mi]} в ${APP_NAME}:`,
-      `🏋️ ${pluralRu(recap.workouts, 'тренировка', 'тренировки', 'тренировок')}`,
-      tons > 0 ? `⚖️ ${fmt(tons)} т поднято` : '',
-      ...recap.gains.map((g) => `📈 ${g.name}: +${fmt(g.gainKg)} кг к максимуму`),
+      pluralRu(recap.workouts, 'тренировка', 'тренировки', 'тренировок'),
+      tons > 0 ? `${fmt(tons)} т поднято` : '',
+      ...recap.gains.map((g) => `${g.name}: +${fmt(g.gainKg)} кг к максимуму`),
     ].filter(Boolean);
     shareToTelegram(`https://t.me/${bot}`, lines.join('\n'));
   }
@@ -129,7 +153,7 @@ export function MonthStory({ recap, onClose }: { recap: MonthRecap; onClose: () 
   const workoutsDelta = deltaText(recap.workouts, recap.prevWorkouts, prevMi);
   const tonsDelta = deltaText(tons, prevTons, prevMi, ' т');
   return (
-    <div className={`mr-story ${s.tone}`} role="dialog" aria-modal="true" aria-label={`Итоги ${GEN[mi]}`}>
+    <div className="mr-story" role="dialog" aria-modal="true" aria-label={`Итоги ${GEN[mi]}`}>
       <div className="mr-bars" aria-hidden>
         {slides.map((x, k) => (
           <span key={x.key}><i className={k < i ? 'full' : k === i ? (paused || last || reduced ? 'full' : 'run') : ''} style={k === i && !paused && !last && !reduced ? { animationDuration: `${SLIDE_MS}ms` } : undefined} /></span>
@@ -159,10 +183,7 @@ export function MonthStory({ recap, onClose }: { recap: MonthRecap; onClose: () 
             <b className="mr-big"><CountUp value={recap.workouts} /></b>
             <span className="mr-word">{word(recap.workouts, 'тренировка', 'тренировки', 'тренировок')}</span>
             {workoutsDelta && <span className="mr-chip">{workoutsDelta}</span>}
-            <picture aria-hidden="true">
-              <source srcSet={heroPlatesWebp} type="image/webp" />
-              <img className="mr-plates" src={heroPlatesPng} alt="" draggable={false} />
-            </picture>
+            <MonthDots month={recap.month} days={recap.days} />
           </>
         )}
         {s.key === 'tons' && (

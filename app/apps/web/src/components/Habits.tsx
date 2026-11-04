@@ -100,7 +100,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
     const next = new Set(done);
     if (on) next.add(it.id); else next.delete(it.id);
     qc.setQueryData<HabitsState>(['habits', clientId], (prev) => (prev ? { ...prev, days: { ...prev.days, [prev.today]: [...next] } } : prev));
-    if (on) { setPopped(it.id); setTimeout(() => setPopped(null), 600); burstAtPointer({ colors: ['#2e9e5b', '#f0b429', '#ffffff', '#3d7bef'], count: 14, spread: 56 }); }
+    if (on) { setPopped(it.id); setTimeout(() => setPopped(null), 600); burstAtPointer({ count: 14, spread: 56 }); }
     if (on && items.every((i) => next.has(i.id))) { haptics.success(); toast('Все привычки на сегодня выполнены'); }
     try {
       await api.toggleHabit(clientId, it.id, on);
@@ -152,30 +152,18 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
                 onClick={() => { if (!press.current.fired) void toggle(it); }}
                 style={{ flex: '1 0 48px', maxWidth: 76, border: 0, background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: 0, userSelect: 'none', WebkitUserSelect: 'none' }}
               >
-                {/* не отмечено — светлый круг, отмечено — зелёный круг с белым знаком и галочкой
-                    (макет главной из ChatGPT владельца, 06.10.2026); без градиентов и ореола */}
+                {/* не отмечено — серый круг, отмечено — плоский зелёный круг с белым знаком («сделано»);
+                    без объёма, кольца, свечения и уголка-галочки (Монохром, 04.11.2026) */}
                 <span
                   style={{
                     position: 'relative', width: '100%', maxWidth: 56, aspectRatio: '1', borderRadius: 999, display: 'grid', placeItems: 'center', fontSize: 24,
-                    // отмеченная — объёмный зелёный шар с кольцом и мягким свечением (как в «Роме»)
-                    background: on ? 'radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--plate-green) 55%, #fff), var(--plate-green) 70%)' : 'var(--surface-2)',
-                    boxShadow: on ? '0 0 0 3px var(--surface), 0 0 0 5px var(--plate-green), 0 8px 18px color-mix(in srgb, var(--plate-green) 38%, transparent)' : undefined,
+                    background: on ? 'var(--plate-green)' : 'var(--surface-2)',
                     color: on ? '#fff' : 'var(--text-dim)',
-                    transition: 'transform .35s var(--ease-quick), background .25s, color .25s, box-shadow .3s',
+                    transition: 'transform .35s var(--ease-quick), background .25s, color .25s',
                     animation: popped === it.id ? 'badge-pop .6s var(--ease-quick)' : undefined,
                   }}
                 >
                   <HabitMark id={it.id} emoji={it.emoji} size={24} />
-                  <span
-                    aria-hidden
-                    style={{
-                      position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 999, background: 'var(--hero-green)', color: '#fff',
-                      display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--surface)',
-                      transform: on ? 'scale(1)' : 'scale(0)', transition: 'transform .35s var(--ease-quick)',
-                    }}
-                  >
-                    <Icon name="check" size={12} strokeWidth={3} />
-                  </span>
                 </span>
                 <span style={{ fontSize: 13, fontWeight: 600, color: on ? 'var(--text)' : 'var(--text-mute)', textAlign: 'center', lineHeight: 1.2 }}>{it.short}</span>
               </button>
@@ -238,10 +226,10 @@ function HabitGuide({ item, state, all, onPick }: { item: Item; state: HabitsSta
         </div>
         <div style={{ display: 'flex', gap: 4, marginTop: 12 }} aria-label="Последние 7 дней">
           {/* отмеченный день — зелёным, как отмеченная привычка на главной; сегодня — кольцом, как в «Неделе»:
-              не отмечено — красным, отмечено — зелёным */}
+              не отмечено — тушью, отмечено — зелёным */}
           {week.map((d) => {
             const done = (state.days[d] ?? []).includes(item.id);
-            return <i key={d} style={{ flex: 1, height: 9, borderRadius: 3, background: done ? 'var(--plate-green)' : 'var(--surface-2)', boxShadow: d === state.today ? `0 0 0 1.5px ${done ? 'var(--plate-green)' : 'var(--plate-red)'}` : undefined }} />;
+            return <i key={d} style={{ flex: 1, height: 9, borderRadius: 3, background: done ? 'var(--plate-green)' : 'var(--surface-2)', boxShadow: d === state.today ? `0 0 0 1.5px ${done ? 'var(--plate-green)' : 'var(--text)'}` : undefined }} />;
           })}
         </div>
         {item.def ? (

@@ -7,9 +7,8 @@ import { haptics } from '../platform/telegram.js';
 import { Card, Bump } from './ui.js';
 import { Icon } from './Icon.js';
 
-// выпитое — чернилами, пустое — контуром: в «Меле и грифе» цвет только у главного действия
-// вода — синим блином: восстановление (вода ускоряет его, см. Body Recovery)
-const WATER = 'var(--plate-blue)';
+// выпитое — тушью, пустое — контуром: в «Монохроме» цвет только по смыслу, а у воды смысла-цвета нет
+const WATER = 'var(--text)';
 const liters = (glasses: number) => String(glasses / 4).replace('.', ',');
 
 /** Стакан: пустой — контур, выпитый — налит водой. Рисуем сами — иконки стакана в наборе нет. */
@@ -17,7 +16,7 @@ function Glass({ full }: { full: boolean }) {
   return (
     <svg width="18" height="24" viewBox="0 0 18 24" aria-hidden style={{ flexShrink: 0 }}>
       {full && <path d="M3.6 8 L14.4 8 L13.1 21.2 Q13 22 12.2 22 L5.8 22 Q5 22 4.9 21.2 Z" fill={WATER} />}
-      <path d="M2 2 L16 2 L13.9 21.4 Q13.7 23 12.1 23 L5.9 23 Q4.3 23 4.1 21.4 Z" fill="none" stroke={full ? WATER : 'var(--line)'} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M2 2 L16 2 L13.9 21.4 Q13.7 23 12.1 23 L5.9 23 Q4.3 23 4.1 21.4 Z" fill="none" stroke={full ? WATER : 'var(--ring-track)'} strokeWidth="1.6" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -88,7 +87,7 @@ export function WaterCard({ clientId, date, glasses, goal, editable, style }: {
           </button>
           <button
             onClick={() => void set(count + 1)}
-            style={{ flex: 1, height: 44, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, boxShadow: `inset 0 0 0 1px ${count >= goal ? 'var(--line)' : WATER}` }}
+            style={{ flex: 1, height: 44, borderRadius: 999, border: 0, background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, boxShadow: 'inset 0 0 0 1px var(--line)' }}
           >
             <Icon name="plus" size={16} strokeWidth={2.2} />
             Стакан 250 мл
